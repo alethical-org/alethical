@@ -48,6 +48,7 @@ overrides:
   postcss: 8.5.23 # @expo/metro-config — source-map arbitrary file read
   source-map-js: 1.2.2 # CSS parsers — bounded indexed-map offsets
   shell-quote: 1.11.0 # react-devtools-core — reject line breaks after comments (CVE-2026-102422)
+  "cross-spawn@7": 7.1.1 # @vercel/oidc and Expo process launchers — Windows command and argument injection (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f)
   "ws@7": 7.5.14 # metro, react-native dev server — bounded automatic pong replies (GHSA-37g9-w4hg-h9qr)
   "ws@8": 8.23.1 # @expo/cli and @supabase/realtime-js (which never imports it) — bounded automatic pong replies (GHSA-37g9-w4hg-h9qr)
   undici: 8.12.2 # jsdom test HTTP client — patched request, cache, WebSocket, EventSource and content-encoding handling (GHSA-xjj6-f33q-929c, GHSA-4qv8-2p9j-2685, GHSA-f72v-6w45-q472)
