@@ -1,4 +1,4 @@
-<!-- describes: .github/dependabot.yml .github/workflows/ci.yml .github/workflows/technology-health.yml .github/workflows/*deploy.yml Dockerfile.backend docker-compose.yml package.json apps/frontend/package.json pnpm-workspace.yaml pyproject.toml .python-version justfile scripts/check_technology_health.py apps/frontend/scripts/check-picomatch-security.mjs patches/picomatch@*.patch scripts/check_pillow_advisory.py apps/frontend/scripts/check-build-tool-security.mjs apps/frontend/scripts/check-node-forge-security.mjs apps/frontend/scripts/node-forge-advisory-probes.mjs apps/frontend/scripts/test-node-forge-security.mjs apps/frontend/scripts/check-braces-security.mjs apps/frontend/scripts/check-deepmerge-security.mjs apps/frontend/scripts/check-decode-uri-security.mjs apps/frontend/scripts/test-decode-uri-security.mjs apps/frontend/scripts/check-glob-security.mjs apps/frontend/scripts/check-minimatch-security.mjs apps/frontend/scripts/check-source-map-security.mjs apps/frontend/scripts/test-source-map-security.mjs apps/frontend/scripts/test-compression-security.mjs patches/metro@0.84.4.patch patches/node-forge@1.4.3.patch patches/braces@3.0.3.patch patches/deepmerge@4.3.1.patch patches/decode-uri-component@0.5.0.patch patches/glob@13.0.6.patch patches/minimatch@10.2.5.patch pnpm-lock.yaml uv.lock alethical/tests/test_multidict_security.py -->
+<!-- describes: .github/dependabot.yml .github/workflows/ci.yml .github/workflows/technology-health.yml .github/workflows/*deploy.yml Dockerfile.backend docker-compose.yml package.json apps/frontend/package.json pnpm-workspace.yaml pyproject.toml .python-version justfile scripts/check_technology_health.py apps/frontend/scripts/check-picomatch-security.mjs patches/picomatch@*.patch scripts/check_pillow_advisory.py apps/frontend/scripts/check-build-tool-security.mjs apps/frontend/scripts/check-node-forge-security.mjs apps/frontend/scripts/node-forge-advisory-probes.mjs apps/frontend/scripts/test-node-forge-security.mjs apps/frontend/scripts/check-braces-security.mjs apps/frontend/scripts/check-deepmerge-security.mjs apps/frontend/scripts/check-decode-uri-security.mjs apps/frontend/scripts/test-decode-uri-security.mjs apps/frontend/scripts/check-glob-security.mjs apps/frontend/scripts/check-minimatch-security.mjs apps/frontend/scripts/check-source-map-security.mjs apps/frontend/scripts/test-source-map-security.mjs apps/frontend/scripts/test-compression-security.mjs patches/metro@0.84.4.patch patches/node-forge@1.4.4.patch patches/braces@3.0.3.patch patches/deepmerge@4.3.1.patch patches/decode-uri-component@0.5.0.patch patches/minimatch@11.0.9.patch pnpm-lock.yaml uv.lock alethical/tests/test_multidict_security.py -->
 <!-- last-major-tool-review: 2026-08-15 -->
 
 # Keeping every tool supported and useful
@@ -232,15 +232,18 @@ alias for Pillow 13.0.0 with an explicitly empty fixed-version list can meet the
 exception, and only after all checks pass. The raw audit report remains visible.
 Other findings, new aliases and missing or changed fix data still block release.
 
-The website build tools use published node-forge 1.4.3 in both Expo consumers.
+The website build tools use published node-forge 1.4.4 in both Expo consumers.
 The [npm registry](https://registry.npmjs.org/node-forge) records publication at
-2026-11-04 01:06:47 UTC, so the unchanged 7-day package gate admitted it on
-2026-11-11 01:06:47 UTC. The release fixes
+2026-11-23 05:37:27 UTC, so the unchanged 7-day package gate admitted it on
+2026-11-30 05:37:27 UTC. The release refuses
+[multi-prime RSA private keys](https://github.com/advisories/GHSA-w73w-hhm4-q25p),
+which earlier releases read as two-prime keys whose signatures leak a factor of
+the modulus. It retains the 1.4.3 fixes for
 [small-order Ed25519 keys](https://github.com/digitalbazaar/forge/security/advisories/GHSA-6889-vf6x-f3g5),
 [HTTP whitespace parsing](https://github.com/digitalbazaar/forge/security/advisories/GHSA-6cv4-p8m7-4r25),
 [TLS messages without a session](https://github.com/digitalbazaar/forge/security/advisories/GHSA-j8rw-jp99-435v) and
-[unsupported TLS compression](https://github.com/digitalbazaar/forge/security/advisories/GHSA-w4xr-hqv8-ch44).
-It retains the published 1.4.1 and 1.4.2 security fixes.
+[unsupported TLS compression](https://github.com/digitalbazaar/forge/security/advisories/GHSA-w4xr-hqv8-ch44),
+and the published 1.4.1 and 1.4.2 security fixes.
 
 Keep the single nested signature validation repair from
 [upstream pull request 1152](https://github.com/digitalbazaar/forge/pull/1152)
@@ -250,7 +253,7 @@ fingerprint plus the published Ed25519, HTTP and TLS file fingerprints in both
 Expo consumers. The behavior checks exercise
 ordinary and malformed signatures, PKCS#12 MAC forgery, PEM, modular inverse,
 OID encoding, GCM, CBC, certificate stores, small-order Ed25519 keys, long HTTP
-header/cookie whitespace and local TLS handshakes. Focused tests reverse each
+header/cookie whitespace, local TLS handshakes and multi-prime key refusal. Focused tests reverse each
 new upstream guard and confirm its behavior check fails; the slow HTTP case
 runs in a child process with a timeout. No node-forge finding
 is removed from the registry audit. A failed installed repair or a new registry
@@ -302,57 +305,71 @@ after these checks pass. Changed evidence, a new finding or failed installation
 blocks release. Replace this temporary backport with 0.5.1 once its package age
 and compatibility checks pass; never bypass the waiting period.
 
-Expo's command-line tool uses glob 13.0.6. Its
-[abort-signal advisory](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) is
-repaired by the exact walker change from
-[upstream commit 4682e8c](https://github.com/isaacs/node-glob/commit/4682e8c9babee1b385202ede36389634e12076d7):
-every abort branch returns after its callback, so an aborted directory walk
-stops reading instead of rejecting and then reading the whole tree. glob 14.0.2
-fixes this advisory, but its minified bundles still embed an unrepaired
-minimatch copy; 14.0.3, a major version published on 28 October 2026 at 04:08
-UTC, is the first release with both fixes, and the unchanged 7-day gate admits
-it from 4 November at 04:08 UTC. The patch changes both compiled walkers and
-both minified entry bundles, because the package's main entries are the
-minified bundles and that is what Expo loads.
-`check-glob-security.mjs` verifies the exact patch, lock binding and the 4
-installed file fingerprints, then counts directory reads through glob's own
-file-system option: an abort during the first read must reject with no further
-reads, in the asynchronous and the synchronous stream forms, through both
-bundles, while ordinary matching and a paused stream still return every match.
-The raw audit warning stays visible; only the exact advisory, package, version,
-range and reported dependency path can be classified as repaired after these
-checks pass. Replace the backport with the released fix after cross-major
-compatibility checks through [issue #2812](https://github.com/alethical-org/alethical/issues/2812).
+Expo's command-line tool, app-config and fingerprint tools use glob 14.0.6 and
+minimatch 11.0.9, through 2 overrides in `pnpm-workspace.yaml`, because Expo
+still asks for glob 13 and minimatch 10. glob 14.0.6, published on 12 November
+2026, is the published fix for
+[aborted walks that keep reading](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4),
+[ignore patterns without the expansion limit](https://github.com/advisories/GHSA-qxr8-q827-836c)
+and [absolute ignores dropped under a braced root](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g).
+minimatch 11.0.9, published on 16 November 2026, is the published fix for
+[pattern amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249) and
+[escape() output that matches more or less than its input](https://github.com/advisories/GHSA-c859-jr93-m5j4).
+Expo calls only `glob`, `globSync`, `sync`, `globStream` and `Minimatch`
+objects' `match`, `negate` and `pattern`, which both majors keep.
+`check-glob-security.mjs` runs in the security check without any audit
+classification. Through both minified glob bundles, which are the package's
+main entries and what Expo loads, it requires an abort during the first
+directory read to reject with no further reads, a 15-segment `**/..` ignore
+pattern to stop at glob's 10,000-pattern limit within 3 seconds, an absolute
+ignore to hold under a root folder named with braces, and the ordinary,
+ignore-list, first-match-stream and paused-stream calls Expo makes to return
+the expected files.
 
-The same glob package depends on minimatch 10.2.5, and its minified bundles
-embed their own copy of that minimatch code. The
-[pattern-amplification advisory](https://github.com/advisories/GHSA-g3hv-75wg-m249)
-is repaired in both places by the exact change from
-[upstream commit 77a0f5c](https://github.com/isaacs/minimatch/commit/77a0f5c4b80bdc641c3c930a1d9edf5ad2db57f8):
-the `**/..` preprocessing pass stops splitting patterns at `braceExpandMax`,
-and the pairwise dedupe pass is skipped above 1,000 patterns, which match the
-same paths either way. The fixed 11.0.1 package is a major version, published
-on 27 October 2026 at 22:26 UTC; the gate admits it from 3 November at 22:26
-UTC. minimatch 10.2.6 differs from 10.2.5 only in its manifest and carries no
-fix. `patches/minimatch@10.2.5.patch` repairs the package, which glob's
-unminified entries and other Expo tools load; `patches/glob@13.0.6.patch`
-carries the same 3 changes into the copy inside both glob bundles, which is
-what Expo's command-line tool runs. `check-minimatch-security.mjs` verifies the
-exact patch, lock binding and the 4 installed package fingerprints, then runs a
-15-segment `**/..` pattern in bounded child processes: through both package
-modules the pairwise pass must run 0 times on the large set, and through both
-glob bundles the default cap must hold the set at 10,000 patterns, where the
-unrepaired bundle builds 32,768 and takes seconds. In every form a lower
-`braceExpandMax` must cap the generated patterns, small sets must still dedupe,
-and ordinary patterns must still match. `check-glob-security.mjs` fingerprints
-the bundles.
-The raw audit warning stays visible under the same exact-match classification.
-The current advisory covers `>=7.0.0 <11.0.1`; classification requires that exact
-range, the installed 10.2.5 version and its recorded Expo path. The earlier
-`<11.0.1` range is rejected as stale, as are other changed findings. This does not
-relax the installed-code fingerprints or the hostile-pattern behavior checks.
-Replace the backport with the released fix through
-[issue #2812](https://github.com/alethical-org/alethical/issues/2812).
+glob's minified bundles embed their own minimatch copy, whose `escape()`
+predates the 11.0.8 fix; glob 14.0.7 embeds the same copy. glob calls that
+`escape()` only on its own root path, with comments and negation turned off,
+and nothing in the website's dependencies calls glob's exported `escape()`. The
+registry audit reports packages, not bundled copies, so this copy produces no
+warning. Replace glob when a release embeds minimatch 11.0.8 or later.
+
+minimatch 11.0.10 fixes a
+[shared-cache poisoning advisory](https://github.com/advisories/GHSA-3924-r96c-gp9w):
+an own `__proto__` key in one caller's options became the prototype of the
+cached matcher's options, so later callers with no options got its settings.
+That release was published on 30 November 2026 at 19:39 UTC, and the unchanged
+7-day gate admits it from 7 December at 19:39 UTC. Until that upgrade,
+`patches/minimatch@11.0.9.patch` carries the exact code change from
+[upstream commit 1c11986](https://github.com/isaacs/minimatch/commit/1c1198638b1df8fa0d688b55380bbfbe59fee908)
+into both compiled modules: the cached options copy has no prototype, and a call
+with no options takes its cache key from an empty object. The changed lines match
+11.0.10 byte for byte. The glob bundles' embedded copy keys its cache by the
+options' JSON text and copies them with a spread, so it is outside this advisory.
+`check-minimatch-security.mjs` verifies the exact patch, lock binding and both
+installed module fingerprints, and that Expo's fingerprint tool loads the same
+copy. In bounded child processes, through both package modules, a
+`{"__proto__":{"nocase":true}}` call must leave later calls case-sensitive,
+`escape()` output must match only its literal input, including a leading `!` or
+`#` and an escaped backslash followed by a brace group, a 15-segment `**/..`
+pattern must stop at the limit, and ordinary patterns must still match. Through
+both glob bundles the same hostile pattern must stop at glob's limit. The raw
+audit warning stays visible; only the exact advisory, package, version, range
+and reported dependency path can be classified as repaired after these checks
+pass. Replace the backport with 11.0.10 once its package age and compatibility
+checks pass; never bypass the waiting period.
+
+Expo's development server and React Native's development tools use ws 8.23.1
+and 7.5.14, the published fixes for
+[unbounded automatic pong replies](https://github.com/advisories/GHSA-37g9-w4hg-h9qr).
+The website's minifier is terser 5.51.4, which no longer copies an input source
+map's `sourcesContent` into its output
+([GHSA-6jpm-p5cq-9q44](https://github.com/advisories/GHSA-6jpm-p5cq-9q44)). The
+Vercel token helper and Expo's process launcher use cross-spawn 7.1.1, the
+published fix for 3 Windows command and argument injection advisories
+([GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m),
+[GHSA-m6qr-m48x-3xhh](https://github.com/advisories/GHSA-m6qr-m48x-3xhh),
+[GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f)). Each
+release clears the 7-day waiting period, and none has an audit exception.
 
 The PDF reader uses pypdf 6.21.4, the published fix for 7 parser advisories
 (CVE-2026-119203 through CVE-2026-119209). Python packages have no release-age
