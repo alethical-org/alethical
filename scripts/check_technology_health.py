@@ -33,17 +33,14 @@ KNOWN_JAVASCRIPT_EXCEPTIONS = {
 IMAGE_SIZE_REVIEW_EXPIRES = date(2026, 10, 18)
 IMAGE_SIZE_BUILD_PATH = "apps__frontend>expo>@expo/metro>metro>image-size"
 FORGE_ADVISORY = "GHSA-86w9-cpqp-85rv"
-# glob 14.0.3 (28 October 2026) and minimatch 11.0.1 (27 October 2026) are
-# major versions younger than the 7-day gate; local patches carry their exact
-# fix commits, including in the minimatch copy inside glob's minified bundles.
-GLOB_ADVISORY = "GHSA-3g3m-2fjr-6pw4"
-GLOB_BUILD_PATH = "apps__frontend>expo>@expo/cli>glob"
 PICOMATCH_ADVISORY = "GHSA-fc5q-39xc-vjpf"
 # Hash the complete advisory including the paths and the upstream revision.
 PICOMATCH_REPORT_SHA256 = (
     "dec51f05c31600aff4398f0618cf8a2d8801a240f3b90079bcd4c8518dfb0828"
 )
-MINIMATCH_ADVISORY = "GHSA-g3hv-75wg-m249"
+# minimatch 11.0.10 (30 November 2026) is younger than the 7-day gate; a local
+# patch carries its exact fix commit into the published 11.0.9.
+MINIMATCH_ADVISORY = "GHSA-3924-r96c-gp9w"
 MINIMATCH_BUILD_PATH = "apps__frontend>expo>@expo/cli>glob>minimatch"
 BRACES_ADVISORY = "GHSA-vfj7-8cjw-p6xm"
 BRACES_BUILD_PATH = (
@@ -445,7 +442,6 @@ def javascript_audit_problems(
     braces_repaired: bool = False,
     deepmerge_repaired: bool = False,
     decode_uri_repaired: bool = False,
-    glob_repaired: bool = False,
     minimatch_repaired: bool = False,
     picomatch_repaired: bool = False,
 ) -> list[str]:
@@ -474,16 +470,6 @@ def javascript_audit_problems(
         advisory_id = advisory.get("github_advisory_id") or key
         findings = advisory.get("findings")
         if (
-            glob_repaired
-            and advisory_id == GLOB_ADVISORY
-            and advisory.get("module_name") == "glob"
-            and advisory.get("severity") == "moderate"
-            and advisory.get("vulnerable_versions") == ">=9.0.0 <=14.0.1"
-            and advisory.get("patched_versions") == ">=14.0.2"
-            and findings == [{"version": "13.0.6", "paths": [GLOB_BUILD_PATH]}]
-        ):
-            continue
-        if (
             picomatch_repaired
             and advisory_id == PICOMATCH_ADVISORY
             and advisory.get("module_name") == "picomatch"
@@ -500,10 +486,10 @@ def javascript_audit_problems(
             minimatch_repaired
             and advisory_id == MINIMATCH_ADVISORY
             and advisory.get("module_name") == "minimatch"
-            and advisory.get("severity") == "moderate"
-            and advisory.get("vulnerable_versions") == ">=7.0.0 <11.0.1"
-            and advisory.get("patched_versions") == ">=11.0.1"
-            and findings == [{"version": "10.2.5", "paths": [MINIMATCH_BUILD_PATH]}]
+            and advisory.get("severity") == "low"
+            and advisory.get("vulnerable_versions") == ">=11.0.6 <=11.0.9"
+            and advisory.get("patched_versions") == ">=11.0.10"
+            and findings == [{"version": "11.0.9", "paths": [MINIMATCH_BUILD_PATH]}]
         ):
             continue
         if (
@@ -627,7 +613,6 @@ def security_audit_problems(
     braces_repaired: bool = False,
     deepmerge_repaired: bool = False,
     decode_uri_repaired: bool = False,
-    glob_repaired: bool = False,
     minimatch_repaired: bool = False,
     picomatch_repaired: bool = False,
 ) -> list[str]:
@@ -652,7 +637,6 @@ def security_audit_problems(
                 braces_repaired=braces_repaired,
                 deepmerge_repaired=deepmerge_repaired,
                 decode_uri_repaired=decode_uri_repaired,
-                glob_repaired=glob_repaired,
                 minimatch_repaired=minimatch_repaired,
                 picomatch_repaired=picomatch_repaired,
             )
@@ -961,7 +945,6 @@ def run_security_audits(root: Path) -> list[str]:
         BRACES_ADVISORY: False,
         DEEPMERGE_ADVISORY: False,
         DECODE_URI_ADVISORY: False,
-        GLOB_ADVISORY: False,
         MINIMATCH_ADVISORY: False,
         PICOMATCH_ADVISORY: False,
     }
@@ -973,7 +956,6 @@ def run_security_audits(root: Path) -> list[str]:
             (BRACES_ADVISORY, "check-braces-security.mjs"),
             (DEEPMERGE_ADVISORY, "check-deepmerge-security.mjs"),
             (DECODE_URI_ADVISORY, "check-decode-uri-security.mjs"),
-            (GLOB_ADVISORY, "check-glob-security.mjs"),
             (MINIMATCH_ADVISORY, "check-minimatch-security.mjs"),
             (PICOMATCH_ADVISORY, "check-picomatch-security.mjs"),
         ):
@@ -990,6 +972,11 @@ def run_security_audits(root: Path) -> list[str]:
             problems.append("The installed source-map-js security checks did not pass")
         else:
             print(source_map.stdout.strip())
+        glob = _run(["node", "apps/frontend/scripts/check-glob-security.mjs"], root)
+        if glob.returncode:
+            problems.append("The installed glob security checks did not pass")
+        else:
+            print(glob.stdout.strip())
     print("Raw JavaScript audit report:")
     print(audited.stdout)
     problems.extend(
@@ -999,7 +986,6 @@ def run_security_audits(root: Path) -> list[str]:
             braces_repaired=repaired[BRACES_ADVISORY],
             deepmerge_repaired=repaired[DEEPMERGE_ADVISORY],
             decode_uri_repaired=repaired[DECODE_URI_ADVISORY],
-            glob_repaired=repaired[GLOB_ADVISORY],
             minimatch_repaired=repaired[MINIMATCH_ADVISORY],
             picomatch_repaired=repaired[PICOMATCH_ADVISORY],
         )
@@ -1157,7 +1143,7 @@ def main() -> int:
         )
     if args.online or args.security_only:
         report += (
-            "\nNode-forge 1.4.3 uses the published fixes and retains the exact "
+            "\nNode-forge 1.4.4 uses the published fixes and retains the exact "
             "GHSA-86w9-cpqp-85rv nested signature repair. Frozen installation, "
             "patch and installed RSA/Ed25519/HTTP/TLS fingerprints, and behavior checks "
             "through both Expo consumers are required. No Forge audit finding is suppressed.\n"
@@ -1176,17 +1162,11 @@ def main() -> int:
             "exact upstream-backport patch/lock/installed-code fingerprints, bounded "
             "single-pass scan checks and valid/malformed React Navigation query-string "
             "checks. Any changed finding or failed repair check blocks release.\n"
-            "\nLocal security repair: glob 13.0.6 retains the raw "
-            "GHSA-3g3m-2fjr-6pw4 warning. It passes only after frozen installation, "
-            "exact upstream-backport patch/lock/installed-code fingerprints for both "
-            "walkers and both minified entries, and aborted-walk and ordinary "
-            "matching checks through the copy Expo's command-line tool loads. Any "
-            "changed finding or failed repair check blocks release.\n"
-            "\nLocal security repair: minimatch 10.2.5 retains the raw "
-            "GHSA-g3hv-75wg-m249 warning. It passes only after frozen installation, "
-            "exact upstream-backport patch/lock/installed-code fingerprints, bounded "
-            "hostile-pattern checks and ordinary matching checks through the "
-            "minimatch package and the minimatch copy inside both glob bundles "
+            "\nLocal security repair: minimatch 11.0.9 retains the raw "
+            "GHSA-3924-r96c-gp9w warning. It passes only after frozen installation, "
+            "exact upstream-backport patch/lock/installed-code fingerprints, "
+            "shared-cache poisoning checks, and escape, hostile-pattern and ordinary "
+            "matching checks through the minimatch package and both glob bundles "
             "Expo's command-line tool loads. Any changed finding or failed repair "
             "check blocks release.\n"
             "\nRecorded exception policy: only image-size 1.2.1 in Expo's Metro "

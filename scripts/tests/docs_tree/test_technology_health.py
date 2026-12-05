@@ -1020,29 +1020,16 @@ def test_decode_uri_installed_check_decides_whether_its_finding_blocks_release(
         assert blocked <= set(problems)
 
 
-def glob_advisory() -> dict:
-    return {
-        "github_advisory_id": check_technology_health.GLOB_ADVISORY,
-        "module_name": "glob",
-        "severity": "moderate",
-        "vulnerable_versions": ">=9.0.0 <=14.0.1",
-        "patched_versions": ">=14.0.2",
-        "findings": [
-            {"version": "13.0.6", "paths": [check_technology_health.GLOB_BUILD_PATH]}
-        ],
-    }
-
-
 def minimatch_advisory() -> dict:
     return {
         "github_advisory_id": check_technology_health.MINIMATCH_ADVISORY,
         "module_name": "minimatch",
-        "severity": "moderate",
-        "vulnerable_versions": ">=7.0.0 <11.0.1",
-        "patched_versions": ">=11.0.1",
+        "severity": "low",
+        "vulnerable_versions": ">=11.0.6 <=11.0.9",
+        "patched_versions": ">=11.0.10",
         "findings": [
             {
-                "version": "10.2.5",
+                "version": "11.0.9",
                 "paths": [check_technology_health.MINIMATCH_BUILD_PATH],
             }
         ],
@@ -1051,52 +1038,73 @@ def minimatch_advisory() -> dict:
 
 def test_minimatch_repair_rejects_superseded_advisory_range() -> None:
     advisory = minimatch_advisory()
-    advisory["vulnerable_versions"] = "<11.0.1"
+    advisory["vulnerable_versions"] = "<11.0.10"
     assert check_technology_health.javascript_audit_problems(
         javascript_report({"mm": advisory}), minimatch_repaired=True
-    ) == ["GHSA-g3hv-75wg-m249 (moderate)"]
+    ) == ["GHSA-3924-r96c-gp9w (low)"]
 
 
-def test_glob_and_minimatch_findings_require_their_own_installed_repairs() -> None:
-    report = javascript_report({"glob": glob_advisory(), "mm": minimatch_advisory()})
+def test_minimatch_finding_requires_its_installed_repair() -> None:
+    report = javascript_report({"mm": minimatch_advisory()})
     assert check_technology_health.javascript_audit_problems(report) == [
-        "GHSA-3g3m-2fjr-6pw4 (moderate)",
-        "GHSA-g3hv-75wg-m249 (moderate)",
+        "GHSA-3924-r96c-gp9w (low)"
     ]
-    assert check_technology_health.javascript_audit_problems(
-        report, glob_repaired=True
-    ) == ["GHSA-g3hv-75wg-m249 (moderate)"]
-    assert check_technology_health.javascript_audit_problems(
-        report, minimatch_repaired=True
-    ) == ["GHSA-3g3m-2fjr-6pw4 (moderate)"]
     assert (
         check_technology_health.javascript_audit_problems(
-            report, glob_repaired=True, minimatch_repaired=True
+            report, minimatch_repaired=True
         )
         == []
     )
     report["advisories"]["other"] = {"severity": "low"}
     assert check_technology_health.javascript_audit_problems(
-        report, glob_repaired=True, minimatch_repaired=True
+        report, minimatch_repaired=True
     ) == ["other (low)"]
 
 
-@pytest.mark.parametrize("package", ["glob", "minimatch"])
+def test_retired_glob_and_minimatch_backports_classify_nothing() -> None:
+    retired = {
+        "glob": {
+            "github_advisory_id": "GHSA-3g3m-2fjr-6pw4",
+            "module_name": "glob",
+            "severity": "moderate",
+            "vulnerable_versions": ">=9.0.0 <13.0.7",
+            "patched_versions": ">=13.0.7",
+            "findings": [
+                {"version": "13.0.6", "paths": ["apps__frontend>expo>@expo/cli>glob"]}
+            ],
+        },
+        "mm": {
+            "github_advisory_id": "GHSA-g3hv-75wg-m249",
+            "module_name": "minimatch",
+            "severity": "moderate",
+            "vulnerable_versions": ">=7.0.0 <11.0.1",
+            "patched_versions": ">=11.0.1",
+            "findings": [
+                {
+                    "version": "10.2.5",
+                    "paths": [check_technology_health.MINIMATCH_BUILD_PATH],
+                }
+            ],
+        },
+    }
+    assert check_technology_health.javascript_audit_problems(
+        javascript_report(retired), minimatch_repaired=True
+    ) == ["GHSA-3g3m-2fjr-6pw4 (moderate)", "GHSA-g3hv-75wg-m249 (moderate)"]
+
+
 @pytest.mark.parametrize(
     "change", ["id", "module", "version", "path", "fixed", "range", "severity"]
 )
-def test_glob_and_minimatch_repairs_cannot_accept_changed_findings(
-    package: str, change: str
-) -> None:
-    advisory = glob_advisory() if package == "glob" else minimatch_advisory()
+def test_minimatch_repair_cannot_accept_changed_findings(change: str) -> None:
+    advisory = minimatch_advisory()
     if change == "id":
         advisory["github_advisory_id"] = "GHSA-other"
     elif change == "module":
         advisory["module_name"] = "other"
     elif change == "version":
-        advisory["findings"][0]["version"] = "1.0.0"
+        advisory["findings"][0]["version"] = "11.0.8"
     elif change == "path":
-        advisory["findings"][0]["paths"].append(f"apps__frontend>{package}")
+        advisory["findings"][0]["paths"].append("apps__frontend>minimatch")
     elif change == "fixed":
         advisory["patched_versions"] = ">=99.0.0"
     elif change == "range":
@@ -1104,24 +1112,17 @@ def test_glob_and_minimatch_repairs_cannot_accept_changed_findings(
     else:
         advisory["severity"] = "critical"
     assert check_technology_health.javascript_audit_problems(
-        javascript_report({package: advisory}),
-        glob_repaired=True,
+        javascript_report({"mm": advisory}),
         minimatch_repaired=True,
     )
 
 
-@pytest.mark.parametrize("package", ["glob", "minimatch"])
-@pytest.mark.parametrize("repair_passes", [True, False])
-def test_glob_and_minimatch_installed_checks_decide_their_findings(
-    monkeypatch, package: str, repair_passes: bool
-) -> None:
-    advisory = glob_advisory() if package == "glob" else minimatch_advisory()
-    script = f"apps/frontend/scripts/check-{package}-security.mjs"
-
+def _audit_run(advisories: dict, failing_script: str | None):
     def run(command, root):
         if command == ["pnpm", "audit", "--json"]:
+            status = 1 if advisories else 0
             return subprocess.CompletedProcess(
-                command, 1, json.dumps(javascript_report({package: advisory})), ""
+                command, status, json.dumps(javascript_report(advisories)), ""
             )
         if command[0] == "uvx":
             report = {
@@ -1133,14 +1134,26 @@ def test_glob_and_minimatch_installed_checks_decide_their_findings(
                 ]
             }
             return subprocess.CompletedProcess(command, 0, json.dumps(report), "")
-        status = int(command == ["node", script] and not repair_passes)
+        status = int(command == ["node", failing_script])
         return subprocess.CompletedProcess(command, status, "", "")
 
-    monkeypatch.setattr(check_technology_health, "_run", run)
+    return run
+
+
+@pytest.mark.parametrize("repair_passes", [True, False])
+def test_minimatch_installed_check_decides_its_finding(
+    monkeypatch, repair_passes: bool
+) -> None:
+    advisory = minimatch_advisory()
+    script = "apps/frontend/scripts/check-minimatch-security.mjs"
+    monkeypatch.setattr(
+        check_technology_health,
+        "_run",
+        _audit_run({"mm": advisory}, None if repair_passes else script),
+    )
     problems = check_technology_health.run_security_audits(ROOT)
-    finding = f"{advisory['github_advisory_id']} (moderate)"
+    finding = f"{advisory['github_advisory_id']} (low)"
     if repair_passes:
-        assert finding not in problems
         assert not any(advisory["github_advisory_id"] in p for p in problems)
     else:
         assert finding in problems
@@ -1148,6 +1161,21 @@ def test_glob_and_minimatch_installed_checks_decide_their_findings(
             f"The installed {advisory['github_advisory_id']} repair did not pass"
             in problems
         )
+
+
+@pytest.mark.parametrize("check_passes", [True, False])
+def test_glob_behavior_check_failure_blocks_release(
+    monkeypatch, check_passes: bool
+) -> None:
+    script = "apps/frontend/scripts/check-glob-security.mjs"
+    monkeypatch.setattr(
+        check_technology_health,
+        "_run",
+        _audit_run({}, None if check_passes else script),
+    )
+    problems = check_technology_health.run_security_audits(ROOT)
+    blocked = "The installed glob security checks did not pass"
+    assert (blocked in problems) is not check_passes
 
 
 def test_picomatch_requires_its_installed_repair_and_exact_registry_finding(

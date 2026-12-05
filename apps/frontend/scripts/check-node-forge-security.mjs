@@ -15,10 +15,10 @@ import {
 
 const require = createRequire(import.meta.url);
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const patchPath = 'patches/node-forge@1.4.3.patch';
+const patchPath = 'patches/node-forge@1.4.4.patch';
 const patchHash = '26512bad9c4feee8ca12d77267a82e510fba4eb309c5ba1c4f99a8ae95863952';
 // The only local repair is the exact nested DigestAlgorithm check in rsa.js.
-const rsaHash = '97027a525106f7c1cade09b5032ca31cf3e8a55078cd6d34f7a4265cd549f5f0';
+const rsaHash = '89168f789303abd91bcf48c1e6e372194e730fd9e6c94c6e587464c7c9fd17f8';
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 // Accept only the exact saved patch, lock binding and installed code, never
@@ -27,12 +27,12 @@ const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 assert.equal(sha256(readFileSync(join(root, patchPath))), patchHash);
 assert.match(
   readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8'),
-  /^  node-forge@1\.4\.3: patches\/node-forge@1\.4\.3\.patch$/m,
+  /^  node-forge@1\.4\.4: patches\/node-forge@1\.4\.4\.patch$/m,
 );
 assert.match(
   readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8'),
   new RegExp(
-    `^  node-forge@1\\.4\\.3:\\n    hash: ${patchHash}\\n    path: ${patchPath.replaceAll('.', '\\.')}\\n`,
+    `^  node-forge@1\\.4\\.4:\\n    hash: ${patchHash}\\n    path: ${patchPath.replaceAll('.', '\\.')}\\n`,
     'm',
   ),
 );
@@ -71,10 +71,10 @@ const boundedProbe = String.raw`
 for (const consumer of ['@expo/cli', '@expo/code-signing-certificates']) {
   const consumerRequire = createRequire(require.resolve(`${consumer}/package.json`));
   const manifest = consumerRequire('node-forge/package.json');
-  assert.equal(manifest.version, '1.4.3');
+  assert.equal(manifest.version, '1.4.4');
   const forgeRequire = createRequire(consumerRequire.resolve('node-forge'));
   assert.equal(sha256(readFileSync(forgeRequire.resolve('./rsa'))), rsaHash, 'lib/rsa.js');
-  // Exact published security fixes from the npm 1.4.3 tarball.
+  // Exact published security fixes, unchanged from the npm 1.4.3 to 1.4.4 tarballs.
   assert.equal(
     sha256(readFileSync(forgeRequire.resolve('./ed25519'))),
     '1b2e4cf0cd4f89647f667dc2ab77912ea2e434e57f87cdd094420afbad5b0175',
@@ -142,6 +142,34 @@ for (const consumer of ['@expo/cli', '@expo/code-signing-certificates']) {
       }
     }
   }
+
+  // GHSA-w73w-hhm4-q25p: a multi-prime key (version 1 with otherPrimeInfos)
+  // is refused rather than read as a two-prime key whose signatures leak a
+  // factor of the modulus; an ordinary two-prime key still reads.
+  const keyAsn1 = forge.pki.privateKeyToAsn1(privateKey);
+  assert.equal(forge.pki.privateKeyFromAsn1(keyAsn1).n.equals(privateKey.n), true);
+  const multiPrime = forge.asn1.fromDer(forge.asn1.toDer(keyAsn1));
+  multiPrime.value[0].value = forge.asn1.integerToDer(1).getBytes();
+  const integer = (value) =>
+    forge.asn1.create(
+      forge.asn1.Class.UNIVERSAL,
+      forge.asn1.Type.INTEGER,
+      false,
+      forge.asn1.integerToDer(value).getBytes(),
+    );
+  multiPrime.value.push(
+    forge.asn1.create(forge.asn1.Class.UNIVERSAL, forge.asn1.Type.SEQUENCE, true, [
+      forge.asn1.create(forge.asn1.Class.UNIVERSAL, forge.asn1.Type.SEQUENCE, true, [
+        integer(7),
+        integer(3),
+        integer(5),
+      ]),
+    ]),
+  );
+  assert.throws(
+    () => forge.pki.privateKeyFromAsn1(multiPrime),
+    /Only two-prime RSAPrivateKey version 0 is supported/,
+  );
 
   // GHSA-jc66-7q78-782g: an iteration count below 1 made the PKCS#12 key a
   // constant, so a MAC computed with that constant verified under any password.
@@ -324,5 +352,5 @@ for (const consumer of ['@expo/cli', '@expo/code-signing-certificates']) {
 }
 
 console.log(
-  'node-forge 1.4.3 with GHSA-86w9-cpqp-85rv repair: exact installed repair, valid/malformed signatures, PKCS#12 forgery, PEM, modInverse, OID, GCM, CBC, CA-store, Ed25519, HTTP whitespace and TLS session/compression checks passed for both Expo consumers',
+  'node-forge 1.4.4 with GHSA-86w9-cpqp-85rv repair: exact installed repair, valid/malformed signatures, multi-prime key refusal, PKCS#12 forgery, PEM, modInverse, OID, GCM, CBC, CA-store, Ed25519, HTTP whitespace and TLS session/compression checks passed for both Expo consumers',
 );
