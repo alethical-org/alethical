@@ -1,4 +1,4 @@
-// Everything @alethical/shared re-exports must build inside Alethical Finance's Vite
+// Everything @alethical/shared re-exports must build inside Alethical.AI's Vite
 // app, which has no React Native. This walks the whole import graph behind every
 // subpath the package offers and fails on anything that would pull alethical.com's
 // phone-first framework or its app-only code into Finance

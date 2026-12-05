@@ -1,8 +1,8 @@
-# Alethical Finance — architecture and access decisions
+# Alethical.AI — architecture and access decisions
 
 <!-- describes: alethical/api/routers/finance_identities.py, alethical/api/services/identity_confirmations.py, alethical/api/services/finance_identity_directory.py, alethical/api/services/finance_station_checks.py, apps/finance/src/App.tsx, apps/finance/src/routeLoading.tsx, apps/finance/src/api/read.ts, apps/finance/src/parts/CampaignFinance.tsx -->
 
-**Net:** Alethical Finance is a sign-in-only research product for law firms and their
+**Net:** Alethical.AI is a sign-in-only research product for law firms and their
 political committees. It runs on the same records, database, server and product rules as
 alethical.com; only its screens are separate. Ordinary accounts have the same access; shared research accounts can only read, and every research tool lives in Finance.
 
@@ -10,6 +10,12 @@ Finance's primary address is [alethical.ai](https://alethical.ai).
 Links to [alethicalfinance.com](https://alethicalfinance.com) and
 [finance.alethical.com](https://finance.alethical.com) redirect to the same page on
 the primary address.
+
+Readers see the name Alethical.AI. Code, folders, tables, settings, browser storage keys
+and the Vercel project keep the internal name `finance` (`apps/finance`,
+`finance_access`, `ALETHICAL_FINANCE_SIGN_IN_CODE_ENABLED`, `alethical-finance`), and
+these docs use "Finance" as short for Alethical.AI. Renaming those would sign readers
+out and move live settings for no visible gain.
 
 ## 1. Built once, used by both sites
 

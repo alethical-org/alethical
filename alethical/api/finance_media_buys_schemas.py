@@ -1,4 +1,4 @@
-"""Alethical Finance's Media buys answers: an allow list of every field it sends.
+"""Alethical.AI's Media buys answers: an allow list of every field it sends.
 
 A field reaches Finance only when a model here names it; every other key the
 shared readers return (``alethical/api/services/tv_ads.py``) is dropped, including

@@ -1,4 +1,4 @@
-"""Alethical Finance's identity confirmations: read, list, confirm, withdraw, merge, split.
+"""Alethical.AI's identity confirmations: read, list, confirm, withdraw, merge, split.
 
 Every route depends on the Finance access check, and every account has the same
 tools. A change records whether a team account made it, which only decides what

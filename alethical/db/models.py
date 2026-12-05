@@ -168,7 +168,7 @@ class FinanceResearchSession(Base):
 
 
 class FinanceAccessEntry(Base):
-    """1 address Alethical lets into Alethical Finance; never committed anywhere.
+    """1 address Alethical lets into Alethical.AI; never committed anywhere.
 
     Every active ordinary entry has the same Finance access. Research accounts
     use separate tables. ``is_alethical_team`` grants
@@ -232,7 +232,7 @@ def _sql_list(values: tuple[str, ...]) -> str:
 
 
 class FinanceSignInCode(Base):
-    """1 emailed Alethical Finance sign-in code, kept only as a salted hash.
+    """1 emailed Alethical.AI sign-in code, kept only as a salted hash.
 
     Sent only to an active access-list address; it expires and works once
     (docs/architecture/alethical-finance-architecture.md §3). It is proved only
@@ -303,7 +303,7 @@ IDENTITY_REFERENCE_SEQUENCES = {
 
 
 class IdentityEntity(Base):
-    """A person or organization Alethical Finance has confirmed across records.
+    """A person or organization Alethical.AI has confirmed across records.
 
     It ties records together only through ``IdentityConfirmation`` rows that name
     their evidence. ``merged`` keeps the id and its confirmations, redirecting to
@@ -6643,7 +6643,7 @@ class TVAdConnection(UUIDPrimaryKeyMixin, Base):
 
 
 class _FinanceTVCheck(UUIDPrimaryKeyMixin):
-    """What every check an Alethical Finance account makes on an original station
+    """What every check an Alethical.AI account makes on an original station
     file carries: the exact version it quotes, its evidence, whether a team account
     made it, and its 1 withdrawal (docs/architecture/alethical-finance-architecture.md
     §5). No account identity is kept, and no Finance answer serves

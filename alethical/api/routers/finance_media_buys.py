@@ -1,4 +1,4 @@
-"""Alethical Finance's Media buys: TV station files, read and checked by every
+"""Alethical.AI's Media buys: TV station files, read and checked by every
 Finance account.
 
 Behind the Finance access check, through the same readers alethical.com's

@@ -1,4 +1,4 @@
-"""Alethical Finance's sign-in by emailed code, sent by Alethical itself.
+"""Alethical.AI's sign-in by emailed code, sent by Alethical itself.
 
 Finance has no sign-up (Finance access decisions, issue 2741), and whether an
 address is on its access list names a client, so no answer may reveal it. The

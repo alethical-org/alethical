@@ -2,7 +2,7 @@
 
 <!-- describes: alethical/eval/finance_names.py, scripts/finance_name_eval.py, alethical/eval/fixtures/finance_name_pairs.json, alethical/eval/fixtures/finance_name_searches.json -->
 
-Net: this measures whether a name in Alethical Finance lands on the right record.
+Net: this measures whether a name in Alethical.AI lands on the right record.
 It checks 2 things: whether 2 printed spellings of one filer are grouped together on
 a name page, and whether typing a person's name puts their record among the 3
 results Finance search shows. The answers come from the Campaign Finance Board's own

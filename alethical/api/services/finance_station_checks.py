@@ -1,4 +1,4 @@
-"""Alethical Finance's own checks on original TV station files.
+"""Alethical.AI's own checks on original TV station files.
 
 Every Finance account records facts, dates and connections on the exact original
 version a station filed, validated by the rules alethical.com's review uses

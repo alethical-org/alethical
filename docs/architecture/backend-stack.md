@@ -126,7 +126,7 @@ trusting it (`alethical/api/auth.py`, `alethical/api/services/auth.py`). An addr
 counts as the reader's identity once Supabase says it was confirmed, which is what stops one
 person claiming another person's account by typing their address.
 
-Alethical Finance, the sign-in-only research product, admits only addresses on its access
+Alethical.AI, the sign-in-only research product, admits only addresses on its access
 list, the `finance_access_entry` table. Every route under `/api/v1/finance/` depends on 1
 check (`require_finance_access` in `alethical/api/finance_access.py`), which reads the
 account's current confirmed address from Supabase's own account records on every request,
@@ -195,7 +195,7 @@ startup which of those is missing, so a misconfigured key shows up in the log in
 silently lost mail. The free plan's daily and monthly caps are read back from Resend's own
 response headers rather than assumed.
 
-Alethical Finance's sign-in codes use the same transport and provider key, behind the
+Alethical.AI's sign-in codes use the same transport and provider key, behind the
 separate `ALETHICAL_FINANCE_SIGN_IN_CODE_ENABLED` switch. Resend's free plan allows 100
 emails a day and 3,000 a month, shared by Contact us, comment alerts, alethical.com's
 sign-in emails (Supabase sends them through Resend) and Finance's codes. Finance takes at

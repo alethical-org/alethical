@@ -1,4 +1,4 @@
-"""The 1 access check every Alethical Finance endpoint depends on.
+"""The 1 access check every Alethical.AI endpoint depends on.
 
 Ordinary accounts use the current confirmed address and access list. Shared
 research accounts use separate, revocable Finance-only sessions and may only
