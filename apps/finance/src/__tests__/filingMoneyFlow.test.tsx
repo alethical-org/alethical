@@ -166,6 +166,7 @@ describe('source-backed spending chart', () => {
     act(() => root.render(<OriginalFilingCitation row={id} version={version} page={4} />));
     await act(async () => host.querySelector('button')!.click());
     expect(writeText.mock.calls[0][0]).toContain('PDF page 4. ' + locator);
+    expect(writeText.mock.calls[0][0]).toContain('Alethical.AI (sign-in required)');
     expect(writeText.mock.calls[0][0]).not.toContain('from=');
     expect(host.textContent).toContain('Citation copied');
     act(() => root.render(<OriginalFilingCitation row={id} version={version} page={8} />));

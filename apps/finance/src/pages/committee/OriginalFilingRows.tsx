@@ -156,7 +156,7 @@ export function OriginalFilingCitation({
     ' · PDF page ' +
     page +
     (read.data?.original?.page_count ? ' of ' + read.data.original.page_count : '');
-  const citation = `${pageSource.source}, registration 41047. Jan 1 – Sep 20, 2022, original filing. ${heading}. ${locator}. Alethical.AI Finance (sign-in required): ${new URL(link, window.location.origin).href}`;
+  const citation = `${pageSource.source}, registration 41047. Jan 1 – Sep 20, 2022, original filing. ${heading}. ${locator}. Alethical.AI (sign-in required): ${new URL(link, window.location.origin).href}`;
   async function copy() {
     try {
       await navigator.clipboard.writeText(citation);
