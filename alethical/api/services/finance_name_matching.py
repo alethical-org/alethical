@@ -12,8 +12,9 @@ from __future__ import annotations
 import re
 import unicodedata
 from difflib import SequenceMatcher
+from functools import partial
 
-from sqlalchemy import and_, case, false, func, or_, select
+from sqlalchemy import and_, case, false, func, or_, select, text
 
 from alethical.api.services.campaign_finance_register import (
     name_contains,
@@ -485,7 +486,42 @@ def configure_discovery(db):
     return None
 
 
-def _edit_candidate_word(column, word):
+def prepare_discovery_match(db, typed: str):
+    """Allow the indexed one- or two-letter word prefix in this transaction only."""
+    if any(len(word) in (7, 8) for word in _tokens(typed)):
+        db.execute(text("SET LOCAL pg_trgm.word_similarity_threshold = 0.49"))
+        return partial(indexed_discovery_match, prefix_index=True)
+    return indexed_discovery_match
+
+
+def _two_edit_fragments(column, word, prefix_index):
+    """At least one of three contiguous fragments survives up to two edits.
+
+    Each insertion, deletion, substitution or swap within a fragment can spoil
+    only that fragment. A swap across a cut can spoil two. Include the known
+    swapped outer edge for each cut: if another edit spoils the opposite end,
+    this edge still survives. The exact spelling predicate decides the result.
+    """
+    first = min(len(word) - 6, len(word) // 3)
+    second = (len(word) + first) // 2
+    prefixes = (word[:first], word[: first - 1] + word[first])
+    fragments = (
+        word[first:second],
+        word[second:],
+        word[second - 1] + word[second + 1 :],
+    )
+    # The first one or two letters of a word share at least 1/2 or 2/3 of
+    # their padded trigrams with its start. Only a prepared transaction uses
+    # this index operator. All the other fragments contain at least 3 letters.
+    prefix = (
+        [column.op("%>")(part) for part in prefixes]
+        if first < 3 and prefix_index
+        else [name_contains(column, part) for part in prefixes]
+    )
+    return or_(*prefix, *(name_contains(column, part) for part in fragments))
+
+
+def _edit_candidate_word(column, word, *, prefix_index=False):
     if len(word) in (5, 6):
         # These lengths allow only one edit, including an adjacent swap. Keep
         # every such word as an indexed regex candidate, then let the shared
@@ -513,6 +549,13 @@ def _edit_candidate_word(column, word):
             + "|".join(sorted(variants))
             + r")(?:$|[^[:alnum:]])"
         )
+    if (
+        len(word) >= 7
+        and word.isascii()
+        and word.isalpha()
+        and (prefix_index or len(word) >= 9)
+    ):
+        return _two_edit_fragments(column, word, prefix_index)
     # Each character absent from the query requires one edit. Adjacent swaps
     # change no characters. This necessary condition is cheaper than splitting
     # every source row into tokens; the final distance test still decides.
@@ -526,7 +569,7 @@ def _edit_candidate_word(column, word):
     return column.op("~*")(pattern)
 
 
-def indexed_discovery_match(column, typed: str):
+def indexed_discovery_match(column, typed: str, *, prefix_index=False):
     """Necessary candidate conditions for large source tables, without a cutoff."""
     if any(char in typed for char in "%_\\"):
         return name_contains(column, typed)
@@ -536,7 +579,7 @@ def indexed_discovery_match(column, typed: str):
         return (
             or_(
                 name_contains(column, word),
-                _edit_candidate_word(column, word),
+                _edit_candidate_word(column, word, prefix_index=prefix_index),
                 *(
                     column.op("~*")(r"\m" + re.escape(alias) + r"\M")
                     for alias, expanded in _WORDS.items()

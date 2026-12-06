@@ -353,6 +353,59 @@ def principals_page(
     }
 
 
+def _lobbyist_names(pair, query, name_match, prefer_direct):
+    lobbyist = schema.LobbyistRow
+    association = schema.LobbyistAssociation
+    where = [lobbyist.snapshot_id == pair.lobbyist_snapshot_id]
+    if query.strip():
+        where.append((name_match or name_contains)(lobbyist.name, query.strip()))
+    counts = (
+        select(func.count(func.distinct(association.entity_id)))
+        .where(
+            association.snapshot_id == pair.lobbyist_snapshot_id,
+            association.registration_number == lobbyist.registration_number,
+        )
+        .scalar_subquery()
+    )
+    return (
+        select(
+            lobbyist.registration_number,
+            lobbyist.name,
+            lobbyist.formatted_name,
+            counts.label("principal_count"),
+        )
+        .where(*where)
+        .order_by(
+            *(
+                (name_words_contain(lobbyist.name, query).desc(),)
+                if prefer_direct and query
+                else ()
+            ),
+            lobbyist.name,
+            lobbyist.registration_number,
+        )
+    )
+
+
+def lobbyist_search_page(db, pair, *, query, limit, name_match=None):
+    """Name search needs affiliations and the total, even when the page fills."""
+    if pair is None:
+        return {"state": UNAVAILABLE, "lobbyists": [], "total": None, "has_more": False}
+    names = _lobbyist_names(pair, query, name_match, bool(name_match))
+    rows = (
+        db.execute(names.add_columns(func.count().over().label("total")).limit(limit))
+        .mappings()
+        .all()
+    )
+    total = rows[0]["total"] if rows else 0
+    return {
+        "state": REPORTED if rows else NOT_REPORTED,
+        "lobbyists": rows,
+        "total": total,
+        "has_more": len(rows) < total,
+    }
+
+
 def lobbyists_page(
     db: Session,
     pair: PublishedPair | None,
@@ -393,20 +446,6 @@ def lobbyists_page(
                 "eligible_count": None,
             },
         }
-    lobbyist = schema.LobbyistRow
-    association = schema.LobbyistAssociation
-    where = [lobbyist.snapshot_id == pair.lobbyist_snapshot_id]
-    if query.strip():
-        where.append((name_match or name_contains)(lobbyist.name, query.strip()))
-    total = db.scalar(select(func.count()).select_from(lobbyist).where(*where))
-    counts = (
-        select(func.count(func.distinct(association.entity_id)))
-        .where(
-            association.snapshot_id == pair.lobbyist_snapshot_id,
-            association.registration_number == lobbyist.registration_number,
-        )
-        .scalar_subquery()
-    )
     donations = annual_donations(db, pair.lobbyist_snapshot_id)
     years = donations.metadata["available_years"]
     selected_year = year if year is not None else (years[0] if years else None)
@@ -414,24 +453,8 @@ def lobbyists_page(
     available = donations.metadata["state"] == REPORTED
     # The roster is small; fetch projected names once and order the whole match
     # set, never just the current page. Source names and numbers break amount ties.
-    rows = db.execute(
-        select(
-            lobbyist.registration_number,
-            lobbyist.name,
-            lobbyist.formatted_name,
-            counts.label("principal_count"),
-        )
-        .where(*where)
-        .order_by(
-            *(
-                (name_words_contain(lobbyist.name, query).desc(),)
-                if prefer_direct and query
-                else ()
-            ),
-            lobbyist.name,
-            lobbyist.registration_number,
-        )
-    ).all()
+    rows = db.execute(_lobbyist_names(pair, query, name_match, prefer_direct)).all()
+    total = len(rows)
     people = []
     for row in rows:
         key = (row.registration_number, selected_year)
