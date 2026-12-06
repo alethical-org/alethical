@@ -83,7 +83,6 @@ from alethical.api.services.campaign_finance_search import (
     PersonResult,
     search as search_campaign_finance_names,
 )
-from alethical.api.services.committee_stated_by_kind import stated_by_kind
 from alethical.api.services.committee_notices import (
     attached_statements,
     committee_notices,
@@ -91,7 +90,6 @@ from alethical.api.services.committee_notices import (
     statement_links,
     statements_copied_on,
 )
-from alethical.api.services.committee_donor_states import donor_states
 from alethical.api.services.source_notices import source_notices
 from alethical.api.services.committee_name_connections import name_connections
 from alethical.api.services.committee_finance import (
@@ -118,6 +116,7 @@ from alethical.api.services.outside_spending import (
 from alethical.api.services.outside_spending_names import outside_spending_names
 from alethical.api.services.issue_bills import MIN_ISSUE_LENGTH, matched_issue_bill_ids
 from alethical.api.services.legislator_finance import (
+    checked_donor_breakdowns,
     confirmed_committee_links,
     confirmed_member_for_committee,
     legislator_finance,
@@ -3539,8 +3538,9 @@ def committee_finance_for_year(
                     db, release, committee=committee, year=year
                 ),
             )
-        by_kind = stated_by_kind(db, release, registration_number, year)
-        by_state = donor_states(db, release, registration_number, year)
+        by_kind, by_state = checked_donor_breakdowns(
+            db, release, registration_number, year
+        )
         connections = name_connections(db, release, registration_number, year)
         split = (
             split_for_committee(

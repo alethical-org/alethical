@@ -81,6 +81,7 @@ shown, no split, no composition bar -- and only the sentence differs.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
@@ -656,7 +657,7 @@ def named_money_split(
     named_cash_total: Decimal | None,
     withheld_filer_years: frozenset[tuple[str, int]],
     stated_split_state: str,
-    report_corrections: int | None = None,
+    report_corrections: int | None | Callable[[], int | None] = None,
     generations_differ: bool = False,
 ) -> NamedMoneySplit:
     """Whether this committee-year's split may be drawn, and what it is.
@@ -690,7 +691,7 @@ def split_from_money_in(
     named_cash_total: Decimal | None,
     withheld_filer_years: frozenset[tuple[str, int]],
     stated_split_state: str,
-    report_corrections: int | None = None,
+    report_corrections: int | None | Callable[[], int | None] = None,
     generations_differ: bool = False,
 ) -> NamedMoneySplit:
     """Whether this committee-year's split may be drawn, and what it is.
@@ -772,7 +773,10 @@ def split_from_money_in(
         numbers cannot be subtracted -- so neither may borrow the sentence that says
         they do (#1648).
         """
-        if report_corrections is not None and report_corrections > 0:
+        corrections = (
+            report_corrections() if callable(report_corrections) else report_corrections
+        )
+        if corrections is not None and corrections > 0:
             return outcome(SPLIT_REPORTED_TOTAL_PREDATES_A_CORRECTION)
         return outcome(SPLIT_FIGURES_DO_NOT_LINE_UP)
 
@@ -875,6 +879,21 @@ def split_from_money_in(
     return outcome(SPLIT_SHOWN, remainder)
 
 
+def checked_donor_breakdowns(
+    db: Session, release: Release, registration_number: str, year: int
+) -> tuple[StatedByKind | None, DonorStates | None]:
+    # Both breakdowns require an agreeing verdict for this exact pairing of
+    # published files. The pinned money read already holds that verdict. A pass
+    # still needs each breakdown's own checks (including the filing cutoff).
+    verdict = stated_split_for_year(db, release, registration_number, year)
+    if not verdict.may_show_a_split:
+        return None, None
+    return (
+        stated_by_kind(db, release, registration_number, year),
+        donor_states(db, release, registration_number, year),
+    )
+
+
 def split_for_committee(
     db: Session,
     release: Release,
@@ -925,7 +944,7 @@ def split_for_committee(
         # Whether the committee has refiled this year's report with different figures.
         # Read from the Board's own report catalogue rather than inferred, and only
         # consulted where a subtraction has already refused to run.
-        report_corrections=report_corrections(db, registration_number, year),
+        report_corrections=lambda: report_corrections(db, registration_number, year),
         stated_split_state=_stated_split_state(stated.status),
         # Whether the live filings snapshot is the one this release was checked
         # against. Read once per pinned request off the release row and the memoized
@@ -1110,8 +1129,9 @@ def legislator_finance(
         # comes off the Board's filings snapshot rather than off this release, so a
         # committee absent from one can still be answered from the other.
         schedule = committee_filing_schedule(db, link.registration_number, year=year)
-        by_kind = stated_by_kind(db, release, link.registration_number, year)
-        by_state = donor_states(db, release, link.registration_number, year)
+        by_kind, by_state = checked_donor_breakdowns(
+            db, release, link.registration_number, year
+        )
         connections = name_connections(db, release, link.registration_number, year)
         if finance is None:
             # A confirmed link to a registration number the current release holds no
