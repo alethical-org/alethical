@@ -222,7 +222,8 @@ def scope_line(context, report):
             parts.append("All filing years")
             cid = context.get("id")
             has_paged_rows = any(
-                item["context_id"] == cid for item in report.get("evidence_sets", [])
+                cid in bulk.context_ids(item)
+                for item in report.get("evidence_sets", [])
             )
             if not has_paged_rows:
                 years = sorted(

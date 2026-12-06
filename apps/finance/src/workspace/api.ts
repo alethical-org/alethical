@@ -55,7 +55,13 @@ export interface ReportSummary {
   finding_count: number;
 }
 export interface ReportDetail extends ReportSummary {
-  evidence_sets?: { id: string; context_id: string; count: number; added_count: number }[];
+  evidence_sets?: {
+    id: string;
+    context_id: string;
+    context_ids?: string[];
+    count: number;
+    added_count: number;
+  }[];
   contexts: InvestigationContext[];
   findings: Finding[];
   gaps: string[];

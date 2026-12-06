@@ -555,7 +555,10 @@ def test_large_filtered_report_frozen_paginated_exact_complete_outputs(
             "expected_revision": resumed["revision"],
             "add_groups": [
                 {**preparation, "mode": "selected", "ids": ["r1", "extra"]},
-                *groups,
+                *[
+                    {**group, "context": {**ctx, "question": "Who else paid?"}}
+                    for group in groups
+                ],
             ],
         },
     )
@@ -565,6 +568,15 @@ def test_large_filtered_report_frozen_paginated_exact_complete_outputs(
         merged["finding_count"] == 1004 and merged["totals"][0]["amount"] == "1233.69"
     )
     assert merged["mutation"] == {"added": 1, "already_present": 1004, "removed": 0}
+    updated_contexts = [c["id"] for c in merged["contexts"]]
+    assert len(merged["evidence_sets"]) == 1 and len(updated_contexts) == 2
+    first_draft = api("GET", path + "/evidence-sets/" + sid + "?limit=1").json()["data"]
+    assert first_draft["items"][0]["context_ids"] == updated_contexts
+    assert (
+        next(f for f in merged["findings"] if f["id"] == "r1")["context_ids"]
+        == updated_contexts
+    )
+    assert page("").json()["data"]["items"][0]["context_ids"] == updated_contexts[:1]
     assert page("").json()["data"]["count"] == 1003  # v1 retains every member
 
     removed = api(
@@ -584,6 +596,35 @@ def test_large_filtered_report_frozen_paginated_exact_complete_outputs(
         "count"
     ] == 1001
     assert page("").json()["data"]["items"][0]["id"] == "r0"
+
+    # A different filtered set can overlap most of this report as well. Keep the
+    # overlap's third investigation on each matching row, without duplicating it.
+    other_context = {
+        **ctx,
+        "question": "Who bought print?",
+        "scope": {**ctx["scope"], "term": "print"},
+    }
+    other = {**preparation, "context": other_context}
+    other_set = post(api, "/evidence-sets", other)["id"]
+    joined = api(
+        "PUT",
+        path + "/draft",
+        {
+            "request_id": str(uuid4()),
+            "expected_revision": removed["revision"],
+            "add_groups": [
+                {**other, "mode": "all_filtered", "evidence_set_id": other_set}
+            ],
+        },
+    ).json()["data"]
+    assert joined["finding_count"] == removed["finding_count"]
+    context_ids = [c["id"] for c in joined["contexts"]]
+    assert len(context_ids) == 3
+    matching = api("GET", path + "/evidence-sets/" + sid + "?limit=1").json()["data"][
+        "items"
+    ][0]
+    assert matching["id"] == "r2" and matching["context_ids"] == context_ids
+    assert page("").json()["data"]["items"][0]["context_ids"] == context_ids[:1]
 
 
 def test_large_evidence_preparation_rolls_back_partial_source_failure_and_retries(

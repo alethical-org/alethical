@@ -274,6 +274,11 @@ def summary_for(db, owner, set_id, prior, inline):
     return count, amount or 0, int(known or 0), int(missing or 0), kinds or 0
 
 
+def context_ids(group):
+    # Earlier snapshots stored just the first question on each attachment.
+    return group.get("context_ids") or [group["context_id"]]
+
+
 def attach(db, owner, draft, group, cid):
     collection = require(db, owner, group.evidence_set_id)
     if (
@@ -283,10 +288,17 @@ def attach(db, owner, draft, group, cid):
     ):
         raise HTTPException(409, "This complete result is not ready for this scope")
     sets = draft.setdefault("evidence_sets", [])
-    if any(s["id"] == str(collection.id) for s in sets):
-        return collection.finding_count
+    for item in sets:
+        if item["id"] == str(collection.id):
+            item["context_ids"] = list(dict.fromkeys([*context_ids(item), cid]))
+            return collection.finding_count
     sets.append(
-        {"id": str(collection.id), "count": collection.finding_count, "context_id": cid}
+        {
+            "id": str(collection.id),
+            "count": collection.finding_count,
+            "context_id": cid,
+            "context_ids": [cid],
+        }
     )
     for gap in collection.gaps:
         if gap not in draft["gaps"]:
@@ -296,9 +308,23 @@ def attach(db, owner, draft, group, cid):
 
 def prepare_summary(db, owner, draft):
     previous = []
-    inline = {key_hash(f["evidence_key"]) for f in draft["findings"]} | set(
-        draft.get("excluded_members", [])
-    )
+    by_hash = {key_hash(f["evidence_key"]): f for f in draft["findings"]}
+    inline = set(by_hash) | set(draft.get("excluded_members", []))
+    groups = {
+        UUID(item["id"]): context_ids(item) for item in draft.get("evidence_sets", [])
+    }
+    if by_hash and groups:
+        # An inline finding can also occur in multiple large selections. Merge its
+        # matching contexts in a single indexed read without loading packed rows.
+        for key, ident in db.execute(
+            select(Member.key_hash, Member.set_id).where(
+                Member.owner == owner,
+                Member.set_id.in_(groups),
+                Member.key_hash.in_(by_hash),
+            )
+        ):
+            ids = by_hash[key]["context_ids"]
+            ids.extend(cid for cid in groups[ident] if cid not in ids)
     count, amount, known, missing, kinds = 0, 0, 0, 0, 0
     for item in draft.get("evidence_sets", []):
         ident = UUID(item["id"])
@@ -325,24 +351,53 @@ def frozen_rows(db, owner, draft, set_id=None, offset=0, limit=None, after=None)
     inline = {key_hash(f["evidence_key"]) for f in draft["findings"]} | set(
         draft.get("excluded_members", [])
     )
-    for group in draft.get("evidence_sets", []):
-        ident = UUID(group["id"])
+    groups = {
+        UUID(group["id"]): context_ids(group)
+        for group in draft.get("evidence_sets", [])
+    }
+    for ident, ids in groups.items():
         if set_id is None or set_id == ident:
             conditions = visible_conditions(owner, ident, prior, inline)
             if after is not None:
                 conditions.append(Member.position > after)
-            query = (
-                select(Member.position, Member.packed_finding)
-                .where(*conditions)
-                .order_by(Member.position)
-            )
+            query = select(Member.position, Member.packed_finding)
+            # Earlier groups' rows are already excluded. For this unique row,
+            # carry the questions from any later groups containing that same key.
+            later = [other for other in groups if other != ident and other not in prior]
+            if later:
+                other = aliased(Member)
+                overlaps = (
+                    select(func.array_agg(other.set_id))
+                    .where(
+                        other.owner == owner,
+                        other.set_id.in_(later),
+                        other.key_hash == Member.key_hash,
+                    )
+                    .correlate(Member)
+                    .scalar_subquery()
+                )
+                query = query.add_columns(overlaps)
+            query = query.where(*conditions).order_by(Member.position)
             rows = db.execute(
                 query.offset(offset).limit(limit).execution_options(yield_per=250)
             )
             try:
-                for position, packed in rows:
+                for position, packed, *overlaps in rows:
                     finding = json.loads(zlib.decompress(packed))
-                    finding["context_ids"] = [group["context_id"]]
+                    matched = set(overlaps[0] or []) if overlaps else set()
+                    finding["context_ids"] = list(
+                        dict.fromkeys(
+                            [
+                                *ids,
+                                *(
+                                    cid
+                                    for other in later
+                                    if other in matched
+                                    for cid in groups[other]
+                                ),
+                            ]
+                        )
+                    )
                     yield position, finding
             finally:
                 rows.close()

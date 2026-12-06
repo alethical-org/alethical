@@ -81,7 +81,9 @@ export function scopeText(context: InvestigationContext, report?: ReportDetail) 
     add('Record type', 'Campaign expenditures');
     if (!s.year) {
       parts.push('All filing years');
-      const partial = report?.evidence_sets?.some((set) => set.context_id === context.id);
+      const partial = report?.evidence_sets?.some((set) =>
+        (set.context_ids ?? [set.context_id]).includes(context.id ?? ''),
+      );
       if (report && !partial) {
         const years = new Set<string>();
         for (const finding of report.findings) {
