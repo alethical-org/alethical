@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { FinanceAuthClient } from '../auth/supabase';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearReadCache, useRead } from '../api/read';
@@ -13,7 +13,7 @@ const supabase = {
     getSession: async () => ({ data: { session: null } }),
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
   },
-} as unknown as SupabaseClient;
+} as unknown as FinanceAuthClient;
 
 function Probe({ path }: { path: string | null }) {
   const read = useRead<{ name: string }>(path);

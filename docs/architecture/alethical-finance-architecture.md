@@ -61,7 +61,9 @@ database.
 ### Opening election research without loading every page
 
 The public site, sign-in, access states, navigation shell and Finance Home load at
-startup. Other private pages load when opened, after the existing access and editing
+startup. Finance loads only the Supabase sign-in client. Its data reads go through the
+Finance API. Browser font addresses include a content hash so repeat visits reuse the
+same files until the font changes. Other private pages load when opened, after the existing access and editing
 checks. A cold election visit therefore downloads its own shared dependencies rather
 than every Finance page. The shell stays available while page code loads. Heading
 focus and saved Back/Forward scroll wait until the destination mounts; initial visits

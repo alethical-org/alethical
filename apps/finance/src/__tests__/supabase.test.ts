@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-const createClient = vi.fn(() => ({}));
-vi.mock('@supabase/supabase-js', () => ({ createClient }));
+const AuthClient = vi.fn(class {});
+vi.mock('@supabase/auth-js', () => ({ AuthClient }));
 
 describe('the Finance sign-in client', () => {
   it('uses PKCE, its own storage name, and finishes sign-in from the address', async () => {
@@ -13,19 +13,15 @@ describe('the Finance sign-in client', () => {
       googleSignIn: false,
       emailSignIn: false,
     });
-    expect(createClient).toHaveBeenCalledWith(
-      'https://project.example.test',
-      'sb_publishable_test',
-      {
-        auth: {
-          flowType: 'pkce',
-          persistSession: true,
-          autoRefreshToken: true,
-          detectSessionInUrl: true,
-          storageKey: STORAGE_KEY,
-        },
-      },
-    );
+    expect(AuthClient).toHaveBeenCalledWith({
+      url: 'https://project.example.test/auth/v1',
+      headers: { apikey: 'sb_publishable_test', Authorization: 'Bearer sb_publishable_test' },
+      flowType: 'pkce',
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+      storageKey: STORAGE_KEY,
+    });
     expect(STORAGE_KEY).toBe('alethical-finance-auth');
   });
 });
