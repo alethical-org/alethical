@@ -108,6 +108,14 @@ def test_caucus_matches_unique_sides_and_keeps_one_sided_records_out(monkeypatch
             ("1", date(2026, 8, 9), Decimal("12"), "no"): ([3], []),
         },
     )
+    # Every account except the last has a filing paired with the download through the cutoff.
+    monkeypatch.setattr(
+        caucus,
+        "covered_accounts",
+        lambda db, release, cutoff, registrations, dataset: {
+            key: cutoff for key in registrations if key != str(len(names) - 1)
+        },
+    )
     r = roles.read(None, roles.RoleScope(view="caucus", committee="20013"), limit=100)
     assert r["findings"][0]["fields"]["reconciled_amount"] == "35.50"
     assert r["findings"][1]["fields"]["reconciled_amount"] is None
@@ -115,4 +123,9 @@ def test_caucus_matches_unique_sides_and_keeps_one_sided_records_out(monkeypatch
         r["findings"][2]["fields"]["transfer_status"]
         == "No transfers observed in held rows"
     )
-    assert r["stats"]["covered_members"] == len(names) - 1
+    assert r["findings"][-1]["fields"]["reconciled_amount"] is None
+    assert (
+        r["findings"][-1]["fields"]["transfer_status"]
+        == "Filing coverage through cutoff unavailable"
+    )
+    assert r["stats"]["covered_members"] == len(names) - 2

@@ -9,7 +9,7 @@ from pathlib import Path
 from statistics import median
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, func
 from alethical.api.services import committee_finance
 from alethical.api.services.finance_workspace_evidence import digest
 from alethical.db import models as m
@@ -137,6 +137,33 @@ def money_records(db, release, fund, cutoff):
     return pairs
 
 
+def covered_accounts(db, release, cutoff, registrations, dataset):
+    """A checked, regular filing through the cutoff is needed to establish zero."""
+    if not release or not registrations:
+        return {}
+    paired = release.paired_filings(dataset)
+    if not paired:
+        return {}
+    report = m.CampaignFinanceFilingReport
+    excluded = committee_finance.withheld_filer_years(db, release)
+    result = db.execute(
+        select(report.registration_number, func.max(report.cut_off_date))
+        .where(
+            report.snapshot_id == paired,
+            report.filing_year == cutoff.year,
+            report.registration_number.in_(registrations),
+            report.special_election.is_(False),
+            report.cut_off_date >= cutoff,
+        )
+        .group_by(report.registration_number)
+    )
+    return {
+        account: day
+        for account, day in result
+        if (account, cutoff.year) not in excluded
+    }
+
+
 def compare(db, s, version, ids, offset, limit):
     from alethical.api.services.finance_role_records import finding
 
@@ -148,6 +175,15 @@ def compare(db, s, version, ids, offset, limit):
     chamber, party = FUNDS[s.committee]
     release = committee_finance.current_release(db)
     found = accounts(db, chamber)
+    registrations = {
+        reg for people in found.values() for regs in people.values() for reg in regs
+    }
+    payer_coverage = covered_accounts(
+        db, release, cutoff, registrations, m.CampaignFinanceDataset.expenditures
+    )
+    recipient_coverage = covered_accounts(
+        db, release, cutoff, {s.committee}, m.CampaignFinanceDataset.contributions
+    )
     grouped = defaultdict(list)
     for key, pair in money_records(db, release, s.committee, cutoff).items():
         grouped[key[0]].append((key, pair))
@@ -220,11 +256,12 @@ def compare(db, s, version, ids, offset, limit):
                             )
                         )
         measured = bool(reg and release)
-        amount = (
-            format(total, "f")
-            if measured and (not unresolved or observed > unresolved * 2)
-            else None
+        through_cutoff = bool(
+            measured
+            and s.committee in recipient_coverage
+            and all(a in payer_coverage for a in reg)
         )
+        amount = format(total, "f") if through_cutoff and not unresolved else None
         entry = finding(
             f"caucus:{s.committee}:{member['district_code']}:{member_name}",
             "caucus_member",
@@ -236,14 +273,25 @@ def compare(db, s, version, ids, offset, limit):
                 "recipient_registration": s.committee,
                 "candidate_registrations": ", ".join(reg) or None,
                 "legislator_id": next(iter(keyed)) if len(keyed) == 1 else None,
-                "reconciled_amount": amount if not unresolved else None,
+                "reconciled_amount": amount,
+                "payer_reports_through": min(
+                    (payer_coverage[a] for a in reg if a in payer_coverage),
+                    default=None,
+                ).isoformat()
+                if reg and all(a in payer_coverage for a in reg)
+                else None,
+                "recipient_report_through": recipient_coverage[s.committee].isoformat()
+                if s.committee in recipient_coverage
+                else None,
                 "transfer_status": "Account or file unavailable"
                 if not measured
                 else (
                     "One-sided or ambiguous filings"
                     if unresolved
                     else (
-                        "No transfers observed in held rows"
+                        "Filing coverage through cutoff unavailable"
+                        if not through_cutoff
+                        else "No transfers observed in held rows"
                         if not observed
                         else "Both files agree"
                     )
@@ -295,6 +343,6 @@ def compare(db, s, version, ids, offset, limit):
         "findings": candidates[offset : None if limit is None else offset + limit],
         "gaps": [
             "Membership follows the party designation on the June roster. Later leadership announcements can cover a different group.",
-            "Totals use matched payer and recipient rows dated through the cutoff. Missing amounts and one-sided records are excluded from comparisons.",
+            "Totals use matched payer and recipient rows dated through the cutoff. Comparisons require filing coverage on both sides. Missing amounts and one-sided records are excluded.",
         ],
     }
