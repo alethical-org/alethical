@@ -1,6 +1,7 @@
 """Measure only the active contribution file for its Donors overview."""
 
 from alembic import op
+from sqlalchemy import text
 
 revision = "0106_donor_type_totals"
 down_revision = "0105_finance_purpose_search"
@@ -38,7 +39,14 @@ def upgrade() -> None:
         op.execute(
             "ALTER TABLE cf_snapshot ADD COLUMN IF NOT EXISTS contribution_type_totals JSONB"
         )
-        op.execute(CURRENT_FILE_TOTALS)
+    # The column is already committed. SET LOCAL and the measurement run in
+    # one transaction even on a transaction pool. A failure rolls both back.
+    conn = op.get_bind()
+    previous = conn.scalar(text("SHOW statement_timeout"))
+    set_timeout = text("SELECT set_config('statement_timeout', :duration, true)")
+    conn.execute(set_timeout, {"duration": "60s"})
+    op.execute(CURRENT_FILE_TOTALS)
+    conn.execute(set_timeout, {"duration": previous})
 
 
 def downgrade() -> None:
