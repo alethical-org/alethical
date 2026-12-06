@@ -10,7 +10,7 @@ import { build, preview } from 'vite';
 
 // Runs entirely on loopback with the shipped Finance app and security headers.
 // Install the Playwright Chromium browser, or use PLAYWRIGHT_CHANNEL=chrome.
-test('Chrome saves the displayed original after the former 60-second expiry', async (t) => {
+async function openPdfReader(t) {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const scratch = await mkdtemp(path.join(tmpdir(), 'finance-pdf-'));
   let server;
@@ -52,6 +52,11 @@ test('Chrome saves the displayed original after the former 60-second expiry', as
       }),
     );
   }, token);
+  return { page, origin, scratch, token, headers };
+}
+
+test('Chrome saves the displayed original after the former 60-second expiry', async (t) => {
+  const { page, origin, scratch, token, headers } = await openPdfReader(t);
 
   const pdf = await readFile(
     new URL(
@@ -184,4 +189,74 @@ test('Chrome saves the displayed original after the former 60-second expiry', as
   assert.equal(page.url(), detail);
   await page.goBack();
   assert.equal(page.url(), directory);
+});
+
+test('a filed vendor payment retries the retained page and restores the selected source row', async (t) => {
+  const { page, origin, token } = await openPdfReader(t);
+  const folder = new URL('../../../alethical/data/investigation_documents/', import.meta.url);
+  const catalog = JSON.parse(await readFile(new URL('catalog.json', folder), 'utf8'));
+  const payment = catalog.findings['pro-jobs-2022-arena-abeler'];
+  const source = payment.citations[0];
+  const original = await readFile(new URL(source.document_id + '.pdf', folder));
+  const version = createHash('sha256').update(original).digest('hex');
+  const fields = payment.fields;
+  const entry = {
+    id: 'payment',
+    fields: { to_name: fields.payee, payment_date: fields.date, amount: fields.paid },
+    citations: [
+      { ...source, source: catalog.documents[source.document_id].title, source_version: version },
+    ],
+  };
+  let originalGets = 0;
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+  await page.route('**/api/v1/**', async (route) => {
+    const url = new URL(route.request().url());
+    if (route.request().headers().authorization !== 'Bearer ' + token)
+      return route.fulfill({ status: 401 });
+    if (url.pathname.endsWith('/finance/access')) return route.fulfill({ json: {} });
+    if (url.pathname.endsWith('/filing-flow/pro-jobs-majority'))
+      return route.fulfill({
+        json: {
+          data: {
+            findings: [entry],
+            receipts: [],
+            original: { page_count: 20, row_locators: { payment: source.locator } },
+          },
+        },
+      });
+    if (url.pathname.endsWith('/documents/' + source.document_id)) {
+      assert.equal(url.searchParams.get('version'), version);
+      if (++originalGets === 1) return route.fulfill({ status: 502 });
+      return route.fulfill({ contentType: 'application/pdf', body: original });
+    }
+    return route.fulfill({ status: 404 });
+  });
+  const from = origin + '/money/names/Arena%20Communications';
+  await page.goto(from);
+  const link = page.getByRole('link', { name: 'View Schedule B3' });
+  await link.click();
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('heading', { name: 'Schedule B3 · PDF page 8 of 20' })).toBeVisible();
+  const frame = page.locator('iframe[title="Original source, page 8"]');
+  await expect(frame).toHaveAttribute('src', /^blob:.*#page=8$/);
+  await expect
+    .poll(() =>
+      page
+        .frames()
+        .some(
+          (f) =>
+            f.url().startsWith('chrome-extension://') && f.parentFrame()?.url().startsWith('blob:'),
+        ),
+    )
+    .toBe(true);
+  await page.getByRole('button', { name: 'Copy citation' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Citation copied' })).toBeVisible();
+  assert.ok((await page.evaluate(() => navigator.clipboard.readText())).includes(source.locator));
+  assert.equal(originalGets, 2);
+  await page
+    .getByRole('link', { name: /Back to/ })
+    .first()
+    .click();
+  await expect(link).toBeFocused();
+  assert.equal(page.url(), from);
 });

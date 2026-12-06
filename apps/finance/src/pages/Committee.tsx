@@ -32,6 +32,7 @@ import { useAddressState } from '../ui/addressState';
 import { Dropdown, Empty, EvidencePanel, Refused, type Evidence } from '../ui/controls';
 import { BackLink, SourcesAndUpdates, WithArrow } from '../ui/parts';
 import { ProJobsFilingLink } from './roles/ChamberPrograms';
+import { OriginalFilingRows } from './committee/OriginalFilingRows';
 import { FilingMoneyFlow } from './committee/FilingMoneyFlow';
 import { CommitteeOfficers, CommitteeTransfers } from './roles/OfficerRecords';
 import { IndependentCard, RelatedCard } from './committee/Aside';
@@ -580,10 +581,33 @@ export function Committee({ match }: { match: RouteMatch }) {
           </h1>
         </header>
 
-        {registration === '41047' && !showFilingFlow && (
+        {registration === '41047' && (
+          <nav aria-label="September 2022 filing" className="f-chips">
+            <button
+              type="button"
+              className="f-chip"
+              aria-pressed={address.tab === 'receipts'}
+              onClick={() => setAddress({ tab: 'receipts', name: '', q: '' })}
+            >
+              Receipts
+            </button>
+            <button
+              type="button"
+              className="f-chip"
+              aria-pressed={focusIndependent}
+              onClick={() => setAddress({ tab: 'independent', name: '', q: '' })}
+            >
+              Support &amp; opposition
+            </button>
+          </nav>
+        )}
+        {registration === '41047' && !showFilingFlow && address.tab !== 'receipts' && (
           <p className="f-scope">
             <ProJobsFilingLink here={here} />
           </p>
+        )}
+        {registration === '41047' && address.tab === 'receipts' && (
+          <OriginalFilingRows view="receipts" here={here} />
         )}
         {showFilingFlow && <FilingMoneyFlow here={here} showExpenditure />}
         <CommitteeOfficers id={registration} />

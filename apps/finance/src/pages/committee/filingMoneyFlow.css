@@ -181,3 +181,68 @@
     min-height: 44px;
   }
 }
+.filing-ledger > p,
+.filing-original-citation p {
+  margin: 0.5rem 0 1rem;
+}
+.filing-ledger table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.filing-ledger td,
+.filing-ledger th {
+  text-align: left;
+  padding: 0.65rem 0.8rem 0.65rem 0;
+  vertical-align: middle;
+}
+.filing-ledger td.f-num {
+  white-space: nowrap;
+}
+.filing-ledger tbody {
+  border-top: 1px solid var(--line);
+}
+.filing-ledger a,
+.filing-original-citation button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.filing-original-citation {
+  margin: 1rem 0;
+}
+.filing-original-citation [role='status'] {
+  margin-inline-start: 0.75rem;
+}
+.filing-original-citation textarea {
+  display: block;
+  width: 100%;
+}
+@media (max-width: 767px) {
+  .filing-ledger thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .filing-ledger tbody,
+  .filing-ledger tr,
+  .filing-ledger td,
+  .filing-ledger th[scope='row'] {
+    display: block;
+  }
+  .filing-ledger tr {
+    padding: 0.5rem 0;
+  }
+  .filing-ledger tr + tr {
+    border-top: 1px solid var(--line);
+  }
+  .filing-ledger td {
+    padding: 0.15rem 0;
+  }
+  .filing-ledger td::before {
+    content: attr(data-label) ' ';
+    color: var(--muted);
+    margin-right: 0.3rem;
+  }
+}

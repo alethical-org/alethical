@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FilingMoneyFlow } from '../pages/committee/FilingMoneyFlow';
+import { OriginalFilingCitation, OriginalFilingRows } from '../pages/committee/OriginalFilingRows';
 import type { KeepProps } from '../workspace/actions';
 
 const { read, session, keep } = vi.hoisted(() => ({
@@ -133,6 +134,47 @@ describe('source-backed spending chart', () => {
     expect(expense.textContent).toContain('Support$3,683');
     expect(expense.textContent).toContain('OpposeNot established');
   });
+  it('keeps a receipt tied to its page, checked row and own return target', async () => {
+    const id = 'hospital-pac-pro-jobs-2022-contribution';
+    const locator = 'Schedule A1-CR, Minn Hospital PAC, registration 40714';
+    const fields = {
+      contributor: 'Minn Hospital PAC',
+      combined_contribution: '10000',
+      share_of_contributions: '1.2%',
+    };
+    const hospital = edge(id, fields, 4);
+    const citation = {
+      ...hospital.citations[0],
+      source: 'Pro Jobs Majority, 2022 September Report',
+      locator,
+    };
+    read.mockReturnValue({ data: { ...data, receipts: [{ ...hospital, citations: [citation] }] } });
+    const from = '/money/committees/41047?tab=receipts';
+    act(() => root.render(<OriginalFilingRows view="receipts" here={from} />));
+    const link = host.querySelector<HTMLAnchorElement>('td a')!;
+    expect(host.textContent).toContain('Minn Hospital PAC$10,0001.2%');
+    const url = new URL(link.href);
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({
+      row: id,
+      version,
+      page: '4',
+      from,
+    });
+    expect(link.dataset.returnKey).toBe('ledger-receipts-' + id);
+    const writeText = vi.fn();
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    act(() => root.render(<OriginalFilingCitation row={id} version={version} page={4} />));
+    await act(async () => host.querySelector('button')!.click());
+    expect(writeText.mock.calls[0][0]).toContain('PDF page 4. ' + locator);
+    expect(writeText.mock.calls[0][0]).toContain('Alethical.AI (sign-in required)');
+    expect(writeText.mock.calls[0][0]).not.toContain('from=');
+    expect(host.textContent).toContain('Citation copied');
+    act(() => root.render(<OriginalFilingCitation row={id} version={version} page={8} />));
+    expect(host.textContent).not.toContain('40714');
+    act(() => root.render(<OriginalFilingCitation row={id} version={'b'.repeat(64)} page={4} />));
+    expect(host.textContent).toBe('Original source');
+  });
+
   it('keeps the chosen source version and row across Back and rejects stale choices after a source change', () => {
     act(() => root.render(<FilingMoneyFlow here={here} showExpenditure />));
     act(() =>
