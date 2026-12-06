@@ -19,7 +19,13 @@ Include the **Optical centering for icon + label buttons** review in
 [design principles, the green visual system](design-principles.md#2-the-green-visual-system)
 for every affected control and state; record rendered coverage, not only coordinate checks.
 
-Alethical's frontend is **React Native + Expo, shipped to web via `react-native-web`**. Source is
+For first builds and live releases, follow the [drawing-to-production checks](https://github.com/euglopi/tool-settings/blob/main/shared/guides/build-completion.md#estimate-through-live-acceptance).
+For Alethical.AI, compare the signed-in page in `apps/finance` with the same Finance artboard, access level,
+content, input and width. This app uses React and CSS. Verify the rendered component, including inherited
+link states, loaded typefaces, page gutters and spacing between adjacent sections. The Research directory
+browser test checks these details at both sides of the 768px and 1100px layout changes.
+
+The civic frontend in `apps/frontend` is **React Native + Expo, shipped to web via `react-native-web`**. Source is
 `.tsx` using RN primitives (`<View>`, `<Text>`, `<Pressable>`, `<Image>`), **not** DOM/CSS/Tailwind.
 The snapshot is written for the DOM. Apply it like this:
 
