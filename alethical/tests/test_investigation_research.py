@@ -337,13 +337,21 @@ def test_published_donor_groups_match_unfiltered_source_and_preserve_search(
     finally:
         event.remove(bind, "before_cursor_execute", capture)
 
-    # Cached numbers cannot keep a nonempty source available after its rows are gone.
+    # Even one missing row makes the complete-file totals unsafe to show.
     finance_db.execute(
         delete(m.CampaignFinanceContributionRow).where(
-            m.CampaignFinanceContributionRow.snapshot_id == snapshot.id
+            m.CampaignFinanceContributionRow.snapshot_id == snapshot.id,
+            m.CampaignFinanceContributionRow.row_number == 80,
         )
     )
-    assert research.read(finance_db, scope)["state"] == "unavailable"
+    incomplete = research.read(finance_db, scope)
+    assert incomplete["state"] == "unavailable" and incomplete["total"] is None
+    assert (
+        research.read(finance_db, scope | {"q": "association"})["state"]
+        == "unavailable"
+    )
+    with pytest.raises(HTTPException, match="Open an available source"):
+        research.resolve_findings(finance_db, scope, old["source_version"])
 
 
 def test_donor_backfill_measures_only_a_complete_current_file(finance_db, board):

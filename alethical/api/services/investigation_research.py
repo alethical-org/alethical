@@ -377,16 +377,19 @@ def _money(db, s):
             kind="contribution",
             source_id=str(slot.snapshot_id),
         )
-    if s.topic == "donors" and s.tab == "overview" and s.year is None and not s.q:
-        measured, present = db.execute(
+    if s.topic == "donors" and s.tab == "overview":
+        measured, retained_rows = db.execute(
             select(
                 m.CampaignFinanceSnapshot.contribution_type_totals,
-                select(g.row_number).where(g.snapshot_id == slot.snapshot_id).exists(),
+                select(func.count())
+                .select_from(g)
+                .where(g.snapshot_id == slot.snapshot_id)
+                .scalar_subquery(),
             ).where(m.CampaignFinanceSnapshot.id == slot.snapshot_id)
         ).one()
-        if slot.row_count and not present:
+        if retained_rows != slot.row_count:
             return None
-        if measured is not None:
+        if measured is not None and s.year is None and not s.q:
             groups = (
                 func.jsonb_to_recordset(literal(measured, JSONB))
                 .table_valued(
