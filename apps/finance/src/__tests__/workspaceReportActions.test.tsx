@@ -462,6 +462,61 @@ describe('private report actions', () => {
     expect(item.querySelector('.wk-actions')?.textContent).toContain('Copy citation');
     expect(item.querySelector('.wk-actions')?.textContent).toContain('Remove');
     expect(item.querySelector('.wk-source')?.closest('details')?.textContent).toContain('row 7');
+    const details = item.querySelector('.wk-source')!.closest('details')!;
+    details.querySelector('summary')!.click();
+    expect(details.textContent).toContain('Board');
+    expect(item.querySelectorAll('a[href="https://source.example/document"]')).toHaveLength(1);
+  });
+  it('keeps one keyboard-accessible original when expanding citations, including distinct pages', async () => {
+    const citation = report.findings[0].citations[0];
+    const saved = {
+      ...report,
+      findings: [
+        {
+          ...report.findings[0],
+          citations: [
+            citation,
+            {
+              ...citation,
+              document_id: 'retained-filing',
+              pdf_page: 11,
+              locator: 'Schedule B1, row 4',
+            },
+            {
+              ...citation,
+              document_id: 'retained-filing',
+              pdf_page: 12,
+              locator: 'Schedule B1, row 6',
+            },
+          ],
+        },
+      ],
+    };
+    fetcher.mockImplementation(async () => json(saved));
+    await act(async () => root.render(<WorkspacePage page="report" id={saved.id} />));
+    await flush();
+    const item = host.querySelector('.wk-findings li')!;
+    const details = item.querySelector('.wk-source')!.closest('details')!;
+    const primary = item.querySelector<HTMLAnchorElement>('.wk-actions a')!;
+    const pageLinks = () =>
+      [...item.querySelectorAll<HTMLAnchorElement>('a')].filter(
+        (a) => a.href === primary.href && !a.closest('details:not([open])'),
+      );
+    expect(primary.textContent).toBe('Open original · page 11');
+    expect(pageLinks()).toEqual([primary]);
+    primary.focus();
+    expect(document.activeElement).toBe(primary);
+    details.querySelector('summary')!.click();
+    expect(details.open).toBe(true);
+    expect(pageLinks()).toEqual([primary]);
+    expect(details.textContent).toContain('Schedule B1, row 4');
+    expect(details.querySelector('a[href^="https://source.example/"]')).not.toBeNull();
+    expect(details.querySelector('a[href*="page=12"]')).not.toBeNull();
+    expect(item.querySelector('.wk-actions')?.textContent).toContain('Copy citation');
+    details.querySelector('summary')!.click();
+    expect(pageLinks()).toEqual([primary]);
+    primary.focus();
+    expect(document.activeElement).toBe(primary);
   });
   it('keeps cents, a source and its specific locator in version exports', () => {
     expect(money('4567.98')).toBe('$4,567');

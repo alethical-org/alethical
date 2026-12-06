@@ -95,7 +95,7 @@ export function FindingView({ finding: f, action }: { finding: Finding; action?:
         <details className="wk-details">
           <summary>Source details</summary>
           {f.citations.map((c, i) => (
-            <Source key={i} citation={c} />
+            <Source key={i} citation={c} primaryHref={localPath ?? sourceUrl} />
           ))}
         </details>
       )}
