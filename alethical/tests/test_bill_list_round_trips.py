@@ -230,3 +230,15 @@ def test_a_card_page_loads_only_the_analysis_it_draws(seed_database: None) -> No
     finally:
         transaction.rollback()
         connection.close()
+
+
+def test_bill_votes_do_not_read_unrelated_bill_details(seed_database: None) -> None:
+    from fastapi import Response
+
+    from alethical.api.routers.public import bill_votes
+
+    statements, result = _statements_while(
+        lambda db: bill_votes("94-2025-SF1832", db, Response())
+    )
+    assert result.page.limit == len(result.data)
+    assert len(statements) <= 6, statements
