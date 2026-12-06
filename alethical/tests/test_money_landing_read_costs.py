@@ -466,6 +466,54 @@ def test_the_directory_page_carries_its_own_total(db, published) -> None:
     assert len(sent.touching("cf_filer")) == 2, sent.sent
 
 
+def test_directory_rows_and_their_documented_types_arrive_together(
+    db, published
+) -> None:
+    release = committee_service.current_release(db)
+    _expenditure_row(db, published, SENATE_COMMITTEE, EXPENDITURE_CODE)
+    _contribution_row(db, published, SENATE_COMMITTEE, CONTRIBUTION_CODE)
+    _contribution_row(db, published, HOUSE_COMMITTEE, CONTRIBUTION_CODE)
+
+    with Statements() as sent:
+        page = register_committees(db, limit=25, offset=0, release=release)
+
+    assert {c.registration_number: c.sub_type for c in page.committees} == {
+        SENATE_COMMITTEE: EXPENDITURE_CODE,
+        HOUSE_COMMITTEE: CONTRIBUTION_CODE,
+    }
+    [types_read] = sent.touching("cf_contribution_row")
+    assert "cf_filer" in types_read
+
+
+@pytest.mark.parametrize("query", [None, "Port"])
+def test_filed_type_filter_uses_the_same_winning_code_as_the_page(db, published, query):
+    release = committee_service.current_release(db)
+    # Two documented codes in the preferred file, and an earlier-sorting code in
+    # the secondary file. Order by file priority first, then the code within it.
+    _expenditure_row(db, published, SENATE_COMMITTEE, "PF")
+    _expenditure_row(db, published, SENATE_COMMITTEE, "PC")
+    _contribution_row(db, published, SENATE_COMMITTEE, "BC")
+    for code, expected in (("PC", [SENATE_COMMITTEE]), ("PF", []), ("BC", [])):
+        page = register_committees(
+            db, query=query, filed_type=code, limit=25, offset=0, release=release
+        )
+        assert [row.registration_number for row in page.committees] == expected
+        assert all(row.sub_type == code for row in page.committees)
+        assert page.total == len(expected)
+
+
+def test_empty_first_register_page_needs_no_second_count(db, published) -> None:
+    release = committee_service.current_release(db)
+    with Statements() as sent:
+        page = register_committees(
+            db, query="absent name", limit=25, offset=0, release=release
+        )
+
+    assert page.committees == ()
+    assert page.total == 0
+    assert len(sent.touching("cf_filer")) == 2
+
+
 def test_a_page_past_the_end_still_answers_the_total(db, published) -> None:
     """An empty page carries no row to read the total off, so it is counted separately.
 
@@ -694,17 +742,17 @@ def test_the_money_landing_summary_costs_4_requests(client, db, published) -> No
     assert data["independent_expenditure_rows"]["row_count"] == 2
 
 
-def test_the_committee_directory_costs_4_requests(client, db, published) -> None:
-    """The /money/committees directory: 8 crossings before, 4 now.
+def test_the_committee_directory_costs_3_requests(client, db, published) -> None:
+    """The /money/committees directory: 3 database reads.
 
-    The release read carries the filings pointer (#2266); then the register's counts,
-    the page rows with their total, and the finer kinds from the 3 money files.
+    The release read carries the filings pointer (#2266); then the register's counts
+    and the page with its total and finer kinds from the 3 money files.
     """
     with Statements() as sent:
         response = client.get(COMMITTEES, params={"limit": 50, "offset": 0})
 
     assert response.status_code == 200
-    assert len(sent.sent) == 4, sent.sent
+    assert len(sent.sent) == 3, sent.sent
     data = response.json()["data"]
     assert data["page"]["total"] == 2
     assert data["register_total"] == 2
