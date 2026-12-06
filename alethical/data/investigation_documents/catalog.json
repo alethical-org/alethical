@@ -188,6 +188,34 @@
         "show": "0"
       },
       "retained": true
+    },
+    "house-hf1242-agenda": {
+      "title": "House Transportation Finance and Policy Committee agenda, March 10, 2025",
+      "official_url": "https://www.house.mn.gov/comm/docs/GVhRFgIkf0KTBjBCXFF4qg.pdf",
+      "sha256": "ea68507fe10cf93ae9a3d16a51d19b28d7bebb644ac7dc80116818367bc8993d",
+      "retrieved_at": "2026-12-06T04:26:08+00:00",
+      "retained": true
+    },
+    "house-hf1242-minutes": {
+      "title": "House Transportation Finance and Policy Committee minutes, March 10, 2025",
+      "official_url": "https://www.house.mn.gov/comm/docs/UMxMXgqbRkSdPyYHtXxtAQ.pdf",
+      "sha256": "3fdd2175091414be698f7383298dd67f77e4f9c68782db0de425e99044c83bd7",
+      "retrieved_at": "2026-12-06T04:26:40+00:00",
+      "retained": true
+    },
+    "board-lobbying-2025-annual": {
+      "title": "Minnesota Board, 2025 principal disbursements and registered lobbyists",
+      "official_url": "https://www.lrl.mn.gov/docs/2026/other/261582.pdf",
+      "sha256": "298c8c07ab2d95785fd3357f3dd659703dcfc7f80c1425b8c1919cddfe88325f",
+      "retrieved_at": "2026-12-06T04:26:43+00:00",
+      "retained": false
+    },
+    "mn-trucking-industry": {
+      "title": "Minnesota Trucking Association, About the MTA",
+      "official_url": "https://www.mntrucking.org/about-the-mta",
+      "sha256": "3c949eacbbd7f415ceecf8370b8f12cbf4a957afc526f7ad9235c345f3ee6638",
+      "retrieved_at": "2026-12-06T04:26:40+00:00",
+      "retained": false
     }
   },
   "board_rows": [
@@ -826,6 +854,67 @@
       "qualifications": [
         "The filing names Pro Jobs Majority as the spender"
       ]
+    },
+    "estenson-taft-trucking-agenda": {
+      "kind": "listed_representative",
+      "title": "House agenda lists Jeremy Estenson of Taft Advisors for Minnesota Trucking Association",
+      "fields": {
+        "date": "2025-03-10",
+        "firm": "Taft Advisors",
+        "represented_client": "Minnesota Trucking Association",
+        "subject": "HF 1242 · Commercial driver training",
+        "venue": "Minnesota House Transportation Finance and Policy Committee"
+      },
+      "citations": [
+        {
+          "document_id": "house-hf1242-agenda",
+          "pdf_page": 1,
+          "locator": "HF 1242, second listed testifier"
+        },
+        {
+          "document_id": "house-hf1242-minutes",
+          "pdf_page": 1,
+          "locator": "HF 1242, list of people recorded as testifying"
+        }
+      ],
+      "qualifications": [
+        "The minutes name John Hausladen and Pat Benner as the people who testified on HF 1242"
+      ]
+    },
+    "estenson-trucking-2025-registration": {
+      "kind": "registered_representation",
+      "title": "The Board lists Jeremy Estenson among the association’s registered lobbyists",
+      "fields": {
+        "year": 2025,
+        "registered_name": "Estenson, Jeremy",
+        "client_as_filed": "MN Trucking Assn",
+        "client_registration": "545"
+      },
+      "citations": [
+        {
+          "document_id": "board-lobbying-2025-annual",
+          "pdf_page": 115,
+          "locator": "MN Trucking Assn (545), registered lobbyists, Estenson, Jeremy"
+        }
+      ],
+      "qualifications": []
+    },
+    "mn-trucking-industry": {
+      "kind": "client_industry",
+      "title": "Minnesota Trucking Association identifies trucking as the industry it represents",
+      "fields": {
+        "client": "Minnesota Trucking Association",
+        "organization_type": "Trade association",
+        "industry": "Trucking"
+      },
+      "citations": [
+        {
+          "document_id": "mn-trucking-industry",
+          "pdf_page": null,
+          "locator": "About the MTA, description of its members and mission"
+        }
+      ],
+      "qualifications": []
     }
   },
   "cases": {
@@ -945,6 +1034,35 @@
           "object": "pro-jobs-2022-arena-abeler",
           "basis": [
             "Both schedules identify Pro Jobs Majority, registration 41047, in the same September report"
+          ]
+        }
+      ]
+    },
+    "transportation-representation": {
+      "title": "Trucking industry representation in Minnesota",
+      "finding_ids": [
+        "estenson-taft-trucking-agenda",
+        "estenson-trucking-2025-registration",
+        "mn-trucking-industry"
+      ],
+      "gaps": [
+        "These records cover one documented relationship and establish no personal campaign contribution"
+      ],
+      "relations": [
+        {
+          "subject": "estenson-taft-trucking-agenda",
+          "relation": "names_same_representative_and_client",
+          "object": "estenson-trucking-2025-registration",
+          "basis": [
+            "The House names the firm and represented client on March 10, 2025. The Board’s 2025 report names the lobbyist and client."
+          ]
+        },
+        {
+          "subject": "estenson-trucking-2025-registration",
+          "relation": "client_describes_industry",
+          "object": "mn-trucking-industry",
+          "basis": [
+            "The association describes its trucking industry members and mission"
           ]
         }
       ]

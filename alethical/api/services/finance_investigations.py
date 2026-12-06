@@ -48,6 +48,7 @@ DOCUMENT_TERMS = {
         "lacy johnson olympic media",
     ),
     "pro-jobs-majority": ("pro jobs majority",),
+    "transportation-representation": ("transportation", "transportation industry"),
     "david-neal": ("david neal",),
     "suite-730": (
         "suite 730",

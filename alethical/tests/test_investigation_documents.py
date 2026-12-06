@@ -229,3 +229,36 @@ def test_pro_jobs_separates_reported_contributions_and_independent_spending():
         t in pages[7].extract_text()
         for t in ["Abeler, Jim", "Arena Communications", "3,683.00"]
     )
+
+
+def test_transportation_agenda_registration_and_industry_have_separate_sources():
+    from alethical.api.services.finance_investigations import interpret
+
+    for query in ["Transportation", "Transportation industry?"]:
+        scope = interpret(query)
+        assert (
+            scope
+            and scope.kind == "document"
+            and scope.term == "transportation-representation"
+        )
+    scoped_payee = interpret("Which committees paid Transportation?")
+    assert scoped_payee and scoped_payee.kind == "payee"
+    case = docs.lookup_document_case("transportation-representation")
+    assert case
+    agenda, registration, industry = case.findings
+    assert agenda.kind == "listed_representative"
+    assert [c.document_id for c in agenda.citations] == [
+        "house-hf1242-agenda",
+        "house-hf1242-minutes",
+    ]
+    assert "John Hausladen and Pat Benner" in agenda.qualifications[0]
+    assert all(docs.document_original(ref.document_id) for ref in agenda.citations)
+    assert (
+        registration.fields["year"] == 2025
+        and registration.fields["client_registration"] == "545"
+    )
+    assert registration.citations[0].original_url.endswith("261582.pdf#page=115")
+    assert (
+        industry.citations[0].original_url == "https://www.mntrucking.org/about-the-mta"
+    )
+    assert all(not f.export_rows for f in case.findings)
