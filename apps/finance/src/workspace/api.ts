@@ -6,6 +6,7 @@ import { useFinanceSession } from '../auth/session';
 export type Scalar = string | number | boolean | null;
 export type ExportKind = 'payment' | 'chart' | 'filing_changes';
 export interface InvestigationContext {
+  id?: string;
   question: string;
   scope: Record<string, unknown>;
   trail: { label: string; path: string }[];

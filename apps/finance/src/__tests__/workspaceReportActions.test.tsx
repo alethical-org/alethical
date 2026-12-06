@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KeepFindings, SaveSearch } from '../workspace/actions';
 import { clearReadCache } from '../api/read';
 import type { InvestigationContext, ReportDetail } from '../workspace/api';
+import { scopeText, retrievalLine } from '../workspace/pieces';
 import { makeCsv, money } from '../workspace/outputs';
 import { WorkspacePage } from '../workspace/WorkspacePage';
 
@@ -281,7 +282,10 @@ describe('private report actions', () => {
     expect(Object.values(host.querySelectorAll('h3')).map((h) => h.textContent)).not.toContain(
       ctx.question,
     );
-    expect(host.textContent).toContain('Payee as filed: Acme · Filing year: 2026');
+    expect(host.querySelector('section h2')?.textContent).toBe('Scope');
+    expect(host.textContent).toContain(
+      'Payee as filed: Acme · Record type: Campaign expenditures · Filing year: 2026',
+    );
     expect(host.textContent).not.toContain('term Acme');
     expect([...host.querySelectorAll('a')].some((a) => a.textContent === 'Home')).toBe(false);
     const item = host.querySelector('.wk-findings li')!;
@@ -303,4 +307,35 @@ describe('private report actions', () => {
     expect(csv).toContain('Apģērbs');
     expect(csv).not.toContain('source_link');
   });
+});
+
+it('separates the requested scope from years observed, using only this question’s evidence', () => {
+  const c = { ...ctx, id: 'one', scope: { ...ctx.scope, year: null } },
+    other = { ...c, id: 'two' };
+  const findings = [2024, 2026, 2020, null].map((year, index) => ({
+    ...report.findings[0],
+    fields: { filing_year: year },
+    context_ids: [index === 2 ? 'two' : 'one'],
+  }));
+  const r = { ...report, contexts: [c, other], findings };
+  expect(scopeText(c, r)).toBe(
+    'Payee as filed: Acme · Record type: Campaign expenditures · All filing years · Filing years in saved findings: 2024, 2026',
+  );
+  expect(scopeText(ctx, r)).toBe(
+    'Payee as filed: Acme · Record type: Campaign expenditures · Filing year: 2026',
+  );
+  expect(
+    scopeText(c, {
+      ...r,
+      evidence_sets: [{ id: 'set', context_id: 'one', count: 2001, added_count: 2001 }],
+    }),
+  ).not.toContain('in saved findings');
+  const source = {
+    ...report.findings[0].citations[0],
+    locator: 'Board expenditure download, row 18',
+  };
+  expect(retrievalLine(source)).toBe('Download retrieved Dec 5, 2026');
+  expect(retrievalLine({ ...source, document_id: 'original' })).toBe(
+    'Original retrieved Dec 5, 2026',
+  );
 });

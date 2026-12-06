@@ -1,5 +1,5 @@
 import type { ExportKind, Finding, ReportDetail, Scalar } from './api';
-import { day, scopeText, sourceReaderUrl } from './pieces';
+import { day, scopeText, retrievalLine, sourceReaderUrl } from './pieces';
 
 export const outputLabels: Record<ExportKind, string> = {
   payment: 'Export payment CSV',
@@ -129,7 +129,7 @@ export function findingCitation(f: Finding) {
         c.locator,
         c.pdf_page ? 'Page ' + c.pdf_page : null,
         c.source_version ? 'Source version ' + c.source_version : null,
-        c.retrieved_at ? 'Retrieved ' + day(c.retrieved_at) : null,
+        retrievalLine(c),
         sourceReaderUrl(c),
       ]
         .filter(Boolean)
@@ -186,7 +186,7 @@ export function makeCsv(r: ReportDetail, kind: ExportKind) {
   for (const c of r.contexts)
     rows.push(
       ['question', c.question],
-      ['scope_and_filters', scopeText(c)],
+      ['scope_and_filters', scopeText(c, r)],
       ['trail', c.trail.map((t) => t.label).join(' > ')],
       ['reopen_address', c.position],
     );

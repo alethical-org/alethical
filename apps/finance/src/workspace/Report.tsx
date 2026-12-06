@@ -163,15 +163,9 @@ function ReportView({ report: r }: { report: ReportDetail }) {
       {status && <p role="status">{status}</p>}
       {r.contexts.length > 0 && (
         <section className="wk-card">
-          <h2>
-            {r.contexts.length > 1
-              ? 'Questions and scope'
-              : repeatsTitle(r.title, r.contexts[0].question)
-                ? 'Investigation scope'
-                : 'Question and scope'}
-          </h2>
+          <h2>Scope</h2>
           {r.contexts.map((c, i) => {
-            const scope = scopeText(c),
+            const scope = scopeText(c, r),
               trail = meaningfulTrail(c);
             return (
               <div className="wk-section" key={i}>

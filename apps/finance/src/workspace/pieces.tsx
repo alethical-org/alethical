@@ -9,6 +9,7 @@ import {
   type Collection,
   type Citation,
   type InvestigationContext,
+  type ReportDetail,
 } from './api';
 
 export function day(iso: string | null | undefined) {
@@ -34,7 +35,7 @@ export function external(url: string | null | undefined) {
     return null;
   }
 }
-export function scopeText(context: InvestigationContext) {
+export function scopeText(context: InvestigationContext, report?: ReportDetail) {
   const s = context.scope;
   const parts: string[] = [];
   function add(name: string, value: unknown) {
@@ -75,6 +76,28 @@ export function scopeText(context: InvestigationContext) {
     add('Filing cutoff', s.cutoff);
     if (s.view === 'connections') parts.push(s.during ? 'During service' : 'Any time');
     if (s.view === 'transfers') add('Transfers', s.direction);
+  }
+  if (s.kind === 'payee' || s.kind === 'purpose') {
+    add('Record type', 'Campaign expenditures');
+    if (!s.year) {
+      parts.push('All filing years');
+      const partial = report?.evidence_sets?.some((set) => set.context_id === context.id);
+      if (report && !partial) {
+        const years = new Set<string>();
+        for (const finding of report.findings) {
+          const belongs = context.id
+            ? finding.context_ids.includes(context.id)
+            : report.contexts.length === 1;
+          const year = String(finding.fields.filing_year ?? '');
+          if (belongs && /^\d{4}$/.test(year)) years.add(year);
+        }
+        if (years.size)
+          add(
+            (years.size === 1 ? 'Filing year' : 'Filing years') + ' in saved findings',
+            [...years].sort().join(', '),
+          );
+      }
+    }
   }
   add('Filing year', s.year);
   add('Payer registration', s.payer);
@@ -206,6 +229,16 @@ export function sourceReaderUrl(c: Citation) {
     ? new URL(path, window.location.origin).href
     : (external(c.original_url) ?? external(c.source_url));
 }
+export function retrievalLine(c: Citation) {
+  if (!c.retrieved_at) return 'Retrieval date not recorded';
+  const sourceKind =
+    c.document_id || c.original_url
+      ? 'Original retrieved'
+      : /\bdownload\b/i.test(c.locator ?? '') || /\.csv(?:[?#]|$)/i.test(c.source_url ?? '')
+        ? 'Download retrieved'
+        : 'Retrieved';
+  return sourceKind + ' ' + day(c.retrieved_at);
+}
 export function Source({ citation: c }: { citation: Citation }) {
   const url = external(c.source_url),
     localPath = heldSourcePath(c),
@@ -221,13 +254,7 @@ export function Source({ citation: c }: { citation: Citation }) {
         <strong>{c.source}</strong>
       )}
       <div>
-        {[
-          page ? 'Page ' + page : '',
-          c.locator,
-          c.retrieved_at ? 'Retrieved ' + day(c.retrieved_at) : 'Retrieval date not recorded',
-        ]
-          .filter(Boolean)
-          .join(' · ')}
+        {[page ? 'Page ' + page : '', c.locator, retrievalLine(c)].filter(Boolean).join(' · ')}
       </div>
       {localPath ? (
         <LocalLink path={localPath}>Open original{page ? ' · page ' + page : ''}</LocalLink>

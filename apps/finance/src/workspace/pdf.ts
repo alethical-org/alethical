@@ -12,7 +12,15 @@ import {
   type PDFPage,
 } from 'pdf-lib';
 import type { ReportDetail } from './api';
-import { day, external, scopeText, meaningfulTrail, repeatsTitle, sourceReaderUrl } from './pieces';
+import {
+  day,
+  external,
+  scopeText,
+  retrievalLine,
+  meaningfulTrail,
+  repeatsTitle,
+  sourceReaderUrl,
+} from './pieces';
 import {
   datedVersion,
   displayNote,
@@ -192,7 +200,7 @@ export async function reportPdf(r: ReportDetail): Promise<Blob> {
   await write(datedVersion(r));
   for (const c of r.contexts) {
     if (!repeatsTitle(r.title, c.question)) await heading(c.question);
-    const scope = scopeText(c);
+    const scope = scopeText(c, r);
     if (scope) await write(scope);
     const trail = meaningfulTrail(c);
     if (trail.length) await write('Started from ' + trail.map((t) => t.label).join(' › '));
@@ -230,7 +238,7 @@ export async function reportPdf(r: ReportDetail): Promise<Blob> {
           c.locator,
           c.pdf_page ? 'Page ' + c.pdf_page : null,
           c.source_version,
-          c.retrieved_at ? 'Retrieved ' + day(c.retrieved_at) : null,
+          retrievalLine(c),
         ]
           .filter(Boolean)
           .join(' · '),
