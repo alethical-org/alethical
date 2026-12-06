@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { Session, SupabaseClient } from '@supabase/supabase-js';
+import type { Session } from '@supabase/auth-js';
+import type { FinanceAuthClient } from '../auth/supabase';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../App';
@@ -42,7 +43,7 @@ function fakeSupabase() {
       }),
       signOut: async () => ({ error: null }),
     },
-  } as unknown as SupabaseClient;
+  } as unknown as FinanceAuthClient;
 }
 
 function received(
