@@ -109,3 +109,23 @@ def test_rank_uses_the_whole_year_and_exact_name_comparison(
     spelling = next(row for row in partial["alternatives"] if row["name"] == VENDOR)
     assert spelling["records"] == data["rows"][0]["records"]
     assert Decimal(spelling["amount"]) == Decimal("1200.5")
+
+
+def test_filed_purpose_search_can_use_its_substring_index(finance_db, board):
+    from sqlalchemy import select, text
+    from sqlalchemy.dialects import postgresql
+
+    # The seed is intentionally tiny. Show that PostgreSQL can use this index for
+    # the actual reader predicate; a production-sized trial measures its benefit.
+    release = investigations._release(finance_db, None)
+    scope = investigations.Scope(kind="purpose", term="Videography")
+    finance_db.execute(text("SET LOCAL enable_seqscan = off"))
+    # Test the purpose condition independently of the equally usable snapshot
+    # index. The full reader has separate tests for the snapshot and scope.
+    _, matches_purpose = investigations._conditions(release, scope)
+    purpose = select(investigations.Expense.row_number).where(matches_purpose)
+    rendered = purpose.compile(
+        dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
+    )
+    plan = finance_db.scalars(text("EXPLAIN " + str(rendered))).all()
+    assert any("ix_cf_expenditure_row_purpose_trgm" in line for line in plan)
