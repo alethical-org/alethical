@@ -1,4 +1,4 @@
-import { lazy, useEffect, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 
 import { useFinanceSession } from './auth/session';
 import { Investors } from './landing/Investors';
@@ -10,109 +10,113 @@ import { NoAccess } from './pages/NoAccess';
 import { SignIn } from './pages/SignIn';
 import { Checking, NotFound, Unavailable } from './pages/Status';
 import { navigate, useLocation } from './router';
-import { DeferredScreen, ScreenReady, useScreenFocus } from './routeLoading';
+import { DeferredScreen, lazyScreen, ScreenReady, useScreenFocus } from './routeLoading';
 import { isBuilt, matchRoute, type RouteMatch, type RouteName } from './routes';
 import { AppShell } from './shell/AppShell';
 import './ui/finance.css';
 
-const OfficerRecords = lazy(() =>
+const OfficerRecords = lazyScreen(() =>
   import('./pages/roles/OfficerRecords').then((m) => ({ default: m.OfficerRecords })),
 );
-const RaceWatch = lazy(() =>
+const RaceWatch = lazyScreen(() =>
   import('./investigation/RaceWatch').then((m) => ({ default: m.RaceWatch })),
 );
-const VendorNames = lazy(() =>
+const VendorNames = lazyScreen(() =>
   import('./investigation/VendorNames').then((m) => ({ default: m.VendorNames })),
 );
-const ResearchTopic = lazy(() =>
+const ResearchTopic = lazyScreen(() =>
   import('./investigation/ResearchTopic').then((m) => ({ default: m.ResearchTopic })),
 );
-const Investigation = lazy(() =>
+const Investigation = lazyScreen(() =>
   import('./investigation/Investigation').then((m) => ({ default: m.Investigation })),
 );
-const ResearchDirectory = lazy(() =>
+const ResearchDirectory = lazyScreen(() =>
   import('./investigation/ResearchDirectory').then((m) => ({ default: m.ResearchDirectory })),
 );
-const SourceDocument = lazy(() =>
+const SourceDocument = lazyScreen(() =>
   import('./investigation/SourceDocument').then((m) => ({ default: m.SourceDocument })),
 );
-const WorkspacePage = lazy(() =>
+const WorkspacePage = lazyScreen(() =>
   import('./workspace/WorkspacePage').then((m) => ({ default: m.WorkspacePage })),
 );
 
-const ElectionSource = lazy(() =>
+const ElectionSource = lazyScreen(() =>
   import('./pages/elections/Source').then((module) => ({ default: module.ElectionSource })),
 );
-const PaymentsUnderName = lazy(() =>
+const PaymentsUnderName = lazyScreen(() =>
   import('./pages/PaymentsUnderName').then((module) => ({ default: module.PaymentsUnderName })),
 );
-const MoneyByRace = lazy(() =>
+const MoneyByRace = lazyScreen(() =>
   import('./pages/MoneyByRace').then((module) => ({ default: module.MoneyByRace })),
 );
-const LegacyVendors = lazy(() =>
+const LegacyVendors = lazyScreen(() =>
   import('./investigation/LegacyVendors').then((m) => ({ default: m.LegacyVendors })),
 );
-const Lobbying = lazy(() =>
+const Lobbying = lazyScreen(() =>
   import('./pages/Lobbying').then((module) => ({ default: module.Lobbying })),
 );
-const Lobbyist = lazy(() =>
+const Lobbyist = lazyScreen(() =>
   import('./pages/Lobbyist').then((module) => ({ default: module.Lobbyist })),
 );
-const Principal = lazy(() =>
+const Principal = lazyScreen(() =>
   import('./pages/Principal').then((module) => ({ default: module.Principal })),
 );
-const Organization = lazy(() =>
+const Organization = lazyScreen(() =>
   import('./pages/Organization').then((module) => ({ default: module.Organization })),
 );
-const DonorsByEmployer = lazy(() =>
+const DonorsByEmployer = lazyScreen(() =>
   import('./pages/DonorsByEmployer').then((module) => ({ default: module.DonorsByEmployer })),
 );
-const SearchResults = lazy(() =>
+const SearchResults = lazyScreen(() =>
   import('./pages/Search').then((module) => ({ default: module.SearchResults })),
 );
-const MediaBuys = lazy(() =>
+const MediaBuys = lazyScreen(() =>
   import('./pages/MediaBuys').then((module) => ({ default: module.MediaBuys })),
 );
-const CheckStationFiles = lazy(() =>
+const CheckStationFiles = lazyScreen(() =>
   import('./pages/CheckStationFiles').then((module) => ({ default: module.CheckStationFiles })),
 );
-const StationFile = lazy(() =>
+const StationFile = lazyScreen(() =>
   import('./pages/StationFile').then((module) => ({ default: module.StationFile })),
 );
-const StationFolder = lazy(() =>
+const StationFolder = lazyScreen(() =>
   import('./pages/StationRecords').then((module) => ({ default: module.StationFolder })),
 );
-const TVStation = lazy(() =>
+const TVStation = lazyScreen(() =>
   import('./pages/StationRecords').then((module) => ({ default: module.TVStation })),
 );
-const PrintedAgency = lazy(() =>
+const PrintedAgency = lazyScreen(() =>
   import('./pages/StationRecords').then((module) => ({ default: module.PrintedAgency })),
 );
-const People = lazy(() => import('./pages/People').then((module) => ({ default: module.People })));
-const Person = lazy(() => import('./pages/Person').then((module) => ({ default: module.Person })));
-const MoneyConnections = lazy(() =>
+const People = lazyScreen(() =>
+  import('./pages/People').then((module) => ({ default: module.People })),
+);
+const Person = lazyScreen(() =>
+  import('./pages/Person').then((module) => ({ default: module.Person })),
+);
+const MoneyConnections = lazyScreen(() =>
   import('./pages/MoneyConnections').then((module) => ({ default: module.MoneyConnections })),
 );
-const CandidateProfile = lazy(() =>
+const CandidateProfile = lazyScreen(() =>
   import('./pages/Candidate').then((module) => ({ default: module.CandidateProfile })),
 );
-const LegislatorProfile = lazy(() =>
+const LegislatorProfile = lazyScreen(() =>
   import('./pages/Legislator').then((module) => ({ default: module.LegislatorProfile })),
 );
-const CampaignMoney = lazy(() =>
+const CampaignMoney = lazyScreen(() =>
   import('./pages/CampaignMoney').then((module) => ({ default: module.CampaignMoney })),
 );
-const Committee = lazy(() =>
+const Committee = lazyScreen(() =>
   import('./pages/Committee').then((module) => ({ default: module.Committee })),
 );
-const CommitteeMembers = lazy(() =>
+const CommitteeMembers = lazyScreen(() =>
   import('./pages/CommitteeMembers').then((module) => ({ default: module.CommitteeMembers })),
 );
-const Legislation = lazy(() =>
+const Legislation = lazyScreen(() =>
   import('./pages/Legislation').then((module) => ({ default: module.Legislation })),
 );
-const Bill = lazy(() => import('./pages/Bill').then((module) => ({ default: module.Bill })));
-const RollCall = lazy(() =>
+const Bill = lazyScreen(() => import('./pages/Bill').then((module) => ({ default: module.Bill })));
+const RollCall = lazyScreen(() =>
   import('./pages/RollCall').then((module) => ({ default: module.RollCall })),
 );
 

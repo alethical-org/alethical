@@ -1,8 +1,8 @@
-import { act, lazy, type ComponentType } from 'react';
+import { act, type ComponentType } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { DeferredScreen, ScreenReady, useScreenFocus } from '../routeLoading';
+import { DeferredScreen, lazyScreen, ScreenReady, useScreenFocus } from '../routeLoading';
 import { navigate, useLocation } from '../router';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -15,7 +15,7 @@ function delayedPage() {
     reject = no;
   });
   const load = vi.fn(() => promise);
-  const Page = lazy(load);
+  const Page = lazyScreen(load);
   return { Page, load, resolve, reject, promise };
 }
 
@@ -209,6 +209,20 @@ it('recovers from one record render error when opening another record in the sam
   expect(container.textContent).toContain('Destination');
   expect(container.querySelector('[role="alert"]')).toBeNull();
   expect(document.activeElement).toBe(container.querySelector('h1'));
+});
+
+it('loads a route once on real navigation and uses its ready component immediately on return', async () => {
+  const chunk = delayedPage();
+  const Harness = harness(chunk.Page);
+  await act(async () => root.render(<Harness />));
+  expect(chunk.load).not.toHaveBeenCalled();
+  await act(async () => navigate('/detail'));
+  await act(async () => chunk.resolve({ default: Destination }));
+  expect(container.querySelector('h1')?.textContent).toBe('Destination');
+  await act(async () => navigate('/home'));
+  await act(async () => navigate('/detail'));
+  expect(container.querySelector('[aria-busy="true"]')).toBeNull();
+  expect(chunk.load).toHaveBeenCalledTimes(1);
 });
 
 it('keeps later destinations behind Reload after a failed Vite CSS or script preload', async () => {

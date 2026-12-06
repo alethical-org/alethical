@@ -1,6 +1,11 @@
 import {
   Component,
   Suspense,
+  createElement,
+  isValidElement,
+  useLayoutEffect,
+  type ComponentType,
+  type ComponentProps,
   useCallback,
   useEffect,
   useRef,
@@ -11,6 +16,81 @@ import {
 import { cameByHistory, keepsSearchFocus, savedScroll, savedReturnControl } from './router';
 import { Refused } from './ui/controls';
 import { LoadingLine } from './ui/parts';
+
+interface ScreenAsset {
+  load(): void;
+  status(): 'waiting' | 'ready' | 'failed';
+  subscribe(listener: () => void): () => void;
+}
+
+const screenAssets = new WeakMap<object, ScreenAsset>();
+const noAsset: ScreenAsset = {
+  load: () => {},
+  status: () => 'ready',
+  subscribe: () => () => {},
+};
+
+/** Start a private route's import only when that route is requested. Subscribe to
+ * the actual asset promise so a quickly loaded page can render on the next frame,
+ * independently of React's minimum Suspense fallback display interval. */
+export function lazyScreen<T extends ComponentType<any>>(load: () => Promise<{ default: T }>) {
+  let loaded: T | undefined;
+  let began = false;
+  let failed = false;
+  const listeners = new Set<() => void>();
+  function notify() {
+    for (const listener of listeners) listener();
+  }
+  const asset: ScreenAsset = {
+    load() {
+      if (began) return;
+      began = true;
+      void load().then(
+        (module) => {
+          loaded = module.default;
+          notify();
+        },
+        () => {
+          failed = true;
+          notify();
+        },
+      );
+    },
+    status: () => (failed ? 'failed' : loaded ? 'ready' : 'waiting'),
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+  function Route(props: ComponentProps<T>) {
+    if (!loaded) throw new Error('Page assets unavailable');
+    return createElement(loaded, props);
+  }
+  screenAssets.set(Route, asset);
+  return Route;
+}
+
+function ScreenContent({ children, onReady }: { children: ReactNode; onReady: () => void }) {
+  const type = isValidElement(children) ? children.type : null;
+  const asset = (typeof type === 'function' && screenAssets.get(type)) || noAsset;
+  const state = useSyncExternalStore(asset.subscribe, asset.status, asset.status);
+  useLayoutEffect(() => {
+    asset.load();
+  }, [asset]);
+  if (state === 'failed') throw new Error('Page assets unavailable');
+  if (state === 'waiting') return <PageLoading />;
+  return <ScreenReady onReady={onReady}>{children}</ScreenReady>;
+}
+
+function PageLoading() {
+  return (
+    <main id="main" className="f-page" aria-busy="true">
+      <LoadingLine>Loading page…</LoadingLine>
+    </main>
+  );
+}
 
 // Vite remembers attempted CSS preloads, including failed ones. After one fails,
 // another route sharing that stylesheet could otherwise render without styles.
@@ -164,15 +244,9 @@ export function DeferredScreen({
 }) {
   return (
     <ScreenError onReady={onReady} reload={reload} resetKey={resetKey}>
-      <Suspense
-        fallback={
-          <main id="main" className="f-page" aria-busy="true">
-            <LoadingLine>Loading page…</LoadingLine>
-          </main>
-        }
-      >
+      <Suspense fallback={<PageLoading />}>
         <AssetsReady>
-          <ScreenReady onReady={onReady}>{children}</ScreenReady>
+          <ScreenContent onReady={onReady}>{children}</ScreenContent>
         </AssetsReady>
       </Suspense>
     </ScreenError>
