@@ -20,6 +20,7 @@ from alethical.api.services import (
 from alethical.api.services.finance_name_matching import (
     configure_discovery,
     indexed_discovery_match,
+    prepare_discovery_match,
 )
 from alethical.api.services.lobbying_donations import last_completed_year
 from alethical.db.session import get_db
@@ -43,7 +44,7 @@ def search_data(db, q: str, limit: int, *, only_committees: bool = False):
         _release(db),
         query=q,
         limit=limit,
-        name_match=indexed_discovery_match,
+        name_match=prepare_discovery_match(db, q),
         only_committees=only_committees,
     )
     return {
