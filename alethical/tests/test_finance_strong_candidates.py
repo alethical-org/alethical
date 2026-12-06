@@ -194,3 +194,40 @@ def test_discovery_keeps_typo_of_expanded_abbreviation(finance_db, query):
         )
         == "Ltd"
     )
+
+
+@pytest.mark.parametrize("word", ["repinski", "johnson", "abcdefghi"])
+def test_prepared_name_lookup_prunes_scrambled_words_and_keeps_two_edits(
+    finance_db, word
+):
+    from sqlalchemy import literal, text
+    from alethical.api.services.finance_name_matching import (
+        _edit_candidate_word,
+        discovery_match,
+        prepare_discovery_match,
+    )
+
+    candidates = edits(word)
+    candidates |= {change for first in list(candidates) for change in edits(first)}
+    names = [("prefix_" + name + "/service",) for name in candidates]
+    source = (
+        values(column("name", String), name="variants").data(names).alias("variants")
+    )
+    # A pool can start with a stricter threshold than this transaction needs.
+    finance_db.execute(text("SET LOCAL pg_trgm.word_similarity_threshold = 1"))
+    predicate = prepare_discovery_match(finance_db, word)
+    assert not finance_db.scalar(
+        select(
+            _edit_candidate_word(literal(word[-1] * len(word)), word, prefix_index=True)
+        )
+    )
+
+    expected = set(
+        finance_db.scalars(
+            select(source.c.name).where(discovery_match(source.c.name, word))
+        )
+    )
+    actual = set(
+        finance_db.scalars(select(source.c.name).where(predicate(source.c.name, word)))
+    )
+    assert expected == actual

@@ -381,7 +381,7 @@ describe('legislation records', () => {
 
   it('builds the list read on the server', () => {
     expect(billsPath({ q: ' sf334 ', session: '', chamber: 'senate', status: '' }, 2)).toBe(
-      '/bills?limit=20&offset=20&q=sf334&chamber=senate',
+      '/bills?limit=20&offset=20&view=directory&include=file_type%2Cfile_number%2Clatest_action_at&q=sf334&chamber=senate',
     );
     expect(billCountLine(4012, '2025–26')).toBe('4,012 bills · 2025–26 session');
     expect(billCountLine(1, null)).toBe('1 bill');
@@ -445,7 +445,9 @@ describe('Legislation', () => {
         },
       ),
     );
-    expect(requests).toContain(`${API}/api/v1/bills?limit=20&offset=0`);
+    expect(requests).toContain(
+      `${API}/api/v1/bills?limit=20&offset=0&view=directory&include=file_type%2Cfile_number%2Clatest_action_at`,
+    );
     expect(container.querySelector('h1')?.textContent).toBe('Legislation');
     expect(text()).toContain('Minnesota Legislature · revisor.mn.gov · Updated Jul 14, 2026');
     expect(text()).toContain('4,012 bills · 2025–26 session');
@@ -524,7 +526,9 @@ describe('Legislation', () => {
 
   it('shows the empty state when nothing matches', async () => {
     await renderLegislation('/bills?q=zzzz&status=vetoed', () => json([], 200, { total: 0 }));
-    expect(requests).toContain(`${API}/api/v1/bills?limit=20&offset=0&q=zzzz&status=vetoed`);
+    expect(requests).toContain(
+      `${API}/api/v1/bills?limit=20&offset=0&view=directory&include=file_type%2Cfile_number%2Clatest_action_at&q=zzzz&status=vetoed`,
+    );
     expect(text()).toContain('0 bills · 2025–26 session');
     expect(text()).toContain('No matching records');
     expect(text()).toContain('Try another name or bill number');

@@ -115,6 +115,12 @@ const button = (label: string) =>
   [...container.querySelectorAll('button')].find((b) => b.textContent === label)!;
 
 describe('People', () => {
+  it('attributes service records to the Legislature without asking for unrelated bill counts', async () => {
+    await render('/legislators', loaded);
+    expect(container.textContent).toContain('Service records');
+    expect(requests.some((url) => url.includes('/landing/counts'))).toBe(false);
+  });
+
   it('prints confirmed source-record counts including zero without inventing a missing count', async () => {
     await render('/people', async (url) => {
       const body = await loaded(url).json();

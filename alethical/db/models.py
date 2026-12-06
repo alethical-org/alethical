@@ -3166,6 +3166,12 @@ class CampaignFinanceExpenditureRow(Base):
             postgresql_using="gin",
             postgresql_ops={"vendor_name": "gin_trgm_ops"},
         ),
+        Index(
+            "ix_cf_expenditure_row_purpose_trgm",
+            "purpose",
+            postgresql_using="gin",
+            postgresql_ops={"purpose": "gin_trgm_ops"},
+        ),
     )
 
 
@@ -4912,30 +4918,29 @@ def bill_detail_stmt(
     """Load one bill detail page without per-row lazy loads.
 
     ``load_votes`` controls whether the roll-call tree
-    (``vote_events -> records -> legislator``) is eager-loaded. It defaults to
-    ``True`` so the ``/votes`` endpoint (the only caller that reads that tree)
-    keeps its behavior. The ``/bills/{id}`` detail payload never reads
+    (``vote_events -> records -> legislator``) is eager-loaded. The default
+    includes it for callers requesting the full tree. The detail payload never reads
     ``vote_events``, so it passes ``load_votes=False`` to drop three
     cross-region round trips it doesn't need.
     """
     options = [
         selectinload(Bill.versions),
         selectinload(Bill.sponsorships)
-        .selectinload(Sponsorship.legislator)
+        .joinedload(Sponsorship.legislator)
         .selectinload(Legislator.service_periods)
-        .selectinload(LegislatorServicePeriod.chamber),
+        .joinedload(LegislatorServicePeriod.chamber),
         selectinload(Bill.sponsorships)
-        .selectinload(Sponsorship.legislator)
+        .joinedload(Sponsorship.legislator)
         .selectinload(Legislator.service_periods)
-        .selectinload(LegislatorServicePeriod.district),
+        .joinedload(LegislatorServicePeriod.district),
         selectinload(Bill.chief_sponsorships)
-        .selectinload(Sponsorship.legislator)
+        .joinedload(Sponsorship.legislator)
         .selectinload(Legislator.service_periods)
-        .selectinload(LegislatorServicePeriod.chamber),
+        .joinedload(LegislatorServicePeriod.chamber),
         selectinload(Bill.chief_sponsorships)
-        .selectinload(Sponsorship.legislator)
+        .joinedload(Sponsorship.legislator)
         .selectinload(Legislator.service_periods)
-        .selectinload(LegislatorServicePeriod.district),
+        .joinedload(LegislatorServicePeriod.district),
         selectinload(Bill.actions),
         # Companion bill (+ its actions) so the detail payload can serve the
         # companion's code/status without a lazy load; status_key derives from

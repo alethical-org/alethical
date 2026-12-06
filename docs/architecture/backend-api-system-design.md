@@ -737,6 +737,8 @@ Response fields for `view=directory`:
 - special-session identity when applicable
 - plain-language short title
 
+The directory also accepts `file_type`, `file_number` and `latest_action_at` in the comma-separated `include` parameter. It returns only the requested extra fields.
+
 Both list views return the exact whole-filter `page.total`, including a request with
 `limit=0` or an offset beyond the last result.
 

@@ -10,7 +10,7 @@ from uuid import UUID
 import requests
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import and_, case, func, or_, select, text, tuple_
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from alethical.api.auth import get_optional_current_user
 from alethical.api.issue_taxonomy import canonical_for
@@ -83,7 +83,6 @@ from alethical.api.services.campaign_finance_search import (
     PersonResult,
     search as search_campaign_finance_names,
 )
-from alethical.api.services.committee_stated_by_kind import stated_by_kind
 from alethical.api.services.committee_notices import (
     attached_statements,
     committee_notices,
@@ -91,7 +90,6 @@ from alethical.api.services.committee_notices import (
     statement_links,
     statements_copied_on,
 )
-from alethical.api.services.committee_donor_states import donor_states
 from alethical.api.services.source_notices import source_notices
 from alethical.api.services.committee_name_connections import name_connections
 from alethical.api.services.committee_finance import (
@@ -118,6 +116,7 @@ from alethical.api.services.outside_spending import (
 from alethical.api.services.outside_spending_names import outside_spending_names
 from alethical.api.services.issue_bills import MIN_ISSUE_LENGTH, matched_issue_bill_ids
 from alethical.api.services.legislator_finance import (
+    checked_donor_breakdowns,
     confirmed_committee_links,
     confirmed_member_for_committee,
     legislator_finance,
@@ -815,30 +814,6 @@ def get_legislator_by_id(db: Session, legislator_id: str):
     return legislator
 
 
-def member_name_by_legislator(db: Session, legislator_ids) -> dict[str, str]:
-    """Full name per legislator id, batched in one query for a whole roll call
-    (no per-member N+1). Feeds the /votes per-member records (#83)."""
-    ids = list(legislator_ids)
-    if not ids:
-        return {}
-    rows = db.execute(
-        select(Legislator.id, Legislator.full_name).where(Legislator.id.in_(ids))
-    ).all()
-    return {str(legislator_id): full_name for legislator_id, full_name in rows}
-
-
-def member_slug_by_legislator(db: Session, legislator_ids) -> dict[str, str]:
-    """Readable profile-URL slug per legislator id, batched for a whole roll call
-    so the /votes per-member records can link to /legislators/{slug} (#83)."""
-    ids = list(legislator_ids)
-    if not ids:
-        return {}
-    rows = db.execute(
-        select(Legislator.id, Legislator.slug).where(Legislator.id.in_(ids))
-    ).all()
-    return {str(legislator_id): slug for legislator_id, slug in rows}
-
-
 def service_at_vote(db: Session, bill, events) -> dict[tuple, dict[str, str | None]]:
     """Held party and district for the vote period, independently unambiguous."""
     voters = {record.legislator_id for event in events for record in event.records}
@@ -1349,11 +1324,17 @@ def bills(
     data: list[Any]
     if view == "directory":
         short_titles = _target_short_titles(db, {row.id for row in rows})
+        optional_fields = [
+            field
+            for field in ("file_type", "file_number", "latest_action_at")
+            if field in include_set
+        ]
         data = []
         for row in rows:
             data.append(
                 {
                     "id": row.bill_key,
+                    **{field: getattr(row, field) for field in optional_fields},
                     "current_status": row.current_status,
                     "status_key": row.status_key,
                     "session": special_session_ref(row),
@@ -2831,8 +2812,7 @@ def bill_detail(
 
 @router.get("/bills/{bill_id}/actions", response_model=CollectionResponse)
 def bill_actions(bill_id: str, db: Session = Depends(get_db)):
-    bill_row = get_bill_by_key(db, bill_id)
-    row = db.scalar(bill_detail_stmt(bill_row.id))
+    row = get_bill_by_key(db, bill_id)
     data = bill_actions_payload(db, row.actions)
     return CollectionResponse(
         data=data, page={"limit": len(data), "next_cursor": None, "has_more": False}
@@ -2841,8 +2821,7 @@ def bill_actions(bill_id: str, db: Session = Depends(get_db)):
 
 @router.get("/bills/{bill_id}/versions", response_model=CollectionResponse)
 def bill_versions(bill_id: str, db: Session = Depends(get_db)):
-    bill_row = get_bill_by_key(db, bill_id)
-    row = db.scalar(bill_detail_stmt(bill_row.id))
+    row = get_bill_by_key(db, bill_id)
     data = bill_version_payloads(row)
     return CollectionResponse(
         data=data, page={"limit": len(data), "next_cursor": None, "has_more": False}
@@ -2934,9 +2913,17 @@ def bill_version_text(
 
 def vote_payloads(db: Session, bill, events):
     voter_ids = {record.legislator_id for event in events for record in event.records}
-    names = member_name_by_legislator(db, voter_ids)
+    names = {}
+    slugs = {}
+    if voter_ids:
+        for member_id, name, slug in db.execute(
+            select(Legislator.id, Legislator.full_name, Legislator.slug).where(
+                Legislator.id.in_(voter_ids)
+            )
+        ):
+            names[member_id] = name
+            slugs[member_id] = slug
     service = service_at_vote(db, bill, events)
-    slugs = member_slug_by_legislator(db, voter_ids)
     chambers = chamber_slug_by_id(db, [event.chamber_id for event in events])
     return [
         {
@@ -2954,8 +2941,8 @@ def vote_payloads(db: Session, bill, events):
             "records": [
                 {
                     "legislator_id": str(record.legislator_id),
-                    "legislator_name": names.get(str(record.legislator_id)),
-                    "slug": slugs.get(str(record.legislator_id)),
+                    "legislator_name": names.get(record.legislator_id),
+                    "slug": slugs.get(record.legislator_id),
                     **service[(event.id, record.legislator_id)],
                     "vote_value": record.vote_value.value,
                 }
@@ -2973,8 +2960,16 @@ def bill_votes(
     response: Response = None,  # type: ignore[assignment]
 ):
     response.headers["Cache-Control"] = PUBLIC_CACHE_CONTROL
-    bill_row = get_bill_by_key(db, bill_id)
-    row = db.scalar(bill_detail_stmt(bill_row.id))
+    row = db.scalar(
+        select(Bill)
+        .where(Bill.bill_key == bill_id)
+        .options(
+            joinedload(Bill.session),
+            selectinload(Bill.vote_events).selectinload(schema.VoteEvent.records),
+        )
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="bill not found")
     data = vote_payloads(db, row, row.vote_events)
     return CollectionResponse(
         data=data, page={"limit": len(data), "next_cursor": None, "has_more": False}
@@ -3539,8 +3534,9 @@ def committee_finance_for_year(
                     db, release, committee=committee, year=year
                 ),
             )
-        by_kind = stated_by_kind(db, release, registration_number, year)
-        by_state = donor_states(db, release, registration_number, year)
+        by_kind, by_state = checked_donor_breakdowns(
+            db, release, registration_number, year
+        )
         connections = name_connections(db, release, registration_number, year)
         split = (
             split_for_committee(

@@ -256,6 +256,35 @@ def test_bill_directory_view_returns_only_first_response_fields(client):
         assert "stats" not in row
 
 
+def test_dated_directory_shows_the_same_bill_rows_as_cards(client):
+    params = {"limit": 3}
+    cards = client.get("/api/v1/bills", params=params).json()
+    rows = client.get(
+        "/api/v1/bills",
+        params={
+            **params,
+            "view": "directory",
+            "include": "file_type,file_number,latest_action_at",
+        },
+    ).json()
+    assert rows["page"] == cards["page"]
+    assert rows["data"]
+    for row, card in zip(rows["data"], cards["data"], strict=True):
+        for field in (
+            "id",
+            "file_type",
+            "file_number",
+            "current_status",
+            "status_key",
+            "latest_action_at",
+        ):
+            assert row.get(field) == card.get(field)
+        assert row["ai_analysis"]["short_title"] == (card.get("ai_analysis") or {}).get(
+            "short_title"
+        )
+        assert "actions" not in row
+
+
 def test_huge_empty_offset_counts_before_attempting_the_page_query():
     from alethical.api.routers.public import paginated_scalars_with_total
 

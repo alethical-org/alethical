@@ -435,3 +435,31 @@ def test_the_money_search_keeps_its_single_instant_read(
         )
     assert response.status_code == 200, response.text
     assert response.json()["data"]["money"] == {"isolation": "repeatable read"}
+
+
+@pytest.mark.parametrize(
+    "path", ["/api/v1/campaign-finance/search", "/api/v1/finance/name-search"]
+)
+def test_full_search_keeps_lobbyist_counts_without_annual_donations(
+    finance_api, finance_db, monkeypatch, path
+):
+    from alethical.api.services import lobbying
+    from alethical.tests.test_lobbying_api import _pair
+
+    _pair(finance_db)
+    finance_db.connection()
+
+    def unused(*args, **kwargs):
+        raise AssertionError("Full name search does not display annual donations")
+
+    monkeypatch.setattr(lobbying, "annual_donations", unused)
+    for query, expected in [("Kozak", ["Kozak, Andrew"]), ("Nothing like this", [])]:
+        response = finance_api.get(path, params={"q": query, "limit": 1})
+        assert response.status_code == 200
+        group = next(
+            g for g in response.json()["data"]["groups"] if g["kind"] == "lobbyists"
+        )
+        assert [r["name"] for r in group["results"]] == expected
+        assert group["total"] == len(expected)
+        if expected:
+            assert group["results"][0]["principal_count"] >= 1

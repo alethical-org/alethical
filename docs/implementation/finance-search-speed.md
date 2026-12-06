@@ -87,6 +87,27 @@ search. It uses the full register reader with identical ordering, totals, paging
 source status, and skips unrelated donor, payee and lobbying queries. Candidate and
 Legislator keep their separate directories.
 
+## First suggestions and complete name results
+
+On long names, the spelling check used to split tens of thousands of candidate names
+into words. It now looks for fragments that survive two edits before checking the
+spelling. A swap across a fragment boundary has its own candidate spelling.
+The short prefix uses the existing name index with a transaction-local threshold.
+This candidate step never ranks records or grants eligibility. Direct matches,
+amounts, ordering, exact source spellings, access checks and release-row counts
+still come from the same reads.
+
+Public and Finance full name search share the registered lobbyist name, affiliation
+count and sort with the lobbyist directory. The full search calculates its own total
+and page without reading annual donations, which only the directory displays.
+
+On December 6, read-only paired queries against the same published records returned
+identical payloads. Repinski suggestions took 1.05–1.06 seconds in two comparisons,
+down from 2.61–6.09 seconds. Datwyler fell from 2.89 to 1.18 seconds. Johnson and
+Anderson were already near 1 second. These include network time from a development
+machine. The public literal lookup and the Finance spelling-tolerant lookup were
+also compared for both an empty lobbyist group and a matching one.
+
 ## Verification status
 
 113 focused backend tests and 836 Finance browser-logic tests pass. TypeScript, Finance

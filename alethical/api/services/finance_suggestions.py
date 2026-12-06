@@ -19,7 +19,10 @@ from alethical.api.serializers import ai_analysis_payload
 from alethical.api.services import campaign_finance_register as register
 from alethical.api.services import campaign_finance_search as search
 from alethical.api.services import committee_finance, lobbying
-from alethical.api.services.finance_name_matching import indexed_discovery_match
+from alethical.api.services.finance_name_matching import (
+    indexed_discovery_match,
+    prepare_discovery_match,
+)
 from alethical.db import models as m
 from alethical.pipeline import campaign_finance_name_summary as summaries
 from alethical.pipeline.campaign_finance_reader import ReleaseNoLongerHeld
@@ -194,6 +197,7 @@ def _payment_names(db, release, typed, limit):
         if checks
         else {}
     )
+    name_match = prepare_discovery_match(db, typed)
     groups = []
     for kind, role, dataset, model, column in search._NAME_GROUPS:
         file = release.file_for(dataset)
@@ -218,7 +222,7 @@ def _payment_names(db, release, typed, limit):
         # cannot change its answer. The scalar count is a one-time SQL condition,
         # so the expensive branch is not executed at all for that common case.
         direct = (
-            stmt.where(direct_match, indexed_discovery_match(column, typed))
+            stmt.where(direct_match, name_match(column, typed))
             .order_by(column)
             .limit(limit)
             .cte("direct_names")
@@ -228,7 +232,7 @@ def _payment_names(db, release, typed, limit):
             stmt.where(
                 direct_count < limit,
                 ~direct_match,
-                indexed_discovery_match(column, typed),
+                name_match(column, typed),
             )
             .order_by(column)
             .limit(limit - direct_count)

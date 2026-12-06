@@ -410,17 +410,8 @@ def _all_groups(db, release, typed, limit, name_match, committee):
     for kind, page, key in (
         (
             LOBBYISTS,
-            # Name order, stated rather than inherited: this is the name lookup, and
-            # the directory address defaults to the dollar order.
-            lobbying.lobbyists_page(
-                db,
-                pair,
-                limit=limit,
-                offset=0,
-                query=typed,
-                sort="name",
-                name_match=name_match,
-                prefer_direct=name_match is not None,
+            lobbying.lobbyist_search_page(
+                db, pair, limit=limit, query=typed, name_match=name_match
             ),
             "lobbyists",
         ),
