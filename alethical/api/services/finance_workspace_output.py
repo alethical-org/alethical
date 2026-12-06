@@ -112,7 +112,10 @@ def csv_output(db, owner, report, kind):
     yield csv_line(["as_of", report["as_of"] or report["updated_at"]])
     for context in report["contexts"]:
         yield csv_line(["question", context["question"]])
-        yield csv_line(["scope_and_filters", context["scope"]])
+        scope = scope_line(context, report)
+        yield csv_line(["scope_and_filters", scope or context["scope"]])
+        if scope:
+            yield csv_line(["scope_json", context["scope"]])
         yield csv_line(["trail", " > ".join(t["label"] for t in context["trail"])])
         yield csv_line(["reopen_address", context["position"]])
     yield csv_line([])
@@ -162,7 +165,8 @@ class PageBytes:
             yield data
 
 
-def scope_line(scope):
+def scope_line(context, report):
+    scope = context["scope"]
     kind = scope.get("kind")
     parts = []
 
@@ -212,6 +216,28 @@ def scope_line(scope):
             parts.append("During service" if scope.get("during") else "Any time")
         if scope.get("view") == "transfers":
             add("Transfers", "direction")
+    if kind in {"payee", "purpose"}:
+        parts.append("Record type: Campaign expenditures")
+        if not scope.get("year"):
+            parts.append("All filing years")
+            cid = context.get("id")
+            has_paged_rows = any(
+                item["context_id"] == cid for item in report.get("evidence_sets", [])
+            )
+            if not has_paged_rows:
+                years = sorted(
+                    {
+                        str(f["fields"].get("filing_year"))
+                        for f in report["findings"]
+                        if cid in f.get("context_ids", [])
+                        and re.fullmatch(
+                            r"[0-9]{4}", str(f["fields"].get("filing_year"))
+                        )
+                    }
+                )
+                if years:
+                    label = "Filing year" if len(years) == 1 else "Filing years"
+                    parts.append(label + " in saved findings: " + ", ".join(years))
     add("Filing year", "year")
     add("Payer registration", "payer")
     add("Committee registration", "registration")
@@ -252,6 +278,21 @@ def field_value(key, value):
         number = int(Decimal(text(value)))
         return ("−" if number < 0 else "") + f"${abs(number):,}"
     return text(value)
+
+
+def retrieval_line(citation):
+    date = citation.get("retrieved_at")
+    if not date:
+        return "Retrieval date not recorded"
+    if citation.get("document_id") or citation.get("original_url"):
+        label = "Original retrieved"
+    elif re.search(r"\bdownload\b", citation.get("locator") or "", re.I) or re.search(
+        r"\.csv(?:[?#]|$)", citation.get("source_url") or "", re.I
+    ):
+        label = "Download retrieved"
+    else:
+        label = "Retrieved"
+    return f"{label} {date}"
 
 
 def pdf_output(db, owner, report):
@@ -337,7 +378,7 @@ def pdf_output(db, owner, report):
                 report["title"]
             ):
                 lines(context["question"], 12, True)
-            scope = scope_line(context["scope"])
+            scope = scope_line(context, report)
             if scope:
                 lines(scope)
             trail = [
@@ -399,7 +440,7 @@ def pdf_output(db, owner, report):
                             c.get("locator"),
                             f"Page {c['pdf_page']}" if c.get("pdf_page") else None,
                             c.get("source_version"),
-                            c.get("retrieved_at"),
+                            retrieval_line(c),
                         )
                         if s
                     )

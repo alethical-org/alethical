@@ -631,3 +631,38 @@ def test_large_evidence_preparation_rolls_back_partial_source_failure_and_retrie
     monkeypatch.setattr(bulk, "source_pages", recovered)
     assert post(api, "/evidence-sets", req)["id"] == sid
     assert api("GET", "/evidence-sets/" + sid).json()["data"]["finding_count"] == 2
+
+
+def test_frozen_report_distinguishes_requested_period_from_observed_rows():
+    from alethical.api.services.finance_workspace_output import (
+        scope_line,
+        retrieval_line,
+    )
+
+    context = {"id": "c", "scope": {"kind": "payee", "term": "Vendor"}}
+    report = {
+        "findings": [
+            {"context_ids": ["c"], "fields": {"filing_year": 2025}},
+            {"context_ids": ["another"], "fields": {"filing_year": 2024}},
+        ]
+    }
+    line = scope_line(context, report)
+    assert "Record type: Campaign expenditures" in line
+    assert "All filing years" in line and "Filing year in saved findings: 2025" in line
+    assert "2024" not in line
+    report["evidence_sets"] = [{"context_id": "c"}]
+    assert "in saved findings" not in scope_line(context, report)
+    context["scope"]["year"] = 2026
+    assert "Filing year: 2026" in scope_line(context, report)
+    assert "All filing years" not in scope_line(context, report)
+    assert (
+        retrieval_line(
+            {"retrieved_at": "2026-12-05", "locator": "Board download, row 4"}
+        )
+        == "Download retrieved 2026-12-05"
+    )
+    assert (
+        retrieval_line({"retrieved_at": "2026-12-05", "document_id": "held"})
+        == "Original retrieved 2026-12-05"
+    )
+    assert retrieval_line({}) == "Retrieval date not recorded"
