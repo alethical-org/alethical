@@ -1228,15 +1228,31 @@ def committees(
             if search_registration
             else named
         )
+    matching_filers = select(
+        filer.registration_number,
+        filer.name,
+        filer.kind,
+        filer.office,
+        filer.district,
+        filer.termination_date,
+        filer.registration_date,
+        filer.party,
+        filer.retained_from_snapshot_id,
+        filer.captured_at,
+        matched_earlier_name.label("matched_earlier_name"),
+    ).where(*filters)
     if filed_type:
         if release is None:
-            filters.append(literal(False))
+            matching_filers = matching_filers.where(literal(False))
         else:
             numbers = None
             if query:
-                # Restrict all three money files to the matching registrations.
-                eligible = select(filer.registration_number).where(*filters).cte()
-                numbers = select(eligible.c.registration_number)
+                # Match names (including earlier names) once, then use those same
+                # registrations for both the directory and its three money sources.
+                eligible = matching_filers.cte("matching_filers")
+                filer = eligible.c
+                numbers = select(filer.registration_number)
+                matching_filers = select(eligible)
             rows_by_type = _filed_type_rows(release, numbers).subquery()
             by_registration = (
                 select(rows_by_type.c.registration_number, rows_by_type.c.sub_type)
@@ -1254,20 +1270,11 @@ def committees(
             matching_types = select(by_registration.c.registration_number).where(
                 by_registration.c.sub_type == filed_type
             )
-            filters.append(filer.registration_number.in_(matching_types).is_(True))
+            matching_filers = matching_filers.where(
+                filer.registration_number.in_(matching_types).is_(True)
+            )
     page_stmt = (
-        select(
-            filer.registration_number,
-            filer.name,
-            filer.kind,
-            filer.office,
-            filer.district,
-            filer.termination_date,
-            filer.registration_date,
-            filer.party,
-            filer.retained_from_snapshot_id,
-            filer.captured_at,
-            matched_earlier_name.label("matched_earlier_name"),
+        matching_filers.add_columns(
             # How many filers the filter matched, counted over the whole filtered set
             # before the page was cut out of it, so "showing 8 of 778" rides back with
             # the 8 rather than costing a second crossing of the distance to the database
@@ -1277,7 +1284,6 @@ def committees(
             # no rows only needs a separate count when the offset skipped matches.
             func.count().over().label("matched_total"),
         )
-        .where(*filters)
         .order_by(*_committee_order(filer, sort, query if prefer_direct else None))
         .limit(limit + 1)
         .offset(offset)
@@ -1299,7 +1305,9 @@ def committees(
     page = rows[:limit]
     total = rows[0].matched_total if rows else 0
     if not rows and offset:
-        total = db.scalar(select(func.count()).select_from(filer).where(*filters)) or 0
+        total = (
+            db.scalar(select(func.count()).select_from(matching_filers.subquery())) or 0
+        )
     return CommitteesPage(
         state=REPORTED,
         ordered_by=ordered_by,
