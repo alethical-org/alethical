@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { Session, SupabaseClient } from '@supabase/supabase-js';
+import type { Session } from '@supabase/auth-js';
+import type { FinanceAuthClient } from '../auth/supabase';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../App';
@@ -36,7 +37,7 @@ function fakeSupabase(initial: Session | null) {
     verifyOtp: vi.fn(async () => ({ data: {}, error: null as Error | null })),
   };
   return {
-    client: { auth } as unknown as SupabaseClient,
+    client: { auth } as unknown as FinanceAuthClient,
     auth,
     emit: (event: string, next: Session | null) => listener(event, next),
   };
@@ -80,7 +81,7 @@ beforeEach(() => {
 });
 
 /** A reload: the page starts again in the same tab, with its sessionStorage. */
-async function reload(path: string, client: SupabaseClient, fetcher: typeof fetch) {
+async function reload(path: string, client: FinanceAuthClient, fetcher: typeof fetch) {
   act(() => root.unmount());
   root = createRoot(container);
   await render(path, client, fetcher);
@@ -92,7 +93,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function render(path: string, client: SupabaseClient, fetcher: typeof fetch) {
+async function render(path: string, client: FinanceAuthClient, fetcher: typeof fetch) {
   window.history.replaceState(null, '', path);
   vi.stubGlobal('fetch', fetcher);
   await act(async () => {

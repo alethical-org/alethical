@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { FinanceAuthClient } from '../auth/supabase';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SessionProvider } from '../auth/session';
@@ -77,7 +77,7 @@ function fakeSupabase(session: { access_token: string; user: { email: string } }
       })),
       signOut: vi.fn(async () => ({ error: null })),
     },
-  } as unknown as SupabaseClient;
+  } as unknown as FinanceAuthClient;
 }
 
 let container: HTMLDivElement;
