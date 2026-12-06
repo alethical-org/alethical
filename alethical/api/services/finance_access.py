@@ -1,4 +1,4 @@
-"""Alethical Finance's access list: who may sign in, and nothing else.
+"""Alethical.AI's access list: who may sign in, and nothing else.
 
 Every active ordinary entry has the same access. Research accounts are separate
 (``finance_research_access``). The list lives only in the database,

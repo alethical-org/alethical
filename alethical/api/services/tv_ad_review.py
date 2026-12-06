@@ -398,7 +398,7 @@ def _decision(data):
 
 def fact_field(data):
     """A checked fact's field and value: the first 2 rules every checked fact
-    obeys, in alethical.com's review and in Alethical Finance's checks alike."""
+    obeys, in alethical.com's review and in Alethical.AI's checks alike."""
     field = data.get("field")
     if field not in FACT_FIELDS:
         raise ValueError("Unsupported checked field")
@@ -407,7 +407,7 @@ def fact_field(data):
 
 def fact_support(field, value, quote, data):
     """Every rule tying a checked fact to its exact quotation, shared by
-    alethical.com's review and Alethical Finance's checks: what the quotation
+    alethical.com's review and Alethical.AI's checks: what the quotation
     must print, and the printed role, qualifier and organization a value keeps."""
     # Amount formatting may be normalized, but its numeric value must still be
     # literally supported by the source quote, never inferred from another field.

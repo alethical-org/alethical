@@ -1,4 +1,4 @@
-"""Alethical Finance's public landing-page counts. No sign-in: the page is public.
+"""Alethical.AI's public landing-page counts. No sign-in: the page is public.
 
 Under ``/api/v1/finance/`` like every Finance route, but the 1 public exception to
 its private, uncached answers (``PUBLIC_EXCEPTIONS`` in ``alethical/api/problems.py``):

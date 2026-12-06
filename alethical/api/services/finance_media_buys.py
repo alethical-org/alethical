@@ -1,4 +1,4 @@
-"""Alethical Finance's view of the TV station files it calls Media buys.
+"""Alethical.AI's view of the TV station files it calls Media buys.
 
 The same readers alethical.com's administrators use (``alethical/api/services/
 tv_ads.py``), in their Finance reading (``originals=True``), as

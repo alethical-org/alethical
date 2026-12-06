@@ -26,7 +26,7 @@ things work in practice and are the place to start if you're new.
 - [Grounded Ask build spec](product-onboarding/grounded-ask-spec.md) — the Ask surface: answer paths, the cite-or-refuse contract, answer-page states
 - [Bill search screen spec](product-onboarding/bill-search-screen-spec.md) — the bill search screen (`/bills`)
 - [Bill tracking interaction spec](product-onboarding/bill-tracking-spec.md) — how Track behaves on every page, through sign-in, and inside full-card links
-- [Alethical Finance app guide](product-onboarding/finance-app-guide.md) — the sign-in-only research site's sign-in, access states, navigation and page addresses
+- [Alethical.AI app guide](product-onboarding/finance-app-guide.md) — the sign-in-only research site's sign-in, access states, navigation and page addresses
 - [How sign-in works](product-onboarding/sign-in-guide.md) — Google and password sign-in, email codes, account matching, password rules, and release settings
 - [How private account visibility works](product-onboarding/admin-users-guide.md) — the approved administrator accounts, private account search, confirmation dates, exclusions, and access protection
 - [How Site Metrics works](product-onboarding/traffic-guide.md) — public traffic, sign-ups, Money use, source health, and the private aggregate leadership report
@@ -114,7 +114,7 @@ The words of every published reader-facing piece, one file each. Alethical calls
 - [Ingestion layer 2 — RAG ingestion](architecture/layer-2-rag-ingestion-system-design.md) — canonical records → retrieval chunks: cleaning, chunking, and the retrieval index
 - [Canonical legislator membership spec](architecture/legislator-roster-canonical-membership-spec.md) — reconciling the roster PDF into current-member state
 - [Campaign finance system design](architecture/campaign-finance-system-design.md) — Minnesota campaign-finance sources, whole-set snapshot ingestion, amendments, identity, and the display rules
-- [Alethical Finance — architecture and access decisions](architecture/alethical-finance-architecture.md) — the sign-in-only research product for law firms and their political committees: what it shares with alethical.com and what it builds separately, its single access level and email list, where each research tool lives, and what alethical.com may print from work done in Finance
+- [Alethical.AI — architecture and access decisions](architecture/alethical-finance-architecture.md) — the sign-in-only research product for law firms and their political committees: what it shares with alethical.com and what it builds separately, its single access level and email list, where each research tool lives, and what alethical.com may print from work done in Finance
 - [Reviewing a failed campaign-money collection — decisions](architecture/collection-failure-review-decisions.md) — what happens when the daily refresh or the notices collection fails: 1 issue per problem, what the evidence packet removes, what each job may touch, the switched-off AI reviewer and its limits, and when an issue closes
 - [Research](research/) — retrieval-strategy and persona findings, what the retired Base44 campaign-finance build got wrong and why the replacement is designed differently, [what the 2 measurement services on every page already report](research/real-visitor-page-speed-sources.md) about how fast real visits are (dated 4 Sep 2026), and the [Google indexing findings and search repairs](research/seo-indexing-audit-2026-09-07.md) (dated 7 Sep 2026)
 

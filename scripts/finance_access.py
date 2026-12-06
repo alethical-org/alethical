@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Add, revoke or read 1 address on Alethical Finance's access list.
+"""Add, revoke or read 1 address on Alethical.AI's access list.
 
 The address comes from the command's arguments only, never from a file in this
 repository: a client's address names the client, and the repository is public

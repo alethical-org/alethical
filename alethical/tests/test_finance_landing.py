@@ -250,7 +250,7 @@ def test_the_counts_route_is_public_and_shared_cacheable(client, db):  # noqa: F
 def test_every_site_may_read_the_counts_whoever_asks(client, db):  # noqa: F811
     # The landing page reads the counts at every address it is served from, so
     # the answer is the same whatever site, or none, asked for it.
-    for origin in ("https://finance.alethical.com", "https://elsewhere.example", None):
+    for origin in ("https://alethical.ai", "https://elsewhere.example", None):
         headers = {"Origin": origin} if origin else {}
         response = client.get(COUNTS, headers=headers)
         assert response.status_code == 200

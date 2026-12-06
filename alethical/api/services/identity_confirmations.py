@@ -1,4 +1,4 @@
-"""Alethical Finance's identity confirmations: people and organizations across records.
+"""Alethical.AI's identity confirmations: people and organizations across records.
 
 An identity ties records together only through a confirmation that names its
 evidence: a saved source row or an official page, words quoted from it, and the

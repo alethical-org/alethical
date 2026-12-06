@@ -679,7 +679,7 @@ none.
 - The site runs at https://alethical.ai, the `alethical-finance` Vercel project.
   Old links at https://alethicalfinance.com and https://finance.alethical.com redirect
   to the same page on the primary address
-  ([deployment.md § Alethical Finance](../operations/deployment.md#alethical-finance)).
+  ([deployment.md § Alethical.AI](../operations/deployment.md#alethicalai)).
 
 ## Media buys
 

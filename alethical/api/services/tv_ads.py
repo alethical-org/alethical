@@ -38,7 +38,7 @@ def projection(function=None, *, scope=None):
     @wraps(function)
     def read(db, *args, **kwargs):
         include_archive = kwargs.pop("include_archive", False)
-        # Alethical Finance's reading (finance_media_buys.py): every current file
+        # Alethical.AI's reading (finance_media_buys.py): every current file
         # as its original, with every check on that exact version. Off by default.
         originals = kwargs.pop("originals", False)
         previous = db.info.get("tv_projection")

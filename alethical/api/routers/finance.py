@@ -1,4 +1,4 @@
-"""Alethical Finance's endpoints. Every route depends on the Finance access check.
+"""Alethical.AI's endpoints. Every route depends on the Finance access check.
 
 The router-level dependency means no Finance route can be added that forgets it,
 and ``default_public_cache`` in ``alethical/api/main.py`` marks every response

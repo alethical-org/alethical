@@ -21,7 +21,7 @@ own source:
 | Part                                   | Lives in                                                        | Public address                                                                                                   | Normal release                                          |
 | -------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | Web app                                | Vercel project `alethical-web`                                  | `https://www.alethical.com`                                                                                      | Vercel watches `main`                                   |
-| Alethical Finance web app              | Vercel project `alethical-finance`, folder `apps/finance`       | `https://alethical.ai`; also `https://alethical-finance.vercel.app` | A person deploys from `main` ([§ Alethical Finance](#alethical-finance)) |
+| Alethical.AI web app              | Vercel project `alethical-finance`, folder `apps/finance`       | `https://alethical.ai`; also `https://alethical-finance.vercel.app` | A person deploys from `main` ([§ Alethical.AI](#alethical-finance)) |
 | API                                    | Railway service `alethical-api`, `production` environment       | `https://api.alethical.com` through Cloudflare; Railway origin `https://alethical-api-production.up.railway.app` | Railway watches `main`, and sometimes misses a push      |
 | Database, sign-in, stored source files | Supabase project `naakzorbkqqgbsreulqi`                         | Supabase project URL                                                                                             | Settings and migrations, not a code release             |
 | Ingestion                              | GitHub's vote refresh plus commands run from a trusted computer | Writes to Supabase                                                                                               | Automatic vote refresh or deliberate production command |
@@ -527,9 +527,9 @@ page. That is the failure [#1110](https://github.com/alethical-org/alethical/iss
 recorded, and it is what these 2 reloads exist for. No service worker is involved; the
 retired one is removed on start (`apps/frontend/src/lib/serviceWorkerCleanup.ts`).
 
-## Alethical Finance
+## Alethical.AI
 
-Alethical Finance's web app is the `alethical-finance` Vercel project in the `alethical`
+Alethical.AI's web app is the `alethical-finance` Vercel project in the `alethical`
 team, built from `apps/finance` with that folder's `vercel.json`. Its primary address is
 `https://alethical.ai`. Porkbun is its registrar and DNS provider. The root uses the 2 addresses
 recommended by Vercel, and `www` uses the project's Vercel `CNAME`. Vercel permanently
