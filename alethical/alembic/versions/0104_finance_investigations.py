@@ -15,7 +15,7 @@ def upgrade() -> None:
             created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
             context JSONB NOT NULL, source_version TEXT NOT NULL,
             picks JSONB NOT NULL, scroll_y INTEGER NOT NULL,
-            PRIMARY KEY (owner, id)
+            CONSTRAINT pk_finance_workspace_investigation PRIMARY KEY (owner, id)
         )
     """)
     op.create_index(
