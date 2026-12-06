@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "check:built-links": "node --test scripts/test-built-links.mjs && node scripts/check-built-links.mjs",
+    "build": "tsc --noEmit && vite build && node scripts/render-landing.mjs",
+    "check:built-links": "node --test scripts/test-built-links.mjs scripts/test-landing-html.mjs && node scripts/check-built-links.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "check:original-pdf": "node --test scripts/test-original-pdf.mjs",

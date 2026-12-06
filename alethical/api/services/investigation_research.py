@@ -12,7 +12,22 @@ from urllib.parse import quote, urlencode
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from sqlalchemy import String, and_, case, cast, extract, func, or_, select
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import (
+    BigInteger,
+    Numeric,
+    String,
+    Text,
+    column,
+    literal,
+    and_,
+    case,
+    cast,
+    extract,
+    func,
+    or_,
+    select,
+)
 
 from alethical.api.services import (
     committee_finance,
@@ -199,6 +214,7 @@ class SourceList:
     order: tuple = ("title", "key")
     gaps: list[str] = field(default_factory=list)
     known_total: int | None = None
+    donor_recipient_count: object | None = None
     expense_release: object = None
     kind: str = "record"
     session_name: str | None = None
@@ -318,7 +334,13 @@ def _money(db, s):
             func.coalesce(label, "Name not given"),
             amount=_safe_sum(e.amount),
             records=func.count(),
-            paying_registrations=func.count(func.distinct(e.committee_reg_num)),
+            # A group keyed by registration already has exactly one payer unless
+            # the registration is missing. Vendor groups can span many payers.
+            paying_registrations=(
+                case((e.committee_reg_num.is_not(None), 1), else_=0)
+                if payer
+                else func.count(func.distinct(e.committee_reg_num))
+            ),
         )
         stmt = select(*cols).where(e.snapshot_id == slot.snapshot_id)
         stmt = _year(
@@ -362,6 +384,46 @@ def _money(db, s):
             kind="contribution",
             source_id=str(slot.snapshot_id),
         )
+    if s.topic == "donors" and s.tab == "overview":
+        measured, retained_rows = db.execute(
+            select(
+                m.CampaignFinanceSnapshot.contribution_type_totals,
+                select(func.count())
+                .select_from(g)
+                .where(g.snapshot_id == slot.snapshot_id)
+                .scalar_subquery(),
+            ).where(m.CampaignFinanceSnapshot.id == slot.snapshot_id)
+        ).one()
+        if retained_rows != slot.row_count:
+            return None
+        if measured is not None and s.year is None and not s.q:
+            groups = (
+                func.jsonb_to_recordset(literal(measured, JSONB))
+                .table_valued(
+                    column("filed_type", Text),
+                    column("records", BigInteger),
+                    column("itemized_amount", Numeric),
+                )
+                .render_derived(with_types=True)
+            )
+            stmt = select(
+                *_columns(
+                    func.md5(func.jsonb_build_array(groups.c.filed_type).cast(String)),
+                    func.coalesce(groups.c.filed_type, "Not given"),
+                    itemized_amount=groups.c.itemized_amount,
+                    records=groups.c.records,
+                )
+            )
+            return SourceList(
+                stmt,
+                version,
+                BOARD,
+                slot.source_url,
+                release.copied_at(slot.dataset),
+                order=("-itemized_amount", "key"),
+                known_total=len(measured),
+                kind="contribution_group",
+            )
     recipient = s.tab == "recipients"
     if recipient:
         entity, title = g.recipient_reg_num, func.min(g.recipient)
@@ -401,6 +463,13 @@ def _money(db, s):
         release.copied_at(slot.dataset),
         order=("-itemized_amount", "key"),
         kind="contribution_group",
+        donor_recipient_count=(
+            stmt.with_only_columns(
+                stmt.selected_columns.recipient_registrations
+            ).group_by(None)
+            if s.tab == "individuals" and not s.q
+            else None
+        ),
     )
 
 
@@ -1385,7 +1454,16 @@ def read(db, scope, *, limit=25, offset=0, version=None, ids=None, freeze=False)
             "unavailable",
         )
     _pin(src.version, version)
-    rel = src.statement.subquery()
+    # The recipient count is not a sort key. Rank donor names using records
+    # and amounts, then count distinct recipients for just the visible names.
+    # Bulk saved reports keep the original single grouped scan.
+    donor_page = src.donor_recipient_count is not None and not freeze
+    ranking = src.statement
+    if donor_page:
+        ranking = ranking.with_only_columns(
+            *(c for c in ranking.selected_columns if c.key != "recipient_registrations")
+        )
+    rel = ranking.subquery()
     query = select(rel)
     wanted = None if ids is None else set(ids)
     prefix = f"{s.topic}:{s.tab}:"
@@ -1415,6 +1493,26 @@ def read(db, scope, *, limit=25, offset=0, version=None, ids=None, freeze=False)
     query = _ordered(query, rel, src)
     if not freeze:
         query = query.offset(offset).limit(limit)
+    if donor_page:
+        page = query.cte("visible_donors")
+        donor = m.CampaignFinanceContributionRow.contributor
+        # The missing name is a real, separate group. Keep equality indexable
+        # for named donors, with an independent lookup for the null group.
+        counts = src.donor_recipient_count
+        recipient_count = case(
+            (
+                page.c._filed_name.is_(None),
+                counts.where(donor.is_(None)).scalar_subquery(),
+            ),
+            else_=counts.where(donor == page.c._filed_name).scalar_subquery(),
+        ).label("recipient_registrations")
+        details = [
+            recipient_count if c.key == "recipient_registrations" else page.c[c.key]
+            for c in src.statement.selected_columns
+        ]
+        if count_groups:
+            details.append(page.c._total)
+        query = _ordered(select(*details), page, src)
     rows = db.execute(query).mappings().all()
     if count_groups and rows:
         total = rows[0]["_total"]

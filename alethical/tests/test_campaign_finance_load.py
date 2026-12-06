@@ -1740,6 +1740,26 @@ def test_a_published_snapshot_records_the_checks_it_passed(db, board, store) -> 
     assert release.notes is not None and snapshot.record_set_hash in release.notes
 
 
+def test_publication_measures_only_the_contribution_file(db, board, store) -> None:
+    report = publish_first(db, board, store)
+    release = db.get(models.CampaignFinanceRelease, report.release_id)
+    gifts = snapshot_of(db, release, Dataset.contributions)
+    assert (
+        sum(group["records"] for group in gifts.contribution_type_totals)
+        == gifts.row_count
+    )
+    assert (
+        sum(
+            Decimal(group["itemized_amount"])
+            for group in gifts.contribution_type_totals
+        )
+        == gifts.amount_sum
+    )
+    assert (
+        snapshot_of(db, release, Dataset.expenditures).contribution_type_totals is None
+    )
+
+
 def test_a_dry_run_writes_nothing(db, board, store) -> None:
     report = run(db, board, store, dry_run=True)
     assert report.dry_run

@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+
+import 'virtual:landing-diagram-grid.css';
 
 import { GROUPS, namedPaths, nodeLabel, relationLabel, type Run } from './connections';
 
@@ -89,31 +91,16 @@ function RunDrawing({ run }: { run: Run }) {
   }, [run]);
 
   return (
-    <div
-      className={`lp-run-drawing lp-run-drawing--${run.id}`}
-      style={
-        {
-          '--run-columns': run.columns,
-          '--run-fixed-rows': Math.max(...run.nodes.map(([, , row]) => row)) + 1,
-        } as CSSProperties
-      }
-      ref={ref}
-      aria-hidden="true"
-    >
+    <div className={`lp-run-drawing lp-run-drawing--${run.id}`} ref={ref} aria-hidden="true">
       <svg className="lp-lines" width="100%" height="100%" focusable="false">
         {paths.map((path) => (
           <path key={path} d={path} />
         ))}
       </svg>
-      {run.nodes.map(([id, column, row]) => {
+      {run.nodes.map(([id]) => {
         const relation = relationLabel(id);
         return (
-          <div
-            key={id}
-            data-node={id}
-            className={`lp-node${relation ? ' lp-node--relation' : ''}`}
-            style={{ gridColumn: column + 1, gridRow: `${row + 1} / span 2` }}
-          >
+          <div key={id} data-node={id} className={`lp-node${relation ? ' lp-node--relation' : ''}`}>
             {!relation && <span className="lp-dot" />}
             <span className="lp-node-label">{nodeLabel(id)}</span>
           </div>

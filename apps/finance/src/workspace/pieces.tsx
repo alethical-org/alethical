@@ -287,14 +287,20 @@ export function retrievalLine(c: Citation) {
         : 'Retrieved';
   return sourceKind + ' ' + day(c.retrieved_at);
 }
-export function Source({ citation: c }: { citation: Citation }) {
+export function Source({
+  citation: c,
+  primaryHref,
+}: {
+  citation: Citation;
+  primaryHref?: string | null;
+}) {
   const url = external(c.source_url),
     localPath = heldSourcePath(c),
     original = external(c.original_url),
     page = c.pdf_page ?? c.page;
   return (
     <div className="wk-source">
-      {url ? (
+      {url && url !== primaryHref ? (
         <a href={url} target="_blank" rel="noreferrer">
           {c.source}
         </a>
@@ -304,16 +310,17 @@ export function Source({ citation: c }: { citation: Citation }) {
       <div>
         {[page ? 'Page ' + page : '', c.locator, retrievalLine(c)].filter(Boolean).join(' · ')}
       </div>
-      {localPath ? (
-        <LocalLink path={localPath}>Open original{page ? ' · page ' + page : ''}</LocalLink>
-      ) : (
-        original &&
-        original !== url && (
-          <a href={original} target="_blank" rel="noreferrer">
-            Open original
-          </a>
-        )
-      )}
+      {localPath
+        ? localPath !== primaryHref && (
+            <LocalLink path={localPath}>Open original{page ? ' · page ' + page : ''}</LocalLink>
+          )
+        : original &&
+          original !== url &&
+          original !== primaryHref && (
+            <a href={original} target="_blank" rel="noreferrer">
+              Open original
+            </a>
+          )}
     </div>
   );
 }

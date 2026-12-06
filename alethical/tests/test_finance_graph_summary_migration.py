@@ -9,6 +9,10 @@ from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
 from alethical.db import models as m
+from alethical.tests.finance_fixtures import (
+    insert_migration_row,
+    insert_migration_snapshot,
+)
 from scripts.check_schema_drift import ScratchDatabase, _local_base_url
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -51,30 +55,24 @@ def test_graph_money_summary_upgrade_downgrade_upgrade():
 
             migrate("upgrade", PARENT)
             with Session(engine) as db:
-                source = m.CampaignFinanceSnapshot(
-                    dataset=m.CampaignFinanceDataset.contributions,
+                snapshot_id = insert_migration_snapshot(
+                    db,
+                    dataset="contributions",
                     download_id="graph-summary-test",
                     source_url="https://example.test/gifts.csv",
-                    content_hash="a" * 64,
-                    record_set_hash="b" * 64,
-                    byte_size=100,
                     row_count=1,
-                    status=m.CampaignFinanceSnapshotStatus.loaded,
                 )
-                db.add(source)
-                db.flush()
-                db.add(
-                    m.CampaignFinanceContributionRow(
-                        snapshot_id=source.id,
-                        row_number=1,
-                        recipient_reg_num="18135",
-                        contributor="Example, Jordan A",
-                        receipt_type="Contribution",
-                        year=2026,
-                    )
+                insert_migration_row(
+                    db,
+                    "cf_contribution_row",
+                    snapshot_id=snapshot_id,
+                    row_number=1,
+                    recipient_reg_num="18135",
+                    contributor="Example, Jordan A",
+                    receipt_type="Contribution",
+                    year=2026,
                 )
                 db.commit()
-                snapshot_id = source.id
             for direction, revision in (
                 ("upgrade", HEAD),
                 ("downgrade", PARENT),
@@ -97,17 +95,17 @@ def test_graph_money_summary_upgrade_downgrade_upgrade():
                         ]
                         # Insert this historical revision's fields only, not
                         # nullable metadata added to the current ORM afterward.
-                        db.execute(
-                            m.CampaignFinanceGraphMoneySummary.__table__.insert().values(
-                                snapshot_id=snapshot_id,
-                                dataset=m.CampaignFinanceDataset.contributions,
-                                account_number="18135",
-                                printed_name="Example, Jordan A",
-                                year=2026,
-                                record_count=1,
-                                missing_amount_count=1,
-                                undated_count=1,
-                            )
+                        insert_migration_row(
+                            db,
+                            "cf_graph_money_summary",
+                            snapshot_id=snapshot_id,
+                            dataset="contributions",
+                            account_number="18135",
+                            printed_name="Example, Jordan A",
+                            year=2026,
+                            record_count=1,
+                            missing_amount_count=1,
+                            undated_count=1,
                         )
                         db.commit()
                         assert (

@@ -11,6 +11,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from alethical.db import models as m
+from alethical.tests.finance_fixtures import (
+    insert_migration_row,
+    insert_migration_snapshot,
+)
 from scripts.check_schema_drift import ScratchDatabase, _local_base_url
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -51,35 +55,30 @@ def test_graph_metadata_index_upgrade_downgrade_upgrade():
 
             migrate("upgrade", PARENT)
             with Session(engine) as db:
-                source = m.CampaignFinanceSnapshot(
-                    dataset=m.CampaignFinanceDataset.expenditures,
+                snapshot_id = insert_migration_snapshot(
+                    db,
+                    dataset="expenditures",
                     download_id="graph-index-test",
                     source_url="https://example.test/payments.csv",
-                    content_hash="a" * 64,
-                    record_set_hash="b" * 64,
-                    byte_size=100,
                     row_count=2,
-                    status=m.CampaignFinanceSnapshotStatus.loaded,
                 )
-                db.add(source)
-                db.flush()
-                db.add(
-                    m.CampaignFinanceExpenditureRow(
-                        snapshot_id=source.id,
-                        row_number=1,
-                        year=2026,
-                        type="Contribution",
-                        affected_committee_reg_num="123",
-                    )
+                insert_migration_row(
+                    db,
+                    "cf_expenditure_row",
+                    snapshot_id=snapshot_id,
+                    row_number=1,
+                    year=2026,
+                    type="Contribution",
+                    affected_committee_reg_num="123",
                 )
-                db.add(
-                    m.CampaignFinanceExpenditureRow(
-                        snapshot_id=source.id,
-                        row_number=2,
-                        year=2026,
-                        type="Payment",
-                        affected_committee_reg_num="456",
-                    )
+                insert_migration_row(
+                    db,
+                    "cf_expenditure_row",
+                    snapshot_id=snapshot_id,
+                    row_number=2,
+                    year=2026,
+                    type="Payment",
+                    affected_committee_reg_num="456",
                 )
                 db.commit()
             for direction, revision in (

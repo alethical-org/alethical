@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
+import { GROUPS } from './src/landing/connections';
 import { usSpelling } from './scripts/usSpelling.mjs';
 
 // The Finance web app. No framework plugin: Vite compiles TSX itself, and the
@@ -34,7 +35,33 @@ const qaProxy = process.env.FINANCE_QA_PROXY
   : undefined;
 
 export default defineConfig({
-  plugins: [usSpelling()],
+  plugins: [
+    usSpelling(),
+    {
+      // The same diagram coordinates must work in first-response HTML and in
+      // the interactive page. The site's CSP permits our CSS files, not style attributes.
+      name: 'landing-diagram-grid',
+      resolveId(id) {
+        if (id === 'virtual:landing-diagram-grid.css') return '\0' + id;
+      },
+      load(id) {
+        if (id !== '\0virtual:landing-diagram-grid.css') return;
+        return GROUPS.flatMap(({ runs }) =>
+          runs.flatMap(({ id: run, columns, nodes }) => {
+            const selector = `.lp-run-drawing--${run}`;
+            const rows = 1 + Math.max(...nodes.map(([, , row]) => row));
+            return [
+              `${selector} { --run-columns: ${columns}; --run-fixed-rows: ${rows}; }`,
+              ...nodes.map(
+                ([name, column, row]) =>
+                  `${selector} [data-node="${name}"] { grid-column: ${column + 1}; grid-row: ${row + 1} / span 2; }`,
+              ),
+            ];
+          }),
+        ).join('\n');
+      },
+    },
+  ],
   server: { port: 5174, strictPort: true, proxy: qaProxy },
   preview: { port: 5174, strictPort: true },
   build: { outDir: 'dist', sourcemap: true },

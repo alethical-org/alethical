@@ -97,6 +97,10 @@ function LandingNav({ hidden }: { hidden: boolean }) {
 
 export function Landing() {
   const { apiBaseUrl } = useFinanceSession();
+  return <LandingContent apiBaseUrl={apiBaseUrl} />;
+}
+
+export function LandingContent({ apiBaseUrl }: { apiBaseUrl: string }) {
   const hero = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const silk = useRef<Silk | null>(null);

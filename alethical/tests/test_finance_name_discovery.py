@@ -186,6 +186,32 @@ def test_directory_reads_previous_name_for_same_registration_and_scopes_type(
     )
 
 
+def test_earlier_name_is_the_latest_different_match_for_this_registration(
+    finance_api, finance_db
+):
+    for days_ago, name in (
+        (90, "Builders First"),
+        (50, "Builders Second"),
+        (30, "Builders Current"),
+        (0, "Builders Current"),
+    ):
+        snapshot = _register(finance_db, filer_count=2)
+        snapshot.fetch_started_at -= timedelta(days=days_ago)
+        snapshot.fetch_completed_at -= timedelta(days=days_ago)
+        _filer(finance_db, snapshot, "19001", name=name)
+        _filer(finance_db, snapshot, "19002", name="Builders Current")
+    scope = {"q": "Builders", "earlier_names": True, "sort": "registration", "limit": 1}
+
+    page = get(finance_api, "finance/committees", **scope)
+    assert page["page"]["total"] == 2
+    assert page["committees"][0]["matched_earlier_name"] == "Builders Second"
+    second = get(finance_api, "finance/committees", **scope, offset=1)
+    assert second["committees"][0]["matched_earlier_name"] is None
+    past_last = get(finance_api, "finance/committees", **scope, offset=2)
+    assert past_last["page"]["total"] == 2
+    assert past_last["committees"] == []
+
+
 def test_payee_sort_is_over_every_match_with_held_amounts(
     finance_api, finance_db, board
 ):

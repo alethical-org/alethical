@@ -8,7 +8,10 @@ from pathlib import Path
 from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
-from alethical.db import models as m
+from alethical.tests.finance_fixtures import (
+    insert_migration_row,
+    insert_migration_snapshot,
+)
 from scripts.check_schema_drift import ScratchDatabase, _local_base_url
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -48,39 +51,34 @@ def test_graph_position_migration_keeps_old_summary_unknown_and_source_unchanged
 
             migrate("upgrade", PARENT)
             with Session(engine) as db:
-                snapshot = m.CampaignFinanceSnapshot(
-                    dataset=m.CampaignFinanceDataset.independent_expenditures,
+                snapshot_id = insert_migration_snapshot(
+                    db,
+                    dataset="independent_expenditures",
                     download_id="position-migration-test",
                     source_url="https://example.test/independent.csv",
-                    content_hash="a" * 64,
-                    record_set_hash="b" * 64,
-                    byte_size=100,
                     row_count=1,
-                    status=m.CampaignFinanceSnapshotStatus.loaded,
                 )
-                db.add(snapshot)
-                db.flush()
-                db.add(
-                    m.CampaignFinanceIndependentExpenditureRow(
-                        snapshot_id=snapshot.id,
-                        row_number=1,
-                        spender_reg_num="40100",
-                        vendor_name="Example vendor",
-                        for_against=" For Example, Jordan ",
-                        year=2026,
-                    )
+                insert_migration_row(
+                    db,
+                    "cf_independent_expenditure_row",
+                    snapshot_id=snapshot_id,
+                    row_number=1,
+                    spender_reg_num="40100",
+                    vendor_name="Example vendor",
+                    for_against=" For Example, Jordan ",
+                    year=2026,
                 )
-                db.execute(
-                    m.CampaignFinanceGraphMoneySummary.__table__.insert().values(
-                        snapshot_id=snapshot.id,
-                        dataset=m.CampaignFinanceDataset.independent_expenditures,
-                        account_number="40100",
-                        printed_name="Example vendor",
-                        year=2026,
-                        record_count=1,
-                        missing_amount_count=1,
-                        undated_count=1,
-                    )
+                insert_migration_row(
+                    db,
+                    "cf_graph_money_summary",
+                    snapshot_id=snapshot_id,
+                    dataset="independent_expenditures",
+                    account_number="40100",
+                    printed_name="Example vendor",
+                    year=2026,
+                    record_count=1,
+                    missing_amount_count=1,
+                    undated_count=1,
                 )
                 db.commit()
             for direction, revision in (

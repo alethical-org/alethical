@@ -1,6 +1,6 @@
 import './moneySign';
 import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 
 import { createFinanceSupabase } from './auth/supabase';
 import { SessionProvider } from './auth/session';
@@ -11,12 +11,12 @@ import './styles.css';
 
 const config = readConfig(import.meta.env);
 const screens = screensApproved(import.meta.env);
-const root = createRoot(document.getElementById('root')!);
+const container = document.getElementById('root')!;
 
 if (!config) {
-  root.render(<NotConfigured />);
+  createRoot(container).render(<NotConfigured />);
 } else {
-  root.render(
+  const site = (
     <StrictMode>
       <SessionProvider
         supabase={createFinanceSupabase(config)}
@@ -27,6 +27,11 @@ if (!config) {
       >
         <FinanceSite screens={screens} />
       </SessionProvider>
-    </StrictMode>,
+    </StrictMode>
   );
+  if (container.hasChildNodes() && window.location.pathname === '/') {
+    hydrateRoot(container, site);
+  } else {
+    createRoot(container).render(site);
+  }
 }

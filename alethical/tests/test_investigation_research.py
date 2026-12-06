@@ -282,6 +282,106 @@ def test_sorting_and_scope_wide_gaps_are_pinned_for_complete_exports(
     assert notices == [result["gaps"]]
 
 
+def test_published_donor_groups_match_unfiltered_source_and_preserve_search(
+    finance_db, board
+):
+    from sqlalchemy import delete, event, func, select
+    from alethical.pipeline import campaign_finance as ingestion
+    from alethical.tests.test_identity_confirmations import gift
+
+    snapshot = finance_db.get(
+        m.CampaignFinanceSnapshot, board.contributions_snapshot_id
+    )
+    for n, (kind, amount) in enumerate(
+        [
+            (None, None),
+            ("Not given", "0.0000"),
+            ("Association", "1.0050"),
+            ("Association", "-0.0100"),
+        ],
+        start=80,
+    ):
+        finance_db.add(gift(snapshot.id, n, contrib_type=kind, amount=amount))
+    finance_db.flush()
+    snapshot.row_count = finance_db.scalar(
+        select(func.count())
+        .select_from(m.CampaignFinanceContributionRow)
+        .where(m.CampaignFinanceContributionRow.snapshot_id == snapshot.id)
+    )
+    finance_db.flush()
+    scope = {"topic": "donors", "tab": "overview"}
+    old = research.read(finance_db, scope)
+    queried = research.read(finance_db, scope | {"q": "association"})
+    annual = research.read(finance_db, scope | {"year": 2026})
+    ingestion.measure_contribution_types(finance_db, snapshot)
+    finance_db.flush()
+    sql = []
+
+    def capture(_conn, _cursor, statement, *_):
+        sql.append(statement.lower())
+
+    bind = finance_db.get_bind()
+    event.listen(bind, "before_cursor_execute", capture)
+    try:
+        assert research.read(finance_db, scope) == old
+        assert not any(
+            "group by cf_contribution_row.contrib_type" in stmt for stmt in sql
+        )
+        assert research.read(finance_db, scope | {"q": "association"}) == queried
+        assert any("group by cf_contribution_row.contrib_type" in stmt for stmt in sql)
+        assert research.read(finance_db, scope | {"year": 2026}) == annual
+        finding = old["findings"][0]
+        assert research.resolve_findings(
+            finance_db, scope, old["source_version"], [finding["id"]]
+        )["findings"] == [finding]
+    finally:
+        event.remove(bind, "before_cursor_execute", capture)
+
+    # Even one missing row makes the complete-file totals unsafe to show.
+    finance_db.execute(
+        delete(m.CampaignFinanceContributionRow).where(
+            m.CampaignFinanceContributionRow.snapshot_id == snapshot.id,
+            m.CampaignFinanceContributionRow.row_number == 80,
+        )
+    )
+    incomplete = research.read(finance_db, scope)
+    assert incomplete["state"] == "unavailable" and incomplete["total"] is None
+    assert (
+        research.read(finance_db, scope | {"q": "association"})["state"]
+        == "unavailable"
+    )
+    with pytest.raises(HTTPException, match="Open an available source"):
+        research.resolve_findings(finance_db, scope, old["source_version"])
+
+
+def test_donor_backfill_measures_only_a_complete_current_file(finance_db, board):
+    from importlib import import_module
+    from sqlalchemy import func, select, text
+    from alethical.tests.test_campaign_finance_landing_reads import _download_snapshot
+
+    migration = import_module("alethical.alembic.versions.0106_donor_type_totals")
+    active = finance_db.get(m.CampaignFinanceSnapshot, board.contributions_snapshot_id)
+    archived = _download_snapshot(finance_db, m.CampaignFinanceDataset.contributions)
+    n = finance_db.scalar(
+        select(func.count())
+        .select_from(m.CampaignFinanceContributionRow)
+        .where(m.CampaignFinanceContributionRow.snapshot_id == active.id)
+    )
+    assert n > 0
+    active.row_count = n + 1
+    finance_db.flush()
+    finance_db.execute(text(migration.CURRENT_FILE_TOTALS))
+    finance_db.refresh(active)
+    assert active.contribution_type_totals is None
+    active.row_count = n
+    finance_db.flush()
+    finance_db.execute(text(migration.CURRENT_FILE_TOTALS))
+    finance_db.refresh(active)
+    finance_db.refresh(archived)
+    assert sum(row["records"] for row in active.contribution_type_totals) == n
+    assert archived.contribution_type_totals is None
+
+
 def test_donor_drilldown_reproduces_exact_filed_group_and_period(finance_db, board):
     from urllib.parse import parse_qsl, urlsplit
     from alethical.tests.test_identity_confirmations import gift
@@ -347,6 +447,28 @@ def test_grouped_pages_keep_exact_totals_even_beyond_the_last_result(finance_db,
     assert past_end["total"] == first["total"]
     empty = research.read(finance_db, {**scope, "q": "no committee by this name"})
     assert empty["findings"] == [] and empty["total"] == 0
+
+
+def test_payer_and_vendor_groups_count_distinct_filed_registrations(finance_db, board):
+    for number, registration in enumerate(["10001", "10001", "10002", None], start=391):
+        finance_db.add(
+            m.CampaignFinanceExpenditureRow(
+                snapshot_id=board.expenditures_snapshot_id,
+                row_number=number,
+                committee_reg_num=registration,
+                committee_name="Group count example " + str(registration),
+                vendor_name="Group count example vendor",
+            )
+        )
+    finance_db.flush()
+    scope = {"topic": "vendors", "q": "Group count example"}
+    by_payer = research.read(finance_db, scope | {"tab": "paying-committees"})
+    assert sorted(
+        (row["fields"]["records"], row["fields"]["paying_registrations"])
+        for row in by_payer["findings"]
+    ) == [(1, 0), (1, 1), (2, 1)]
+    by_vendor = research.read(finance_db, scope | {"tab": "who-received-the-money"})
+    assert by_vendor["findings"][0]["fields"]["paying_registrations"] == 2
 
 
 def test_registrations_only_client_links_to_active_roster_without_spending_claim(
@@ -533,3 +655,76 @@ def test_legislation_overview_counts_session_records_without_multiplying_bills(
     assert new["bills"] == row["bills"]
     assert new["committees_with_roster"] == row["committees_with_roster"]
     assert before["source_version"] != after["source_version"]
+
+
+def test_individual_donor_page_counts_recipients_only_after_paging(finance_db, board):
+    from sqlalchemy import event
+    from alethical.tests.test_identity_confirmations import gift
+
+    for number, name, reg, year, amount in [
+        (71, None, "1", 2026, "120"),
+        (72, None, "1", 2026, "10"),
+        (73, None, None, 2026, "10"),
+        (74, "Not given", "2", 2026, "120"),
+        (75, "Not given", "3", 2026, "20"),
+        (76, "Not given", "4", 2025, "1"),
+        (77, "Incomplete", None, 2026, None),
+    ]:
+        finance_db.add(
+            gift(
+                board.contributions_snapshot_id,
+                number,
+                contributor=name,
+                contrib_type="Individual",
+                recipient_reg_num=reg,
+                year=year,
+                amount=Decimal(amount) if amount else None,
+            )
+        )
+    finance_db.flush()
+    scope = {"topic": "donors", "tab": "individuals", "year": 2026}
+    whole = research.read(finance_db, scope, freeze=True)
+    captured = []
+
+    def capture(_conn, _cursor, sql, *_):
+        if "recipient_registrations" in sql:
+            captured.append(sql.lower())
+
+    bind = finance_db.get_bind()
+    event.listen(bind, "before_cursor_execute", capture)
+    try:
+        page = research.read(finance_db, scope, limit=2, offset=1)
+    finally:
+        event.remove(bind, "before_cursor_execute", capture)
+    assert page["total"] == whole["total"]
+    assert page["findings"] == whole["findings"][1:3]
+    assert len(captured) == 1
+    assert captured[0].index("limit") < captured[0].index("count(distinct")
+    version = whole["source_version"]
+    for sort in ["", "name"]:
+        current = scope | {"sort": sort}
+        all_records = research.read(finance_db, current, freeze=True)["findings"]
+        assert research.read(finance_db, current, limit=100)["findings"] == all_records
+        twins = [item for item in all_records if item["title"] == "Not given"]
+        assert len({item["id"] for item in twins}) == 2
+        assert sorted(item["fields"]["recipient_registrations"] for item in twins) == [
+            1,
+            2,
+        ]
+        assert sorted(
+            item["fields"]["rows_without_registration"] for item in twins
+        ) == [0, 1]
+        assert (
+            research.resolve_findings(finance_db, current, version, [twins[0]["id"]])[
+                "findings"
+            ]
+            == twins[:1]
+        )
+        streamed = [
+            item
+            for batch in research.iter_snapshot_pages(
+                finance_db, current, version, page_size=2
+            )
+            for item in batch
+        ]
+        assert streamed == all_records

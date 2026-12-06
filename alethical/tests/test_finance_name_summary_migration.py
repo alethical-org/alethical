@@ -10,6 +10,10 @@ from sqlalchemy.orm import Session
 
 from alethical.db import models as m
 from alethical.pipeline import campaign_finance_name_summary as name_summary
+from alethical.tests.finance_fixtures import (
+    insert_migration_row,
+    insert_migration_snapshot,
+)
 from scripts.check_schema_drift import ScratchDatabase, _local_base_url
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,30 +54,24 @@ def test_identity_name_summary_upgrade_downgrade_upgrade():
 
             migrate("upgrade", PARENT)
             with Session(engine) as db:
-                source = m.CampaignFinanceSnapshot(
-                    dataset=m.CampaignFinanceDataset.contributions,
+                snapshot_id = insert_migration_snapshot(
+                    db,
+                    dataset="contributions",
                     download_id="name-summary-test",
                     source_url="https://example.test/gifts.csv",
-                    content_hash="a" * 64,
-                    record_set_hash="b" * 64,
-                    byte_size=100,
                     row_count=1,
-                    status=m.CampaignFinanceSnapshotStatus.loaded,
                 )
-                db.add(source)
-                db.flush()
-                db.add(
-                    m.CampaignFinanceContributionRow(
-                        snapshot_id=source.id,
-                        row_number=1,
-                        recipient_reg_num="18135",
-                        contributor="Example, Jordan A",
-                        receipt_type="Contribution",
-                        year=2026,
-                    )
+                insert_migration_row(
+                    db,
+                    "cf_contribution_row",
+                    snapshot_id=snapshot_id,
+                    row_number=1,
+                    recipient_reg_num="18135",
+                    contributor="Example, Jordan A",
+                    receipt_type="Contribution",
+                    year=2026,
                 )
                 db.commit()
-                snapshot_id = source.id
             for direction, revision in (
                 ("upgrade", HEAD),
                 ("downgrade", PARENT),
@@ -98,10 +96,14 @@ def test_identity_name_summary_upgrade_downgrade_upgrade():
                     == 1
                 )
                 db.commit()
-                row = db.scalars(
-                    select(m.CampaignFinanceIdentityNameSummary).where(
-                        m.CampaignFinanceIdentityNameSummary.record_kind == "donor_name"
-                    )
+                summary = m.CampaignFinanceIdentityNameSummary
+                row = db.execute(
+                    select(
+                        summary.records,
+                        summary.amount,
+                        summary.missing_amounts,
+                        summary.sort_amount,
+                    ).where(summary.record_kind == "donor_name")
                 ).one()
                 assert (row.records, row.amount, row.missing_amounts) == (1, None, 1)
                 assert row.sort_amount is None
