@@ -24,7 +24,7 @@ export function FinanceHome() {
     report_count: number;
     recent_drafts: ReportSummary[];
     recent_versions: ReportSummary[];
-  }>('home');
+  }>(canEdit ? 'summary' : null);
   return (
     <main id="main" className="f-page inv-main">
       <div className="inv-home">
@@ -75,10 +75,15 @@ export function FinanceHome() {
               ))}
             </div>
           </section>
+          {activity.failed && canEdit && (
+            <button className="f-btn-secondary" onClick={activity.retry}>
+              Retry loading your workspace
+            </button>
+          )}
           {activity.data &&
             [
-              ['Continue a draft', activity.data.recent_drafts],
-              ['Recent reports', activity.data.recent_versions],
+              ['Continue a draft', activity.data.recent_drafts ?? []],
+              ['Recent reports', activity.data.recent_versions ?? []],
             ].map(([label, items]) => {
               const reports = items as ReportSummary[];
               return (
@@ -87,7 +92,18 @@ export function FinanceHome() {
                     <h2>{String(label)}</h2>
                     {reports.map((r) => (
                       <p key={r.id}>
-                        <Link to={withFrom(hrefFor('report', { id: r.id }), '/home')}>
+                        <Link
+                          to={withFrom(
+                            hrefFor(
+                              'report',
+                              { id: r.id },
+                              r.status === 'saved' && r.latest_version
+                                ? { version: String(r.latest_version) }
+                                : {},
+                            ),
+                            '/home',
+                          )}
+                        >
                           {r.title}
                         </Link>{' '}
                         · {formatDay(r.updated_at.slice(0, 10))}

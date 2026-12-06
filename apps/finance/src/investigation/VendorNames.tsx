@@ -15,7 +15,7 @@ interface Comparison {
   records: number;
   amount: string | null;
   source: string;
-  alternatives: string[];
+  alternatives: { name: string; records: number; amount: string | null }[];
   verified: {
     name: string;
     amount: string | null;
@@ -125,7 +125,7 @@ export function VendorNames() {
                 <h2>Other filed spellings</h2>
                 <p>Open a spelling to inspect its own payments</p>
                 <ul>
-                  {d.alternatives.map((name) => (
+                  {d.alternatives.map(({ name, records, amount }) => (
                     <li key={name}>
                       <Link
                         to={withFrom(
@@ -134,7 +134,9 @@ export function VendorNames() {
                         )}
                       >
                         {name}
-                      </Link>
+                      </Link>{' '}
+                      · {records} {records === 1 ? 'record' : 'records'} ·{' '}
+                      {amount == null ? 'Amount incomplete' : formatMoney(amount)}
                     </li>
                   ))}
                 </ul>

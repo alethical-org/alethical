@@ -250,9 +250,9 @@ def compare(db, *, name, year, version):
     if year is not None:
         clause.append(model.year == year)
     matches = list(
-        db.scalars(
-            select(model.vendor_name)
-            .distinct()
+        db.execute(
+            select(model.vendor_name, func.count(), _net(model))
+            .group_by(model.vendor_name)
             .where(*clause, model.vendor_name.icontains(name, autoescape=True))
             .order_by(model.vendor_name)
             .limit(31)
@@ -267,7 +267,15 @@ def compare(db, *, name, year, version):
         "records": exact[0],
         "amount": str(exact[1]) if exact[1] is not None else None,
         "source": source.source_url,
-        "alternatives": [v for v in matches if v != name][:30],
+        "alternatives": [
+            {
+                "name": spelling,
+                "records": count,
+                "amount": str(net) if net is not None else None,
+            }
+            for spelling, count, net in matches
+            if spelling != name
+        ][:30],
     }
     if not exact[0]:
         return result

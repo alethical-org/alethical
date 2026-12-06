@@ -101,3 +101,9 @@ def test_rank_uses_the_whole_year_and_exact_name_comparison(
     assert compared.status_code == 200, compared.text
     assert compared.json()["data"]["verified"] == []
     assert Decimal(compared.json()["data"]["amount"]) == Decimal("1200.5")
+    partial = finance_api.get(
+        URL + "/vendor-names", params={"year": 2026, "q": VENDOR[:4]}
+    ).json()["data"]
+    spelling = next(row for row in partial["alternatives"] if row["name"] == VENDOR)
+    assert spelling["records"] == data["rows"][0]["records"]
+    assert Decimal(spelling["amount"]) == Decimal("1200.5")

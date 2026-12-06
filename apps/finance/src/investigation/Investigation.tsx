@@ -10,6 +10,7 @@ import { readDraft, saveDraft } from '../ui/drafts';
 import { BackLink } from '../ui/parts';
 import { formatDay, formatMoney } from '../ui/money';
 import { KeepFindings, SaveSearch, SaveProgress } from '../workspace/actions';
+import { ContributionQuestion, contributionQuestion } from './ContributionQuestion';
 import { RelatedRecords } from './RelatedRecords';
 import { investigate } from './navigation';
 import './investigation.css';
@@ -33,6 +34,7 @@ type Finding = {
   citations: Citation[];
   qualifications: string[];
 };
+type SelectedFinding = { id: string; title: string; amount?: string | null };
 type Answer = {
   state: string;
   title?: string;
@@ -198,14 +200,15 @@ export function Investigation() {
   const [typed, type, apply] = useLiveSearch(state.q, position, (q) =>
     set({ q, kind: '', offset: '', payer: '', version: '' }),
   );
-  const path = state.q.trim() ? apiPath(['finance', 'investigations'], state) : null;
+  const geography = state.kind ? null : contributionQuestion(state.q);
+  const path = state.q.trim() && !geography ? apiPath(['finance', 'investigations'], state) : null;
   const read = useRead<Answer>(path, { sharePending: true });
   const a = read.data;
   const current = a?.findings ?? [];
   const back = returnTarget(location.search) ?? { to: '/home', name: 'Home' };
   const [selection, setSelection] = useState<{
     scope: string;
-    rows: Map<string, { id: string; title: string }>;
+    rows: Map<string, SelectedFinding>;
   }>({ scope: '', rows: new Map() });
   const scopeKey =
     'investigation-selection:' + JSON.stringify([email, a?.scope, a?.source_version]);
@@ -213,9 +216,25 @@ export function Investigation() {
     () =>
       selection.scope === scopeKey
         ? selection.rows
-        : new Map(readDraft<[string, { id: string; title: string }][]>(scopeKey) ?? []),
+        : new Map(readDraft<[string, SelectedFinding][]>(scopeKey) ?? []),
     [selection, scopeKey],
   );
+  const subtotal = useMemo(() => {
+    if (!selected.size || a?.scope?.kind === 'document') return null;
+    let cents = 0n;
+    for (const item of selected.values()) {
+      const parts = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(item.amount ?? '');
+      if (!parts) return null;
+      const value = BigInt(parts[2]) * 100n + BigInt((parts[3] ?? '').padEnd(2, '0'));
+      cents += parts[1] ? -value : value;
+    }
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+      maximumFractionDigits: 0,
+      minimumFractionDigits: 0,
+    }).format(cents / 100n);
+  }, [selected, a?.scope?.kind]);
   const context = {
     question: state.q,
     scope: a?.scope ?? {},
@@ -261,7 +280,8 @@ export function Investigation() {
             </button>
           </section>
         )}
-        {a && (
+        {geography && <ContributionQuestion {...geography} position={position} />}
+        {a && !geography && (
           <section className="inv-card" aria-label="Investigation answer">
             {a.state === 'reported' ? (
               <>
@@ -395,7 +415,7 @@ export function Investigation() {
             )}
           </section>
         )}
-        {a?.state === 'reported' && (
+        {!geography && a?.state === 'reported' && (
           <>
             <ul className="inv-records">
               {current.map((f) => (
@@ -408,7 +428,13 @@ export function Investigation() {
                           checked={selected.has(f.id)}
                           onChange={(e) => {
                             const rows = new Map(selected);
-                            if (e.target.checked) rows.set(f.id, { id: f.id, title: f.title });
+                            if (e.target.checked)
+                              rows.set(f.id, {
+                                id: f.id,
+                                title: f.title,
+                                amount:
+                                  typeof f.fields.amount === 'string' ? f.fields.amount : null,
+                              });
                             else rows.delete(f.id);
                             saveDraft(scopeKey, [...rows]);
                             setSelection({ scope: scopeKey, rows });
@@ -482,6 +508,12 @@ export function Investigation() {
                   </button>
                 )}
               </nav>
+            )}
+            {canEdit && subtotal && (
+              <p role="status">
+                <strong>{subtotal}</strong> · {selected.size} selected payment{' '}
+                {selected.size === 1 ? 'row' : 'rows'}
+              </p>
             )}
             {canEdit && a.source_version && (
               <KeepFindings
