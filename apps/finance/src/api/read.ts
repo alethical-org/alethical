@@ -268,9 +268,25 @@ function readTransport<T>(
   };
 }
 
-function freshAnswer(key: string) {
+function freshEntry(key: string) {
   const held = cache.get(key);
-  return held && Date.now() - held.at < CACHE_MS ? held.answer : null;
+  return held && Date.now() - held.at < CACHE_MS ? held : null;
+}
+
+function readKey(scope: string, path: string, revision: number | string) {
+  return `${scope}|${path}|${revision}`;
+}
+
+/** Reuse a completed read if it is still fresh for this API and account.
+ * A direct visit, cache clear or expired entry never initiates a speculative request. */
+export function useFreshReadData<T>(path: string | null, newerThan: string): T | null {
+  const { apiBaseUrl, accessToken } = useFinanceSession();
+  if (!path) return null;
+  const scope = `${apiBaseUrl}|${accessToken}`;
+  const held = freshEntry(readKey(scope, path, 0));
+  const full = freshEntry(readKey(scope, newerThan, 0));
+  if (!held || (full && full.order >= held.order)) return null;
+  return held.answer.state === 'ok' ? (held.answer.data as T) : null;
 }
 
 /** A retry applies only to the view it was requested on. Reset during render,
@@ -334,12 +350,12 @@ export function useRead<T>(
   const accept = useRef(acceptData);
   accept.current = acceptData;
   const scope = `${apiBaseUrl}|${accessToken}`;
-  const key = path ? `${scope}|${path}|${revision}` : null;
+  const key = path ? readKey(scope, path, revision) : null;
   const [answer, setAnswer] = useState<{
     key: string;
     answer: ReadAnswer<T>;
   } | null>(() => {
-    const held = key ? freshAnswer(key) : null;
+    const held = key ? freshEntry(key)?.answer : null;
     return held && key ? { key, answer: held as ReadAnswer<T> } : null;
   });
   const [lastData, setLastData] = useState<{
@@ -360,7 +376,7 @@ export function useRead<T>(
       setPending(false);
       return;
     }
-    const held = attempt === 0 ? freshAnswer(key) : null;
+    const held = attempt === 0 ? freshEntry(key)?.answer : null;
     if (held) {
       setAnswer({ key, answer: held as ReadAnswer<T> });
       if (held.state === 'ok') {
