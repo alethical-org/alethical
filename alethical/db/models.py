@@ -2773,6 +2773,10 @@ class CampaignFinanceSnapshot(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     distinct_row_count: Mapped[Optional[int]] = mapped_column(Integer)
     distinct_filer_count: Mapped[Optional[int]] = mapped_column(Integer)
     rows_by_year: Mapped[Optional[dict]] = mapped_column(JSONB)
+    # Null for unmeasured or pruned files. A measured empty file holds [].
+    contribution_type_totals: Mapped[Optional[list[dict]]] = mapped_column(
+        JSONB(none_as_null=True)
+    )
     blank_counts_by_column: Mapped[Optional[dict]] = mapped_column(JSONB)
     # Records carrying the source's non-RFC-4180 backslash-escaped quote
     # (`"Amazon.com, 1.5\" Micro Rod"`). Tracked as a number so a change in the

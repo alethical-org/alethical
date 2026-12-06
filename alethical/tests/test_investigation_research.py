@@ -282,6 +282,98 @@ def test_sorting_and_scope_wide_gaps_are_pinned_for_complete_exports(
     assert notices == [result["gaps"]]
 
 
+def test_published_donor_groups_match_unfiltered_source_and_preserve_search(
+    finance_db, board
+):
+    from sqlalchemy import delete, event, func, select
+    from alethical.pipeline import campaign_finance as ingestion
+    from alethical.tests.test_identity_confirmations import gift
+
+    snapshot = finance_db.get(
+        m.CampaignFinanceSnapshot, board.contributions_snapshot_id
+    )
+    for n, (kind, amount) in enumerate(
+        [
+            (None, None),
+            ("Not given", "0.0000"),
+            ("Association", "1.0050"),
+            ("Association", "-0.0100"),
+        ],
+        start=80,
+    ):
+        finance_db.add(gift(snapshot.id, n, contrib_type=kind, amount=amount))
+    finance_db.flush()
+    snapshot.row_count = finance_db.scalar(
+        select(func.count())
+        .select_from(m.CampaignFinanceContributionRow)
+        .where(m.CampaignFinanceContributionRow.snapshot_id == snapshot.id)
+    )
+    finance_db.flush()
+    scope = {"topic": "donors", "tab": "overview"}
+    old = research.read(finance_db, scope)
+    queried = research.read(finance_db, scope | {"q": "association"})
+    annual = research.read(finance_db, scope | {"year": 2026})
+    ingestion.measure_contribution_types(finance_db, snapshot)
+    finance_db.flush()
+    sql = []
+
+    def capture(_conn, _cursor, statement, *_):
+        sql.append(statement.lower())
+
+    bind = finance_db.get_bind()
+    event.listen(bind, "before_cursor_execute", capture)
+    try:
+        assert research.read(finance_db, scope) == old
+        assert not any(
+            "group by cf_contribution_row.contrib_type" in stmt for stmt in sql
+        )
+        assert research.read(finance_db, scope | {"q": "association"}) == queried
+        assert any("group by cf_contribution_row.contrib_type" in stmt for stmt in sql)
+        assert research.read(finance_db, scope | {"year": 2026}) == annual
+        finding = old["findings"][0]
+        assert research.resolve_findings(
+            finance_db, scope, old["source_version"], [finding["id"]]
+        )["findings"] == [finding]
+    finally:
+        event.remove(bind, "before_cursor_execute", capture)
+
+    # Cached numbers cannot keep a nonempty source available after its rows are gone.
+    finance_db.execute(
+        delete(m.CampaignFinanceContributionRow).where(
+            m.CampaignFinanceContributionRow.snapshot_id == snapshot.id
+        )
+    )
+    assert research.read(finance_db, scope)["state"] == "unavailable"
+
+
+def test_donor_backfill_measures_only_a_complete_current_file(finance_db, board):
+    from importlib import import_module
+    from sqlalchemy import func, select, text
+    from alethical.tests.test_campaign_finance_landing_reads import _download_snapshot
+
+    migration = import_module("alethical.alembic.versions.0106_donor_type_totals")
+    active = finance_db.get(m.CampaignFinanceSnapshot, board.contributions_snapshot_id)
+    archived = _download_snapshot(finance_db, m.CampaignFinanceDataset.contributions)
+    n = finance_db.scalar(
+        select(func.count())
+        .select_from(m.CampaignFinanceContributionRow)
+        .where(m.CampaignFinanceContributionRow.snapshot_id == active.id)
+    )
+    assert n > 0
+    active.row_count = n + 1
+    finance_db.flush()
+    finance_db.execute(text(migration.CURRENT_FILE_TOTALS))
+    finance_db.refresh(active)
+    assert active.contribution_type_totals is None
+    active.row_count = n
+    finance_db.flush()
+    finance_db.execute(text(migration.CURRENT_FILE_TOTALS))
+    finance_db.refresh(active)
+    finance_db.refresh(archived)
+    assert sum(row["records"] for row in active.contribution_type_totals) == n
+    assert archived.contribution_type_totals is None
+
+
 def test_donor_drilldown_reproduces_exact_filed_group_and_period(finance_db, board):
     from urllib.parse import parse_qsl, urlsplit
     from alethical.tests.test_identity_confirmations import gift

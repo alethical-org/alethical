@@ -12,7 +12,22 @@ from urllib.parse import quote, urlencode
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from sqlalchemy import String, and_, case, cast, extract, func, or_, select
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import (
+    BigInteger,
+    Numeric,
+    String,
+    Text,
+    column,
+    literal,
+    and_,
+    case,
+    cast,
+    extract,
+    func,
+    or_,
+    select,
+)
 
 from alethical.api.services import (
     committee_finance,
@@ -362,6 +377,43 @@ def _money(db, s):
             kind="contribution",
             source_id=str(slot.snapshot_id),
         )
+    if s.topic == "donors" and s.tab == "overview" and s.year is None and not s.q:
+        measured, present = db.execute(
+            select(
+                m.CampaignFinanceSnapshot.contribution_type_totals,
+                select(g.row_number).where(g.snapshot_id == slot.snapshot_id).exists(),
+            ).where(m.CampaignFinanceSnapshot.id == slot.snapshot_id)
+        ).one()
+        if slot.row_count and not present:
+            return None
+        if measured is not None:
+            groups = (
+                func.jsonb_to_recordset(literal(measured, JSONB))
+                .table_valued(
+                    column("filed_type", Text),
+                    column("records", BigInteger),
+                    column("itemized_amount", Numeric),
+                )
+                .render_derived(with_types=True)
+            )
+            stmt = select(
+                *_columns(
+                    func.md5(func.jsonb_build_array(groups.c.filed_type).cast(String)),
+                    func.coalesce(groups.c.filed_type, "Not given"),
+                    itemized_amount=groups.c.itemized_amount,
+                    records=groups.c.records,
+                )
+            )
+            return SourceList(
+                stmt,
+                version,
+                BOARD,
+                slot.source_url,
+                release.copied_at(slot.dataset),
+                order=("-itemized_amount", "key"),
+                known_total=len(measured),
+                kind="contribution_group",
+            )
     recipient = s.tab == "recipients"
     if recipient:
         entity, title = g.recipient_reg_num, func.min(g.recipient)

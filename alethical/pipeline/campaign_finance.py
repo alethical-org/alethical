@@ -2539,6 +2539,31 @@ def accepted_file_manifest(db: Session, release: Any, dataset: Dataset) -> dict:
     }
 
 
+def measure_contribution_types(
+    db: Session, snapshot: schema.CampaignFinanceSnapshot
+) -> None:
+    """Keep exact filed-type totals alongside this physical contribution file."""
+    row = schema.CampaignFinanceContributionRow
+    groups = db.execute(
+        select(
+            row.contrib_type, func.count(), func.count(row.amount), func.sum(row.amount)
+        )
+        .where(row.snapshot_id == snapshot.id)
+        .group_by(row.contrib_type)
+    ).all()
+    if sum(records for _kind, records, _known, _amount in groups) != snapshot.row_count:
+        snapshot.contribution_type_totals = None
+        return
+    snapshot.contribution_type_totals = [
+        {
+            "filed_type": kind,
+            "records": records,
+            "itemized_amount": str(amount) if records == known else None,
+        }
+        for kind, records, known, amount in groups
+    ]
+
+
 def publish(
     db: Session,
     outcomes: list[DatasetOutcome],
@@ -2729,6 +2754,10 @@ def publish(
             name_summary.rebuild(db, spec.dataset, snapshot.id)
         snapshot.status = SnapshotStatus.loaded
         snapshot.row_count = measured.row_count
+        if spec.dataset == Dataset.contributions and (
+            not loaded or snapshot.contribution_type_totals is None
+        ):
+            measure_contribution_types(db, snapshot)
         snapshot.column_names = measured.column_names
         snapshot.amount_sum = measured.amount_sum
         snapshot.negative_amount_sum = measured.negative_amount_sum
@@ -2891,6 +2920,11 @@ def rollback_release(db: Session, release_id: uuid.UUID) -> None:
             raise CampaignFinanceRefusal(
                 f"Cannot roll back: {spec.key} rows are not retained"
             )
+        if (
+            spec.dataset == Dataset.contributions
+            and snapshot.contribution_type_totals is None
+        ):
+            measure_contribution_types(db, snapshot)
     for spec in DATASETS:
         snapshot_id = getattr(target, RELEASE_SNAPSHOT_COLUMN[spec.dataset])
         if snapshot_id not in graph_summary.held(db, [snapshot_id]):
@@ -2979,6 +3013,7 @@ def prune(db: Session) -> tuple[int, int]:
             graph_summary.remove(db, snapshot.id)
             name_summary.remove(db, snapshot.id)
             snapshot.status = SnapshotStatus.pruned
+            snapshot.contribution_type_totals = None
             snapshots += 1
             rows += deleted or 0
     db.commit()
