@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import MetaData, Table, text
 from sqlalchemy.orm import Session
 
 from alethical.api.auth import get_auth_service
@@ -71,3 +71,32 @@ def finance_api(client, finance_db):
     client.app.dependency_overrides[get_auth_service] = lambda: _ListedAccount()
     client.headers["Authorization"] = f"Bearer {FINANCE_TOKEN}"
     return client
+
+
+def insert_migration_row(db: Session, table_name: str, **fields) -> None:
+    """Seed a historical revision using only the table and defaults present then."""
+    table = Table(
+        table_name, MetaData(), autoload_with=db.connection(), resolve_fks=False
+    )
+    db.execute(table.insert().values(**fields))
+
+
+def insert_migration_snapshot(
+    db: Session, *, dataset: str, download_id: str, source_url: str, row_count: int
+) -> uuid.UUID:
+    identifier = uuid.uuid4()
+    insert_migration_row(
+        db,
+        "cf_snapshot",
+        id=identifier,
+        dataset=dataset,
+        status="loaded",
+        download_id=download_id,
+        source_url=source_url,
+        row_count=row_count,
+        byte_size=100,
+        content_hash="a" * 64,
+        record_set_hash="b" * 64,
+        validation_json={},
+    )
+    return identifier
