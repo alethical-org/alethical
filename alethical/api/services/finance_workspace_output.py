@@ -9,6 +9,7 @@ from io import StringIO
 import json
 import re
 from uuid import UUID
+from urllib.parse import quote, urlencode
 
 from alethical.api.services import finance_large_evidence as bulk
 
@@ -162,11 +163,59 @@ class PageBytes:
 
 
 def scope_line(scope):
-    return " · ".join(
-        f"{key.replace('_', ' ')}: {text(value)}"
-        for key, value in scope.items()
-        if value is not None
-    )
+    kind = scope.get("kind")
+    parts = []
+
+    def add(label, key, readable=False):
+        value = scope.get(key)
+        if value is None or value == "":
+            return
+        value = text(value)
+        if readable:
+            value = value.replace("_", " ").replace("-", " ")
+        parts.append(f"{label}: {value}")
+
+    if kind in {"payee", "purpose", "vendor_names"}:
+        add(
+            {
+                "payee": "Payee as filed",
+                "purpose": "Filed purpose",
+                "vendor_names": "Vendor name",
+            }[kind],
+            "term",
+        )
+    if kind == "research":
+        add("Research topic", "topic", True)
+        add("Records", "tab", True)
+        add("Search", "q")
+        add("Account type", "account_type", True)
+        if scope.get("doctype") == "orders":
+            parts.append("Document type: Orders and contracts")
+        if scope.get("pdf_only"):
+            parts.append("Has filing PDF")
+    if kind == "race_watch":
+        add("Race", "race")
+        add("Earlier filing cutoff", "baseline")
+        add("Later filing cutoff", "comparison")
+    if kind == "role_records":
+        for label, key in (
+            ("Records", "view"),
+            ("Search", "q"),
+            ("Person", "person"),
+            ("Role", "role"),
+            ("Committee registration", "committee"),
+            ("Jurisdiction", "jurisdiction"),
+            ("Filing cutoff", "cutoff"),
+        ):
+            add(label, key)
+        if scope.get("view") == "connections":
+            parts.append("During service" if scope.get("during") else "Any time")
+        if scope.get("view") == "transfers":
+            add("Transfers", "direction")
+    add("Filing year", "year")
+    add("Payer registration", "payer")
+    add("Committee registration", "registration")
+    return " · ".join(parts)
 
 
 MONEY_FIELDS = {
@@ -280,16 +329,55 @@ def pdf_output(db, owner, report):
         stamp = report["as_of"] or report["updated_at"]
         lines("As of " + str(stamp)[:10], gap=7)
         for context in report["contexts"]:
-            lines(context["question"], 12, True)
-            lines(scope_line(context["scope"]))
-            if context["trail"]:
-                lines(" › ".join(t["label"] for t in context["trail"]))
+
+            def norm(value):
+                return value.strip().rstrip("!?.").casefold()
+
+            if context["question"] and norm(context["question"]) != norm(
+                report["title"]
+            ):
+                lines(context["question"], 12, True)
+            scope = scope_line(context["scope"])
+            if scope:
+                lines(scope)
+            trail = [
+                t["label"]
+                for t in context["trail"]
+                if t["path"] not in {"/", "/home", context["position"]}
+            ]
+            if trail:
+                lines(" › ".join(trail))
         for finding in all_findings(db, owner, report):
             lines(finding["title"], 13, True, gap=2)
             for name, val in finding.get("fields", {}).items():
                 lines(
                     name.replace("_", " ").capitalize() + ": " + field_value(name, val)
                 )
+            for entry in finding.get("export_rows", {}).get("chart", []):
+                share = entry.get("share_of_in_scope_dollars")
+                if share is None:
+                    shown_share = "Undetermined"
+                else:
+                    percent = Decimal(str(share)) * 100
+                    shown_share = (
+                        "<0.1%"
+                        if 0 < percent < Decimal("0.1")
+                        else format(percent.quantize(Decimal("0.1")), "f").removesuffix(
+                            ".0"
+                        )
+                        + "%"
+                    )
+                count = entry.get("rows_behind_group")
+                group = entry.get("group")
+                lines(
+                    f"{group if group is not None else 'Not reported'} · {field_value('amount', entry.get('amount'))} · {shown_share} · {count if count is not None else 'Unknown'} rows"
+                )
+                if entry.get("denominator") is not None:
+                    lines(
+                        "In-scope total: "
+                        + field_value("amount", entry["denominator"]),
+                        9,
+                    )
             for q in finding.get("qualifications", []):
                 lines(q)
             exact = [
@@ -309,12 +397,26 @@ def pdf_output(db, owner, report):
                         for s in (
                             c.get("source"),
                             c.get("locator"),
+                            f"Page {c['pdf_page']}" if c.get("pdf_page") else None,
                             c.get("source_version"),
                             c.get("retrieved_at"),
                         )
                         if s
                     )
                 )
+                if c.get("document_id"):
+                    path = quote(str(c["document_id"]), safe="")
+                    query = urlencode(
+                        {
+                            "page": c.get("pdf_page") or 1,
+                            "version": c.get("source_version") or "",
+                        }
+                    )
+                    lines(
+                        "Open original",
+                        9,
+                        uri=f"https://alethical.ai/research/documents/{path}?{query}",
+                    )
                 if c.get("source_url"):
                     lines(c["source_url"], 9, uri=c["source_url"])
             y += 8

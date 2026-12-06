@@ -93,24 +93,28 @@ function CollectionRows({ report, group }: { report: ReportDetail; group: Group 
               <ol className="wk-findings" start={(cursors.length - 1) * 25 + 1}>
                 {data.items.map((f) => (
                   <li key={f.id}>
-                    <FindingView finding={f} />
-                    {report.status === 'draft' && (
-                      <button
-                        type="button"
-                        className="wk-text"
-                        disabled={busy}
-                        aria-label={'Remove ' + f.title}
-                        onClick={async () => {
-                          const saved = await write('reports/' + report.id + '/draft', 'PUT', {
-                            expected_revision: report.revision,
-                            remove_finding_ids: [f.id],
-                          });
-                          if (saved) setInfo('Finding removed');
-                        }}
-                      >
-                        Remove
-                      </button>
-                    )}
+                    <FindingView
+                      finding={f}
+                      action={
+                        report.status === 'draft' && (
+                          <button
+                            type="button"
+                            className="wk-text"
+                            disabled={busy}
+                            aria-label={'Remove ' + f.title}
+                            onClick={async () => {
+                              const saved = await write('reports/' + report.id + '/draft', 'PUT', {
+                                expected_revision: report.revision,
+                                remove_finding_ids: [f.id],
+                              });
+                              if (saved) setInfo('Finding removed');
+                            }}
+                          >
+                            Remove
+                          </button>
+                        )
+                      }
+                    />
                   </li>
                 ))}
               </ol>
@@ -195,26 +199,23 @@ export function BulkEvidence({ report }: { report: ReportDetail }) {
   }
   return (
     <>
-      <section className="wk-card">
-        <h2>Output</h2>
-        <div className="wk-actions">
-          <button type="button" className="f-btn" disabled={busy} onClick={() => void save('pdf')}>
-            Save PDF
+      <div className="wk-actions">
+        <button type="button" className="f-btn" disabled={busy} onClick={() => void save('pdf')}>
+          Save PDF
+        </button>
+        {report.export_kinds.map((k) => (
+          <button
+            type="button"
+            className="f-btn-secondary"
+            key={k}
+            disabled={busy}
+            onClick={() => void save(k)}
+          >
+            {outputLabels[k]}
           </button>
-          {report.export_kinds.map((k) => (
-            <button
-              type="button"
-              className="f-btn-secondary"
-              key={k}
-              disabled={busy}
-              onClick={() => void save(k)}
-            >
-              {outputLabels[k]}
-            </button>
-          ))}
-        </div>
-        <span role="status">{busy ? 'Preparing download…' : note}</span>
-      </section>
+        ))}
+      </div>
+      <span role="status">{busy ? 'Preparing download…' : note}</span>
     </>
   );
 }

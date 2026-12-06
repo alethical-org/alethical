@@ -300,10 +300,7 @@ function RecordResults({
                         <strong>
                           {f.kind === 'appointment' && x.person_id && !person ? (
                             <Link
-                              to={withFrom(
-                                '/money/officers/' + encodeURIComponent(String(x.person_id)),
-                                here,
-                              )}
+                              to={withFrom(hrefFor('officer', { id: String(x.person_id) }), here)}
                             >
                               {f.title}
                             </Link>
@@ -505,7 +502,7 @@ export function CommitteeOfficers({ id }: { id: string }) {
               <strong>{f.fields.role}</strong> ·{' '}
               <Link
                 to={withFrom(
-                  '/money/officers/' + encodeURIComponent(String(f.fields.person_id)),
+                  hrefFor('officer', { id: String(f.fields.person_id) }),
                   here.pathname + here.search,
                 )}
               >

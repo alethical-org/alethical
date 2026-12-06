@@ -422,10 +422,30 @@ def test_large_filtered_report_frozen_paginated_exact_complete_outputs(
         runs.append(version)
         on_gaps(["1 payment has no amount"])
         for start in range(0, 1003, 250):
-            yield [
+            batch = [
                 finding("r" + str(i), None if i == 2 else "1.23")
                 for i in range(start, min(start + 250, 1003))
             ]
+            if start == 0:
+                batch[0]["export_rows"]["chart"] = [
+                    {
+                        "group": "Minnesota",
+                        "amount": "4.55",
+                        "share_of_in_scope_dollars": "0.25",
+                        "rows_behind_group": 2,
+                        "denominator": "18.20",
+                    },
+                    {
+                        "group": "Unknown location",
+                        "amount": None,
+                        "rows_behind_group": 0,
+                        "share_of_in_scope_dollars": None,
+                    },
+                ]
+                batch[0]["citations"][0].update(
+                    document_id="board-example", pdf_page=7, source_version="abc"
+                )
+            yield batch
 
     monkeypatch.setattr(bulk, "source_pages", pages)
     monkeypatch.setattr(bulk, "schedule", bulk.run)
@@ -491,6 +511,26 @@ def test_large_filtered_report_frozen_paginated_exact_complete_outputs(
     assert pdf.headers["content-type"] == "application/pdf"
     doc = PdfReader(BytesIO(pdf.content))
     assert len(doc.pages) > 20 and "r1002" in doc.pages[-1].extract_text()
+    first_page = doc.pages[0].extract_text()
+    assert (
+        "Minnesota" in first_page
+        and "25%" in first_page
+        and "2 rows" in first_page
+        and "In-scope total: $18" in first_page
+    )
+    assert (
+        "Unknown location" in first_page
+        and "Undetermined" in first_page
+        and "0 rows" in first_page
+    )
+    links = [
+        str(ref.get_object().get("/A", {}).get("/URI", ""))
+        for ref in doc.pages[0].get("/Annots", [])
+    ]
+    assert (
+        "https://alethical.ai/research/documents/board-example?page=7&version=abc"
+        in links
+    )
     assert not doc.is_encrypted
 
     resumed = post(
