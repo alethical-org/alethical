@@ -340,3 +340,66 @@ def test_home_summary_refuses_only_the_partially_removed_source(
     assert groups["gave"]["total"] is None
     assert groups["got_paid"]["results"]
     assert groups["got_paid_independent"]["results"]
+
+
+def test_committee_search_skips_unrequested_sources_but_keeps_the_exact_full_group(
+    finance_api, finance_db, board, monkeypatch
+):
+    from alethical.api.services import campaign_finance_search as search
+
+    register = _register(finance_db, filer_count=3)
+    for i, name in enumerate(
+        ("Repinski Committee", "Repinski Committee", "Repenski Committee")
+    ):
+        _filer(finance_db, register, str(91001 + i), name=name)
+    results = []
+    for q, limit in (
+        ("Repinski", 50),
+        ("Repinski", 1),
+        ("No such name", 50),
+        ("Re", 50),
+    ):
+        all_records = get(finance_api, "finance/name-search", q=q, limit=limit)
+        group = next(g for g in all_records["groups"] if g["kind"] == "committees")
+        results.append((q, limit, all_records, group))
+    assert results[0][3]["total"] == 3
+    assert results[1][3]["has_more"]
+    assert results[2][3]["total"] == 0
+    assert results[3][3]["reason"] == "query_too_short"
+
+    def unrequested(*args, **kwargs):
+        raise AssertionError("A committee lookup started another search group")
+
+    monkeypatch.setattr(search, "_people_group", unrequested)
+    monkeypatch.setattr(search, "_name_group", unrequested)
+    monkeypatch.setattr(search.lobbying, "published_pair", unrequested)
+    for q, limit, all_records, group in results:
+        scoped = get(
+            finance_api, "finance/name-search", q=q, limit=limit, group="committees"
+        )
+        assert scoped["groups"] == [group]
+        for field in (
+            "q",
+            "state",
+            "matched_on",
+            "as_of",
+            "snapshot_id",
+            "release_id",
+            "fetched_at",
+        ):
+            assert scoped[field] == all_records[field]
+
+
+def test_committee_search_preserves_a_register_whose_rows_are_unavailable(
+    finance_api, finance_db
+):
+    _register(finance_db, filer_count=1)
+    full = get(finance_api, "finance/name-search", q="Repinski", limit=50)
+    group = next(g for g in full["groups"] if g["kind"] == "committees")
+    scoped = get(
+        finance_api, "finance/name-search", q="Repinski", limit=50, group="committees"
+    )
+    assert scoped["groups"] == [group]
+    assert group["state"] == "unavailable"
+    assert group["total"] is None
+    assert group["reason"] == "rows_replaced"

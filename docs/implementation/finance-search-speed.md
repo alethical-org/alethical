@@ -82,7 +82,10 @@ The browser can reuse those rows when every group for the chosen category is com
 the exact query matches, and the answer is still within the signed-in account’s
 60-second read cache. A newer full answer takes precedence. Direct visits, unavailable
 sources, expired or incomplete groups and older responses without this marker use the
-full search. Candidate and Legislator keep their separate directories.
+full search. A direct Committee search requests only the committee group from that same
+search. It uses the full register reader with identical ordering, totals, paging and
+source status, and skips unrelated donor, payee and lobbying queries. Candidate and
+Legislator keep their separate directories.
 
 ## Verification status
 

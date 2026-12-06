@@ -299,7 +299,7 @@ def _empty_group(kind: str, *, state: str, reason: Optional[str]) -> ResultGroup
     )
 
 
-def _too_short(query: str) -> SearchAnswer:
+def _too_short(query: str, *, only_committees: bool = False) -> SearchAnswer:
     return SearchAnswer(
         state=UNAVAILABLE,
         query=query,
@@ -317,6 +317,7 @@ def _too_short(query: str) -> SearchAnswer:
                 LOBBYISTS,
                 PRINCIPALS,
             )
+            if not only_committees or kind == COMMITTEES
         ),
         as_of=None,
         snapshot_id=None,
@@ -327,7 +328,13 @@ def _too_short(query: str) -> SearchAnswer:
 
 
 def search(
-    db: Session, release, *, query: str, limit: int, name_match=None
+    db: Session,
+    release,
+    *,
+    query: str,
+    limit: int,
+    name_match=None,
+    only_committees: bool = False,
 ) -> SearchAnswer:
     """Search one typed name across the 4 kinds of record, grouped by what each one is.
 
@@ -339,7 +346,7 @@ def search(
     """
     typed = query.strip()
     if len(typed) < MIN_QUERY_LENGTH:
-        return _too_short(query)
+        return _too_short(query, only_committees=only_committees)
     # The same release the name groups read, so a committee's finer kind here and on
     # the committees list are read from one set of downloads rather than two.
     register = committees(
@@ -351,9 +358,38 @@ def search(
         name_match=name_match,
         prefer_direct=name_match is not None,
     )
+    committee = _committees_group(register)
+    if only_committees:
+        groups, pair = [committee], None
+    else:
+        groups, pair = _all_groups(db, release, typed, limit, name_match, committee)
+    return SearchAnswer(
+        # The answer as a whole is reported whenever anything could be searched. Each
+        # group carries its own state, so a missing release empties 3 groups rather than
+        # refusing the register and the legislators alongside them.
+        state=REPORTED,
+        query=typed,
+        matched_on="name_and_likely_spellings" if name_match else MATCHED_ON,
+        min_query_length=MIN_QUERY_LENGTH,
+        counted_up_to=COUNTED_UP_TO,
+        groups=tuple(groups),
+        lobbying_release_id=pair.id if pair else None,
+        lobbying_copied_at=pair.copied_at if pair else None,
+        as_of=register.as_of,
+        snapshot_id=register.snapshot_id,
+        release_id=getattr(release, "id", None),
+        # This dates the exact release read by the 3 campaign payment-name groups.
+        # It must travel with this answer rather than come from a separate summary
+        # request, which could resolve a newer release between the 2 reads.
+        fetched_at=getattr(release, "fetched_at", None),
+        reason=None,
+    )
+
+
+def _all_groups(db, release, typed, limit, name_match, committee):
     groups = [
         _people_group(db, typed, limit=limit, name_match=name_match),
-        _committees_group(register),
+        committee,
     ]
     for kind, role, dataset, model, column in _NAME_GROUPS:
         groups.append(
@@ -426,27 +462,7 @@ def search(
                 ),
             )
         )
-    return SearchAnswer(
-        # The answer as a whole is reported whenever anything could be searched. Each
-        # group carries its own state, so a missing release empties 3 groups rather than
-        # refusing the register and the legislators alongside them.
-        state=REPORTED,
-        query=typed,
-        matched_on="name_and_likely_spellings" if name_match else MATCHED_ON,
-        min_query_length=MIN_QUERY_LENGTH,
-        counted_up_to=COUNTED_UP_TO,
-        groups=tuple(groups),
-        lobbying_release_id=pair.id if pair else None,
-        lobbying_copied_at=pair.copied_at if pair else None,
-        as_of=register.as_of,
-        snapshot_id=register.snapshot_id,
-        release_id=getattr(release, "id", None),
-        # This dates the exact release read by the 3 campaign payment-name groups.
-        # It must travel with this answer rather than come from a separate summary
-        # request, which could resolve a newer release between the 2 reads.
-        fetched_at=getattr(release, "fetched_at", None),
-        reason=None,
-    )
+    return groups, pair
 
 
 def _committees_group(register: CommitteesPage) -> ResultGroup:

@@ -26,10 +26,19 @@ export function CategoryResults({
 }) {
   const people = category === 'Candidate' || category === 'Legislator';
   const keys = groupKeys[category];
-  const fullPath = apiPath(['finance', 'name-search'], { q, limit: 50 });
+  const allGroupsPath = apiPath(['finance', 'name-search'], { q, limit: 50 });
+  const fullPath =
+    category === 'Committee'
+      ? apiPath(['finance', 'name-search'], { q, limit: 50, group: 'committees' })
+      : allGroupsPath;
+  const broader = useFreshReadData<NonNullable<SuggestionsAnswer['money']>>(
+    category === 'Committee' ? allGroupsPath : null,
+    fullPath,
+  );
   const suggestions = useFreshReadData<SuggestionsAnswer>(
     keys ? dashboardSuggestionPath(q) : null,
     fullPath,
+    allGroupsPath,
   );
   const warmMoney =
     suggestions?.q === q && suggestions.request_id === 'dashboard' ? suggestions.money : null;
@@ -39,7 +48,7 @@ export function CategoryResults({
       warmMoney.groups?.some((group) => group.kind === key && group.complete === true),
     );
   const name = useRead<NonNullable<SuggestionsAnswer['money']>>(
-    !people && !complete && q.trim().length >= 3 ? fullPath : null,
+    !people && !complete && !broader && q.trim().length >= 3 ? fullPath : null,
     { sharePending: true },
   );
   const directory = useRead<PeoplePage>(
@@ -52,7 +61,7 @@ export function CategoryResults({
       : null,
     { sharePending: true },
   );
-  const money = complete ? warmMoney : name.data;
+  const money = complete ? warmMoney : (broader ?? name.data);
   const relevant = (money?.groups ?? []).filter((group) => keys?.includes(group.kind));
   const items = people
     ? (directory.data?.rows ?? [])
