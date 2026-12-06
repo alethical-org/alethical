@@ -1,0 +1,226 @@
+"""Freeze only canonical evidence returned by the investigation record readers."""
+
+from __future__ import annotations
+
+from copy import deepcopy
+from decimal import Decimal
+from hashlib import sha256
+import json
+from collections import defaultdict
+
+from fastapi import HTTPException
+from fastapi.encoders import jsonable_encoder
+
+
+MAX_SNAPSHOT_FINDINGS = 1000
+
+
+def bounded_findings(rows):
+    if len(rows) > MAX_SNAPSHOT_FINDINGS:
+        raise HTTPException(
+            413,
+            "A report can hold up to 1,000 findings. Narrow the filters, select rows, or save the search.",
+        )
+    return rows
+
+
+def digest(value):
+    return sha256(
+        json.dumps(
+            jsonable_encoder(value),
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode()
+    ).hexdigest()
+
+
+def canonical(db, scope, version, ids):
+    from alethical.api.services.finance_investigations import resolve_findings
+
+    return resolve_findings(db, scope, version, ids=ids)
+
+
+def empty():
+    return {"contexts": [], "findings": [], "groups": [], "gaps": []}
+
+
+def add_context(draft, context):
+    values = context.model_dump(mode="json")
+    key = digest(values)
+    if not any(c["id"] == key for c in draft["contexts"]):
+        draft["contexts"].append({**values, "id": key})
+    return key
+
+
+def safe_finding(finding):
+    item = deepcopy(finding)
+    item["id"] = str(item["id"])
+    item["evidence_key"] = str(item.get("evidence_key") or item["id"])
+    for key, default in (
+        ("fields", {}),
+        ("citations", []),
+        ("qualifications", []),
+        ("export_rows", {}),
+    ):
+        item[key] = item.get(key) or default
+    return item
+
+
+def add_groups(db, draft, groups, contexts):
+    before = len(draft["findings"])
+    repeats = 0
+    for context in contexts:
+        add_context(draft, context)
+    known = {f["evidence_key"]: f for f in draft["findings"]}
+    for group in groups:
+        cid = add_context(draft, group.context)
+        ids = list(dict.fromkeys(group.ids)) if group.ids is not None else None
+        result = canonical(db, group.context.scope, group.source_version, ids)
+        if result["source_version"] != group.source_version:
+            raise HTTPException(409, "The source changed. Review the results again.")
+        findings = [safe_finding(f) for f in bounded_findings(result["findings"])]
+        if ids is not None and {f["id"] for f in findings} != set(ids):
+            raise HTTPException(409, "The selection no longer matches this scope.")
+        info = {"context_id": cid, "source_version": group.source_version}
+        if info not in draft["groups"]:
+            draft["groups"].append(info)
+        for gap in result.get("gaps", []):
+            if gap not in draft["gaps"]:
+                draft["gaps"].append(gap)
+        for finding in findings:
+            key = finding["evidence_key"]
+            if key in known:
+                repeats += 1
+                if cid not in known[key]["context_ids"]:
+                    known[key]["context_ids"].append(cid)
+            else:
+                finding["source_id"] = finding["id"]
+                finding["id"] = key
+                finding["context_ids"] = [cid]
+                draft["findings"].append(finding)
+                known[key] = finding
+                bounded_findings(known)
+    return {"added": len(known) - before, "already_present": repeats, "removed": 0}
+
+
+def totals(draft):
+    rows = {}
+    kinds = set()
+    for finding in draft["findings"]:
+        for kind, entries in finding.get("export_rows", {}).items():
+            if entries and kind in {"payment", "chart", "filing_changes"}:
+                kinds.add(kind)
+            if kind == "payment":
+                for i, row in enumerate(entries):
+                    key = row.get("evidence_key") or (finding["evidence_key"], i)
+                    rows[key] = row.get("amount")
+    totals = []
+    known = [Decimal(str(v)) for v in rows.values() if v is not None]
+    if known:
+        amount = sum(known)
+        totals = [
+            {
+                "type": "payment",
+                "amount": format(amount, "f"),
+                "currency": "USD",
+                "count": len(known),
+                "missing_count": len(rows) - len(known),
+            }
+        ]
+    return totals, sorted(kinds)
+
+
+def updated(db, draft):
+    """Compare this frozen selection. A new download alone does not establish an amendment."""
+    result = deepcopy(draft)
+    new_data = {}
+    changes = []
+    gaps = list(draft["gaps"])
+    contexts = {c["id"]: c["scope"] for c in draft["contexts"]}
+    for group in draft["groups"]:
+        cid = group["context_id"]
+        if cid in new_data:
+            continue
+        latest = canonical(db, contexts[cid], None, None)
+        new_data[cid] = latest
+        for gap in latest.get("gaps", []):
+            if gap not in gaps:
+                gaps.append(gap)
+    # Index each current record once even when thousands of selected findings
+    # share a scope. No file-wide scan per selected finding.
+    by_context = {}
+    for cid, data in new_data.items():
+        current = {}
+        successors = defaultdict(list)
+        for raw in data["findings"]:
+            finding = safe_finding(raw)
+            current[finding["evidence_key"]] = finding
+            previous = finding.get("supersedes_evidence_key")
+            if previous:
+                successors[previous].append(finding)
+        by_context[cid] = current, successors
+    for old, target in zip(draft["findings"], result["findings"], strict=True):
+        previous_key = old["evidence_key"]
+        matched = {}
+        present = False
+        for cid in old["context_ids"]:
+            if cid not in by_context:
+                continue
+            current, successors = by_context[cid]
+            present = present or previous_key in current
+            for candidate in successors.get(previous_key, []):
+                matched[candidate["evidence_key"]] = candidate
+        matches = list(matched.values())
+        if len(matches) == 1:
+            after = deepcopy(matches[0])
+            after["source_id"] = after["id"]
+            after["id"] = after["evidence_key"]
+            after["context_ids"] = old["context_ids"]
+            old_total, _ = totals({"findings": [old]})
+            new_total, _ = totals({"findings": [after]})
+            difference = (
+                format(
+                    Decimal(new_total[0]["amount"]) - Decimal(old_total[0]["amount"]),
+                    "f",
+                )
+                if old_total and new_total
+                else None
+            )
+            changes.append(
+                {
+                    "finding_id": old["id"],
+                    "title": old["title"],
+                    "status": "changed",
+                    "before": old,
+                    "after": after,
+                    "difference": difference,
+                }
+            )
+            target.clear()
+            target.update(after)
+        elif not present or matches:
+            status = "ambiguous" if matches else "unavailable"
+            changes.append(
+                {
+                    "finding_id": old["id"],
+                    "title": old["title"],
+                    "status": status,
+                    "before": old,
+                    "after": None,
+                    "difference": None,
+                }
+            )
+            gaps.append(f"A newer filing for {old['title']} could not be established")
+    result["gaps"] = list(dict.fromkeys(gaps))
+    result["groups"] = [
+        {**g, "source_version": new_data[g["context_id"]]["source_version"]}
+        for g in draft["groups"]
+    ]
+    return (
+        result,
+        changes,
+        result["gaps"],
+        digest([result["groups"], changes, result["gaps"]]),
+    )

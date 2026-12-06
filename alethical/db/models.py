@@ -7060,3 +7060,111 @@ class NationalFCCReadGrant(Base):
     __table_args__ = (
         CheckConstraint("purpose = 'finance-media'", name="finance_media_only"),
     )
+
+
+class WorkspaceItem:
+    owner: Mapped[str] = mapped_column(Text, primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class WorkspaceMatter(WorkspaceItem, Base):
+    __tablename__ = "finance_workspace_matter"
+    name: Mapped[str] = mapped_column(Text)
+    type: Mapped[str] = mapped_column(Text)
+    parent_client_id: Mapped[uuid.UUID | None]
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["owner", "parent_client_id"],
+            ["finance_workspace_matter.owner", "finance_workspace_matter.id"],
+        ),
+        Index("ix_workspace_matter_owner_date", "owner", "created_at", "id"),
+    )
+
+
+class WorkspaceSavedSearch(WorkspaceItem, Base):
+    __tablename__ = "finance_saved_search"
+    context: Mapped[dict] = mapped_column(JSONB)
+    matter_id: Mapped[uuid.UUID | None]
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["owner", "matter_id"],
+            ["finance_workspace_matter.owner", "finance_workspace_matter.id"],
+        ),
+        Index("ix_workspace_search_owner_date", "owner", "created_at", "id"),
+        Index("ix_workspace_search_matter", "owner", "matter_id"),
+    )
+
+
+class WorkspaceReport(WorkspaceItem, Base):
+    __tablename__ = "finance_workspace_report"
+    title: Mapped[str] = mapped_column(Text)
+    matter_id: Mapped[uuid.UUID | None]
+    revision: Mapped[int]
+    latest_version: Mapped[int]
+    status: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finding_count: Mapped[int]
+    draft: Mapped[dict] = mapped_column(JSONB, deferred=True)
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["owner", "matter_id"],
+            ["finance_workspace_matter.owner", "finance_workspace_matter.id"],
+        ),
+        Index("ix_workspace_report_owner_date", "owner", "updated_at", "id"),
+        Index("ix_workspace_report_matter", "owner", "matter_id"),
+    )
+
+
+class WorkspaceReportVersion(Base):
+    __tablename__ = "finance_report_version"
+    owner: Mapped[str] = mapped_column(Text, primary_key=True)
+    report_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(Text)
+    finding_count: Mapped[int]
+    as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    snapshot: Mapped[dict] = mapped_column(JSONB, deferred=True)
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["owner", "report_id"],
+            ["finance_workspace_report.owner", "finance_workspace_report.id"],
+        ),
+    )
+
+
+class WorkspaceWatchlist(WorkspaceItem, Base):
+    __tablename__ = "finance_watchlist"
+    name: Mapped[str] = mapped_column(Text)
+    revision: Mapped[int]
+    __table_args__ = (
+        Index("ix_workspace_watch_owner_date", "owner", "created_at", "id"),
+    )
+
+
+class WorkspaceWatchSubject(Base):
+    __tablename__ = "finance_watch_subject"
+    owner: Mapped[str] = mapped_column(Text, primary_key=True)
+    watchlist_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(Text, primary_key=True)
+    subject_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    label: Mapped[str] = mapped_column(Text)
+    path: Mapped[str] = mapped_column(Text)
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    baseline: Mapped[dict] = mapped_column(JSONB)
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["owner", "watchlist_id"],
+            ["finance_watchlist.owner", "finance_watchlist.id"],
+        ),
+    )
+
+
+class WorkspaceRequest(Base):
+    __tablename__ = "finance_workspace_request"
+    owner: Mapped[str] = mapped_column(Text, primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    digest: Mapped[str] = mapped_column(String(64))
+    result: Mapped[dict] = mapped_column(JSONB)
