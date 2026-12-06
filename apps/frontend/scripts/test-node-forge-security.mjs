@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const checkerPath = 'apps/frontend/scripts/check-node-forge-security.mjs';
-const patchPath = 'patches/node-forge@1.4.3.patch';
+const patchPath = 'patches/node-forge@1.4.4.patch';
 const forgeDirectory = dirname(require.resolve('node-forge/package.json'));
 const repairedCondition =
   "obj.value.length !== 2 ||\n            obj.value[0].value.length !==\n              (('parameters' in capture) ? 2 : 1)) {";
@@ -67,7 +67,7 @@ test('the exact installed repair passes for both Expo consumers', (t) => {
   assert.equal(result.status, 0, result.stderr);
   assert.match(
     result.stdout,
-    /exact installed repair, valid\/malformed signatures, PKCS#12 forgery, PEM, modInverse, OID, GCM, CBC, CA-store, Ed25519, HTTP whitespace and TLS session\/compression checks passed/,
+    /exact installed repair, valid\/malformed signatures, multi-prime key refusal, PKCS#12 forgery, PEM, modInverse, OID, GCM, CBC, CA-store, Ed25519, HTTP whitespace and TLS session\/compression checks passed/,
   );
 });
 
@@ -82,7 +82,7 @@ const rejectedFixtures = [
     'missing workspace patch binding',
     (directory) =>
       change(directory, 'pnpm-workspace.yaml', (text) =>
-        text.replace(/^  node-forge@1\.4\.3: patches\/node-forge@1\.4\.3\.patch\n/m, ''),
+        text.replace(/^  node-forge@1\.4\.4: patches\/node-forge@1\.4\.4\.patch\n/m, ''),
       ),
     /AssertionError/,
   ],
@@ -90,7 +90,7 @@ const rejectedFixtures = [
     'changed lock patch hash',
     (directory) =>
       change(directory, 'pnpm-lock.yaml', (text) =>
-        text.replace(/(  node-forge@1\.4\.3:\n    hash: )[a-f0-9]+/, `$1${'0'.repeat(64)}`),
+        text.replace(/(  node-forge@1\.4\.4:\n    hash: )[a-f0-9]+/, `$1${'0'.repeat(64)}`),
       ),
     /AssertionError/,
   ],
@@ -114,6 +114,17 @@ const rejectedFixtures = [
     (directory) =>
       change(directory, 'node_modules/node-forge/lib/rsa.js', (text) =>
         text.replace(repairedCondition, 'obj.value.length !== 2) {'),
+      ),
+    /AssertionError/,
+  ],
+  [
+    'stock multi-prime private key reading',
+    (directory) =>
+      change(directory, 'node_modules/node-forge/lib/rsa.js', (text) =>
+        text.replace(
+          "if(capture.privateKeyVersion !== '\\x00' || obj.value.length !== 9) {",
+          'if(false) {',
+        ),
       ),
     /AssertionError/,
   ],

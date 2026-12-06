@@ -1,54 +1,40 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { Readable } from 'node:stream';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const patchPath = 'patches/glob@13.0.6.patch';
-const patchHash = '6ed41945ff7a9a3e8e48f2bcb15792998f98c269cd642d09e0c4d8966661066a';
-// Exact isaacs/node-glob 4682e8c backport (abort branches return after cb()),
-// applied to both compiled walkers and both minified entry bundles. The
-// minified bundles embed their own minimatch copy, so they also carry
-// isaacs/minimatch 77a0f5c (GHSA-g3hv-75wg-m249), which
-// check-minimatch-security.mjs exercises. The fixed glob 14.0.3 (28 Oct 2026)
-// is a major version and younger than the 7-day gate.
-const fileHashes = {
-  'dist/esm/walker.js': '8afedbdf3bb2bddaf37ee3ef4b393b76a5a99c80ef12aaedd2160a77c2effadb',
-  'dist/commonjs/walker.js': '4eca6e1f2fd9c9ef7469977a12c7e9bd6503bc7a9257ccdc8e79b346ec34fccd',
-  'dist/esm/index.min.js': '310fc63244579a961f19528fff9f9f6a9204d9cd273c5fef257a90f890d0aeae',
-  'dist/commonjs/index.min.js': '4683d8a138788795035bde4b5b8d12485eb6547dfa37fd6a92e415b3c105c6f9',
-};
-const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+// glob 14.0.6 is the published fix for GHSA-3g3m-2fjr-6pw4 (aborted walks keep
+// reading), GHSA-qxr8-q827-836c (ignore patterns lack the braceExpandMax limit)
+// and GHSA-c6wh-w8c3-cv3g (braces in the root path drop absolute ignores).
+// Expo still asks for glob 13, so pnpm-workspace.yaml overrides it. These
+// checks exercise each fix and the calls Expo makes, through both minified
+// bundles, which are the package's main entries.
+const expectedVersion = '14.0.6';
 
-assert.equal(sha256(readFileSync(join(root, patchPath))), patchHash);
-assert.match(
+assert.doesNotMatch(
   readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8'),
-  /^  glob@13\.0\.6: patches\/glob@13\.0\.6\.patch$/m,
-);
-assert.match(
-  readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8'),
-  new RegExp(
-    `^  glob@13\\.0\\.6:\\n    hash: ${patchHash}\\n    path: patches/glob@13\\.0\\.6\\.patch\\n`,
-    'm',
-  ),
+  /^  glob@[^:]+: patches\//m,
+  'glob is the published release, with no local patch',
 );
 
-// The copy Expo's command-line tool loads is the minified CommonJS entry.
 const expoRequire = createRequire(require.resolve('@expo/cli/package.json'));
 const globDirectory = dirname(expoRequire.resolve('glob/package.json'));
 assert.equal(
   JSON.parse(readFileSync(join(globDirectory, 'package.json'), 'utf8')).version,
-  '13.0.6',
+  expectedVersion,
 );
 assert.equal(expoRequire.resolve('glob'), join(globDirectory, 'dist/commonjs/index.min.js'));
-for (const [file, hash] of Object.entries(fileHashes)) {
-  assert.equal(sha256(readFileSync(join(globDirectory, file))), hash, file);
-}
+const bundles = [
+  ['commonjs', expoRequire('glob')],
+  ['esm', await import(pathToFileURL(join(globDirectory, 'dist/esm/index.min.js')).href)],
+];
 
 const directory = mkdtempSync(join(tmpdir(), 'alethical-glob-security-'));
 try {
@@ -60,14 +46,18 @@ try {
       make(join(dir, 'b'), depth - 1);
     }
   };
-  make(directory, 5);
+  const tree = join(directory, 'tree');
+  make(tree, 5);
   const expected = 126;
 
+  // GHSA-c6wh-w8c3-cv3g: a folder whose name holds braces, used as the root
+  // that an absolute ignore pattern starts from.
+  const braces = join(directory, 'app{7,8}');
+  mkdirSync(join(braces, 'src'), { recursive: true });
+  for (const file of ['secret.txt', 'src/a.js', 'src/b.ts']) writeFileSync(join(braces, file), '');
+
   // Count directory reads through glob's own `fs` option and abort on the
-  // first one. Unrepaired 13.0.6 rejects, then keeps reading the whole tree.
-  // Only the asynchronous case tells stock from repaired code; the synchronous
-  // stream case passes on both, as in upstream's own test, and guards the fix
-  // against breaking that path.
+  // first one. Unrepaired releases reject, then keep reading the whole tree.
   const counted = (controller) => {
     const counter = { calls: 0 };
     const abortFirst = () => {
@@ -87,17 +77,45 @@ try {
     return { counter, countedFs };
   };
 
-  for (const [label, { glob, globSync, globStreamSync }] of [
-    ['commonjs', expoRequire('glob')],
-    ['esm', await import(pathToFileURL(join(globDirectory, 'dist/esm/index.min.js')).href)],
-  ]) {
-    assert.equal(globSync('**', { cwd: directory }).length, expected, label);
-    assert.deepEqual(globSync('a/*/f', { cwd: directory }).sort(), ['a/a/f', 'a/b/f'], label);
+  for (const [label, { glob, globSync, globStream, globStreamSync }] of bundles) {
+    // Ordinary matching, in the forms Expo's tools use.
+    assert.equal(globSync('**', { cwd: tree }).length, expected, label);
+    assert.deepEqual(globSync('a/*/f', { cwd: tree }).sort(), ['a/a/f', 'a/b/f'], label);
+    assert.deepEqual(
+      globSync('**/f', { cwd: tree, ignore: ['b/**', 'a/a/**'] }).sort(),
+      ['a/b/a/a/a/f', 'a/b/a/a/b/f', 'a/b/a/a/f', 'a/b/a/b/a/f', 'a/b/a/b/b/f', 'a/b/a/b/f']
+        .concat(['a/b/a/f', 'a/b/b/a/a/f', 'a/b/b/a/b/f', 'a/b/b/a/f', 'a/b/b/b/a/f'])
+        .concat(['a/b/b/b/b/f', 'a/b/b/b/f', 'a/b/b/f', 'a/b/f', 'a/f', 'f'])
+        .sort(),
+      label,
+    );
+    assert.deepEqual(
+      (await glob('src/*.@(ts|tsx|js|jsx)', { cwd: braces, absolute: false })).sort(),
+      ['src/a.js', 'src/b.ts'],
+      label,
+    );
+
+    // An ignore pattern is itself a glob, so an absolute ignore that spells out
+    // a braced folder name expands those braces by design. The advisory is
+    // about the root glob pastes in front of a pattern that starts with "/";
+    // relative ignores under a braced cwd must keep working too.
+    assert.deepEqual(
+      globSync('**', { cwd: braces, nodir: true, ignore: ['secret.txt'] }).sort(),
+      ['src/a.js', 'src/b.ts'],
+      `${label}: a relative ignore under a braced cwd was dropped`,
+    );
+    assert.deepEqual(
+      globSync('/**', { root: braces, nodir: true, ignore: ['/secret.txt'] })
+        .map((path) => path.slice(braces.length))
+        .sort(),
+      ['/src/a.js', '/src/b.ts'],
+      `${label}: an absolute ignore under a braced root was dropped`,
+    );
 
     const asyncController = new AbortController();
     const asyncCount = counted(asyncController);
     await assert.rejects(
-      glob('**', { cwd: directory, signal: asyncController.signal, fs: asyncCount.countedFs }),
+      glob('**', { cwd: tree, signal: asyncController.signal, fs: asyncCount.countedFs }),
       /aborted by the check/,
       label,
     );
@@ -110,7 +128,7 @@ try {
     const syncCount = counted(syncController);
     await new Promise((resolve, reject) => {
       const stream = globStreamSync('**', {
-        cwd: directory,
+        cwd: tree,
         signal: syncController.signal,
         fs: syncCount.countedFs,
       });
@@ -127,13 +145,23 @@ try {
       stream.resume();
     });
 
+    // Expo's anyMatchAsync: abort a stream after its first match, without an error.
+    const firstMatch = await new Promise((resolve, reject) => {
+      const controller = new AbortController();
+      globStream('**/f', { cwd: tree, signal: controller.signal })
+        .on('error', (error) => {
+          if (!controller.signal.aborted) reject(error);
+        })
+        .once('end', () => resolve(null))
+        .once('data', (file) => {
+          controller.abort();
+          resolve(file);
+        });
+    });
+    assert.match(firstMatch ?? '', /(^|\/)f$/, `${label}: the first match was not delivered`);
+
     // A paused stream still delivers every match once it is read.
-    const stream = (await import('node:stream')).Readable.from(
-      (await import(pathToFileURL(join(globDirectory, 'dist/esm/index.min.js')).href)).globStream(
-        '**',
-        { cwd: directory },
-      ),
-    );
+    const stream = Readable.from(globStream('**', { cwd: tree }));
     await new Promise((resolve) => setTimeout(resolve, 50));
     const found = [];
     for await (const path of stream) found.push(path);
@@ -143,6 +171,59 @@ try {
   rmSync(directory, { recursive: true, force: true });
 }
 
+// GHSA-qxr8-q827-836c: each `**/..` segment doubles the pattern set at
+// optimizationLevel 2, which glob's ignore list forces. Unrepaired, an ignore
+// pattern may build 100,000 patterns and compare every pair; repaired, it
+// stops at the same 10,000 limit as a search pattern, at once. A timeout
+// bounds the child process.
+const ignoreProbe = String.raw`
+  const hostile = '**/../a/b/'.repeat(15) + 'c';
+  const start = performance.now();
+  let outcome;
+  try {
+    globSync('*', { cwd: process.argv[2], ignore: [hostile] });
+    outcome = 'accepted';
+  } catch (error) {
+    outcome = error.constructor.name + ': ' + error.message;
+  }
+  console.log(JSON.stringify({ outcome, ms: Math.round(performance.now() - start) }));
+`;
+for (const [label, entry] of [
+  ['commonjs', join(globDirectory, 'dist/commonjs/index.min.js')],
+  ['esm', join(globDirectory, 'dist/esm/index.min.js')],
+]) {
+  const result = spawnSync(
+    process.execPath,
+    label === 'esm'
+      ? [
+          '--input-type=module',
+          '--eval',
+          `const { globSync } = await import(process.argv[1]);${ignoreProbe}`,
+          '--',
+          pathToFileURL(entry).href,
+          tmpdir(),
+        ]
+      : [
+          '--eval',
+          `const { globSync } = require(process.argv[1]);${ignoreProbe}`,
+          '--',
+          entry,
+          tmpdir(),
+        ],
+    { encoding: 'utf8', timeout: 10000 },
+  );
+  assert.equal(
+    result.error,
+    undefined,
+    `${label}: the ignore probe must finish, rather than time out`,
+  );
+  assert.equal(result.status, 0, result.stderr);
+  const outcome = JSON.parse(result.stdout);
+  assert.match(outcome.outcome, /^RangeError: .*too many patterns/, label);
+  assert.ok(outcome.ms < 3000, `${label}: the ignore pattern took ${outcome.ms} ms`);
+  console.log(`${label} ignore: ${JSON.stringify(outcome)}`);
+}
+
 console.log(
-  'GHSA-3g3m-2fjr-6pw4: exact upstream abort-return backport verified in both glob bundles Expo loads; aborted walks stop reading and ordinary matching still works',
+  `glob ${expectedVersion}: published fixes for GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c and GHSA-c6wh-w8c3-cv3g verified through both glob bundles Expo loads; aborted walks stop reading, hostile ignore patterns stop at the limit, absolute ignores hold under braced paths, and ordinary matching still works`,
 );
