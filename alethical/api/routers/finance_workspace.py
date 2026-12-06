@@ -257,9 +257,7 @@ def save_version(ident: UUID, body: schemas.SaveVersion, owner: Owner, db: DB):
 @router.get("/reports/{ident}/versions/{number}")
 def version(ident: UUID, number: int, owner: Owner, db: DB):
     report = workspace.owned(db, workspace.Report, owner, ident)
-    return {
-        "data": workspace.detail(db, report, workspace.version_row(db, report, number))
-    }
+    return {"data": workspace.detail(db, report, number)}
 
 
 @router.get("/reports/{ident}/versions/{number}/changes")
@@ -349,12 +347,7 @@ def evidence_status(ident: UUID, owner: Owner, db: DB):
 
 def report_content(db, owner, ident, version):
     report = workspace.owned(db, workspace.Report, owner, ident)
-    frozen = workspace.version_row(db, report, version) if version else None
-    detail = workspace.detail(db, report, frozen)
-    storage = frozen.snapshot if frozen else report.draft
-    if "excluded_members" in storage:
-        detail["excluded_members"] = storage["excluded_members"]
-    return detail
+    return workspace.detail(db, report, version, include_excluded=True)
 
 
 @router.get("/reports/{ident}/evidence-sets/{set_id}")

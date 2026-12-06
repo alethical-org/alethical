@@ -208,13 +208,16 @@ test('a filed vendor payment retries the retained page and restores the selected
     ],
   };
   let originalGets = 0;
+  let citationGets = 0;
+  let holdOriginal;
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
   await page.route('**/api/v1/**', async (route) => {
     const url = new URL(route.request().url());
     if (route.request().headers().authorization !== 'Bearer ' + token)
       return route.fulfill({ status: 401 });
     if (url.pathname.endsWith('/finance/access')) return route.fulfill({ json: {} });
-    if (url.pathname.endsWith('/filing-flow/pro-jobs-majority'))
+    if (url.pathname.endsWith('/filing-flow/pro-jobs-majority')) {
+      citationGets++;
       return route.fulfill({
         json: {
           data: {
@@ -224,7 +227,9 @@ test('a filed vendor payment retries the retained page and restores the selected
           },
         },
       });
+    }
     if (url.pathname.endsWith('/documents/' + source.document_id)) {
+      if (holdOriginal) await holdOriginal;
       assert.equal(url.searchParams.get('version'), version);
       if (++originalGets === 1) return route.fulfill({ status: 502 });
       return route.fulfill({ contentType: 'application/pdf', body: original });
@@ -234,6 +239,7 @@ test('a filed vendor payment retries the retained page and restores the selected
   const from = origin + '/money/names/Arena%20Communications';
   await page.goto(from);
   const link = page.getByRole('link', { name: 'View Schedule B3' });
+  const direct = await link.getAttribute('href');
   await link.click();
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('heading', { name: 'Schedule B3 · PDF page 8 of 20' })).toBeVisible();
@@ -259,4 +265,20 @@ test('a filed vendor payment retries the retained page and restores the selected
     .click();
   await expect(link).toBeFocused();
   assert.equal(page.url(), from);
+
+  // A fresh direct link can read the citation during the PDF transfer. Only
+  // present the page-specific citation once the original arrived successfully.
+  let allowOriginal;
+  holdOriginal = new Promise((resolve) => {
+    allowOriginal = resolve;
+  });
+  const prior = citationGets;
+  await page.goto(new URL(direct, origin).href, { waitUntil: 'domcontentloaded' });
+  try {
+    await expect.poll(() => citationGets).toBeGreaterThan(prior);
+    await expect(page.getByRole('button', { name: 'Copy citation' })).toHaveCount(0);
+  } finally {
+    allowOriginal();
+  }
+  await expect(page.getByRole('heading', { name: 'Schedule B3 · PDF page 8 of 20' })).toBeVisible();
 });

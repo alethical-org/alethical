@@ -1389,15 +1389,18 @@ def read(db, scope, *, limit=25, offset=0, version=None, ids=None, freeze=False)
     query = select(rel)
     wanted = None if ids is None else set(ids)
     prefix = f"{s.topic}:{s.tab}:"
-    if wanted is None:
-        total = (
-            src.known_total
-            if src.known_total is not None
-            else db.scalar(select(func.count()).select_from(rel))
-        )
-        if freeze:
-            _bound(total)
-    else:
+    # PostgreSQL already visits every group to rank it. Count those groups in
+    # that pass instead of running the aggregate twice for a page of names.
+    count_groups = wanted is None and not freeze and src.kind.endswith("_group")
+    total = src.known_total
+    count_query = select(func.count()).select_from(rel)
+    if count_groups:
+        query = query.add_columns(func.count().over().label("_total"))
+    if wanted is None and freeze:
+        if total is None:
+            total = db.scalar(count_query)
+        _bound(total)
+    elif wanted is not None:
         _bound(len(wanted))
         if any(not key.startswith(prefix) for key in wanted):
             raise HTTPException(422, "A selected record is outside this list")
@@ -1412,7 +1415,17 @@ def read(db, scope, *, limit=25, offset=0, version=None, ids=None, freeze=False)
     query = _ordered(query, rel, src)
     if not freeze:
         query = query.offset(offset).limit(limit)
-    found = [_record(s, src, r) for r in db.execute(query).mappings()]
+    rows = db.execute(query).mappings().all()
+    if count_groups and rows:
+        total = rows[0]["_total"]
+    if total is None:
+        # A short page proves the exact end. An empty page beyond the first
+        # cannot distinguish an empty scope from an offset past its last row.
+        if len(rows) < limit and (rows or offset == 0):
+            total = offset + len(rows)
+        else:
+            total = db.scalar(count_query)
+    found = [_record(s, src, r) for r in rows]
     if wanted is not None and wanted != {r["id"] for r in found}:
         raise HTTPException(422, "A selected record is outside this list")
     page = _page_shape(s, src.version, found, total, src.gaps, offset)

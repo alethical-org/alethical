@@ -629,3 +629,20 @@ it('reads checked station files for the exact legislator slug', async () => {
   expect(path?.searchParams.get('kind')).toBe('legislator');
   expect(path?.searchParams.get('target')).toBe('patty-acomb');
 });
+
+it('requests the finance years while the legislator service record is still loading', async () => {
+  let finish!: (value: Response) => void;
+  const pending = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  const fallback = answering(CURRENT);
+  await render('/legislators/patty-acomb', (url) =>
+    url.includes('/legislators/patty-acomb?include=') ? pending : fallback(url),
+  );
+  expect(
+    requests.some((url) => url.includes('/legislators/patty-acomb/campaign-finance/years?')),
+  ).toBe(true);
+  await act(async () => finish(json(CURRENT)));
+  await settle();
+  expect(container.querySelector('h1')?.textContent).toContain(CURRENT.full_name);
+});

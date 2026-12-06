@@ -59,18 +59,18 @@ export function SourceDocument({ id }: { id: string }) {
     <main id="main" className="f-page inv-main">
       <div className="inv-content">
         <BackLink {...back} />
-        {!(src && id === filingDocument && (page === 4 || page === 8)) && (
+        {id === filingDocument && (page === 4 || page === 8) && accessToken ? (
+          <OriginalFilingCitation
+            page={page}
+            row={location.searchParams.get('row')}
+            version={version}
+            originalReady={Boolean(src)}
+          />
+        ) : (
           <h1 tabIndex={-1}>Original source</h1>
         )}
         {src ? (
           <>
-            {id === filingDocument && (page === 4 || page === 8) && (
-              <OriginalFilingCitation
-                page={page}
-                row={location.searchParams.get('row')}
-                version={version}
-              />
-            )}
             <a href={src} target="_blank" rel="noreferrer">
               Open original in a new tab
             </a>

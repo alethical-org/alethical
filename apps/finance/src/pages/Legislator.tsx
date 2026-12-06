@@ -414,7 +414,7 @@ export function LegislatorProfile({ match }: { match: RouteMatch }) {
     `legislators/${encodeURIComponent(id)}?include=current_service,committees,service_history,campaign_committees,stats`,
   );
   const record = read.data;
-  const years = useFinanceYears(record ? record.slug : null);
+  const years = useFinanceYears(id);
   const accounts = accountsFrom(years.data, record?.campaign_committees ?? []);
   const counts = useRead<ServedCounts>('finance/landing/counts');
 

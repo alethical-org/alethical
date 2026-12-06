@@ -458,6 +458,23 @@ describe('Committee source notices', () => {
 });
 
 describe('Committee page', () => {
+  it('starts the requested filing before background counts and shares the read with the chart', async () => {
+    const answers: Answers = JSON.parse(
+      JSON.stringify(loadedAnswers()).replaceAll('90001', '41047'),
+    );
+    answers['/finance/investigations/filing-flow/pro-jobs-majority'] = {
+      status: 200,
+      body: { findings: [], receipts: [], gaps: [], scope: {}, source_version: 'example' },
+    };
+    await render('/money/committees/41047?tab=independent', answers);
+    const paths = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+    const chart = paths.filter((path) => path.includes('/investigations/filing-flow/'));
+    expect(chart).toHaveLength(1);
+    expect(paths.indexOf(chart[0])).toBeLessThan(
+      paths.findIndex((path) => path.includes('/payment-groups?')),
+    );
+  });
+
   it('opens the Pro Jobs Majority source-backed case from the matching committee', async () => {
     const answers: Answers = JSON.parse(
       JSON.stringify(loadedAnswers()).replaceAll('90001', '41047'),
