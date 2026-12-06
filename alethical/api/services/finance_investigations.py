@@ -47,6 +47,7 @@ DOCUMENT_TERMS = {
         "olympic media llc",
         "lacy johnson olympic media",
     ),
+    "pro-jobs-majority": ("pro jobs majority",),
     "david-neal": ("david neal",),
     "suite-730": (
         "suite 730",
