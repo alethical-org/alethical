@@ -259,3 +259,24 @@
 .wk-chart td {
   white-space: nowrap;
 }
+
+.wk-finding-actions {
+  margin-top: 0.6rem;
+  column-gap: 1.25rem;
+}
+.wk-finding-actions :is(a, button),
+.wk-details > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+.wk-details > summary {
+  display: list-item;
+  align-content: center;
+  width: fit-content;
+  cursor: pointer;
+}
+.wk-details > summary:focus-visible {
+  outline: 2px solid #754bca;
+  outline-offset: 2px;
+}

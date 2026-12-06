@@ -34,13 +34,64 @@ export function external(url: string | null | undefined) {
   }
 }
 export function scopeText(context: InvestigationContext) {
-  const values = Object.entries(context.scope).filter(
-    ([key, v]) =>
-      !['kind', 'release', 'source_version', 'q', 'question', 'sort', 'offset', 'limit'].includes(
-        key,
-      ) && ['string', 'number', 'boolean'].includes(typeof v),
+  const s = context.scope;
+  const parts: string[] = [];
+  function add(name: string, value: unknown) {
+    if ((typeof value === 'string' && value.trim()) || typeof value === 'number')
+      parts.push(name + ': ' + value);
+  }
+  function words(value: unknown) {
+    return typeof value === 'string' ? value.replaceAll('-', ' ').replaceAll('_', ' ') : '';
+  }
+  if (s.kind === 'payee') add('Payee as filed', s.term);
+  if (s.kind === 'purpose') add('Filed purpose', s.term);
+  if (s.kind === 'vendor_names') add('Vendor name', s.term);
+  if (s.kind === 'research') {
+    const topics: Record<string, string> = {
+      pcr: 'PCR program',
+      bills: 'Legislation',
+    };
+    add('Research topic', topics[String(s.topic)] ?? words(s.topic));
+    add('Records', words(s.tab));
+    add('Search', s.q);
+    add('Account type', words(s.account_type));
+    if (s.doctype && s.doctype !== 'all')
+      add('Document type', s.doctype === 'orders' ? 'Orders and contracts' : words(s.doctype));
+    if (s.pdf_only) parts.push('Has filing PDF');
+  }
+  if (s.kind === 'race_watch') {
+    add('Race', s.race);
+    add('Earlier filing cutoff', s.baseline);
+    add('Later filing cutoff', s.comparison);
+  }
+  if (s.kind === 'role_records') {
+    add('Records', words(s.view));
+    add('Search', s.q);
+    add('Person', s.person);
+    add('Role', s.role);
+    add('Committee registration', s.committee);
+    add('Jurisdiction', s.jurisdiction);
+    add('Filing cutoff', s.cutoff);
+    if (s.view === 'connections') parts.push(s.during ? 'During service' : 'Any time');
+    if (s.view === 'transfers') add('Transfers', s.direction);
+  }
+  add('Filing year', s.year);
+  add('Payer registration', s.payer);
+  add('Committee registration', s.registration);
+  return parts.join(' · ');
+}
+export function repeatsTitle(title: string, question: string) {
+  const normalize = (value: string) =>
+    value
+      .trim()
+      .replace(/[?!.]+$/, '')
+      .toLocaleLowerCase();
+  return normalize(title) === normalize(question);
+}
+export function meaningfulTrail(context: InvestigationContext) {
+  return context.trail.filter(
+    (t) => !['/', '/home'].includes(t.path) && t.path !== context.position,
   );
-  return values.map(([key, value]) => key.replaceAll('_', ' ') + ' ' + String(value)).join(' · ');
 }
 export function LocalLink({
   path,

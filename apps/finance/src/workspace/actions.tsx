@@ -1,3 +1,4 @@
+import { hrefFor } from '../routes';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import { useFinanceSession } from '../auth/session';
@@ -155,7 +156,7 @@ function ReportAction({
       {saved?.key === key && saved.owner === accessToken && (
         <div role="status" className="wk-notice">
           Saved to {saved.title}{' '}
-          <Link to={withFrom('/reports/' + encodeURIComponent(saved.id), context.position)}>
+          <Link to={withFrom(hrefFor('report', { id: saved.id }), context.position)}>
             Open draft
           </Link>
           <button type="button" onClick={() => setSaved(null)} aria-label="Dismiss confirmation">

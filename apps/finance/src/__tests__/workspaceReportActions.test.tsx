@@ -143,7 +143,12 @@ describe('private report actions', () => {
     await click('Add 1 finding');
     expect(requests).toHaveLength(1);
     expect(requests[0].groups).toEqual([
-      { context: ctx, source_version: 'release-2', mode: 'selected', ids: ['item-7'] },
+      {
+        context: ctx,
+        source_version: 'release-2',
+        mode: 'selected',
+        ids: ['item-7'],
+      },
     ]);
     expect(host.querySelector('[role="status"]')?.textContent).toContain('Saved to Printing June');
     expect(host.querySelector('a')?.getAttribute('href')).toContain('/reports/first');
@@ -175,7 +180,12 @@ describe('private report actions', () => {
         const payload = JSON.parse(init.body);
         sent.push([String(url), payload]);
         if (String(url).endsWith('/evidence-sets'))
-          return json({ id: 'set-1', status: 'ready', finding_count: 5000, error: null });
+          return json({
+            id: 'set-1',
+            status: 'ready',
+            finding_count: 5000,
+            error: null,
+          });
         return json({ ...report, finding_count: 5000 });
       }
       return json({ items: [], next_cursor: null });
@@ -194,9 +204,17 @@ describe('private report actions', () => {
     await click('Add 5,000 findings');
     await vi.waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[0][0]).toMatch(/\/evidence-sets$/);
-    expect(sent[0][1]).toMatchObject({ context: ctx, source_version: 'release-2' });
+    expect(sent[0][1]).toMatchObject({
+      context: ctx,
+      source_version: 'release-2',
+    });
     expect(sent[1][1].groups).toEqual([
-      { context: ctx, source_version: 'release-2', mode: 'all_filtered', evidence_set_id: 'set-1' },
+      {
+        context: ctx,
+        source_version: 'release-2',
+        mode: 'all_filtered',
+        evidence_set_id: 'set-1',
+      },
     ]);
   });
   it('withholds private actions and reads on a shared session', async () => {
@@ -211,6 +229,31 @@ describe('private report actions', () => {
     );
     expect(host.textContent).toContain('individual account');
     expect(fetcher).not.toHaveBeenCalled();
+  });
+  it('shows the saved question once and keeps the source link visible beside a collapsed citation', async () => {
+    const saved = {
+      ...report,
+      title: ctx.question,
+      contexts: [{ ...ctx, trail: [{ label: 'Home', path: '/home' }] }],
+    };
+    fetcher.mockImplementation(async () => json(saved));
+    await act(async () => root.render(<WorkspacePage page="report" id={saved.id} />));
+    await flush();
+    expect(host.querySelector('h1')?.textContent).toBe(ctx.question);
+    expect(Object.values(host.querySelectorAll('h3')).map((h) => h.textContent)).not.toContain(
+      ctx.question,
+    );
+    expect(host.textContent).toContain('Payee as filed: Acme · Filing year: 2026');
+    expect(host.textContent).not.toContain('term Acme');
+    expect([...host.querySelectorAll('a')].some((a) => a.textContent === 'Home')).toBe(false);
+    const item = host.querySelector('.wk-findings li')!;
+    expect(item.querySelector('details[open]')).toBeNull();
+    expect(item.querySelector('.wk-actions a')?.getAttribute('href')).toBe(
+      'https://source.example/document',
+    );
+    expect(item.querySelector('.wk-actions')?.textContent).toContain('Copy citation');
+    expect(item.querySelector('.wk-actions')?.textContent).toContain('Remove');
+    expect(item.querySelector('.wk-source')?.closest('details')?.textContent).toContain('row 7');
   });
   it('keeps cents, a source and its specific locator in version exports', () => {
     expect(money('4567.98')).toBe('$4,567');

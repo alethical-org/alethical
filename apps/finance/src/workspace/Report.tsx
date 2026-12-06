@@ -1,10 +1,11 @@
+import { hrefFor } from '../routes';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useFinanceSession } from '../auth/session';
 import { useLocation, navigate } from '../router';
 import { withFrom } from '../returnContext';
 import { useWorkspace, useWrite, type Changes, type ExportKind, type ReportDetail } from './api';
 import { FindingView } from './FindingView';
-import { day, Load, LocalLink, scopeText } from './pieces';
+import { day, Load, LocalLink, scopeText, meaningfulTrail, repeatsTitle } from './pieces';
 import {
   datedVersion,
   downloadFile,
@@ -31,7 +32,7 @@ export function Report({ id }: { id: string }) {
     return (
       <>
         <h1>This version is not held</h1>
-        <LocalLink path={'/reports/' + id}>Open the current version</LocalLink>
+        <LocalLink path={hrefFor('report', { id })}>Open the current version</LocalLink>
       </>
     );
   return (
@@ -49,7 +50,7 @@ function ReportView({ report: r }: { report: ReportDetail }) {
   const draft = r.status === 'draft' && !r.version,
     earlier = !!r.version && r.version !== (r.latest_version ?? r.version);
   const versionRead = (n: number) =>
-    withFrom('/reports/' + r.id + '?v=' + n, loc.pathname + loc.search);
+    withFrom(hrefFor('report', { id: r.id }, { v: String(n) }), loc.pathname + loc.search);
   return (
     <>
       <div className="wk-head">
@@ -110,28 +111,41 @@ function ReportView({ report: r }: { report: ReportDetail }) {
       </div>
       <p>
         {datedVersion(r)} · Private{' '}
-        {earlier && <LocalLink path={'/reports/' + r.id}>Open the current version</LocalLink>}
+        {earlier && (
+          <LocalLink path={hrefFor('report', { id: r.id })}>Open the current version</LocalLink>
+        )}
       </p>
       {r.contexts.length > 0 && (
         <section className="wk-card">
-          <h2>{r.contexts.length === 1 ? 'Question and scope' : 'Questions and scope'}</h2>
-          {r.contexts.map((c, i) => (
-            <div className="wk-section" key={i}>
-              <h3>{c.question}</h3>
-              {scopeText(c) && <p>{scopeText(c)}</p>}
-              {c.trail.length > 0 && (
-                <p>
-                  {c.trail.map((t, j) => (
-                    <span key={j}>
-                      {j > 0 ? ' › ' : ''}
-                      <LocalLink path={t.path}>{t.label}</LocalLink>
-                    </span>
-                  ))}
-                </p>
-              )}
-              <LocalLink path={c.position}>Rerun this investigation</LocalLink>
-            </div>
-          ))}
+          <h2>
+            {r.contexts.length > 1
+              ? 'Questions and scope'
+              : repeatsTitle(r.title, r.contexts[0].question)
+                ? 'Investigation scope'
+                : 'Question and scope'}
+          </h2>
+          {r.contexts.map((c, i) => {
+            const scope = scopeText(c),
+              trail = meaningfulTrail(c);
+            return (
+              <div className="wk-section" key={i}>
+                {!repeatsTitle(r.title, c.question) && <h3>{c.question}</h3>}
+                {scope && <p>{scope}</p>}
+                {trail.length > 0 && (
+                  <p>
+                    Started from{' '}
+                    {trail.map((t, j) => (
+                      <span key={j}>
+                        {j > 0 ? ' › ' : ''}
+                        <LocalLink path={t.path}>{t.label}</LocalLink>
+                      </span>
+                    ))}
+                  </p>
+                )}
+                <LocalLink path={c.position}>Rerun this investigation</LocalLink>
+              </div>
+            );
+          })}
         </section>
       )}
       <section className="wk-card">
@@ -152,26 +166,30 @@ function ReportView({ report: r }: { report: ReportDetail }) {
           <ol className="wk-findings">
             {r.findings.map((f) => (
               <li key={f.id}>
-                <FindingView finding={f} />
-                {draft && (
-                  <button
-                    type="button"
-                    className="wk-text"
-                    disabled={busy}
-                    aria-label={'Remove ' + f.title}
-                    onClick={async () => {
-                      if (
-                        await write('reports/' + r.id + '/draft', 'PUT', {
-                          expected_revision: r.revision,
-                          remove_finding_ids: [f.id],
-                        })
-                      )
-                        setStatus('Finding removed');
-                    }}
-                  >
-                    Remove
-                  </button>
-                )}
+                <FindingView
+                  finding={f}
+                  action={
+                    draft && (
+                      <button
+                        type="button"
+                        className="wk-text"
+                        disabled={busy}
+                        aria-label={'Remove ' + f.title}
+                        onClick={async () => {
+                          if (
+                            await write('reports/' + r.id + '/draft', 'PUT', {
+                              expected_revision: r.revision,
+                              remove_finding_ids: [f.id],
+                            })
+                          )
+                            setStatus('Finding removed');
+                        }}
+                      >
+                        Remove
+                      </button>
+                    )
+                  }
+                />
               </li>
             ))}
           </ol>
@@ -229,7 +247,8 @@ function ReportView({ report: r }: { report: ReportDetail }) {
                 expected_revision: r.revision,
                 base_version: r.version,
               });
-              if (copy) navigate(withFrom('/reports/' + r.id, loc.pathname + loc.search));
+              if (copy)
+                navigate(withFrom(hrefFor('report', { id: r.id }), loc.pathname + loc.search));
             }}
           >
             {busy ? 'Creating…' : 'Create draft'}
@@ -246,7 +265,7 @@ function ReportView({ report: r }: { report: ReportDetail }) {
                 {v.version === r.version ? (
                   'Version ' + v.version
                 ) : (
-                  <LocalLink path={'/reports/' + r.id + '?v=' + v.version}>
+                  <LocalLink path={hrefFor('report', { id: r.id }, { v: String(v.version) })}>
                     Version {v.version}
                   </LocalLink>
                 )}{' '}
@@ -333,7 +352,7 @@ function Newer({ report: r }: { report: ReportDetail }) {
                     if (next?.version)
                       navigate(
                         withFrom(
-                          '/reports/' + r.id + '?v=' + next.version,
+                          hrefFor('report', { id: r.id }, { v: String(next.version) }),
                           loc.pathname + loc.search,
                         ),
                       );

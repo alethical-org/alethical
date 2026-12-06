@@ -12,7 +12,7 @@ import {
   type PDFPage,
 } from 'pdf-lib';
 import type { ReportDetail } from './api';
-import { day, external, scopeText } from './pieces';
+import { day, external, scopeText, meaningfulTrail, repeatsTitle } from './pieces';
 import { datedVersion, displayNote, exactSourceAmounts, fieldText, label, money } from './outputs';
 
 const ink = rgb(0.055, 0.12, 0.15),
@@ -183,9 +183,11 @@ export async function reportPdf(r: ReportDetail): Promise<Blob> {
   await write(r.title, 22);
   await write(datedVersion(r));
   for (const c of r.contexts) {
-    await heading(c.question);
-    await write(scopeText(c));
-    if (c.trail.length) await write(c.trail.map((t) => t.label).join(' › '));
+    if (!repeatsTitle(r.title, c.question)) await heading(c.question);
+    const scope = scopeText(c);
+    if (scope) await write(scope);
+    const trail = meaningfulTrail(c);
+    if (trail.length) await write('Started from ' + trail.map((t) => t.label).join(' › '));
   }
   await heading('Selected findings');
   for (const [i, f] of r.findings.entries()) {

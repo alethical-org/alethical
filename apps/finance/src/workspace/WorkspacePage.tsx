@@ -1,3 +1,4 @@
+import { hrefFor } from '../routes';
 import { useState } from 'react';
 import { useFinanceSession } from '../auth/session';
 import { navigate, useLocation } from '../router';
@@ -66,7 +67,7 @@ export function NewReport({ matterId }: { matterId?: string }) {
             title: 'Untitled report',
             ...(matterId ? { matter_id: matterId } : {}),
           });
-          if (r) navigate(withFrom('/reports/' + r.id, loc.pathname + loc.search));
+          if (r) navigate(withFrom(hrefFor('report', { id: r.id }), loc.pathname + loc.search));
         }}
       >
         {busy ? 'Creating…' : 'New report'}
@@ -79,7 +80,7 @@ export function ReportRow({ report: r }: { report: ReportSummary }) {
   return (
     <div className="wk-row">
       <div>
-        <LocalLink path={'/reports/' + r.id}>{r.title}</LocalLink>
+        <LocalLink path={hrefFor('report', { id: r.id })}>{r.title}</LocalLink>
         <small>
           {r.finding_count} {r.finding_count === 1 ? 'finding' : 'findings'}
         </small>

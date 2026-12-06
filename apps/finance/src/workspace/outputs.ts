@@ -184,7 +184,8 @@ export function makeCsv(r: ReportDetail, kind: ExportKind) {
       ['trail', c.trail.map((t) => t.label).join(' > ')],
       ['reopen_address', c.position],
     );
-  rows.push([], names, ...records.map((record) => names.map((k) => record[k] ?? null)));
+  rows.push([], names);
+  for (const record of records) rows.push(names.map((k) => record[k] ?? null));
   if (kind === 'payment')
     for (const t of r.totals.filter((t) => t.type === 'payment')) {
       const total: Scalar[] = names.map(() => null);
