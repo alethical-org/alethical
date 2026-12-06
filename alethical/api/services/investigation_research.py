@@ -1,0 +1,1371 @@
+"""Source-pinned Research lists. The same filtered query drives browsing and saving."""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from enum import Enum
+from urllib.parse import quote, urlencode
+
+from fastapi import HTTPException
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sqlalchemy import String, and_, case, cast, extract, func, or_, select
+
+from alethical.api.services import (
+    committee_finance,
+    finance_national_search as fcc,
+    lobbying,
+)
+from alethical.db import models as m
+from alethical.pipeline.campaign_finance_filings import live_filings_snapshot
+from alethical.pipeline.campaign_finance_reader import ReleaseNoLongerHeld
+
+TOPICS = {
+    "campaign-finance": (
+        "Campaign finance",
+        ("Overview", "Committees and PACs", "Contributions", "Expenditures", "Filings"),
+    ),
+    "donors": (
+        "Donors",
+        ("Overview", "Individuals", "Organizations", "Recipients", "Giving history"),
+    ),
+    "lobbying": (
+        "Lobbying",
+        (
+            "Overview",
+            "Lobbyists",
+            "Clients and organizations",
+            "Reported spending",
+            "Registrations",
+        ),
+    ),
+    "vendors": (
+        "Vendors",
+        ("Who received the money?", "Payments", "Paying committees"),
+    ),
+    "pcr": (
+        "PCR program",
+        (
+            "Overview",
+            "Participating committees",
+            "Reported contributions",
+            "Trends",
+            "Sources and coverage",
+        ),
+    ),
+    "elections": (
+        "Elections",
+        (
+            "Overview",
+            "Races and candidates",
+            "Results",
+            "Districts",
+            "Historical elections",
+        ),
+    ),
+    "bills": ("Legislation", ("Overview", "Bills", "Authors", "Committees", "Votes")),
+    "media-buys": (
+        "Media buys",
+        ("All filings", "Advertisers", "Stations and providers"),
+    ),
+}
+BOARD = "Minnesota Campaign Finance and Public Disclosure Board"
+BOARD_SITE = "https://cfb.mn.gov/reports-and-data/"
+SOS = "Minnesota Secretary of State"
+SOS_SITE = "https://www.sos.mn.gov/elections-voting/election-results/"
+LEG = "Minnesota Legislature"
+FCC_SITE = "https://publicfiles.fcc.gov/"
+MAX_FINDINGS = 1000
+
+
+class ResearchScope(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    kind: str = "research"
+    topic: str
+    tab: str = ""
+    q: str = Field("", max_length=200, pattern="^[^\\x00]*$")
+    year: int | None = Field(None, ge=1900, le=2100)
+    payer: str = Field("", max_length=30)
+    account_type: str = ""
+    sort: str = ""
+    doctype: str = "all"
+    pdf_only: bool = False
+
+
+def tabs(topic):
+    if topic not in TOPICS:
+        raise HTTPException(404, "This Research topic was not found")
+    return [
+        {"id": name.lower().replace("?", "").replace(" ", "-"), "label": name}
+        for name in TOPICS[topic][1]
+    ]
+
+
+def sort_options(s):
+    if s.topic == "media-buys" and s.tab == "all-filings":
+        return [
+            {"id": "", "label": "Newest upload first"},
+            {"id": "name", "label": "Filename A–Z"},
+        ]
+    if s.tab in {"expenditures", "payments", "giving-history", "contributions"}:
+        return [
+            {"id": "", "label": "Source order"},
+            {"id": "newest", "label": "Newest first"},
+            {"id": "amount", "label": "Largest amount first"},
+            {"id": "name", "label": "Name A–Z"},
+        ]
+    if s.tab == "reported-spending":
+        return [
+            {"id": "", "label": "Name A–Z"},
+            {"id": "amount", "label": "Largest amount first"},
+        ]
+    if s.tab in {
+        "who-received-the-money",
+        "paying-committees",
+        "individuals",
+        "organizations",
+        "recipients",
+    }:
+        return [
+            {"id": "", "label": "Largest amount first"},
+            {"id": "name", "label": "Name A–Z"},
+        ]
+    return []
+
+
+def check(scope: ResearchScope) -> ResearchScope:
+    choices = tabs(scope.topic)
+    tab = scope.tab or choices[0]["id"]
+    if scope.kind != "research" or tab not in {t["id"] for t in choices}:
+        raise HTTPException(422, "Choose an available Research tab")
+    if scope.account_type and (
+        scope.topic != "campaign-finance"
+        or tab != "committees-and-pacs"
+        or scope.account_type not in {k.value for k in m.CampaignFinanceFilerKind}
+    ):
+        raise HTTPException(422, "This account filter is unavailable here")
+    if scope.payer and (
+        scope.topic not in {"campaign-finance", "vendors"}
+        or tab not in {"expenditures", "payments"}
+    ):
+        raise HTTPException(422, "This payer filter is unavailable here")
+    if scope.doctype not in {"all", "orders"} or (
+        (scope.pdf_only or scope.doctype != "all")
+        and (scope.topic, tab) != ("media-buys", "all-filings")
+    ):
+        raise HTTPException(422, "This filing filter is unavailable here")
+    checked = scope.model_copy(update={"tab": tab})
+    if scope.sort and scope.sort not in {
+        entry["id"] for entry in sort_options(checked)
+    }:
+        raise HTTPException(422, "This sort is unavailable on this tab")
+    return checked
+
+
+@dataclass
+class SourceList:
+    statement: object
+    version: str
+    publisher: str
+    link: str
+    retrieved: object = None
+    order: tuple = ("title", "key")
+    gaps: list[str] = field(default_factory=list)
+    known_total: int | None = None
+    expense_release: object = None
+    kind: str = "record"
+    source_id: str | None = None
+
+
+def _columns(key, title, **fields):
+    return [
+        cast(key, String).label("key"),
+        title.label("title"),
+        *(value.label(label) for label, value in fields.items()),
+    ]
+
+
+def _search(stmt, q, *names):
+    return (
+        stmt.where(or_(*(name.icontains(q, autoescape=True) for name in names)))
+        if q
+        else stmt
+    )
+
+
+def _year(stmt, field, scope):
+    return stmt.where(field == scope.year) if scope.year is not None else stmt
+
+
+def _safe_sum(column):
+    return case((func.count(column) == func.count(), func.sum(column)), else_=None)
+
+
+def _money(db, s):
+    try:
+        release = committee_finance.current_release(db)
+    except ReleaseNoLongerHeld:
+        return None
+    if release is None:
+        return None
+    e = m.CampaignFinanceExpenditureRow
+    g = m.CampaignFinanceContributionRow
+    expenses = s.topic == "vendors" or s.tab == "expenditures"
+    slot = release.expenditures if expenses else release.contributions
+    version = str(release.id)
+    if s.year and not committee_finance._covers_year(db, release, slot.dataset, s.year):
+        return SourceList(
+            None,
+            version,
+            BOARD,
+            slot.source_url,
+            gaps=[
+                f"The published {slot.dataset.value} file has no records for {s.year}"
+            ],
+        )
+    if expenses and s.tab in {"payments", "expenditures"}:
+        columns = _columns(
+            e.row_number,
+            func.coalesce(e.vendor_name, "Recipient name unclear"),
+            _row=e.row_number,
+            payer=e.committee_name,
+            payer_registration=e.committee_reg_num,
+            payee_as_filed=e.vendor_name,
+            payment_date=e.transaction_date,
+            amount=e.amount,
+            unpaid_amount=e.unpaid_amount,
+            in_kind=e.in_kind,
+            filing_year=e.year,
+            purpose_as_filed=e.purpose,
+            transaction_type=e.type,
+            vendor_city=e.vendor_city,
+            vendor_state=e.vendor_state,
+        )
+        stmt = select(*columns).where(e.snapshot_id == slot.snapshot_id)
+        stmt = _year(
+            _search(stmt, s.q, e.vendor_name, e.committee_name, e.purpose), e.year, s
+        )
+        if s.payer:
+            stmt = stmt.where(e.committee_reg_num == s.payer)
+        return SourceList(
+            stmt,
+            version,
+            BOARD,
+            slot.source_url,
+            release.copied_at(slot.dataset),
+            order=("row_order",),
+            expense_release=release,
+            known_total=slot.row_count if not (s.year or s.q or s.payer) else None,
+            kind="payment",
+        )
+    if expenses:
+        payer = s.tab == "paying-committees"
+        # Grouped amounts have a different meaning from individual payment rows.
+        # Use a registration to distinguish homonymous paying committees. Keep the
+        # literal filed payee, including an unidentified group, in vendor rankings.
+        entity = e.committee_reg_num if payer else e.vendor_name
+        label = func.min(e.committee_name) if payer else e.vendor_name
+        cols = _columns(
+            func.md5(func.jsonb_build_array(entity).cast(String)),
+            func.coalesce(label, "Name not given"),
+            amount=_safe_sum(e.amount),
+            records=func.count(),
+            paying_registrations=func.count(func.distinct(e.committee_reg_num)),
+        )
+        stmt = select(*cols).where(e.snapshot_id == slot.snapshot_id)
+        stmt = _year(
+            _search(stmt, s.q, e.committee_name if payer else e.vendor_name), e.year, s
+        ).group_by(entity)
+        return SourceList(
+            stmt,
+            version,
+            BOARD,
+            slot.source_url,
+            release.copied_at(slot.dataset),
+            order=("-amount", "title", "key"),
+            kind="payment_group",
+        )
+    if s.tab in {"contributions", "giving-history"}:
+        cols = _columns(
+            g.row_number,
+            func.coalesce(g.contributor, "Contributor name not given"),
+            _row=g.row_number,
+            recipient=g.recipient,
+            registration=g.recipient_reg_num,
+            received_on=g.receipt_date,
+            amount=g.amount,
+            contributor_type=g.contrib_type,
+            receipt_type=g.receipt_type,
+            filing_year=g.year,
+        )
+        stmt = select(*cols).where(g.snapshot_id == slot.snapshot_id)
+        stmt = _year(_search(stmt, s.q, g.recipient, g.contributor), g.year, s)
+        return SourceList(
+            stmt,
+            version,
+            BOARD,
+            slot.source_url,
+            release.copied_at(slot.dataset),
+            order=("row_order",),
+            kind="contribution",
+            source_id=str(slot.snapshot_id),
+        )
+    recipient = s.tab == "recipients"
+    if recipient:
+        entity, title = g.recipient_reg_num, func.min(g.recipient)
+    elif s.tab == "overview":
+        entity, title = g.contrib_type, g.contrib_type
+    else:
+        entity, title = g.contributor, g.contributor
+    cols = _columns(
+        func.md5(func.jsonb_build_array(entity).cast(String)),
+        func.coalesce(title, "Not given"),
+        itemized_amount=_safe_sum(g.amount),
+        records=func.count(),
+    )
+    stmt = select(*cols).where(g.snapshot_id == slot.snapshot_id)
+    if s.tab == "individuals":
+        stmt = stmt.where(g.contrib_type.in_(["Individual", "Lobbyist"]))
+    if s.tab == "organizations":
+        stmt = stmt.where(
+            g.contrib_type.in_(
+                [
+                    "Political Committee",
+                    "Political Fund",
+                    "Political Party Unit",
+                    "Party Unit",
+                    "Candidate Committee",
+                    "Association",
+                    "Organization",
+                ]
+            )
+        )
+    stmt = _year(
+        _search(stmt, s.q, g.recipient if recipient else entity), g.year, s
+    ).group_by(entity)
+    return SourceList(
+        stmt,
+        version,
+        BOARD,
+        slot.source_url,
+        release.copied_at(slot.dataset),
+        order=("-itemized_amount", "key"),
+        kind="contribution_group",
+    )
+
+
+def _register(db, s):
+    f = m.CampaignFinanceFiler
+    r = m.CampaignFinanceFilingReport
+    source = live_filings_snapshot(db)
+    if source is None:
+        return None
+    if s.tab == "committees-and-pacs":
+        stmt = select(
+            *_columns(
+                f.registration_number,
+                f.name,
+                registration=f.registration_number,
+                account_type=f.kind,
+                registered=f.registration_date,
+                terminated=f.termination_date,
+                _path=func.concat("/money/committees/", f.registration_number),
+            )
+        ).where(f.snapshot_id == source.id)
+        if s.account_type:
+            stmt = stmt.where(f.kind == m.CampaignFinanceFilerKind(s.account_type))
+        # For a year, the catalogue establishes filers with a report entry in it;
+        # a registration-year-only filter would discard still-active committees.
+        if s.year:
+            stmt = stmt.where(
+                f.registration_number.in_(
+                    select(r.registration_number).where(
+                        r.snapshot_id == source.id, r.filing_year == s.year
+                    )
+                )
+            )
+        stmt = _search(stmt, s.q, f.name, f.registration_number)
+    elif s.tab == "filings":
+        stmt = (
+            select(
+                *_columns(
+                    r.row_number,
+                    r.report_name,
+                    registration=r.registration_number,
+                    committee=f.name,
+                    filing_year=r.filing_year,
+                    period_end=r.cut_off_date,
+                    filed_date=r.filed_date,
+                    amendment_index=r.effective_amendment_index,
+                    _path=func.concat("/money/committees/", r.registration_number),
+                )
+            )
+            .join_from(
+                r,
+                f,
+                and_(
+                    r.snapshot_id == f.snapshot_id,
+                    r.registration_number == f.registration_number,
+                ),
+            )
+            .where(r.snapshot_id == source.id, r.effective_amendment_index.is_not(None))
+        )
+        stmt = _year(
+            _search(stmt, s.q, r.report_name, f.name, r.registration_number),
+            r.filing_year,
+            s,
+        )
+    else:
+        stmt = select(
+            *_columns(f.kind, cast(f.kind, String), registrations=func.count())
+        ).where(f.snapshot_id == source.id)
+        if s.year:
+            stmt = stmt.where(
+                f.registration_number.in_(
+                    select(r.registration_number).where(
+                        r.snapshot_id == source.id, r.filing_year == s.year
+                    )
+                )
+            )
+        stmt = _search(stmt, s.q, cast(f.kind, String)).group_by(f.kind)
+    return SourceList(
+        stmt, str(source.id), BOARD, BOARD_SITE, source.fetch_completed_at
+    )
+
+
+def _lobby(db, s):
+    pair = lobbying.published_pair(db)
+    if not pair:
+        return None
+    lobbyist = m.LobbyistRow
+    a = m.LobbyistAssociation
+    e = m.LobbyingExpenditureRow
+    if s.tab in {"reported-spending", "overview"}:
+        stmt = select(
+            *_columns(
+                e.row_number,
+                e.principal,
+                report_year=e.report_year,
+                amount=e.total_spent,
+                principal_id=e.entity_id,
+                _path=func.concat("/lobbying/principals/", e.entity_id),
+            )
+        ).where(e.snapshot_id == pair.expenditure_snapshot_id)
+        if s.tab == "overview":
+            stmt = (
+                select(
+                    *_columns(
+                        e.report_year,
+                        cast(e.report_year, String),
+                        reporting_organizations=func.count(func.distinct(e.entity_id)),
+                        reported_spending=_safe_sum(e.total_spent),
+                    )
+                )
+                .where(e.snapshot_id == pair.expenditure_snapshot_id)
+                .group_by(e.report_year)
+            )
+        stmt = _year(_search(stmt, s.q, e.principal), e.report_year, s)
+        return SourceList(
+            stmt, str(pair.id), BOARD, pair.expenditure_source_url, pair.copied_at
+        )
+    if s.year:
+        raise HTTPException(
+            422, "The current registration list has no historical-year filter"
+        )
+    if s.tab == "lobbyists":
+        stmt = select(
+            *_columns(
+                lobbyist.registration_number,
+                lobbyist.name,
+                registration=lobbyist.registration_number,
+                _path=func.concat("/lobbying/lobbyists/", lobbyist.registration_number),
+            )
+        ).where(lobbyist.snapshot_id == pair.lobbyist_snapshot_id)
+        stmt = _search(
+            stmt,
+            s.q,
+            lobbyist.name,
+            lobbyist.formatted_name,
+            lobbyist.registration_number.cast(String),
+        )
+    elif s.tab == "clients-and-organizations":
+        stmt = select(
+            *_columns(
+                a.entity_id,
+                func.min(a.principal_name),
+                registered_lobbyists=func.count(func.distinct(a.registration_number)),
+                _path=func.concat("/lobbying/principals/", a.entity_id),
+            )
+        ).where(a.snapshot_id == pair.lobbyist_snapshot_id, a.entity_id.is_not(None))
+        stmt = _search(stmt, s.q, a.principal_name).group_by(a.entity_id)
+    else:
+        stmt = (
+            select(
+                *_columns(
+                    func.concat_ws(":", a.registration_number, a.position),
+                    lobbyist.name,
+                    client=a.principal_name,
+                    registration=lobbyist.registration_number,
+                    client_id=a.entity_id,
+                    _path=func.concat(
+                        "/lobbying/lobbyists/", lobbyist.registration_number
+                    ),
+                )
+            )
+            .join_from(
+                a,
+                lobbyist,
+                and_(
+                    a.snapshot_id == lobbyist.snapshot_id,
+                    a.registration_number == lobbyist.registration_number,
+                ),
+            )
+            .where(a.snapshot_id == pair.lobbyist_snapshot_id)
+        )
+        stmt = _search(stmt, s.q, lobbyist.name, a.principal_name)
+    return SourceList(
+        stmt, str(pair.id), BOARD, pair.lobbyist_source_url, pair.copied_at
+    )
+
+
+def _version(parts):
+    return hashlib.sha256(repr(tuple(parts)).encode()).hexdigest()
+
+
+def _pcr(db, s):
+    summary, row = m.CampaignFinanceRefundSummary, m.CampaignFinanceRefundRow
+    published = summary.status == m.CampaignFinanceRefundStatus.published
+    copies = db.execute(
+        select(summary.id, summary.content_hash).where(published).order_by(summary.id)
+    ).all()
+    if not copies:
+        return None
+    version = _version(copies)
+    if s.tab == "participating-committees":
+        return SourceList(
+            None,
+            version,
+            BOARD,
+            BOARD_SITE,
+            gaps=["A list of signed participation agreements is unavailable here"],
+        )
+    if s.tab == "reported-contributions":
+        stmt = (
+            select(
+                *_columns(
+                    func.concat_ws(":", summary.id, row.row_number),
+                    row.printed_name,
+                    contribution_count=row.contribution_count,
+                    refunded_amount=row.refunded_amount,
+                    year=summary.year,
+                    summary_type=summary.kind,
+                    _source=summary.source_url,
+                    _retrieved=summary.fetch_completed_at,
+                    _locator=func.concat(
+                        "Page ", row.page_number, ", row ", row.row_number
+                    ),
+                )
+            )
+            .join_from(row, summary, row.summary_id == summary.id)
+            .where(published)
+        )
+        stmt = _search(stmt, s.q, row.printed_name, cast(summary.kind, String))
+        gaps = [
+            "Counts come from the published refund summaries. Individual refund claims are unavailable"
+        ]
+    else:
+        fields = dict(
+            filing_year=summary.year,
+            summary_type=summary.kind,
+            _source=summary.source_url,
+            _retrieved=summary.fetch_completed_at,
+        )
+        if s.tab == "sources-and-coverage":
+            fields.update(
+                pages=summary.page_count,
+                printed_rows=summary.row_count,
+                unreadable=summary.unreadable_count,
+            )
+        else:
+            fields.update(
+                reported_refunds=summary.printed_total_amount,
+                reported_count=summary.printed_total_count,
+            )
+        stmt = select(
+            *_columns(
+                summary.id,
+                func.concat(summary.year, " · ", cast(summary.kind, String)),
+                **fields,
+            )
+        ).where(published)
+        stmt = _search(
+            stmt, s.q, cast(summary.year, String), cast(summary.kind, String)
+        )
+        gaps = []
+    stmt = _year(stmt, summary.year, s)
+    return SourceList(stmt, version, BOARD, BOARD_SITE, gaps=gaps)
+
+
+def _elections(db, s):
+    from sqlalchemy.dialects.postgresql import JSONB
+
+    snap, cur, race = (
+        m.ElectionComparisonSnapshot,
+        m.ElectionComparisonCurrent,
+        m.ElectionComparisonRace,
+    )
+    held = (
+        select(snap.id, snap.fetched_at)
+        .join(cur, cur.snapshot_id == snap.id)
+        .where(snap.first_published_at.is_not(None))
+    )
+    held_rows = db.execute(held.order_by(snap.id)).all()
+    if not held_rows:
+        return None
+    base = (
+        select(snap.id)
+        .join(cur, cur.snapshot_id == snap.id)
+        .where(snap.first_published_at.is_not(None))
+    )
+    if s.year:
+        base = base.where(extract("year", snap.election_date) == s.year)
+    if s.tab in {"overview", "historical-elections"}:
+        fields = dict(
+            election_date=snap.election_date,
+            stage=snap.stage,
+            _retrieved=snap.fetched_at,
+        )
+        if s.tab == "overview":
+            fields["held_races"] = (
+                select(func.count())
+                .where(race.snapshot_id == snap.id)
+                .scalar_subquery()
+            )
+        stmt = select(*_columns(snap.election_key, snap.election_key, **fields)).where(
+            snap.id.in_(base)
+        )
+        stmt = _search(stmt, s.q, snap.election_key, cast(snap.election_date, String))
+    elif s.tab == "districts":
+        district = race.payload["district"].astext
+        stmt = (
+            select(
+                *_columns(
+                    func.concat_ws(":", snap.id, race.jurisdiction, district),
+                    district,
+                    jurisdiction=race.jurisdiction,
+                    election=snap.election_key,
+                    races=func.count(),
+                    _retrieved=snap.fetched_at,
+                )
+            )
+            .join_from(race, snap, race.snapshot_id == snap.id)
+            .where(snap.id.in_(base), district.is_not(None), district != "")
+            .group_by(snap.id, district, race.jurisdiction)
+        )
+        stmt = _search(stmt, s.q, district, race.jurisdiction)
+    else:
+        candidates = func.jsonb_array_elements(race.payload["candidates"]).table_valued(
+            "value"
+        )
+        names = (
+            select(
+                func.string_agg(cast(candidates.c.value, JSONB)["name"].astext, ", ")
+            )
+            .select_from(candidates)
+            .correlate(race)
+            .scalar_subquery()
+        )
+        fields = dict(
+            election=snap.election_key,
+            election_date=snap.election_date,
+            office=race.office_id,
+            district=race.payload["district"].astext,
+            _retrieved=snap.fetched_at,
+        )
+        files = func.jsonb_array_elements(snap.sources).table_valued("value")
+        file = cast(files.c.value, JSONB)
+        fields["_source"] = (
+            select(file["url"].astext)
+            .select_from(files)
+            .where(file["sha256"].astext == race.payload["source_sha256"].astext)
+            .correlate(race, snap)
+            .limit(1)
+            .scalar_subquery()
+        )
+        fields["_locator"] = func.concat(
+            "Race ",
+            race.id,
+            " · office ",
+            race.office_id,
+            " · jurisdiction ",
+            race.jurisdiction,
+        )
+        if s.tab == "results":
+            fields.update(
+                reported_votes=race.payload["total_votes"].astext,
+                source_stage=snap.stage,
+            )
+        else:
+            fields["candidate_names"] = names
+        stmt = (
+            select(
+                *_columns(func.concat_ws(":", snap.id, race.id), race.label, **fields)
+            )
+            .join_from(race, snap, snap.id == race.snapshot_id)
+            .where(snap.id.in_(base))
+        )
+        stmt = _search(stmt, s.q, race.label, names, race.payload["district"].astext)
+    return SourceList(stmt, _version(held_rows), SOS, SOS_SITE)
+
+
+def _bills(db, s):
+    b, session, v, author, person, committee = (
+        m.Bill,
+        m.LegislativeSession,
+        m.VoteEvent,
+        m.Sponsorship,
+        m.Legislator,
+        m.Committee,
+    )
+    # Each independently updated source contributing to a result participates in its pin.
+    tables = {
+        "votes": (v,),
+        "authors": (author, person),
+        "committees": (committee,),
+    }.get(s.tab, ())
+    # Read the guard values together so a browse or refresh costs one round trip.
+    guards = []
+    for table in (b, session, *tables):
+        guards.extend(
+            [
+                select(func.count()).select_from(table).scalar_subquery(),
+                select(func.max(table.updated_at)).scalar_subquery(),
+            ]
+        )
+    parts = list(db.execute(select(*guards)).one())
+    if not parts[0] or not parts[2]:
+        return None
+    period = select(session.id)
+    if s.year:
+        period = period.where(session.year_start <= s.year, session.year_end >= s.year)
+    if s.tab == "committees":
+        stmt = (
+            select(
+                *_columns(
+                    committee.id,
+                    committee.name,
+                    code=committee.code,
+                    session=session.name,
+                    _source=committee.profile_url,
+                    _retrieved=committee.updated_at,
+                )
+            )
+            .join_from(committee, session, session.id == committee.session_id)
+            .where(session.id.in_(period))
+        )
+        stmt = _search(stmt, s.q, committee.name, committee.code)
+    elif s.tab == "overview":
+        stmt = (
+            select(
+                *_columns(
+                    session.id,
+                    session.name,
+                    bills=func.count(b.id),
+                    first_year=session.year_start,
+                    last_year=session.year_end,
+                )
+            )
+            .join_from(session, b, b.session_id == session.id)
+            .where(session.id.in_(period))
+            .group_by(session.id)
+        )
+        stmt = _search(stmt, s.q, session.name)
+    else:
+        label = func.coalesce(b.short_title, b.title, b.bill_key)
+        fields = dict(
+            bill=b.bill_key,
+            _source=b.official_url,
+            _path=func.concat("/bills/", b.id),
+            _retrieved=b.updated_at,
+        )
+        if s.tab == "authors":
+            fields.update(author_role=author.role, bill_title=label)
+            stmt = (
+                select(*_columns(author.id, person.full_name, **fields))
+                .join_from(author, b, b.id == author.bill_id)
+                .join(person, person.id == author.legislator_id)
+            )
+            stmt = _search(stmt, s.q, person.full_name, b.bill_key, label)
+        elif s.tab == "votes":
+            fields.update(
+                motion=v.motion_text,
+                reported_result=v.result_text,
+                yes=v.yes_count,
+                no=v.no_count,
+                occurred_at=v.occurred_at,
+                _source=func.coalesce(v.official_url, b.official_url),
+                _path=func.concat("/votes/", v.id),
+                _retrieved=v.updated_at,
+            )
+            stmt = select(*_columns(v.id, b.bill_key, **fields)).join_from(
+                v, b, b.id == v.bill_id
+            )
+            stmt = _search(stmt, s.q, b.bill_key, v.motion_text, label)
+        else:
+            fields.update(latest_action=b.latest_action_at, status=b.current_status)
+            stmt = select(*_columns(b.id, label, **fields))
+            stmt = _search(stmt, s.q, b.bill_key, label)
+        stmt = stmt.where(b.session_id.in_(period))
+    return SourceList(stmt, _version(parts), LEG, "https://www.leg.mn.gov/leg/legis")
+
+
+def _source_list(db, s):
+    if (
+        s.topic in {"vendors", "donors"}
+        or s.topic == "campaign-finance"
+        and s.tab in {"contributions", "expenditures"}
+    ):
+        return _money(db, s)
+    readers = {
+        "campaign-finance": _register,
+        "pcr": _pcr,
+        "lobbying": _lobby,
+        "elections": _elections,
+        "bills": _bills,
+    }
+    return readers[s.topic](db, s)
+
+
+def _records(db, s):
+    source = _source_list(db, s)
+    if source and s.sort:
+        if s.sort == "name":
+            source.order = ("title", "key")
+        elif s.sort == "amount":
+            source.order = ("-amount", "key")
+        elif s.sort == "newest":
+            source.order = (
+                ("-payment_date", "key")
+                if s.tab in {"expenditures", "payments"}
+                else ("-received_on", "key")
+            )
+    return source
+
+
+def _scalar(value):
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if value is None or isinstance(value, (int, str, bool, float)):
+        return value
+    return str(value)
+
+
+def _record(s, src, row):
+    from alethical.api.services import investigation_documents
+
+    key = str(row["key"])
+    name = row["title"] or "Name not given"
+    ident = f"{s.topic}:{s.tab}:{key}"
+    version = src.version
+    evidence_id = f"{ident}:{version}"
+    if src.kind == "contribution":
+        evidence_id = f"{src.source_id}:{key}"
+    elif src.kind.endswith("_group") or s.tab in {
+        "overview",
+        "districts",
+        "clients-and-organizations",
+    }:
+        # A filtered aggregate is not interchangeable with the same name or year in a different query.
+        evidence_id += f":{_version([s.model_dump_json()])}"
+    facts = {
+        k: _scalar(v)
+        for k, v in row.items()
+        if not k.startswith("_")
+        and k not in {"key", "title", "vendor_state", "vendor_city"}
+    }
+    locator = (
+        row.get("_locator")
+        or f"{TOPICS[s.topic][0]}, {s.tab.replace('-', ' ')}, {name}"
+    )
+    if src.kind in {"payment", "contribution"}:
+        locator = f"Board {src.kind if src.kind == 'contribution' else 'expenditure'} download, record {key}"
+    citation = dict(
+        source=src.publisher,
+        source_url=row.get("_source") or src.link,
+        source_version=version,
+        retrieved_at=_scalar(row.get("_retrieved") or src.retrieved),
+        locator=locator,
+    )
+    citations = [citation]
+    exports = {}
+    qualifications = []
+    path = row.get("_path")
+    if src.kind == "payment":
+        evidence_id = f"{src.expense_release.expenditures.snapshot_id}:{key}"
+        original = investigation_documents.original_board_citation(
+            dict(
+                amount=row["amount"],
+                unpaid_amount=row["unpaid_amount"],
+                committee_reg_num=row["payer_registration"],
+                vendor_name=row["payee_as_filed"],
+                vendor_city=row["vendor_city"],
+                vendor_state=row["vendor_state"],
+                year=row["filing_year"],
+                transaction_date=row["payment_date"],
+                type=row["transaction_type"],
+                purpose=row["purpose_as_filed"],
+                in_kind=row["in_kind"],
+            ),
+            source_dataset="expenditures",
+        )
+        if original:
+            citations.append(original.model_dump(mode="json"))
+        else:
+            qualifications.append("Original filing row not verified")
+        name = f"{row['payer'] or 'Payer not given'} → {name}"
+        exports["payment"] = [
+            dict(
+                **facts,
+                scope_and_period=str(s.year) if s.year else "All held filing years",
+                match_basis="Research filters",
+                source=src.publisher,
+                source_link=src.link,
+                row_locator=locator,
+                source_version=version,
+            )
+        ]
+    result = dict(
+        id=ident,
+        evidence_key=evidence_id,
+        kind=src.kind,
+        title=name,
+        fields=facts,
+        citations=citations,
+        qualifications=qualifications,
+        export_rows=exports,
+    )
+    if path:
+        result["path"] = path
+    return result
+
+
+def _pin(version, requested):
+    if requested and requested != version:
+        raise HTTPException(
+            409, "The source has changed. Open the current records before saving"
+        )
+
+
+def _bound(total):
+    if total > MAX_FINDINGS:
+        raise HTTPException(
+            413,
+            f"This scope contains {total:,} records. Narrow the filters, select specific rows, or save the search",
+        )
+
+
+def _page_shape(s, version, findings, total, gaps, offset, state="ready"):
+    return dict(
+        title=TOPICS[s.topic][0],
+        tabs=tabs(s.topic),
+        active_tab=s.tab,
+        sort_options=sort_options(s),
+        scope=s.model_dump(),
+        findings=findings,
+        total=total,
+        source_version=version,
+        gaps=gaps,
+        state=state,
+        has_more=total is not None and offset + len(findings) < total,
+    )
+
+
+def navigation(scope):
+    """Labels for a topic whose specialist reader already supplies the records."""
+    return _page_shape(scope, None, [], None, [], 0, "navigation")
+
+
+def _fcc_finding(s, ready, row, ident):
+    fields = {
+        k: ", ".join(map(str, v)) if isinstance(v, list) else v
+        for k, v in row.items()
+        if k
+        not in {
+            "key",
+            "name",
+            "label",
+            "minnesota_station",
+            "minnesota_key",
+            "_publisher_url",
+        }
+    }
+    title = row.get("name") or row.get("label") or row["key"]
+    locator = row.get("file_id") or row.get("folder") or row.get("ident") or row["key"]
+    citation = dict(
+        source="FCC Public Inspection Files",
+        source_url=row.get("_publisher_url") or FCC_SITE,
+        source_version=ready.release_id,
+        retrieved_at=None,
+        locator=str(locator),
+    )
+    finding = dict(
+        id=ident,
+        evidence_key=f"fcc:{s.tab}:{ready.release_id}:{row['key']}",
+        kind="filing" if s.tab == "all-filings" else "record",
+        title=title,
+        fields=fields,
+        citations=[citation],
+        qualifications=[],
+        export_rows={},
+    )
+    if s.tab == "all-filings":
+        saved_key = row.get("minnesota_key") or ("national-" + row["key"])
+        finding["path"] = "/media-buys/files/" + quote(saved_key, safe="")
+        if row.get("pdf") != "saved" and row.get("minnesota_key"):
+            # The national record remains inspectable even when its parallel station copy is unavailable.
+            finding["path"] = "/media-buys/files/national-" + quote(row["key"], safe="")
+    elif s.tab == "advertisers":
+        finding["qualifications"] = ["Folder name as printed · Not checked"]
+        finding["path"] = "/media-buys?" + urlencode(
+            {"q": row["label"], "year": s.year}
+        )
+    elif row.get("minnesota_station"):
+        finding["path"] = "/media-buys/stations/" + quote(
+            row["minnesota_station"], safe=""
+        )
+    return finding
+
+
+def _fcc_original_url(manager):
+    value = fcc._text(manager)
+    return (
+        f"https://files.fcc.gov/download/{value}.pdf"
+        if fcc.UUID.fullmatch(value or "")
+        else None
+    )
+
+
+def _fcc_page_links(ready, rows):
+    """Resolve document manager IDs for one page with the same composite index used by the original viewer."""
+    if not rows:
+        return
+    from contextlib import closing
+
+    keys = [row["key"].split("|", 2) for row in rows]
+    binds = ", ".join("(?,?,?)" for _ in keys)
+    query = (
+        f"WITH wanted(service,entity,file) AS (VALUES {binds}) "
+        "SELECT o.service,o.entity_id,f.file_id,f.manager FROM wanted w "
+        "JOIN outlets o ON o.service=w.service AND o.entity_id=w.entity "
+        "JOIN filings f ON f.outlet_id=o.id AND f.file_id=w.file"
+    )
+    params = [
+        v
+        for service, entity, file in keys
+        for v in (service, entity, fcc._compact(file))
+    ]
+    with closing(fcc._open(ready.path)) as connection:
+        links = {
+            fcc._key(r): _fcc_original_url(r["manager"])
+            for r in connection.execute(query, params)
+        }
+    for row in rows:
+        row["_publisher_url"] = links.get(row["key"])
+
+
+def _fcc(db, s, *, limit, offset, version, ids, freeze):
+    try:
+        ready = fcc.FILES.current(db)
+    except LookupError:
+        return _page_shape(
+            s, None, [], None, ["The FCC index is unavailable"], offset, "unavailable"
+        )
+    _pin(ready.release_id, version)
+    if s.year is None:
+        # Match the existing national reader's opening year and freeze it with the query.
+        s = s.model_copy(update={"year": int(ready.meta["index_through"][:4])})
+
+    def get(page):
+        if s.tab == "all-filings":
+            page_data = fcc.filings(
+                ready,
+                q=s.q,
+                year=s.year,
+                doctype=s.doctype,
+                pdf_only=s.pdf_only,
+                sort=s.sort or "date",
+                page=page,
+            )
+            _fcc_page_links(ready, page_data["rows"])
+            return page_data
+        reader = fcc.advertisers if s.tab == "advertisers" else fcc.outlets
+        return reader(ready, q=s.q, year=s.year, page=page)
+
+    prefix = f"{s.topic}:{s.tab}:"
+    first_page = offset // fcc.PAGE_SIZE + 1
+    if first_page > fcc.MAX_PAGE:
+        raise HTTPException(422, "Choose a page within this index")
+    pages = {}
+    wanted = None
+    if ids is not None:
+        wanted = set(ids)
+        _bound(len(wanted))
+        try:
+            needed = {
+                int(key.removeprefix(prefix).split("/", 1)[0])
+                for key in wanted
+                if key.startswith(prefix)
+            }
+        except ValueError as exc:
+            raise HTTPException(
+                422, "A selected filing is outside this search"
+            ) from exc
+        if any(p < 1 or p > fcc.MAX_PAGE for p in needed):
+            raise HTTPException(422, "Choose a page within this index")
+        needed = sorted(needed or {1})
+    else:
+        pages[first_page] = get(first_page)
+        total = pages[first_page]["total"]
+        if freeze:
+            _bound(total)
+        end = total if freeze else min(total, offset + limit)
+        needed = range(
+            first_page, max(first_page, (end + fcc.PAGE_SIZE - 1) // fcc.PAGE_SIZE) + 1
+        )
+    found = []
+    for page in needed:
+        contents = pages.get(page) or get(page)
+        total = contents["total"]
+        for i, row in enumerate(contents["rows"]):
+            index = (page - 1) * fcc.PAGE_SIZE + i
+            ident = f"{prefix}{page}/{row['key']}"
+            if wanted is not None and ident not in wanted:
+                continue
+            if wanted is None and not freeze and not offset <= index < offset + limit:
+                continue
+            found.append(_fcc_finding(s, ready, row, ident))
+    if wanted is not None and wanted != {r["id"] for r in found}:
+        raise HTTPException(422, "A selected filing is outside this search")
+    return _page_shape(s, ready.release_id, found, total, [], offset)
+
+
+def _ordered(query, rel, src):
+    for key in src.order:
+        if key == "row_order":
+            expr = rel.c._row
+        else:
+            expr = rel.c[key.lstrip("-")]
+            if key.startswith("-"):
+                expr = expr.desc().nulls_last()
+        query = query.order_by(expr)
+    return query
+
+
+def read(db, scope, *, limit=25, offset=0, version=None, ids=None, freeze=False):
+    try:
+        s = check(ResearchScope.model_validate(scope))
+    except ValidationError as exc:
+        raise HTTPException(422, "These Research filters are unavailable") from exc
+    if s.topic == "media-buys":
+        return _fcc(
+            db, s, limit=limit, offset=offset, version=version, ids=ids, freeze=freeze
+        )
+    src = _records(db, s)
+    if src is None or src.statement is None:
+        if freeze:
+            raise HTTPException(
+                409, "Open an available source before saving these records"
+            )
+        return _page_shape(
+            s,
+            None,
+            [],
+            None,
+            src.gaps if src else ["No published source is available for this list"],
+            offset,
+            "unavailable",
+        )
+    _pin(src.version, version)
+    rel = src.statement.subquery()
+    query = select(rel)
+    wanted = None if ids is None else set(ids)
+    prefix = f"{s.topic}:{s.tab}:"
+    if wanted is None:
+        total = (
+            src.known_total
+            if src.known_total is not None
+            else db.scalar(select(func.count()).select_from(rel))
+        )
+        if freeze:
+            _bound(total)
+    else:
+        _bound(len(wanted))
+        if any(not key.startswith(prefix) for key in wanted):
+            raise HTTPException(422, "A selected record is outside this list")
+        keys = [key[len(prefix) :] for key in wanted]
+        if "_row" in rel.c:
+            if any(not k.isascii() or not k.isdecimal() or len(k) > 10 for k in keys):
+                raise HTTPException(422, "A selected row is outside this file")
+            query = query.where(rel.c._row.in_([int(k) for k in keys]))
+        else:
+            query = query.where(rel.c.key.in_(keys))
+        total = len(wanted)
+    query = _ordered(query, rel, src)
+    if not freeze:
+        query = query.offset(offset).limit(limit)
+    found = [_record(s, src, r) for r in db.execute(query).mappings()]
+    if wanted is not None and wanted != {r["id"] for r in found}:
+        raise HTTPException(422, "A selected record is outside this list")
+    return _page_shape(s, src.version, found, total, src.gaps, offset)
+
+
+def resolve_findings(db, scope, source_version, ids: Sequence[str] | None = None):
+    if not source_version:
+        raise HTTPException(409, "Open the current records before saving")
+    data = read(db, scope, version=source_version, ids=ids, freeze=True)
+    if data["state"] != "ready":
+        raise HTTPException(409, "Open an available source before saving these records")
+    return {key: data[key] for key in ("scope", "source_version", "findings", "gaps")}
+
+
+def _fcc_stream_rows(connection, s):
+    """Walk the published, immutable SQLite indexes in exactly the native list order."""
+    year = int(s.year)
+    if s.tab == "all-filings":
+        span = connection.execute(
+            "SELECT first_id, last_id FROM years WHERE year=?", (year,)
+        ).fetchone()
+        if span is None:
+            return
+        where = ["f.id BETWEEN ? AND ?"]
+        args = list(span)
+        words = fcc.filing_expression(s.q, year)
+        if words:
+            # The numeric year must exist in the file itself before naming its FTS table.
+            table = f"filings_fts_{year}"
+            where.append(f"f.id IN (SELECT rowid FROM {table} WHERE {table} MATCH ?)")
+            args.append(words)
+        if s.doctype == "orders":
+            where.append("f.orderish=1")
+        if s.pdf_only:
+            where.append("f.pdf=1")
+        query = f"SELECT {fcc.FILING_FIELDS}, f.manager FROM {fcc.ROW_SOURCE} WHERE {' AND '.join(where)} ORDER BY f.{'name_rank' if s.sort == 'name' else 'id'}"
+        for row in connection.execute(query, args):
+            yield {
+                **fcc._filing_row(row),
+                "_publisher_url": _fcc_original_url(row["manager"]),
+            }
+        return
+    expression = fcc.match_expression(s.q)
+    args = [year]
+    if s.tab == "advertisers":
+        where = "d.year=?"
+        if expression:
+            where += (
+                " AND d.id IN (SELECT rowid FROM folders_fts WHERE folders_fts MATCH ?)"
+            )
+            args.append(expression)
+        query = (
+            "SELECT d.id,d.label,d.path,d.filings,d.with_pdf,o.name AS station,o.service FROM folders d "
+            f"JOIN outlets o ON o.id=d.outlet_id WHERE {where} ORDER BY d.label COLLATE NOCASE,d.id"
+        )
+        for row in connection.execute(query, args):
+            yield dict(
+                key=f"folder-{row['id']}",
+                label=row["label"],
+                folder=row["path"],
+                station=row["station"],
+                service=fcc.SERVICE_LABEL.get(row["service"], row["service"]),
+                filings=row["filings"],
+                with_pdf=row["with_pdf"],
+            )
+        return
+    where = ""
+    if expression:
+        where = (
+            "WHERE o.id IN (SELECT rowid FROM outlets_fts WHERE outlets_fts MATCH ?)"
+        )
+        args.append(expression)
+    query = (
+        "SELECT o.id,o.name,o.service,o.ident,o.place,o.years,o.mn_station,y.filings,y.with_pdf FROM outlets o "
+        f"LEFT JOIN outlet_years y ON y.outlet_id=o.id AND y.year=? {where} ORDER BY o.name COLLATE NOCASE,o.id"
+    )
+    for row in connection.execute(query, args):
+        yield dict(
+            key=f"outlet-{row['id']}",
+            name=row["name"],
+            service=fcc.SERVICE_LABEL.get(row["service"], row["service"]),
+            ident=row["ident"],
+            place=row["place"],
+            years=[int(y) for y in row["years"].split(",") if y],
+            filings=row["filings"] or 0,
+            with_pdf=row["with_pdf"] or 0,
+            minnesota_station=row["mn_station"],
+        )
+
+
+def iter_snapshot_pages(db, scope, source_version, page_size=250, *, on_gaps=None):
+    """Yield every matching finding in pinned list order, in bounded pages.
+
+    The workspace owns the repeatable-read PostgreSQL transaction for the entire stream.
+    An open read-only SQLite descriptor pins its original file even if a new release
+    replaces its path. Cancellation closes either cursor immediately.
+    """
+    from contextlib import closing
+    from itertools import batched
+    import sqlite3
+
+    if not source_version:
+        raise HTTPException(409, "Open the current source before saving")
+    if not 1 <= page_size <= 1000:
+        raise ValueError("page_size must be 1 through 1000")
+    try:
+        s = check(ResearchScope.model_validate(scope))
+    except ValidationError as exc:
+        raise HTTPException(422, "These Research filters are unavailable") from exc
+    if s.topic == "media-buys":
+        try:
+            ready = fcc.FILES.current(db)
+        except LookupError as exc:
+            raise HTTPException(
+                409, "The named FCC search file is unavailable"
+            ) from exc
+        _pin(ready.release_id, source_version)
+        if s.year is None:
+            s = s.model_copy(update={"year": int(ready.meta["index_through"][:4])})
+        try:
+            connection = fcc._open(ready.path)
+        except sqlite3.OperationalError as exc:
+            raise HTTPException(
+                409, "The FCC search file changed. Open the records again"
+            ) from exc
+        with closing(connection):
+            if on_gaps is not None:
+                on_gaps([])
+            rows = (
+                _fcc_finding(
+                    s,
+                    ready,
+                    row,
+                    f"{s.topic}:{s.tab}:{i // fcc.PAGE_SIZE + 1}/{row['key']}",
+                )
+                for i, row in enumerate(_fcc_stream_rows(connection, s))
+            )
+            for page in batched(rows, page_size):
+                yield list(page)
+        return
+    source = _records(db, s)
+    if source is None or source.statement is None:
+        raise HTTPException(409, "The named source is unavailable")
+    _pin(source.version, source_version)
+    if on_gaps is not None:
+        on_gaps(list(source.gaps))
+    rel = source.statement.subquery()
+    query = _ordered(select(rel), rel, source).execution_options(yield_per=page_size)
+    with db.execute(query) as cursor:
+        for batch in cursor.mappings().partitions(page_size):
+            yield [_record(s, source, r) for r in batch]
