@@ -168,6 +168,37 @@ describe('private report actions', () => {
     expect(keys[1]).toBe(keys[0]);
     expect(host.textContent).toContain('Search saved');
   });
+  it('freezes a large filtered scope before adding its complete set to a draft', async () => {
+    const sent: [string, Record<string, unknown>][] = [];
+    fetcher.mockImplementation(async (url, init) => {
+      if (init.method === 'POST') {
+        const payload = JSON.parse(init.body);
+        sent.push([String(url), payload]);
+        if (String(url).endsWith('/evidence-sets'))
+          return json({ id: 'set-1', status: 'ready', finding_count: 5000, error: null });
+        return json({ ...report, finding_count: 5000 });
+      }
+      return json({ items: [], next_cursor: null });
+    });
+    await act(async () =>
+      root.render(
+        <KeepFindings
+          context={ctx}
+          sourceVersion="release-2"
+          findings={[]}
+          allFilteredCount={5000}
+        />,
+      ),
+    );
+    await click('Add all filtered results (5,000)');
+    await click('Add 5,000 findings');
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[0][0]).toMatch(/\/evidence-sets$/);
+    expect(sent[0][1]).toMatchObject({ context: ctx, source_version: 'release-2' });
+    expect(sent[1][1].groups).toEqual([
+      { context: ctx, source_version: 'release-2', mode: 'all_filtered', evidence_set_id: 'set-1' },
+    ]);
+  });
   it('withholds private actions and reads on a shared session', async () => {
     shared.canEdit = false;
     await act(async () =>

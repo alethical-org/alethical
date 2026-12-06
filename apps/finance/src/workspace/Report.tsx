@@ -1,22 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useFinanceSession } from '../auth/session';
 import { useLocation, navigate } from '../router';
 import { withFrom } from '../returnContext';
-import {
-  useWorkspace,
-  useWrite,
-  type Changes,
-  type ExportKind,
-  type Finding,
-  type ReportDetail,
-} from './api';
-import { day, Load, LocalLink, scopeText, Source } from './pieces';
+import { useWorkspace, useWrite, type Changes, type ExportKind, type ReportDetail } from './api';
+import { FindingView } from './FindingView';
+import { day, Load, LocalLink, scopeText } from './pieces';
 import {
   datedVersion,
   downloadFile,
   displayNote,
-  fieldText,
-  findingCitation,
   filename,
   label,
   makeCsv,
@@ -24,6 +16,10 @@ import {
   outputLabels,
 } from './outputs';
 
+const BulkRows = lazy(() => import('./bulkEvidence').then((m) => ({ default: m.BulkRows })));
+const BulkEvidence = lazy(() =>
+  import('./bulkEvidence').then((m) => ({ default: m.BulkEvidence })),
+);
 export function Report({ id }: { id: string }) {
   const loc = useLocation(),
     raw = loc.searchParams.get('v'),
@@ -143,10 +139,11 @@ function ReportView({ report: r }: { report: ReportDetail }) {
           Selected findings{' '}
           <small>
             {' '}
-            · {r.findings.length} {r.findings.length === 1 ? 'finding' : 'findings'}
+            · {r.finding_count.toLocaleString('en-US')}{' '}
+            {r.finding_count === 1 ? 'finding' : 'findings'}
           </small>
         </h2>
-        {!r.findings.length ? (
+        {!r.finding_count ? (
           <p>
             Keep findings from your investigation to add them here{' '}
             <LocalLink path="/home">Start an investigation</LocalLink>
@@ -179,6 +176,11 @@ function ReportView({ report: r }: { report: ReportDetail }) {
             ))}
           </ol>
         )}
+        {Boolean(r.evidence_sets?.length) && (
+          <Suspense fallback={<p role="status">Loading saved records…</p>}>
+            <BulkRows report={r} />
+          </Suspense>
+        )}
         {r.totals.map((t, i) => (
           <p className="wk-total" key={i}>
             <strong>{money(t.amount)}</strong> · {t.count}{' '}
@@ -197,7 +199,7 @@ function ReportView({ report: r }: { report: ReportDetail }) {
           </ul>
         </section>
       )}
-      {draft && r.findings.length > 0 && (
+      {draft && r.finding_count > 0 && (
         <section className="wk-card">
           <button
             type="button"
@@ -254,74 +256,12 @@ function ReportView({ report: r }: { report: ReportDetail }) {
           </ul>
         </section>
       )}
-      {r.findings.length > 0 && <Outputs report={r} />}
-    </>
-  );
-}
-function FindingView({ finding: f }: { finding: Finding }) {
-  const [copyStatus, setCopyStatus] = useState(''),
-    [manual, setManual] = useState('');
-  const citations = f.citations.length ? findingCitation(f) : '';
-  return (
-    <>
-      <strong>{f.title}</strong>
-      {f.kind === 'payment' && (
-        <span>
-          {' '}
-          · {f.fields.payment_date ?? 'Date not reported'} ·{' '}
-          {f.fields.amount != null ? money(String(f.fields.amount)) : 'Amount not reported'}
-        </span>
-      )}
-      {Object.keys(f.fields).length > 0 && (
-        <details className="wk-details">
-          <summary>Record details</summary>
-          <dl className="wk-facts">
-            {Object.entries(f.fields).map(([k, v]) => (
-              <div key={k}>
-                <dt>{label(k)}</dt>
-                <dd>{fieldText(k, v)}</dd>
-              </div>
-            ))}
-          </dl>
-        </details>
-      )}
-      {f.qualifications.map((q) => (
-        <p key={q}>{displayNote(q)}</p>
-      ))}
-      {f.citations.map((c, i) => (
-        <Source key={i} citation={c} />
-      ))}
-      {citations && (
-        <button
-          className="wk-text"
-          type="button"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(citations);
-              setCopyStatus('Citation copied');
-              setManual('');
-            } catch {
-              setCopyStatus('Select the citation to copy it');
-              setManual(citations);
-            }
-          }}
-        >
-          Copy citation
-        </button>
-      )}
-      {copyStatus && (
-        <span role="status" className="wk-copy">
-          {copyStatus}
-        </span>
-      )}
-      {manual && (
-        <textarea
-          readOnly
-          aria-label="Citation"
-          value={manual}
-          onFocus={(e) => e.target.select()}
-          autoFocus
-        />
+      {r.evidence_sets?.length ? (
+        <Suspense fallback={<p role="status">Loading saved records…</p>}>
+          <BulkEvidence report={r} />
+        </Suspense>
+      ) : (
+        r.findings.length > 0 && <Outputs report={r} />
       )}
     </>
   );

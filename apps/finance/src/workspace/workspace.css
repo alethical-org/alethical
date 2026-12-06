@@ -238,3 +238,24 @@
     width: 100%;
   }
 }
+.wk-chart {
+  overflow-x: auto;
+  margin-block: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.wk-chart table {
+  border-collapse: collapse;
+}
+.wk-chart caption {
+  text-align: left;
+  margin-bottom: 0.45rem;
+  font-weight: 650;
+}
+.wk-chart :is(th, td) {
+  padding: 0.4rem 0.7rem;
+  border-bottom: 1px solid #dce2e5;
+  text-align: left;
+}
+.wk-chart td {
+  white-space: nowrap;
+}

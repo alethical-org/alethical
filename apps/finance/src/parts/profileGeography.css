@@ -82,3 +82,43 @@
     grid-template-columns: minmax(6.5rem, 1fr) minmax(0.8rem, 0.65fr) auto;
   }
 }
+.pg-bars strong small {
+  display: inline-block;
+  margin-inline-start: 0.35rem;
+  color: #485762;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  font-weight: 500;
+}
+.pg-table {
+  margin: 1rem 0;
+}
+.pg-table summary {
+  width: fit-content;
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 0.6rem;
+  color: #0c6478;
+  font-weight: 600;
+}
+.pg-table table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.pg-table :is(td, th) {
+  padding: 0.5rem 0.7rem;
+  border-bottom: 1px solid #dce2e5;
+  text-align: left;
+}
+.pg-table td {
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .pg-table :is(th, td) {
+    padding: 0.5rem 0.25rem;
+    font-size: 0.875rem;
+  }
+  .pg-bars strong small {
+    display: block;
+  }
+}

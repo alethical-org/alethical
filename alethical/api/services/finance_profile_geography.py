@@ -139,6 +139,9 @@ def read(
     outside = Decimal(
         next(g["amount"] for g in chart["groups"] if g["key"] == "other_states")
     )
+    all_rows = sum(g["count"] for g in chart["groups"])
+    known_rows = sum(g["count"] for g in chart["groups"] if g["key"] != "unknown")
+    outside_share = str(outside / total) if total and known_rows else None
     chart_rows = [
         {
             "chart": "Contribution geography",
@@ -148,7 +151,9 @@ def read(
             "share_of_in_scope_dollars": str(Decimal(g["amount"]) / total)
             if total
             else None,
-            "outside_state_share": str(outside / total) if total else None,
+            "outside_state_share": outside_share,
+            "all_contribution_rows": all_rows,
+            "coverage": "Itemized individual cash only",
             "amount": g["amount"],
             "denominator": str(total),
             "measure": "Itemized individual cash",
@@ -173,6 +178,9 @@ def read(
         ),
         "rows": rows,
         "csv": chart_rows,
+        "denominator": str(total),
+        "all_rows": all_rows,
+        "outside_state_share": outside_share,
     }
 
 
@@ -199,7 +207,11 @@ def resolve_findings(
         "evidence_key": f"{key}:{chart['source_version']}",
         "kind": "chart",
         "title": f"Contribution geography · registration {reg} · {year}",
-        "fields": {g["label"]: g["amount"] for g in chart["groups"]},
+        "fields": {
+            **{g["label"]: g["amount"] for g in chart["groups"]},
+            "in_scope_total": chart["denominator"],
+            "contribution_count": chart["all_rows"],
+        },
         "citations": [
             source,
             {
@@ -210,7 +222,18 @@ def resolve_findings(
                 "locator": ref["as_of"],
             },
         ],
-        "qualifications": [BASIS],
+        "qualifications": [BASIS]
+        + (
+            ["No contributions in scope"]
+            if not chart["all_rows"]
+            else ["In-scope contributions total $0; percentage unavailable"]
+            if not Decimal(chart["denominator"])
+            else [
+                "Outside-state share undetermined because every contribution has an unknown location"
+            ]
+            if chart["outside_state_share"] is None
+            else []
+        ),
         "export_rows": {"chart": chart["csv"]},
     }
     return {

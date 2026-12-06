@@ -321,8 +321,7 @@ function FigureList({ figures, className }: { figures: Figure[]; className: stri
   );
 }
 
-/** Key figures under a profile's name: the newest held year of the first
- * confirmed account, from the same answer the Campaign finance card reads. */
+/** The header and its first confirmed account use the same selected filing year. */
 export function KeyFigures({
   legislatorId,
   candidateId,
@@ -332,7 +331,11 @@ export function KeyFigures({
   candidateId?: string | null;
   account: Account | null;
 }) {
-  const year = account?.years[0] ?? null;
+  const accountKey = 'fy_' + (account?.registrationNumber ?? '');
+  const [period] = useAddressState<Record<string, string>>({ year: '', [accountKey]: '' });
+  const selectedYear =
+    Number(period[accountKey]) || Number(period.year) || account?.years[0] || null;
+  const year = selectedYear && account?.years.includes(selectedYear) ? selectedYear : null;
   const { committee, read } = useAccountYear(
     legislatorId,
     account?.registrationNumber ?? null,
@@ -715,18 +718,9 @@ export function CampaignFinance({
               showGeography={tab === 'finance' && accounts.length === 1}
               from={from}
               onYear={(year) => {
-                const currentYears = Object.fromEntries(
-                  accounts
-                    .filter((a) => a.registrationNumber !== account.registrationNumber)
-                    .map((a) => [
-                      'fy_' + a.registrationNumber,
-                      String(selected[a.registrationNumber]),
-                    ]),
-                );
                 setAddress(
                   {
-                    ...currentYears,
-                    ['fy_' + account.registrationNumber]: '',
+                    ['fy_' + account.registrationNumber]: accounts.length > 1 ? String(year) : '',
                     year: String(year),
                     area: '',
                     donorPage: '',

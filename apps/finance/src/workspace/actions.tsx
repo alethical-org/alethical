@@ -201,7 +201,14 @@ function DraftPicker({
     () => new Set(current.findings.map((f) => '0:' + f.id)),
   );
   const [whole, setWhole] = useState(true);
-  const { write, busy, error } = useWrite();
+  const { apiBaseUrl, accessToken } = useFinanceSession();
+  const { write, busy: writing, error } = useWrite();
+  const preparation = useRef<AbortController | null>(null);
+  const preparedSet = useRef<{ key: string; id: string } | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [prepareError, setPrepareError] = useState('');
+  const busy = preparing || writing;
+  useEffect(() => () => preparation.current?.abort(), [accessToken]);
   const initial = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -234,6 +241,40 @@ function DraftPicker({
     if ((!num && !progress) || !drafts.data || busy) return;
     const target = list.find((r) => r.id === destination);
     if (destination !== 'new' && !target) return;
+    if (preparation.current || !accessToken) return;
+    setPrepareError('');
+    const large = count > 1000 && selections.find((s) => s.mode === 'all_filtered');
+    if (large && large.mode === 'all_filtered') {
+      const setKey = keyOf(large.context, large.source_version);
+      if (preparedSet.current?.key !== setKey) {
+        const controller = new AbortController();
+        preparation.current = controller;
+        setPreparing(true);
+        try {
+          const { prepareEvidenceSet } = await import('./bulkEvidence');
+          if (controller.signal.aborted) return;
+          const id = await prepareEvidenceSet(
+            apiBaseUrl,
+            accessToken,
+            large.context,
+            large.source_version,
+            controller.signal,
+          );
+          if (controller.signal.aborted) return;
+          preparedSet.current = { key: setKey, id };
+        } catch (e) {
+          if (!controller.signal.aborted)
+            setPrepareError(
+              e instanceof Error ? e.message : 'Couldn’t save the filtered records. Try again',
+            );
+          return;
+        } finally {
+          if (!controller.signal.aborted) setPreparing(false);
+          preparation.current = null;
+        }
+      }
+      large.evidence_set_id = preparedSet.current.id;
+    }
     const payload = target
       ? {
           expected_revision: target.revision,
@@ -259,10 +300,10 @@ function DraftPicker({
       className="wk-dialog"
       onCancel={(e) => {
         e.preventDefault();
-        if (!busy) close();
+        if (!writing) close();
       }}
       onClick={(e) => {
-        if (e.target === ref.current && !busy) {
+        if (e.target === ref.current && !writing) {
           const b = ref.current.getBoundingClientRect();
           if (
             e.clientX < b.left ||
@@ -352,7 +393,8 @@ function DraftPicker({
             />
           </label>
         )}
-        {error && <p role="alert">{error}</p>}
+        {(prepareError || error) && <p role="alert">{prepareError || error}</p>}
+        {preparing && <p role="status">Saving all filtered records…</p>}
         <div className="wk-actions">
           <button
             type="submit"
@@ -365,7 +407,7 @@ function DraftPicker({
                 ? 'Save progress'
                 : 'Add ' + num.toLocaleString('en-US') + (num === 1 ? ' finding' : ' findings')}
           </button>
-          <button type="button" className="f-btn-secondary" disabled={busy} onClick={close}>
+          <button type="button" className="f-btn-secondary" disabled={writing} onClick={close}>
             Cancel
           </button>
         </div>

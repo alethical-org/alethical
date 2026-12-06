@@ -72,6 +72,7 @@ const monetaryFields = new Set([
   'amount_due',
   'itemized_amount',
   'refunded_amount',
+  'in_scope_total',
   'gross_billed',
   'listed_commission',
   'net_amount_due',
@@ -105,6 +106,13 @@ export function exactSourceAmounts(f: Finding) {
     })
     .join(' · ');
 }
+export function shareLabel(value: Scalar) {
+  if (value === null || value === undefined || value === '') return 'Undetermined';
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 'Undetermined';
+  if (n > 0 && n < 0.001) return '<0.1%';
+  return n.toLocaleString('en-US', { style: 'percent', maximumFractionDigits: 1 });
+}
 export function findingCitation(f: Finding) {
   return [
     f.title,
@@ -114,6 +122,7 @@ export function findingCitation(f: Finding) {
         c.source,
         c.locator,
         c.pdf_page ? 'Page ' + c.pdf_page : null,
+        c.source_version ? 'Source version ' + c.source_version : null,
         c.retrieved_at ? 'Retrieved ' + day(c.retrieved_at) : null,
         c.source_url,
       ]

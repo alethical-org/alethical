@@ -4,7 +4,7 @@ import { useAddressState } from '../ui/addressState';
 import { Refused, LoadingRows } from '../ui/controls';
 import { KeepFindings } from '../workspace/actions';
 import type { Scalar } from '../workspace/api';
-import { chartCsv, downloadFile, money } from '../workspace/outputs';
+import { chartCsv, downloadFile, money, shareLabel } from '../workspace/outputs';
 import { day, external } from '../workspace/pieces';
 import './profileGeography.css';
 
@@ -17,6 +17,9 @@ interface Bucket {
 interface Geography {
   registration: string;
   year: number;
+  denominator: string;
+  all_rows: number;
+  outside_state_share: string | null;
   source_version: string;
   finding_id: string;
   groups: Bucket[];
@@ -110,7 +113,7 @@ export function ProfileGeography({
                 Itemized individual cash contributions in {year}, grouped by the ZIP on each record
               </p>
               <div className="pg-bars" aria-label="Contribution geography">
-                {data.groups.map((g) => (
+                {data.groups.map((g, index) => (
                   <button
                     key={g.key}
                     type="button"
@@ -121,10 +124,60 @@ export function ProfileGeography({
                     <span className="pg-bar" aria-hidden>
                       <i style={{ width: (Math.abs(Number(g.amount)) * 100) / max + '%' }} />
                     </span>
-                    <strong>{money(g.amount)}</strong>
+                    <strong>
+                      {money(g.amount)}{' '}
+                      <small>
+                        {data.csv[index]?.share_of_in_scope_dollars != null
+                          ? shareLabel(data.csv[index].share_of_in_scope_dollars)
+                          : ''}
+                      </small>
+                    </strong>
                   </button>
                 ))}
               </div>
+              <p>
+                {data.all_rows === 0
+                  ? 'No contributions in scope'
+                  : Number(data.denominator) === 0
+                    ? 'In-scope contributions total $0. Percentages are unavailable.'
+                    : data.outside_state_share === null
+                      ? 'Outside-state share undetermined because every contribution has an unknown location'
+                      : 'Outside Minnesota accounts for ' +
+                        shareLabel(data.outside_state_share) +
+                        ' of ' +
+                        money(data.denominator) +
+                        ' in scope'}
+                {Number(data.denominator) !== 0 &&
+                data.outside_state_share !== null &&
+                Number(data.csv[2]?.amount) !== 0
+                  ? ' · ' +
+                    shareLabel(data.csv[2]?.share_of_in_scope_dollars) +
+                    ' has an unknown location'
+                  : ''}
+              </p>
+              <details className="pg-table">
+                <summary>View as table</summary>
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Location</th>
+                      <th scope="col">Cash</th>
+                      <th scope="col">Share of cash</th>
+                      <th scope="col">Contribution rows</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.groups.map((g, i) => (
+                      <tr key={g.key}>
+                        <th scope="row">{g.label}</th>
+                        <td>{money(g.amount)}</td>
+                        <td>{shareLabel(data.csv[i]?.share_of_in_scope_dollars)}</td>
+                        <td>{g.count}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </details>
               {active && (
                 <section aria-label={active.label + ' contribution rows'}>
                   <h4>
@@ -140,7 +193,7 @@ export function ProfileGeography({
                           <strong>{row.contributor ?? 'Name not reported'}</strong>
                           <span>
                             {row.date ? day(row.date) : 'Date not reported'} · {money(row.amount)}
-                            {row.state ? ' · ' + row.state : ''}
+                            {row.state ? ' · ' + row.state : ' · State unknown'}
                           </span>
                           {source ? (
                             <a href={source} target="_blank" rel="noreferrer">

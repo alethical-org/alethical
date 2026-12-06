@@ -9,12 +9,15 @@ import pytest
 from alethical.api.services import finance_people, finance_profile_geography as geo
 from alethical.api.services.finance_candidate_offices import classify
 from alethical.db.models import CandidateRecord
-from alethical.tests.test_committee_donor_states import _seed_rows, db, reference  # noqa: F401
+from alethical.tests import test_committee_donor_states as donor_fixtures
+
+db = donor_fixtures.db
+reference = donor_fixtures.reference
 
 
-def test_chart_preserves_rows_precision_unknowns_and_zero(db, reference, monkeypatch):  # noqa: F811
+def test_chart_preserves_rows_precision_unknowns_and_zero(db, reference, monkeypatch):
     monkeypatch.setattr(geo, "load_zip_state_reference", lambda: reference)
-    _seed_rows(
+    donor_fixtures._seed_rows(
         db,
         [
             {"amount": Decimal("4.25")},
@@ -57,7 +60,7 @@ def test_chart_preserves_rows_precision_unknowns_and_zero(db, reference, monkeyp
     assert missing.value.status_code == 404
 
 
-def test_local_office_browsing_and_text_find_identical_source_records(db):  # noqa: F811
+def test_local_office_browsing_and_text_find_identical_source_records(db):
     for i, office, place in [
         (1, "Council Member (Breezy Point)", "Breezy Point"),
         (2, "Mayor (Breezy Point)", "Breezy Point"),
@@ -105,12 +108,12 @@ def test_local_office_browsing_and_text_find_identical_source_records(db):  # no
 def test_opening_chart_gets_row_counts_from_the_eligibility_read(
     db,
     reference,
-    monkeypatch,  # noqa: F811
-):  # noqa: F811
+    monkeypatch,
+):
     from sqlalchemy import event
 
     monkeypatch.setattr(geo, "load_zip_state_reference", lambda: reference)
-    _seed_rows(
+    donor_fixtures._seed_rows(
         db,
         [
             {"amount": Decimal("25.13")},
@@ -134,3 +137,24 @@ def test_opening_chart_gets_row_counts_from_the_eligibility_read(
     assert len(profile_scans) == 1, (
         f"{len(profile_scans)} contribution data scans across {len(statements)} statements"
     )
+
+
+def test_chart_with_only_unknown_addresses_or_zero_denom(db, reference, monkeypatch):
+    monkeypatch.setattr(geo, "load_zip_state_reference", lambda: reference)
+    donor_fixtures._seed_rows(db, [{"amount": Decimal("10.00"), "contrib_zip": ""}])
+    chart = geo.read(db, "17868", 2025, None, 0, 25, None)
+    assert chart["all_rows"] == 1
+    assert chart["outside_state_share"] is None
+    assert chart["csv"][2]["share_of_in_scope_dollars"] == "1"
+    assert all(r["outside_state_share"] is None for r in chart["csv"])
+    # Keep the source row as a genuine recorded zero, distinct from an absent row.
+    from sqlalchemy import text
+
+    db.execute(
+        text(
+            "UPDATE cf_contribution_row SET amount=0 WHERE recipient_reg_num='17868' AND year=2025"
+        )
+    )
+    chart = geo.read(db, "17868", 2025, None, 0, 25, None)
+    assert chart["all_rows"] == 1 and Decimal(chart["denominator"]) == 0
+    assert all(r["share_of_in_scope_dollars"] is None for r in chart["csv"])

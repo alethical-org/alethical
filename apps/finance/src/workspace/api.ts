@@ -19,7 +19,7 @@ export interface FindingChoice {
 export type Selection = {
   context: InvestigationContext;
   source_version: string;
-} & ({ mode: 'selected'; ids: string[] } | { mode: 'all_filtered' });
+} & ({ mode: 'selected'; ids: string[] } | { mode: 'all_filtered'; evidence_set_id?: string });
 export interface Citation {
   source: string;
   source_url: string | null;
@@ -54,6 +54,7 @@ export interface ReportSummary {
   finding_count: number;
 }
 export interface ReportDetail extends ReportSummary {
+  evidence_sets?: { id: string; context_id: string; count: number; added_count: number }[];
   contexts: InvestigationContext[];
   findings: Finding[];
   gaps: string[];
