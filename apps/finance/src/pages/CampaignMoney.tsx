@@ -330,6 +330,7 @@ export function CampaignMoney(_props: { match: RouteMatch }) {
 
 function ScopedDirectory({ tab }: { tab: 'committees' | 'party' }) {
   const loc = useLocation();
+  const filterPanel = useRef<HTMLElement>(null);
   const [filterHost, setFilterHost] = useState<HTMLDivElement | null>(null);
   const here = loc.pathname + loc.search;
   const [state, set] = useAddressState({
@@ -339,6 +340,13 @@ function ScopedDirectory({ tab }: { tab: 'committees' | 'party' }) {
     sort: 'name',
     type: '',
     investigation: '',
+    officerRole: '',
+    relation: 'owned',
+    during: 'true',
+    jurisdiction: 'Minnesota',
+    rowpage: '1',
+    recordYear: '',
+    asof: '',
   });
   const connections = tab === 'committees' && state.investigation === 'connections';
   const group = TABS.find((item) => item.value === tab)!;
@@ -371,10 +379,16 @@ function ScopedDirectory({ tab }: { tab: 'committees' | 'party' }) {
         />
         <h1 tabIndex={-1}>{group.label}</h1>
         {tab === 'committees' && (
-          <Link to={withFrom(hrefFor('officers'), here)}>Committee officers across committees</Link>
+          <Link className="cm-officers-entry" to={withFrom(hrefFor('officers'), here)}>
+            Committee officers{' '}
+            <span>
+              across committees
+              <Arrow />
+            </span>
+          </Link>
         )}
         <div className="cm-directory-body">
-          <aside aria-label="Directory filters" className="cm-directory-filters">
+          <aside ref={filterPanel} aria-label="Directory filters" className="cm-directory-filters">
             <h2>Filters</h2>
             {!connections && (
               <label className="cm-filed-type">
@@ -411,10 +425,39 @@ function ScopedDirectory({ tab }: { tab: 'committees' | 'party' }) {
                 <div ref={setFilterHost} className="cm-connection-fields" />
               </fieldset>
             )}
+            {(type || connections || state.reg !== 'all' || state.sort !== 'name') && (
+              <button
+                type="button"
+                className="cm-clear-filters"
+                onClick={() => {
+                  set({
+                    type: '',
+                    investigation: '',
+                    reg: 'all',
+                    sort: 'name',
+                    page: '1',
+                    rowpage: '1',
+                    officerRole: '',
+                    relation: 'owned',
+                    during: 'true',
+                    jurisdiction: 'Minnesota',
+                    recordYear: '',
+                    asof: '',
+                  });
+                  requestAnimationFrame(() =>
+                    filterPanel.current
+                      ?.querySelector<HTMLSelectElement>('.cm-filed-type select')
+                      ?.focus({ preventScroll: true }),
+                  );
+                }}
+              >
+                Clear filters
+              </button>
+            )}
           </aside>
           <div className="cm-directory-results">
             {connections ? (
-              <RecordResults view="connections" filterHost={filterHost} />
+              <RecordResults view="connections" minnesotaDirectory filterHost={filterHost} />
             ) : (
               <>
                 <form

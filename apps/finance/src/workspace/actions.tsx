@@ -529,11 +529,98 @@ function DraftPicker({
     );
     if (r) done(r);
   }
+  const hasPicksInCurrentGroup = current.findings.length > 0 || mode === 'all_filtered';
+  const firstGroup = hasPicksInCurrentGroup
+    ? 0
+    : groups.findIndex((group) => group.findings.length > 0);
+  const destinationFields = (
+    <>
+      {drafts.failed && (
+        <p role="alert">
+          Couldn’t load your drafts{' '}
+          <button type="button" onClick={drafts.retry}>
+            Try again
+          </button>
+        </p>
+      )}
+      {drafts.loading && <p role="status">Loading drafts…</p>}
+      {inline ? (
+        <>
+          <label className="wk-check">
+            <input
+              type="radio"
+              name="reportDestination"
+              checked={destination === 'new'}
+              onChange={() => setDestination('new')}
+            />
+            New report
+          </label>
+          {list.map((item) => (
+            <label className="wk-check" key={item.id}>
+              <input
+                type="radio"
+                name="reportDestination"
+                checked={destination === item.id}
+                onChange={() => setDestination(item.id)}
+              />
+              Add to draft: {item.title}
+            </label>
+          ))}
+        </>
+      ) : (
+        list.length > 0 && (
+          <label className="wk-field">
+            Add to
+            <WorkspaceSelect
+              value={destination}
+              onChange={setDestination}
+              options={[
+                { value: 'new', label: 'New draft' },
+                ...list.map((report) => ({
+                  value: report.id,
+                  label: report.title,
+                })),
+              ]}
+            />
+          </label>
+        )
+      )}
+      {drafts.data?.next_cursor && (
+        <button
+          className="wk-text"
+          type="button"
+          onClick={() => {
+            setEarlier(list);
+            setCursor(drafts.data!.next_cursor);
+          }}
+        >
+          More drafts
+        </button>
+      )}
+      {destination === 'new' && (
+        <label className="wk-field">
+          {inline ? 'Title' : 'Report title'}
+          <input
+            className="f-field"
+            maxLength={240}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </label>
+      )}
+    </>
+  );
   const form = (
     <form onSubmit={submit} className={inline ? 'wk-assembly-form' : undefined}>
       <h2 hidden={inline} ref={initial} tabIndex={-1} id={headingId}>
         {progress ? 'Save progress' : 'Add to My Reports'}
       </h2>
+      {inline && (
+        <fieldset className="wk-choicegroup">
+          <legend>Report</legend>
+          {destinationFields}
+        </fieldset>
+      )}
       {groups.map((g, i) =>
         !g.findings.length && (i > 0 || mode !== 'all_filtered') ? null : (
           <fieldset
@@ -541,8 +628,13 @@ function DraftPicker({
             key={(i === asideIndex ? 'aside:' : '') + keyOf(g.context, g.sourceVersion)}
           >
             <legend>
-              {i === asideIndex ? 'Set aside, not in the reopened save' : g.context.question}
+              {i === asideIndex
+                ? 'Set aside, not in the reopened save'
+                : inline && i === firstGroup
+                  ? 'Selected findings · ' + num.toLocaleString('en-US')
+                  : g.context.question}
             </legend>
+            {inline && i === firstGroup && older.length > 0 && <p>{g.context.question}</p>}
             {i === 0 && mode === 'all_filtered' ? (
               <label className="wk-check">
                 <input type="checkbox" checked={whole} onChange={() => setWhole((v) => !v)} />
@@ -566,57 +658,10 @@ function DraftPicker({
           </fieldset>
         ),
       )}
-      {drafts.failed && (
-        <p role="alert">
-          Couldn’t load your drafts{' '}
-          <button type="button" onClick={drafts.retry}>
-            Try again
-          </button>
-        </p>
-      )}
-      {drafts.loading && <p role="status">Loading drafts…</p>}
-      {list.length > 0 && (
-        <label className="wk-field">
-          Add to
-          <WorkspaceSelect
-            value={destination}
-            onChange={setDestination}
-            options={[
-              { value: 'new', label: 'New draft' },
-              ...list.map((report) => ({
-                value: report.id,
-                label: report.title,
-              })),
-            ]}
-          />
-        </label>
-      )}
-      {drafts.data?.next_cursor && (
-        <button
-          className="wk-text"
-          type="button"
-          onClick={() => {
-            setEarlier(list);
-            setCursor(drafts.data!.next_cursor);
-          }}
-        >
-          More drafts
-        </button>
-      )}
-      {destination === 'new' && (
-        <label className="wk-field">
-          Report title
-          <input
-            className="f-field"
-            maxLength={240}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </label>
-      )}
+      {!inline && destinationFields}
       {assembly && num > 0 && (
         <fieldset className="wk-choicegroup">
-          <legend>Output</legend>
+          <legend>Output (optional)</legend>
           {preview?.failed ? (
             <p role="alert">
               Couldn’t load output choices{' '}

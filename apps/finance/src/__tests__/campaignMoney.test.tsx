@@ -743,6 +743,47 @@ describe('Campaign money directory', () => {
     );
   });
 
+  it('starts a Minnesota connections search at Minnesota, and can clear applied filters without losing the earlier-name query', async () => {
+    await render(
+      '/money?directory=committees&q=Former&type=PF&investigation=connections&officerRole=Chair&during=false',
+      (url) =>
+        new URL(url).pathname.endsWith('/role-records')
+          ? json({ scope: {}, source_version: 'unit', total: 0, findings: [], gaps: [] })
+          : json(register()),
+    );
+    const connection = new URL(requests.find((url) => url.includes('role-records'))!);
+    expect(connection.searchParams.get('jurisdiction')).toBe('Minnesota');
+    expect(connection.searchParams.get('role')).toBe('Chair');
+    expect(connection.searchParams.get('during')).toBe('false');
+    const clear = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Clear filters',
+    );
+    expect(clear).toBeDefined();
+    await act(async () => clear!.click());
+    await settle();
+    const address = new URLSearchParams(window.location.search);
+    expect([...address.entries()]).toEqual([
+      ['directory', 'committees'],
+      ['q', 'Former'],
+    ]);
+    expect(container.querySelector<HTMLInputElement>('#directory-search')?.value).toBe('Former');
+  });
+
+  it('clears a party filed type while keeping its own directory and search', async () => {
+    await render('/money?directory=party&type=SPU&q=Former', () =>
+      json(register({ kind: 'party_unit' })),
+    );
+    const clear = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Clear filters',
+    );
+    expect(clear).toBeDefined();
+    await act(async () => clear!.click());
+    await settle();
+    expect(new URLSearchParams(window.location.search).get('q')).toBe('Former');
+    expect(container.querySelector('h1')?.textContent).toBe('Party units');
+    expect(container.querySelector<HTMLSelectElement>('select')?.value).toBe('');
+  });
+
   it('honours ?tab=party and ?tab=committees from Finance Home', async () => {
     await render('/money?tab=party&from=%2Fhome', () =>
       json(

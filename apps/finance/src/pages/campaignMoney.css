@@ -473,15 +473,18 @@ a.cm-card:active {
   margin-bottom: 8px;
   font-weight: 600;
 }
-.cm-directory-filters fieldset label {
+.cm-directory-filters fieldset > label {
   display: flex;
   gap: 10px;
-  align-items: baseline;
+  align-items: flex-start;
+  min-height: 44px;
   line-height: 1.5;
 }
 .cm-directory-filters input[type='checkbox'] {
   flex: none;
-  margin: 0;
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
   accent-color: var(--fill);
 }
 .cm-directory-results {
@@ -521,7 +524,21 @@ a.cm-card:active {
   display: grid;
   gap: 12px;
 }
-.cm-connection-fields :is(select, input:not([type='checkbox'])) {
+.cm-connection-fields .role-filters label,
+.cm-connection-fields .role-search label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--secondary);
+}
+.cm-connection-fields .wk-select {
+  width: 100%;
+  font-size: 14px;
+  font-weight: 400;
+}
+.cm-connection-fields .role-search input[type='search'] {
   width: 100%;
   box-sizing: border-box;
   min-height: 44px;
@@ -529,7 +546,9 @@ a.cm-card:active {
   border: 1px solid var(--hairline);
   border-radius: 6px;
   background-color: white;
-  padding: 8px;
+  padding: 8px 10px;
+  font-size: 14px;
+  font-weight: 400;
 }
 .cm-scoped .cm-group {
   margin-top: 8px;
@@ -590,6 +609,45 @@ a.cm-card:active {
   width: 100%;
   font-size: 14px;
 }
-.cm-connection-fields .role-filters select {
-  padding-right: 28px;
+.cm-scoped a.cm-officers-entry,
+.cm-scoped-register li > div > a {
+  color: var(--link);
+  text-decoration: none;
+}
+.cm-scoped a.cm-officers-entry {
+  display: inline-block;
+  line-height: 44px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.cm-officers-entry span {
+  white-space: nowrap;
+}
+.cm-officers-entry .f-arrow {
+  margin-left: 6px;
+  vertical-align: -4px;
+}
+.cm-clear-filters {
+  justify-self: start;
+  min-height: 44px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--link);
+  margin-inline-start: -10px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .cm-scoped a.cm-officers-entry:hover,
+  .cm-scoped-register li > div > a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .cm-clear-filters:hover {
+    background: #eaf4f7;
+  }
 }

@@ -120,6 +120,40 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 describe('private report actions', () => {
+  it.each([
+    ['matters', 'matters', 'Saved client', '/clients/legacy'],
+    ['matter', 'matters/legacy', 'Printing June', '/reports/first'],
+    ['watchlists', 'watchlists', 'Saved watchlist', '/watchlists/legacy'],
+    ['watchlist', 'watchlists/legacy', 'Held bill', '/bills/held'],
+  ] as const)(
+    'opens the existing %s record without legacy create actions',
+    async (page, resource, label, href) => {
+      const matter = { id: 'legacy', name: 'Saved client', type: 'client', report_count: 1 };
+      const watch = { id: 'legacy', name: 'Saved watchlist', subject_count: 1 };
+      const payload = {
+        matters: { items: [matter], next_cursor: null },
+        'matters/legacy': { ...matter, reports: [report], children: [], saved_searches: [] },
+        watchlists: { items: [watch], next_cursor: null },
+        'watchlists/legacy': {
+          ...watch,
+          subjects: [{ id: 'held', kind: 'bill', path: '/bills/held', label: 'Held bill' }],
+          updates: [],
+          gaps: [],
+        },
+      };
+      fetcher.mockResolvedValue(json(payload[resource]));
+      await act(async () => root.render(<WorkspacePage page={page} id="legacy" />));
+      await flush();
+      expect(
+        [...host.querySelectorAll('a')].some(
+          (a) => a.textContent?.includes(label) && a.pathname === href,
+        ),
+      ).toBe(true);
+      expect(host.textContent).not.toMatch(
+        /Create client or matter|Create watchlist|Add subject|New report/,
+      );
+    },
+  );
   it('shows the approved saved searches explanation, rerun and remove actions, and privacy footer', async () => {
     fetcher.mockImplementation(async (path: string) =>
       json(
@@ -171,7 +205,7 @@ describe('private report actions', () => {
         assembled.push(JSON.parse(String(init?.body)));
         return json({ ...report, version: 2 });
       }
-      return json({ items: [], next_cursor: null });
+      return json({ items: path.includes('/reports?') ? [report] : [], next_cursor: null });
     });
     await act(async () =>
       root.render(
@@ -199,7 +233,23 @@ describe('private report actions', () => {
     shared.canEdit = true;
     await act(async () => root.render(<WorkspacePage page="reports" />));
     await flush();
-    expect(host.querySelector('fieldset:has(legend)')?.textContent).toContain(ctx.question);
+    const legends = [...host.querySelectorAll('form legend')].map((el) => el.textContent);
+    expect(legends[0]).toBe('Report');
+    expect(legends).toContain('Selected findings · 1');
+    expect(legends.at(-1)).toBe('Output (optional)');
+    const destination = host.querySelector('form fieldset')!;
+    const labels = [...destination.querySelectorAll('label')];
+    expect(labels.map((l) => l.textContent?.trim())).toEqual([
+      'New report',
+      'Add to draft: Printing June',
+      'Title',
+    ]);
+    const title = labels.at(-1)!.querySelector('input')!;
+    expect(title.value).toBe(ctx.question);
+    await act(async () => labels[1].querySelector('input')!.click());
+    expect(destination.querySelector('input[type=text],input:not([type])')).toBeNull();
+    await act(async () => labels[0].querySelector('input')!.click());
+    await flush();
     const other = [...host.querySelectorAll('fieldset')].find(
       (el) => el.querySelector('legend')?.textContent === 'Set aside, not in the reopened save',
     );

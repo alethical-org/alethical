@@ -153,13 +153,24 @@
   margin-bottom: 0.5rem;
 }
 .wk-check {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.65rem;
-  padding: 0.55rem 0;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  box-sizing: border-box;
+  min-height: 44px;
+  gap: 8px;
+  padding: 8px 0;
+  line-height: 1.5;
+  cursor: pointer;
 }
 .wk-check input {
-  margin-top: 0.3rem;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: calc((1.5em - 18px) / 2) 0 0;
+  padding: 0;
+  accent-color: var(--fill);
 }
 .wk-dialog {
   width: min(calc(100% - 2rem), 38rem);

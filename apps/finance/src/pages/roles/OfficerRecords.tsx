@@ -7,6 +7,7 @@ import { hrefFor, type RouteMatch } from '../../routes';
 import { useAddressState } from '../../ui/addressState';
 import { BackLink } from '../../ui/parts';
 import { formatDay, formatMoney } from '../../ui/money';
+import { WorkspaceSelect } from '../../workspace/WorkspaceSelect';
 import { KeepFindings, SaveSearch } from '../../workspace/actions';
 import type { Finding } from '../../workspace/api';
 import './roles.css';
@@ -80,22 +81,63 @@ function getValue(key: string, value: unknown) {
     return formatDay(String(value)) ?? String(value);
   return String(value);
 }
+/** Register filters reuse the Finance field that wraps long names; the
+ * dedicated role pages keep their existing native select presentation. */
+function RoleChoice({
+  label,
+  value,
+  onChange,
+  options,
+  scoped,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: [string, string][];
+  scoped: boolean;
+}) {
+  return (
+    <label>
+      {label}
+      {scoped ? (
+        <WorkspaceSelect
+          value={value}
+          onChange={onChange}
+          options={options.map(([value, label]) => ({ value, label }))}
+        />
+      ) : (
+        <select value={value} onChange={(event) => onChange(event.target.value)}>
+          {options.map(([key, name]) => (
+            <option key={key} value={key}>
+              {name}
+            </option>
+          ))}
+        </select>
+      )}
+    </label>
+  );
+}
 export function RecordResults({
   view,
   person = '',
   committee = '',
   recordYear = '',
   filterHost,
+  minnesotaDirectory = false,
 }: {
   view: View;
   person?: string;
   committee?: string;
   recordYear?: string;
   filterHost?: HTMLDivElement | null;
+  minnesotaDirectory?: boolean;
 }) {
   const loc = useLocation();
   const here = loc.pathname + loc.search;
-  const [a, set] = useAddressState(keys);
+  const [a, set] = useAddressState({
+    ...keys,
+    jurisdiction: minnesotaDirectory ? 'Minnesota' : '',
+  });
   const [typed, setTyped] = useState(a.query);
   useEffect(() => setTyped(a.query), [a.query]);
   useEffect(() => {
@@ -111,7 +153,7 @@ export function RecordResults({
     committee: group,
     q: a.query,
     role: a.officerRole,
-    jurisdiction: a.jurisdiction,
+    jurisdiction: minnesotaDirectory && a.jurisdiction !== 'Federal' ? 'Minnesota' : a.jurisdiction,
     relation: a.relation,
     during: a.during,
     year: recordYear || a.recordYear,
@@ -139,37 +181,55 @@ export function RecordResults({
   const context = { question, scope: data?.scope ?? {}, position: here, trail: [] };
   const search = view !== 'caucus';
   const filter = (key: keyof typeof keys, value: string) => set({ [key]: value, rowpage: '1' });
-  const controls = (
-    <>
-      {search && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            filter('query', typed);
-          }}
-          className="role-search"
-        >
-          <label>
-            Search{' '}
-            {view === 'transfers'
+  const searchField = search && (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        filter('query', typed);
+      }}
+      className="role-search"
+    >
+      <label>
+        {minnesotaDirectory
+          ? 'Name (optional)'
+          : 'Search ' +
+            (view === 'transfers'
               ? 'transfers'
               : view === 'officers'
                 ? 'appointments'
-                : 'connections'}
-            <input
-              type="search"
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-              placeholder={
-                view === 'transfers'
-                  ? 'Committee name or registration number'
-                  : 'Name, role, committee or year'
-              }
-            />
-          </label>
-        </form>
-      )}
+                : 'connections')}
+        <input
+          type="search"
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
+          placeholder={
+            minnesotaDirectory
+              ? undefined
+              : view === 'transfers'
+                ? 'Committee name or registration number'
+                : 'Name, role, committee or year'
+          }
+        />
+      </label>
+    </form>
+  );
+  const relationField = (
+    <RoleChoice
+      label="Connection"
+      value={a.relation}
+      onChange={(value) => filter('relation', value)}
+      options={[
+        ['owned', 'Documented owner'],
+        ['other', 'Other documented affiliation'],
+      ]}
+      scoped={minnesotaDirectory}
+    />
+  );
+  const controls = (
+    <>
+      {!minnesotaDirectory && searchField}
       <div className="role-filters">
+        {view === 'connections' && minnesotaDirectory && relationField}
         {view === 'caucus' && (
           <label>
             Caucus
@@ -182,45 +242,45 @@ export function RecordResults({
             </select>
           </label>
         )}
-        {(view === 'officers' || view === 'connections') && (
+        {(view === 'connections' || view === 'officers') && (
           <>
-            <label>
-              Role
-              <select value={a.officerRole} onChange={(e) => filter('officerRole', e.target.value)}>
-                <option value="">All roles</option>
-                <option>Chair</option>
-                <option>Treasurer</option>
-              </select>
-            </label>
-            <label>
-              Jurisdiction
-              <select
-                value={a.jurisdiction}
-                onChange={(e) => filter('jurisdiction', e.target.value)}
-              >
-                <option value="">All jurisdictions</option>
-                <option>Minnesota</option>
-                <option>Federal</option>
-              </select>
-            </label>
+            <RoleChoice
+              label="Role"
+              value={a.officerRole}
+              onChange={(value) => filter('officerRole', value)}
+              options={[
+                ['', minnesotaDirectory ? 'Chair or treasurer' : 'All roles'],
+                ['Chair', 'Chair'],
+                ['Treasurer', 'Treasurer'],
+              ]}
+              scoped={minnesotaDirectory}
+            />
+            <RoleChoice
+              label="Jurisdiction"
+              value={query.jurisdiction}
+              onChange={(value) => filter('jurisdiction', value)}
+              options={[
+                ...(minnesotaDirectory ? [] : [['', 'All jurisdictions'] as [string, string]]),
+                ['Minnesota', 'Minnesota'],
+                ['Federal', 'Federal'],
+              ]}
+              scoped={minnesotaDirectory}
+            />
           </>
         )}
         {view === 'connections' && (
           <>
-            <label>
-              Connection
-              <select value={a.relation} onChange={(e) => filter('relation', e.target.value)}>
-                <option value="owned">Documented owner</option>
-                <option value="other">Other documented affiliation</option>
-              </select>
-            </label>
-            <label>
-              Date range
-              <select value={a.during} onChange={(e) => filter('during', e.target.value)}>
-                <option value="true">During service</option>
-                <option value="false">Any time</option>
-              </select>
-            </label>
+            {!minnesotaDirectory && relationField}
+            <RoleChoice
+              label="Date range"
+              value={a.during}
+              onChange={(value) => filter('during', value)}
+              options={[
+                ['true', 'During service'],
+                ['false', 'Any time'],
+              ]}
+              scoped={minnesotaDirectory}
+            />
           </>
         )}
         {view === 'transfers' && (
@@ -243,6 +303,7 @@ export function RecordResults({
           </label>
         )}
       </div>
+      {minnesotaDirectory && searchField}
     </>
   );
   return (
