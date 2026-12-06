@@ -43,6 +43,8 @@ interface MoneyResult {
 }
 
 interface MoneyGroup {
+  /** The whole group fit within the suggestion limit on the checked source. */
+  complete?: boolean;
   total?: number | null;
   has_more?: boolean;
   at_least?: boolean;

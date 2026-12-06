@@ -34,12 +34,23 @@ def _group(kind, rows=(), *, reason=None):
     }
 
 
+def _money_answer(state, groups, limit):
+    # Every raw group is already read up to the requested limit. A shorter result
+    # proves exhaustion without a COUNT; a full page must still use full search.
+    for group in groups:
+        group["complete"] = (
+            group["state"] in ("reported", "not_reported")
+            and len(group["results"]) < limit
+        )
+    return {"state": state, "groups": groups}
+
+
 def money(db, typed: str, limit: int):
     committee_finance.pin_to_one_view(db)
     if len(typed) < search.MIN_QUERY_LENGTH:
-        return {
-            "state": "unavailable",
-            "groups": [
+        return _money_answer(
+            "unavailable",
+            [
                 _group(kind, reason=search.QUERY_TOO_SHORT)
                 for kind in (
                     search.PEOPLE,
@@ -51,7 +62,8 @@ def money(db, typed: str, limit: int):
                     search.PRINCIPALS,
                 )
             ],
-        }
+            limit,
+        )
     try:
         release = committee_finance.current_release(db)
     except ReleaseNoLongerHeld:
@@ -60,7 +72,7 @@ def money(db, typed: str, limit: int):
     groups.extend(_payment_names(db, release, typed, limit))
     pair = lobbying.published_pair(db)
     groups.extend(_lobbying(db, pair, typed, limit))
-    return {"state": "reported", "groups": groups}
+    return _money_answer("reported", groups, limit)
 
 
 def _people(db, typed, limit):

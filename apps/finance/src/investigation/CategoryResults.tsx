@@ -1,10 +1,17 @@
-import { apiPath, useRead } from '../api/read';
+import { apiPath, useFreshReadData, useRead } from '../api/read';
 import type { PeoplePage } from '../pages/People';
 import { Link } from '../router';
 import { withFrom } from '../returnContext';
 import { hrefFor } from '../routes';
 import { suggestionGroups, type SuggestionsAnswer } from '../search/suggestions';
 import { categoryDirectory, dashboardMatches, type Category } from './dashboardMatches';
+import { dashboardSuggestionPath } from './useInvestigationMatches';
+
+const groupKeys: Partial<Record<Category, string[]>> = {
+  Committee: ['committees'],
+  Lobbyist: ['lobbyists', 'principals'],
+  'Vendor or service': ['got_paid', 'got_paid_independent'],
+};
 
 export function CategoryResults({
   category,
@@ -18,8 +25,21 @@ export function CategoryResults({
   onClear: () => void;
 }) {
   const people = category === 'Candidate' || category === 'Legislator';
+  const keys = groupKeys[category];
+  const fullPath = apiPath(['finance', 'name-search'], { q, limit: 50 });
+  const suggestions = useFreshReadData<SuggestionsAnswer>(
+    keys ? dashboardSuggestionPath(q) : null,
+    fullPath,
+  );
+  const warmMoney =
+    suggestions?.q === q && suggestions.request_id === 'dashboard' ? suggestions.money : null;
+  const complete =
+    warmMoney?.state === 'reported' &&
+    keys?.every((key) =>
+      warmMoney.groups?.some((group) => group.kind === key && group.complete === true),
+    );
   const name = useRead<NonNullable<SuggestionsAnswer['money']>>(
-    !people && q.trim().length >= 3 ? apiPath(['finance', 'name-search'], { q, limit: 50 }) : null,
+    !people && !complete && q.trim().length >= 3 ? fullPath : null,
     { sharePending: true },
   );
   const directory = useRead<PeoplePage>(
@@ -32,6 +52,8 @@ export function CategoryResults({
       : null,
     { sharePending: true },
   );
+  const money = complete ? warmMoney : name.data;
+  const relevant = (money?.groups ?? []).filter((group) => keys?.includes(group.kind));
   const items = people
     ? (directory.data?.rows ?? [])
         .filter((r) => r.kind === category.toLowerCase())
@@ -44,20 +66,11 @@ export function CategoryResults({
         }))
     : dashboardMatches(
         q,
-        name.data ? suggestionGroups({ q, request_id: '', money: name.data, bills: [] }, 50) : [],
+        suggestionGroups({ q, request_id: '', money: { groups: relevant }, bills: [] }, Infinity),
       ).rows.filter((row) => row.category === category);
   const read = people ? directory : name;
-  const groupKeys: Partial<Record<Category, string[]>> = {
-    Committee: ['committees'],
-    Lobbyist: ['lobbyists', 'principals'],
-    'Vendor or service': ['got_paid', 'got_paid_independent'],
-  };
-  const relevant = (name.data?.groups ?? []).filter((group) =>
-    groupKeys[category]?.includes(group.kind),
-  );
   const unavailable =
-    !people &&
-    (name.data?.state === 'unavailable' || relevant.some((g) => g.state === 'unavailable'));
+    !people && (money?.state === 'unavailable' || relevant.some((g) => g.state === 'unavailable'));
   const more = people ? !!directory.data?.has_more : relevant.some((g) => g.has_more || g.at_least);
   const label = category.toLowerCase();
   const heading =
