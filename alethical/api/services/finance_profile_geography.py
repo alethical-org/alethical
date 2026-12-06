@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from alethical.api.services import committee_finance
-from alethical.api.services.committee_donor_states import donor_states
+from alethical.api.services.committee_donor_states import donor_state_evidence
 from alethical.api.services.zip_state_reference import load_zip_state_reference
 from alethical.db.models import CampaignFinanceContributionRow as Contribution
 from alethical.pipeline import campaign_finance_reader as reader
@@ -29,14 +29,17 @@ BOARD = "Minnesota Campaign Finance and Public Disclosure Board"
 def _read(db, registration, year, version):
     release = committee_finance.current_release(db)
     ref = load_zip_state_reference()
-    geography = (
-        donor_states(db, release, registration, year) if release and ref else None
+    evidence = (
+        donor_state_evidence(db, release, registration, year)
+        if release and ref
+        else None
     )
-    if not geography or not ref or not release:
+    if not evidence or not ref or not release:
         raise HTTPException(
             409 if version else 404,
             "Contribution geography unavailable for this committee and year",
         )
+    geography, counts = evidence
     snapshot = str(release.contributions.snapshot_id)
     # Both a replacement contribution file and a revised ZIP map invalidate a saved selection.
     token = sha256(f"{release.id}:{snapshot}:{ref.content_hash}".encode()).hexdigest()
@@ -57,6 +60,7 @@ def _read(db, registration, year, version):
             "key": group,
             "label": label,
             "amount": str(getattr(geography.summary, group).cash_total),
+            "count": counts[group],
         }
         for group, label in LABELS.items()
     ]
@@ -87,45 +91,49 @@ def read(
     release, ref, chart = _read(db, registration, year, version)
     # The existing reconciled chart uses this same file, scope, and ZIP reference.
     # Stream only this committee-year's contributing rows and retain a single page.
-    records = db.execute(
-        select(
-            Contribution.row_number,
-            Contribution.contributor,
-            Contribution.amount,
-            Contribution.receipt_date,
-            Contribution.contrib_zip,
-        )
-        .where(
-            Contribution.snapshot_id == release.contributions.snapshot_id,
-            Contribution.recipient_reg_num == registration,
-            Contribution.year == year,
-            Contribution.contrib_type == "Individual",
-            Contribution.receipt_type == "Contribution",
-            func.lower(Contribution.in_kind) == "no",
-        )
-        .order_by(Contribution.row_number)
-        .execution_options(yield_per=256)
-    )
-    counts = dict.fromkeys(LABELS, 0)
     rows = []
-    matched_rows = 0
-    for record in records:
-        state = ref.state_for(record.contrib_zip)
-        key = "minnesota" if state == "MN" else "other_states" if state else "unknown"
-        counts[key] += 1
-        if key != group:
-            continue
-        if offset <= matched_rows < offset + limit:
-            rows.append(
-                {
-                    "row_number": record.row_number,
-                    "contributor": record.contributor,
-                    "amount": str(record.amount),
-                    "date": record.receipt_date,
-                    "state": state,
-                }
+    if group:
+        records = db.execute(
+            select(
+                Contribution.row_number,
+                Contribution.contributor,
+                Contribution.amount,
+                Contribution.receipt_date,
+                Contribution.contrib_zip,
             )
-        matched_rows += 1
+            .where(
+                Contribution.snapshot_id == release.contributions.snapshot_id,
+                Contribution.recipient_reg_num == registration,
+                Contribution.year == year,
+                Contribution.contrib_type == "Individual",
+                Contribution.receipt_type == "Contribution",
+                func.lower(Contribution.in_kind) == "no",
+            )
+            .order_by(Contribution.row_number)
+            .execution_options(yield_per=256)
+        )
+        matched_rows = 0
+        for record in records:
+            state = ref.state_for(record.contrib_zip)
+            key = (
+                "minnesota" if state == "MN" else "other_states" if state else "unknown"
+            )
+            if key != group:
+                continue
+            if offset <= matched_rows < offset + limit:
+                rows.append(
+                    {
+                        "row_number": record.row_number,
+                        "contributor": record.contributor,
+                        "amount": str(record.amount),
+                        "date": record.receipt_date,
+                        "state": state,
+                    }
+                )
+            matched_rows += 1
+            if len(rows) == limit:
+                break
+        records.close()
     source = chart["source"]
     total = sum(Decimal(v["amount"]) for v in chart["groups"])
     outside = Decimal(
@@ -136,7 +144,7 @@ def read(
             "chart": "Contribution geography",
             "basis_and_period": f"{BASIS}, filing year {year}",
             "group": g["label"],
-            "rows_behind_group": counts[g["key"]],
+            "rows_behind_group": g["count"],
             "share_of_in_scope_dollars": str(Decimal(g["amount"]) / total)
             if total
             else None,
@@ -156,13 +164,13 @@ def read(
         }
         for g in chart["groups"]
     ]
-    for g in chart["groups"]:
-        g["count"] = counts[g["key"]]
     return {
         **chart,
         "group": group,
         "offset": offset,
-        "total": matched_rows if group else sum(counts.values()),
+        "total": sum(
+            g["count"] for g in chart["groups"] if not group or g["key"] == group
+        ),
         "rows": rows,
         "csv": chart_rows,
     }

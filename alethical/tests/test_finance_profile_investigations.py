@@ -100,3 +100,37 @@ def test_local_office_browsing_and_text_find_identical_source_records(db):  # no
     assert "Oak Vale" in browsed["places"]
     assert classify("At Large Member") == ("Other filed offices", "", "At Large Member")
     db.rollback()
+
+
+def test_opening_chart_gets_row_counts_from_the_eligibility_read(
+    db,
+    reference,
+    monkeypatch,  # noqa: F811
+):  # noqa: F811
+    from sqlalchemy import event
+
+    monkeypatch.setattr(geo, "load_zip_state_reference", lambda: reference)
+    _seed_rows(
+        db,
+        [
+            {"amount": Decimal("25.13")},
+            {"amount": Decimal("0.00"), "contrib_zip": "22222"},
+        ],
+    )
+    statements = []
+    connection = db.connection()
+
+    def capture(conn, cursor, statement, parameters, context, many):
+        statements.append(statement.lower())
+
+    event.listen(connection, "before_cursor_execute", capture)
+    try:
+        chart = geo.read(db, "17868", 2025, None, 0, 25, None)
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+    assert [g["count"] for g in chart["groups"]] == [1, 1, 0]
+    assert [row["denominator"] for row in chart["csv"]] == ["25.1300"] * 3
+    profile_scans = [s for s in statements if "from cf_contribution_row" in s]
+    assert len(profile_scans) == 1, (
+        f"{len(profile_scans)} contribution data scans across {len(statements)} statements"
+    )
