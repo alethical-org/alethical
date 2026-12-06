@@ -1,0 +1,145 @@
+import type { ExportKind, ReportDetail, Scalar } from './api';
+import { day, scopeText } from './pieces';
+
+export const outputLabels: Record<ExportKind, string> = {
+  payment: 'Export payment CSV',
+  chart: 'Export chart CSV',
+  filing_changes: 'Export filing changes CSV',
+};
+const columns: Record<ExportKind, string[]> = {
+  payment: [
+    'payer',
+    'payer_registration',
+    'payee_as_filed',
+    'payment_date',
+    'amount',
+    'purpose_as_filed',
+    'scope_and_period',
+    'match_basis',
+    'source',
+    'source_url',
+    'source_retrieved',
+    'row_or_page_locator',
+    'filing_version',
+  ],
+  chart: [
+    'chart',
+    'basis_and_period',
+    'group',
+    'amount',
+    'share_of_in_scope_dollars',
+    'rows_behind_group',
+    'denominator',
+    'outside_state_share',
+    'source',
+  ],
+  filing_changes: [
+    'race',
+    'item_id',
+    'spender',
+    'purpose',
+    'change_type',
+    'cutoff_before',
+    'cutoff_after',
+    'amount_before',
+    'amount_after',
+    'difference',
+    'before_reference',
+    'after_reference',
+    'source',
+  ],
+};
+const amountPattern = /^(-?)(\d+)(?:\.\d+)?$/;
+export function money(value: string) {
+  const match = amountPattern.exec(value);
+  if (!match) return value;
+  const integer = BigInt(match[2]);
+  return (match[1] && integer !== 0n ? '−' : '') + '$' + integer.toLocaleString('en-US');
+}
+export function fieldText(key: string, value: Scalar) {
+  if (value === null) return 'Not reported';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (
+    /^(amount|total|gross|net|commission|difference|unpaid|gross_amount|net_amount|commission_amount|amount_due)$/.test(
+      key,
+    )
+  )
+    return money(String(value));
+  return String(value);
+}
+export function label(key: string) {
+  const word = key.replaceAll('_', ' ');
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+export function reportVersion(report: ReportDetail) {
+  return report.version ? 'Version ' + report.version : 'Draft';
+}
+export function filename(r: ReportDetail) {
+  return (
+    (r.title.replace(/[\x00-\x1f\\/:*?"<>|]/g, ' ').trim() || 'Report') +
+    ' - ' +
+    reportVersion(r) +
+    ' - ' +
+    (r.as_of || r.updated_at).slice(0, 10)
+  );
+}
+function cell(value: Scalar | undefined) {
+  let t = value == null ? '' : String(value);
+  // File names, payee names and citations can start with spreadsheet formula syntax.
+  // Preserve signed decimal amounts as numbers when the file is opened.
+  if (/^[\s]*[=+@-]/.test(t) && !/^[+-]?\d+(\.\d+)?$/.test(t)) t = "'" + t;
+  return /[",\r\n]/.test(t) ? '"' + t.replaceAll('"', '""') + '"' : t;
+}
+export function makeCsv(r: ReportDetail, kind: ExportKind) {
+  const records = r.findings.flatMap((f) =>
+    (f.export_rows[kind] ?? []).map((row) => {
+      if (kind !== 'payment') return row;
+      const { source_link, row_locator, source_version, ...fields } = row;
+      const citation = f.citations[0];
+      return {
+        ...fields,
+        source_url: row.source_url ?? source_link ?? citation?.source_url ?? null,
+        source_retrieved: row.source_retrieved ?? citation?.retrieved_at ?? null,
+        row_or_page_locator: row.row_or_page_locator ?? row_locator ?? citation?.locator ?? null,
+        filing_version: row.filing_version ?? source_version ?? citation?.source_version ?? null,
+      } as Record<string, Scalar>;
+    }),
+  );
+  const names = [...new Set([...columns[kind], ...records.flatMap((row) => Object.keys(row))])];
+  const rows: Scalar[][] = [
+    ['report', r.title],
+    ['saved_version', reportVersion(r)],
+    ['as_of', r.as_of ?? r.updated_at],
+  ];
+  for (const c of r.contexts)
+    rows.push(
+      ['question', c.question],
+      ['scope_and_filters', scopeText(c)],
+      ['trail', c.trail.map((t) => t.label).join(' > ')],
+      ['reopen_address', c.position],
+    );
+  rows.push([], names, ...records.map((record) => names.map((k) => record[k] ?? null)));
+  if (kind === 'payment')
+    for (const t of r.totals.filter((t) => t.type === 'payment')) {
+      const total: Scalar[] = names.map(() => null);
+      total[0] = 'Total of these payments (calculated)';
+      total[names.indexOf('amount')] = t.amount;
+      rows.push(total);
+    }
+  return '\uFEFF' + rows.map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+export function downloadFile(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob),
+    anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = name;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+export function datedVersion(r: ReportDetail) {
+  return (
+    reportVersion(r) + ' · ' + (r.version ? 'As of ' : 'Saved ') + day(r.as_of ?? r.updated_at)
+  );
+}

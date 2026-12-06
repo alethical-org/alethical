@@ -1,0 +1,194 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { KeepFindings, SaveSearch } from '../workspace/actions';
+import { clearReadCache } from '../api/read';
+import type { InvestigationContext, ReportDetail } from '../workspace/api';
+import { makeCsv, money } from '../workspace/outputs';
+import { WorkspacePage } from '../workspace/WorkspacePage';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const shared = vi.hoisted(() => ({
+  canEdit: true,
+  accessToken: 'reader',
+  apiBaseUrl: 'https://workspace.example',
+  retry: vi.fn(),
+}));
+vi.mock('../auth/session', () => ({ useFinanceSession: () => shared }));
+const ctx: InvestigationContext = {
+  question: 'Which committees paid Acme?',
+  scope: { kind: 'payee', term: 'Acme', year: 2026 },
+  trail: [{ label: 'Research', path: '/research' }],
+  position: '/search?q=Acme&year=2026',
+};
+const report: ReportDetail = {
+  id: 'first',
+  title: 'Printing June',
+  status: 'draft',
+  revision: 1,
+  latest_version: null,
+  updated_at: '2026-12-05T21:00:00Z',
+  as_of: null,
+  version: null,
+  matter_id: null,
+  finding_count: 1,
+  contexts: [ctx],
+  findings: [
+    {
+      id: 'key',
+      evidence_key: 'release:row',
+      context_ids: [],
+      kind: 'payment',
+      title: 'Payer → Apģērbs',
+      fields: { amount: '4567.98' },
+      qualifications: [],
+      export_rows: {
+        payment: [
+          {
+            payer: 'Payer',
+            payee_as_filed: 'Apģērbs',
+            amount: '4567.98',
+            source_link: 'https://source.example/document',
+            row_locator: 'row 7',
+            source_version: 'release-2',
+          },
+        ],
+      },
+      citations: [
+        {
+          source: 'Board',
+          source_url: 'https://source.example/document',
+          retrieved_at: '2026-12-05',
+          source_version: 'release-2',
+          locator: 'row 7',
+        },
+      ],
+    },
+  ],
+  totals: [{ type: 'payment', amount: '4567.98', currency: 'USD', count: 1 }],
+  gaps: [],
+  versions: [],
+  export_kinds: ['payment'],
+};
+let root: Root, host: HTMLElement, fetcher: ReturnType<typeof vi.fn>;
+function button(text: string) {
+  const b = [...host.querySelectorAll('button')].find((x) => x.textContent?.trim() === text);
+  if (!b) throw Error('Button not found: ' + text + ' in ' + host.textContent);
+  return b;
+}
+const json = (data: unknown) => new Response(JSON.stringify({ data }), { status: 200 });
+async function flush() {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 4));
+  });
+}
+async function click(text: string) {
+  await act(async () => {
+    button(text).click();
+  });
+  await flush();
+}
+beforeEach(() => {
+  shared.canEdit = true;
+  shared.accessToken = 'reader';
+  clearReadCache();
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  fetcher = vi.fn();
+  vi.stubGlobal('fetch', fetcher);
+  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+    configurable: true,
+    value: function () {
+      this.open = true;
+    },
+  });
+  Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+    configurable: true,
+    value: function () {
+      this.open = false;
+    },
+  });
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+});
+describe('private report actions', () => {
+  it('waits for intent, then saves exactly the current source rows and stays on the answer', async () => {
+    const requests: Record<string, unknown>[] = [];
+    fetcher.mockImplementation(async (_url, init) => {
+      if (init.method === 'POST') {
+        requests.push(JSON.parse(init.body));
+        return json(report);
+      }
+      return json({ items: [], next_cursor: null });
+    });
+    await act(async () =>
+      root.render(
+        <KeepFindings
+          context={ctx}
+          sourceVersion="release-2"
+          findings={[{ id: 'item-7', title: 'Acme payment' }]}
+          allFilteredCount={310}
+        />,
+      ),
+    );
+    expect(fetcher).not.toHaveBeenCalled();
+    await click('Add to My Reports (1)');
+    expect(host.querySelector('select')).toBeNull();
+    expect(host.querySelector('[type="radio"]')).toBeNull();
+    await click('Add 1 finding');
+    expect(requests).toHaveLength(1);
+    expect(requests[0].groups).toEqual([
+      { context: ctx, source_version: 'release-2', mode: 'selected', ids: ['item-7'] },
+    ]);
+    expect(host.querySelector('[role="status"]')?.textContent).toContain('Saved to Printing June');
+    expect(host.querySelector('a')?.getAttribute('href')).toContain('/reports/first');
+    await click('Add all filtered results (310)');
+    await click('Add 310 findings');
+    expect(requests[1].groups).toEqual([
+      { context: ctx, source_version: 'release-2', mode: 'all_filtered' },
+    ]);
+  });
+  it('keeps retry identity after an ambiguous failure', async () => {
+    const keys: string[] = [];
+    fetcher.mockImplementation(async (_url, init) => {
+      keys.push(JSON.parse(init.body).request_id);
+      if (keys.length === 1) throw new TypeError('Lost response');
+      return json({ id: 's1', context: ctx });
+    });
+    await act(async () => root.render(<SaveSearch context={ctx} />));
+    await click('Save search');
+    expect(host.textContent).toContain('Try again');
+    await click('Save search');
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+    expect(host.textContent).toContain('Search saved');
+  });
+  it('withholds private actions and reads on a shared session', async () => {
+    shared.canEdit = false;
+    await act(async () =>
+      root.render(
+        <>
+          <SaveSearch context={ctx} />
+          <WorkspacePage page="reports" />
+        </>,
+      ),
+    );
+    expect(host.textContent).toContain('individual account');
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it('keeps cents, a source and its specific locator in version exports', () => {
+    expect(money('4567.98')).toBe('$4,567');
+    expect(money('-0.99')).toBe('$0');
+    const csv = makeCsv({ ...report, version: 1 }, 'payment');
+    expect(csv).toContain('saved_version,Version 1');
+    expect(csv).toContain('4567.98');
+    expect(csv).toContain('https://source.example/document,2026-12-05,row 7,release-2');
+    expect(csv).toContain('Apģērbs');
+    expect(csv).not.toContain('source_link');
+  });
+});
