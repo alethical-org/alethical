@@ -6,7 +6,10 @@
   "outputDirectory": "dist",
   "ignoreCommand": "cd ../.. && bash scripts/vercel-ignore-build.sh -- apps/finance pnpm-lock.yaml pnpm-workspace.yaml package.json patches",
   "trailingSlash": false,
-  "rewrites": [{ "source": "/((?!assets/|robots\\.txt$).*)", "destination": "/index.html" }],
+  "rewrites": [
+    { "source": "/", "destination": "/public-landing.html" },
+    { "source": "/((?!assets/|robots\\.txt$).*)", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

@@ -60,8 +60,10 @@ database.
 
 ### Opening election research without loading every page
 
-The public site, sign-in, access states, navigation shell and Finance Home load at
-startup. Finance loads only the Supabase sign-in client. Its data reads go through the
+The public landing page sends its approved copy and real links in the first HTML response.
+The build renders the same component the browser activates. Counts and source dates load
+from the API. Private addresses still start with an empty shell and the usual access check.
+The sign-in screen, access states, navigation shell and Dashboard load at startup. Finance loads only the Supabase sign-in client. Its data reads go through the
 Finance API. Browser font addresses include a content hash so repeat visits reuse the
 same files until the font changes. Other private pages load when opened, after the existing access and editing
 checks. A cold election visit therefore downloads its own shared dependencies rather
