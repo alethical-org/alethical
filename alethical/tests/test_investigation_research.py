@@ -337,6 +337,18 @@ def test_donor_drilldown_reproduces_exact_filed_group_and_period(finance_db, boa
     )
 
 
+def test_grouped_pages_keep_exact_totals_even_beyond_the_last_result(finance_db, board):
+    scope = {"topic": "vendors", "tab": "paying-committees"}
+    first = research.read(finance_db, scope, limit=1)
+    assert len(first["findings"]) == 1 and first["total"] >= 1
+    assert "_total" not in first["findings"][0]["fields"]
+    past_end = research.read(finance_db, scope, offset=first["total"], limit=1)
+    assert past_end["findings"] == []
+    assert past_end["total"] == first["total"]
+    empty = research.read(finance_db, {**scope, "q": "no committee by this name"})
+    assert empty["findings"] == [] and empty["total"] == 0
+
+
 def test_registrations_only_client_links_to_active_roster_without_spending_claim(
     finance_db,
 ):

@@ -32,7 +32,7 @@ import { useAddressState } from '../ui/addressState';
 import { Dropdown, Empty, EvidencePanel, Refused, type Evidence } from '../ui/controls';
 import { BackLink, SourcesAndUpdates, WithArrow } from '../ui/parts';
 import { ProJobsFilingLink } from './roles/ChamberPrograms';
-import { OriginalFilingRows } from './committee/OriginalFilingRows';
+import { filingEndpoint, OriginalFilingRows } from './committee/OriginalFilingRows';
 import { FilingMoneyFlow } from './committee/FilingMoneyFlow';
 import { CommitteeOfficers, CommitteeTransfers } from './roles/OfficerRecords';
 import { IndependentCard, RelatedCard } from './committee/Aside';
@@ -200,6 +200,14 @@ export function Committee({ match }: { match: RouteMatch }) {
       include_confirmation: 'false',
     }),
     { keepPrevious: true },
+  );
+  // Start the requested filing alongside the profile, before background tab counts
+  // occupy all the read slots. Both views share this account’s pending request.
+  useRead(
+    showFilingFlow || (registration === '41047' && address.tab === 'receipts')
+      ? filingEndpoint
+      : null,
+    { sharePending: true },
   );
   const record =
     finance.data && finance.data.registration_number === registration ? finance.data : null;

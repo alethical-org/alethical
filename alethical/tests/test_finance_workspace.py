@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from fastapi import Header, HTTPException
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 
 from alethical.api.finance_access import require_finance_access
 from alethical.api.services import finance_workspace as w
@@ -806,7 +806,24 @@ def test_report_assembly_previews_then_saves_one_dated_version_atomically(
     )
     second = post(api, "/assemble-report", {**target, "title": "My findings"})
     assert second["version"] == 2 and second["finding_count"] == 1
-    assert api("GET", path + "/versions/1").json()["data"]["as_of"] == first["as_of"]
+    # Reading a specific version gets the chosen evidence and every history
+    # label in one query, even though both versions hold independent payloads.
+    version_reads = []
+    engine = get_engine()
+
+    def track_versions(conn, cursor, statement, *args):
+        if "finance_report_version" in statement:
+            version_reads.append(statement)
+
+    event.listen(engine, "before_cursor_execute", track_versions)
+    try:
+        historical = api("GET", path + "/versions/1").json()["data"]
+    finally:
+        event.remove(engine, "before_cursor_execute", track_versions)
+    assert historical["as_of"] == first["as_of"]
+    assert [v["version"] for v in historical["versions"]] == [2, 1]
+    assert len(version_reads) == 1
+    assert api("GET", path + "/versions/99").status_code == 404
     listed = api("GET", "/reports?status=saved").json()["data"]["items"][0]
     assert [x["version"] for x in listed["versions"]] == [2, 1]
     assert api("GET", "/summary").json()["data"]["report_count"] == 1

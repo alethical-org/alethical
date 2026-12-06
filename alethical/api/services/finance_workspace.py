@@ -10,7 +10,7 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from fastapi.encoders import jsonable_encoder
-from sqlalchemy import func, literal, select, tuple_
+from sqlalchemy import case, func, literal, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
@@ -338,32 +338,42 @@ def version_row(db, report, num):
     return row
 
 
-def detail(db, report, version=None, mutation=None):
-    history = [
-        version_info(r)
-        for r in db.scalars(
-            select(Version)
-            .where(Version.owner == report.owner, Version.report_id == report.id)
-            .order_by(Version.version.desc())
-        )
-    ]
+def detail(db, report, version=None, mutation=None, *, include_excluded=False):
     if version is None and report.status == "saved":
-        version = version_row(db, report, report.latest_version)
-    if version:
+        version = report.latest_version
+    query = select(Version.version, Version.title, Version.finding_count, Version.as_of)
+    if version is not None:
+        # The version picker needs only headers. Read the requested snapshot in
+        # the same round trip and leave every other version's large JSON in storage.
+        query = query.add_columns(
+            case((Version.version == version, Version.snapshot)).label("snapshot")
+        )
+    history = db.execute(
+        query.where(
+            Version.owner == report.owner, Version.report_id == report.id
+        ).order_by(Version.version.desc())
+    ).all()
+    if version is not None:
+        selected = next((r for r in history if r.version == version), None)
+        if selected is None:
+            raise not_found()
         result = {
             **summary(report),
-            **version.snapshot,
-            "version": version.version,
-            "as_of": version.as_of,
+            **selected.snapshot,
+            "version": selected.version,
+            "as_of": selected.as_of,
             "status": "saved",
         }
     else:
         result = {**summary(report), **report.draft, "version": None, "as_of": None}
     computed, kinds = evidence.totals(result)
-    result.update(totals=computed, export_kinds=kinds, versions=history)
+    result.update(
+        totals=computed, export_kinds=kinds, versions=[version_info(r) for r in history]
+    )
     result.pop("groups", None)
     result.pop("bulk_summary", None)
-    result.pop("excluded_members", None)
+    if not include_excluded:
+        result.pop("excluded_members", None)
     if mutation:
         result["mutation"] = mutation
     return result
@@ -526,7 +536,7 @@ def freeze(db, owner, ident, body):
     report.draft = draft
     db.add(item)
     db.flush()
-    return detail(db, report, item)
+    return detail(db, report, item.version)
 
 
 def matter_info(item, count=0):

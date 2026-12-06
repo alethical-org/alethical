@@ -116,10 +116,12 @@ export function OriginalFilingCitation({
   page,
   row,
   version,
+  originalReady = true,
 }: {
   page: number;
   row: string | null;
   version: string;
+  originalReady?: boolean;
 }) {
   const read = useRead<OriginalRows>(filingEndpoint, { sharePending: true });
   const [copied, setCopied] = useState('');
@@ -132,6 +134,7 @@ export function OriginalFilingCitation({
     (!version || c.source_version === version);
   const source = matches(candidate) ? candidate : undefined;
   const pageSource = rows.flatMap((r) => r.citations).find(matches);
+  if (!originalReady) return <h1 tabIndex={-1}>Original source</h1>;
   if (read.failed || read.notFound)
     return (
       <>
