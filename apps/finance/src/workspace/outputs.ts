@@ -1,4 +1,4 @@
-import type { ExportKind, ReportDetail, Scalar } from './api';
+import type { ExportKind, Finding, ReportDetail, Scalar } from './api';
 import { day, scopeText } from './pieces';
 
 export const outputLabels: Record<ExportKind, string> = {
@@ -56,16 +56,73 @@ export function money(value: string) {
   const integer = BigInt(match[2]);
   return (match[1] && integer !== 0n ? '−' : '') + '$' + integer.toLocaleString('en-US');
 }
+// These are monetary facts in the source schemas. Registry, order and invoice identifiers retain every digit.
+const monetaryFields = new Set([
+  'amount',
+  'total',
+  'gross',
+  'net',
+  'commission',
+  'difference',
+  'unpaid',
+  'unpaid_amount',
+  'gross_amount',
+  'net_amount',
+  'commission_amount',
+  'amount_due',
+  'itemized_amount',
+  'refunded_amount',
+  'gross_billed',
+  'listed_commission',
+  'net_amount_due',
+  'scheduled_gross',
+  'scheduled_net',
+  'sum_disbursements',
+  'contract_total_according_to_letter',
+  'Minnesota',
+  'Outside Minnesota',
+  'Unknown location',
+]);
+export function displayNote(text: string) {
+  // Explanatory copy follows display precision. Source text and copied citations remain exact.
+  return text.replace(/\$(\d[\d,]*)\.\d+\b/g, '$$$1');
+}
 export function fieldText(key: string, value: Scalar) {
   if (value === null) return 'Not reported';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-  if (
-    /^(amount|total|gross|net|commission|difference|unpaid|gross_amount|net_amount|commission_amount|amount_due)$/.test(
-      key,
-    )
-  )
-    return money(String(value));
+  if (monetaryFields.has(key)) return money(String(value));
+  if (key.endsWith('_percent') && /^-?\d+(\.\d+)?$/.test(String(value))) return String(value) + '%';
   return String(value);
+}
+export function exactSourceAmounts(f: Finding) {
+  return Object.entries(f.fields)
+    .flatMap(([key, v]) => {
+      if (!monetaryFields.has(key) || v === null) return [];
+      const m = /^(-?)(\d+)(\.\d+)?$/.exec(String(v));
+      return m
+        ? [label(key) + ' ' + m[1] + '$' + BigInt(m[2]).toLocaleString('en-US') + (m[3] ?? '')]
+        : [];
+    })
+    .join(' · ');
+}
+export function findingCitation(f: Finding) {
+  return [
+    f.title,
+    exactSourceAmounts(f),
+    ...f.citations.map((c) =>
+      [
+        c.source,
+        c.locator,
+        c.pdf_page ? 'Page ' + c.pdf_page : null,
+        c.retrieved_at ? 'Retrieved ' + day(c.retrieved_at) : null,
+        c.source_url,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    ),
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 export function label(key: string) {
   const word = key.replaceAll('_', ' ');

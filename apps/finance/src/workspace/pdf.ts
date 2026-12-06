@@ -13,7 +13,7 @@ import {
 } from 'pdf-lib';
 import type { ReportDetail } from './api';
 import { day, external, scopeText } from './pieces';
-import { datedVersion, fieldText, label, money } from './outputs';
+import { datedVersion, displayNote, exactSourceAmounts, fieldText, label, money } from './outputs';
 
 const ink = rgb(0.055, 0.12, 0.15),
   teal = rgb(0.03, 0.34, 0.41),
@@ -192,11 +192,14 @@ export async function reportPdf(r: ReportDetail): Promise<Blob> {
     if (y < 125) newPage();
     await write(i + 1 + '. ' + f.title, 13);
     for (const [k, v] of Object.entries(f.fields)) await write(label(k) + ': ' + fieldText(k, v));
+    const amounts = exactSourceAmounts(f);
+    if (amounts && f.citations.length) await write('Citation · ' + amounts, 10);
     for (const c of f.citations) {
       await write(
         [
           c.source,
           c.locator,
+          c.pdf_page ? 'Page ' + c.pdf_page : null,
           c.source_version,
           c.retrieved_at ? 'Retrieved ' + day(c.retrieved_at) : null,
         ]
@@ -206,7 +209,7 @@ export async function reportPdf(r: ReportDetail): Promise<Blob> {
       for (const url of new Set([external(c.source_url), external(c.original_url)]))
         if (url) await write(url, 10, url);
     }
-    for (const q of f.qualifications) await write(q);
+    for (const q of f.qualifications) await write(displayNote(q));
     y -= 10;
   }
   for (const t of r.totals)
@@ -222,7 +225,7 @@ export async function reportPdf(r: ReportDetail): Promise<Blob> {
     );
   if (r.gaps.length) {
     await heading('Missing information');
-    for (const gap of r.gaps) await write(gap);
+    for (const gap of r.gaps) await write(displayNote(gap));
   }
   if (r.versions.length > 1) {
     await heading('Versions');

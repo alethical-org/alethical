@@ -14,7 +14,9 @@ import { day, Load, LocalLink, scopeText, Source } from './pieces';
 import {
   datedVersion,
   downloadFile,
+  displayNote,
   fieldText,
+  findingCitation,
   filename,
   label,
   makeCsv,
@@ -190,7 +192,7 @@ function ReportView({ report: r }: { report: ReportDetail }) {
           <h2>Missing information</h2>
           <ul>
             {r.gaps.map((g) => (
-              <li key={g}>{g}</li>
+              <li key={g}>{displayNote(g)}</li>
             ))}
           </ul>
         </section>
@@ -259,9 +261,7 @@ function ReportView({ report: r }: { report: ReportDetail }) {
 function FindingView({ finding: f }: { finding: Finding }) {
   const [copyStatus, setCopyStatus] = useState(''),
     [manual, setManual] = useState('');
-  const citations = f.citations
-    .map((c) => [c.source, c.locator, c.source_url].filter(Boolean).join(' · '))
-    .join('\n');
+  const citations = f.citations.length ? findingCitation(f) : '';
   return (
     <>
       <strong>{f.title}</strong>
@@ -286,7 +286,7 @@ function FindingView({ finding: f }: { finding: Finding }) {
         </details>
       )}
       {f.qualifications.map((q) => (
-        <p key={q}>{q}</p>
+        <p key={q}>{displayNote(q)}</p>
       ))}
       {f.citations.map((c, i) => (
         <Source key={i} citation={c} />
