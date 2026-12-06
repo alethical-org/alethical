@@ -3122,3 +3122,7 @@ source-dated records naming a linked account outside its reviewed intervals. The
 rows stay outside candidate totals and carry `resolution=outside_checked_period`.
 Their source links use the same pinned original and version checks. Missing-date
 and missing-year counts remain separate from this dated exclusion.
+
+## Finance investigation records
+
+The Finance investigation routes resolve evidence against a held source release. The private workspace checks access on every request and binds records to the verified provider subject. See the [workspace contract](../implementation/investigation-workspace.md) for selection, versioning and export behavior.

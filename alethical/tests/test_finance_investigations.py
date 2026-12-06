@@ -21,6 +21,8 @@ URL = "/api/v1/finance/investigations"
             None,
         ),
         ("Who paid Example Co in 2025?", "Example Co", 2025),
+        ("Which  committees paid Example Co, for what purpose?", "Example Co", None),
+        ("Spending on videography during 2026?", "videography", 2026),
         ("Which committees paid Dying to Film?", "Dying to Film", None),
     ],
 )

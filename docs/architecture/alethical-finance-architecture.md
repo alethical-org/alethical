@@ -938,3 +938,7 @@ reason and no count: `nothing_published`, `empty` or `unreadable` for any count,
 `rows_replaced` for campaign money only (lobbying answers `nothing_published` when its
 published rows no longer match, because `published_pair` does not say which). 1 unreadable
 source never hides another.
+
+## Private investigations
+
+The signed-in app resolves questions, research rows and original documents through the Finance API. Report drafts and dated versions belong to a single verified account. Read the [workspace contract and release checks](../implementation/investigation-workspace.md).

@@ -53,12 +53,18 @@ class DocumentaryRelation(BaseModel):
     basis: list[str]
 
 
+class UnverifiedComparison(BaseModel):
+    description: str
+    gap: str
+
+
 class DocumentaryCase(BaseModel):
     title: str
     source_version: str
     findings: list[DocumentaryFinding]
     gaps: list[str]
     relations: list[DocumentaryRelation]
+    comparison: UnverifiedComparison | None = None
 
 
 @dataclass(frozen=True)
@@ -138,7 +144,11 @@ def lookup_document_case(
         title=case["title"],
         source_version="",
         findings=findings,
-        gaps=case["gaps"],
+        gaps=[
+            *case["gaps"],
+            *([case["comparison"]["gap"]] if case.get("comparison") else []),
+        ],
+        comparison=case.get("comparison"),
         relations=case["relations"],
     )
     result.source_version = hashlib.sha256(

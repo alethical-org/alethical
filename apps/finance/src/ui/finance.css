@@ -901,6 +901,13 @@
   z-index: 40;
   flex: none;
 }
+.f-app a.f-nav-account-button {
+  color: var(--chrome-text);
+  text-decoration: none;
+}
+.f-nav-icon svg {
+  flex-shrink: 0;
+}
 .f-nav-account-button {
   gap: 6px;
   padding: 0 8px 0 11px;

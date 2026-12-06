@@ -7,35 +7,39 @@ const topics: Topic[] = [
   {
     name: 'Campaign finance',
     description:
-      'Registered committees, funds and party units, their official report figures and itemized payments',
+      'Registered committees, funds and party units; their official report figures and itemized payments',
     url: '/research/campaign-finance',
   },
   {
     name: 'Donors',
-    description: 'Contributions, recipients and giving history',
+    description: 'Reported contributors, recipients and giving history',
     url: '/research/donors',
   },
   {
     name: 'Lobbying',
-    description: 'Who is registered to lobby, who they represent and what is reported spent',
+    description: 'Who is registered to lobby, who they represent, and what is reported spent',
     url: '/research/lobbying',
   },
   {
     name: 'Vendors',
-    description: 'Who received the money and which committees paid them',
+    description: 'Vendors, payments and paying committees',
     url: '/research/vendors',
   },
   {
     name: 'PCR program',
-    description: 'Participating committees, reported contributions and annual refund totals',
+    description: 'Participation, reported contributions and published refund summaries',
     url: '/research/pcr',
   },
   {
     name: 'Elections',
-    description: 'Candidates, races and election results',
+    description: 'Races, candidates, results and districts',
     url: '/research/elections',
   },
-  { name: 'Bills', description: 'Bills, votes and legislative service', url: '/research/bills' },
+  {
+    name: 'Legislation',
+    description: 'Bills, versions, actions, authors, committees and recorded roll calls',
+    url: '/research/bills',
+  },
 ];
 const media: Topic = {
   name: 'Media buys',

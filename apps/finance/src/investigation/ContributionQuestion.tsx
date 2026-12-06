@@ -41,7 +41,7 @@ export function ContributionQuestion({
   const matches = (result.data?.rows ?? []).filter((r) => r.kind !== 'person');
   return (
     <section className="inv-card" aria-label="Contribution geography">
-      <h2>Campaign contributions for {name}</h2>
+      <h1 tabIndex={-1}>Campaign contributions for {name}</h1>
       {result.loading && <p role="status">Finding profiles…</p>}
       {result.failed && <button onClick={result.retry}>Try loading profiles again</button>}
       {result.data &&

@@ -7,7 +7,11 @@ import { hrefFor, isBuilt, type NavSection, type RouteName } from '../routes';
 import { useBand } from '../ui/band';
 import { Logo } from '../parts/Logo';
 
-const FAMILIES: ReadonlyArray<{ section: NavSection; label: string; route: RouteName }> = [
+const FAMILIES: ReadonlyArray<{
+  section: NavSection;
+  label: string;
+  route: RouteName;
+}> = [
   { section: 'dashboard', label: 'Dashboard', route: 'home' },
   { section: 'research', label: 'Research', route: 'research' },
   { section: 'clients', label: 'Clients and matters', route: 'matters' },
@@ -197,7 +201,7 @@ export function AppShell({ section, children }: { section?: NavSection; children
                 setAccountOpen(false);
               }}
             >
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path
                   d="M4 7 H20 M4 12 H20 M4 17 H20"
                   stroke="currentColor"

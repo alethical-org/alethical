@@ -28,12 +28,12 @@ Expense = m.CampaignFinanceExpenditureRow
 BOARD = "Minnesota Campaign Finance and Public Disclosure Board"
 DATASET = m.CampaignFinanceDataset.expenditures
 PAYEE_QUESTION = re.compile(
-    r"^(?:(?:which|what)\s+(?:committees|campaigns|registrations|payers)|who)\s+"
-    r"(?:paid|reported payments to)\s+(.+?)(?:,\s*for what.*)?[?!.]*$",
+    r"^(?:(?:which|what) (?:committees|campaigns|registrations|payers)|who) "
+    r"(?:paid|reported payments to) ",
     re.I,
 )
 SERVICE_QUESTION = re.compile(
-    r"^(?:who (?:paid|spent)|(?:payments|spending))\s+(?:on|for)\s+(.+?)[?!.]*$", re.I
+    r"^(?:who (?:paid|spent)|payments|spending) (?:on|for) ", re.I
 )
 DOCUMENT_TERMS = {
     "kstp-airtime": (
@@ -81,16 +81,24 @@ def interpret(
     for case_key, aliases in DOCUMENT_TERMS.items():
         if key in aliases:
             return Scope(kind="document", term=case_key)
-    match = PAYEE_QUESTION.fullmatch(term)
-    service = SERVICE_QUESTION.fullmatch(term)
-    if match or service:
-        term = (match or service)[1].strip().strip('“”"')
-        period = re.search(r"\s+(?:during|in|for)\s+(\d{4})$", term, re.I)
-        if period:
-            if not 1900 <= int(period[1]) <= 2200:
+    term = " ".join(term.split())
+    service = SERVICE_QUESTION.match(term)
+    prefix = service or PAYEE_QUESTION.match(term)
+    if prefix:
+        term = term[prefix.end() :]
+        if not service:
+            term = re.split(r", *for what\b", term, maxsplit=1, flags=re.I)[0]
+        term = term.strip().strip('“”"')
+        parts = term.rsplit(" ", 2)
+        if (
+            len(parts) == 3
+            and parts[1].lower() in {"during", "in", "for"}
+            and re.fullmatch(r"[0-9]{4}", parts[2])
+        ):
+            if not 1900 <= int(parts[2]) <= 2200:
                 return None
-            year = year if year is not None else int(period[1])
-            term = term[: period.start()].strip()
+            year = year if year is not None else int(parts[2])
+            term = parts[0].strip()
     elif key == "videography":
         return Scope(kind="purpose", term=term, year=year, payer=payer)
     elif len(term.split()) > 10 or key.startswith(

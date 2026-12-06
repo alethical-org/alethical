@@ -49,11 +49,17 @@ type Answer = {
   total?: number;
   has_more?: boolean;
   gaps?: string[];
+  comparison?: { description: string; gap: string };
   choices?: string[];
   payer_options?: { value: string; label: string }[];
   more_payers?: boolean;
   paid_confirmed?: boolean;
-  relations?: { subject: string; object: string; relation: string; basis: string[] }[];
+  relations?: {
+    subject: string;
+    object: string;
+    relation: string;
+    basis: string[];
+  }[];
 };
 const fieldLabels: Record<string, string> = {
   payer: 'Payer',
@@ -100,35 +106,49 @@ function valueFor(key: string, value: unknown) {
     ? Object.values(value as Record<string, unknown>).join(' · ')
     : String(value);
 }
+function dateRange(first: string, last?: string) {
+  const start = formatDay(first);
+  const end = formatDay(last);
+  if (!end || first === last) return start;
+  return (first.slice(0, 4) === last?.slice(0, 4) ? start?.split(',')[0] : start) + ' – ' + end;
+}
 function Evidence({ finding, position }: { finding: Finding; position: string }) {
   const [copy, setCopy] = useState('');
   const ident = useId();
-  const citationText = finding.citations
-    .map((c) => [c.source, c.locator, c.retrieved_at, c.source_url].filter(Boolean).join(' · '))
-    .join('\n');
+  const amounts = Object.entries(finding.fields)
+    .filter(
+      ([key, value]) =>
+        typeof value === 'string' &&
+        /amount|gross|net|commission|^paid$/.test(key) &&
+        /^-?\d+(\.\d+)?$/.test(value),
+    )
+    .map(([key, value]) => [
+      fieldLabels[key] ?? key.replaceAll('_', ' '),
+      new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: 'USD',
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 4,
+      }).format(Number(value)),
+    ]);
+  const citationText = [
+    finding.title,
+    ...amounts.map(([label, value]) => label + ' · ' + value),
+    ...finding.citations.map((c) =>
+      [c.source, c.locator, c.retrieved_at, c.source_url].filter(Boolean).join(' · '),
+    ),
+  ].join('\n');
   return (
     <details>
       <summary>
-        View source<span className="f-visually-hidden"> for {finding.title}</span>
+        View source
+        <span className="f-visually-hidden"> for {finding.title}</span>
       </summary>
-      {Object.entries(finding.fields)
-        .filter(
-          ([key, value]) =>
-            typeof value === 'string' &&
-            /amount|gross|net|commission/.test(key) &&
-            /^-?\d+(\.\d+)?$/.test(value),
-        )
-        .map(([key, value]) => (
-          <p key={key}>
-            {fieldLabels[key] ?? key.replaceAll('_', ' ')} ·{' '}
-            {new Intl.NumberFormat('en-US', {
-              style: 'currency',
-              currency: 'USD',
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 4,
-            }).format(Number(value))}
-          </p>
-        ))}
+      {amounts.map(([key, value]) => (
+        <p key={key}>
+          {key} · {value}
+        </p>
+      ))}
       {finding.citations.map((c, i) => (
         <div key={i}>
           <p>
@@ -142,7 +162,10 @@ function Evidence({ finding, position }: { finding: Finding; position: string })
                 hrefFor(
                   'source-document',
                   { id: c.document_id },
-                  { page: String(c.pdf_page ?? c.page ?? 1), version: c.source_version ?? '' },
+                  {
+                    page: String(c.pdf_page ?? c.page ?? 1),
+                    version: c.source_version ?? '',
+                  },
                 ),
                 position,
               )}
@@ -202,8 +225,13 @@ export function Investigation() {
   );
   const geography = state.kind ? null : contributionQuestion(state.q);
   const path = state.q.trim() && !geography ? apiPath(['finance', 'investigations'], state) : null;
-  const read = useRead<Answer>(path, { sharePending: true });
+  const read = useRead<Answer>(path, {
+    sharePending: true,
+    keepPrevious: true,
+  });
   const a = read.data;
+  const retained = Boolean(a && read.dataPath && read.dataPath !== path);
+  const previous = new URLSearchParams(read.dataPath?.split('?')[1]);
   const current = a?.findings ?? [];
   const back = returnTarget(location.search) ?? { to: '/home', name: 'Home' };
   const [selection, setSelection] = useState<{
@@ -221,19 +249,19 @@ export function Investigation() {
   );
   const subtotal = useMemo(() => {
     if (!selected.size || a?.scope?.kind === 'document') return null;
-    let cents = 0n;
+    let tenThousandths = 0n;
     for (const item of selected.values()) {
-      const parts = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(item.amount ?? '');
+      const parts = /^(-?)(\d+)(?:\.(\d{1,4}))?$/.exec(item.amount ?? '');
       if (!parts) return null;
-      const value = BigInt(parts[2]) * 100n + BigInt((parts[3] ?? '').padEnd(2, '0'));
-      cents += parts[1] ? -value : value;
+      const value = BigInt(parts[2]) * 10000n + BigInt((parts[3] ?? '').padEnd(4, '0'));
+      tenThousandths += parts[1] ? -value : value;
     }
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: 'USD',
       maximumFractionDigits: 0,
       minimumFractionDigits: 0,
-    }).format(cents / 100n);
+    }).format(tenThousandths / 10000n);
   }, [selected, a?.scope?.kind]);
   const context = {
     question: state.q,
@@ -249,9 +277,9 @@ export function Investigation() {
     <main id="main" className="f-page inv-main">
       <div className="inv-content">
         <BackLink {...back} />
-        <h1 tabIndex={-1}>
-          <label htmlFor="investigate-q">What are you investigating?</label>
-        </h1>
+        <label className="inv-question-label" htmlFor="investigate-q">
+          What are you investigating?
+        </label>
         <form
           className="f-home-search"
           role="search"
@@ -272,6 +300,15 @@ export function Investigation() {
           </button>
         </form>
         {read.loading && <p role="status">Searching records…</p>}
+        {retained && (
+          <p role="status">
+            {read.pending ? 'Updating results' : 'Previous results'} · showing “{previous.get('q')}”
+            {previous.get('year') && ' · ' + previous.get('year')}
+            {previous.get('payer') && ' · payer #' + previous.get('payer')}
+            {Number(previous.get('offset')) > 0 &&
+              ' · page ' + (Math.floor(Number(previous.get('offset')) / 25) + 1)}
+          </p>
+        )}
         {read.failed && (
           <section role="alert">
             <p>Couldn’t load the records</p>
@@ -285,29 +322,31 @@ export function Investigation() {
           <section className="inv-card" aria-label="Investigation answer">
             {a.state === 'reported' ? (
               <>
-                <h2>
-                  {a.scope?.term === 'kstp-airtime' && current[0]?.fields.gross_billed
-                    ? formatMoney(String(current[0].fields.gross_billed)) +
-                      ' gross on invoice ' +
-                      current[0].fields.invoice_number
-                    : (a.title ?? a.scope?.term?.toString() ?? state.q)}
-                </h2>
+                {a.registrations == null && (
+                  <h1 tabIndex={-1}>
+                    {a.scope?.term === 'kstp-airtime' && current[0]?.fields.gross_billed
+                      ? formatMoney(String(current[0].fields.gross_billed)) +
+                        ' gross on invoice ' +
+                        current[0].fields.invoice_number +
+                        ' · ' +
+                        formatMoney(String(current[0].fields.listed_commission)) +
+                        ' listed commission'
+                      : (a.title ?? a.scope?.term?.toString() ?? state.q)}
+                  </h1>
+                )}
+                {a.scope?.term === 'kstp-airtime' && (
+                  <p>Billed amounts from KSTP-TV’s FCC political file, not payments</p>
+                )}
                 {a.registrations != null && (
                   <>
-                    <p className="inv-summary">
-                      {a.registrations} {a.paid_confirmed ? 'paying' : 'reporting'}{' '}
-                      {a.registrations === 1 ? 'registration' : 'registrations'}
-                      {a.amount != null && <> · {formatMoney(a.amount)}</>}
-                      {a.first_date && (
-                        <>
-                          {' '}
-                          · {formatDay(a.first_date)}
-                          {a.last_date !== a.first_date && a.last_date && (
-                            <> to {formatDay(a.last_date)}</>
-                          )}
-                        </>
-                      )}
-                    </p>
+                    <h1 className="inv-answer-figures" tabIndex={-1}>
+                      <a href="#investigation-evidence">
+                        {a.registrations} {a.paid_confirmed ? 'paying' : 'reporting'}{' '}
+                        {a.registrations === 1 ? 'registration' : 'registrations'}
+                        {a.amount != null && <> · {formatMoney(a.amount)}</>}
+                        {a.first_date && <> · {dateRange(a.first_date, a.last_date)}</>}
+                      </a>
+                    </h1>
                     <p className="inv-muted">
                       From {number} reported expenditure {number === 1 ? 'row' : 'rows'}
                       {a.amount_count !== number ? ' · available amounts only' : ''}
@@ -317,7 +356,12 @@ export function Investigation() {
                 {a.scope?.kind !== 'document' &&
                   ((a.payer_options?.length ?? 0) > 1 || state.payer) && (
                     <details>
-                      <summary>Filters</summary>
+                      <summary>
+                        Filters ·{' '}
+                        {a.scope?.kind === 'purpose' ? 'Filed purpose' : 'Exact filed name'} ·{' '}
+                        {number} {number === 1 ? 'row' : 'rows'}
+                        {a.scope?.year ? ' · ' + a.scope.year : ''}
+                      </summary>
                       <form
                         className="inv-controls"
                         onSubmit={(e) => {
@@ -363,30 +407,43 @@ export function Investigation() {
                       </form>
                     </details>
                   )}
-                {a.relations?.map((rel) => (
-                  <p key={rel.subject + rel.object}>{rel.basis.join(' · ')}</p>
-                ))}
-                {a.gaps?.map((g) => (
-                  <p className="inv-muted" key={g}>
-                    {g}
-                  </p>
-                ))}
-                {canEdit && (
-                  <div className="inv-controls">
-                    <SaveSearch context={context} />
+                {Boolean(a.relations?.length) && (
+                  <details>
+                    <summary>How these records connect</summary>
+                    {a.relations?.map((rel) => (
+                      <p key={rel.subject + rel.object}>{rel.basis.join(' · ')}</p>
+                    ))}
+                  </details>
+                )}
+                {a.gaps
+                  ?.filter((g) => g !== a.comparison?.gap)
+                  .map((g) => (
+                    <p className="inv-muted" key={g}>
+                      {g}
+                    </p>
+                  ))}
+                {canEdit && !retained && (
+                  <div className="inv-save-options">
+                    <div>
+                      <SaveSearch context={context} />
+                      <p>Run this question and its filters again on current records</p>
+                    </div>
                     {a.source_version && (
-                      <SaveProgress
-                        context={context}
-                        sourceVersion={a.source_version}
-                        findings={[...selected.values()]}
-                      />
+                      <div>
+                        <SaveProgress
+                          context={context}
+                          sourceVersion={a.source_version}
+                          findings={[...selected.values()]}
+                        />
+                        <p>Keep this investigation and its selected rows in a report draft</p>
+                      </div>
                     )}
                   </div>
                 )}
               </>
             ) : a.state === 'ambiguous' ? (
               <>
-                <h2>Which filed name?</h2>
+                <h1 tabIndex={-1}>Which filed name?</h1>
                 {a.choices?.map((c) => (
                   <p key={c}>
                     <Link to={withFrom(investigate(c), position)}>{c}</Link>
@@ -395,9 +452,9 @@ export function Investigation() {
               </>
             ) : (
               <>
-                <h2>
+                <h1 tabIndex={-1}>
                   {a.state === 'unavailable' ? 'Coverage unavailable' : 'Explore matching records'}
-                </h2>
+                </h1>
                 <p>
                   {a.state === 'unavailable'
                     ? 'The source does not cover this scope'
@@ -417,7 +474,12 @@ export function Investigation() {
         )}
         {!geography && a?.state === 'reported' && (
           <>
-            <ul className="inv-records">
+            <ul
+              className="inv-records"
+              id="investigation-evidence"
+              tabIndex={-1}
+              aria-label="Source records"
+            >
               {current.map((f) => (
                 <li className="inv-record" key={f.id}>
                   <header>
@@ -425,6 +487,7 @@ export function Investigation() {
                       <label>
                         <input
                           type="checkbox"
+                          disabled={retained}
                           checked={selected.has(f.id)}
                           onChange={(e) => {
                             const rows = new Map(selected);
@@ -440,7 +503,7 @@ export function Investigation() {
                             setSelection({ scope: scopeKey, rows });
                           }}
                         />
-                        {f.title}
+                        <span>{f.title}</span>
                       </label>
                     ) : (
                       <h3>{f.title}</h3>
@@ -468,7 +531,9 @@ export function Investigation() {
                   {f.fields.payer_registration ? (
                     <Link
                       to={withFrom(
-                        hrefFor('committee', { id: String(f.fields.payer_registration) }),
+                        hrefFor('committee', {
+                          id: String(f.fields.payer_registration),
+                        }),
                         position,
                       )}
                     >
@@ -484,7 +549,13 @@ export function Investigation() {
                 </li>
               ))}
             </ul>
-            {(a.has_more || start > 0) && (
+            {a.comparison && (
+              <section className="inv-card">
+                <h2>Separate comparison</h2>
+                <p>{a.comparison.description}</p>
+              </section>
+            )}
+            {!retained && (a.has_more || start > 0) && (
               <nav className="inv-controls" aria-label="Result pages">
                 {start > 0 && (
                   <button
@@ -501,7 +572,10 @@ export function Investigation() {
                 {a.has_more && (
                   <button
                     onClick={() =>
-                      set({ offset: String(start + 25), version: a.source_version ?? '' })
+                      set({
+                        offset: String(start + 25),
+                        version: a.source_version ?? '',
+                      })
                     }
                   >
                     Next
@@ -509,13 +583,13 @@ export function Investigation() {
                 )}
               </nav>
             )}
-            {canEdit && subtotal && (
+            {canEdit && !retained && subtotal && (
               <p role="status">
                 <strong>{subtotal}</strong> · {selected.size} selected payment{' '}
                 {selected.size === 1 ? 'row' : 'rows'}
               </p>
             )}
-            {canEdit && a.source_version && (
+            {canEdit && !retained && a.source_version && (
               <KeepFindings
                 context={context}
                 sourceVersion={a.source_version}

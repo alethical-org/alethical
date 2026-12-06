@@ -747,17 +747,20 @@
         "demuth-campaign-payment"
       ],
       "gaps": [
-        "No station payment or downstream fee has been established",
-        "The original for the separate $175,595 order and $26,339.25 commission has not been verified"
+        "No station payment or downstream fee has been established"
       ],
+      "comparison": {
+        "description": "The research brief gives a $175,595 order and a $26,339 commission. The original has yet to be verified.",
+        "gap": "The original for the separate $175,595 order and $26,339.25 commission has not been verified"
+      },
       "relations": [
         {
           "subject": "kstp-invoice",
           "relation": "bills_against_order",
           "object": "kstp-scheduled-order",
           "basis": [
-            "Both records show order 510114 and alternate order 20155588",
-            "Same advertiser and agency"
+            "The order and invoice each show order 510114 and alternate order 20155588 on page 1",
+            "Both name the same advertiser. The order names Strategic Media Services as the agency and the invoice is addressed to that company."
           ]
         }
       ]
