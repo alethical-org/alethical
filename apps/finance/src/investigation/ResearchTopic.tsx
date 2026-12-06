@@ -50,6 +50,8 @@ const defaults = {
   tab: '',
   year: '',
   payer: '',
+  subject: '',
+  subject_kind: '',
   account_type: '',
   doctype: 'all',
   pdf_only: '',
@@ -194,6 +196,8 @@ export function ResearchTopic({ topic }: { topic: string }) {
                 q: '',
                 year: '',
                 payer: '',
+                subject: '',
+                subject_kind: '',
                 account_type: '',
                 doctype: 'all',
                 pdf_only: '',
@@ -254,7 +258,8 @@ export function ResearchTopic({ topic }: { topic: string }) {
                 defaultYear={data?.scope.year}
               />
             )}
-            {(state.year ||
+            {(state.subject ||
+              state.year ||
               state.payer ||
               state.account_type ||
               state.doctype === 'orders' ||
@@ -263,6 +268,12 @@ export function ResearchTopic({ topic }: { topic: string }) {
                 <span>
                   {[
                     state.year,
+                    state.subject &&
+                      (state.subject_kind === 'client'
+                        ? 'Client #'
+                        : state.subject_kind === 'legislator'
+                          ? 'Legislator '
+                          : 'As filed · ') + state.subject,
                     state.payer && 'Payer ' + state.payer,
                     state.account_type.replaceAll('_', ' '),
                     state.doctype === 'orders' && 'Orders and contracts',
@@ -277,6 +288,8 @@ export function ResearchTopic({ topic }: { topic: string }) {
                     next({
                       year: '',
                       payer: '',
+                      subject: '',
+                      subject_kind: '',
                       account_type: '',
                       doctype: 'all',
                       pdf_only: '',
@@ -296,6 +309,7 @@ export function ResearchTopic({ topic }: { topic: string }) {
               {read.failed ? 'Previous results' : 'Updating results…'}
               {typeof held.scope.q === 'string' && held.scope.q ? ' · ' + held.scope.q : ''} ·{' '}
               {held.tabs.find((t) => t.id === held.active_tab)?.label}
+              {held.scope.subject ? ' · ' + String(held.scope.subject) : ''}
               {held.scope.year ? ' · ' + String(held.scope.year) : ''}
               {held.scope.payer ? ' · ' + String(held.scope.payer) : ''}
               {held.scope.account_type ? ' · ' + String(held.scope.account_type) : ''}
@@ -436,6 +450,19 @@ function ResearchRows({
   const [opened, setOpen] = useState<string | null>(null);
   if (!items.length) return null;
   const preferred: Record<string, string[]> = {
+    individuals: [
+      'itemized_amount',
+      'records',
+      'recipient_registrations',
+      'rows_without_registration',
+    ],
+    organizations: [
+      'itemized_amount',
+      'records',
+      'recipient_registrations',
+      'rows_without_registration',
+    ],
+    votes: ['legislator', 'recorded_vote', 'occurred_at', 'reported_result', 'motion'],
     expenditures: ['payer_registration', 'payment_date', 'amount', 'purpose_as_filed'],
     payments: ['payer_registration', 'payment_date', 'amount', 'purpose_as_filed'],
     'all-filings': ['station', 'uploaded', 'file_id', 'pdf'],
@@ -448,7 +475,7 @@ function ResearchRows({
   const columns = (common.length ? common : keys).slice(0, 4);
   function identity(r: RecordRow) {
     const name =
-      r.path && tab !== 'all-filings' ? (
+      r.path && !['all-filings', 'giving-history', 'contributions'].includes(tab) ? (
         <Link to={withFrom(r.path, position)}>{r.title}</Link>
       ) : (
         r.title
@@ -468,6 +495,8 @@ function ResearchRows({
     );
   }
   function fact(r: RecordRow, k: string) {
+    if (k === 'recipient' && r.path && ['giving-history', 'contributions'].includes(tab))
+      return <Link to={withFrom(r.path, position)}>{value(k, r.fields[k] ?? null)}</Link>;
     return k === 'pdf' && r.fields.pdf === 'saved' && r.path ? (
       <Link to={withFrom(r.path, position)} aria-label={'Open filing PDF for ' + r.title}>
         Open

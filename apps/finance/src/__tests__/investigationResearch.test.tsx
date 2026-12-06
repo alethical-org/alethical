@@ -173,3 +173,58 @@ it('recovers from a failed read and restores the scoped URL with browser Back', 
     true,
   );
 });
+
+it('keeps an exact donor and source copy in the recipient link back to the giving history', async () => {
+  const donor = 'Filed, Alex & Co';
+  const query = new URLSearchParams({
+    tab: 'giving-history',
+    subject_kind: 'individuals',
+    subject: donor,
+    year: '2026',
+    version: 'v1',
+  });
+  const entry = '/research/donors?' + query;
+  const requests: URL[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string) => {
+      const u = new URL(input);
+      requests.push(u);
+      const data = result('donors', 'giving-history');
+      return new Response(
+        JSON.stringify({
+          data: {
+            ...data,
+            findings: [
+              {
+                ...data.findings[0],
+                title: donor,
+                path: '/money/committees/19020',
+                fields: {
+                  recipient: 'Committee as filed',
+                  registration: '19020',
+                  amount: '42.22',
+                },
+              },
+            ],
+          },
+        }),
+      );
+    }),
+  );
+  await act(async () => {
+    navigate(entry);
+    root.render(<ResearchTopic topic="donors" />);
+  });
+  await wait();
+  expect(requests[0].searchParams.get('subject')).toBe(donor);
+  expect(requests[0].searchParams.get('subject_kind')).toBe('individuals');
+  const recipient = [...host.querySelectorAll('a')].find(
+    (a) => a.textContent === 'Committee as filed',
+  );
+  expect(recipient).toBeTruthy();
+  const url = new URL(recipient!.href);
+  expect(url.pathname).toBe('/money/committees/19020');
+  expect(url.searchParams.get('from')).toBe(entry);
+  expect([...host.querySelectorAll('a')].some((a) => a.textContent === donor)).toBe(false);
+});

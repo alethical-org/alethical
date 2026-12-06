@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -88,6 +89,8 @@ class ResearchScope(BaseModel):
     q: str = Field("", max_length=200, pattern="^[^\\x00]*$")
     year: int | None = Field(None, ge=1900, le=2100)
     payer: str = Field("", max_length=30)
+    subject_kind: str = ""
+    subject: str = Field("", max_length=500, pattern="^[^\x00]*$")
     account_type: str = ""
     sort: str = ""
     doctype: str = "all"
@@ -140,6 +143,20 @@ def check(scope: ResearchScope) -> ResearchScope:
     tab = scope.tab or choices[0]["id"]
     if scope.kind != "research" or tab not in {t["id"] for t in choices}:
         raise HTTPException(422, "Choose an available Research tab")
+    if scope.subject or scope.subject_kind:
+        allowed = {
+            ("donors", "giving-history"): {"individuals", "organizations"},
+            ("lobbying", "registrations"): {"client"},
+            ("bills", "votes"): {"legislator"},
+        }.get((scope.topic, tab), set())
+        if not scope.subject or scope.subject_kind not in allowed:
+            raise HTTPException(422, "This record filter is unavailable here")
+        if scope.subject_kind == "client" and not (
+            scope.subject.isascii()
+            and scope.subject.isdecimal()
+            and len(scope.subject) <= 9
+        ):
+            raise HTTPException(422, "Choose a valid registered client")
     if scope.account_type and (
         scope.topic != "campaign-finance"
         or tab != "committees-and-pacs"
@@ -201,6 +218,26 @@ def _year(stmt, field, scope):
 
 def _safe_sum(column):
     return case((func.count(column) == func.count(), func.sum(column)), else_=None)
+
+
+def _donor_type(stmt, tab, g):
+    if tab == "individuals":
+        return stmt.where(g.contrib_type.in_(["Individual", "Lobbyist"]))
+    if tab == "organizations":
+        return stmt.where(
+            g.contrib_type.in_(
+                [
+                    "Political Committee",
+                    "Political Fund",
+                    "Political Party Unit",
+                    "Party Unit",
+                    "Candidate Committee",
+                    "Association",
+                    "Organization",
+                ]
+            )
+        )
+    return stmt
 
 
 def _money(db, s):
@@ -301,6 +338,10 @@ def _money(db, s):
             filing_year=g.year,
         )
         stmt = select(*cols).where(g.snapshot_id == slot.snapshot_id)
+        if s.subject:
+            stmt = _donor_type(
+                stmt.where(g.contributor == s.subject), s.subject_kind, g
+            )
         stmt = _year(_search(stmt, s.q, g.recipient, g.contributor), g.year, s)
         return SourceList(
             stmt,
@@ -324,24 +365,22 @@ def _money(db, s):
         func.coalesce(title, "Not given"),
         itemized_amount=_safe_sum(g.amount),
         records=func.count(),
+        **(
+            {
+                "recipient_registrations": func.count(
+                    func.distinct(g.recipient_reg_num)
+                ),
+                "rows_without_registration": func.count().filter(
+                    g.recipient_reg_num.is_(None)
+                ),
+                "_filed_name": g.contributor,
+            }
+            if s.tab in {"individuals", "organizations"}
+            else {}
+        ),
     )
     stmt = select(*cols).where(g.snapshot_id == slot.snapshot_id)
-    if s.tab == "individuals":
-        stmt = stmt.where(g.contrib_type.in_(["Individual", "Lobbyist"]))
-    if s.tab == "organizations":
-        stmt = stmt.where(
-            g.contrib_type.in_(
-                [
-                    "Political Committee",
-                    "Political Fund",
-                    "Political Party Unit",
-                    "Party Unit",
-                    "Candidate Committee",
-                    "Association",
-                    "Organization",
-                ]
-            )
-        )
+    stmt = _donor_type(stmt, s.tab, g)
     stmt = _year(
         _search(stmt, s.q, g.recipient if recipient else entity), g.year, s
     ).group_by(entity)
@@ -450,7 +489,6 @@ def _lobby(db, s):
                 report_year=e.report_year,
                 amount=e.total_spent,
                 principal_id=e.entity_id,
-                _path=func.concat("/lobbying/principals/", e.entity_id),
             )
         ).where(e.snapshot_id == pair.expenditure_snapshot_id)
         if s.tab == "overview":
@@ -496,7 +534,13 @@ def _lobby(db, s):
                 a.entity_id,
                 func.min(a.principal_name),
                 registered_lobbyists=func.count(func.distinct(a.registration_number)),
-                _path=func.concat("/lobbying/principals/", a.entity_id),
+                client_id=a.entity_id,
+                _spending=select(e.entity_id)
+                .where(
+                    e.snapshot_id == pair.expenditure_snapshot_id,
+                    e.entity_id == cast(a.entity_id, String),
+                )
+                .exists(),
             )
         ).where(a.snapshot_id == pair.lobbyist_snapshot_id, a.entity_id.is_not(None))
         stmt = _search(stmt, s.q, a.principal_name).group_by(a.entity_id)
@@ -524,7 +568,11 @@ def _lobby(db, s):
             )
             .where(a.snapshot_id == pair.lobbyist_snapshot_id)
         )
-        stmt = _search(stmt, s.q, lobbyist.name, a.principal_name)
+        if s.subject:
+            stmt = stmt.where(a.entity_id == int(s.subject))
+        stmt = _search(
+            stmt, s.q, lobbyist.name, lobbyist.formatted_name, a.principal_name
+        )
     return SourceList(
         stmt, str(pair.id), BOARD, pair.lobbyist_source_url, pair.copied_at
     )
@@ -731,7 +779,7 @@ def _bills(db, s):
     )
     # Each independently updated source contributing to a result participates in its pin.
     tables = {
-        "votes": (v,),
+        "votes": (v, person) if s.subject else (v,),
         "authors": (author, person),
         "committees": (committee,),
     }.get(s.tab, ())
@@ -744,6 +792,20 @@ def _bills(db, s):
                 select(func.max(table.updated_at)).scalar_subquery(),
             ]
         )
+    if s.tab == "votes" and s.subject:
+        member = m.VoteRecord
+        selected = (
+            select(person.id)
+            .join(m.Jurisdiction, m.Jurisdiction.id == person.jurisdiction_id)
+            .where(person.slug == s.subject, m.Jurisdiction.slug == "minnesota")
+        )
+        for metric in (func.count(), func.max(member.updated_at)):
+            guards.append(
+                select(metric)
+                .select_from(member)
+                .where(member.legislator_id.in_(selected))
+                .scalar_subquery()
+            )
     parts = list(db.execute(select(*guards)).one())
     if not parts[0] or not parts[2]:
         return None
@@ -784,10 +846,13 @@ def _bills(db, s):
         stmt = _search(stmt, s.q, session.name)
     else:
         label = func.coalesce(b.short_title, b.title, b.bill_key)
+        # HF 5, HF5 and HF 0005 name one number within each covered session.
+        reference = re.fullmatch(r"(HF|SF)\s*0*(\d{1,6})", s.q, re.I)
+        query = "" if reference else s.q
         fields = dict(
             bill=b.bill_key,
             _source=b.official_url,
-            _path=func.concat("/bills/", b.id),
+            _path=func.concat("/bills/", b.bill_key),
             _retrieved=b.updated_at,
         )
         if s.tab == "authors":
@@ -797,7 +862,7 @@ def _bills(db, s):
                 .join_from(author, b, b.id == author.bill_id)
                 .join(person, person.id == author.legislator_id)
             )
-            stmt = _search(stmt, s.q, person.full_name, b.bill_key, label)
+            stmt = _search(stmt, query, person.full_name, b.bill_key, label)
         elif s.tab == "votes":
             fields.update(
                 motion=v.motion_text,
@@ -809,14 +874,36 @@ def _bills(db, s):
                 _path=func.concat("/votes/", v.id),
                 _retrieved=v.updated_at,
             )
-            stmt = select(*_columns(v.id, b.bill_key, **fields)).join_from(
-                v, b, b.id == v.bill_id
-            )
-            stmt = _search(stmt, s.q, b.bill_key, v.motion_text, label)
+            if s.subject:
+                member_vote = m.VoteRecord
+                fields.update(
+                    legislator=person.full_name,
+                    recorded_vote=member_vote.vote_value,
+                    _locator=func.concat(
+                        b.bill_key, " · roll call ", v.id, " · ", person.full_name
+                    ),
+                )
+                stmt = (
+                    select(*_columns(member_vote.id, b.bill_key, **fields))
+                    .join_from(member_vote, v, v.id == member_vote.vote_event_id)
+                    .join(b, b.id == v.bill_id)
+                    .join(person, person.id == member_vote.legislator_id)
+                    .where(person.id.in_(selected))
+                )
+            else:
+                stmt = select(*_columns(v.id, b.bill_key, **fields)).join_from(
+                    v, b, b.id == v.bill_id
+                )
+            stmt = _search(stmt, query, b.bill_key, v.motion_text, label)
         else:
             fields.update(latest_action=b.latest_action_at, status=b.current_status)
             stmt = select(*_columns(b.id, label, **fields))
-            stmt = _search(stmt, s.q, b.bill_key, label)
+            stmt = _search(stmt, query, b.bill_key, label)
+        if reference:
+            stmt = stmt.where(
+                func.upper(b.file_type) == reference[1].upper(),
+                b.file_number == int(reference[2]),
+            )
         stmt = stmt.where(b.session_id.in_(period))
     return SourceList(stmt, _version(parts), LEG, "https://www.leg.mn.gov/leg/legis")
 
@@ -880,7 +967,10 @@ def _record(s, src, row):
         "clients-and-organizations",
     }:
         # A filtered aggregate is not interchangeable with the same name or year in a different query.
-        evidence_id += f":{_version([s.model_dump_json()])}"
+        scoped = s.model_dump_json(
+            exclude={"subject", "subject_kind"} if not s.subject else set()
+        )
+        evidence_id += f":{_version([scoped])}"
     facts = {
         k: _scalar(v)
         for k, v in row.items()
@@ -904,6 +994,38 @@ def _record(s, src, row):
     exports = {}
     qualifications = []
     path = row.get("_path")
+    if (
+        s.topic == "donors"
+        and s.tab in {"individuals", "organizations"}
+        and row.get("_filed_name")
+    ):
+        path = "/research/donors?" + urlencode(
+            {
+                "tab": "giving-history",
+                "subject_kind": s.tab,
+                "subject": row["_filed_name"],
+                "version": version,
+                **({"year": s.year} if s.year else {}),
+            }
+        )
+    elif src.kind == "contribution" and row.get("registration"):
+        path = "/money/committees/" + quote(str(row["registration"]), safe="")
+    elif s.topic == "lobbying" and s.tab == "reported-spending":
+        client_id = row.get("principal_id")
+        if client_id and re.fullmatch(r"[1-9][0-9]*", client_id):
+            path = "/lobbying/principals/" + client_id
+    elif s.topic == "lobbying" and s.tab == "clients-and-organizations":
+        if row.get("_spending"):
+            path = "/lobbying/principals/" + str(row["client_id"])
+        else:
+            path = "/research/lobbying?" + urlencode(
+                {
+                    "tab": "registrations",
+                    "subject_kind": "client",
+                    "subject": row["client_id"],
+                    "version": version,
+                }
+            )
     if src.kind == "payment":
         evidence_id = f"{src.expense_release.expenditures.snapshot_id}:{key}"
         original = investigation_documents.original_board_citation(

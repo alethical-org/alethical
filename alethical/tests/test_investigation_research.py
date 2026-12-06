@@ -280,3 +280,205 @@ def test_sorting_and_scope_wide_gaps_are_pinned_for_complete_exports(
     )
     assert [row for page in pages for row in page] == result["findings"]
     assert notices == [result["gaps"]]
+
+
+def test_donor_drilldown_reproduces_exact_filed_group_and_period(finance_db, board):
+    from urllib.parse import parse_qsl, urlsplit
+    from alethical.tests.test_identity_confirmations import gift
+
+    name = "Example & Associates, Terry"
+    for num, typ, rec, year in [
+        (61, "Individual", "18135", 2026),
+        (62, "Lobbyist", "19020", 2026),
+        (63, "Individual", None, 2026),
+        (64, "Organization", "17868", 2026),
+        (65, "Individual", "999", 2025),
+    ]:
+        finance_db.add(
+            gift(
+                board.contributions_snapshot_id,
+                num,
+                contributor=name,
+                contrib_type=typ,
+                recipient_reg_num=rec,
+                year=year,
+            )
+        )
+    finance_db.add(
+        gift(
+            board.contributions_snapshot_id,
+            66,
+            contributor=name + " Jr",
+            contrib_type="Individual",
+        )
+    )
+    finance_db.flush()
+    aggregate = research.read(
+        finance_db, {"topic": "donors", "tab": "individuals", "q": name, "year": 2026}
+    )
+    exact = next(r for r in aggregate["findings"] if r["title"] == name)
+    assert exact["fields"]["recipient_registrations"] == 2
+    assert exact["fields"]["rows_without_registration"] == 1
+    url = urlsplit(exact["path"])
+    query = dict(parse_qsl(url.query))
+    version = query.pop("version")
+    assert query["subject"] == name and query["subject_kind"] == "individuals"
+    details = research.read(finance_db, {"topic": "donors", **query}, version=version)
+    assert details["total"] == 3
+    assert {r.get("path") for r in details["findings"]} == {
+        "/money/committees/18135",
+        "/money/committees/19020",
+        None,
+    }
+    assert all(r["title"] == name for r in details["findings"])
+    assert (
+        research.resolve_findings(finance_db, details["scope"], version)["findings"]
+        == details["findings"]
+    )
+
+
+def test_registrations_only_client_links_to_active_roster_without_spending_claim(
+    finance_db,
+):
+    from urllib.parse import parse_qsl, urlsplit
+    from alethical.tests.test_lobbying_api import _pair
+
+    active, _, _ = _pair(finance_db)
+    active.row_count += 1
+    active.association_count += 1
+    finance_db.add(
+        m.LobbyistRow(
+            snapshot_id=active.id,
+            registration_number="100234",
+            name="Filed, Test",
+            formatted_name="Test Filed",
+        )
+    )
+    finance_db.flush()
+    finance_db.add(
+        m.LobbyistAssociation(
+            snapshot_id=active.id,
+            registration_number="100234",
+            position=1,
+            entity_id=811234,
+            principal_name="Example Registration Only",
+        )
+    )
+    finance_db.flush()
+    result = research.read(
+        finance_db,
+        {
+            "topic": "lobbying",
+            "tab": "clients-and-organizations",
+            "q": "Example Registration Only",
+        },
+    )
+    row = result["findings"][0]
+    link = urlsplit(row["path"])
+    assert link.path == "/research/lobbying"
+    query = dict(parse_qsl(link.query))
+    report = research.read(
+        finance_db,
+        {"topic": "lobbying", **{k: v for k, v in query.items() if k != "version"}},
+        version=query["version"],
+    )
+    assert (
+        report["total"] == 1 and report["findings"][0]["fields"]["client_id"] == 811234
+    )
+    assert report["findings"][0]["path"] == "/lobbying/lobbyists/100234"
+
+
+def test_member_roll_call_filter_pins_vote_and_member_identity(finance_db):
+    from sqlalchemy import select
+    from datetime import UTC, datetime
+    from alethical.tests.test_finance_legislative_reads import _bill, _event
+
+    person = finance_db.scalar(
+        select(m.Legislator)
+        .join(m.Jurisdiction)
+        .where(m.Jurisdiction.slug == "minnesota")
+    )
+    event = _event(
+        finance_db,
+        _bill(finance_db),
+        person,
+        datetime(2025, 2, 2, tzinfo=UTC),
+        m.VoteValue.no,
+    )
+    scope = {
+        "topic": "bills",
+        "tab": "votes",
+        "subject_kind": "legislator",
+        "subject": person.slug,
+        "q": event.motion_text,
+    }
+    page = research.read(finance_db, scope)
+    r = page["findings"][0]
+    assert (
+        r["fields"]["legislator"] == person.full_name
+        and r["fields"]["recorded_vote"] == "no"
+    )
+    assert r["path"] == "/votes/" + str(event.id)
+    assert r["citations"][0]["source_url"] == event.official_url
+    assert research.resolve_findings(
+        finance_db, page["scope"], page["source_version"], [r["id"]]
+    )["findings"] == [r]
+    assert (
+        research.read(finance_db, {**scope, "subject": "no-such-member"})["total"] == 0
+    )
+
+
+def test_research_bill_link_uses_the_key_the_bill_reader_accepts(
+    finance_api, finance_db
+):
+    from alethical.tests.test_finance_legislative_reads import _bill
+
+    bill = _bill(finance_db)
+    page = research.read(
+        finance_db, {"topic": "bills", "tab": "bills", "q": bill.bill_key}
+    )
+    item = page["findings"][0]
+    for spelling in ("SF 1832", "sf1832", "sf 01832"):
+        matches = research.read(
+            finance_db, {"topic": "bills", "tab": "bills", "q": spelling}
+        )
+        assert any(row["path"] == item["path"] for row in matches["findings"])
+    assert item["path"] == "/bills/" + bill.bill_key
+    assert finance_api.get("/api/v1" + item["path"]).status_code == 200
+
+
+def test_spending_without_registration_can_still_be_read_and_saved(finance_db):
+    from alethical.tests.test_lobbying_api import _pair
+
+    _, spending, _ = _pair(finance_db)
+    for number, printed_id in enumerate((None, "as filed"), start=990900):
+        finance_db.add(
+            m.LobbyingExpenditureRow(
+                snapshot_id=spending.id,
+                row_number=number,
+                entity_id=printed_id,
+                principal="Example expenditure only",
+                report_year=2021,
+                total_spent=Decimal("100"),
+            )
+        )
+    spending.row_count += 2
+    finance_db.flush()
+    response = research.read(
+        finance_db,
+        {
+            "topic": "lobbying",
+            "tab": "reported-spending",
+            "q": "Example expenditure only",
+        },
+    )
+    assert response["total"] == 2
+    assert all(
+        "path" not in item and item["citations"] for item in response["findings"]
+    )
+    assert (
+        research.resolve_findings(
+            finance_db, response["scope"], response["source_version"]
+        )["findings"]
+        == response["findings"]
+    )
