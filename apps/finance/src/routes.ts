@@ -113,8 +113,8 @@ export const ROUTES: readonly RouteDefinition[] = [
     name: 'home',
     section: 'dashboard',
     pattern: '/home',
-    title: 'Home',
-    returnName: 'Home',
+    title: 'Dashboard',
+    returnName: 'Dashboard',
   },
   {
     name: 'investors',

@@ -707,3 +707,106 @@ def test_frozen_report_distinguishes_requested_period_from_observed_rows():
         == "Original retrieved 2026-12-05"
     )
     assert retrieval_line({}) == "Retrieval date not recorded"
+
+
+def test_resumable_investigations_and_earlier_race_follows(api):
+    question = context()
+    first_body = {
+        "request_id": str(uuid4()),
+        "context": question,
+        "source_version": "one",
+        "picks": [{"id": "one", "title": "First payment"}],
+        "scroll_y": 81,
+    }
+    first = post(api, "/investigations", first_body)
+    assert post(api, "/investigations", first_body) == first
+    second = post(
+        api,
+        "/investigations",
+        {**first_body, "request_id": str(uuid4()), "picks": [], "scroll_y": 256},
+    )
+    assert second["id"] != first["id"]
+    for saved in (first, second):
+        path = "/investigations/" + saved["id"]
+        assert api("GET", path).json()["data"] == saved
+        assert api("GET", path, who="B").status_code == 404
+        assert api("GET", path, who="shared").status_code == 403
+    assert api("GET", "/investigation-library", who="B").json()["data"]["items"] == []
+    assert [first["scroll_y"], second["scroll_y"]] == [81, 256]
+    assert first["picks"] == first_body["picks"]
+    assert second["picks"] == []
+    search = post(api, "/saved-searches", {"context": question})
+    race = post(
+        api,
+        "/saved-searches",
+        {
+            "context": {
+                **question,
+                "scope": {"kind": "race_watch", "baseline": "2026-05-31"},
+            }
+        },
+    )
+    assert [x["id"] for x in api("GET", "/saved-searches").json()["data"]["items"]] == [
+        search["id"]
+    ]
+    assert [x["id"] for x in api("GET", "/followed-races").json()["data"]["items"]] == [
+        race["id"]
+    ]
+    library = api("GET", "/investigation-library").json()["data"]["items"]
+    assert [x["id"] for x in library] == [race["id"], second["id"], first["id"]]
+    assert library[2]["first_pick"] == "First payment" and library[2]["twins"] == 2
+    assert library[0]["context"]["scope"]["baseline"] == "2026-05-31"
+    assert api("GET", "/summary").json()["data"]["report_count"] == 3
+    assert api("DELETE", "/followed-races/" + race["id"], who="B").status_code == 204
+    assert api("GET", "/summary").json()["data"]["report_count"] == 3
+    assert api("DELETE", "/followed-races/" + race["id"]).status_code == 204
+    assert api("GET", "/summary").json()["data"]["report_count"] == 2
+
+
+def test_report_assembly_previews_then_saves_one_dated_version_atomically(
+    api, monkeypatch
+):
+    f = finding("payment", "100.43")
+    monkeypatch.setattr(
+        evidence,
+        "canonical",
+        lambda *args, **kw: {"source_version": "s1", "findings": [f]},
+    )
+    group = {
+        "context": context(),
+        "source_version": "s1",
+        "mode": "selected",
+        "ids": ["payment"],
+    }
+    options = api("POST", "/report-options", {"groups": [group]}).json()["data"]
+    assert (
+        options["export_kinds"] == ["payment"]
+        and options["totals"][0]["amount"] == "100.43"
+    )
+    assert api("GET", "/summary").json()["data"]["report_count"] == 0
+    payload = {"request_id": str(uuid4()), "title": "My findings", "groups": [group]}
+    first = post(api, "/assemble-report", payload)
+    assert first["status"] == "saved" and first["version"] == 1
+    assert post(api, "/assemble-report", payload) == first
+    path = "/reports/" + first["id"]
+    draft = post(
+        api,
+        path + "/draft",
+        {"base_version": 1, "expected_revision": first["revision"]},
+    )
+    target = {
+        "groups": [group],
+        "report_id": first["id"],
+        "expected_revision": draft["revision"],
+    }
+    assert api("POST", "/report-options", target, who="B").status_code == 404
+    assert (
+        api("POST", "/assemble-report", {**payload, **target}, who="B").status_code
+        == 404
+    )
+    second = post(api, "/assemble-report", {**target, "title": "My findings"})
+    assert second["version"] == 2 and second["finding_count"] == 1
+    assert api("GET", path + "/versions/1").json()["data"]["as_of"] == first["as_of"]
+    listed = api("GET", "/reports?status=saved").json()["data"]["items"][0]
+    assert [x["version"] for x in listed["versions"]] == [2, 1]
+    assert api("GET", "/summary").json()["data"]["report_count"] == 1

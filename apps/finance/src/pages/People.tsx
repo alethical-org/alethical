@@ -560,7 +560,7 @@ export function People(_props: { match: RouteMatch }) {
                   next={shownQuery ? 'Try another name or district' : undefined}
                 />
               ) : (
-                <ul className="pp-list">
+                <ul className={directoryType ? 'pp-list pp-directory-list' : 'pp-list'}>
                   {rows.map((row) => {
                     const note = rowNote(row);
                     return (
@@ -575,9 +575,11 @@ export function People(_props: { match: RouteMatch }) {
                             <span className="pp-name">{row.name}</span>
                             {note && <span className="pp-note f-num">{note}</span>}
                           </span>
-                          <span className="pp-kind">{row.kind.toUpperCase()}</span>
+                          {!directoryType && (
+                            <span className="pp-kind">{row.kind.toUpperCase()}</span>
+                          )}
                           <span className="pp-end f-num">
-                            {rowEnd(row)}
+                            {!directoryType || row.person_links?.length ? rowEnd(row) : null}
                             <Arrow />
                           </span>
                         </Link>

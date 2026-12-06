@@ -158,9 +158,9 @@ press, so 1 press sends 1 request.
   hourly sign-in refresh, re-checks quietly and keeps the page; a failed re-check keeps the
   last answer, and a refusal replaces the page at once. Every request gives up after 10
   seconds and offers Try again.
-- **Home** opens with a question, examples and direct Minnesota directories. Research groups the full set of record families by jurisdiction. Follow a result to its source and return to the same investigation. See the [investigation and reporting guide](../implementation/investigation-workspace.md).
-- **Navigation** opens Dashboard, Research, Clients and matters, and Watchlists for named accounts. My Reports holds drafts and saved versions. Account access controls which actions a reader can use. Sign-out clears the browser’s private answers and saved positions.
-- **Search suggestions** on Home: from 2 typed characters, 1
+- **Dashboard** opens with an investigation question and examples. The Minnesota directories sit below the search area. Research groups the full set of record families by jurisdiction. Follow a result to its source and return to the same investigation. See the [investigation and reporting guide](../implementation/investigation-workspace.md).
+- **Navigation** opens Dashboard and Research. Dashboard gives access to Saved searches and My Reports. Account also opens My Reports, which holds saved investigations, report drafts and dated reports. Existing client and watchlist bookmarks open previously saved work. Account access controls which actions a reader can use. Sign-out clears the browser’s private answers and saved positions.
+- **Search suggestions** on Dashboard: from 2 typed characters, 1
   request per pause in typing to `GET /api/v1/finance/suggestions`; new typing cancels the
   older request immediately and its answer cannot replace the new query. This field reuses
   up to 20 successful queries for 60 seconds while mounted for the same account; nothing

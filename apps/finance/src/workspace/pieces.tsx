@@ -48,6 +48,18 @@ export function scopeText(context: InvestigationContext, report?: ReportDetail) 
   if (s.kind === 'payee') add('Payee as filed', s.term);
   if (s.kind === 'purpose') add('Filed purpose', s.term);
   if (s.kind === 'vendor_names') add('Vendor name', s.term);
+  if (s.kind === 'filing_flow') {
+    const source = report?.findings.find(
+      (finding) =>
+        finding.kind === 'filing_flow' &&
+        (context.id ? finding.context_ids.includes(context.id) : report.contexts.length === 1),
+    );
+    if (source?.fields.period_start && source.fields.period_end) {
+      const period =
+        day(String(source.fields.period_start)) + ' to ' + day(String(source.fields.period_end));
+      add(source.fields.amendment_index === 0 ? 'Original filing period' : 'Filing period', period);
+    }
+  }
   if (s.kind === 'research') {
     const topics: Record<string, string> = {
       pcr: 'PCR program',
@@ -123,17 +135,48 @@ export function LocalLink({
   path,
   children,
   from = true,
+  className,
+  ariaLabel,
 }: {
   path: string;
   children: ReactNode;
   from?: boolean;
+  className?: string;
+  ariaLabel?: string;
 }) {
   const loc = useLocation(),
     url = local(path);
   return url ? (
-    <Link to={from ? withFrom(url, loc.pathname + loc.search) : url}>{children}</Link>
+    <Link
+      className={className}
+      aria-label={ariaLabel}
+      to={from ? withFrom(url, loc.pathname + loc.search) : url}
+    >
+      {children}
+    </Link>
   ) : (
     <>{children}</>
+  );
+}
+export function WorkspaceRow({
+  path,
+  name,
+  detail,
+  trailing,
+}: {
+  path: string;
+  name: string;
+  detail?: string;
+  trailing?: ReactNode;
+}) {
+  return (
+    <LocalLink path={path} className="wk-entry">
+      <span className="wk-entry-text">
+        <span className="wk-entry-name">{name}</span>
+        {detail && <span className="wk-entry-detail">{detail}</span>}
+      </span>
+      {trailing && <span className="wk-entry-meta">{trailing}</span>}
+    </LocalLink>
   );
 }
 export function Load<T>({
@@ -178,7 +221,7 @@ export function Paged<T extends { id: string }>({
 }: {
   resource: string;
   filters?: Record<string, string>;
-  empty: string;
+  empty: ReactNode;
   render: (item: T) => ReactNode;
 }) {
   const [before, setBefore] = useState<T[]>([]);
@@ -201,7 +244,7 @@ export function Paged<T extends { id: string }>({
             {page.next_cursor && (
               <button
                 type="button"
-                className="f-btn-secondary"
+                className="f-btn f-btn-secondary"
                 onClick={() => {
                   setBefore(items);
                   setCursor(page.next_cursor);
@@ -221,7 +264,10 @@ export function heldSourcePath(c: Citation) {
     ? hrefFor(
         'source-document',
         { id: c.document_id },
-        { page: String(c.pdf_page ?? c.page ?? 1), version: c.source_version ?? null },
+        {
+          page: String(c.pdf_page ?? c.page ?? 1),
+          version: c.source_version ?? null,
+        },
       )
     : null;
 }

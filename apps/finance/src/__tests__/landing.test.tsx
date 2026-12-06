@@ -129,8 +129,8 @@ describe('the public Finance site', () => {
     const text = container.textContent ?? '';
     for (const words of [
       'A clearer view of money and media in elections and legislation',
-      'Today, bring your question to our team.',
-      'Contact our team',
+      'We’re building a specialized AI analyst to help political and investigative researchers trace connections across public records and find answers no single filing can give',
+      'Contact us',
       'Start with a name, follow the connections',
       'We’re building an AI analyst to help researchers follow the same trail.',
       'See who gives, who spends and who gets paid',
@@ -183,10 +183,10 @@ describe('the public Finance site', () => {
     expect(container.querySelector('[data-copied="true"]')?.textContent).toBe('Link copied');
   });
 
-  it('links For investors from the header and Contact our team to the company form', async () => {
+  it('links For investors from the header and Contact us to the company form', async () => {
     await renderAt('/', { data: SERVED }, 200, { screens: true });
     const contact = [...container.querySelectorAll('a')].find(
-      (a) => a.textContent === 'Contact our team',
+      (a) => a.textContent === 'Contact us',
     );
     expect(contact?.getAttribute('href')).toBe(
       'https://www.alethical.com/about/contact?purpose=alethical-ai',
@@ -348,7 +348,10 @@ describe('landing counts', () => {
         ...SERVED.current_legislature_bills!,
         count: null,
       },
-      election_races_with_results: { ...SERVED.election_races_with_results!, state: 'unavailable' },
+      election_races_with_results: {
+        ...SERVED.election_races_with_results!,
+        state: 'unavailable',
+      },
       national_fcc_filings: { ...SERVED.national_fcc_filings!, count: null },
       tv_station_files: {
         state: 'reported',
@@ -369,7 +372,10 @@ describe('landing counts', () => {
         organizations: 0,
         first_year: null,
       },
-      current_legislature_bills: { ...SERVED.current_legislature_bills!, roll_calls: null },
+      current_legislature_bills: {
+        ...SERVED.current_legislature_bills!,
+        roll_calls: null,
+      },
       election_races_with_results: {
         ...SERVED.election_races_with_results!,
         results_status: 'official',
@@ -407,7 +413,10 @@ describe('landing counts', () => {
     expect(acrossYears[0].date).toBe('Dec 30, 2025 to Sep 1, 2026');
     expect(
       figureGroups({
-        national_fcc_filings: { ...SERVED.national_fcc_filings!, count: 19999999 },
+        national_fcc_filings: {
+          ...SERVED.national_fcc_filings!,
+          count: 19999999,
+        },
       })[0].figures[0].value,
     ).toBe('19.9 million');
     expect(recordsHeading([national, minnesota])).toBe('More than 20 million public records');

@@ -13,7 +13,13 @@ import {
   type ReactNode,
 } from 'react';
 
-import { cameByHistory, keepsSearchFocus, savedScroll, savedReturnControl } from './router';
+import {
+  cameByHistory,
+  keepsSearchFocus,
+  savedScroll,
+  savedReturnControl,
+  useHistoryNavigationKey,
+} from './router';
 import { Refused } from './ui/controls';
 import { LoadingLine } from './ui/parts';
 
@@ -119,7 +125,9 @@ function AssetsReady({ children }: { children: ReactNode }) {
 
 /** Capture navigation intent now, but apply it only after the destination commits.
  * A suspended page must not consume its heading focus or history scroll request. */
-export function useScreenFocus(screen: string) {
+export function useScreenFocus(page: string) {
+  const historyVisit = useHistoryNavigationKey();
+  const screen = page + '|' + historyVisit;
   const request = useRef({ screen, pending: false, preserve: false, scroll: 0 });
   if (request.current.screen !== screen) {
     request.current = {

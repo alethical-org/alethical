@@ -1,0 +1,48 @@
+/* The visible name can wrap; the native select still owns keyboard and touch. */
+.wk-select {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 8px 38px 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--ink);
+  background: var(--surface);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.wk-select > svg {
+  position: absolute;
+  inset-inline-end: 12px;
+  color: var(--secondary);
+  pointer-events: none;
+}
+.wk-select select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font: inherit;
+}
+.wk-select:has(select:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .wk-select:hover {
+    border-color: var(--secondary);
+  }
+}
+@media (forced-colors: active) {
+  .wk-select {
+    border-color: ButtonText;
+  }
+  .wk-select:has(select:focus-visible) {
+    outline-color: Highlight;
+  }
+}

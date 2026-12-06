@@ -1,0 +1,9 @@
+.f-nav .f-nav-lockup[role='img']:hover {
+  background: transparent;
+}
+.f-nav-phone-menu > section {
+  display: grid;
+}
+.f-nav-account-menu > .f-nav-menuitem {
+  box-sizing: border-box;
+}

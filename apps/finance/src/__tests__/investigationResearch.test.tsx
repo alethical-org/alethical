@@ -99,7 +99,16 @@ it.each(Object.entries(sets))(
     ) as HTMLButtonElement;
     await act(async () => evidence.click());
     expect(evidence.getAttribute('aria-expanded')).toBe('true');
-    expect(host.querySelector('a[href="https://www.leg.mn.gov/"]')).toBeTruthy();
+    const evidenceRegion =
+      topic === 'media-buys' ? document.body.querySelector('[role="dialog"]') : host;
+    expect(evidenceRegion?.querySelector('a[href="https://www.leg.mn.gov/"]')).toBeTruthy();
+    if (topic === 'media-buys') {
+      const close = evidenceRegion!.querySelector(
+        'button[aria-label^="Close"]',
+      ) as HTMLButtonElement;
+      await act(async () => close.click());
+      expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+    }
     const first = host.querySelector('input[type=checkbox]') as HTMLInputElement;
     await act(async () => first.click());
     const next = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Next')!;

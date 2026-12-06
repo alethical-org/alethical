@@ -102,7 +102,10 @@ it('explicitly loads demo data, saves only scope, and reopens with the chosen ea
       first.dispatchEvent(new Event('change', { bubbles: true }));
     });
     await act(async () => button('Follow race').click());
-    const req = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+    const requests = fetcher.mock.calls as unknown as [string, RequestInit][];
+    const req = requests.find(([, options]) => options?.method === 'POST')!;
+    expect(host.querySelector('a[href^="/reports?"]')?.getAttribute('href')).toContain('/reports?');
+    expect(host.textContent).toContain('Saved investigations in My Reports');
     expect(req[0]).toMatch(/workspace\/saved-searches$/);
     const body = JSON.parse(String(req[1].body));
     expect(body.context.position).toContain('before=2026-09-30');

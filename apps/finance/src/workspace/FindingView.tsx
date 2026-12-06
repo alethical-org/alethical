@@ -1,7 +1,15 @@
 import { useState, type ReactNode } from 'react';
 import type { Finding } from './api';
 import { Source, LocalLink, external, day, heldSourcePath } from './pieces';
-import { displayNote, findingCitation, fieldText, label, money, shareLabel } from './outputs';
+import {
+  displayNote,
+  findingCitation,
+  findingFields,
+  fieldText,
+  label,
+  money,
+  shareLabel,
+} from './outputs';
 
 export function FindingView({ finding: f, action }: { finding: Finding; action?: ReactNode }) {
   const [copyStatus, setCopyStatus] = useState(''),
@@ -15,7 +23,24 @@ export function FindingView({ finding: f, action }: { finding: Finding; action?:
   const sourceUrl = external(first?.original_url) ?? external(first?.source_url);
   return (
     <>
-      <strong>{f.title}</strong>
+      {f.kind === 'filing_flow' && f.fields.from_path && f.fields.to_path ? (
+        <strong>
+          <LocalLink path={String(f.fields.from_path)}>{String(f.fields.from_name)}</LocalLink>
+          {' · '}
+          {String(f.fields.relationship)}
+          {' · '}
+          <LocalLink path={String(f.fields.to_path)}>{String(f.fields.to_name)}</LocalLink>
+        </strong>
+      ) : (
+        <strong>{f.title}</strong>
+      )}
+      {f.kind === 'filing_flow' && f.fields.amount != null && (
+        <span className="wk-flow-value">
+          <strong>{money(String(f.fields.amount))}</strong>
+          {f.fields.share && <> · {f.fields.share} of contributions received</>}
+          {f.fields.payment_date && <> · {day(String(f.fields.payment_date))}</>}
+        </span>
+      )}
       {f.kind === 'payment' && (
         <span>
           {' '}
@@ -25,7 +50,7 @@ export function FindingView({ finding: f, action }: { finding: Finding; action?:
           {f.fields.amount != null ? money(String(f.fields.amount)) : 'Amount not reported'}
         </span>
       )}
-      {!!f.export_rows.chart?.length && (
+      {f.kind !== 'filing_flow' && !!f.export_rows.chart?.length && (
         <div className="wk-chart">
           <table>
             <caption>Saved chart figures</caption>
@@ -54,7 +79,7 @@ export function FindingView({ finding: f, action }: { finding: Finding; action?:
         <details className="wk-details">
           <summary>Record details</summary>
           <dl className="wk-facts">
-            {Object.entries(f.fields).map(([k, v]) => (
+            {findingFields(f).map(([k, v]) => (
               <div key={k}>
                 <dt>{label(k)}</dt>
                 <dd>{fieldText(k, v)}</dd>

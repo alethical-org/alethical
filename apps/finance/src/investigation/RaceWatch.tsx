@@ -7,7 +7,14 @@ import { useAddressState } from '../ui/addressState';
 import { BackLink } from '../ui/parts';
 import { formatDay } from '../ui/money';
 import { useFinanceSession } from '../auth/session';
-import { useWrite, type InvestigationContext, type SavedSearch } from '../workspace/api';
+import { WorkspaceNav } from '../workspace/WorkspaceNav';
+import {
+  useWorkspace,
+  useWrite,
+  type WorkspaceSummary,
+  type InvestigationContext,
+  type SavedSearch,
+} from '../workspace/api';
 import { downloadFile, makeCsv } from '../workspace/outputs';
 import {
   defaultCutoffs,
@@ -43,6 +50,7 @@ export function RaceWatch() {
     example: '',
   });
   const session = useFinanceSession();
+  const summary = useWorkspace<WorkspaceSummary>(session.canEdit ? 'summary' : null);
   const { write, busy, error: saveError } = useWrite();
   const [file, show] = useState<LocalFile | null>(null);
   const [error, fail] = useState('');
@@ -164,208 +172,221 @@ export function RaceWatch() {
     set({ ...defaultCutoffs, file: '', race: '', example: example ? '1' : '' });
   }
   return (
-    <main id="main" className="f-page inv-main">
-      <div className="inv-content">
-        <BackLink
-          {...(returnTarget(loc.search) ?? {
-            name: 'Elections',
-            to: '/research/elections',
-          })}
-        />
-        <h1 tabIndex={-1}>Race watch</h1>
-        <p>Compare independent spending at two filing cutoffs</p>
-        {records && (
-          <section className="inv-card">
-            <h2>{race}</h2>
-            <p>{isExample ? 'Fictional example records' : source}</p>
-            <div className="inv-controls">
-              {currentFile && (
-                <label>
-                  Race and jurisdiction (optional)
-                  <input
-                    maxLength={150}
-                    value={cut.race}
-                    onChange={(e) => set({ race: e.target.value })}
-                  />
-                </label>
-              )}
-              {(['before', 'after'] as const).map((key) => (
-                <label key={key}>
-                  {key === 'before' ? 'Baseline cutoff' : 'Compare with cutoff'}
-                  {isExample ? (
-                    <select
-                      value={cut[key]}
-                      onChange={(e) => {
-                        setVisible(25);
-                        set({ [key]: e.target.value });
-                      }}
-                    >
-                      {[...new Set([...exampleCutoffs, cut[key]])].sort().map((d) => (
-                        <option key={d} value={d}>
-                          {formatDay(d)}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
+    <main id="main" className="f-page inv-main race-watch-page">
+      <div className={session.canEdit ? 'f-content wk-shell' : 'f-content'}>
+        {session.canEdit && <WorkspaceNav counts={summary.data ?? undefined} />}
+        <div className="inv-content">
+          <BackLink
+            {...(returnTarget(loc.search) ?? {
+              name: 'Elections',
+              to: '/research/elections',
+            })}
+          />
+          <h1 tabIndex={-1}>Race watch</h1>
+          <p>Compare independent spending at two filing cutoffs</p>
+          {records && (
+            <section className="inv-card">
+              <h2>{race}</h2>
+              <p>{isExample ? 'Fictional example records' : source}</p>
+              <div className="inv-controls">
+                {currentFile && (
+                  <label>
+                    Race and jurisdiction (optional)
                     <input
-                      type="date"
-                      value={cut[key]}
-                      onChange={(e) => {
-                        setVisible(25);
-                        set({ [key]: e.target.value });
-                      }}
+                      maxLength={150}
+                      value={cut.race}
+                      onChange={(e) => set({ race: e.target.value })}
                     />
-                  )}
-                </label>
-              ))}
-            </div>
-            {!valid && <p role="alert">Choose an end date on or after the baseline cutoff</p>}
-            {snapshot && (
-              <>
-                <dl className="inv-topic-grid">
-                  {[
-                    [formatDay(cut.before), raceMoney(snapshot.baseline)],
-                    [formatDay(cut.after), raceMoney(snapshot.comparison)],
-                    ['Difference', raceMoney(snapshot.net)],
-                  ].map(([k, v], idx) => (
-                    <div key={idx}>
-                      <dt>{k}</dt>
-                      <dd style={{ margin: 0 }} className="inv-summary">
-                        {v}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-                <p>
-                  New filings {raceMoney(snapshot.additions)} · amendments{' '}
-                  {raceMoney(snapshot.amendments)}
+                  </label>
+                )}
+                {(['before', 'after'] as const).map((key) => (
+                  <label key={key}>
+                    {key === 'before' ? 'Baseline cutoff' : 'Compare with cutoff'}
+                    {isExample ? (
+                      <select
+                        value={cut[key]}
+                        onChange={(e) => {
+                          setVisible(25);
+                          set({ [key]: e.target.value });
+                        }}
+                      >
+                        {[...new Set([...exampleCutoffs, cut[key]])].sort().map((d) => (
+                          <option key={d} value={d}>
+                            {formatDay(d)}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="date"
+                        value={cut[key]}
+                        onChange={(e) => {
+                          setVisible(25);
+                          set({ [key]: e.target.value });
+                        }}
+                      />
+                    )}
+                  </label>
+                ))}
+              </div>
+              {!valid && <p role="alert">Choose an end date on or after the baseline cutoff</p>}
+              {snapshot && (
+                <>
+                  <dl className="inv-topic-grid">
+                    {[
+                      [formatDay(cut.before), raceMoney(snapshot.baseline)],
+                      [formatDay(cut.after), raceMoney(snapshot.comparison)],
+                      ['Difference', raceMoney(snapshot.net)],
+                    ].map(([k, v], idx) => (
+                      <div key={idx}>
+                        <dt>{k}</dt>
+                        <dd style={{ margin: 0 }} className="inv-summary">
+                          {v}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p>
+                    New filings {raceMoney(snapshot.additions)} · amendments{' '}
+                    {raceMoney(snapshot.amendments)}
+                  </p>
+                  <p className="inv-muted">
+                    {!isExample &&
+                      'Only filings in this file are included. Race, jurisdiction, expenditure type and completeness are unverified. '}
+                    Each cutoff uses the latest filing available on that date. Payment dates show
+                    when the money was spent.
+                  </p>
+                </>
+              )}
+            </section>
+          )}
+          {snapshot && (
+            <section className="inv-card">
+              <h2>What changed</h2>
+              {snapshot.changes.length === 0 ? (
+                <p>No differences between these cutoffs</p>
+              ) : (
+                <RaceChanges
+                  changes={snapshot.changes.slice(0, visible)}
+                  source={source}
+                  example={isExample}
+                />
+              )}
+              {snapshot.changes.length > visible && (
+                <button className="f-btn f-btn-secondary" onClick={() => setVisible(visible + 25)}>
+                  Show more changes
+                </button>
+              )}
+              <div className="inv-controls">
+                <button
+                  className="f-btn f-btn-primary"
+                  disabled={preparing}
+                  onClick={downloadBrief}
+                >
+                  {preparing ? 'Preparing PDF…' : 'Prepare briefing PDF'}
+                </button>
+                {snapshot.changes.length > 0 && (
+                  <button
+                    className="f-btn f-btn-secondary"
+                    onClick={() =>
+                      downloadFile(
+                        new Blob([makeCsv(briefing(), 'filing_changes')], {
+                          type: 'text/csv;charset=utf-8',
+                        }),
+                        'race-filing-changes.csv',
+                      )
+                    }
+                  >
+                    Export filing changes CSV
+                  </button>
+                )}
+                {session.canEdit && (
+                  <button
+                    className="f-btn f-btn-secondary"
+                    disabled={busy || saved === ownerKey}
+                    onClick={async () => {
+                      if (
+                        await write<SavedSearch>('saved-searches', 'POST', {
+                          context,
+                        })
+                      )
+                        markSaved(ownerKey);
+                    }}
+                  >
+                    {busy ? 'Saving…' : saved === ownerKey ? 'Race followed' : 'Follow race'}
+                  </button>
+                )}
+              </div>
+              {saved === ownerKey && (
+                <p role="status">
+                  Both filing cutoffs saved ·{' '}
+                  <Link to={withFrom(hrefFor('reports'), loc.pathname + loc.search)}>
+                    Saved investigations in My Reports
+                  </Link>
                 </p>
-                <p className="inv-muted">
-                  {!isExample &&
-                    'Only filings in this file are included. Race, jurisdiction, expenditure type and completeness are unverified. '}
-                  Each cutoff uses the latest filing available on that date. Payment dates show when
-                  the money was spent.
-                </p>
-              </>
-            )}
-          </section>
-        )}
-        {snapshot && (
+              )}
+              {briefError && <p role="alert">{briefError}</p>}
+              {saveError && <p role="alert">{saveError}</p>}
+            </section>
+          )}
           <section className="inv-card">
-            <h2>What changed</h2>
-            {snapshot.changes.length === 0 ? (
-              <p>No differences between these cutoffs</p>
-            ) : (
-              <RaceChanges
-                changes={snapshot.changes.slice(0, visible)}
-                source={source}
-                example={isExample}
-              />
-            )}
-            {snapshot.changes.length > visible && (
-              <button className="f-btn f-btn-secondary" onClick={() => setVisible(visible + 25)}>
-                Show more changes
-              </button>
-            )}
-            <div className="inv-controls">
-              <button className="f-btn f-btn-primary" disabled={preparing} onClick={downloadBrief}>
-                {preparing ? 'Preparing PDF…' : 'Prepare briefing PDF'}
-              </button>
-              {snapshot.changes.length > 0 && (
-                <button
-                  className="f-btn f-btn-secondary"
-                  onClick={() =>
-                    downloadFile(
-                      new Blob([makeCsv(briefing(), 'filing_changes')], {
-                        type: 'text/csv;charset=utf-8',
-                      }),
-                      'race-filing-changes.csv',
-                    )
-                  }
-                >
-                  Export filing changes CSV
-                </button>
-              )}
-              {session.canEdit && (
-                <button
-                  className="f-btn f-btn-secondary"
-                  disabled={busy || saved === ownerKey}
-                  onClick={async () => {
-                    if (
-                      await write<SavedSearch>('saved-searches', 'POST', {
-                        context,
-                      })
-                    )
-                      markSaved(ownerKey);
-                  }}
-                >
-                  {busy ? 'Saving…' : saved === ownerKey ? 'Race followed' : 'Follow race'}
-                </button>
-              )}
-            </div>
-            {saved === ownerKey && (
-              <p role="status">
-                Both filing cutoffs saved ·{' '}
-                <Link to={hrefFor('saved-searches')}>Saved searches</Link>
+            <h2>Compare a filing CSV</h2>
+            {cut.file && !currentFile && (
+              <p>
+                Choose the original CSV to reopen this comparison for {formatDay(cut.before)} to{' '}
+                {formatDay(cut.after)}
               </p>
             )}
-            {briefError && <p role="alert">{briefError}</p>}
-            {saveError && <p role="alert">{saveError}</p>}
-          </section>
-        )}
-        <section className="inv-card">
-          <h2>Compare a filing CSV</h2>
-          {cut.file && !currentFile && (
             <p>
-              Choose the original CSV to reopen this comparison for {formatDay(cut.before)} to{' '}
-              {formatDay(cut.after)}
+              Choose records for one race and jurisdiction. The file stays in this browser for this
+              visit
             </p>
-          )}
-          <p>
-            Choose records for one race and jurisdiction. The file stays in this browser for this
-            visit
-          </p>
-          <div className="inv-controls">
-            <label>
-              Choose a CSV file
-              <input
-                style={{ width: '100%', minWidth: 0, boxSizing: 'border-box' }}
-                type="file"
-                accept=".csv,text/csv"
-                onChange={(e) => {
-                  const doc = e.target.files?.[0];
-                  e.target.value = '';
-                  if (doc) void readFile(doc);
-                }}
-              />
-            </label>
-            <button
-              className="f-btn f-btn-secondary"
-              onClick={() =>
-                downloadFile(
-                  new Blob([exampleCsv.split('\r\n').slice(0, 3).join('\r\n') + '\r\n'], {
-                    type: 'text/csv',
-                  }),
-                  'race-watch-template.csv',
-                )
-              }
-            >
-              Download the template
-            </button>
-            {!isExample && (
-              <button className="f-btn f-btn-secondary" onClick={() => reset(true)}>
-                Load the fictional example
+            <div className="inv-controls">
+              <label>
+                Choose a CSV file
+                <input
+                  style={{
+                    width: '100%',
+                    minWidth: 0,
+                    boxSizing: 'border-box',
+                  }}
+                  type="file"
+                  accept=".csv,text/csv"
+                  onChange={(e) => {
+                    const doc = e.target.files?.[0];
+                    e.target.value = '';
+                    if (doc) void readFile(doc);
+                  }}
+                />
+              </label>
+              <button
+                className="f-btn f-btn-secondary"
+                onClick={() =>
+                  downloadFile(
+                    new Blob([exampleCsv.split('\r\n').slice(0, 3).join('\r\n') + '\r\n'], {
+                      type: 'text/csv',
+                    }),
+                    'race-watch-template.csv',
+                  )
+                }
+              >
+                Download the template
               </button>
-            )}
-            {cut.file && !currentFile && (
-              <button className="f-btn f-btn-secondary" onClick={() => reset(false)}>
-                Start a new comparison
-              </button>
-            )}
-          </div>
-          {error && <p role="alert">{error}</p>}
-          <Link to={sourceLink}>Research money by race</Link>
-        </section>
+              {!isExample && (
+                <button className="f-btn f-btn-secondary" onClick={() => reset(true)}>
+                  Load the fictional example
+                </button>
+              )}
+              {cut.file && !currentFile && (
+                <button className="f-btn f-btn-secondary" onClick={() => reset(false)}>
+                  Start a new comparison
+                </button>
+              )}
+            </div>
+            {error && <p role="alert">{error}</p>}
+            <Link to={sourceLink}>Research money by race</Link>
+          </section>
+        </div>
       </div>
     </main>
   );

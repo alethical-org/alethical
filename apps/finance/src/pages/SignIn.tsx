@@ -54,6 +54,13 @@ export function SignIn({ investor = false }: { investor?: boolean }) {
   const moved = useRef(false);
   // Set at once on a press, before the busy state redraws, so a double press sends once.
   const inFlight = useRef(false);
+  const currentRequest = useRef(0);
+  useEffect(
+    () => () => {
+      currentRequest.current += 1;
+    },
+    [],
+  );
 
   useEffect(() => {
     if (status === 'granted' || status === 'no-access') navigate(next, { replace: true });
@@ -115,6 +122,17 @@ export function SignIn({ investor = false }: { investor?: boolean }) {
     }
   }
 
+  function leaveForm(destination: 'options' | 'email') {
+    if (busy === 'verify' || finishing) return;
+    currentRequest.current += 1;
+    inFlight.current = false;
+    setBusy(null);
+    setError(null);
+    setResent(false);
+    setCode('');
+    goTo(destination);
+  }
+
   async function sendCode(event?: FormEvent) {
     event?.preventDefault();
     // A busy button stays focusable (aria-disabled), so a repeat press stops here.
@@ -128,7 +146,9 @@ export function SignIn({ investor = false }: { investor?: boolean }) {
     setBusy(step === 'code' ? 'resend' : 'send');
     setError(null);
     setResent(false);
+    const id = ++currentRequest.current;
     const result = await requestSignInCode(apiBaseUrl, address);
+    if (id !== currentRequest.current) return;
     inFlight.current = false;
     setBusy(null);
     if (result.kind === 'invalid-email') {
@@ -216,11 +236,8 @@ export function SignIn({ investor = false }: { investor?: boolean }) {
         <button
           type="button"
           className="link access-back"
-          onClick={() => {
-            setError(null);
-            setResent(false);
-            goTo('options');
-          }}
+          aria-disabled={busy === 'verify' || finishing}
+          onClick={() => leaveForm('options')}
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path
@@ -297,7 +314,10 @@ export function SignIn({ investor = false }: { investor?: boolean }) {
             autoCorrect="off"
             spellCheck={false}
             value={password}
-            onChange={(event) => setPassword(event.target.value)}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              if (error === 'credentials' || error === 'password-refused') setError(null);
+            }}
             disabled={busy !== null || finishing}
             aria-invalid={error === 'credentials' || error === 'password-refused'}
             aria-describedby={
@@ -329,7 +349,10 @@ export function SignIn({ investor = false }: { investor?: boolean }) {
             inputMode="email"
             autoComplete="email"
             value={email}
-            onChange={(event) => setEmail(event.target.value)}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              if (error === 'email') setError(null);
+            }}
             readOnly={busy !== null}
             aria-invalid={error === 'email'}
             aria-describedby={error === 'email' ? 'email-error' : undefined}
@@ -365,7 +388,10 @@ export function SignIn({ investor = false }: { investor?: boolean }) {
               autoComplete="one-time-code"
               maxLength={8}
               value={code}
-              onChange={(event) => setCode(event.target.value)}
+              onChange={(event) => {
+                setCode(event.target.value);
+                if (error === 'code') setError(null);
+              }}
               readOnly={busy === 'verify' || finishing}
               aria-invalid={error === 'code'}
               aria-describedby={error === 'code' ? 'code-error' : undefined}
@@ -394,12 +420,8 @@ export function SignIn({ investor = false }: { investor?: boolean }) {
             <button
               type="button"
               className="link"
-              onClick={() => {
-                setError(null);
-                setResent(false);
-                setCode('');
-                goTo('email');
-              }}
+              aria-disabled={busy === 'verify' || finishing}
+              onClick={() => leaveForm('email')}
             >
               Use another email
             </button>

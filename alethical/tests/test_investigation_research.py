@@ -482,3 +482,42 @@ def test_spending_without_registration_can_still_be_read_and_saved(finance_db):
         )["findings"]
         == response["findings"]
     )
+
+
+def test_legislation_overview_counts_session_records_without_multiplying_bills(
+    finance_db,
+):
+    from datetime import UTC, datetime
+    from sqlalchemy import select
+    from alethical.tests.test_finance_legislative_reads import _bill, _event
+
+    bill = _bill(finance_db)
+    session = finance_db.get(m.LegislativeSession, bill.session_id)
+    scope = {"topic": "bills", "tab": "overview", "q": session.name}
+    before = research.read(finance_db, scope)
+    row = before["findings"][0]["fields"]
+    assert row["session_type"] == "regular"
+    assert row["session_id"] == str(session.id)
+    for chamber in ("house", "senate"):
+        filtered = research.read(
+            finance_db,
+            {
+                "topic": "bills",
+                "tab": "bills",
+                "session": row["session_id"],
+                "chamber": chamber,
+            },
+        )
+        assert filtered["total"] == row[f"{chamber}_bills"]
+        assert filtered["session_name"] == session.name
+    assert row["house_bills"] + row["senate_bills"] == row["bills"]
+    assert row["committees_with_roster"] >= 0
+
+    member = finance_db.scalar(select(m.Legislator))
+    _event(finance_db, bill, member, datetime(2025, 3, 1, tzinfo=UTC))
+    after = research.read(finance_db, scope)
+    new = after["findings"][0]["fields"]
+    assert new["recorded_roll_calls"] == row["recorded_roll_calls"] + 1
+    assert new["bills"] == row["bills"]
+    assert new["committees_with_roster"] == row["committees_with_roster"]
+    assert before["source_version"] != after["source_version"]

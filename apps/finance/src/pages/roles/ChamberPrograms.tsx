@@ -1,6 +1,7 @@
 import { Link } from '../../router';
 import { withFrom } from '../../returnContext';
 import { hrefFor } from '../../routes';
+import { FilingMoneyFlow } from '../committee/FilingMoneyFlow';
 
 const programSource = 'https://www.mnchamber.com/your-voice/elections';
 const policyQuestion = hrefFor('investigate', {}, { q: 'HF 5' });
@@ -88,11 +89,9 @@ export function ChamberPrograms({ here }: { here: string }) {
           <Link to={withFrom(hrefFor('committee', { id: '41047' }, { tab: 'independent' }), here)}>
             Pro Jobs Majority · Outside spending
           </Link>
-          <p>
-            <ProJobsFilingLink here={here} />
-          </p>
         </li>
       </ul>
+      <FilingMoneyFlow here={here} />
       <a href={programSource} target="_blank" rel="noreferrer">
         How the Chamber describes its political programs
       </a>

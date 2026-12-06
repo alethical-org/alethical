@@ -188,15 +188,15 @@ describe('the Finance shell', () => {
   it('shows Finance Home in the shell to a listed account', async () => {
     await renderAt('/home', fakeSupabase(SIGNED_IN));
     expect(container.querySelector('header.f-nav')).not.toBeNull();
-    const logo = container.querySelector<HTMLAnchorElement>('a.f-nav-lockup')!;
-    expect(logo.getAttribute('aria-label')).toBe('Alethical.AI home');
-    expect(logo.getAttribute('href')).toBe('/home');
+    const logo = container.querySelector('.f-nav-lockup')!;
+    expect(logo.getAttribute('aria-label')).toBe('Alethical.AI');
+    expect(logo.closest('a')).toBeNull();
     expect(logo.textContent).toBe('ALETHICAL.AI');
     expect(container.querySelector('header.f-nav')?.textContent).not.toContain('Finance');
     expect(container.querySelector('header [role="search"]')).toBeNull();
     expect(container.querySelectorAll('main [role="search"]')).toHaveLength(1);
     expect(container.querySelector('h1')?.textContent).toBe('What are you investigating?');
-    expect(document.title).toBe('Home · Alethical.AI');
+    expect(document.title).toBe('Dashboard · Alethical.AI');
   });
 
   it('enters each directory from Home and keeps the checking tools off it', async () => {
@@ -276,7 +276,7 @@ describe('the Finance shell', () => {
 
 it('keeps typing focus across name-search paths but focuses ordinary destinations', async () => {
   await renderAt('/money/names/Example', fakeSupabase(SIGNED_IN));
-  const input = container.querySelector<HTMLInputElement>('input')!;
+  const input = container.querySelector<HTMLInputElement>('main input')!;
   input.focus();
   await act(async () => navigate('/money/names/Other', { replace: true, preserveFocus: true }));
   expect(document.activeElement).toBe(input);

@@ -122,7 +122,7 @@ function CollectionRows({ report, group }: { report: ReportDetail; group: Group 
                 {cursors.length > 1 && (
                   <button
                     type="button"
-                    className="f-btn-secondary"
+                    className="f-btn f-btn-secondary"
                     onClick={() => setCursors(cursors.slice(0, -1))}
                   >
                     Previous
@@ -131,7 +131,7 @@ function CollectionRows({ report, group }: { report: ReportDetail; group: Group 
                 {data.next_after !== null && (
                   <button
                     type="button"
-                    className="f-btn-secondary"
+                    className="f-btn f-btn-secondary"
                     onClick={() => setCursors([...cursors, data.next_after])}
                   >
                     Next
@@ -206,7 +206,7 @@ export function BulkEvidence({ report }: { report: ReportDetail }) {
         {report.export_kinds.map((k) => (
           <button
             type="button"
-            className="f-btn-secondary"
+            className="f-btn f-btn-secondary"
             key={k}
             disabled={busy}
             onClick={() => void save(k)}

@@ -43,7 +43,7 @@ export function VendorNames() {
   return (
     <main id="main" className="f-page inv-main">
       <div className="inv-content">
-        <BackLink {...(returnTarget(loc.search) ?? { name: 'Home', to: '/home' })} />
+        <BackLink {...(returnTarget(loc.search) ?? { name: 'Dashboard', to: '/home' })} />
         <h1 tabIndex={-1}>Compare vendor names</h1>
         <form
           className="inv-controls"

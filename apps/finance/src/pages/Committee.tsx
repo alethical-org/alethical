@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { boardRecordUrl } from '@alethical/shared/boardRecordLink';
 import { campaignMoneyHistoryYears } from '@alethical/shared/campaignMoneyYears';
 import {
@@ -25,13 +25,14 @@ import { formatDay, formatMoney } from '../ui/money';
 import { PAYMENT_FILE_LABELS, paymentCopyLines } from '@alethical/shared/paymentCopyDates';
 
 import { apiPath, useRead } from '../api/read';
-import { useLocation } from '../router';
+import { cameByHistory, useLocation } from '../router';
 import { returnTarget } from '../returnContext';
 import { hrefFor, isBuilt, type RouteMatch } from '../routes';
 import { useAddressState } from '../ui/addressState';
 import { Dropdown, Empty, EvidencePanel, Refused, type Evidence } from '../ui/controls';
 import { BackLink, SourcesAndUpdates, WithArrow } from '../ui/parts';
 import { ProJobsFilingLink } from './roles/ChamberPrograms';
+import { FilingMoneyFlow } from './committee/FilingMoneyFlow';
 import { CommitteeOfficers, CommitteeTransfers } from './roles/OfficerRecords';
 import { IndependentCard, RelatedCard } from './committee/Aside';
 import { MediaBuysCard } from './media/MediaBuysCard';
@@ -184,6 +185,8 @@ export function Committee({ match }: { match: RouteMatch }) {
   // older links carried `q`, which still opens the same filter.
   const nameFilter = address.name || address.q;
   const focusIndependent = address.tab === 'independent';
+  const showFilingFlow =
+    registration === '41047' && (focusIndependent || address.tab === 'expenditures');
   const tab: TabKey = isTab(address.tab) ? address.tab : 'individuals';
   const sort: SortKey = isSort(address.sort) ? address.sort : 'total';
   const isMade = tab === 'made';
@@ -316,15 +319,27 @@ export function Committee({ match }: { match: RouteMatch }) {
 
   // An address with tab=independent opens the page at the Independent expenditures card.
   const independentShown = independent.data !== null;
+  const focusedFilingAddress = useRef<string | null>(null);
+  const committeeLoaded = !!record;
   useEffect(() => {
-    if (!focusIndependent || !independentShown) return;
-    const element = document.getElementById('committee-ie');
+    if (
+      !focusIndependent ||
+      !committeeLoaded ||
+      cameByHistory() ||
+      focusedFilingAddress.current === here ||
+      (!showFilingFlow && !independentShown)
+    )
+      return;
+    const element = document.getElementById(
+      showFilingFlow ? 'pro-jobs-filing-flow' : 'committee-ie',
+    );
     if (!element) return;
+    focusedFilingAddress.current = here;
     window.scrollTo({
       top: element.getBoundingClientRect().top + window.scrollY - 80,
     });
     element.focus({ preventScroll: true });
-  }, [focusIndependent, independentShown]);
+  }, [focusIndependent, independentShown, showFilingFlow, committeeLoaded, here]);
 
   const registerKind =
     record?.register.kind ?? registerKindFromEntityType(record?.entity_type ?? null);
@@ -565,11 +580,12 @@ export function Committee({ match }: { match: RouteMatch }) {
           </h1>
         </header>
 
-        {registration === '41047' && (
+        {registration === '41047' && !showFilingFlow && (
           <p className="f-scope">
             <ProJobsFilingLink here={here} />
           </p>
         )}
+        {showFilingFlow && <FilingMoneyFlow here={here} showExpenditure />}
         <CommitteeOfficers id={registration} />
         <div className="cmt-layout">
           <div className="cmt-main">

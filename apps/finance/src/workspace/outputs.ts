@@ -59,6 +59,9 @@ export function money(value: string) {
 // These are monetary facts in the source schemas. Registry, order and invoice identifiers retain every digit.
 const monetaryFields = new Set([
   'amount',
+  'cash',
+  'in_kind',
+  'denominator',
   'total',
   'gross',
   'net',
@@ -101,6 +104,14 @@ export function fieldText(key: string, value: Scalar) {
   if (key.endsWith('_percent') && /^-?\d+(\.\d+)?$/.test(String(value))) return String(value) + '%';
   return String(value);
 }
+export function findingFields(f: Finding) {
+  return Object.entries(f.fields).filter(
+    ([key, value]) =>
+      f.kind !== 'filing_flow' ||
+      (!['from_path', 'to_path', 'from_name', 'to_name', 'relationship'].includes(key) &&
+        !(key === 'amount' && value == null)),
+  );
+}
 export function exactSourceAmounts(f: Finding) {
   return Object.entries(f.fields)
     .flatMap(([key, v]) => {
@@ -117,7 +128,10 @@ export function shareLabel(value: Scalar) {
   const n = Number(value);
   if (!Number.isFinite(n)) return 'Undetermined';
   if (n > 0 && n < 0.001) return '<0.1%';
-  return n.toLocaleString('en-US', { style: 'percent', maximumFractionDigits: 1 });
+  return n.toLocaleString('en-US', {
+    style: 'percent',
+    maximumFractionDigits: 1,
+  });
 }
 export function findingCitation(f: Finding) {
   return [
@@ -177,7 +191,14 @@ export function makeCsv(r: ReportDetail, kind: ExportKind) {
       } as Record<string, Scalar>;
     }),
   );
-  const names = [...new Set([...columns[kind], ...records.flatMap((row) => Object.keys(row))])];
+  const relationshipChart =
+    kind === 'chart' && records.length > 0 && records.every((row) => !!row.relationship);
+  const names = [
+    ...new Set([
+      ...(relationshipChart ? [] : columns[kind]),
+      ...records.flatMap((row) => Object.keys(row)),
+    ]),
+  ];
   const rows: Scalar[][] = [
     ['report', r.title],
     ['saved_version', reportVersion(r)],
@@ -202,7 +223,8 @@ export function makeCsv(r: ReportDetail, kind: ExportKind) {
   return '\uFEFF' + rows.map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 export function chartCsv(records: Record<string, Scalar>[]) {
-  const names = [...new Set([...columns.chart, ...records.flatMap((row) => Object.keys(row))])];
+  const base = records.length && records.every((row) => !!row.relationship) ? [] : columns.chart;
+  const names = [...new Set([...base, ...records.flatMap((row) => Object.keys(row))])];
   return (
     '\uFEFF' +
     [names, ...records.map((row) => names.map((key) => row[key] ?? null))]

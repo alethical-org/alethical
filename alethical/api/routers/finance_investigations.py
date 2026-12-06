@@ -4,7 +4,11 @@ from decimal import Decimal
 from typing import Literal
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
-from alethical.api.services import committee_finance, finance_investigations
+from alethical.api.services import (
+    committee_finance,
+    finance_filing_flow,
+    finance_investigations,
+)
 from alethical.api.services import investigation_vendors as vendors
 from alethical.db.session import get_db
 
@@ -33,6 +37,11 @@ def read_investigation(
             db, scope, limit=limit, offset=offset, version=version
         )
     }
+
+
+@router.get("/investigations/filing-flow/pro-jobs-majority")
+def pro_jobs_filing_flow():
+    return {"data": finance_filing_flow.read()}
 
 
 @router.get("/investigations/vendor-ranking")

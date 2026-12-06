@@ -722,6 +722,68 @@ describe('Campaign money directory', () => {
     ).toEqual(['NAME', 'TYPE', 'REGISTRATION NUMBER', 'REGISTRATION STATUS']);
   });
 
+  it.each([
+    ['committees', 'political_committee_or_fund', 'Committees and funds', 'PF'],
+    ['party', 'party_unit', 'Party units', 'CAU'],
+  ])('keeps a Dashboard directory search within %s', async (directory, kind, title, type) => {
+    await render('/money?directory=' + directory + '&q=former&type=' + type, () =>
+      json(register({ kind })),
+    );
+    expect(container.querySelector('h1')?.textContent).toBe(title);
+    const reads = registerRequests().map((url) => new URL(url).searchParams);
+    expect(reads.length).toBeGreaterThan(0);
+    for (const params of reads) {
+      expect(params.get('kind')).toBe(kind);
+      expect(params.get('earlier_names')).toBe('true');
+      expect(params.get('filed_type')).toBe(type);
+    }
+    expect(container.querySelector('[role="tablist"]')).toBeNull();
+    expect(container.querySelector('fieldset input[type="checkbox"]') !== null).toBe(
+      directory === 'committees',
+    );
+  });
+
+  it('starts a Minnesota connections search at Minnesota, and can clear applied filters without losing the earlier-name query', async () => {
+    await render(
+      '/money?directory=committees&q=Former&type=PF&investigation=connections&officerRole=Chair&during=false',
+      (url) =>
+        new URL(url).pathname.endsWith('/role-records')
+          ? json({ scope: {}, source_version: 'unit', total: 0, findings: [], gaps: [] })
+          : json(register()),
+    );
+    const connection = new URL(requests.find((url) => url.includes('role-records'))!);
+    expect(connection.searchParams.get('jurisdiction')).toBe('Minnesota');
+    expect(connection.searchParams.get('role')).toBe('Chair');
+    expect(connection.searchParams.get('during')).toBe('false');
+    const clear = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Clear filters',
+    );
+    expect(clear).toBeDefined();
+    await act(async () => clear!.click());
+    await settle();
+    const address = new URLSearchParams(window.location.search);
+    expect([...address.entries()]).toEqual([
+      ['directory', 'committees'],
+      ['q', 'Former'],
+    ]);
+    expect(container.querySelector<HTMLInputElement>('#directory-search')?.value).toBe('Former');
+  });
+
+  it('clears a party filed type while keeping its own directory and search', async () => {
+    await render('/money?directory=party&type=SPU&q=Former', () =>
+      json(register({ kind: 'party_unit' })),
+    );
+    const clear = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Clear filters',
+    );
+    expect(clear).toBeDefined();
+    await act(async () => clear!.click());
+    await settle();
+    expect(new URLSearchParams(window.location.search).get('q')).toBe('Former');
+    expect(container.querySelector('h1')?.textContent).toBe('Party units');
+    expect(container.querySelector<HTMLSelectElement>('select')?.value).toBe('');
+  });
+
   it('honours ?tab=party and ?tab=committees from Finance Home', async () => {
     await render('/money?tab=party&from=%2Fhome', () =>
       json(

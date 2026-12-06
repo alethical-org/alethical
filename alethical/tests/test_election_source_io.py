@@ -495,11 +495,16 @@ def test_async_interrupt_during_cleanup_still_drains_started_jobs(monkeypatch, o
             if interrupted.is_set():
                 assert any(future.running() for future in futures)
                 resumed.set()
-            else:
-                draining.set()
-                if not hasattr(signal, "pthread_kill"):
-                    signal.raise_signal(signal.SIGINT)
-            return actual_wait(futures)
+                return actual_wait(futures)
+            draining.set()
+            if not hasattr(signal, "pthread_kill"):
+                signal.raise_signal(signal.SIGINT)
+            # Linux may restart a blocking wait after SIGINT. Give Python a
+            # chance to run its pending handler while the worker is still held.
+            while True:
+                done, pending = actual_wait(futures, timeout=0.05)
+                if not pending:
+                    return done, pending
         except KeyboardInterrupt:
             interrupted.set()
             raise

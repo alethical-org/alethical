@@ -93,14 +93,17 @@ export function RegistrationHistory({
             <div className="wk-actions">
               {offset > 0 && (
                 <button
-                  className="f-btn-secondary"
+                  className="f-btn f-btn-secondary"
                   onClick={() => setOffset(Math.max(0, offset - 10))}
                 >
                   Previous
                 </button>
               )}
               {data.next_offset != null && (
-                <button className="f-btn-secondary" onClick={() => setOffset(data.next_offset!)}>
+                <button
+                  className="f-btn f-btn-secondary"
+                  onClick={() => setOffset(data.next_offset!)}
+                >
                   Next
                 </button>
               )}
@@ -111,7 +114,7 @@ export function RegistrationHistory({
       {read.failed && (
         <p role="alert">
           Couldn’t load earlier roster records{' '}
-          <button className="f-btn-secondary" onClick={read.retry}>
+          <button className="f-btn f-btn-secondary" onClick={read.retry}>
             Try again
           </button>
         </p>

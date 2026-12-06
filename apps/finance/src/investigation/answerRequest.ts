@@ -3,6 +3,9 @@ import type { ReactNode } from 'react';
 import { apiPath, useRead } from '../api/read';
 import type { PeoplePage } from '../pages/People';
 import { useAddressState } from '../ui/addressState';
+import { categoryForQuery, officerQuestion, validCategory } from './dashboardMatches';
+import { isNameQuery, useInvestigationMatches } from './useInvestigationMatches';
+import { useWorkspace, type SavedInvestigation } from '../workspace/api';
 import type { Answer } from './Investigation';
 
 export function contributionQuestion(q: string) {
@@ -10,7 +13,7 @@ export function contributionQuestion(q: string) {
   const yearMatch = /\s+(?:in|during|for)\s+((?:19|20)\d{2})$/i.exec(text);
   const question = yearMatch ? text.slice(0, yearMatch.index) : text;
   const match =
-    /^where (?:did|does) (.+?)['’]s (?:campaign (?:money|funding|contributions)|donations|contributions) come from$/i.exec(
+    /^where (?:did|does) (.+?)['’]s (?:campaign (?:money|funding|contributions)|money|donations|contributions) come from$/i.exec(
       question,
     ) ??
     /^where (?:are|were) (.+?)['’]s (?:campaign )?donors from$/i.exec(question) ??
@@ -24,20 +27,59 @@ export function contributionQuestion(q: string) {
 function useInvestigationRequest() {
   const [state, set] = useAddressState({
     q: '',
+    cat: '',
     kind: '',
     year: '',
     payer: '',
     offset: '',
     version: '',
+    savedInvestigation: '',
   });
-  const geography = state.kind ? null : contributionQuestion(state.q);
-  const path = state.q.trim() && !geography ? apiPath(['finance', 'investigations'], state) : null;
+  const { cat, savedInvestigation, ...request } = state;
+  const saved = useWorkspace<SavedInvestigation>(
+    savedInvestigation ? 'investigations/' + encodeURIComponent(savedInvestigation) : null,
+  );
+  const snapshot =
+    saved.data?.id === savedInvestigation && saved.data.context.question === state.q
+      ? saved.data
+      : null;
+  const savedParams = new URLSearchParams(snapshot?.context.position.split('?')[1]);
+  const sameScope =
+    !!snapshot &&
+    ['q', 'payer', 'year', 'kind', 'cat'].every(
+      (k) => (savedParams.get(k) ?? '') === (state[k as keyof typeof state] ?? ''),
+    );
+  const restored = sameScope ? snapshot : null;
+  if (restored) request.version = restored.source_version;
+  const candidates = useInvestigationMatches(state.q, isNameQuery(state.q) && !cat && !state.kind);
+  const matches = candidates.rows;
+  const category = validCategory(cat);
+  const categoryOnly = !!category && !categoryForQuery(state.q).includes(category);
+  const officers = !categoryOnly && officerQuestion(state.q);
+  const geography = state.kind || categoryOnly ? null : contributionQuestion(state.q);
+  const path =
+    (!savedInvestigation || restored) && state.q.trim() && !geography && !categoryOnly && !officers
+      ? apiPath(['finance', 'investigations'], request)
+      : null;
   const read = useRead<Answer>(path, { sharePending: true, keepPrevious: true });
   const people = useRead<PeoplePage>(
     geography ? apiPath(['finance', 'people'], { q: geography.name, limit: 50 }) : null,
     { sharePending: true },
   );
-  return { state, set, geography, path, read, people };
+  return {
+    state,
+    set,
+    category,
+    categoryOnly,
+    officers,
+    geography,
+    path,
+    read,
+    people,
+    matches,
+    saved,
+    restored,
+  };
 }
 
 export type InvestigationRequest = ReturnType<typeof useInvestigationRequest>;

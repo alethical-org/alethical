@@ -209,12 +209,12 @@ export function Landing() {
           <div className="lp-hero-copy">
             <h1 tabIndex={-1}>A clearer view of money and media in elections and legislation</h1>
             <p>
-              We’re building a specialized AI analyst for political and policy researchers who need
-              answers no single filing can give. Today, bring your question to our team. You’ll get
-              a report with links to the original filings.
+              We’re building a specialized AI analyst to help political and investigative
+              researchers trace connections across public records and find answers no single filing
+              can give
             </p>
             <a className="lp-demo" href={CONTACT_URL}>
-              Contact our team
+              Contact us
             </a>
           </div>
         </div>

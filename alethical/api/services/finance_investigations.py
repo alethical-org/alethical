@@ -246,6 +246,12 @@ def resolve_findings(
     source_version: str | None,
     ids: Sequence[str] | None = None,
 ) -> dict:
+    if scope.get("kind") == "filing_flow":
+        from alethical.api.services import finance_filing_flow
+
+        if scope != finance_filing_flow.SCOPE:
+            raise HTTPException(422, "This filing chart scope could not be read")
+        return finance_filing_flow.read(source_version, ids)
     if scope.get("kind") == "role_records":
         from alethical.api.services import finance_role_records
 

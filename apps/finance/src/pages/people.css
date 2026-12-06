@@ -781,3 +781,13 @@ a.pp-row:active,
     text-align: left;
   }
 }
+.pp-directory-list .pp-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+@media (max-width: 767px) {
+  .pp-directory-list .pp-end {
+    align-self: center;
+    justify-content: end;
+    max-width: 10rem;
+  }
+}

@@ -24,7 +24,7 @@ const BulkEvidence = lazy(() =>
 );
 export function Report({ id }: { id: string }) {
   const loc = useLocation(),
-    raw = loc.searchParams.get('v'),
+    raw = loc.searchParams.get('v') ?? loc.searchParams.get('version'),
     valid = !raw || /^[1-9]\d{0,6}$/.test(raw);
   const read = useWorkspace<ReportDetail>(
     valid ? 'reports/' + id + (raw ? '/versions/' + raw : '') : null,
@@ -87,7 +87,11 @@ function ReportView({ report: r }: { report: ReportDetail }) {
               <button className="f-btn" disabled={busy}>
                 Save title
               </button>
-              <button className="f-btn-secondary" type="button" onClick={() => setRename(false)}>
+              <button
+                className="f-btn f-btn-secondary"
+                type="button"
+                onClick={() => setRename(false)}
+              >
                 Cancel
               </button>
             </div>
@@ -136,7 +140,7 @@ function ReportView({ report: r }: { report: ReportDetail }) {
           {r.version && (
             <button
               type="button"
-              className="f-btn-secondary"
+              className="f-btn f-btn-secondary"
               disabled={busy}
               onClick={async () => {
                 const copy = await write<ReportDetail>('reports/' + r.id + '/draft', 'POST', {
@@ -294,7 +298,7 @@ function Newer({ report: r }: { report: ReportDetail }) {
       <h2>Newer filings</h2>
       <button
         type="button"
-        className="f-btn-secondary"
+        className="f-btn f-btn-secondary"
         disabled={read.pending}
         onClick={() => (checked ? read.retry() : setChecked(true))}
       >
@@ -367,6 +371,10 @@ function Newer({ report: r }: { report: ReportDetail }) {
   );
 }
 function Outputs({ report: r }: { report: ReportDetail }) {
+  const chosen = useLocation().searchParams.get('output');
+  const ordered = (['pdf', ...r.export_kinds] as const)
+    .slice()
+    .sort((a, b) => Number(b === chosen) - Number(a === chosen));
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(''),
     [failed, setFailed] = useState(false);
@@ -419,23 +427,15 @@ function Outputs({ report: r }: { report: ReportDetail }) {
   return (
     <>
       <div className="wk-actions">
-        <button
-          type="button"
-          disabled={busy}
-          className="f-btn-secondary"
-          onClick={() => void save('pdf')}
-        >
-          Save PDF
-        </button>
-        {r.export_kinds.map((kind) => (
+        {ordered.map((kind) => (
           <button
             type="button"
-            className="f-btn-secondary"
+            className={kind === chosen ? 'f-btn' : 'f-btn f-btn-secondary'}
             key={kind}
             disabled={busy}
             onClick={() => void save(kind)}
           >
-            {outputLabels[kind]}
+            {kind === 'pdf' ? 'Save PDF' : outputLabels[kind]}
           </button>
         ))}
       </div>

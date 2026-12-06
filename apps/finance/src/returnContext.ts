@@ -1,4 +1,5 @@
 import { isBuilt, matchRoute } from './routes';
+import { topicBySlug } from './investigation/researchTopics';
 
 /**
  * Return context (Design build notes, "Return context"): a link carries the
@@ -70,6 +71,17 @@ export function returnTarget(search: string): { to: string; name: string } | nul
   const earlier = safeFrom(new URLSearchParams(search).get('from'));
   if (!earlier) return null;
   const match = matchRoute(earlier.split(/[?#]/, 1)[0]);
+  if (match?.route.name === 'research-topic' && Object.hasOwn(topicBySlug, match.params.topic)) {
+    return { to: earlier, name: topicBySlug[match.params.topic].name };
+  }
+  if (match?.route.name === 'campaign-money') {
+    const directory = addressParts(earlier).params.get('directory');
+    if (directory === 'committees' || directory === 'party')
+      return {
+        to: earlier,
+        name: directory === 'party' ? 'Party units' : 'Committees and funds',
+      };
+  }
   if (match?.route.name === 'investigate') {
     const question = addressParts(earlier).params.get('q')?.trim();
     if (question) return { to: earlier, name: '“' + question + '”' };

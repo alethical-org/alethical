@@ -91,6 +91,9 @@ def committees(
     offset: int = Query(0, ge=0),
     sort: register.CommitteeSort = "name",
     status: register.RegistrationStatus | None = None,
+    earlier_names: bool = False,
+    filed_type: Literal["PC", "PF", "IEC", "IEF", "BC", "BF", "CAU", "SPU"]
+    | None = None,
     party: str | None = Query(
         None, min_length=1, max_length=200, pattern=r"^[^\x00]*$"
     ),
@@ -110,6 +113,8 @@ def committees(
         search_registration=True,
         party=party,
         name_match=indexed_discovery_match,
+        filed_type=filed_type,
+        earlier_names=earlier_names,
     )
     return {
         "data": {
@@ -122,7 +127,13 @@ def committees(
             "held_register_total": page.held_register_total,
             "kind": kind,
             "q": q,
-            "committees": [_committee_payload(row) for row in page.committees],
+            "committees": [
+                {
+                    **_committee_payload(row),
+                    "matched_earlier_name": row.matched_earlier_name,
+                }
+                for row in page.committees
+            ],
             "page": {
                 "limit": page.limit,
                 "offset": page.offset,
