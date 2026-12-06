@@ -135,3 +135,48 @@ def test_no_chart_links_across_different_accounts_periods_or_candidates(
     with pytest.raises(HTTPException) as caught:
         flow.read()
     assert caught.value.status_code == 503
+
+
+def test_original_receipt_rows_and_shares_match_page_four():
+    import hashlib
+    import io
+
+    from pypdf import PdfReader
+
+    from alethical.api.services.investigation_documents import document_original
+
+    chart = flow.read()
+    chamber, hospital = chart["receipts"]
+    original = document_original("board-41047-2022-D-0")
+    assert original is not None
+    pdf = PdfReader(io.BytesIO(original.body))
+    assert len(pdf.pages) == chart["original"]["page_count"] == 20
+    locators = chart["original"]["row_locators"]
+    assert "paid to Arena Communications" in locators["payment"]
+    assert (
+        "affected committee" in locators["purpose"] and "17868" in locators["purpose"]
+    )
+    page = pdf.pages[3].extract_text()
+    receipts = Decimal("852302")
+    assert (
+        sum(
+            Decimal(row["fields"]["combined_contribution"]) for row in chart["receipts"]
+        )
+        == receipts
+    )
+    for row, name, amount, share in [
+        (chamber, "Minnesota Chamber of Commerce", 842302, "98.8%"),
+        (hospital, "Minn Hospital PAC", 10000, "1.2%"),
+    ]:
+        fields, citation = row["fields"], row["citations"][0]
+        assert name in page and name == fields["contributor"]
+        assert Decimal(fields["cash"]) + Decimal(fields["in_kind"]) == amount
+        assert fields["share_of_contributions"] == f"{amount / receipts:.1%}" == share
+        assert (
+            citation["document_id"] == "board-41047-2022-D-0"
+            and citation["pdf_page"] == 4
+        )
+        assert name in citation["locator"] and "Schedule A1-CR" in citation["locator"]
+        assert citation["source_version"] == hashlib.sha256(original.body).hexdigest()
+    assert "40714" in page and "40714" in hospital["citations"][0]["locator"]
+    assert hospital["fields"]["date"] == "2022-07-20"

@@ -1,3 +1,4 @@
+import { OriginalFilingRows } from './committee/OriginalFilingRows';
 import { MediaBuysCard } from './media/MediaBuysCard';
 import { useEffect, useRef } from 'react';
 
@@ -464,6 +465,9 @@ export function LegislatorProfile({ match }: { match: RouteMatch }) {
                   emptyLine="No campaign committee is confirmed for this service record"
                   from={here}
                 />
+                {record.slug === 'jim-abeler' && (
+                  <OriginalFilingRows view="candidate" here={here} />
+                )}
                 <MediaBuysCard kind="legislator" target={record.slug} name={record.full_name} />
                 {(current || (history && history.lines.length > 0)) && (
                   <section aria-labelledby="service-heading" className="lg2-section">

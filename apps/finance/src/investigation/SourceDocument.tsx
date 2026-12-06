@@ -2,12 +2,16 @@ import { useEffect, useState } from 'react';
 import { useFinanceSession } from '../auth/session';
 import { returnTarget } from '../returnContext';
 import { useLocation } from '../router';
+import { filingDocument, OriginalFilingCitation } from '../pages/committee/OriginalFilingRows';
 import { BackLink } from '../ui/parts';
 
 export function SourceDocument({ id }: { id: string }) {
   const { apiBaseUrl, accessToken } = useFinanceSession();
   const location = useLocation();
-  const back = returnTarget(location.search) ?? { to: '/research', name: 'Research' };
+  const back = returnTarget(location.search) ?? {
+    to: '/research',
+    name: 'Research',
+  };
   const page = Math.max(1, Number(location.searchParams.get('page')) || 1);
   const [result, setResult] = useState<{
     key: string;
@@ -55,9 +59,18 @@ export function SourceDocument({ id }: { id: string }) {
     <main id="main" className="f-page inv-main">
       <div className="inv-content">
         <BackLink {...back} />
-        <h1 tabIndex={-1}>Original source</h1>
+        {!(src && id === filingDocument && (page === 4 || page === 8)) && (
+          <h1 tabIndex={-1}>Original source</h1>
+        )}
         {src ? (
           <>
+            {id === filingDocument && (page === 4 || page === 8) && (
+              <OriginalFilingCitation
+                page={page}
+                row={location.searchParams.get('row')}
+                version={version}
+              />
+            )}
             <a href={src} target="_blank" rel="noreferrer">
               Open original in a new tab
             </a>

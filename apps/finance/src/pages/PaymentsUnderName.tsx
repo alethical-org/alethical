@@ -46,6 +46,7 @@ import {
   type ServerRole,
   type SpentRow,
 } from './payments/data';
+import { OriginalFilingRows } from './committee/OriginalFilingRows';
 import { quotedSpelling } from './payments/printedName';
 import './payments.css';
 import { SimilarNames, similarBack } from './payments/SimilarNames';
@@ -803,6 +804,13 @@ export function PaymentsUnderName({ match }: { match: RouteMatch }) {
             </form>
           </div>
           <div className="pn-payment-results">
+            {name === 'Arena Communications' &&
+              role === 'payee' &&
+              (address.year === 'all' || address.year === '2022') &&
+              (!address.filer || address.filer === '41047') &&
+              (!address.dataset || address.dataset === 'independent') && (
+                <OriginalFilingRows view="vendor" here={here} />
+              )}
             {!name && <p className="f-empty-box pn-gap">Enter a name as reported</p>}
             {sections.length === 0 && (
               <p className="f-empty-box pn-gap">
