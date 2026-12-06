@@ -168,6 +168,26 @@
       "sha256": "dab5f0e52f550382ab18c51b46727de4607c7fbbf18cb3814a2ef5d97c8e272c",
       "retrieved_at": "2026-12-06T03:30:56+00:00",
       "retained": false
+    },
+    "board-41047-2022-D-0": {
+      "title": "Pro Jobs Majority, 2022 September Report",
+      "official_url": "https://cfb.mn.gov/rptViewer/Main.php?do=viewPDF",
+      "sha256": "a07f2354afe5d482ec610c537458ac8b0393c58f09bc5acff26ab4eda71c43e3",
+      "retrieved_at": "2026-12-06T04:23:14+00:00",
+      "official_viewer_parameters": {
+        "searchType": "Candidate",
+        "downloadpdf": "true",
+        "year": "22",
+        "type": "pcf",
+        "period": "D",
+        "se": "0",
+        "regnum": "41047",
+        "amend": "0",
+        "disc": "",
+        "date": "",
+        "show": "0"
+      },
+      "retained": true
     }
   },
   "board_rows": [
@@ -736,6 +756,76 @@
           }
         ]
       }
+    },
+    "chamber-pro-jobs-2022-contributions": {
+      "kind": "reported_contributions",
+      "title": "Minnesota Chamber of Commerce supplied 98.8% of reported contributions",
+      "fields": {
+        "committee": "Pro Jobs Majority",
+        "registration": "41047",
+        "period_start": "2022-01-01",
+        "period_end": "2022-09-20",
+        "received_by_board": "2022-09-26",
+        "amendment_index": 0,
+        "contributor": "Minnesota Chamber of Commerce",
+        "cash": "825000.00",
+        "in_kind": "17302.00",
+        "combined_contribution": "842302.00",
+        "contributions_received": "852302.00",
+        "share_of_contributions": "98.8%",
+        "calculation": "842,302 ÷ 852,302 × 100"
+      },
+      "citations": [
+        {
+          "document_id": "board-41047-2022-D-0",
+          "pdf_page": 4,
+          "locator": "Schedule A1-CR, Minnesota Chamber of Commerce subtotal and total contributions received"
+        },
+        {
+          "document_id": "board-41047-2022-D-0",
+          "pdf_page": 1,
+          "locator": "Registration 41047, reporting period and received date"
+        }
+      ],
+      "qualifications": [
+        "The report covers contributions from January 1 through September 20, 2022"
+      ]
+    },
+    "pro-jobs-2022-arena-abeler": {
+      "kind": "independent_expenditure",
+      "title": "Pro Jobs Majority paid Arena Communications for mail ads supporting Jim Abeler",
+      "fields": {
+        "committee": "Pro Jobs Majority",
+        "registration": "41047",
+        "period_start": "2022-01-01",
+        "period_end": "2022-09-20",
+        "received_by_board": "2022-09-26",
+        "amendment_index": 0,
+        "payee": "Arena Communications",
+        "candidate_committee": "Abeler, Jim Senate Dist. 35 Committee",
+        "affected_registration": "17868",
+        "direction": "For",
+        "date": "2022-09-20",
+        "purpose": "Advertising - Print: Mail Ads",
+        "paid": "3683.00",
+        "unpaid": "0.00",
+        "in_kind": "0.00"
+      },
+      "citations": [
+        {
+          "document_id": "board-41047-2022-D-0",
+          "pdf_page": 8,
+          "locator": "Schedule B3, first entry, affected registration 17868, For checked, Arena Communications, September 20"
+        },
+        {
+          "document_id": "board-41047-2022-D-0",
+          "pdf_page": 1,
+          "locator": "Registration 41047, reporting period and received date"
+        }
+      ],
+      "qualifications": [
+        "The filing names Pro Jobs Majority as the spender"
+      ]
     }
   },
   "cases": {
@@ -838,6 +928,26 @@
         "No link to the separate KSTP invoice is established"
       ],
       "relations": []
+    },
+    "pro-jobs-majority": {
+      "title": "Pro Jobs Majority contributions and spending",
+      "finding_ids": [
+        "chamber-pro-jobs-2022-contributions",
+        "pro-jobs-2022-arena-abeler"
+      ],
+      "gaps": [
+        "The filing does not identify which contributor funded this particular payment"
+      ],
+      "relations": [
+        {
+          "subject": "chamber-pro-jobs-2022-contributions",
+          "relation": "reported_by_same_committee",
+          "object": "pro-jobs-2022-arena-abeler",
+          "basis": [
+            "Both schedules identify Pro Jobs Majority, registration 41047, in the same September report"
+          ]
+        }
+      ]
     }
   }
 }

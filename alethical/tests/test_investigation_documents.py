@@ -198,3 +198,34 @@ def test_only_signed_in_readers_can_open_intact_pinned_pdfs(monkeypatch, tmp_pat
         assert client.get(url).status_code == 503
         (tmp_path / "hf5-chamber.pdf").write_bytes(b"%PDF-1.4\nchanged")
         assert client.get(url).status_code == 503
+
+
+def test_pro_jobs_separates_reported_contributions_and_independent_spending():
+    case = docs.lookup_document_case("pro-jobs-majority")
+    assert case
+    contributions, expense = case.findings
+    f = contributions.fields
+    assert Decimal(f["cash"]) + Decimal(f["in_kind"]) == Decimal(
+        f["combined_contribution"]
+    )
+    percent = (
+        100 * Decimal(f["combined_contribution"]) / Decimal(f["contributions_received"])
+    )
+    assert f"{percent:.1f}%" == f["share_of_contributions"] == "98.8%"
+    assert contributions.citations[0].pdf_page == 4
+    assert expense.citations[0].pdf_page == 8
+    assert expense.fields["direction"] == "For" and expense.fields["paid"] == "3683.00"
+    assert expense.fields["affected_registration"] == "17868"
+    assert not contributions.export_rows and not expense.export_rows
+    assert case.gaps and case.relations[0].relation == "reported_by_same_committee"
+    document = docs.document_original(contributions.citations[0].document_id)
+    assert (
+        document
+        and sha256(document.body).hexdigest() == expense.citations[0].source_version
+    )
+    pages = PdfReader(BytesIO(document.body)).pages
+    assert all(t in pages[3].extract_text() for t in ["842,302.00", "852,302.00"])
+    assert all(
+        t in pages[7].extract_text()
+        for t in ["Abeler, Jim", "Arena Communications", "3,683.00"]
+    )
