@@ -269,8 +269,9 @@
 .inv-record header label input[type='checkbox'] {
   width: 20px;
   height: 20px;
+  min-height: 20px;
   align-self: flex-start;
-  margin: 0;
+  margin: 2px 0 0;
 }
 .inv-save-options {
   display: flex;
