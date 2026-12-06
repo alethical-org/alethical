@@ -243,6 +243,18 @@ const text = () => container.textContent ?? '';
 describe('Legislator profile', () => {
   it('shows current service, committees with their members’ accounts links, and chief-authored bills', async () => {
     await render('/legislators/patty-acomb', answering(CURRENT));
+    const voteLink = [...container.querySelectorAll('a')].find(
+      (a) => a.textContent === 'View recorded votes',
+    );
+    const votes = new URL(voteLink!.href);
+    expect(votes.pathname).toBe('/research/bills');
+    expect(Object.fromEntries(votes.searchParams)).toMatchObject({
+      tab: 'votes',
+      subject_kind: 'legislator',
+      subject: 'patty-acomb',
+      from: '/legislators/patty-acomb',
+    });
+
     expect(container.querySelector('h1')?.textContent).toBe('Patty Acomb');
     expect(text()).toContain('Serving as State Representative · House District 45B · DFL');
     expect(text()).toContain('Party as recorded: DFL');

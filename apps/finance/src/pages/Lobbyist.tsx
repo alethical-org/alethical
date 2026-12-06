@@ -1,3 +1,4 @@
+import { RegistrationHistory } from './lobbying/RegistrationHistory';
 import { ChamberPosition } from './roles/ChamberPrograms';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -47,9 +48,6 @@ const CONTRIBUTION_FILE_PAGE =
 const FAILED =
   'Couldn’t load the Board’s lobbying record. This says nothing about what was reported.';
 const ORGS_HEADING = 'Organizations represented';
-const ORGS_SCOPE =
-  'The lobbyist list shows which organizations this lobbyist represented on the copy date';
-const ORGS_NOTE = 'It does not show past clients';
 const NO_ORGS = 'The lobbyist list names no organization for this lobbyist on the copy date';
 const GAVE_SCOPE = 'Campaign contributions, separate from lobbying spending';
 const GAVE_NOTE =
@@ -464,13 +462,23 @@ export function Lobbyist({ match }: { match: RouteMatch }) {
       <div className="f-content">
         {back && <BackLink to={back.to} name={back.name} />}
         {read.loading && !missing && <LoadingLine>{LOBBYING_RECORD_LOADING}</LoadingLine>}
-        {missing && (
-          <div className="lb-state">
-            {/* The page's heading, so focus and heading navigation land on it. */}
-            <h1 tabIndex={-1} className="f-page-title lb-gone-title">
-              {notFoundLine(match.params.id)}
-            </h1>
-          </div>
+        {missing && reg && location.searchParams.get('earlier') === '1' ? (
+          <RegistrationHistory
+            key={reg}
+            principal={false}
+            id={reg}
+            from={here}
+            missingTitle={notFoundLine(match.params.id)}
+          />
+        ) : (
+          missing && (
+            <div className="lb-state">
+              {/* The page's heading, so focus and heading navigation land on it. */}
+              <h1 tabIndex={-1} className="f-page-title lb-gone-title">
+                {notFoundLine(match.params.id)}
+              </h1>
+            </div>
+          )
         )}
         {(unavailable || (read.failed && !record)) && !missing && (
           <div className="lb-state">
@@ -494,7 +502,14 @@ export function Lobbyist({ match }: { match: RouteMatch }) {
                 {name}
               </h1>
             </header>
-            {reg === '5013' && <ChamberPosition here={here} signer />}
+            {reg === '5013' ? (
+              <ChamberPosition here={here} signer />
+            ) : (
+              <section className="lbl-section">
+                <h2 className="f-section-title">Activity</h2>
+                <p className="f-scope">No dated lobbying activity is linked to this registration</p>
+              </section>
+            )}
             {identity && <IdentityBox identity={identity} from={here} />}
 
             <div className="lb-main">
@@ -502,7 +517,12 @@ export function Lobbyist({ match }: { match: RouteMatch }) {
                 <h2 id="lbl-orgs" className="f-section-title">
                   {ORGS_HEADING}
                 </h2>
-                <p className="f-scope">{ORGS_SCOPE}</p>
+                <h3>Current</h3>
+                <p className="f-scope">
+                  {shown.copied_at
+                    ? `Listed on the Board roster copied ${centralDateLabel(shown.copied_at)}`
+                    : 'As listed on the Board roster'}
+                </p>
                 {orgs.length === 0 ? (
                   <div className="f-empty-box lbl-box">{NO_ORGS}</div>
                 ) : (
@@ -548,7 +568,12 @@ export function Lobbyist({ match }: { match: RouteMatch }) {
                     </button>
                   </div>
                 )}
-                {orgs.length > 0 && <p className="lb-note lb-note-flush">{ORGS_NOTE}</p>}
+                <RegistrationHistory
+                  key={reg}
+                  principal={false}
+                  id={shown.registration_number}
+                  from={here}
+                />
               </section>
               <Donations
                 record={shown}

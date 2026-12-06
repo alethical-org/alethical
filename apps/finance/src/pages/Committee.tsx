@@ -31,6 +31,7 @@ import { hrefFor, isBuilt, type RouteMatch } from '../routes';
 import { useAddressState } from '../ui/addressState';
 import { Dropdown, Empty, EvidencePanel, Refused, type Evidence } from '../ui/controls';
 import { BackLink, SourcesAndUpdates, WithArrow } from '../ui/parts';
+import { ProJobsFilingLink } from './roles/ChamberPrograms';
 import { CommitteeOfficers, CommitteeTransfers } from './roles/OfficerRecords';
 import { IndependentCard, RelatedCard } from './committee/Aside';
 import { MediaBuysCard } from './media/MediaBuysCard';
@@ -564,6 +565,11 @@ export function Committee({ match }: { match: RouteMatch }) {
           </h1>
         </header>
 
+        {registration === '41047' && (
+          <p className="f-scope">
+            <ProJobsFilingLink here={here} />
+          </p>
+        )}
         <CommitteeOfficers id={registration} />
         <div className="cmt-layout">
           <div className="cmt-main">

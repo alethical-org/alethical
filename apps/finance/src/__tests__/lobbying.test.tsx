@@ -1321,6 +1321,31 @@ describe('Lobbying directory', () => {
 // ---------- Lobbyist ----------
 
 describe('Lobbyist record', () => {
+  it('opens an earlier-only registration at its dated, linked source', async () => {
+    const earlier = {
+      snapshot_id: 'earlier',
+      copied_at: '2025-11-02T12:00:00Z',
+      source_url: 'https://cfb.mn.gov/roster.csv',
+      registration_number: '123',
+      lobbyist_name: 'Earlier lobbyist',
+      entity_id: 42,
+      principal_name: 'Earlier organization',
+    };
+    await render(
+      '/lobbying/lobbyists/123?earlier=1',
+      (match) => <Lobbyist match={match} />,
+      (url) =>
+        url.includes('earlier-registrations')
+          ? json({ rows: [earlier], next_offset: null })
+          : new Response('', { status: 404 }),
+    );
+    expect(container.querySelector('h1')?.textContent).toBe('Earlier lobbyist');
+    expect(text()).toContain('status unconfirmed');
+    expect(container.querySelector('details summary')?.textContent).toContain('Nov 2, 2025');
+    expect(container.querySelector('a[href*="roster.csv"]')).not.toBeNull();
+    expect(container.querySelector('a[href*="/principals/42?earlier=1"]')).not.toBeNull();
+  });
+
   const ANSWER =
     (record: LobbyingLobbyist | null, status = 200) =>
     (url: string) =>
@@ -1355,12 +1380,11 @@ describe('Lobbyist record', () => {
     );
     expect(text()).toContain('No spending page available');
 
-    expect(text()).toContain(
-      'The lobbyist list shows which organizations this lobbyist represented on the copy date',
-    );
-    expect(container.querySelector('.lb-note-flush')?.textContent).toBe(
-      'It does not show past clients',
-    );
+    expect(text()).toContain('Listed on the Board roster copied Oct 29, 2026');
+    expect(text()).toContain('Historical registrations unavailable for this period');
+    expect(
+      [...container.querySelectorAll('h2')].map((heading) => heading.textContent).slice(0, 2),
+    ).toEqual(['Activity', 'Organizations represented']);
 
     // Contributions: 5 shown of 7, grouped by filing year and committee; a committee's
     // total adds all its records under the shared rule, withheld for a missing amount.
@@ -1735,9 +1759,7 @@ describe('Principal record', () => {
       'The lobbyist list shows who was registered for this principal in records copied Oct 29, 2026',
     );
     expect(text()).not.toContain('copied Oct 29, 2026.It');
-    expect(container.querySelector('.lb-note-flush')?.textContent).toBe(
-      'It does not show who represented it in earlier spending years',
-    );
+    expect(text()).toContain('Historical registrations unavailable for this period');
     const sources = [...container.querySelectorAll('.f-sources p')].map((p) => p.textContent);
     expect(sources).toEqual([
       'Lobbying spending figures come from the Minnesota Campaign Finance and Public Disclosure Board.',

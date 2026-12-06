@@ -1,3 +1,4 @@
+import { ChamberPosition, isChamberPositionBill } from './roles/ChamberPrograms';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { plainBillSummary } from '@alethical/shared/billSummaryText';
@@ -251,6 +252,7 @@ export function Bill({ match }: { match: RouteMatch }) {
 
           {tab === 'summary' && (
             <section aria-label="Summary" className="bl-panel bl-summary">
+              {isChamberPositionBill(bill.id) && <ChamberPosition bill here={here} />}
               {summary ? (
                 <>
                   <div className="f-card">

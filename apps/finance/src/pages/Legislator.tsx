@@ -505,6 +505,22 @@ export function LegislatorProfile({ match }: { match: RouteMatch }) {
                 )}
                 <Committees record={record} from={here} />
                 <Bills record={record} from={here} />
+                <section className="lg2-section">
+                  <h2 className="f-section-title">Votes</h2>
+                  <Link
+                    data-return-key={'votes-' + record.slug}
+                    to={withFrom(
+                      hrefFor(
+                        'research-topic',
+                        { topic: 'bills' },
+                        { tab: 'votes', subject_kind: 'legislator', subject: record.slug },
+                      ),
+                      here,
+                    )}
+                  >
+                    View recorded votes
+                  </Link>
+                </section>
               </div>
               <aside className="lg2-aside">
                 <Related record={record} from={here} />

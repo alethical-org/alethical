@@ -87,3 +87,22 @@ def lobbyist(
             status_code=422, detail="Registration number must identify a lobbyist."
         )
     return DetailResponse(data=lobbying.lobbyist(db, _pair(db), registration_number))
+
+
+@router.get("/{kind}/{ident}/earlier-registrations", response_model=DetailResponse)
+def earlier_registrations(
+    kind: Literal["principals", "lobbyists"],
+    ident: str = Path(min_length=1, max_length=20, pattern=r"^[0-9]+$"),
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=10, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    from alethical.api.services.lobbying_registration_history import observations
+
+    if kind == "principals" and int(ident) > 2147483647:
+        raise HTTPException(422, "This principal number is outside the Board's range")
+    return DetailResponse(
+        data=observations(
+            db, ident, principal=kind == "principals", offset=offset, limit=limit
+        )
+    )
