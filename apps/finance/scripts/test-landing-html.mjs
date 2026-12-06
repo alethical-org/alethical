@@ -2,17 +2,22 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { JSDOM } from 'jsdom';
+import { loadEnv } from 'vite';
 import { landingDocument } from './render-landing.mjs';
 
 test('only the configured public root serves readable content before JavaScript', async () => {
-  const shell = await readFile('dist/index.html', 'utf8');
-  const routes = JSON.parse(await readFile('vercel.json', 'utf8')).rewrites;
-  assert.deepEqual(
-    routes.filter((route) => route.destination === '/public-landing.html'),
-    [{ source: '/', destination: '/public-landing.html' }],
-  );
-  assert.equal(routes[0].source, '/');
-  assert.equal(routes.at(-1).destination, '/index.html');
+  const shell = await readFile('dist/app-shell.html', 'utf8');
+  const root = await readFile('dist/index.html', 'utf8');
+  const [fallback] = JSON.parse(await readFile('vercel.json', 'utf8')).rewrites;
+  const matches = new RegExp(`^${fallback.source}$`);
+  assert.equal(fallback.destination, '/app-shell.html');
+  for (const path of ['/home', '/research/bills', '/reports', '/sign-in']) {
+    assert.ok(matches.test(path), path);
+  }
+  for (const path of ['/', '/robots.txt', '/assets/app.js']) {
+    assert.equal(matches.test(path), false, path);
+  }
+  assert.equal(root, await landingDocument(shell, loadEnv('production', process.cwd(), 'VITE_')));
   assert.equal(new JSDOM(shell).window.document.querySelector('#root').childElementCount, 0);
   assert.equal(await landingDocument(shell, {}), shell);
   const html = await landingDocument(shell, {

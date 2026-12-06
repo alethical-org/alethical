@@ -30,8 +30,9 @@ export async function landingDocument(shell, env) {
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const shell = await readFile('dist/index.html', 'utf8');
+  await writeFile('dist/app-shell.html', shell);
   await writeFile(
-    'dist/public-landing.html',
+    'dist/index.html',
     await landingDocument(shell, loadEnv('production', process.cwd(), 'VITE_')),
   );
 }
