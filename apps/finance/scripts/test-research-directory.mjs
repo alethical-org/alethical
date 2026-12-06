@@ -329,3 +329,42 @@ for (const width of [1280, 820, 390]) {
     assert.equal(new URL(page.url()).searchParams.get('from'), '/research/bills?tab=bills');
   });
 }
+
+test('the public landing keeps its section spacing and chart groups across all bands', async (t) => {
+  const { page, origin } = await openBrowser(t, { reducedMotion: 'reduce' });
+  await page.goto(origin);
+  const title = page.getByRole('heading', { name: 'Start with a name, follow the connections' });
+  await title.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, inset, sectionGap, titleSize, chartGap] of [
+    [390, 16, 56, 30, 40],
+    [820, 20, 72, 36, 48],
+    [1280, 44, 96, 44, 56],
+  ]) {
+    await page.setViewportSize({ width, height: 900 });
+    const hero = await page.locator('header').boundingBox();
+    const story = await title.boundingBox();
+    assert.equal(story.x, inset);
+    assert.equal(Math.round(story.y - hero.y - hero.height), sectionGap);
+    const line = await title.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+    assert.ok(Math.abs(line - titleSize * 1.1) < 0.1);
+    const groups = page.locator('.lp-diagram-group');
+    const first = await groups.nth(0).boundingBox();
+    const second = await groups.nth(1).boundingBox();
+    assert.equal(Math.round(second.y - first.y - first.height), chartGap);
+    if (width >= 768) {
+      const [people, organizations] = await groups
+        .nth(1)
+        .locator('.lp-run')
+        .evaluateAll((runs) =>
+          runs.slice(0, 2).map((run) => {
+            const { x, y, right } = run.getBoundingClientRect();
+            return { x, y, right };
+          }),
+        );
+      assert.equal(people.y, organizations.y);
+      assert.equal(organizations.x - people.right, 48);
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+  }
+});

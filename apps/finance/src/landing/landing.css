@@ -4,7 +4,9 @@
 
 .lp {
   --inset: 24px;
-  --section-space: 96px;
+  --section-space: 96px 104px;
+  --chart-band-gap: 56px;
+  --run-gap-y: 44px;
   --section-title: 44px;
   --support-title: 28px;
   --story-text: 17px;
@@ -14,6 +16,7 @@
   --before-chart: 56px;
   font-family: 'Inter', system-ui, sans-serif;
   font-feature-settings: 'cv05';
+  font-variant-numeric: tabular-nums;
   color: #141b22;
   background: #f3f5f7;
   min-height: 100vh;
@@ -218,9 +221,9 @@
   padding-block: var(--section-space);
 }
 .lp-story h2 {
-  max-width: 22ch;
+  max-width: 16em;
   font-size: var(--section-title);
-  line-height: 1.12;
+  line-height: 1.1;
   letter-spacing: -0.025em;
   font-weight: 600;
   text-wrap: balance;
@@ -235,7 +238,7 @@
 .lp .lp-diagram {
   margin-top: var(--before-chart);
   display: grid;
-  gap: 72px;
+  gap: var(--chart-band-gap);
 }
 .lp-diagram-group {
   padding-top: 14px;
@@ -244,6 +247,7 @@
 .lp-eyebrow {
   font-family: 'IBM Plex Mono', monospace;
   font-size: 11px;
+  line-height: 1.4;
   font-weight: 600;
   letter-spacing: 0.12em;
   color: #9db3bf;
@@ -256,8 +260,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: start;
-  gap: 72px 48px;
-  margin-top: 28px;
+  gap: var(--run-gap-y) 48px;
+  margin-top: 24px;
 }
 .lp-run {
   min-width: 0;
@@ -267,15 +271,22 @@
   --run-col: 160px;
   --run-gap: 44px;
   --run-row: 23px;
+  --run-tail: 21px;
+  --run-relation: 128px;
   position: relative;
   display: grid;
   grid-template-columns: repeat(var(--run-columns), var(--run-col));
-  grid-template-rows: repeat(var(--run-fixed-rows), var(--run-row)) minmax(var(--run-row), auto);
+  grid-template-rows: repeat(var(--run-fixed-rows), var(--run-row)) minmax(var(--run-tail), auto);
   column-gap: var(--run-gap);
 }
-.lp-run-drawing--organizations,
+.lp-run-drawing--organizations {
+  --run-gap: 70px;
+}
 .lp-run-drawing--involvement {
-  --run-gap: 66px;
+  --run-gap: 110px;
+}
+.lp-run-drawing--legislators {
+  grid-template-columns: var(--run-col) var(--run-col) var(--run-relation) var(--run-col);
 }
 .lp-lines {
   position: absolute;
@@ -446,6 +457,7 @@
 /* Figures, sharing and sources */
 .lp-dark {
   position: relative;
+  padding-bottom: 36px;
   overflow: hidden;
   background: #0b1f2a;
   color: #e8eff3;
@@ -465,9 +477,9 @@
 }
 .lp-glow--two {
   right: -15%;
-  bottom: -35%;
+  bottom: 4%;
   width: 75%;
-  height: 100%;
+  height: 80%;
   background: radial-gradient(closest-side, rgba(92, 194, 220, 0.16), transparent);
   filter: blur(50px);
   animation: lp-drift 28s ease-in-out -9s infinite reverse;
@@ -561,8 +573,6 @@
 .lp-figure-text {
   display: grid;
   gap: 4px;
-  font-size: var(--figure);
-  padding-left: 0.083em;
 }
 .lp-figure-label {
   font-size: 16px;
@@ -583,6 +593,12 @@
   gap: 12px 20px;
   margin-top: 56px;
   padding-block: 40px 72px;
+  border-top: 1px solid transparent;
+}
+.lp-share::before {
+  content: '';
+  position: absolute;
+  inset: -1px var(--inset) auto;
   border-top: 1px solid rgba(232, 239, 243, 0.12);
 }
 .lp-share button {
@@ -674,7 +690,9 @@
 @media (max-width: 1099px) {
   .lp {
     --inset: 20px;
-    --section-space: 80px;
+    --section-space: 72px 80px;
+    --chart-band-gap: 48px;
+    --run-gap-y: 40px;
     --section-title: 36px;
     --support-title: 26px;
     --story-text: 16px;
@@ -711,7 +729,7 @@
     padding: 26px 0 28px;
   }
   .lp-figures {
-    padding-top: 72px;
+    padding-block: 72px 16px;
   }
   .lp-figure-groups {
     margin-top: 44px;
@@ -720,23 +738,24 @@
     --figure: 60px;
   }
   .lp-share {
+    margin-top: 40px;
     padding-block: 40px 64px;
   }
   .lp-sources dl {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .lp-runs {
-    flex-direction: column;
-    gap: 56px;
-  }
   .lp-run-drawing {
     --run-col: 120px;
     --run-gap: 28px;
     --run-row: 24px;
+    --run-tail: 28px;
+    --run-relation: 112px;
   }
-  .lp-run-drawing--organizations,
+  .lp-run-drawing--organizations {
+    --run-gap: 45px;
+  }
   .lp-run-drawing--involvement {
-    --run-gap: 56px;
+    --run-gap: 70px;
   }
   .lp-node:not(.lp-node--relation) {
     font-size: 14px;
@@ -756,7 +775,8 @@
 @media (max-width: 767px) {
   .lp {
     --inset: 16px;
-    --section-space: 64px;
+    --section-space: 56px 64px;
+    --chart-band-gap: 40px;
     --section-title: 30px;
     --support-title: 24px;
     --support-gap: 36px;
@@ -829,7 +849,7 @@
     border-left: 1.5px dashed rgba(14, 106, 130, 0.45);
   }
   .lp-figures {
-    padding-top: 56px;
+    padding-block: 56px 8px;
   }
   .lp-figure-groups {
     margin-top: 36px;
@@ -848,12 +868,11 @@
     margin-top: 32px;
     padding-block: 32px 48px;
   }
-  .lp .lp-diagram {
-    gap: 48px;
-  }
   .lp-runs {
-    gap: 24px;
-    margin-top: 22px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 28px;
+    margin-top: 20px;
   }
   .lp-run-drawing {
     display: none;
@@ -866,7 +885,7 @@
     clip-path: none;
     white-space: normal;
     display: grid;
-    gap: 18px;
+    gap: 14px;
     color: #4a5661;
     font-size: 15px;
     line-height: 1.4;
@@ -876,6 +895,9 @@
     position: relative;
     display: block;
     padding-left: 17px;
+  }
+  .lp-path-targets li {
+    padding-left: 22px;
   }
   .lp-path-source::before,
   .lp-path-targets li::before {
@@ -890,11 +912,12 @@
   }
   .lp .lp-path-targets {
     margin-top: 6px;
-    margin-left: 26px;
+    margin-left: 17px;
     display: grid;
     gap: 6px;
   }
   .lp-path-targets li::before {
+    left: 10px;
     width: 5px;
     height: 5px;
     top: 8px;
@@ -902,7 +925,7 @@
   .lp-path-targets li::after {
     content: '';
     position: absolute;
-    left: -9px;
+    left: 1px;
     top: 1px;
     width: 9px;
     height: 9px;
@@ -912,7 +935,7 @@
   }
   .lp-path-targets strong {
     color: #0b5c72;
-    font-weight: 650;
+    font-weight: 600;
   }
   .lp-benefit,
   .lp-figure-grid {
@@ -925,10 +948,6 @@
   .lp-figure {
     --figure: 44px;
     gap: 12px;
-  }
-  .lp-share-result {
-    flex-basis: 100%;
-    min-height: 1.4em;
   }
 }
 
