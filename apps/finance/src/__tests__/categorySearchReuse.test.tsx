@@ -124,6 +124,7 @@ it.each(['direct', 'truncated', 'legacy', 'expired', 'account', 'query', 'cleare
     }
     await submit(condition === 'query' ? 'Other' : 'Repinski');
     expect(paths.slice(previous)).toEqual(fullReads());
+    expect(new URL(fullReads()[0]).searchParams.get('group')).toBe('committees');
     expect(fullReads()).toHaveLength(1);
     expect(container.textContent).toContain('Full search registration');
   },

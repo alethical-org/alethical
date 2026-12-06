@@ -37,9 +37,14 @@ def _release(db):
         return None
 
 
-def search_data(db, q: str, limit: int):
+def search_data(db, q: str, limit: int, *, only_committees: bool = False):
     answer = search.search(
-        db, _release(db), query=q, limit=limit, name_match=indexed_discovery_match
+        db,
+        _release(db),
+        query=q,
+        limit=limit,
+        name_match=indexed_discovery_match,
+        only_committees=only_committees,
     )
     return {
         "current_claim_validated_at": current_claim_validated_at(),
@@ -77,9 +82,10 @@ def search_data(db, q: str, limit: int):
 def name_search(
     q: str = Query(min_length=1, max_length=200, pattern=r"^[^\x00]*$"),
     limit: int = Query(5, ge=1, le=search.MAX_PER_GROUP),
+    group: Literal["committees"] | None = None,
     db: Session = Depends(get_db),
 ):
-    return {"data": search_data(db, q, limit)}
+    return {"data": search_data(db, q, limit, only_committees=group == "committees")}
 
 
 @router.get("/committees")

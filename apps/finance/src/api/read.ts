@@ -279,13 +279,17 @@ function readKey(scope: string, path: string, revision: number | string) {
 
 /** Reuse a completed read if it is still fresh for this API and account.
  * A direct visit, cache clear or expired entry never initiates a speculative request. */
-export function useFreshReadData<T>(path: string | null, newerThan: string): T | null {
+export function useFreshReadData<T>(path: string | null, ...newerThan: string[]): T | null {
   const { apiBaseUrl, accessToken } = useFinanceSession();
   if (!path) return null;
   const scope = `${apiBaseUrl}|${accessToken}`;
   const held = freshEntry(readKey(scope, path, 0));
-  const full = freshEntry(readKey(scope, newerThan, 0));
-  if (!held || (full && full.order >= held.order)) return null;
+  if (!held) return null;
+  const hasNewer = newerThan.some((path) => {
+    const other = freshEntry(readKey(scope, path, 0));
+    return other && other.order >= held.order;
+  });
+  if (hasNewer) return null;
   return held.answer.state === 'ok' ? (held.answer.data as T) : null;
 }
 
