@@ -452,6 +452,9 @@ def current_release(db: Session) -> Release | None:
         .outerjoin(filing_pointer, filing_pointer.id.is_(True))
         .outerjoin(filing_snapshot, filing_snapshot.id == filing_pointer.snapshot_id)
         .where(pointer.id.is_(True))
+        # Each active pointer has one row by constraint. State that bound so
+        # PostgreSQL does not compile a plan for thousands of possible releases.
+        .limit(1)
         .options(
             defer(filing_snapshot.validation_json),
             defer(filing_snapshot.error_text),
