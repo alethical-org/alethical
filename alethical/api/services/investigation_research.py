@@ -333,7 +333,13 @@ def _money(db, s):
             func.coalesce(label, "Name not given"),
             amount=_safe_sum(e.amount),
             records=func.count(),
-            paying_registrations=func.count(func.distinct(e.committee_reg_num)),
+            # A group keyed by registration already has exactly one payer unless
+            # the registration is missing. Vendor groups can span many payers.
+            paying_registrations=(
+                case((e.committee_reg_num.is_not(None), 1), else_=0)
+                if payer
+                else func.count(func.distinct(e.committee_reg_num))
+            ),
         )
         stmt = select(*cols).where(e.snapshot_id == slot.snapshot_id)
         stmt = _year(

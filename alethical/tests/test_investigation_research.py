@@ -449,6 +449,28 @@ def test_grouped_pages_keep_exact_totals_even_beyond_the_last_result(finance_db,
     assert empty["findings"] == [] and empty["total"] == 0
 
 
+def test_payer_and_vendor_groups_count_distinct_filed_registrations(finance_db, board):
+    for number, registration in enumerate(["10001", "10001", "10002", None], start=391):
+        finance_db.add(
+            m.CampaignFinanceExpenditureRow(
+                snapshot_id=board.expenditures_snapshot_id,
+                row_number=number,
+                committee_reg_num=registration,
+                committee_name="Group count example " + str(registration),
+                vendor_name="Group count example vendor",
+            )
+        )
+    finance_db.flush()
+    scope = {"topic": "vendors", "q": "Group count example"}
+    by_payer = research.read(finance_db, scope | {"tab": "paying-committees"})
+    assert sorted(
+        (row["fields"]["records"], row["fields"]["paying_registrations"])
+        for row in by_payer["findings"]
+    ) == [(1, 0), (1, 1), (2, 1)]
+    by_vendor = research.read(finance_db, scope | {"tab": "who-received-the-money"})
+    assert by_vendor["findings"][0]["fields"]["paying_registrations"] == 2
+
+
 def test_registrations_only_client_links_to_active_roster_without_spending_claim(
     finance_db,
 ):
