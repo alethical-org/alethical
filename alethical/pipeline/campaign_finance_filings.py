@@ -72,7 +72,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Callable, Iterable, Optional, Sequence
 
 import requests
-from sqlalchemy import delete, select, text
+from sqlalchemy import and_, delete, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, defer
 
@@ -2008,8 +2008,8 @@ def _fold_figure_rows(
 ]:
     """Turn filing-and-figure rows into the 3 per-filer-year dictionaries.
 
-    One copy of the line-key rules, shared by the statewide reader below and by the
-    narrowed ``reported_totals_for``. Which lines add up to "contributions" differs by
+    The statewide reader uses the same CONTRIBUTION_LINE_KEYS mapping as the
+    narrowed reported_totals_for query. Which lines add up to "contributions" differs by
     filer kind and deliberately excludes public subsidy, loan income and miscellaneous
     income; a second copy of that mapping is how the 2 readers would drift into
     disagreeing about one committee's own reported figure.
@@ -2123,7 +2123,7 @@ def reported_totals_for(
     """What these committees' own filings report, for these years, in one statement.
 
     The narrow twin of ``filings_context``: same snapshot, same line-key rules
-    (``_fold_figure_rows``), same meaning -- a filer-year missing from the result is
+    (``CONTRIBUTION_LINE_KEYS``), same meaning -- a filer-year missing from the result is
     "not reported" and never a zero. It exists because reading every filing in
     Minnesota to answer about 1 committee was the largest cost on the committee page
     and the second largest on the races page
@@ -2168,20 +2168,27 @@ def reported_totals_for(
         )
         .exists()
     )
+    figure = schema.CampaignFinanceFilingFigure
+    contribution_line = or_(
+        *(
+            and_(filing.filer_kind == kind, figure.line_key.in_(keys))
+            for kind, keys in CONTRIBUTION_LINE_KEYS.items()
+        )
+    )
+    # Each filing is unique per snapshot, registration and year. Keep all its lines
+    # in the group so dates and special-election coverage survive missing totals.
+    # An empty filtered SUM is NULL; a filed zero remains exactly zero.
     statement = (
         select(
             filing.registration_number,
             filing.filing_year,
-            filing.filer_kind,
             filing.reported_through,
-            schema.CampaignFinanceFilingFigure.line_key,
-            schema.CampaignFinanceFilingFigure.amount,
-            special_series.label("special_election"),
+            func.sum(figure.amount).filter(contribution_line),
+            func.sum(figure.amount).filter(figure.line_key == "total_expenditures"),
+            special_series,
         )
-        .join(
-            schema.CampaignFinanceFilingFigure,
-            schema.CampaignFinanceFilingFigure.filing_id == filing.id,
-        )
+        .join(figure, figure.filing_id == filing.id)
+        .group_by(filing.id)
         .where(
             filing.snapshot_id == snapshot.id,
             filing.registration_number.in_(wanted),
@@ -2189,15 +2196,26 @@ def reported_totals_for(
     )
     if wanted_years is not None:
         statement = statement.where(filing.filing_year.in_(wanted_years))
-    rows = db.execute(statement).all()
-    contributions, expenditures, through = _fold_figure_rows(row[:6] for row in rows)
-    special = frozenset((row[0], row[1]) for row in rows if row[6])
+    contributions = {}
+    expenditures = {}
+    through = {}
+    special = set()
+    for reg, year, end, receipts, spent, is_special in db.execute(statement):
+        filer_year = (reg, year)
+        if receipts is not None:
+            contributions[filer_year] = receipts
+        if spent is not None:
+            expenditures[filer_year] = spent
+        if end is not None:
+            through[filer_year] = end
+        if is_special:
+            special.add(filer_year)
     result = ReportedTotalsContext(
         snapshot_id=snapshot.id,
         reported_contributions=contributions,
         reported_expenditures=expenditures,
         reported_through=through,
-        special_election_filer_years=special,
+        special_election_filer_years=frozenset(special),
     )
     if memo is not None:
         held[key] = result

@@ -19,7 +19,7 @@ from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from typing import Callable
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, union_all
 from sqlalchemy.orm import Session
 
 from alethical.api.services.legislative_freshness import legislative_copy_date
@@ -29,7 +29,6 @@ from alethical.db import models as m
 from alethical.pipeline.campaign_finance_reader import (
     Dataset,
     ReleaseNoLongerHeld,
-    _refuse_if_rows_are_gone,
     live_release,
 )
 from alethical.pipeline.fcc_public_files import DEFAULT_STATIONS
@@ -90,22 +89,43 @@ def _campaign_money(db: Session) -> LandingCount:
     release = live_release(db)
     if release is None:
         return _unavailable(unit, source, NOTHING_PUBLISHED)
-    for dataset in Dataset:
-        _refuse_if_rows_are_gone(db, release, dataset)
     files = [release.file_for(dataset) for dataset in Dataset]
     count = sum(file.row_count for file in files)
     if count == 0:
         return _unavailable(unit, source, EMPTY)
-    years = [
-        int(year)
-        for counts in db.scalars(
-            select(m.CampaignFinanceSnapshot.rows_by_year).where(
-                m.CampaignFinanceSnapshot.id.in_([file.snapshot_id for file in files])
-            )
+    # Read the year coverage and confirm all three pinned sets still exist in
+    # one round trip. A published nonempty file whose rows were pruned still
+    # makes the count unavailable, even if the other two files are intact.
+    row_tables = {
+        Dataset.contributions: m.CampaignFinanceContributionRow,
+        Dataset.expenditures: m.CampaignFinanceExpenditureRow,
+        Dataset.independent_expenditures: m.CampaignFinanceIndependentExpenditureRow,
+    }
+    snapshot = m.CampaignFinanceSnapshot
+    coverage = union_all(
+        *(
+            select(
+                snapshot.rows_by_year,
+                select(table.snapshot_id)
+                .where(table.snapshot_id == snapshot.id)
+                .exists(),
+                snapshot.id,
+            ).where(snapshot.id == release.file_for(dataset).snapshot_id)
+            for dataset, table in row_tables.items()
         )
-        for year, rows in (counts or {}).items()
-        if rows and str(year).isdigit()
-    ]
+    )
+    years = []
+    nonempty_ids = {file.snapshot_id for file in files if file.row_count}
+    for counts, held, snapshot_id in db.execute(coverage):
+        if held:
+            nonempty_ids.discard(snapshot_id)
+        years.extend(
+            int(year)
+            for year, rows in (counts or {}).items()
+            if rows and str(year).isdigit()
+        )
+    if nonempty_ids:
+        return _unavailable(unit, source, ROWS_REPLACED)
     copied = [release.copied_at(dataset) for dataset in Dataset]
     return LandingCount(
         REPORTED,
