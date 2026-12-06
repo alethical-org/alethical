@@ -1,0 +1,84 @@
+.pg-geo {
+  margin-block: 1.25rem 0.25rem;
+  color: var(--ink, #14232b);
+}
+.pg-geo p {
+  margin: 0.6rem 0 1rem;
+}
+.pg-disclosure {
+  padding: 0.4rem 0;
+  min-height: 44px;
+  background: none;
+  border: 0;
+  color: var(--accent, #0c6478);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.pg-disclosure:hover,
+.pg-geo a:hover {
+  text-decoration: underline;
+}
+.pg-bars {
+  display: grid;
+  gap: 0.35rem;
+  max-width: 680px;
+}
+.pg-bars button {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) minmax(1rem, 2fr) auto;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.65rem 0.8rem;
+  background: white;
+  border: 1px solid #ced6da;
+  border-radius: 0.45rem;
+  text-align: left;
+  color: inherit;
+  min-height: 44px;
+  font: inherit;
+  cursor: pointer;
+}
+.pg-bars button:is(:hover, [aria-pressed='true']) {
+  border-color: #11677b;
+  background: #eff6f7;
+}
+.pg-bar i {
+  display: block;
+  min-height: 0.55rem;
+  background: #176a7c;
+  border-radius: 0.15rem;
+}
+.pg-bars strong {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pg-source-rows {
+  list-style: none;
+  padding: 0;
+}
+.pg-source-rows li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid #dce2e5;
+}
+.pg-actions,
+.pg-pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+  margin-block: 1rem;
+}
+.pg-geo button:focus-visible {
+  outline: 3px solid #7253ac;
+  outline-offset: 2px;
+}
+@media (max-width: 480px) {
+  .pg-bars button {
+    gap: 0.4rem;
+    grid-template-columns: minmax(6.5rem, 1fr) minmax(0.8rem, 0.65fr) auto;
+  }
+}

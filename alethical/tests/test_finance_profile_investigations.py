@@ -1,0 +1,102 @@
+"""User paths for office discovery and for reading then freezing a chart's evidence."""
+
+from datetime import UTC, date, datetime
+from decimal import Decimal
+
+from fastapi import HTTPException
+import pytest
+
+from alethical.api.services import finance_people, finance_profile_geography as geo
+from alethical.api.services.finance_candidate_offices import classify
+from alethical.db.models import CandidateRecord
+from alethical.tests.test_committee_donor_states import _seed_rows, db, reference  # noqa: F401
+
+
+def test_chart_preserves_rows_precision_unknowns_and_zero(db, reference, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(geo, "load_zip_state_reference", lambda: reference)
+    _seed_rows(
+        db,
+        [
+            {"amount": Decimal("4.25")},
+            {"amount": Decimal("6.30"), "contrib_zip": "44444"},
+            {"amount": Decimal("200.00"), "in_kind": "Yes"},
+            {"amount": Decimal("52.00"), "receipt_type": "Loan Payable"},
+        ],
+    )
+    chart = geo.read(db, "17868", 2025, "minnesota", 0, 25, None)
+    assert chart["total"] == 1
+    assert chart["rows"][0]["row_number"] == 900001
+    assert "contrib_zip" not in chart["rows"][0]
+    assert chart["groups"] == [
+        {"key": "minnesota", "label": "Minnesota", "amount": "4.2500", "count": 1},
+        {
+            "key": "other_states",
+            "label": "Outside Minnesota",
+            "amount": "0",
+            "count": 0,
+        },
+        {"key": "unknown", "label": "Unknown location", "amount": "6.3000", "count": 1},
+    ]
+    scope = {"kind": "donor_geography", "registration": "17868", "year": 2025}
+    finding = geo.resolve_findings(
+        db, scope, chart["source_version"], [chart["finding_id"]]
+    )["findings"][0]
+    assert finding["export_rows"]["chart"] == chart["csv"]
+    assert chart["csv"][0]["denominator"] == "10.5500"
+    assert (
+        geo.read(db, "17868", 2025, "other_states", 0, 10, chart["source_version"])[
+            "total"
+        ]
+        == 0
+    )
+    with pytest.raises(HTTPException) as stale:
+        geo.read(db, "17868", 2025, "minnesota", 0, 25, "old")
+    assert stale.value.status_code == 409
+    with pytest.raises(HTTPException) as missing:
+        geo.read(db, "17868", 2012, None, 0, 25, None)
+    assert missing.value.status_code == 404
+
+
+def test_local_office_browsing_and_text_find_identical_source_records(db):  # noqa: F811
+    for i, office, place in [
+        (1, "Council Member (Breezy Point)", "Breezy Point"),
+        (2, "Mayor (Breezy Point)", "Breezy Point"),
+        (3, "Council Member (Oak Vale)", "Oak Vale"),
+    ]:
+        db.add(
+            CandidateRecord(
+                id=f"office-example-{i}",
+                election_id="example",
+                election_date=date(2026, 11, 3),
+                source_sha256="e" * 64,
+                checked_at=datetime.now(UTC),
+                public_payload={
+                    "candidate": {"id": f"office-example-{i}", "name": f"Example {i}"},
+                    "office": office,
+                    "votingArea": place,
+                    "source": {"retained": True},
+                },
+            )
+        )
+    db.flush()
+    typed = finance_people.directory(
+        db, type="candidates", query="Breezy Point council"
+    )
+    browsed = finance_people.directory(
+        db,
+        type="candidates",
+        office_level="Local",
+        office_group="City or township",
+        office_choice="City council",
+        place="Breezy Point",
+    )
+    assert [row["id"] for row in typed["rows"]] == [
+        row["id"] for row in browsed["rows"]
+    ]
+    assert "office-example-1" in {row["id"] for row in typed["rows"]}
+    assert all(
+        row["office"] == "Council Member (Breezy Point)" for row in typed["rows"]
+    )
+    assert "Oak Vale" in browsed["places"]
+    assert classify("At Large Member") == ("Other filed offices", "", "At Large Member")
+    db.rollback()

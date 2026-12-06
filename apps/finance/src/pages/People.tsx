@@ -73,6 +73,10 @@ export interface PeoplePage {
   service?: string | null;
   parties?: string[];
   offices?: string[];
+  office_levels?: string[];
+  office_groups?: string[];
+  office_choices?: string[];
+  places?: string[];
   chambers?: string[];
   sort?: string;
 }
@@ -194,13 +198,23 @@ export function People(_props: { match: RouteMatch }) {
     service: '',
     party: '',
     office: '',
+    office_level: '',
+    office_group: '',
+    office_choice: '',
+    place: '',
     chamber: '',
     scope: 'all',
     year: '',
     sort: 'name',
     page: '1',
   });
-  const type = TYPES.some((t) => t.value === state.type) ? state.type : 'all';
+  const directoryType =
+    location.pathname === '/candidates'
+      ? 'candidates'
+      : location.pathname === '/legislators'
+        ? 'legislators'
+        : '';
+  const type = directoryType || (TYPES.some((t) => t.value === state.type) ? state.type : 'all');
   const page = Math.max(1, Math.trunc(Number(state.page) || 1)),
     query = state.q.trim().slice(0, 200);
   const [typed, setTyped, applySearch] = useLiveSearch(
@@ -232,6 +246,10 @@ export function People(_props: { match: RouteMatch }) {
       type,
       party,
       office,
+      office_level: type === 'candidates' ? state.office_level : '',
+      office_group: type === 'candidates' ? state.office_group : '',
+      office_choice: type === 'candidates' ? state.office_choice : '',
+      place: type === 'candidates' ? state.place : '',
       chamber,
       service: type === 'legislators' ? service : '',
       scope: type === 'candidates' ? scope : 'all',
@@ -259,7 +277,11 @@ export function People(_props: { match: RouteMatch }) {
     list.current?.scrollIntoView?.({ block: 'start' });
   }
   const filtered =
-    type !== 'all' ||
+    (!directoryType && type !== 'all') ||
+    state.office_level !== '' ||
+    state.office_group !== '' ||
+    state.office_choice !== '' ||
+    state.place !== '' ||
     service !== '' ||
     party !== '' ||
     office !== '' ||
@@ -283,15 +305,23 @@ export function People(_props: { match: RouteMatch }) {
     <main id="main" className="f-page">
       <div className="f-content">
         <h1 tabIndex={-1} className="f-page-title">
-          People
+          {directoryType === 'legislators'
+            ? 'Legislators'
+            : directoryType === 'candidates'
+              ? 'Candidates'
+              : 'People'}
         </h1>
-        <p className="pp-lead">
-          Candidate and legislative service records stay distinct, with confirmed links to the same
-          person
-        </p>
+        {!directoryType && (
+          <p className="pp-lead">
+            Candidate and legislative service records stay distinct, with confirmed links to the
+            same person
+          </p>
+        )}
         <form role="search" className="pp-search" onSubmit={submit}>
           <label className="pp-search-label" htmlFor="people-name">
-            Search by name or district
+            {type === 'candidates'
+              ? 'Search by name, office or place'
+              : 'Search by name or district'}
           </label>
           <input
             id="people-name"
@@ -300,30 +330,88 @@ export function People(_props: { match: RouteMatch }) {
             value={typed}
             maxLength={200}
             onChange={(e) => setTyped(e.target.value)}
-            placeholder={band === 'phone' ? 'Name or district' : 'Search by name or district'}
+            placeholder={
+              type === 'candidates'
+                ? 'Name, office or place'
+                : band === 'phone'
+                  ? 'Name or district'
+                  : 'Search by name or district'
+            }
             autoComplete="off"
           />
           <button className="f-btn pp-submit">Search</button>
         </form>
         <div className="pp-controls">
-          <Chips
-            label="Record type"
-            value={type}
-            options={TYPES}
-            onChange={(type) =>
-              setState({
-                type,
-                service: '',
-                party: '',
-                office: '',
-                chamber: '',
-                scope: 'all',
-                year: '',
-                sort: 'name',
-                page: '1',
-              })
-            }
-          />
+          {!directoryType && (
+            <Chips
+              label="Record type"
+              value={type}
+              options={TYPES}
+              onChange={(type) =>
+                setState({
+                  type,
+                  service: '',
+                  party: '',
+                  office: '',
+                  chamber: '',
+                  scope: 'all',
+                  year: '',
+                  sort: 'name',
+                  page: '1',
+                })
+              }
+            />
+          )}
+          {directoryType === 'legislators' && (
+            <Chips
+              label="Service"
+              value={service}
+              options={[
+                { value: 'current', label: 'Current' },
+                { value: 'former', label: 'Former' },
+                { value: '', label: 'All' },
+              ]}
+              onChange={(service) => setState({ service, page: '1' })}
+            />
+          )}
+          {directoryType === 'candidates' && filterOptions?.office_levels && (
+            <>
+              <Chips
+                label="Office group"
+                value={state.office_level}
+                options={[
+                  { value: '', label: 'All offices' },
+                  ...filterOptions.office_levels.map((value) => ({ value, label: value })),
+                ]}
+                onChange={(office_level) =>
+                  setState({
+                    office_level,
+                    office_group: '',
+                    office_choice: '',
+                    place: '',
+                    office: '',
+                    page: '1',
+                  })
+                }
+              />
+              {state.office_level === 'Local' && (
+                <Chips
+                  label="Local offices"
+                  value={state.office_group}
+                  options={[
+                    { value: '', label: 'All local' },
+                    ...(filterOptions.office_groups ?? []).map((value) => ({
+                      value,
+                      label: value,
+                    })),
+                  ]}
+                  onChange={(office_group) =>
+                    setState({ office_group, office_choice: '', place: '', page: '1' })
+                  }
+                />
+              )}
+            </>
+          )}
           <div className="pp-control-row">
             {type === 'legislators' && (
               <Dropdown
@@ -350,7 +438,7 @@ export function People(_props: { match: RouteMatch }) {
                 onChange={(party) => setState({ party, page: '1' })}
               />
             )}
-            {type === 'candidates' && (
+            {!directoryType && type === 'candidates' && (
               <Dropdown
                 name="Office"
                 value={office}
@@ -361,6 +449,34 @@ export function People(_props: { match: RouteMatch }) {
                 onChange={(office) => setState({ office, page: '1' })}
               />
             )}
+            {directoryType === 'candidates' && (state.office_level || office) && (
+              <Dropdown
+                name="Office"
+                value={state.office_choice || office}
+                options={[
+                  { value: '', label: 'All offices in this group' },
+                  ...(filterOptions?.office_choices ?? filterOptions?.offices ?? []).map(
+                    (value) => ({ value, label: value }),
+                  ),
+                ]}
+                onChange={(office_choice) =>
+                  setState({ office_choice, office: '', place: '', page: '1' })
+                }
+              />
+            )}
+            {type === 'candidates' &&
+              state.office_choice &&
+              (filterOptions?.places?.length ?? 0) > 1 && (
+                <Dropdown
+                  name="Place"
+                  value={state.place}
+                  options={[
+                    { value: '', label: 'All places' },
+                    ...(filterOptions?.places ?? []).map((value) => ({ value, label: value })),
+                  ]}
+                  onChange={(place) => setState({ place, page: '1' })}
+                />
+              )}
             {type === 'candidates' && (
               <Dropdown
                 name="Election year"
@@ -379,7 +495,7 @@ export function People(_props: { match: RouteMatch }) {
                 }
               />
             )}
-            {type === 'legislators' && (
+            {!directoryType && type === 'legislators' && (
               <Dropdown
                 name="Service"
                 value={service}
@@ -402,7 +518,11 @@ export function People(_props: { match: RouteMatch }) {
               <ClearAll
                 onClick={() =>
                   setState({
-                    type: 'all',
+                    type: directoryType ? type : 'all',
+                    office_level: '',
+                    office_group: '',
+                    office_choice: '',
+                    place: '',
                     service: '',
                     party: '',
                     office: '',
@@ -445,7 +565,11 @@ export function People(_props: { match: RouteMatch }) {
                     const note = rowNote(row);
                     return (
                       <li key={`${row.kind}|${row.id}`}>
-                        <Link className="pp-row" to={withFrom(peopleLink(row), here)}>
+                        <Link
+                          className="pp-row"
+                          data-return-key={row.kind + '-' + row.id}
+                          to={withFrom(peopleLink(row), here)}
+                        >
                           <span className="f-marked pp-who">
                             <RecordMark kind="person" />
                             <span className="pp-name">{row.name}</span>

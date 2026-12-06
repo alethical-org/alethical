@@ -457,6 +457,7 @@ export function LegislatorProfile({ match }: { match: RouteMatch }) {
             <div className="lg2-layout">
               <div className="lg2-main">
                 <CampaignFinance
+                  profile
                   legislatorId={record.slug}
                   years={years}
                   accounts={accounts}

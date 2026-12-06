@@ -14,6 +14,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import (
+    and_,
     Integer,
     String,
     case,
@@ -53,6 +54,10 @@ def directory(
     service: Service | None = None,
     party: str | None = None,
     office: str | None = None,
+    office_level: str | None = None,
+    office_group: str | None = None,
+    office_choice: str | None = None,
+    place: str | None = None,
     chamber: Chamber | None = None,
     sort: PeopleSort = "name",
     limit: int = 50,
@@ -152,6 +157,33 @@ def directory(
     district_code = district_query[2].upper() if district_query else None
     candidate_party = candidate.public_payload["candidate"]["party"].astext
     candidate_office = candidate.public_payload["office"].astext
+    candidate_area = candidate.public_payload["votingArea"].astext
+    browse = {}
+    titles = []
+    if type == "candidates":
+        from alethical.api.services.finance_candidate_offices import office_options
+
+        titles = list(db.scalars(select(candidate_office).distinct()))
+        browse, matching = office_options(
+            titles, office_level, office_group, office_choice
+        )
+        if office_level or office_group or office_choice:
+            candidates = candidates.where(candidate_office.in_(matching))
+        browse["places"] = (
+            sorted(
+                value
+                for value in db.scalars(
+                    select(candidate_area)
+                    .where(candidate_office.in_(matching))
+                    .distinct()
+                )
+                if value
+            )
+            if office_choice
+            else []
+        )
+        if place:
+            candidates = candidates.where(candidate_area == place)
     if district_query:
         area = func.upper(func.btrim(candidate.public_payload["votingArea"].astext))
         area_code = func.regexp_replace(
@@ -166,14 +198,27 @@ def directory(
             )
         people = people.where(False)
     elif typed:
-        candidates = candidates.where(
-            or_(
-                discovery_match(
-                    candidate.public_payload["candidate"]["name"].astext, typed
-                ),
-                name_contains(candidate.public_payload["votingArea"].astext, typed),
+        candidate_matches = [
+            discovery_match(
+                candidate.public_payload["candidate"]["name"].astext, typed
+            ),
+            name_contains(candidate_area, typed),
+        ]
+        if type == "candidates":
+            # Each requested word can occur in a different field of the SAME
+            # candidacy. This joins an office and place, never two people's names.
+            candidate_matches.append(
+                and_(
+                    *(
+                        or_(
+                            name_contains(candidate_office, token),
+                            name_contains(candidate_area, token),
+                        )
+                        for token in typed.split()
+                    )
+                )
             )
-        )
+        candidates = candidates.where(or_(*candidate_matches))
         people = people.where(discovery_match(person.name, typed))
     if party is not None:
         candidates = candidates.where(candidate_party == party)
@@ -368,14 +413,15 @@ def directory(
     options = {"party": [], "office": [], "chamber": []}
     option_reads = []
     if type in {"all", "candidates"}:
-        option_reads.extend(
-            [
-                select(literal("party").label("kind"), candidate_party.label("value")),
-                select(
-                    literal("office").label("kind"), candidate_office.label("value")
-                ),
-            ]
+        option_reads.append(
+            select(literal("party").label("kind"), candidate_party.label("value"))
         )
+        if type == "candidates":
+            options["office"] = sorted(title for title in titles if title)
+        else:
+            option_reads.append(
+                select(literal("office").label("kind"), candidate_office.label("value"))
+            )
     if type in {"all", "legislators"}:
         option_reads.extend(
             [
@@ -398,6 +444,7 @@ def directory(
             if value:
                 options[kind].append(value)
     return {
+        **browse,
         "state": "reported" if total else "not_reported",
         "rows": result,
         "total": total,

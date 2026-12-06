@@ -128,6 +128,16 @@ export function makeCsv(r: ReportDetail, kind: ExportKind) {
     }
   return '\uFEFF' + rows.map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
 }
+export function chartCsv(records: Record<string, Scalar>[]) {
+  const names = [...new Set([...columns.chart, ...records.flatMap((row) => Object.keys(row))])];
+  return (
+    '\uFEFF' +
+    [names, ...records.map((row) => names.map((key) => row[key] ?? null))]
+      .map((row) => row.map(cell).join(','))
+      .join('\r\n') +
+    '\r\n'
+  );
+}
 export function downloadFile(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob),
     anchor = document.createElement('a');
