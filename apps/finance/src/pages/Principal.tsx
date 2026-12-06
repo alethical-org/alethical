@@ -1,3 +1,4 @@
+import { ChamberPosition, ChamberPrograms } from './roles/ChamberPrograms';
 import {
   lobbyingPrincipalCopy as COPY,
   LOBBYING_RECORD_LOADING,
@@ -283,6 +284,12 @@ export function Principal({ match }: { match: RouteMatch }) {
             </header>
             {identity && <IdentityBox identity={identity} from={here} />}
 
+            {id === '444' && (
+              <>
+                <ChamberPrograms here={here} />
+                <ChamberPosition here={here} />
+              </>
+            )}
             <div className="lb-main">
               <section aria-labelledby="lbp-spend" className="lbl-section">
                 <h2 id="lbp-spend" className="f-section-title">

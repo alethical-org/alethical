@@ -1,0 +1,127 @@
+.role-records,
+.role-expanded,
+.committee-officers {
+  display: grid;
+  gap: 1rem;
+  margin: 1.5rem 0;
+  min-width: 0;
+}
+.role-records p,
+.role-records h2,
+.role-expanded h2,
+.committee-officers h2,
+.committee-officers p {
+  margin: 0;
+}
+.role-filters,
+.role-tabs,
+.role-pager,
+.role-actions {
+  display: flex;
+  align-items: end;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.role-search label,
+.role-filters label {
+  display: grid;
+  gap: 0.45rem;
+  font-weight: 650;
+}
+.role-records select,
+.role-records input:not([type='checkbox']) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0.5rem 0.8rem;
+  border: 1px solid var(--border, #abb6bd);
+  border-radius: 6px;
+  background: white;
+  color: inherit;
+  font: inherit;
+}
+.role-records select {
+  padding-inline-end: 2rem;
+}
+.role-list,
+.committee-officers ul {
+  display: grid;
+  gap: 0.75rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.role-list li,
+.committee-officers li,
+.role-summary {
+  padding: 1rem;
+  background: white;
+  border: 1px solid #ccd4d7;
+  border-radius: 8px;
+}
+.role-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.8rem;
+}
+.role-line > div {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+}
+.role-line dl {
+  display: grid;
+  gap: 0.55rem;
+}
+.role-line dl div {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) 3fr;
+  gap: 0.6rem;
+}
+.role-line dd {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.role-line summary {
+  cursor: pointer;
+  color: #126272;
+  padding: 0.4rem 0;
+}
+.role-tabs button,
+.role-pager button {
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  border: 1px solid #aebac0;
+  border-radius: 6px;
+  background: white;
+  color: #075363;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.role-tabs button[aria-pressed='true'],
+.role-tabs button[aria-expanded='true'] {
+  background: #e6f2f4;
+}
+.role-pager button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.role-line details[open] > p,
+.committee-officers li p {
+  margin: 0.5rem 0;
+}
+.role-summary > * + * {
+  margin-top: 0.6rem;
+}
+@media (max-width: 767px) {
+  .role-line dl div {
+    grid-template-columns: 1fr;
+    gap: 0.2rem;
+  }
+  .role-filters label {
+    max-width: 100%;
+  }
+}

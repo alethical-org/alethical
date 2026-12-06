@@ -31,6 +31,7 @@ import { hrefFor, isBuilt, type RouteMatch } from '../routes';
 import { useAddressState } from '../ui/addressState';
 import { Dropdown, Empty, EvidencePanel, Refused, type Evidence } from '../ui/controls';
 import { BackLink, SourcesAndUpdates, WithArrow } from '../ui/parts';
+import { CommitteeOfficers, CommitteeTransfers } from './roles/OfficerRecords';
 import { IndependentCard, RelatedCard } from './committee/Aside';
 import { MediaBuysCard } from './media/MediaBuysCard';
 import { ScrollingTabs, Spinner } from './committee/bits';
@@ -563,6 +564,7 @@ export function Committee({ match }: { match: RouteMatch }) {
           </h1>
         </header>
 
+        <CommitteeOfficers id={registration} />
         <div className="cmt-layout">
           <div className="cmt-main">
             <section aria-labelledby="cmt-money-h">
@@ -829,6 +831,7 @@ export function Committee({ match }: { match: RouteMatch }) {
             <RelatedCard confirmation={confirmation} here={here} />
           </aside>
         </div>
+        <CommitteeTransfers id={registration} year={year} />
         <section aria-labelledby="cmt-about-h" className="cmt-about">
           <h2 id="cmt-about-h">About these records</h2>
           <ul>

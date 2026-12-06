@@ -1,0 +1,106 @@
+{
+  "sources": {
+    "rescue": [
+      "Minnesota Campaign Finance Board",
+      "https://cfb.mn.gov/pdf/bdactions/1628_Conciliation_Agreement.pdf",
+      "Final agreement, findings 2\u20134",
+      "2026-10-08",
+      "5159120c781bf1795930563edd5acefa9d9d6c33b0f01d13ca25d217dd42f5fd"
+    ],
+    "bold": [
+      "Minnesota Campaign Finance Board",
+      "https://cfb.mn.gov/reports-and-data/viewers/campaign-finance/political-committee-fund/41380/2026/",
+      "Officers on registration 41380",
+      "2026-10-08",
+      "909e09bfc80c4328b867caf171cd62928eb259735ae6a3ea3109fbf593eaa365"
+    ],
+    "gryder": [
+      "Federal Election Commission",
+      "https://docquery.fec.gov/pdf/727/202506029761729727/202506029761729727.pdf",
+      "Statement of organization, June 2, 2025",
+      "2026-10-08",
+      "ad9dca309e0ea8eb94fc4f8cdb65b61415012361fc4fce99c16284745b3f883e"
+    ],
+    "gryder-disbursement": [
+      "Federal Election Commission",
+      "https://docquery.fec.gov/dcdev/posted/2016457.fec",
+      "Report 2016457, Schedule B, AxCapital, Aug 7, 2026",
+      "2026-10-08",
+      "8bb37adb848b9d919ef3a1b46b93b0e03ae4add5c6c6899de7cf0a6ad676ee25"
+    ],
+    "axcapital": [
+      "AxCapital",
+      "https://www.axcapteam.com/",
+      "Leadership and company history",
+      "2026-10-08",
+      "ec2da8ebaa450fc427b89b3c302fae20103446df7611dfc08a9cf78d38a17625"
+    ]
+  },
+  "appointments": [
+    {
+      "id": "rescue-thomas-treasurer",
+      "person_id": "thomas-datwyler-rescue-wardlow",
+      "name_as_filed": "Thomas Datwyler",
+      "registration": "41301",
+      "committee": "Rescue Minnesota",
+      "role": "Treasurer",
+      "period": "June 2022 \u00b7 exact service dates unconfirmed",
+      "supported_start": "2022-06-01",
+      "supported_end": "2022-06-30",
+      "jurisdiction": "Minnesota",
+      "source": "rescue"
+    },
+    {
+      "id": "wardlow-thomas-treasurer",
+      "person_id": "thomas-datwyler-rescue-wardlow",
+      "name_as_filed": "Thomas Datwyler",
+      "registration": "18133",
+      "committee": "Doug Wardlow for Attorney General",
+      "role": "Treasurer",
+      "period": "December 2021 to July 2022 \u00b7 exact service dates unconfirmed",
+      "supported_start": "2021-12-01",
+      "supported_end": "2022-07-31",
+      "jurisdiction": "Minnesota",
+      "source": "rescue"
+    },
+    {
+      "id": "bold-timothy-chair",
+      "person_id": "timothy-datwyler-bold-north",
+      "name_as_filed": "Timothy Datwyler",
+      "registration": "41380",
+      "committee": "Bold North Conservatives PAC",
+      "role": "Chair",
+      "period": "Listed in the Board copy of Oct 8, 2026 \u00b7 service dates unconfirmed",
+      "supported_start": null,
+      "supported_end": null,
+      "jurisdiction": "Minnesota",
+      "source": "bold"
+    },
+    {
+      "id": "bold-thomas-treasurer",
+      "person_id": "thomas-datwyler-bold-north",
+      "name_as_filed": "Thomas Datwyler",
+      "registration": "41380",
+      "committee": "Bold North Conservatives PAC",
+      "role": "Treasurer",
+      "period": "Listed in the Board copy of Oct 8, 2026 \u00b7 service dates unconfirmed",
+      "supported_start": null,
+      "supported_end": null,
+      "jurisdiction": "Minnesota",
+      "source": "bold"
+    },
+    {
+      "id": "gryder-thomas-treasurer",
+      "person_id": "thomas-datwyler-gryder",
+      "name_as_filed": "Thomas Datwyler",
+      "registration": null,
+      "committee": "Scott Gryder for Congress",
+      "role": "Treasurer",
+      "period": "Named in the June 2, 2025 registration \u00b7 service interval unconfirmed",
+      "supported_start": null,
+      "supported_end": null,
+      "jurisdiction": "Federal",
+      "source": "gryder"
+    }
+  ]
+}

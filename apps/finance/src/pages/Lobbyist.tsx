@@ -1,3 +1,4 @@
+import { ChamberPosition } from './roles/ChamberPrograms';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { boardRecordUrl } from '@alethical/shared/boardRecordLink';
@@ -493,6 +494,7 @@ export function Lobbyist({ match }: { match: RouteMatch }) {
                 {name}
               </h1>
             </header>
+            {reg === '5013' && <ChamberPosition here={here} signer />}
             {identity && <IdentityBox identity={identity} from={here} />}
 
             <div className="lb-main">
