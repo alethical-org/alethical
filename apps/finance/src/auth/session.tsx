@@ -8,12 +8,12 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { Session, SupabaseClient } from '@supabase/supabase-js';
+import type { Session } from '@supabase/auth-js';
 
 import { checkAccess, signOutResearch, type AccessState } from '../api/client';
 import { clearReadCache } from '../api/read';
 import { clearDrafts, setDraftAccount } from '../ui/drafts';
-import { STORAGE_KEY } from './supabase';
+import { STORAGE_KEY, type FinanceAuthClient } from './supabase';
 import {
   readResearchSession,
   saveResearchSession,
@@ -39,7 +39,7 @@ export interface FinanceSession {
   beginOrdinarySignIn: () => void;
   email: string | null;
   accessToken: string | null;
-  supabase: SupabaseClient;
+  supabase: FinanceAuthClient;
   apiBaseUrl: string;
   googleSignIn: boolean;
   emailSignIn: boolean;
@@ -76,7 +76,7 @@ export function SessionProvider({
   screens = false,
   children,
 }: {
-  supabase: SupabaseClient;
+  supabase: FinanceAuthClient;
   apiBaseUrl: string;
   googleSignIn?: boolean;
   emailSignIn?: boolean;

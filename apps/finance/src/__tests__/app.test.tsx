@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { FinanceAuthClient } from '../auth/supabase';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../App';
@@ -23,7 +23,7 @@ function fakeSupabase(session: { access_token: string; user: { email: string } }
       signInWithOAuth: vi.fn(async () => ({ error: null })),
       verifyOtp: vi.fn(async () => ({ data: {}, error: null })),
     },
-  } as unknown as SupabaseClient & {
+  } as unknown as FinanceAuthClient & {
     auth: Record<string, ReturnType<typeof vi.fn>>;
   };
 }
@@ -47,7 +47,7 @@ afterEach(() => {
 
 async function renderAt(
   path: string,
-  supabase: SupabaseClient,
+  supabase: FinanceAuthClient,
   accessStatus = 200,
   googleSignIn = true,
   emailSignIn = true,
