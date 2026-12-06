@@ -988,11 +988,11 @@ def sub_types_for(db: Session, release, registration_numbers) -> dict[str, str]:
     return found
 
 
-def _filed_type_rows(release, numbers=None):
+def _filed_type_sources():
     expenditure = schema.CampaignFinanceExpenditureRow
     contribution = schema.CampaignFinanceContributionRow
     independent = schema.CampaignFinanceIndependentExpenditureRow
-    lookups = (
+    return (
         (
             Dataset.expenditures,
             expenditure,
@@ -1012,6 +1012,26 @@ def _filed_type_rows(release, numbers=None):
             independent.spender_sub_type,
         ),
     )
+
+
+def _registered_sub_type(release, filer):
+    """Look up this registration in source order, stopping at its first documented code."""
+    return func.coalesce(
+        *(
+            select(func.min(code))
+            .where(
+                model.snapshot_id == release.file_for(dataset).snapshot_id,
+                registration == filer.c.registration_number,
+                code.in_(DOCUMENTED_SUB_TYPES),
+            )
+            .correlate(filer)
+            .scalar_subquery()
+            for dataset, model, registration, code in _filed_type_sources()
+        )
+    )
+
+
+def _filed_type_rows(release, numbers=None):
     return union_all(
         *(
             select(
@@ -1026,7 +1046,7 @@ def _filed_type_rows(release, numbers=None):
             )
             .distinct()
             for rank, (dataset, model, key_column, sub_type_column) in enumerate(
-                lookups
+                _filed_type_sources()
             )
         )
     )
@@ -1179,28 +1199,6 @@ def committees(
         filters.append(filer.kind == schema.CampaignFinanceFilerKind(kind))
     if kind == "candidate_committee" and party is not None:
         filters.append(filer.party == party)
-    if filed_type:
-        if release is None:
-            filters.append(literal(False))
-        else:
-            rows_by_type = _filed_type_rows(release).subquery()
-            by_registration = (
-                select(rows_by_type.c.registration_number, rows_by_type.c.sub_type)
-                .distinct(rows_by_type.c.registration_number)
-                .order_by(
-                    rows_by_type.c.registration_number,
-                    rows_by_type.c.preference,
-                    rows_by_type.c.sub_type,
-                )
-                .subquery()
-            )
-            filters.append(
-                filer.registration_number.in_(
-                    select(by_registration.c.registration_number).where(
-                        by_registration.c.sub_type == filed_type
-                    )
-                )
-            )
     matched_earlier_name = literal(None)
     if query:
         match = name_match or name_contains
@@ -1230,7 +1228,34 @@ def committees(
             if search_registration
             else named
         )
-    rows = db.execute(
+    if filed_type:
+        if release is None:
+            filters.append(literal(False))
+        else:
+            numbers = None
+            if query:
+                # Restrict all three money files to the matching registrations.
+                eligible = select(filer.registration_number).where(*filters).cte()
+                numbers = select(eligible.c.registration_number)
+            rows_by_type = _filed_type_rows(release, numbers).subquery()
+            by_registration = (
+                select(rows_by_type.c.registration_number, rows_by_type.c.sub_type)
+                .distinct(rows_by_type.c.registration_number)
+                .order_by(
+                    rows_by_type.c.registration_number,
+                    rows_by_type.c.preference,
+                    rows_by_type.c.sub_type,
+                )
+                .subquery()
+            )
+            # Test membership as a boolean so PostgreSQL builds the matching set
+            # once. Joining on its estimate of one matching type repeatedly scans the
+            # register for broad searches (millions of name checks for 2,000 filers).
+            matching_types = select(by_registration.c.registration_number).where(
+                by_registration.c.sub_type == filed_type
+            )
+            filters.append(filer.registration_number.in_(matching_types).is_(True))
+    page_stmt = (
         select(
             filer.registration_number,
             filer.name,
@@ -1242,40 +1267,43 @@ def committees(
             filer.party,
             filer.retained_from_snapshot_id,
             filer.captured_at,
-            matched_earlier_name,
+            matched_earlier_name.label("matched_earlier_name"),
             # How many filers the filter matched, counted over the whole filtered set
             # before the page was cut out of it, so "showing 8 of 778" rides back with
             # the 8 rather than costing a second crossing of the distance to the database
             # ([#1966](https://github.com/alethical-org/alethical/issues/1966)). The same
             # shape ``paginated_scalars_with_total`` uses in
             # ``alethical/api/routers/public.py``, including its one caveat: a page with
-            # no rows carries no number to read, so that case counts separately below.
-            func.count().over(),
+            # no rows only needs a separate count when the offset skipped matches.
+            func.count().over().label("matched_total"),
         )
         .where(*filters)
-        .order_by(
-            *(
-                (name_words_contain(filer.name, query).desc(),)
-                if prefer_direct and query
-                else ()
-            ),
-            *_committee_order(filer, sort),
-        )
+        .order_by(*_committee_order(filer, sort, query if prefer_direct else None))
         .limit(limit + 1)
         .offset(offset)
+        .subquery()
+    )
+    # Select the page first: calculating types before OFFSET would read the money
+    # files for every skipped registration as well. A type filter already proved its value.
+    sub_type = (
+        _registered_sub_type(release, page_stmt)
+        if release is not None and not filed_type
+        else literal(filed_type)
+    )
+    rows = db.execute(
+        select(page_stmt, sub_type.label("sub_type")).order_by(
+            *_committee_order(page_stmt.c, sort, query if prefer_direct else None)
+        )
     ).all()
     has_more = len(rows) > limit
     page = rows[:limit]
-    total = (
-        rows[0][-1]
-        if rows
-        else db.scalar(select(func.count()).select_from(filer).where(*filters)) or 0
-    )
-    sub_types = sub_types_for(db, release, (row[0] for row in page))
+    total = rows[0].matched_total if rows else 0
+    if not rows and offset:
+        total = db.scalar(select(func.count()).select_from(filer).where(*filters)) or 0
     return CommitteesPage(
         state=REPORTED,
         ordered_by=ordered_by,
-        committees=tuple(_committee_row(row, sub_types=sub_types) for row in page),
+        committees=tuple(_committee_row(row) for row in page),
         limit=limit,
         offset=offset,
         has_more=has_more,
@@ -1292,11 +1320,19 @@ def committees(
     )
 
 
-def _committee_order(filer, sort: CommitteeSort) -> tuple:
+def _committee_order(
+    filer, sort: CommitteeSort, preferred_name: str | None = None
+) -> tuple:
     """The ``ORDER BY`` terms for one of the committees list's 2 orders."""
+    direct = (
+        (name_words_contain(filer.name, preferred_name).desc(),)
+        if preferred_name
+        else ()
+    )
     if sort == SORT_BY_REGISTRATION:
         number = filer.registration_number
         return (
+            *direct,
             # Digits only, read as a number, so the text "9999" sorts below "10000".
             # The ``CASE`` keeps the cast from ever seeing a value with a letter in it,
             # and ``numeric`` rather than ``bigint`` because the column allows 20
@@ -1306,10 +1342,10 @@ def _committee_order(filer, sort: CommitteeSort) -> tuple:
             .nulls_last(),
             number.asc(),
         )
-    return (filer.name.asc(), filer.registration_number.asc())
+    return (*direct, filer.name.asc(), filer.registration_number.asc())
 
 
-def _committee_row(row, *, sub_types: dict[str, str]) -> CommitteeRow:
+def _committee_row(row) -> CommitteeRow:
     (
         registration_number,
         name,
@@ -1344,7 +1380,7 @@ def _committee_row(row, *, sub_types: dict[str, str]) -> CommitteeRow:
         retained=retained_from is not None,
         retained_from_snapshot_id=retained_from,
         captured_at=captured_at,
-        sub_type=sub_types.get(registration_number),
+        sub_type=row.sub_type,
         matched_earlier_name=row[10],
     )
 
