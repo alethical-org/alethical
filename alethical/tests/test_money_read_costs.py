@@ -595,11 +595,29 @@ def test_a_legislator_year_reads_each_shared_record_once(db, published) -> None:
         and "receipt_type = " in s
         and "GROUP BY year ORDER BY year" in s
     ], "the cash figure must ride with the payment dates"
-    # 22 on 17 Sep 2026; 15 since the 18 Sep folds, 3 of which this fixture pays for
-    # having no expenditure row (a second committee lookup, then 2 checks that the
-    # empty payments file is silence rather than pruning), so production sends 12
-    # here plus the legislator lookup and the release read.
-    assert len(sent.sent) == 15, sent.sent
+    # A year without an agreeing split verdict skips both donor breakdown reads.
+    assert len(sent.sent) == 13, sent.sent
+
+
+def test_committee_skips_breakdown_queries_without_a_matching_verdict(
+    db, published, client
+):
+    with Statements() as sent:
+        response = client.get(
+            f"/api/v1/committees/{SENATE_COMMITTEE}/finance",
+            params={"year": 2026, "include_confirmation": "false"},
+        )
+    assert response.status_code == 200
+    page = response.json()["data"]
+    assert page["split"]["state"] == "shown"
+    assert page["split"]["stated_split_state"] == "not_checked"
+    assert "stated_by_kind" not in page and "donor_states" not in page
+    assert not sent.touching("WITH figures AS")
+    assert not sent.touching("held.unreadable")
+    # No reason for a refused subtraction is needed for a displayed split.
+    assert not any(
+        "FROM cf_filing_report " in q and "cf_filing." not in q for q in sent.sent
+    )
 
 
 def test_a_year_that_lists_no_committee_reads_the_report_catalogue_once(
