@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { AuthChangeEvent, Session, SupabaseClient } from '@supabase/supabase-js';
+import type { AuthChangeEvent, Session } from '@supabase/auth-js';
+import type { FinanceAuthClient } from '../auth/supabase';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { SessionProvider, useFinanceSession, type FinanceSession } from '../auth/session';
@@ -108,7 +109,7 @@ async function render(path: string) {
   await act(async () =>
     root.render(
       <SessionProvider
-        supabase={{ auth } as unknown as SupabaseClient}
+        supabase={{ auth } as unknown as FinanceAuthClient}
         apiBaseUrl="https://api.example.test"
         screens
         googleSignIn
