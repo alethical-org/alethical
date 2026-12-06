@@ -368,3 +368,64 @@ test('the public landing keeps its section spacing and chart groups across all b
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
   }
 });
+
+test('landing chart branches leave each label clearly and remain inside their diagrams', async (t) => {
+  const { page, origin } = await openBrowser(t, { reducedMotion: 'reduce' });
+  await page.goto(origin);
+  for (const width of [768, 820, 1100, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.locator('.lp-run-drawing--people path').first().waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const people = page.locator('.lp-run-drawing--people');
+    await page.waitForFunction(
+      () =>
+        document.querySelector('.lp-run-drawing--people .lp-lines')?.getBoundingClientRect().width >
+        0,
+    );
+    const geometry = await people.evaluate((frame) => {
+      const source = frame.querySelector('[data-node="people"]');
+      const label = source.querySelector('.lp-node-label');
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const sourceEnd = Math.max(...Array.from(range.getClientRects(), (line) => line.right));
+      const expected = Math.max(sourceEnd + 8, source.getBoundingClientRect().right - 72);
+      const path = frame.querySelector('path');
+      const bend = Number(path.getAttribute('d').match(/H([\d.]+)\s*C/)[1]);
+      return { expected, actual: frame.getBoundingClientRect().left + bend };
+    });
+    assert.ok(Math.abs(geometry.actual - geometry.expected) <= 1, 'first branch at ' + width);
+    const clips = await page.locator('.lp-run-drawing').evaluateAll((frames) =>
+      frames.flatMap((frame) => {
+        const rect = frame.getBoundingClientRect();
+        const labels = [...frame.querySelectorAll('.lp-node-label')].flatMap((label) => {
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          return [...range.getClientRects()];
+        });
+        return [...frame.querySelectorAll('path')].flatMap((path) => {
+          const length = path.getTotalLength();
+          for (let i = 0; i <= length; i += 2) {
+            const { x, y } = path.getPointAtLength(i);
+            if (x < 0 || x > rect.width || y < 0 || y > rect.height)
+              return ['outside ' + frame.className];
+            if (
+              labels.some(
+                (box) =>
+                  x + rect.left > box.left + 1 &&
+                  x + rect.left < box.right - 1 &&
+                  y + rect.top > box.top + 1 &&
+                  y + rect.top < box.bottom - 1,
+              )
+            )
+              return ['crossed text in ' + frame.className];
+          }
+          return [];
+        });
+      }),
+    );
+    assert.deepEqual(clips, [], 'unobscured connections at ' + width);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await page.locator('.lp-lines:visible').count(), 0);
+  assert.equal(await page.locator('.lp-named-paths:visible').count(), 9);
+});

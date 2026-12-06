@@ -21,11 +21,7 @@ function curves(run: Run, frame: HTMLDivElement): string[] {
           column,
           right: node.getBoundingClientRect().right,
           text,
-          textRight: lines.length
-            ? dot
-              ? lines[0].right
-              : Math.max(...lines.map((line) => line.right))
-            : text.right,
+          textRight: lines.length ? Math.max(...lines.map((line) => line.right)) : text.right,
           dot,
           centerY: (dot ?? text).top + (dot ?? text).height / 2 - top,
         },
@@ -38,18 +34,25 @@ function curves(run: Run, frame: HTMLDivElement): string[] {
     const b = boxes.get(to)!;
     const y1 = a.centerY;
     const y2 = b.centerY;
-    const x2 = (b.dot ?? b.text).left - left - 5;
+    const targetLeft = (b.dot ?? b.text).left - left;
+    const x2 = targetLeft - (b.dot ? 5 : 6);
     // Precinct results step down from the race dot within its column.
     if (a.column === b.column && a.dot) {
       const x = a.dot.left + a.dot.width / 2 - left;
-      paths.add(`M${x} ${a.dot.bottom - top + 3} V${y2 - 8} Q${x} ${y2} ${x + 8} ${y2} H${x2}`);
+      paths.add(
+        `M${x} ${a.dot.bottom - top + 3} V${y2 - 6} Q${x} ${y2} ${x + 6} ${y2} H${targetLeft - 4}`,
+      );
       return;
     }
-    const x1 = a.textRight - left + 8;
-    // Stay on the source row until clear of the column, including wrapped
-    // labels in adjacent rows. Skips stay on an empty row of the middle column.
-    const gutter = b.column - a.column > 1 ? x2 + 5 - columnGap : a.right - left;
-    const bend = Math.min(x2, Math.max(x1, gutter + 4));
+    const x1 = a.textRight - left + (a.dot ? 8 : 6);
+    if (Math.abs(y1 - y2) < 0.5) {
+      paths.add(`M${x1} ${y1} H${x2}`);
+      return;
+    }
+    // Branch after the printed name. Connections that skip a column stay on
+    // their source row until they reach the open space before the target.
+    const branchAt = b.column - a.column > 1 ? targetLeft - columnGap - 40 : a.right - left - 72;
+    const bend = Math.max(x1, branchAt);
     const middle = (bend + x2) / 2;
     paths.add(`M${x1} ${y1} H${bend} C${middle} ${y1} ${middle} ${y2} ${x2} ${y2}`);
   }
