@@ -915,6 +915,34 @@
         }
       ],
       "qualifications": []
+    },
+    "hospital-pac-pro-jobs-2022-contribution": {
+      "kind": "reported_contributions",
+      "title": "Minn Hospital PAC contributed $10,000 to Pro Jobs Majority",
+      "fields": {
+        "committee": "Pro Jobs Majority",
+        "registration": "41047",
+        "period_start": "2022-01-01",
+        "period_end": "2022-09-20",
+        "received_by_board": "2022-09-26",
+        "amendment_index": 0,
+        "contributor": "Minn Hospital PAC",
+        "contributor_registration": "40714",
+        "date": "2022-07-20",
+        "cash": "10000.00",
+        "in_kind": "0.00",
+        "combined_contribution": "10000.00",
+        "contributions_received": "852302.00",
+        "share_of_contributions": "1.2%"
+      },
+      "citations": [
+        {
+          "document_id": "board-41047-2022-D-0",
+          "pdf_page": 4,
+          "locator": "Schedule A1-CR, Minn Hospital PAC (registered ID 40714), July 20, 2022, cash contribution and total contributions received"
+        }
+      ],
+      "qualifications": []
     }
   },
   "cases": {
@@ -1066,6 +1094,15 @@
           ]
         }
       ]
+    },
+    "pro-jobs-receipts": {
+      "title": "Pro Jobs Majority contributions received",
+      "finding_ids": [
+        "chamber-pro-jobs-2022-contributions",
+        "hospital-pac-pro-jobs-2022-contribution"
+      ],
+      "gaps": [],
+      "relations": []
     }
   }
 }

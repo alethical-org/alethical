@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { apiPath, useRead } from '../../api/read';
+import { useRead } from '../../api/read';
 import { useFinanceSession } from '../../auth/session';
 import { safeFrom, withFrom } from '../../returnContext';
 import { Link } from '../../router';
@@ -7,7 +7,8 @@ import { readDraft, saveDraft } from '../../ui/drafts';
 import { KeepFindings } from '../../workspace/actions';
 import type { Citation } from '../../workspace/api';
 import { money } from '../../workspace/outputs';
-import { day, heldSourcePath } from '../../workspace/pieces';
+import { day } from '../../workspace/pieces';
+import { filingEndpoint, filingRowPath } from './OriginalFilingRows';
 import './filingMoneyFlow.css';
 
 type Edge = {
@@ -39,7 +40,6 @@ type FilingChart = {
 };
 
 const title = 'Money flow · one vendor payment from the Jan 1 – Sep 20, 2022 filing';
-const endpoint = apiPath(['finance', 'investigations', 'filing-flow', 'pro-jobs-majority']);
 
 function Entity({
   name,
@@ -81,7 +81,9 @@ function Chart({
     : [];
   const payment = chart.findings.find((r) => r.id === 'payment');
   const purpose = chart.findings.find((r) => r.id === 'purpose');
-  const expenseSource = payment?.citations[0] ? heldSourcePath(payment.citations[0]) : null;
+  const expenseSource = payment?.citations[0]
+    ? filingRowPath(payment.citations[0], payment.id)
+    : null;
   const active = chart.findings.filter((r) => selected.includes(r.id));
   function toggle(id: string) {
     const ids = selected.includes(id)
@@ -94,7 +96,7 @@ function Chart({
     <>
       <ol className="filing-flow-edges" aria-label="Reported relationships">
         {chart.findings.map(({ id, fields: f, citations }) => {
-          const sourcePath = citations[0] && heldSourcePath(citations[0]);
+          const sourcePath = citations[0] && filingRowPath(citations[0], id);
           const cash = f.cash != null && f.in_kind != null;
           return (
             <li className={canEdit ? 'has-picker' : ''} key={id}>
@@ -237,7 +239,7 @@ export function FilingMoneyFlow({
   here: string;
   showExpenditure?: boolean;
 }) {
-  const chart = useRead<FilingChart>(endpoint, { sharePending: true });
+  const chart = useRead<FilingChart>(filingEndpoint, { sharePending: true });
   const label = useId();
   return (
     <section

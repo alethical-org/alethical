@@ -157,8 +157,24 @@ def read(version: str | None = None, ids: Sequence[str] | None = None) -> dict:
         findings = [finding for finding in findings if finding["id"] in wanted]
         if len(findings) != len(wanted):
             raise HTTPException(422, "A selected relationship is outside this filing")
+    # The receipt ledger is the whole A1-CR schedule, while the chart follows
+    # only the Chamber branch. Preserve the original three selectable edges.
+    receipts = lookup_document_case("pro-jobs-receipts") if ids is None else None
     return {
+        "original": {
+            "page_count": 20,
+            "row_locators": {
+                "payment": f"Schedule B3, first entry, paid to {b['payee']}, September 20, 2022",
+                "purpose": f"Schedule B3, first entry, affected committee {b['candidate_committee']}, registration {b['affected_registration']}, For checked",
+            },
+        },
         "scope": SCOPE,
+        "receipts": [
+            r.model_dump(mode="json", include={"id", "fields", "citations"})
+            for r in receipts.findings
+        ]
+        if receipts
+        else [],
         "source_version": source_version,
         "findings": findings,
         "gaps": case.gaps,

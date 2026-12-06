@@ -1,6 +1,7 @@
 import { Link } from '../../router';
 import { withFrom } from '../../returnContext';
 import { hrefFor } from '../../routes';
+import { OriginalFilingRows } from '../committee/OriginalFilingRows';
 import { FilingMoneyFlow } from '../committee/FilingMoneyFlow';
 
 const programSource = 'https://www.mnchamber.com/your-voice/elections';
@@ -91,6 +92,7 @@ export function ChamberPrograms({ here }: { here: string }) {
           </Link>
         </li>
       </ul>
+      <OriginalFilingRows view="chamber" here={here} />
       <FilingMoneyFlow here={here} />
       <a href={programSource} target="_blank" rel="noreferrer">
         How the Chamber describes its political programs
