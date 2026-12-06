@@ -678,6 +678,10 @@ jobs:
             pnpm exec playwright install --with-deps chromium
           fi
 
+      - name: Check the Research directory against its approved layout and card states
+        working-directory: apps/finance
+        run: node --test scripts/test-research-directory.mjs
+
       - name: Verify a Finance member can save the displayed original PDF
         working-directory: apps/finance
         run: pnpm run check:original-pdf
