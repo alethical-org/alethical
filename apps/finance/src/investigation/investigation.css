@@ -101,6 +101,145 @@
   gap: 12px;
   flex-wrap: wrap;
 }
+.inv-record header label {
+  font-size: 1.06rem;
+  font-weight: 650;
+}
+.inv-record input[type='checkbox'] {
+  margin: 0 9px 0 0;
+}
+.inv-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 20px;
+  margin: 18px 0;
+}
+.inv-controls label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+.inv-controls select,
+.inv-controls input {
+  min-height: 42px;
+  padding: 8px 14px;
+  max-width: 100%;
+}
+.inv-record details {
+  margin-top: 14px;
+}
+.inv-main summary {
+  cursor: pointer;
+  width: fit-content;
+  padding: 0.4rem 0;
+  color: #08586e;
+  font-weight: 600;
+}
+.inv-record dl {
+  display: grid;
+  grid-template-columns: minmax(7.5em, auto) 1fr;
+  gap: 7px 18px;
+  margin: 12px 0;
+}
+.inv-record dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.inv-record dt,
+.inv-muted {
+  color: #52616e;
+}
+.inv-topic-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  gap: 16px;
+}
+.inv-topic-grid a {
+  display: block;
+  height: 100%;
+  box-sizing: border-box;
+  text-decoration: none;
+}
+.inv-topic-grid p {
+  color: #52616e;
+  font-weight: 400;
+  margin: 6px 0 0;
+}
+.inv-original {
+  border: 1px solid #cbd4d8;
+  width: 100%;
+  height: 75vh;
+}
+@media (max-width: 767px) {
+  .inv-home {
+    flex-direction: column;
+    gap: 20px;
+  }
+  .inv-side {
+    display: flex;
+    order: 2;
+  }
+  .inv-home-content {
+    width: 100%;
+  }
+  .inv-record dl {
+    display: block;
+  }
+  .inv-record dd {
+    margin: 2px 0 10px;
+  }
+}
+.inv-table-wrap {
+  overflow: auto;
+  max-width: 100%;
+  margin-block: 18px;
+}
+.inv-table-wrap table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+}
+.inv-table-wrap th,
+.inv-table-wrap td {
+  padding: 12px 16px;
+  border-bottom: 1px solid #d2dadd;
+}
+.inv-table-wrap td {
+  font-variant-numeric: tabular-nums;
+}
+.inv-controls select {
+  color: inherit;
+  background-color: white;
+  border: 1px solid #9aa8b0;
+  border-radius: 5px;
+  padding-inline: 12px 34px;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%233e505c' stroke-width='2'%3E%3Cpath d='m5 9 7 7 7-7'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
+
+.f-returned:focus {
+  outline: 2px solid #0b6075;
+  outline-offset: 3px;
+}
+
+.inv-question-label {
+  display: block;
+  font-size: 1.05rem;
+  font-weight: 650;
+  margin-bottom: 10px;
+}
+.inv-record header label {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.inv-record header label input[type='checkbox'] {
+  flex: none;
+  margin: 0;
+}
 .inv-main .inv-answer-figures a {
   color: inherit;
   font-weight: inherit;
@@ -123,14 +262,11 @@
   white-space: nowrap;
 }
 .inv-record header label {
-  display: flex;
-  gap: 10px;
   align-items: flex-start;
   min-height: 44px;
   cursor: pointer;
 }
 .inv-record header label input[type='checkbox'] {
-  flex: 0 0 20px;
   width: 20px;
   height: 20px;
   align-self: flex-start;
