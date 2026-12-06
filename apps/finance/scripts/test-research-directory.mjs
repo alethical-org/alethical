@@ -377,10 +377,10 @@ test('landing chart branches leave each label clearly and remain inside their di
     await page.locator('.lp-run-drawing--people path').first().waitFor();
     await page.evaluate(() => document.fonts.ready);
     const people = page.locator('.lp-run-drawing--people');
-    await page.waitForFunction(
-      () =>
-        document.querySelector('.lp-run-drawing--people .lp-lines')?.getBoundingClientRect().width >
-        0,
+    // ResizeObserver recomputes paths after layout. The SVG also has a nonzero
+    // width before its paths reflect the new viewport, so measure after paint.
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
     );
     const geometry = await people.evaluate((frame) => {
       const source = frame.querySelector('[data-node="people"]');
