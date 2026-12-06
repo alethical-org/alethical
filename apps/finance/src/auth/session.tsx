@@ -29,6 +29,7 @@ interface Answer {
 }
 
 export interface FinanceSession {
+  userId: string | null;
   status: SessionStatus;
   canEdit: boolean;
   /** Keeps expired research sessions on their own access-code entry path. */
@@ -373,6 +374,7 @@ export function SessionProvider({
       signInPath,
       startResearchSession,
       beginOrdinarySignIn,
+      userId,
       email: research?.email ?? session?.user.email ?? null,
       accessToken: token,
       supabase,
@@ -386,6 +388,7 @@ export function SessionProvider({
       signOut,
     }),
     [
+      userId,
       apiBaseUrl,
       research,
       startResearchSession,

@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { DeferredScreen, lazyScreen, ScreenReady, useScreenFocus } from '../routeLoading';
-import { navigate, useLocation } from '../router';
+import { Link, navigate, useLocation } from '../router';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -175,6 +175,36 @@ it('preserves search focus on an explicitly in-place address change', async () =
   await act(async () => navigate('/search/next', { preserveFocus: true, replace: true }));
   expect(document.activeElement).toBe(input);
   expect(scroll).not.toHaveBeenCalled();
+});
+
+it('restores the exact link and position on a return within one pathname', async () => {
+  function Profile() {
+    const location = useLocation();
+    return (
+      <main>
+        <h1 tabIndex={-1}>Committee</h1>
+        {location.search === '?tab=chart' ? (
+          <Link to="/detail?tab=payments">Open payment</Link>
+        ) : (
+          <Link to="/detail?tab=chart" returning>
+            Back to chart
+          </Link>
+        )}
+      </main>
+    );
+  }
+  const Harness = harness(Profile);
+  window.history.replaceState(null, '', '/detail?tab=chart');
+  await act(async () => root.render(<Harness />));
+  await act(async () =>
+    container.querySelector('main a')!.dispatchEvent(new MouseEvent('click', { bubbles: true })),
+  );
+  window.sessionStorage.setItem('alethical-finance-scroll:/detail?tab=chart', '480');
+  const back = container.querySelector<HTMLAnchorElement>('main a')!;
+  back.focus();
+  await act(async () => back.click());
+  expect(document.activeElement?.textContent).toBe('Open payment');
+  expect(scroll).toHaveBeenCalledWith(0, 480);
 });
 
 it('offers an explicit current-page reload after a rejected chunk, without a reload loop', async () => {

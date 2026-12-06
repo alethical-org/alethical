@@ -1,119 +1,194 @@
-import { useWorkspace } from '../workspace/api';
-import type { ReportSummary } from '../workspace/api';
-import { formatDay } from '../ui/money';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useFinanceSession } from '../auth/session';
+import { examples, validCategory, type Category } from '../investigation/dashboardMatches';
 import { browse, investigate } from '../investigation/navigation';
-import { Link } from '../router';
 import { withFrom } from '../returnContext';
-import { hrefFor } from '../routes';
-import { useSuggestionBox } from '../search/SuggestionBox';
+import { Link, navigate, useLocation } from '../router';
+import { useInvestigationMatches } from '../investigation/useInvestigationMatches';
+import { useWorkspace, type WorkspaceSummary } from '../workspace/api';
+import { WorkspaceNav } from '../workspace/WorkspaceNav';
 import '../investigation/investigation.css';
-
-const samples = [
-  'Which committees paid Dying to Film?',
-  'Who paid for videography?',
-  'Suite 730',
-  'What did KSTP charge for airtime?',
-];
+import '../investigation/discovery.css';
 
 export function FinanceHome() {
-  const box = useSuggestionBox('home-sg', '/home', investigate);
+  const loc = useLocation();
+  const query = loc.searchParams.get('q') ?? '';
+  const typed = query.trim();
+  const position = loc.pathname + loc.search;
+  const chosen = validCategory(loc.searchParams.get('cat'));
   const { canEdit } = useFinanceSession();
-  const activity = useWorkspace<{
-    saved_search_count: number;
-    report_count: number;
-    recent_drafts: ReportSummary[];
-    recent_versions: ReportSummary[];
-  }>(canEdit ? 'summary' : null);
+  const activity = useWorkspace<WorkspaceSummary>(canEdit ? 'summary' : null);
+  const [debounced, setDebounced] = useState(typed);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(typed), 140);
+    return () => window.clearTimeout(timer);
+  }, [typed]);
+  const result = useInvestigationMatches(typed, typed === debounced);
+  const { unavailable, answered } = result;
+  const busy = typed.length >= 2 && (typed !== debounced || result.busy);
+  const active =
+    chosen && (busy || unavailable || result.categories.includes(chosen)) ? chosen : undefined;
+  const rows = result.rows.filter((row) => !active || row.category === active).slice(0, 6);
+  const showKinds = new Set(rows.map((r) => r.label)).size > 1;
+  const field = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  function change(q: string, cat?: Category) {
+    const params = new URLSearchParams(loc.search);
+    if (q) params.set('q', q);
+    else params.delete('q');
+    if (q.trim() && cat) params.set('cat', cat);
+    else params.delete('cat');
+    navigate(loc.pathname + (params.size ? '?' + params : ''), {
+      replace: true,
+      preserveFocus: true,
+    });
+  }
+  useEffect(() => {
+    if (chosen && !active && !busy && !unavailable && answered) change(query);
+  }, [chosen, active, busy, unavailable, answered]);
+  function move(event: KeyboardEvent, index: number) {
+    const links = list.current?.querySelectorAll<HTMLAnchorElement>('a');
+    if (event.key === 'Escape' && index >= 0) {
+      event.preventDefault();
+      field.current?.focus();
+      return;
+    }
+    if (!links?.length || !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+    event.preventDefault();
+    if (event.key === 'ArrowUp' && index === 0) field.current?.focus();
+    else
+      links[(index + (event.key === 'ArrowDown' ? 1 : -1) + links.length) % links.length]?.focus();
+  }
   return (
-    <main id="main" className="f-page inv-main">
+    <main id="main" className="f-page inv-main discovery-home">
       <div className="inv-home">
-        {canEdit && (
-          <nav aria-label="Your workspace" className="inv-side">
-            <Link to={withFrom(hrefFor('saved-searches'), '/home')}>
-              Saved searches {activity.data?.saved_search_count || ''}
-            </Link>
-            <Link to={withFrom(hrefFor('reports'), '/home')}>
-              My Reports {activity.data?.report_count || ''}
-            </Link>
-          </nav>
-        )}
-        <div className="inv-home-content">
-          <h1 tabIndex={-1}>
+        <section className="dashboard-question" aria-labelledby="home-heading">
+          <h1 id="home-heading" tabIndex={-1}>
             <label htmlFor="home-search">What are you investigating?</label>
           </h1>
-          <form role="search" onSubmit={box.submit} className="f-home-search">
-            <div ref={box.rootRef} className="f-home-field-wrap">
-              <input {...box.inputProps} id="home-search" className="f-field f-home-field" />
-              {box.panel && <div className="f-home-sg">{box.panel}</div>}
-            </div>
-            <button className="f-btn f-home-submit" type="submit">
+          <form
+            role="search"
+            className="f-home-search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (typed) navigate(withFrom(investigate(typed, active), position));
+              else field.current?.focus();
+            }}
+          >
+            <input
+              ref={field}
+              id="home-search"
+              type="search"
+              className="f-field f-home-field"
+              value={query}
+              autoComplete="off"
+              maxLength={200}
+              enterKeyHint="search"
+              onChange={(e) => change(e.target.value, chosen)}
+              onKeyDown={(e) => move(e, -1)}
+            />
+            <button type="submit" className="f-btn f-home-submit">
               Search
             </button>
           </form>
-          <p className="inv-hint">A question, name, place, service, industry, suite or signer</p>
-          {!box.query.trim() && (
-            <section aria-labelledby="try-label" className="inv-examples">
-              <h2 id="try-label">Try</h2>
+          {!typed ? (
+            <section className="inv-examples">
+              <h2>Try</h2>
               <div className="inv-links">
-                {samples.map((q) => (
-                  <Link key={q} to={withFrom(investigate(q), '/home')}>
+                {examples.map((q) => (
+                  <Link key={q} to={withFrom(investigate(q), position)}>
                     {q}
                   </Link>
                 ))}
               </div>
             </section>
-          )}
-          <section className="inv-browse" aria-labelledby="browse-label">
-            <h2 id="browse-label">Browse</h2>
-            <p className="f-label">Minnesota</p>
-            <div className="inv-links">
-              {browse.map(([label, path]) => (
-                <Link key={label} to={withFrom(path, '/home')}>
-                  {label}
-                </Link>
-              ))}
-            </div>
-          </section>
-          {activity.failed && canEdit && (
-            <button className="f-btn-secondary" onClick={activity.retry}>
-              Retry loading your workspace
-            </button>
-          )}
-          {activity.data &&
-            [
-              ['Continue a draft', activity.data.recent_drafts ?? []],
-              ['Recent reports', activity.data.recent_versions ?? []],
-            ].map(([label, items]) => {
-              const reports = items as ReportSummary[];
-              return (
-                reports.length > 0 && (
-                  <section key={String(label)} className="inv-card">
-                    <h2>{String(label)}</h2>
-                    {reports.map((r) => (
-                      <p key={r.id}>
-                        <Link
-                          to={withFrom(
-                            hrefFor(
-                              'report',
-                              { id: r.id },
-                              r.status === 'saved' && r.latest_version
-                                ? { version: String(r.latest_version) }
-                                : {},
-                            ),
-                            '/home',
-                          )}
-                        >
-                          {r.title}
-                        </Link>{' '}
-                        · {formatDay(r.updated_at.slice(0, 10))}
-                      </p>
+          ) : (
+            <>
+              {!!result.categories.length && (
+                <div
+                  className="dashboard-categories"
+                  role="group"
+                  aria-labelledby="home-categories"
+                >
+                  <h2 id="home-categories">Narrow to (optional)</h2>
+                  <div>
+                    {result.categories.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        aria-pressed={active === c}
+                        onClick={() => change(query, active === c ? undefined : c)}
+                      >
+                        {c}
+                      </button>
                     ))}
-                  </section>
-                )
-              );
-            })}
-        </div>
+                  </div>
+                </div>
+              )}
+              {!!rows.length && (
+                <section className="dashboard-matches">
+                  <h2>Matches</h2>
+                  <ul ref={list}>
+                    {rows.map((r, i) => (
+                      <li key={r.href}>
+                        <Link
+                          to={withFrom(r.href, position)}
+                          data-return-key={r.href}
+                          data-kind={showKinds || undefined}
+                          onKeyDown={(e) => move(e, i)}
+                        >
+                          {showKinds && <small>{r.label}</small>}
+                          <span>
+                            <strong>{r.name}</strong>
+                            {r.context && <small>{r.context}</small>}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              <div aria-live="polite" className="dashboard-notice">
+                {busy ? (
+                  'Searching…'
+                ) : unavailable ? (
+                  <>
+                    {rows.length ? 'Some suggestions couldn’t load' : 'Suggestions couldn’t load'}{' '}
+                    <button type="button" className="f-link" onClick={result.retry}>
+                      Try again
+                    </button>
+                  </>
+                ) : !rows.length ? (
+                  active ? (
+                    `No ${active.toLowerCase()} matches yet. Press Enter to search “${typed}” within ${active}`
+                  ) : (
+                    `No matches yet. Press Enter to search every record for “${typed}”`
+                  )
+                ) : (
+                  <span className="f-visually-hidden">
+                    {rows.length} {rows.length === 1 ? 'match' : 'matches'}
+                  </span>
+                )}
+              </div>
+            </>
+          )}
+        </section>
+        {canEdit && <WorkspaceNav variant="dashboard" counts={activity.data ?? undefined} />}
+        <nav className="inv-browse" aria-labelledby="browse-label">
+          <h2 id="browse-label">Browse Minnesota</h2>
+          <div className="inv-links">
+            {browse.map(([label, to]) => (
+              <Link key={label} to={withFrom(to, position)}>
+                {label}
+              </Link>
+            ))}
+          </div>
+        </nav>
+        {activity.failed && canEdit && (
+          <button className="f-btn f-btn-secondary dashboard-retry" onClick={activity.retry}>
+            Retry loading your workspace
+          </button>
+        )}
       </div>
     </main>
   );

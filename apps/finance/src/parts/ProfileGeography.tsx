@@ -209,7 +209,7 @@ export function ProfileGeography({
                   {data.total > 25 && (
                     <div className="pg-pager">
                       <button
-                        className="f-btn-secondary"
+                        className="f-btn f-btn-secondary"
                         disabled={page === 1}
                         onClick={() => choose(group, page - 1)}
                       >
@@ -217,7 +217,7 @@ export function ProfileGeography({
                       </button>
                       Page {page} of {Math.ceil(data.total / 25)}
                       <button
-                        className="f-btn-secondary"
+                        className="f-btn f-btn-secondary"
                         disabled={page * 25 >= data.total}
                         onClick={() => choose(group, page + 1)}
                       >
@@ -239,7 +239,7 @@ export function ProfileGeography({
                   findings={[{ id: data.finding_id, title: 'Contribution geography · ' + year }]}
                 />
                 <button
-                  className="f-btn-secondary"
+                  className="f-btn f-btn-secondary"
                   onClick={() =>
                     downloadFile(
                       new Blob([chartCsv(data.csv)], { type: 'text/csv;charset=utf-8' }),

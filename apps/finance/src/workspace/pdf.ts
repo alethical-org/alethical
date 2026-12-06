@@ -26,6 +26,7 @@ import {
   displayNote,
   exactSourceAmounts,
   fieldText,
+  findingFields,
   label,
   money,
   shareLabel,
@@ -209,7 +210,7 @@ export async function reportPdf(r: ReportDetail): Promise<Blob> {
   for (const [i, f] of r.findings.entries()) {
     if (y < 125) newPage();
     await write(i + 1 + '. ' + f.title, 13);
-    const groups = f.export_rows.chart ?? [];
+    const groups = f.kind === 'filing_flow' ? [] : (f.export_rows.chart ?? []);
     for (const row of groups) {
       const figure = row.amount == null ? 'Amount not reported' : money(String(row.amount));
       const count = row.rows_behind_group;
@@ -224,7 +225,7 @@ export async function reportPdf(r: ReportDetail): Promise<Blob> {
     }
     if (groups.length && groups[0].denominator != null)
       await write('Share of ' + money(String(groups[0].denominator)) + ' in-scope cash');
-    for (const [k, v] of Object.entries(f.fields)) {
+    for (const [k, v] of findingFields(f)) {
       if (groups.length && (k === 'in_scope_total' || groups.some((row) => row.group === k)))
         continue;
       await write(label(k) + ': ' + fieldText(k, v));

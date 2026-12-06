@@ -50,6 +50,7 @@ export interface ReportSummary {
   status: 'draft' | 'saved';
   revision: number;
   latest_version: number | null;
+  versions?: { version: number; as_of: string }[];
   updated_at: string;
   matter_id: string | null;
   finding_count: number;
@@ -82,6 +83,14 @@ export interface ReportDetail extends ReportSummary {
   version: number | null;
   as_of: string | null;
   mutation?: { added: number; already_present: number; removed: number };
+}
+export interface SavedInvestigation {
+  id: string;
+  context: InvestigationContext;
+  source_version: string;
+  picks: FindingChoice[];
+  scroll_y: number;
+  saved_at: string;
 }
 export interface SavedSearch {
   id: string;
@@ -176,7 +185,11 @@ export function useWorkspace<T>(path: string | null) {
     () => 0,
   );
   const address = path && canEdit ? workspacePath(path) : null;
-  const read = useRead<T>(address, { revision, sharePending: true, keepPrevious: true });
+  const read = useRead<T>(address, {
+    revision,
+    sharePending: true,
+    keepPrevious: true,
+  });
   // Keep the same report visible through a write, never a different report or account.
   return read.data && read.dataPath !== address ? { ...read, data: null, loading: true } : read;
 }

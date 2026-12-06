@@ -197,6 +197,7 @@
 }
 .mb-badge {
   display: inline-flex;
+  width: fit-content;
   align-items: center;
   height: 26px;
   padding: 0 8px;

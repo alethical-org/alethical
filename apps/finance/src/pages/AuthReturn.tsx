@@ -4,6 +4,7 @@ import { takeReturnPath } from '../auth/returnPath';
 import { useFinanceSession } from '../auth/session';
 import { Link, navigate } from '../router';
 import { AccessPage } from './AccessPage';
+import { homePath } from '../routes';
 
 /**
  * What the address carried when the page opened, read once. Finance's emails
@@ -47,8 +48,12 @@ export function AuthReturn() {
           return;
         }
       }
-      if (arrival.source === 'google') navigate('/sign-in?google=cancelled', { replace: true });
-      else setState('failed');
+      if (arrival.source === 'google') {
+        const next = takeReturnPath(screens);
+        const query = new URLSearchParams({ google: 'cancelled' });
+        if (next !== homePath(screens)) query.set('next', next);
+        navigate('/sign-in?' + query, { replace: true });
+      } else setState('failed');
     }
     void finish();
     return () => {

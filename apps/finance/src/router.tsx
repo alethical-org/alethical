@@ -113,6 +113,7 @@ export function navigate(
 ) {
   saveScroll();
   arrivedByHistory = returning;
+  if (returning) historyRevision += 1;
   preserveSearchFocus = preserveFocus;
   if (replace) window.history.replaceState(state, '', to);
   else window.history.pushState(state, '', to);

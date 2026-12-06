@@ -10,15 +10,17 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from fastapi.encoders import jsonable_encoder
-from sqlalchemy import func, select, tuple_
+from sqlalchemy import func, literal, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
+from alethical.api import finance_workspace_schemas as schemas
 from alethical.api.services import committee_finance
 from alethical.api.services import finance_workspace_evidence as evidence
 from alethical.api.services.finance_workspace_subjects import observation
 from alethical.db.models import (
+    WorkspaceInvestigation as Investigation,
     WorkspaceMatter as Matter,
     WorkspaceReport as Report,
     WorkspaceReportVersion as Version,
@@ -153,7 +155,7 @@ def saved_reports(db, owner, limit, cursor=None):
         }
         return item, version.as_of, report.id
 
-    return result_page(
+    page_data = result_page(
         db,
         query,
         Version.as_of,
@@ -163,6 +165,18 @@ def saved_reports(db, owner, limit, cursor=None):
         cursor,
         read,
     )
+    if page_data["items"]:
+        items = {item["id"]: item for item in page_data["items"]}
+        rows = db.execute(
+            select(Version.report_id, Version.version, Version.as_of)
+            .where(Version.owner == owner, Version.report_id.in_(items))
+            .order_by(Version.report_id, Version.version.desc())
+        )
+        for report_id, version, as_of in rows:
+            items[report_id].setdefault("versions", []).append(
+                {"version": version, "as_of": as_of}
+            )
+    return page_data
 
 
 def search_info(item):
@@ -186,6 +200,74 @@ def save_search(db, owner, body):
     return search_info(item)
 
 
+def investigation_info(item):
+    return {
+        "id": item.id,
+        "context": item.context,
+        "source_version": item.source_version,
+        "picks": item.picks,
+        "scroll_y": item.scroll_y,
+        "saved_at": item.created_at,
+    }
+
+
+def save_investigation(db, owner, body):
+    item = Investigation(
+        owner=owner,
+        context=body.context.model_dump(mode="json"),
+        source_version=body.source_version,
+        picks=[row.model_dump(exclude_none=True) for row in body.picks],
+        scroll_y=body.scroll_y,
+    )
+    db.add(item)
+    db.flush()
+    return investigation_info(item)
+
+
+def is_followed_race():
+    return Search.context["scope"]["kind"].as_string() == "race_watch"
+
+
+def investigation_library(db, owner, limit, cursor):
+    # Window counts cover matching titles beyond this page. Only the first pick
+    # is needed to tell two saves apart; the detail route loads the full set.
+    saved = select(
+        Investigation.id.label("id"),
+        Investigation.created_at.label("saved_at"),
+        Investigation.context.label("context"),
+        literal("investigation").label("kind"),
+        func.jsonb_array_length(Investigation.picks).label("pick_count"),
+        Investigation.picks[0]["title"].as_string().label("first_pick"),
+        func.count()
+        .over(partition_by=Investigation.context["question"].as_string())
+        .label("twins"),
+    ).where(Investigation.owner == owner)
+    follows = select(
+        Search.id,
+        Search.created_at,
+        Search.context,
+        literal("race"),
+        literal(0),
+        literal(None),
+        literal(0),
+    ).where(Search.owner == owner, is_followed_race())
+    records = saved.union_all(follows).subquery()
+
+    def read(row):
+        return dict(row._mapping), row.saved_at, row.id
+
+    return result_page(
+        db,
+        select(records),
+        records.c.saved_at,
+        records.c.id,
+        evidence.digest([owner, "investigation-library"])[:16],
+        limit,
+        cursor,
+        read,
+    )
+
+
 def summary(item):
     return {
         "id": item.id,
@@ -200,15 +282,23 @@ def summary(item):
 
 
 def home(db, owner):
-    search_count, report_count = db.execute(
+    search_count, report_count, investigation_count, followed_count = db.execute(
         select(
             select(func.count())
             .select_from(Search)
-            .where(Search.owner == owner)
+            .where(Search.owner == owner, is_followed_race().is_not(True))
             .scalar_subquery(),
             select(func.count())
             .select_from(Report)
             .where(Report.owner == owner)
+            .scalar_subquery(),
+            select(func.count())
+            .select_from(Investigation)
+            .where(Investigation.owner == owner)
+            .scalar_subquery(),
+            select(func.count())
+            .select_from(Search)
+            .where(Search.owner == owner, is_followed_race())
             .scalar_subquery(),
         )
     ).one()
@@ -226,7 +316,7 @@ def home(db, owner):
 
     return {
         "saved_search_count": search_count,
-        "report_count": report_count,
+        "report_count": report_count + investigation_count + followed_count,
         "recent_drafts": recent(Report.status == "draft"),
         "recent_versions": saved_reports(db, owner, 5)["items"],
     }
@@ -277,6 +367,53 @@ def detail(db, report, version=None, mutation=None):
     if mutation:
         result["mutation"] = mutation
     return result
+
+
+def report_options(db, owner, body):
+    committee_finance.pin_to_one_view(db)
+    draft = evidence.empty()
+    if body.report_id:
+        target = owned(db, Report, owner, body.report_id)
+        if target.status != "draft" or target.revision != body.expected_revision:
+            raise conflict()
+        draft = deepcopy(target.draft)
+    evidence.add_groups(db, draft, body.groups, [], owner)
+    totals, kinds = evidence.totals(draft)
+    return {
+        "count": evidence.count_findings(draft),
+        "export_kinds": kinds,
+        "totals": totals,
+    }
+
+
+def assemble_report(db, owner, body):
+    if body.report_id:
+        saved = edit(
+            db,
+            owner,
+            body.report_id,
+            schemas.EditDraft(
+                request_id=body.request_id,
+                expected_revision=body.expected_revision,
+                add_groups=body.groups,
+            ),
+        )
+    else:
+        saved = create_report(
+            db,
+            owner,
+            schemas.CreateReport(
+                request_id=body.request_id, title=body.title, groups=body.groups
+            ),
+        )
+    return freeze(
+        db,
+        owner,
+        saved["id"],
+        schemas.SaveVersion(
+            request_id=body.request_id, expected_revision=saved["revision"]
+        ),
+    )
 
 
 def create_report(db, owner, body):

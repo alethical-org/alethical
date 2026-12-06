@@ -111,11 +111,48 @@ class SaveSearch(Mutation):
     matter_id: UUID | None = None
 
 
+class InvestigationPick(Input):
+    id: Label
+    title: str = Field(min_length=1, max_length=4096)
+    detail: str | None = Field(None, max_length=4096)
+
+
+class SaveInvestigation(Mutation):
+    context: Context
+    source_version: Label
+    picks: list[InvestigationPick] = Field(max_length=1000)
+    scroll_y: int = Field(ge=0, le=2_147_483_647)
+
+    @field_validator("picks")
+    @classmethod
+    def unique_picks(cls, rows):
+        if len({row.id for row in rows}) != len(rows):
+            raise ValueError("Each selection must occur once")
+        return rows
+
+
 class CreateReport(Mutation):
     title: Label
     contexts: list[Context] = Field(default_factory=list, max_length=64)
     groups: list[Selection] = Field(default_factory=list, max_length=64)
     matter_id: UUID | None = None
+
+
+class ReportSelection(Input):
+    groups: list[Selection] = Field(max_length=64)
+    report_id: UUID | None = None
+    expected_revision: Version | None = None
+
+    @model_validator(mode="after")
+    def validate_target(self):
+        if (self.report_id is None) != (self.expected_revision is None):
+            raise ValueError("Include the current revision with a saved draft")
+        return self
+
+
+class AssembleReport(ReportSelection):
+    request_id: UUID
+    title: Label
 
 
 class EditDraft(Mutation):

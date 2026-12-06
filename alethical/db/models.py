@@ -7098,6 +7098,17 @@ class WorkspaceSavedSearch(WorkspaceItem, Base):
     )
 
 
+class WorkspaceInvestigation(WorkspaceItem, Base):
+    __tablename__ = "finance_workspace_investigation"
+    context: Mapped[dict] = mapped_column(JSONB)
+    source_version: Mapped[str] = mapped_column(Text)
+    picks: Mapped[list] = mapped_column(JSONB)
+    scroll_y: Mapped[int]
+    __table_args__ = (
+        Index("ix_workspace_investigation_owner_date", "owner", "created_at", "id"),
+    )
+
+
 class WorkspaceReport(WorkspaceItem, Base):
     __tablename__ = "finance_workspace_report"
     title: Mapped[str] = mapped_column(Text)

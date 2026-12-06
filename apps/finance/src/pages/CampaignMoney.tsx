@@ -1,4 +1,4 @@
-import { useEffect, useRef, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import {
   COMMITTEE_PAGE_SIZE,
@@ -12,14 +12,16 @@ import { paymentCopyLines } from '@alethical/shared/paymentCopyDates';
 import { useRead, type Read } from '../api/read';
 import { Link, useLocation } from '../router';
 import { useLiveSearch } from '../search/useLiveSearch';
-import { withFrom } from '../returnContext';
+import { returnTarget, withFrom } from '../returnContext';
 import { hrefFor, isBuilt, type RouteMatch } from '../routes';
 import { useAddressState } from '../ui/addressState';
 import { useBand } from '../ui/band';
 import { ClearAll, Dropdown, Empty, LoadingRows, Refused, Updating } from '../ui/controls';
 import { RecordMark } from '../ui/marks';
 import { ScrollingTabs } from '../ui/scrollingTabs';
-import { Arrow, SourcesAndUpdates, type SourceGroup } from '../ui/parts';
+import { WorkspaceSelect } from '../workspace/WorkspaceSelect';
+import { RecordResults } from './roles/OfficerRecords';
+import { Arrow, BackLink, SourcesAndUpdates, type SourceGroup } from '../ui/parts';
 import './campaignMoney.css';
 
 const BOARD = 'Minnesota Campaign Finance and Public Disclosure Board';
@@ -60,6 +62,7 @@ export function pageFromParam(raw: string): number {
 /** One register row as `/campaign-finance/committees` serves it. */
 export interface CommitteeRow {
   registration_number: string;
+  matched_earlier_name?: string | null;
   name: string;
   kind: string | null;
   sub_type: string | null;
@@ -115,6 +118,8 @@ export function registerPath(
   sort = 'name',
   status = 'all',
   party = '',
+  filedType = '',
+  earlierNames = false,
 ): string {
   const kind = TABS.find((item) => item.value === tab)?.kind ?? 'candidate_committee';
   const params = new URLSearchParams({
@@ -123,6 +128,8 @@ export function registerPath(
     offset: String((page - 1) * COMMITTEE_PAGE_SIZE),
   });
   if (query) params.set('q', query);
+  if (query && earlierNames) params.set('earlier_names', 'true');
+  if (filedType) params.set('filed_type', filedType);
   if (sort === 'registration') params.set('sort', sort);
   params.set('status', status === 'open' || status === 'terminated' ? status : 'all');
   if (tab === 'candidates' && party) params.set('party', party);
@@ -313,6 +320,139 @@ function searchChoices(address: DirectoryAddress, tab: DirectoryTab): GroupChoic
 
 /** Reads stay mounted by category, so one failure cannot replace another group's result. */
 export function CampaignMoney(_props: { match: RouteMatch }) {
+  const directory = useLocation().searchParams.get('directory');
+  return directory === 'committees' || directory === 'party' ? (
+    <ScopedDirectory key={directory} tab={directory} />
+  ) : (
+    <CampaignMoneyOverview />
+  );
+}
+
+function ScopedDirectory({ tab }: { tab: 'committees' | 'party' }) {
+  const loc = useLocation();
+  const [filterHost, setFilterHost] = useState<HTMLDivElement | null>(null);
+  const here = loc.pathname + loc.search;
+  const [state, set] = useAddressState({
+    q: '',
+    page: '1',
+    reg: 'all',
+    sort: 'name',
+    type: '',
+    investigation: '',
+  });
+  const connections = tab === 'committees' && state.investigation === 'connections';
+  const group = TABS.find((item) => item.value === tab)!;
+  const typeCodes = tab === 'party' ? ['CAU', 'SPU'] : ['PC', 'PF', 'IEC', 'IEF', 'BC', 'BF'];
+  const type = typeCodes.includes(state.type) ? state.type : '';
+  const read = useRead<CommitteeRegister>(
+    connections
+      ? null
+      : registerPath(
+          tab,
+          state.q,
+          pageFromParam(state.page),
+          state.sort,
+          state.reg,
+          '',
+          type,
+          true,
+        ),
+    READ_OPTIONS,
+  );
+  const [typed, setTyped, apply] = useLiveSearch(state.q, here, (q) => set({ q, page: '1' }));
+  return (
+    <main id="main" className="f-page cm-directory-page">
+      <div className="f-content cm-scoped">
+        <BackLink
+          {...(returnTarget(loc.search) ?? {
+            to: hrefFor('home'),
+            name: 'Dashboard',
+          })}
+        />
+        <h1 tabIndex={-1}>{group.label}</h1>
+        {tab === 'committees' && (
+          <Link to={withFrom(hrefFor('officers'), here)}>Committee officers across committees</Link>
+        )}
+        <div className="cm-directory-body">
+          <aside aria-label="Directory filters" className="cm-directory-filters">
+            <h2>Filters</h2>
+            {!connections && (
+              <label className="cm-filed-type">
+                Filed type
+                <WorkspaceSelect
+                  value={type}
+                  options={[
+                    { value: '', label: 'All filed types' },
+                    ...typeCodes.map((code) => ({
+                      value: code,
+                      label: committeeEyebrow(group.kind, code) ?? code,
+                    })),
+                  ]}
+                  onChange={(type) => set({ type, page: '1' })}
+                />
+              </label>
+            )}
+            {tab === 'committees' && (
+              <fieldset>
+                <legend>Officer and vendor connections</legend>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={connections}
+                    onChange={(event) =>
+                      set({
+                        investigation: event.target.checked ? 'connections' : '',
+                        page: '1',
+                      })
+                    }
+                  />
+                  Show committees that paid a company owned by their chair or treasurer
+                </label>
+                <div ref={setFilterHost} className="cm-connection-fields" />
+              </fieldset>
+            )}
+          </aside>
+          <div className="cm-directory-results">
+            {connections ? (
+              <RecordResults view="connections" filterHost={filterHost} />
+            ) : (
+              <>
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    apply();
+                  }}
+                >
+                  <label htmlFor="directory-search">
+                    Search by name, earlier filed name or registration number
+                  </label>
+                  <input
+                    id="directory-search"
+                    className="f-input cm-field"
+                    type="search"
+                    value={typed}
+                    maxLength={MAX_QUERY}
+                    onChange={(event) => setTyped(event.target.value)}
+                  />
+                </form>
+                <RegisterGroup
+                  directoryList
+                  tab={tab}
+                  here={here}
+                  read={read}
+                  choices={{ ...state, party: '' }}
+                  setAddress={set}
+                />
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function CampaignMoneyOverview() {
   const location = useLocation();
   const here = location.pathname + location.search;
   const [address, setAddress] = useAddressState(ADDRESS_DEFAULTS);
@@ -495,12 +635,12 @@ export function CampaignMoney(_props: { match: RouteMatch }) {
         )}
 
         {tab !== 'party' && (
-          <p className="role-tabs">
+          <nav aria-label="Committee officer records" className="cm-officer-links">
             <Link to={withFrom('/money/officers', here)}>Committee officers</Link>
             <Link to={withFrom('/money/officers?investigation=connections', here)}>
               Officer and vendor connections
             </Link>
-          </p>
+          </nav>
         )}
         <div className="cm-layout">
           <div className="cm-directory">
@@ -622,6 +762,7 @@ function RegisterGroup({
   here,
   choices,
   preview = false,
+  directoryList = false,
   viewAllHref,
   setAddress,
 }: {
@@ -630,6 +771,7 @@ function RegisterGroup({
   here: string;
   choices: GroupChoices;
   preview?: boolean;
+  directoryList?: boolean;
   viewAllHref?: string;
   setAddress: (change: Partial<GroupChoices>) => void;
 }) {
@@ -687,7 +829,7 @@ function RegisterGroup({
           {currentCount !== null ? ` (${formatCount(currentCount)})` : ''}
         </h3>
       )}
-      {(rows.length > 0 || reg !== 'all' || party) && (
+      {!directoryList && (rows.length > 0 || reg !== 'all' || party) && (
         <div className="cm-filters">
           {tab === 'candidates' && partyOptions.length > 0 && (
             <Dropdown
@@ -769,63 +911,98 @@ function RegisterGroup({
               </p>
             ) : (
               <>
-                <div role="table" aria-label={label} className="cm-table">
-                  <div role="row" className="cm-row cm-head">
-                    <span role="columnheader">NAME</span>
-                    <span role="columnheader">TYPE</span>
-                    <span role="columnheader" className="cm-reg">
-                      REGISTRATION NUMBER
-                    </span>
-                    <span role="columnheader">REGISTRATION STATUS</span>
-                  </div>
-                  {(preview ? rows.slice(0, 5) : rows).map((row) => {
-                    const status = registrationStatus(row);
-                    return (
-                      <div role="row" key={row.registration_number} className="cm-row">
-                        <span role="cell" className="cm-name f-marked">
-                          <RecordMark kind="committee" />
-                          {isBuilt('committee') ? (
-                            <Link
-                              to={withFrom(
-                                hrefFor('committee', {
-                                  id: row.registration_number,
-                                }),
-                                here,
-                              )}
-                              className="cm-name-link"
-                            >
-                              {row.name}
-                            </Link>
-                          ) : (
-                            <span>{row.name}</span>
-                          )}
-                        </span>
-                        <span role="cell" className="cm-kind">
+                {directoryList ? (
+                  <ul className="cm-scoped-register">
+                    {rows.map((row) => (
+                      <li key={row.registration_number}>
+                        <div>
+                          <Link
+                            to={withFrom(
+                              hrefFor('committee', { id: row.registration_number }),
+                              here,
+                            )}
+                          >
+                            {row.name}
+                          </Link>
+                          <span className="f-num">#{row.registration_number}</span>
+                        </div>
+                        <p>
                           {[
                             committeeEyebrow(row.kind, row.sub_type),
-                            shownTab === 'candidates' ? row.party : null,
+                            registrationStatus(row).text,
+                            row.matched_earlier_name &&
+                              'Matched an earlier filed name: ' + row.matched_earlier_name,
                           ]
                             .filter(Boolean)
                             .join(' · ')}
-                        </span>
-                        <span role="cell" className="cm-reg f-num">
-                          <span className="cm-reg-word">Registration number </span>
-                          {row.registration_number}
-                        </span>
-                        <span role="cell" className="cm-status f-num" data-status={status.state}>
-                          {status.text}
-                          {(row.retained || row.registration_status === 'not_listed') &&
-                            row.captured_at && (
-                              <span className="cm-status-copy">
-                                Last listed in the register copied{' '}
-                                {centralDateLabel(row.captured_at)}
-                              </span>
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div role="table" aria-label={label} className="cm-table">
+                    <div role="row" className="cm-row cm-head">
+                      <span role="columnheader">NAME</span>
+                      <span role="columnheader">TYPE</span>
+                      <span role="columnheader" className="cm-reg">
+                        REGISTRATION NUMBER
+                      </span>
+                      <span role="columnheader">REGISTRATION STATUS</span>
+                    </div>
+                    {(preview ? rows.slice(0, 5) : rows).map((row) => {
+                      const status = registrationStatus(row);
+                      return (
+                        <div role="row" key={row.registration_number} className="cm-row">
+                          <span role="cell" className="cm-name f-marked">
+                            <RecordMark kind="committee" />
+                            {isBuilt('committee') ? (
+                              <Link
+                                to={withFrom(
+                                  hrefFor('committee', {
+                                    id: row.registration_number,
+                                  }),
+                                  here,
+                                )}
+                                className="cm-name-link"
+                              >
+                                {row.name}
+                              </Link>
+                            ) : (
+                              <span>{row.name}</span>
                             )}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
+                            {row.matched_earlier_name && (
+                              <small>
+                                Matched an earlier filed name: {row.matched_earlier_name}
+                              </small>
+                            )}
+                          </span>
+                          <span role="cell" className="cm-kind">
+                            {[
+                              committeeEyebrow(row.kind, row.sub_type),
+                              shownTab === 'candidates' ? row.party : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                          <span role="cell" className="cm-reg f-num">
+                            <span className="cm-reg-word">Registration number </span>
+                            {row.registration_number}
+                          </span>
+                          <span role="cell" className="cm-status f-num" data-status={status.state}>
+                            {status.text}
+                            {(row.retained || row.registration_status === 'not_listed') &&
+                              row.captured_at && (
+                                <span className="cm-status-copy">
+                                  Last listed in the register copied{' '}
+                                  {centralDateLabel(row.captured_at)}
+                                </span>
+                              )}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
                 {preview &&
                   (total === null ? rows.length > 5 || register?.page.has_more : total > 5) && (
                     <Link to={viewAllHref!} className="cm-view-all">

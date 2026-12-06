@@ -1,21 +1,15 @@
 import { useState } from 'react';
-import { useRead, apiPath } from '../api/read';
+import { useRead } from '../api/read';
+import { dashboardSuggestionPath } from './useInvestigationMatches';
 import { Link } from '../router';
 import { withFrom } from '../returnContext';
 import { suggestionGroups, type SuggestionsAnswer } from '../search/suggestions';
 import { investigate } from './navigation';
 import { hrefFor } from '../routes';
 export function RelatedRecords({ q, position }: { q: string; position: string }) {
-  const r = useRead<SuggestionsAnswer>(
-    q.length >= 3
-      ? apiPath(['finance', 'suggestions'], {
-          q,
-          request_id: 'related',
-          limit: 5,
-        })
-      : null,
-    { sharePending: true },
-  );
+  const r = useRead<SuggestionsAnswer>(q.length >= 3 ? dashboardSuggestionPath(q) : null, {
+    sharePending: true,
+  });
   const [category, choose] = useState('');
   const groups = r.data ? suggestionGroups(r.data).filter((g) => g.rows.length) : [];
   const direct = [
@@ -60,7 +54,7 @@ export function RelatedRecords({ q, position }: { q: string; position: string })
             <button
               aria-pressed={g.id === active}
               key={g.id}
-              className="f-btn-secondary"
+              className="f-btn f-btn-secondary"
               onClick={() => choose(g.id === active ? '' : g.id)}
             >
               {g.title}

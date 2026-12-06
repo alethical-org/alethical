@@ -1,7 +1,7 @@
 """Finance finds likely spellings while keeping records, filters and sort intact."""
 
 # ruff: noqa: F811
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 
@@ -111,6 +111,79 @@ def test_official_committee_matches_keep_ids_tab_and_chosen_sort(
         kind="candidate_committee",
     )
     assert public["page"]["total"] == 1
+
+
+def test_directory_reads_previous_name_for_same_registration_and_scopes_type(
+    finance_api, finance_db, board
+):
+    old = _register(finance_db, filer_count=2)
+    old.fetch_started_at -= timedelta(days=30)
+    old.fetch_completed_at -= timedelta(days=30)
+    _filer(
+        finance_db,
+        old,
+        "11100",
+        name="Former Builders",
+        kind=m.CampaignFinanceFilerKind.political_committee_or_fund,
+    )
+    _filer(
+        finance_db,
+        old,
+        "11101",
+        name="Unrelated Party",
+        kind=m.CampaignFinanceFilerKind.party_unit,
+    )
+    current = _register(finance_db, filer_count=2)
+    for number, name, code in [
+        ("11100", "Building Works", "PF"),
+        ("11101", "City Works", "BC"),
+    ]:
+        _filer(
+            finance_db,
+            current,
+            number,
+            name=name,
+            kind=m.CampaignFinanceFilerKind.political_committee_or_fund,
+        )
+        finance_db.add(
+            m.CampaignFinanceExpenditureRow(
+                snapshot_id=board.expenditures_snapshot_id,
+                row_number=int(number),
+                committee_reg_num=number,
+                entity_sub_type=code,
+                vendor_name="Printer",
+                amount=Decimal("25"),
+                transaction_date=date(2026, 2, 1),
+                year=2026,
+            )
+        )
+    finance_db.commit()
+    scope = {
+        "kind": "political_committee_or_fund",
+        "earlier_names": True,
+        "filed_type": "PF",
+        "limit": 1,
+    }
+    result = get(finance_api, "finance/committees", q="Former Builders", **scope)
+    assert result["page"]["total"] == 1
+    row = result["committees"][0]
+    assert (row["registration_number"], row["name"], row["matched_earlier_name"]) == (
+        "11100",
+        "Building Works",
+        "Former Builders",
+    )
+    assert (
+        get(
+            finance_api,
+            "finance/committees",
+            q="Former Builders",
+            **{**scope, "filed_type": "BC"},
+        )["page"]["total"]
+        == 0
+    )
+    assert (
+        get(finance_api, "finance/committees", q="Works", **scope)["page"]["total"] == 1
+    )
 
 
 def test_payee_sort_is_over_every_match_with_held_amounts(

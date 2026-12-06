@@ -722,6 +722,27 @@ describe('Campaign money directory', () => {
     ).toEqual(['NAME', 'TYPE', 'REGISTRATION NUMBER', 'REGISTRATION STATUS']);
   });
 
+  it.each([
+    ['committees', 'political_committee_or_fund', 'Committees and funds', 'PF'],
+    ['party', 'party_unit', 'Party units', 'CAU'],
+  ])('keeps a Dashboard directory search within %s', async (directory, kind, title, type) => {
+    await render('/money?directory=' + directory + '&q=former&type=' + type, () =>
+      json(register({ kind })),
+    );
+    expect(container.querySelector('h1')?.textContent).toBe(title);
+    const reads = registerRequests().map((url) => new URL(url).searchParams);
+    expect(reads.length).toBeGreaterThan(0);
+    for (const params of reads) {
+      expect(params.get('kind')).toBe(kind);
+      expect(params.get('earlier_names')).toBe('true');
+      expect(params.get('filed_type')).toBe(type);
+    }
+    expect(container.querySelector('[role="tablist"]')).toBeNull();
+    expect(container.querySelector('fieldset input[type="checkbox"]') !== null).toBe(
+      directory === 'committees',
+    );
+  });
+
   it('honours ?tab=party and ?tab=committees from Finance Home', async () => {
     await render('/money?tab=party&from=%2Fhome', () =>
       json(

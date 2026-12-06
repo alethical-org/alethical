@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { KeepFindings, SaveSearch } from '../workspace/actions';
+import { KeepFindings, SaveSearch, SaveInvestigation } from '../workspace/actions';
 import { clearReadCache } from '../api/read';
 import type { InvestigationContext, ReportDetail } from '../workspace/api';
 import { scopeText, retrievalLine } from '../workspace/pieces';
@@ -12,6 +12,7 @@ import { WorkspacePage } from '../workspace/WorkspacePage';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const shared = vi.hoisted(() => ({
   canEdit: true,
+  userId: 'local-reader',
   accessToken: 'reader',
   apiBaseUrl: 'https://workspace.example',
   retry: vi.fn(),
@@ -92,6 +93,7 @@ async function click(text: string) {
 }
 beforeEach(() => {
   shared.canEdit = true;
+  shared.userId = 'local-reader';
   shared.accessToken = 'reader';
   clearReadCache();
   host = document.createElement('div');
@@ -118,6 +120,103 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 describe('private report actions', () => {
+  it('shows the approved saved searches explanation, rerun and remove actions, and privacy footer', async () => {
+    fetcher.mockImplementation(async (path: string) =>
+      json(
+        path.endsWith('/summary')
+          ? { saved_search_count: 1, report_count: 0 }
+          : { items: [{ id: 's', context: ctx, saved_at: '2026-12-06' }], next_cursor: null },
+      ),
+    );
+    await act(async () => root.render(<WorkspacePage page="saved-searches" />));
+    await flush();
+    const copy = [...host.querySelectorAll('.wk-content > p')].map((p) => p.textContent);
+    expect(copy).toEqual([
+      'Each one reruns its question and filters on current records when you open it',
+      'Saved searches are private to your account',
+    ]);
+    expect(host.querySelector('a[aria-label^="Run again:"]')?.textContent).toBe('Run again');
+    expect(host.querySelector('button[aria-label^="Remove saved search:"]')?.textContent).toBe(
+      'Remove',
+    );
+  });
+  it('keeps progress separate from reports and stores only explicit pick references', async () => {
+    const requests: { path: string; body: Record<string, unknown> }[] = [];
+    fetcher.mockImplementation(async (path: string, init: RequestInit) => {
+      requests.push({ path, body: JSON.parse(String(init.body)) });
+      return json({ id: 'saved-a' });
+    });
+    const picks = [{ id: 'r1', title: 'First payment', amount: '203.24' }];
+    await act(async () =>
+      root.render(
+        <SaveInvestigation context={ctx} sourceVersion="v2" picks={picks} scrollY={103} />,
+      ),
+    );
+    await click('Save investigation');
+    expect(requests[0].path).toMatch(/workspace\/investigations$/);
+    expect(requests[0].body).toMatchObject({
+      picks: [{ id: 'r1', title: 'First payment' }],
+      scroll_y: 103,
+      source_version: 'v2',
+    });
+    expect(requests[0].body.picks).toEqual([{ id: 'r1', title: 'First payment' }]);
+    expect(host.textContent).toContain('Saved under Saved investigations in My Reports');
+  });
+  it('offers only supported output choices and opens the resulting fixed report version', async () => {
+    const assembled: Record<string, unknown>[] = [];
+    fetcher.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path.endsWith('/report-options'))
+        return json({ count: 1, export_kinds: ['payment'], totals: report.totals });
+      if (path.endsWith('/assemble-report')) {
+        assembled.push(JSON.parse(String(init?.body)));
+        return json({ ...report, version: 2 });
+      }
+      return json({ items: [], next_cursor: null });
+    });
+    await act(async () =>
+      root.render(
+        <KeepFindings
+          assembly
+          context={ctx}
+          sourceVersion="v1"
+          findings={[{ id: 'r1', title: 'First payment' }]}
+          setAside={[{ id: 'r2', title: 'Other payment' }]}
+        />,
+      ),
+    );
+    await click('Add to My Reports (1)');
+    const assemblyId = new URLSearchParams(location.search).get('assemble');
+    expect(assemblyId).toBeTruthy();
+    expect(location.pathname).toBe('/reports');
+    shared.userId = 'other-reader';
+    await act(async () => root.render(<WorkspacePage page="reports" />));
+    expect(host.textContent).toContain('This selection is no longer available');
+    expect(host.textContent).not.toContain('First payment');
+    shared.canEdit = false;
+    await act(async () => root.render(<WorkspacePage page="reports" />));
+    expect(host.textContent).toContain('Private workspace');
+    shared.userId = 'local-reader';
+    shared.canEdit = true;
+    await act(async () => root.render(<WorkspacePage page="reports" />));
+    await flush();
+    expect(host.querySelector('fieldset:has(legend)')?.textContent).toContain(ctx.question);
+    const other = [...host.querySelectorAll('fieldset')].find(
+      (el) => el.querySelector('legend')?.textContent === 'Set aside, not in the reopened save',
+    );
+    expect(other?.querySelector('input')?.checked).toBe(false);
+    expect(host.textContent).toContain('Export payment CSV');
+    expect(host.textContent).not.toContain('Export chart CSV');
+    const payment = [...host.querySelectorAll('label')]
+      .find((l) => l.textContent?.includes('Export payment CSV'))!
+      .querySelector('input')!;
+    await act(async () => payment.click());
+    await click('Save report');
+    expect(assembled).toHaveLength(1);
+    expect(assembled[0].groups).toMatchObject([{ ids: ['r1'] }]);
+    expect(location.pathname).toBe('/reports/first');
+    expect(new URLSearchParams(location.search).get('v')).toBe('2');
+    expect(new URLSearchParams(location.search).get('output')).toBe('payment');
+  });
   it('waits for intent, then saves exactly the current source rows and stays on the answer', async () => {
     const requests: Record<string, unknown>[] = [];
     fetcher.mockImplementation(async (_url, init) => {
@@ -153,6 +252,8 @@ describe('private report actions', () => {
     ]);
     expect(host.querySelector('[role="status"]')?.textContent).toContain('Saved to Printing June');
     expect(host.querySelector('a')?.getAttribute('href')).toContain('/reports/first');
+    expect(host.querySelector('button.f-btn')).toBeNull();
+    await click('Close');
     await click('Add all filtered results (310)');
     await click('Add 310 findings');
     expect(requests[1].groups).toEqual([
@@ -268,6 +369,21 @@ describe('private report actions', () => {
     );
     expect(host.textContent).toContain('individual account');
     expect(fetcher).not.toHaveBeenCalled();
+  });
+  it('keeps report metadata inside one row link and exposes the private workspace navigation', async () => {
+    fetcher.mockImplementation(async (url: string) => {
+      if (url.endsWith('/summary')) return json({ saved_search_count: 2, report_count: 1 });
+      return json({ items: url.includes('status=draft') ? [report] : [], next_cursor: null });
+    });
+    await act(async () => root.render(<WorkspacePage page="reports" />));
+    await flush();
+    const entry = host.querySelector('li a');
+    expect(entry?.getAttribute('href')).toContain('/reports/first');
+    expect(entry?.textContent).toContain('Printing June');
+    expect(entry?.textContent).toContain('1 finding');
+    expect(entry?.textContent).toContain('Draft');
+    const nav = host.querySelector('nav[aria-label="Your workspace"]');
+    expect(nav?.querySelector('a[href^="/saved-searches"]')?.textContent).toContain('2');
   });
   it('shows the saved question once and keeps the source link visible beside a collapsed citation', async () => {
     const saved = {

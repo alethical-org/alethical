@@ -88,6 +88,10 @@ class ResearchScope(BaseModel):
     tab: str = ""
     q: str = Field("", max_length=200, pattern="^[^\\x00]*$")
     year: int | None = Field(None, ge=1900, le=2100)
+    session: str = Field(
+        "", pattern=r"^(?:[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12})?$"
+    )
+    chamber: str = Field("", pattern=r"^(house|senate)?$")
     payer: str = Field("", max_length=30)
     subject_kind: str = ""
     subject: str = Field("", max_length=500, pattern="^[^\x00]*$")
@@ -143,6 +147,10 @@ def check(scope: ResearchScope) -> ResearchScope:
     tab = scope.tab or choices[0]["id"]
     if scope.kind != "research" or tab not in {t["id"] for t in choices}:
         raise HTTPException(422, "Choose an available Research tab")
+    if (scope.session and scope.topic != "bills") or (
+        scope.chamber and (scope.topic, tab) != ("bills", "bills")
+    ):
+        raise HTTPException(422, "This legislative filter is unavailable here")
     if scope.subject or scope.subject_kind:
         allowed = {
             ("donors", "giving-history"): {"individuals", "organizations"},
@@ -193,6 +201,7 @@ class SourceList:
     known_total: int | None = None
     expense_release: object = None
     kind: str = "record"
+    session_name: str | None = None
     source_id: str | None = None
 
 
@@ -779,6 +788,7 @@ def _bills(db, s):
     )
     # Each independently updated source contributing to a result participates in its pin.
     tables = {
+        "overview": (v, committee, m.CommitteeMembership, m.Chamber),
         "votes": (v, person) if s.subject else (v,),
         "authors": (author, person),
         "committees": (committee,),
@@ -806,10 +816,20 @@ def _bills(db, s):
                 .where(member.legislator_id.in_(selected))
                 .scalar_subquery()
             )
+    period = (
+        select(session.id)
+        .join(m.Jurisdiction, m.Jurisdiction.id == session.jurisdiction_id)
+        .where(m.Jurisdiction.slug == "minnesota")
+    )
+    if s.session:
+        period = period.where(session.id == s.session)
+        guards.append(
+            select(session.name).where(session.id.in_(period)).scalar_subquery()
+        )
     parts = list(db.execute(select(*guards)).one())
+    session_name = parts.pop() if s.session else None
     if not parts[0] or not parts[2]:
         return None
-    period = select(session.id)
     if s.year:
         period = period.where(session.year_start <= s.year, session.year_end >= s.year)
     if s.tab == "committees":
@@ -829,17 +849,49 @@ def _bills(db, s):
         )
         stmt = _search(stmt, s.q, committee.name, committee.code)
     elif s.tab == "overview":
+        # Count each source independently. Joining vote or roster rows to the
+        # bill list would count a bill once for each recorded vote or member.
+        roll_calls = (
+            select(func.count(v.id))
+            .join_from(v, b, b.id == v.bill_id)
+            .where(b.session_id == session.id)
+            .correlate(session)
+            .scalar_subquery()
+        )
+        has_roster = (
+            select(m.CommitteeMembership.id)
+            .where(m.CommitteeMembership.committee_id == committee.id)
+            .exists()
+        )
+        committees_with_roster = (
+            select(func.count(committee.id))
+            .where(committee.session_id == session.id, has_roster)
+            .correlate(session)
+            .scalar_subquery()
+        )
+        chamber = m.Chamber.chamber_type
         stmt = (
             select(
                 *_columns(
                     session.id,
                     session.name,
                     bills=func.count(b.id),
+                    house_bills=func.count(b.id).filter(chamber == m.ChamberType.house),
+                    senate_bills=func.count(b.id).filter(
+                        chamber == m.ChamberType.senate
+                    ),
+                    recorded_roll_calls=roll_calls,
+                    committees_with_roster=committees_with_roster,
+                    session_type=session.session_type,
+                    session_id=cast(session.id, String),
+                    session_name=session.name,
                     first_year=session.year_start,
                     last_year=session.year_end,
                 )
             )
-            .join_from(session, b, b.session_id == session.id)
+            .select_from(session)
+            .outerjoin(b, b.session_id == session.id)
+            .outerjoin(m.Chamber, m.Chamber.id == b.chamber_id)
             .where(session.id.in_(period))
             .group_by(session.id)
         )
@@ -905,7 +957,27 @@ def _bills(db, s):
                 b.file_number == int(reference[2]),
             )
         stmt = stmt.where(b.session_id.in_(period))
-    return SourceList(stmt, _version(parts), LEG, "https://www.leg.mn.gov/leg/legis")
+        if s.chamber:
+            stmt = stmt.where(
+                b.chamber_id.in_(
+                    select(m.Chamber.id).where(
+                        m.Chamber.chamber_type == m.ChamberType(s.chamber)
+                    )
+                )
+            )
+    order = (
+        ("session_type", "-first_year", "-last_year", "title", "key")
+        if s.tab == "overview"
+        else ("title", "key")
+    )
+    return SourceList(
+        stmt,
+        _version(parts),
+        LEG,
+        "https://www.leg.mn.gov/leg/legis",
+        order=order,
+        session_name=session_name,
+    )
 
 
 def _source_list(db, s):
@@ -967,9 +1039,10 @@ def _record(s, src, row):
         "clients-and-organizations",
     }:
         # A filtered aggregate is not interchangeable with the same name or year in a different query.
-        scoped = s.model_dump_json(
-            exclude={"subject", "subject_kind"} if not s.subject else set()
-        )
+        unused = {name for name in ("session", "chamber") if not getattr(s, name)}
+        if not s.subject:
+            unused.update(("subject", "subject_kind"))
+        scoped = s.model_dump_json(exclude=unused)
         evidence_id += f":{_version([scoped])}"
     facts = {
         k: _scalar(v)
@@ -1144,16 +1217,13 @@ def _fcc_finding(s, ready, row, ident):
         qualifications=[],
         export_rows={},
     )
-    if s.tab == "all-filings":
+    if s.tab == "all-filings" and row.get("pdf") == "saved":
         saved_key = row.get("minnesota_key") or ("national-" + row["key"])
         finding["path"] = "/media-buys/files/" + quote(saved_key, safe="")
-        if row.get("pdf") != "saved" and row.get("minnesota_key"):
-            # The national record remains inspectable even when its parallel station copy is unavailable.
-            finding["path"] = "/media-buys/files/national-" + quote(row["key"], safe="")
     elif s.tab == "advertisers":
         finding["qualifications"] = ["Folder name as printed · Not checked"]
-        finding["path"] = "/media-buys?" + urlencode(
-            {"q": row["label"], "year": s.year}
+        finding["path"] = "/research/media-buys?" + urlencode(
+            {"tab": "all-filings", "q": row["label"], "year": s.year}
         )
     elif row.get("minnesota_station"):
         finding["path"] = "/media-buys/stations/" + quote(
@@ -1171,8 +1241,8 @@ def _fcc_original_url(manager):
     )
 
 
-def _fcc_page_links(ready, rows):
-    """Resolve document manager IDs for one page with the same composite index used by the original viewer."""
+def _fcc_page_evidence(ready, rows):
+    """Read the publisher link and the verified copy date together for the visible filings."""
     if not rows:
         return
     from contextlib import closing
@@ -1181,7 +1251,7 @@ def _fcc_page_links(ready, rows):
     binds = ", ".join("(?,?,?)" for _ in keys)
     query = (
         f"WITH wanted(service,entity,file) AS (VALUES {binds}) "
-        "SELECT o.service,o.entity_id,f.file_id,f.manager FROM wanted w "
+        "SELECT o.service,o.entity_id,f.file_id,f.manager,f.saved_on FROM wanted w "
         "JOIN outlets o ON o.service=w.service AND o.entity_id=w.entity "
         "JOIN filings f ON f.outlet_id=o.id AND f.file_id=w.file"
     )
@@ -1191,12 +1261,12 @@ def _fcc_page_links(ready, rows):
         for v in (service, entity, fcc._compact(file))
     ]
     with closing(fcc._open(ready.path)) as connection:
-        links = {
-            fcc._key(r): _fcc_original_url(r["manager"])
+        evidence = {
+            fcc._key(r): (_fcc_original_url(r["manager"]), r["saved_on"])
             for r in connection.execute(query, params)
         }
     for row in rows:
-        row["_publisher_url"] = links.get(row["key"])
+        row["_publisher_url"], row["saved_on"] = evidence.get(row["key"], (None, None))
 
 
 def _fcc(db, s, *, limit, offset, version, ids, freeze):
@@ -1222,7 +1292,7 @@ def _fcc(db, s, *, limit, offset, version, ids, freeze):
                 sort=s.sort or "date",
                 page=page,
             )
-            _fcc_page_links(ready, page_data["rows"])
+            _fcc_page_evidence(ready, page_data["rows"])
             return page_data
         reader = fcc.advertisers if s.tab == "advertisers" else fcc.outlets
         return reader(ready, q=s.q, year=s.year, page=page)
@@ -1272,7 +1342,10 @@ def _fcc(db, s, *, limit, offset, version, ids, freeze):
             found.append(_fcc_finding(s, ready, row, ident))
     if wanted is not None and wanted != {r["id"] for r in found}:
         raise HTTPException(422, "A selected filing is outside this search")
-    return _page_shape(s, ready.release_id, found, total, [], offset)
+    result = _page_shape(s, ready.release_id, found, total, [], offset)
+    if s.tab == "all-filings":
+        result["filing_about"] = fcc.about(ready.meta)
+    return result
 
 
 def _ordered(query, rel, src):
@@ -1342,7 +1415,10 @@ def read(db, scope, *, limit=25, offset=0, version=None, ids=None, freeze=False)
     found = [_record(s, src, r) for r in db.execute(query).mappings()]
     if wanted is not None and wanted != {r["id"] for r in found}:
         raise HTTPException(422, "A selected record is outside this list")
-    return _page_shape(s, src.version, found, total, src.gaps, offset)
+    page = _page_shape(s, src.version, found, total, src.gaps, offset)
+    if s.session:
+        page["session_name"] = src.session_name
+    return page
 
 
 def resolve_findings(db, scope, source_version, ids: Sequence[str] | None = None):
@@ -1375,10 +1451,11 @@ def _fcc_stream_rows(connection, s):
             where.append("f.orderish=1")
         if s.pdf_only:
             where.append("f.pdf=1")
-        query = f"SELECT {fcc.FILING_FIELDS}, f.manager FROM {fcc.ROW_SOURCE} WHERE {' AND '.join(where)} ORDER BY f.{'name_rank' if s.sort == 'name' else 'id'}"
+        query = f"SELECT {fcc.FILING_FIELDS}, f.manager, f.saved_on FROM {fcc.ROW_SOURCE} WHERE {' AND '.join(where)} ORDER BY f.{'name_rank' if s.sort == 'name' else 'id'}"
         for row in connection.execute(query, args):
             yield {
                 **fcc._filing_row(row),
+                "saved_on": row["saved_on"],
                 "_publisher_url": _fcc_original_url(row["manager"]),
             }
         return

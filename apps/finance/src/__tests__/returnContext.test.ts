@@ -13,9 +13,25 @@ describe('return context', () => {
   it('names Home by its heading and opens exactly that address', () => {
     expect(returnTarget('?from=%2Fhome%3Fq%3Dhortman')).toEqual({
       to: '/home?q=hortman',
-      name: 'Home',
+      name: 'Dashboard',
     });
   });
+
+  it.each([
+    ['media-buys', 'Media buys'],
+    ['bills', 'Legislation'],
+    ['campaign-finance', 'Campaign finance'],
+  ])(
+    'names the earlier Research section %s while keeping its filters and location',
+    (slug, name) => {
+      const earlier = `/research/${slug}?year=2026&q=test&from=%2Fresearch#results`;
+      const href = withFrom('/reports', earlier);
+      expect(returnTarget(new URL(href, 'https://finance.test').search)).toEqual({
+        to: earlier,
+        name,
+      });
+    },
+  );
 
   it('names any other page by its title', () => {
     expect(returnTarget('?from=%2Fmoney')?.name).toBe('Campaign money');

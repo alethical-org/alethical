@@ -92,7 +92,16 @@ def all_findings(db, owner, report):
 
 
 def csv_output(db, owner, report, kind):
-    names = list(COLUMNS[kind])
+    relationship_chart = (
+        kind == "chart"
+        and not report.get("evidence_sets")
+        and all(
+            "relationship" in row
+            for finding in report["findings"]
+            for row in finding.get("export_rows", {}).get(kind, [])
+        )
+    )
+    names = [] if relationship_chart else list(COLUMNS[kind])
 
     def include(keys):
         for key in keys:
@@ -188,6 +197,26 @@ def scope_line(context, report):
             }[kind],
             "term",
         )
+    if kind == "filing_flow":
+        fields = next(
+            (
+                f["fields"]
+                for f in report["findings"]
+                if f["kind"] == "filing_flow"
+                and (
+                    context.get("id") in f.get("context_ids", [])
+                    or len(report["contexts"]) == 1
+                )
+            ),
+            {},
+        )
+        if fields.get("period_start") and fields.get("period_end"):
+            label = (
+                "Original filing period"
+                if fields.get("amendment_index") == 0
+                else "Filing period"
+            )
+            parts.append(f"{label}: {fields['period_start']} to {fields['period_end']}")
     if kind == "research":
         add("Research topic", "topic", True)
         add("Records", "tab", True)
@@ -246,6 +275,9 @@ def scope_line(context, report):
 
 
 MONEY_FIELDS = {
+    "cash",
+    "in_kind",
+    "denominator",
     "amount",
     "total",
     "gross",
@@ -391,11 +423,20 @@ def pdf_output(db, owner, report):
                 lines(" › ".join(trail))
         for finding in all_findings(db, owner, report):
             lines(finding["title"], 13, True, gap=2)
+            flow = finding["kind"] == "filing_flow"
             for name, val in finding.get("fields", {}).items():
+                if flow and (
+                    name
+                    in {"from_name", "to_name", "relationship", "from_path", "to_path"}
+                    or (name == "amount" and val is None)
+                ):
+                    continue
                 lines(
                     name.replace("_", " ").capitalize() + ": " + field_value(name, val)
                 )
-            for entry in finding.get("export_rows", {}).get("chart", []):
+            for entry in (
+                [] if flow else finding.get("export_rows", {}).get("chart", [])
+            ):
                 share = entry.get("share_of_in_scope_dollars")
                 if share is None:
                     shown_share = "Undetermined"

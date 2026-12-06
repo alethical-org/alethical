@@ -388,3 +388,35 @@
     padding-inline: 16px;
   }
 }
+
+.f-page.race-watch-page {
+  max-width: none;
+  padding: 32px 24px 40px;
+}
+.race-watch-page .inv-content {
+  max-width: 1000px;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+.race-watch-page h1 {
+  margin: 10px 0 0;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+@media (max-width: 1099px) {
+  .f-page.race-watch-page {
+    padding: 20px 20px 32px;
+  }
+}
+@media (max-width: 767px) {
+  .f-page.race-watch-page {
+    padding: 16px 16px 32px;
+  }
+  .race-watch-page h1 {
+    font-size: 24px;
+  }
+}

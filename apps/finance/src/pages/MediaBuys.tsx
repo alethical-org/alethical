@@ -16,7 +16,7 @@ import {
   LoadingRows,
   Refused,
 } from '../ui/controls';
-import type { Evidence, EvidenceRow, Option } from '../ui/controls';
+import type { Evidence, Option } from '../ui/controls';
 import { BackLink, LoadingLine, WithArrow } from '../ui/parts';
 import { ScrollingTabs } from '../ui/scrollingTabs';
 import { Pager, ReadState, day, fileHref, mediaPath } from './media/shared';
@@ -26,19 +26,15 @@ import type {
   FilingFolders,
   FilingOutlet,
   FilingOutlets,
-  FilingPdf,
   FilingRow,
   Filings,
 } from './media/types';
+import { FilingMatchNote, FilingGuide } from './media/FilingGuide';
 import './media/directory.css';
 import './media/filings.css';
 
-/**
- * The Filing PDF state while a filing's FCC check is unresolved (approved Nov 19,
- * 2026). Open means a verified saved copy; Not available only follows a conclusive
- * unsuccessful check; every other filing reads Check pending.
- */
-export const PENDING_LABEL = 'Check pending';
+import { filingEvidenceRows, PENDING_LABEL } from './media/filingEvidence';
+export { PENDING_LABEL } from './media/filingEvidence';
 
 type Tab = 'all-filings' | 'advertisers' | 'stations-and-providers';
 const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
@@ -61,10 +57,6 @@ const SEARCH: Record<Tab, { label: string; placeholder: string; hint?: string }>
     placeholder: 'Station, call sign or provider',
   },
 };
-const FILE_NOTE =
-  'Filename or folder matches do not prove a purchase, buyer, order number, document type or price';
-const ADVERTISER_NOTE =
-  'Only checked facts establish an advertiser. Folder names are listed separately so they are not read as checked.';
 const DOCTYPES: ReadonlyArray<Option<string>> = [
   { value: '', label: 'All types' },
   { value: 'orders', label: 'Orders and contracts' },
@@ -73,27 +65,6 @@ const SORTS: ReadonlyArray<Option<string>> = [
   { value: '', label: 'Newest upload first' },
   { value: 'name', label: 'Name A–Z' },
 ];
-const GUIDE = {
-  label: 'What can a filing show?',
-  items: [
-    {
-      lead: 'Who requested the ad.',
-      rest: 'A request can name the sponsor, buyer or agency, identify the candidate, election or issue, and show whether the request was accepted in full, accepted in part or turned down.',
-    },
-    {
-      lead: 'What was booked and what aired.',
-      rest: 'An order can show where ads were booked, their number and length, and the agreed price. An airing record can show when each ad ran and whether any were missed or replaced.',
-    },
-    {
-      lead: 'What was billed or paid.',
-      rest: 'An invoice can show the price per ad, total charges, agency commission and balance due. Some also show payments received.',
-    },
-    {
-      lead: 'How filings fit together.',
-      rest: 'One ad buy can have several filings. Order and contract numbers can help trace the same buy from request to invoice. Other filings cover station rates, free airtime or requests for equal airtime.',
-    },
-  ],
-} as const;
 const MAX_PAGE = 100_000;
 
 /** Older Media buys tabs, each opened as the nearest current view. */
@@ -184,12 +155,6 @@ export function filingHref(row: Pick<FilingRow, 'key' | 'minnesota_key'>): strin
   return row.minnesota_key ? fileHref(row.minnesota_key) : fileHref('national-' + row.key);
 }
 
-/** The Filing PDF value in the FCC details. */
-function pdfDetail(pdf: FilingPdf, savedOn: string | null): string {
-  if (pdf === 'saved') return savedOn ? `Saved ${day(savedOn)}` : 'Saved';
-  return pdf === 'unavailable' ? 'Not available' : PENDING_LABEL;
-}
-
 const count = (value: number) => value.toLocaleString('en-US');
 const isList = (data: { rows?: unknown; total?: unknown; years?: unknown } | null) =>
   !!data && Array.isArray(data.rows) && Number.isFinite(data.total) && Array.isArray(data.years);
@@ -274,7 +239,6 @@ export function MediaBuys() {
     if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
   }, [data]);
 
-  const [guideOpen, setGuideOpen] = useState(false);
   const [source, setSource] = useState<FilingRow | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const detail = useRead<FilingDetail>(source ? mediaPath(['filings', source.key]) : null);
@@ -328,8 +292,6 @@ export function MediaBuys() {
       : []),
     ...(view.pdf === 'yes' ? [{ label: 'Has filing PDF', clear: { pdf: '' } }] : []),
   ];
-  const note =
-    view.tab === 'all-filings' ? FILE_NOTE : view.tab === 'advertisers' ? ADVERTISER_NOTE : '';
   const statusLine = read.loading
     ? 'Loading'
     : read.updating || (read.pending && !!data)
@@ -447,20 +409,7 @@ export function MediaBuys() {
               <ClearAll onClick={() => filter({ doctype: '', pdf: '' })} />
             </div>
           )}
-          {note && (
-            <div className="mbf-note">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <circle cx="12" cy="12" r="9" stroke="#0E6A82" strokeWidth="2" />
-                <path
-                  d="M12 11 V16.5 M12 7.5 V8"
-                  stroke="#0E6A82"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <span>{note}</span>
-            </div>
-          )}
+          <FilingMatchNote tab={view.tab} />
           {read.failed && (
             <div className="mbf-alert">
               <Refused onRetry={read.retry} retrying={read.pending}>
@@ -518,56 +467,7 @@ export function MediaBuys() {
             )}
           </div>
         </section>
-        {about && (
-          <section aria-labelledby="about-h" className="mb-about mbf-about">
-            <h2 id="about-h">About these records</h2>
-            <ul>
-              <li>
-                {count(about.filings)} searchable filings ·{' '}
-                <a href="https://publicfiles.fcc.gov/" target="_blank" rel="noopener noreferrer">
-                  FCC Public Inspection Files
-                  <span className="f-visually-hidden"> (opens in a new tab)</span>
-                </a>{' '}
-                through {day(about.index_through)}
-              </li>
-              <li>
-                {count(about.saved)} filings with a saved PDF of the original paperwork a station or
-                provider filed with the FCC · Updated {day(about.saved_updated)}
-              </li>
-            </ul>
-            <div className="mbf-guide">
-              <h3>
-                <button
-                  type="button"
-                  id="mbf-guide-button"
-                  aria-expanded={guideOpen}
-                  aria-controls={guideOpen ? 'mbf-guide' : undefined}
-                  onClick={() => setGuideOpen((open) => !open)}
-                >
-                  {GUIDE.label}
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <path
-                      d="M9 5 L16 12 L9 19"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </button>
-              </h3>
-              {guideOpen && (
-                <div id="mbf-guide" role="region" aria-labelledby="mbf-guide-button">
-                  {GUIDE.items.map((item) => (
-                    <p key={item.lead}>
-                      <strong>{item.lead}</strong> {item.rest}
-                    </p>
-                  ))}
-                </div>
-              )}
-            </div>
-          </section>
-        )}
+        <FilingGuide about={about} />
       </div>
       <EvidencePanel
         evidence={source ? sourceEvidence(source, detail.data) : null}
@@ -582,16 +482,7 @@ export function MediaBuys() {
 /** A filing's FCC details: what the index holds, with no separate evidence check. */
 function sourceEvidence(row: FilingRow, held: FilingDetail | null): Evidence {
   const record = held && held.key === row.key ? held : null;
-  const shown = record ?? row;
-  const rows: EvidenceRow[] = [
-    { label: 'Station or provider', value: `${shown.station} · ${shown.service}` },
-    { label: 'Folder', value: shown.folder },
-    { label: 'FCC file ID', value: shown.file_id },
-    { label: 'Uploaded', value: shown.uploaded ? day(shown.uploaded) : 'Not given' },
-  ];
-  // A saved PDF's row waits for its verified save date.
-  if (record) rows.push({ label: 'Filing PDF', value: pdfDetail(record.pdf, record.saved_on) });
-  else if (row.pdf !== 'saved') rows.push({ label: 'Filing PDF', value: pdfDetail(row.pdf, null) });
+  const rows = filingEvidenceRows(record ?? row, record?.saved_on);
   return { title: row.name, authority: 'FCC Public Inspection Files', rows, checked: null };
 }
 

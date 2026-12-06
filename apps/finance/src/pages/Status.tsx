@@ -50,7 +50,7 @@ export function NotFound() {
         </h1>
         <p>
           <Link to="/home" className="f-dest">
-            <WithArrow>Go to Home</WithArrow>
+            <WithArrow>Go to Dashboard</WithArrow>
           </Link>
         </p>
       </main>

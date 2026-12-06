@@ -318,7 +318,8 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.mbf-card .mbf-source {
+.mbf-card .mbf-source,
+.inv-records .mbf-source {
   justify-self: start;
   min-height: 44px;
   padding: 0 12px;
@@ -330,13 +331,21 @@
 /* ---------- About these records and the reading guide ---------- */
 .mbf-about {
   margin-top: 48px;
+  max-width: 900px;
 }
 .mbf-about h2 {
+  margin: 0;
   font-size: 16px;
+  font-weight: 600;
 }
 .mbf-about ul {
+  display: grid;
+  margin: 8px 0 0;
+  padding-left: 18px;
   gap: 4px;
   font-size: 14px;
+  line-height: 1.55;
+  color: var(--secondary);
 }
 .mbf-about a {
   font-weight: 600;

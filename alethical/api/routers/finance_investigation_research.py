@@ -17,6 +17,10 @@ def research_topic(
     tab: str = "",
     q: str = Query("", max_length=200, pattern=r"^[^\x00]*$"),
     year: int | None = Query(None, ge=1900, le=2100),
+    session: str = Query(
+        "", pattern=r"^(?:[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12})?$"
+    ),
+    chamber: str = Query("", pattern=r"^(house|senate)?$"),
     payer: str = Query("", max_length=30),
     subject_kind: str = "",
     subject: str = Query("", max_length=500),
@@ -36,6 +40,8 @@ def research_topic(
         q=q,
         year=year,
         payer=payer,
+        session=session,
+        chamber=chamber,
         subject_kind=subject_kind,
         subject=subject,
         account_type=account_type,

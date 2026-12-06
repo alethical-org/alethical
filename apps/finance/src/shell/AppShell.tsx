@@ -5,7 +5,9 @@ import { useFinanceSession } from '../auth/session';
 import { clearSavedScroll, Link, navigate, useLocation } from '../router';
 import { hrefFor, isBuilt, type NavSection, type RouteName } from '../routes';
 import { useBand } from '../ui/band';
+import { HeaderSearch, SearchIcon } from './HeaderSearch';
 import { Logo } from '../parts/Logo';
+import './accountMenu.css';
 
 const FAMILIES: ReadonlyArray<{
   section: NavSection;
@@ -14,8 +16,6 @@ const FAMILIES: ReadonlyArray<{
 }> = [
   { section: 'dashboard', label: 'Dashboard', route: 'home' },
   { section: 'research', label: 'Research', route: 'research' },
-  { section: 'clients', label: 'Clients and matters', route: 'matters' },
-  { section: 'watchlists', label: 'Watchlists', route: 'watchlists' },
 ];
 
 export function navItems() {
@@ -27,9 +27,9 @@ export function navItems() {
 
 function Lockup() {
   return (
-    <Link to={hrefFor('home')} aria-label="Alethical.AI home" className="f-nav-lockup">
+    <span role="img" aria-label="Alethical.AI" className="f-nav-lockup">
       <Logo className="f-nav-wordmark" />
-    </Link>
+    </span>
   );
 }
 
@@ -49,33 +49,39 @@ export function AppShell({ section, children }: { section?: NavSection; children
   const showAccountEmail = signInPath !== '/investor-access';
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchButton = useRef<HTMLButtonElement>(null);
   const accountButton = useRef<HTMLButtonElement>(null);
   const accountWrap = useRef<HTMLDivElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const header = useRef<HTMLElement>(null);
-  const items = navItems().filter(
-    (item) => canEdit || !['clients', 'watchlists'].includes(item.section),
-  );
+  const items = navItems();
 
   // Every new page closes the header's menus.
   useEffect(() => {
     setMenuOpen(false);
     setAccountOpen(false);
-  }, [location.pathname]);
+    setSearchOpen(false);
+  }, [location.pathname, band]);
 
   useEffect(() => {
-    if (!menuOpen && !accountOpen) return;
+    if (!menuOpen && !accountOpen && !searchOpen) return;
     function onKey(event: KeyboardEvent) {
       if (event.key !== 'Escape') return;
       if (accountOpen) accountButton.current?.focus();
       if (menuOpen) menuButton.current?.focus();
+      if (searchOpen) searchButton.current?.focus();
+      setSearchOpen(false);
       setAccountOpen(false);
       setMenuOpen(false);
     }
     function onPointer(event: PointerEvent) {
       const target = event.target as Node;
       if (accountOpen && !accountWrap.current?.contains(target)) setAccountOpen(false);
-      if (menuOpen && !header.current?.contains(target)) setMenuOpen(false);
+      if (!header.current?.contains(target)) {
+        setMenuOpen(false);
+        setSearchOpen(false);
+      }
     }
     document.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onPointer);
@@ -83,9 +89,25 @@ export function AppShell({ section, children }: { section?: NavSection; children
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('pointerdown', onPointer);
     };
-  }, [accountOpen, menuOpen]);
+  }, [accountOpen, menuOpen, searchOpen]);
 
   const isPhone = band === 'phone';
+  const from = location.pathname + location.search;
+  const showSearch = !['/home', '/investigate', '/search'].includes(location.pathname);
+  const familyNav = (
+    <nav aria-label="Main" className="f-nav-families">
+      {items.map((item) => (
+        <Link
+          key={item.section}
+          to={item.to}
+          aria-current={item.section === section ? 'page' : undefined}
+          className="f-nav-link"
+        >
+          {item.label}
+        </Link>
+      ))}
+    </nav>
+  );
 
   return (
     <div className="f-app">
@@ -95,44 +117,28 @@ export function AppShell({ section, children }: { section?: NavSection; children
       <header className="f-nav" ref={header}>
         <div className="f-nav-bar">
           <Lockup />
-          {!isPhone && (
-            <nav aria-label="Main" className="f-nav-families">
-              {items.map((item) => (
-                <Link
-                  key={item.section}
-                  to={item.to}
-                  aria-current={item.section === section ? 'page' : undefined}
-                  className="f-nav-link"
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </nav>
-          )}
-          {isPhone && <div className="f-nav-spacer" />}
-          {location.pathname !== '/home' &&
-            location.pathname !== '/investigate' &&
-            location.pathname !== '/search' && (
-              <Link
-                to={hrefFor('search')}
+          {band === 'computer' && familyNav}
+          {band !== 'computer' && <div className="f-nav-spacer" />}
+          {showSearch &&
+            (band === 'computer' ? (
+              <HeaderSearch key={location.pathname} band={band} from={from} />
+            ) : (
+              <button
+                ref={searchButton}
                 className="f-nav-account-button"
                 aria-label="Search records"
+                aria-expanded={searchOpen}
+                aria-controls={searchOpen ? 'nav-search-row' : undefined}
+                onClick={() => {
+                  setSearchOpen((value) => !value);
+                  setMenuOpen(false);
+                  setAccountOpen(false);
+                }}
               >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  aria-hidden="true"
-                >
-                  <circle cx="10" cy="10" r="7" />
-                  <path d="m15.5 15.5 5 5" />
-                </svg>
-                {band === 'computer' ? 'Search records' : null}
-              </Link>
-            )}
+                <SearchIcon />
+                {band === 'tablet' && 'Search records'}
+              </button>
+            ))}
           {!isPhone && (
             <div className="f-nav-account" ref={accountWrap}>
               <button
@@ -142,6 +148,7 @@ export function AppShell({ section, children }: { section?: NavSection; children
                 aria-controls="account-menu"
                 className="f-nav-account-button"
                 onClick={() => {
+                  setSearchOpen(false);
                   setAccountOpen((value) => !value);
                   setMenuOpen(false);
                 }}
@@ -164,19 +171,11 @@ export function AppShell({ section, children }: { section?: NavSection; children
                       My Reports
                     </Link>
                   )}
-                  {canEdit && (
-                    <Link to={hrefFor('saved-searches')} className="f-nav-menuitem">
-                      Saved searches
-                    </Link>
-                  )}
                   {showAccountEmail && (
-                    <>
-                      <div className="f-nav-account-who">
-                        <div className="f-label">SIGNED IN AS</div>
-                        <div className="f-nav-account-email">{email}</div>
-                      </div>
-                      <div className="f-nav-rule" />
-                    </>
+                    <div className="f-nav-account-who">
+                      <div className="f-label">SIGNED IN AS</div>
+                      <div className="f-nav-account-email">{email}</div>
+                    </div>
                   )}
                   <button
                     type="button"
@@ -197,6 +196,7 @@ export function AppShell({ section, children }: { section?: NavSection; children
               aria-expanded={menuOpen}
               className="f-nav-icon"
               onClick={() => {
+                setSearchOpen(false);
                 setMenuOpen((value) => !value);
                 setAccountOpen(false);
               }}
@@ -212,6 +212,10 @@ export function AppShell({ section, children }: { section?: NavSection; children
             </button>
           )}
         </div>
+        {band === 'tablet' && familyNav}
+        {showSearch && searchOpen && band !== 'computer' && (
+          <HeaderSearch band={band} from={from} />
+        )}
         {menuOpen && isPhone && (
           <nav aria-label="Main" className="f-nav-phone-menu">
             {items.map((item) => (
@@ -224,30 +228,27 @@ export function AppShell({ section, children }: { section?: NavSection; children
                 {item.label}
               </Link>
             ))}
-            {canEdit && (
-              <Link to={hrefFor('reports')} className="f-nav-phone-link">
-                My Reports
-              </Link>
-            )}
-            {canEdit && (
-              <Link to={hrefFor('saved-searches')} className="f-nav-phone-link">
-                Saved searches
-              </Link>
-            )}
             <div className="f-nav-rule f-nav-rule-dark" />
-            {showAccountEmail && (
-              <div className="f-nav-phone-who">
-                <div className="f-label">SIGNED IN AS</div>
-                <div className="f-nav-phone-email">{email}</div>
-              </div>
-            )}
-            <button
-              type="button"
-              className="f-nav-phone-link f-nav-phone-signout"
-              onClick={() => void signOutTo(signOut, signInPath)}
-            >
-              Sign out
-            </button>
+            <section aria-label="Account">
+              {canEdit && (
+                <Link to={hrefFor('reports')} className="f-nav-phone-link">
+                  My Reports
+                </Link>
+              )}
+              {showAccountEmail && (
+                <div className="f-nav-phone-who">
+                  <div className="f-label">SIGNED IN AS</div>
+                  <div className="f-nav-phone-email">{email}</div>
+                </div>
+              )}
+              <button
+                type="button"
+                className="f-nav-phone-link f-nav-phone-signout"
+                onClick={() => void signOutTo(signOut, signInPath)}
+              >
+                Sign out
+              </button>
+            </section>
           </nav>
         )}
       </header>

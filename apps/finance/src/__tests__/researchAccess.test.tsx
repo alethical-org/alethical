@@ -138,6 +138,15 @@ async function passwordForm() {
   expect(container.querySelector('label[for="password"]')?.textContent).toBe('Code');
   await type('#password', 'demo-test-password');
 }
+it('clears a refused investor code warning when the field is edited', async () => {
+  fetcher.mockImplementation(async () => new Response(null, { status: 401 }));
+  await passwordForm();
+  await act(async () => button('Enter').click());
+  expect(container.querySelector('#password-error')).not.toBeNull();
+  await type('#password', 'revised code');
+  expect(container.querySelector('#password-error')).toBeNull();
+});
+
 it('signs in without a mailbox, keeps the requested page, and hides edit controls', async () => {
   await passwordForm();
   await act(async () => button('Enter').click());

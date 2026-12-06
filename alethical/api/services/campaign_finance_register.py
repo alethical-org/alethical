@@ -214,6 +214,7 @@ class CommitteeRow:
     #: have money rows and the Board leaves this column blank on every one of them. A
     #: caller prints "party unit" there and never a layer read out of the filer's name.
     sub_type: Optional[str]
+    matched_earlier_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -978,6 +979,16 @@ def sub_types_for(db: Session, release, registration_numbers) -> dict[str, str]:
     numbers = tuple(registration_numbers)
     if not numbers or release is None:
         return {}
+    rows = db.execute(_filed_type_rows(release, numbers)).all()
+    found: dict[str, str] = {}
+    for registration_number, sub_type, _preference in sorted(
+        rows, key=lambda row: (row[2], row[1])
+    ):
+        found.setdefault(registration_number, sub_type)
+    return found
+
+
+def _filed_type_rows(release, numbers=None):
     expenditure = schema.CampaignFinanceExpenditureRow
     contribution = schema.CampaignFinanceContributionRow
     independent = schema.CampaignFinanceIndependentExpenditureRow
@@ -1001,32 +1012,24 @@ def sub_types_for(db: Session, release, registration_numbers) -> dict[str, str]:
             independent.spender_sub_type,
         ),
     )
-    rows = db.execute(
-        union_all(
-            *(
-                select(
-                    key_column.label("registration_number"),
-                    sub_type_column.label("sub_type"),
-                    literal(rank).label("preference"),
-                )
-                .where(
-                    model.snapshot_id == release.file_for(dataset).snapshot_id,
-                    key_column.in_(numbers),
-                    sub_type_column.in_(DOCUMENTED_SUB_TYPES),
-                )
-                .distinct()
-                for rank, (dataset, model, key_column, sub_type_column) in enumerate(
-                    lookups
-                )
+    return union_all(
+        *(
+            select(
+                key_column.label("registration_number"),
+                sub_type_column.label("sub_type"),
+                literal(rank).label("preference"),
+            )
+            .where(
+                model.snapshot_id == release.file_for(dataset).snapshot_id,
+                *([key_column.in_(numbers)] if numbers is not None else []),
+                sub_type_column.in_(DOCUMENTED_SUB_TYPES),
+            )
+            .distinct()
+            for rank, (dataset, model, key_column, sub_type_column) in enumerate(
+                lookups
             )
         )
-    ).all()
-    found: dict[str, str] = {}
-    for registration_number, sub_type, _preference in sorted(
-        rows, key=lambda row: row[2]
-    ):
-        found.setdefault(registration_number, sub_type)
-    return found
+    )
 
 
 def committees(
@@ -1042,6 +1045,8 @@ def committees(
     search_registration: bool = False,
     party: str | None = None,
     name_match=None,
+    filed_type: str | None = None,
+    earlier_names: bool = False,
     prefer_direct: bool = False,
 ) -> CommitteesPage:
     """One page of the register, ordered by the filed name, A to Z, unless ``sort`` says
@@ -1174,8 +1179,52 @@ def committees(
         filters.append(filer.kind == schema.CampaignFinanceFilerKind(kind))
     if kind == "candidate_committee" and party is not None:
         filters.append(filer.party == party)
+    if filed_type:
+        if release is None:
+            filters.append(literal(False))
+        else:
+            rows_by_type = _filed_type_rows(release).subquery()
+            by_registration = (
+                select(rows_by_type.c.registration_number, rows_by_type.c.sub_type)
+                .distinct(rows_by_type.c.registration_number)
+                .order_by(
+                    rows_by_type.c.registration_number,
+                    rows_by_type.c.preference,
+                    rows_by_type.c.sub_type,
+                )
+                .subquery()
+            )
+            filters.append(
+                filer.registration_number.in_(
+                    select(by_registration.c.registration_number).where(
+                        by_registration.c.sub_type == filed_type
+                    )
+                )
+            )
+    matched_earlier_name = literal(None)
     if query:
-        named = (name_match or name_contains)(filer.name, query)
+        match = name_match or name_contains
+        named = match(filer.name, query)
+        if earlier_names:
+            prior = aliased(schema.CampaignFinanceFiler)
+            version = schema.CampaignFinanceFilingSnapshot
+            earlier = (
+                select(prior.name)
+                .join(version, version.id == prior.snapshot_id)
+                .where(
+                    prior.registration_number == filer.registration_number,
+                    prior.name != filer.name,
+                    version.status == schema.CampaignFinanceSnapshotStatus.loaded,
+                    version.fetch_completed_at < snapshot.fetch_completed_at,
+                    match(prior.name, query),
+                )
+                .order_by(version.fetch_completed_at.desc(), prior.name)
+                .limit(1)
+                .correlate(filer)
+                .scalar_subquery()
+            )
+            matched_earlier_name = earlier
+            named = or_(named, earlier.is_not(None))
         filters.append(
             or_(named, name_contains(filer.registration_number, query))
             if search_registration
@@ -1193,6 +1242,7 @@ def committees(
             filer.party,
             filer.retained_from_snapshot_id,
             filer.captured_at,
+            matched_earlier_name,
             # How many filers the filter matched, counted over the whole filtered set
             # before the page was cut out of it, so "showing 8 of 778" rides back with
             # the 8 rather than costing a second crossing of the distance to the database
@@ -1295,6 +1345,7 @@ def _committee_row(row, *, sub_types: dict[str, str]) -> CommitteeRow:
         retained_from_snapshot_id=retained_from,
         captured_at=captured_at,
         sub_type=sub_types.get(registration_number),
+        matched_earlier_name=row[10],
     )
 
 

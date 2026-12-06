@@ -1,0 +1,70 @@
+.discovery-selection[data-selected] {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px max(16px, calc((100vw - 1320px) / 2 + 24px)) max(12px, env(safe-area-inset-bottom));
+  background: var(--chrome);
+  color: #fff;
+  box-shadow: 0 -10px 30px rgba(11, 31, 42, 0.25);
+}
+.discovery-selection[data-selected] > p {
+  margin: 0 auto 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.discovery-selection[data-selected] .wk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.discovery-selection[data-selected] > .f-btn-secondary,
+.discovery-selection[data-selected] .wk-actions > .f-btn-secondary {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #fff;
+}
+.discovery-selection[data-selected] .wk-actions > .f-btn:not(.f-btn-secondary) {
+  background: var(--accent-on-chrome);
+  color: var(--chrome);
+}
+.discovery-selection[data-selected] .wk-notice a {
+  color: var(--accent-on-chrome);
+}
+.discovery-selection[data-selected] button:focus-visible,
+.discovery-selection[data-selected] .wk-notice a:focus-visible {
+  outline-color: #b9a6ff;
+}
+@media (hover: hover) and (pointer: fine) {
+  .discovery-selection[data-selected] > .f-btn-secondary:hover,
+  .discovery-selection[data-selected] .wk-actions > .f-btn-secondary:hover {
+    background: rgba(255, 255, 255, 0.12);
+  }
+  .discovery-selection[data-selected] .wk-actions > .f-btn:not(.f-btn-secondary):hover {
+    background: #7fd0e4;
+  }
+}
+@media (min-height: 451px) {
+  .discovery-answer:has(.discovery-selection[data-selected]) {
+    padding-bottom: calc(var(--investigation-selected-height, 120px) + 32px);
+  }
+  :root:has(.discovery-selection[data-selected]) {
+    scroll-padding-bottom: calc(var(--investigation-selected-height, 120px) + 8px);
+  }
+}
+@media (max-width: 767px) {
+  .discovery-selection[data-selected] > p {
+    flex-basis: 100%;
+  }
+  .discovery-selection[data-selected] .wk-actions {
+    display: contents;
+  }
+}
+@media (max-height: 450px) {
+  .discovery-selection[data-selected] {
+    position: static;
+  }
+}

@@ -249,6 +249,45 @@ describe('sign-in steps', () => {
     });
   };
 
+  it('clears a field warning as soon as the reader starts correcting it', async () => {
+    await render(
+      '/sign-in',
+      fakeSupabase(null).client,
+      vi.fn(async () => accepted()),
+    );
+    await act(async () => button('Sign in with email').click());
+    await act(async () => button('Continue').click());
+    expect(container.querySelector('#email-error')).not.toBeNull();
+    await type('#email', 'reader@example.test');
+    expect(container.querySelector('#email-error')).toBeNull();
+    await act(async () => button('Continue').click());
+    await act(async () => button('Continue').click());
+    expect(container.querySelector('#code-error')).not.toBeNull();
+    await type('#code', '1');
+    expect(container.querySelector('#code-error')).toBeNull();
+  });
+
+  it('stays on the chosen step when the reader goes back during a pending code request', async () => {
+    let finish!: (response: Response) => void;
+    await render(
+      '/sign-in',
+      fakeSupabase(null).client,
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            finish = resolve;
+          }),
+      ),
+    );
+    await act(async () => button('Sign in with email').click());
+    await type('#email', 'reader@example.test');
+    await act(async () => button('Continue').click());
+    await act(async () => button('Back to sign-in options').click());
+    await act(async () => finish(accepted()));
+    expect(container.querySelector('h1')?.textContent).toBe('Sign in');
+    expect(document.activeElement?.id).toBe('sign-in-heading');
+  });
+
   it('moves focus to each step’s field and keeps the page asked for', async () => {
     await render(
       '/sign-in?next=%2Flobbying',
@@ -596,6 +635,17 @@ describe('the return page', () => {
     expect(window.location.pathname + window.location.search).toBe('/sign-in?google=cancelled');
   });
 
+  it('keeps the requested page when retrying after the Google window closes', async () => {
+    const destination = '/research/bills?q=education';
+    rememberReturnPath(destination, true);
+    await render(
+      '/auth/return?source=google&error=access_denied',
+      fakeSupabase(null).client,
+      answering(401),
+    );
+    expect(new URLSearchParams(window.location.search).get('next')).toBe(destination);
+  });
+
   it('finishes Google at the page that was asked for', async () => {
     rememberReturnPath('/bills/94-2025-SF1832', true);
     await render(
@@ -629,12 +679,7 @@ describe('the record family order', () => {
 
   it('groups browsing on Home and gives Research one entrance in the header', async () => {
     await render('/home', fakeSupabase(session('token-1')).client, answering(200));
-    expect(labels('.f-nav-families .f-nav-link')).toEqual([
-      'Dashboard',
-      'Research',
-      'Clients and matters',
-      'Watchlists',
-    ]);
+    expect(labels('.f-nav-families .f-nav-link')).toEqual(['Dashboard', 'Research']);
     expect(labels('.inv-browse a')).toEqual([
       'Legislators',
       'Candidates',
@@ -653,10 +698,7 @@ describe('the record family order', () => {
     expect(labels('.f-nav-phone-menu a.f-nav-phone-link')).toEqual([
       'Dashboard',
       'Research',
-      'Clients and matters',
-      'Watchlists',
       'My Reports',
-      'Saved searches',
     ]);
   });
 });

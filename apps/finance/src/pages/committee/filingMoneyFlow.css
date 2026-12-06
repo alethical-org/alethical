@@ -1,0 +1,183 @@
+.filing-money-flow {
+  min-width: 0;
+  margin: 1.5rem 0;
+  padding: 20px;
+  background: white;
+  border: 1px solid var(--line, #d4dce0);
+  border-radius: 10px;
+  scroll-margin-top: 80px;
+}
+.filing-money-flow h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.35;
+}
+.filing-flow-edges {
+  display: grid;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.filing-flow-edges li {
+  display: grid;
+  align-items: start;
+  padding: 10px 0;
+  min-width: 0;
+}
+.filing-flow-edges .has-picker {
+  grid-template-columns: 34px minmax(0, 1fr);
+}
+.filing-flow-edge {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 80px minmax(0, 1fr);
+  gap: 6px 12px;
+  min-width: 0;
+}
+.filing-flow-edge a {
+  color: #0b5c72;
+  font-weight: 700;
+  text-decoration: none;
+  justify-self: start;
+  overflow-wrap: anywhere;
+}
+.filing-flow-edge a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.filing-flow-edge a:focus-visible,
+.filing-flow-pick input:focus-visible {
+  outline: 2px solid #7c5cff;
+  outline-offset: 2px;
+}
+.filing-flow-line {
+  height: 0;
+  border-top: 2px solid #0e6a82;
+}
+.filing-flow-line.purpose {
+  border-top-style: dotted;
+}
+.filing-flow-caption,
+.filing-flow-note {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: #4a5661;
+}
+.filing-flow-caption {
+  grid-column: 1 / -1;
+  font-variant-numeric: tabular-nums;
+}
+.filing-flow-caption strong {
+  color: #141b22;
+}
+.filing-flow-edge .filing-flow-source {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.filing-flow-note + .filing-flow-note,
+.filing-flow-save {
+  margin-top: 0.75rem;
+}
+.filing-flow-pick {
+  width: 44px;
+  height: 44px;
+  margin: -9px 0 0 -10px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.filing-flow-pick input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: #0e6a82;
+}
+.filing-money-flow [role='alert'] {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+@media (max-width: 767px) {
+  .filing-money-flow {
+    padding: 14px;
+  }
+  .filing-flow-edge {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.filing-flow-expense {
+  margin-top: 24px;
+  border-top: 1px solid var(--line, #d4dce0);
+  padding-top: 20px;
+}
+.filing-flow-expense h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.filing-flow-expense > p {
+  color: #4a5661;
+  margin: 6px 0 12px;
+  font-size: 0.875rem;
+}
+.filing-flow-expense-row {
+  display: grid;
+  grid-template-columns: minmax(112px, 0.6fr) 2fr auto;
+  align-items: start;
+  gap: 14px;
+}
+.filing-flow-expense-row > div {
+  display: flex;
+  align-items: baseline;
+}
+.filing-flow-expense-row .filing-flow-pick {
+  flex-shrink: 0;
+  align-self: start;
+}
+.filing-flow-expense-row dl {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  margin: 0;
+  gap: 14px;
+}
+.filing-flow-expense-row dt {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #4a5661;
+}
+.filing-flow-expense-row dd {
+  margin: 5px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.filing-flow-expense-row a {
+  color: #0b5c72;
+  text-decoration: none;
+  font-weight: 600;
+}
+.filing-flow-expense-row a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 767px) {
+  .filing-flow-expense-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .filing-flow-expense-row dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .filing-flow-expense-row dl > div:last-child {
+    grid-column: 1 / -1;
+  }
+  .filing-flow-expense-row > a {
+    display: inline-flex;
+    justify-self: start;
+    align-items: center;
+    min-height: 44px;
+  }
+}

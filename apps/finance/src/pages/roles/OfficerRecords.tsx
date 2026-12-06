@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useEffect, useState } from 'react';
 import { apiPath, useRead } from '../../api/read';
 import { Link, useLocation } from '../../router';
@@ -79,16 +80,18 @@ function getValue(key: string, value: unknown) {
     return formatDay(String(value)) ?? String(value);
   return String(value);
 }
-function RecordResults({
+export function RecordResults({
   view,
   person = '',
   committee = '',
   recordYear = '',
+  filterHost,
 }: {
   view: View;
   person?: string;
   committee?: string;
   recordYear?: string;
+  filterHost?: HTMLDivElement | null;
 }) {
   const loc = useLocation();
   const here = loc.pathname + loc.search;
@@ -136,8 +139,8 @@ function RecordResults({
   const context = { question, scope: data?.scope ?? {}, position: here, trail: [] };
   const search = view !== 'caucus';
   const filter = (key: keyof typeof keys, value: string) => set({ [key]: value, rowpage: '1' });
-  return (
-    <section className="role-records" aria-label={question}>
+  const controls = (
+    <>
       {search && (
         <form
           onSubmit={(e) => {
@@ -240,6 +243,11 @@ function RecordResults({
           </label>
         )}
       </div>
+    </>
+  );
+  return (
+    <section className="role-records" aria-label={question}>
+      {filterHost ? createPortal(controls, filterHost) : controls}
       {r.failed && (
         <p role="alert">
           Couldn’t load these records{' '}
@@ -444,7 +452,7 @@ export function OfficerRecords({ match }: { match: RouteMatch }) {
   const loc = useLocation();
   const b = returnTarget(loc.search) ?? {
     name: 'Committees and funds',
-    to: hrefFor('campaign-money') + '?tab=committees',
+    to: hrefFor('campaign-money') + '?directory=committees',
   };
   const [a, set] = useAddressState(keys);
   const person = match.params.id ?? '';

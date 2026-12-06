@@ -1,10 +1,11 @@
 import { hrefFor } from '../routes';
 
-export const investigate = (q: string) => hrefFor('investigate', {}, { q: q.trim() });
+export const investigate = (q: string, cat?: string) =>
+  hrefFor('investigate', {}, { q: q.trim(), ...(cat ? { cat } : {}) });
 export const browse = [
   ['Legislators', hrefFor('legislators', {}, { service: 'current' })],
   ['Candidates', hrefFor('candidates')],
-  ['Committees and funds', hrefFor('campaign-money', {}, { tab: 'committees' })],
-  ['Party units', hrefFor('campaign-money', {}, { tab: 'party' })],
+  ['Committees and funds', hrefFor('campaign-money', {}, { directory: 'committees' })],
+  ['Party units', hrefFor('campaign-money', {}, { directory: 'party' })],
   ['Compare vendor names', hrefFor('vendor-names')],
 ] as const;

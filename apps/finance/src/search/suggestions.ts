@@ -43,6 +43,9 @@ interface MoneyResult {
 }
 
 interface MoneyGroup {
+  total?: number | null;
+  has_more?: boolean;
+  at_least?: boolean;
   kind: string;
   state: string;
   reason?: string | null;
@@ -105,7 +108,7 @@ function linked(
  * whose page is not built yet is left out rather than linked to a page that
  * answers "not found".
  */
-export function suggestionGroups(answer: SuggestionsAnswer): SuggestionGroup[] {
+export function suggestionGroups(answer: SuggestionsAnswer, limit = 3): SuggestionGroup[] {
   const rows: Record<SuggestionKind, Suggestion[]> = {
     people: [],
     orgs: [],
@@ -187,7 +190,7 @@ export function suggestionGroups(answer: SuggestionsAnswer): SuggestionGroup[] {
   return ORDER.filter((kind) => rows[kind].length > 0).map((kind) => ({
     id: kind,
     title: TITLES[kind],
-    rows: rows[kind].slice(0, 3),
+    rows: rows[kind].slice(0, limit),
   }));
 }
 

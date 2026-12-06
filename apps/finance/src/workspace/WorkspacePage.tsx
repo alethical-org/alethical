@@ -4,10 +4,20 @@ import { useFinanceSession } from '../auth/session';
 import { navigate, useLocation } from '../router';
 import { returnTarget, withFrom } from '../returnContext';
 import { BackLink } from '../ui/parts';
-import { useWrite, type ReportDetail, type ReportSummary, type SavedSearch } from './api';
+import {
+  useWorkspace,
+  useWrite,
+  type WorkspaceSummary,
+  type ReportDetail,
+  type ReportSummary,
+  type SavedSearch,
+  type InvestigationContext,
+} from './api';
 import { Report } from './Report';
+import { AssemblyPage } from './actions';
 import { Matter, Matters, Watchlist, Watchlists } from './groups';
-import { day, LocalLink, Paged, scopeText } from './pieces';
+import { day, LocalLink, Paged, scopeText, WorkspaceRow } from './pieces';
+import { WorkspaceNav } from './WorkspaceNav';
 import './workspace.css';
 
 type Page =
@@ -16,20 +26,37 @@ export function WorkspacePage({ page, id }: { page: Page; id?: string }) {
   const { canEdit, accessToken } = useFinanceSession();
   const loc = useLocation(),
     back = returnTarget(loc.search);
+  const hasNav = canEdit && (page === 'reports' || page === 'report' || page === 'saved-searches');
+  const summary = useWorkspace<WorkspaceSummary>(hasNav ? 'summary' : null);
   return (
-    <main id="main" className="f-page wk-page">
-      <div className="f-content">
-        {back && <BackLink {...back} />}
+    <main id="main" className={'f-page wk-page wk-' + page}>
+      <div className={'f-content' + (hasNav ? ' wk-shell' : '')}>
+        {hasNav && (
+          <WorkspaceNav
+            active={page === 'saved-searches' ? 'saved-searches' : 'reports'}
+            counts={summary.data ?? undefined}
+          />
+        )}
         {!canEdit ? (
           <>
+            {back && <BackLink {...back} />}
             <h1 tabIndex={-1}>Private workspace</h1>
             <p>Sign in with your individual account to open your saved work</p>
             <a href="/sign-in">Sign in</a>
           </>
         ) : (
-          <div key={accessToken + page + (id ?? '')}>
+          <div className="wk-content" key={accessToken + page + (id ?? '')}>
+            {back && <BackLink {...back} />}
             {page === 'reports' ? (
-              <Reports />
+              <>
+                {loc.searchParams.has('assemble') ? (
+                  <AssemblyPage id={loc.searchParams.get('assemble')!} />
+                ) : loc.searchParams.get('new') === '1' ? (
+                  <UnsavedReport />
+                ) : (
+                  <Reports />
+                )}
+              </>
             ) : page === 'report' && id ? (
               <Report id={id} />
             ) : page === 'saved-searches' ? (
@@ -54,40 +81,173 @@ export function WorkspacePage({ page, id }: { page: Page; id?: string }) {
 export default WorkspacePage;
 
 export function NewReport({ matterId }: { matterId?: string }) {
-  const { write, busy, error } = useWrite(),
-    loc = useLocation();
+  const params = new URLSearchParams({
+    new: '1',
+    ...(matterId ? { matter: matterId } : {}),
+  });
   return (
-    <div>
-      <button
-        type="button"
-        className="f-btn"
-        disabled={busy}
-        onClick={async () => {
-          const r = await write<ReportDetail>('reports', 'POST', {
-            title: 'Untitled report',
-            ...(matterId ? { matter_id: matterId } : {}),
+    <LocalLink path={hrefFor('reports') + '?' + params} className="f-btn">
+      New report
+    </LocalLink>
+  );
+}
+
+function UnsavedReport() {
+  const loc = useLocation();
+  const [title, setTitle] = useState('');
+  const { write, busy, error } = useWrite();
+  const matter = loc.searchParams.get('matter');
+  return (
+    <>
+      <h1>New report</h1>
+      <p className="wk-help">Not saved yet · Private</p>
+      <form
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const result = await write<ReportDetail>('reports', 'POST', {
+            title: title.trim() || 'Untitled report',
+            ...(matter ? { matter_id: matter } : {}),
           });
-          if (r) navigate(withFrom(hrefFor('report', { id: r.id }), loc.pathname + loc.search));
+          if (result)
+            navigate(withFrom(hrefFor('report', { id: result.id }), '/reports'), { replace: true });
         }}
       >
-        {busy ? 'Creating…' : 'New report'}
-      </button>
-      {error && <p role="alert">{error}</p>}
-    </div>
+        <label className="wk-field">
+          Report title
+          <input
+            className="f-field"
+            value={title}
+            maxLength={240}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </label>
+        <div className="wk-actions">
+          <button type="submit" className="f-btn" disabled={busy}>
+            {busy ? 'Saving…' : 'Save draft'}
+          </button>
+          <LocalLink path={returnTarget(loc.search)?.to ?? '/reports'} from={false}>
+            Cancel
+          </LocalLink>
+        </div>
+        {error && <p role="alert">{error}</p>}
+      </form>
+    </>
   );
 }
 export function ReportRow({ report: r }: { report: ReportSummary }) {
+  if (r.status === 'saved' && r.latest_version && r.versions?.length) {
+    return (
+      <div className="wk-snapshot-row">
+        <div>
+          <LocalLink path={hrefFor('report', { id: r.id }, { v: String(r.latest_version) })}>
+            {r.title}
+          </LocalLink>
+          <small>
+            {r.finding_count} {r.finding_count === 1 ? 'finding' : 'findings'}
+          </small>
+        </div>
+        <div className="wk-version-list" aria-label={'Versions of ' + r.title}>
+          {r.versions.map((entry) => (
+            <LocalLink
+              key={entry.version}
+              path={hrefFor('report', { id: r.id }, { v: String(entry.version) })}
+            >
+              Version {entry.version} <span>As of {day(entry.as_of)}</span>
+            </LocalLink>
+          ))}
+        </div>
+      </div>
+    );
+  }
   return (
-    <div className="wk-row">
+    <WorkspaceRow
+      path={hrefFor(
+        'report',
+        { id: r.id },
+        {
+          v: r.status === 'saved' && r.latest_version ? String(r.latest_version) : null,
+        },
+      )}
+      name={r.title}
+      detail={r.finding_count + (r.finding_count === 1 ? ' finding' : ' findings')}
+      trailing={
+        (r.status === 'draft' ? 'Draft' : 'Version ' + r.latest_version) + ' · ' + day(r.updated_at)
+      }
+    />
+  );
+}
+interface InvestigationEntry {
+  id: string;
+  kind: 'race' | 'investigation';
+  context: InvestigationContext;
+  saved_at: string;
+  pick_count: number;
+  first_pick: string | null;
+  twins: number;
+}
+
+function investigationPosition(position: string, snapshot?: string) {
+  const address = new URL(position, window.location.origin);
+  address.searchParams.delete('savedInvestigation');
+  if (!snapshot && address.pathname === '/investigate') {
+    address.searchParams.delete('version');
+    address.searchParams.delete('offset');
+  }
+  if (snapshot) address.searchParams.set('savedInvestigation', snapshot);
+  return address.pathname + address.search;
+}
+
+function InvestigationRow({ item }: { item: InvestigationEntry }) {
+  const { write, busy, error } = useWrite();
+  const race = item.kind === 'race';
+  const title = race
+    ? String(item.context.scope.race || item.context.question)
+    : item.context.question;
+  const picked = item.pick_count + (item.pick_count === 1 ? ' row picked' : ' rows picked');
+  const cue =
+    item.twins > 1
+      ? item.first_pick
+        ? 'Picked: ' +
+          item.first_pick +
+          (item.pick_count > 1 ? ' and ' + (item.pick_count - 1) + ' more' : '')
+        : scopeText(item.context)
+      : '';
+  const time = new Date(item.saved_at).toLocaleTimeString('en-US', {
+    timeZone: 'America/Chicago',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  });
+  const saved = day(item.saved_at) + ', ' + time;
+  return (
+    <div className="wk-snapshot-row">
       <div>
-        <LocalLink path={hrefFor('report', { id: r.id })}>{r.title}</LocalLink>
+        <LocalLink
+          path={investigationPosition(item.context.position, race ? undefined : item.id)}
+          ariaLabel={[race ? 'Open race' : 'Return to where you left off', title, cue, saved]
+            .filter(Boolean)
+            .join(' · ')}
+        >
+          {title}
+        </LocalLink>
         <small>
-          {r.finding_count} {r.finding_count === 1 ? 'finding' : 'findings'}
+          {race
+            ? 'Followed race · since ' + day(item.saved_at)
+            : [cue || picked, 'Saved ' + saved].join(' · ')}
         </small>
       </div>
-      <span>
-        {r.status === 'draft' ? 'Draft' : 'Version ' + r.latest_version} · {day(r.updated_at)}
-      </span>
+      {race && (
+        <button
+          type="button"
+          className="f-btn f-btn-secondary"
+          disabled={busy}
+          aria-label={'Stop following ' + title}
+          onClick={() => void write('followed-races/' + item.id, 'DELETE')}
+        >
+          Stop following
+        </button>
+      )}
+      {error && <span role="alert">{error}</span>}
     </div>
   );
 }
@@ -98,15 +258,27 @@ function Reports() {
         <h1 tabIndex={-1}>My Reports</h1>
         <NewReport />
       </div>
-      {(['draft', 'saved'] as const).map((status) => (
-        <section className="wk-card" key={status}>
-          <h2>{status === 'draft' ? 'Drafts' : 'Completed reports'}</h2>
-          <Paged<ReportSummary>
-            resource="reports"
-            filters={{ status }}
-            empty={status === 'draft' ? 'No drafts yet' : 'No reports yet'}
-            render={(r) => <ReportRow report={r} />}
+      <section className="wk-collection">
+        <h2>Saved investigations</h2>
+        <div className="wk-entry-list">
+          <Paged<InvestigationEntry>
+            resource="investigation-library"
+            empty="No saved investigations yet"
+            render={(item) => <InvestigationRow item={item} />}
           />
+        </div>
+      </section>
+      {(['draft', 'saved'] as const).map((status) => (
+        <section className="wk-collection" key={status}>
+          <h2>{status === 'draft' ? 'Report drafts' : 'Dated reports'}</h2>
+          <div className="wk-entry-list">
+            <Paged<ReportSummary>
+              resource="reports"
+              filters={{ status }}
+              empty={status === 'draft' ? 'No report drafts yet' : 'No dated reports yet'}
+              render={(r) => <ReportRow report={r} />}
+            />
+          </div>
         </section>
       ))}
     </>
@@ -118,37 +290,54 @@ function Saved() {
   return (
     <>
       <h1 tabIndex={-1}>Saved searches</h1>
-      <p>Open a search to rerun its question and filters on current records</p>
-      <section className="wk-card">
+      <p className="wk-help">
+        Each one reruns its question and filters on current records when you open it
+      </p>
+      <section className="wk-saved-list">
         <Paged<SavedSearch>
           key={generation}
           resource="saved-searches"
-          empty="No saved searches yet"
+          empty={
+            <>
+              No saved searches yet
+              <br />
+              <LocalLink path="/home">What are you investigating?</LocalLink>
+            </>
+          }
           render={(s) => (
             <div className="wk-row">
               <div>
-                <LocalLink path={s.context.position}>{s.context.question}</LocalLink>
-                <small>
-                  {[scopeText(s.context), 'Saved ' + day(s.saved_at)].filter(Boolean).join(' · ')}
-                </small>
+                <strong>“{s.context.question}”</strong>
+                <small>{scopeText(s.context)}</small>
+                <small>Saved {day(s.saved_at)}</small>
               </div>
-              <button
-                type="button"
-                disabled={busy}
-                className="wk-text"
-                aria-label={'Remove saved search ' + s.context.question}
-                onClick={async () => {
-                  const result = await write('saved-searches/' + s.id, 'DELETE');
-                  if (result !== undefined) setGeneration((v) => v + 1);
-                }}
-              >
-                Remove
-              </button>
+              <div className="wk-actions">
+                <LocalLink
+                  path={investigationPosition(s.context.position)}
+                  className="f-btn"
+                  ariaLabel={'Run again: ' + s.context.question}
+                >
+                  Run again
+                </LocalLink>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="f-btn f-btn-secondary"
+                  aria-label={'Remove saved search: ' + s.context.question}
+                  onClick={async () => {
+                    const result = await write('saved-searches/' + s.id, 'DELETE');
+                    if (result !== undefined) setGeneration((v) => v + 1);
+                  }}
+                >
+                  Remove
+                </button>
+              </div>
             </div>
           )}
         />
         {error && <p role="alert">{error}</p>}
       </section>
+      <p className="wk-help">Saved searches are private to your account</p>
     </>
   );
 }

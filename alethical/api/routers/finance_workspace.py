@@ -44,7 +44,14 @@ def home(owner: Owner, db: DB):
 def saved_searches(owner: Owner, db: DB, limit: Limit = 30, cursor: Cursor = None):
     return {
         "data": workspace.page(
-            db, workspace.Search, owner, limit, cursor, workspace.search_info
+            db,
+            workspace.Search,
+            owner,
+            limit,
+            cursor,
+            workspace.search_info,
+            filters=(workspace.is_followed_race().is_not(True),),
+            tag="search",
         )
     }
 
@@ -70,6 +77,95 @@ def remove_search(ident: UUID, owner: Owner, db: DB):
         )
     )
     db.commit()
+
+
+@router.get("/investigation-library")
+def investigation_library(
+    owner: Owner, db: DB, limit: Limit = 30, cursor: Cursor = None
+):
+    return {"data": workspace.investigation_library(db, owner, limit, cursor)}
+
+
+@router.get("/followed-races")
+def followed_races(owner: Owner, db: DB, limit: Limit = 30, cursor: Cursor = None):
+    return {
+        "data": workspace.page(
+            db,
+            workspace.Search,
+            owner,
+            limit,
+            cursor,
+            workspace.search_info,
+            filters=(workspace.is_followed_race(),),
+            tag="followed-races",
+        )
+    }
+
+
+@router.delete("/followed-races/{ident}", status_code=204)
+def unfollow_race(ident: UUID, owner: Owner, db: DB):
+    db.execute(
+        delete(workspace.Search).where(
+            workspace.Search.owner == owner,
+            workspace.Search.id == ident,
+            workspace.is_followed_race(),
+        )
+    )
+    db.commit()
+
+
+@router.get("/investigations")
+def investigations(owner: Owner, db: DB, limit: Limit = 30, cursor: Cursor = None):
+    return {
+        "data": workspace.page(
+            db,
+            workspace.Investigation,
+            owner,
+            limit,
+            cursor,
+            workspace.investigation_info,
+        )
+    }
+
+
+@router.post("/investigations")
+def save_investigation(body: schemas.SaveInvestigation, owner: Owner, db: DB):
+    return {
+        "data": workspace.mutate(
+            db,
+            owner,
+            "save-investigation",
+            body,
+            lambda: workspace.save_investigation(db, owner, body),
+        )
+    }
+
+
+@router.get("/investigations/{ident}")
+def investigation(ident: UUID, owner: Owner, db: DB):
+    return {
+        "data": workspace.investigation_info(
+            workspace.owned(db, workspace.Investigation, owner, ident)
+        )
+    }
+
+
+@router.post("/report-options")
+def report_options(body: schemas.ReportSelection, owner: Owner, db: DB):
+    return {"data": workspace.report_options(db, owner, body)}
+
+
+@router.post("/assemble-report")
+def assemble_report(body: schemas.AssembleReport, owner: Owner, db: DB):
+    return {
+        "data": workspace.mutate(
+            db,
+            owner,
+            "assemble-report",
+            body,
+            lambda: workspace.assemble_report(db, owner, body),
+        )
+    }
 
 
 @router.get("/reports")

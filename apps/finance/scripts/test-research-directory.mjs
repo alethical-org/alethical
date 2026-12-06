@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 
-test('Research cards stay within their region as the directory changes columns', async (t) => {
+async function openBrowser(t, options = {}) {
   const server = await createServer({
     root: fileURLToPath(new URL('../', import.meta.url)),
     server: { host: '127.0.0.1', port: 0 },
@@ -23,13 +24,18 @@ test('Research cards stay within their region as the directory changes columns',
     channel: process.env.PLAYWRIGHT_CHANNEL || 'chromium',
   });
   t.after(() => browser.close());
-  const page = await browser.newPage();
+  const page = await browser.newPage(options);
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
     if (url.pathname === '/api/v1/finance/access') return route.fulfill({ json: {} });
     return route.continue();
   });
+  return { page, origin };
+}
+
+test('Research cards stay within their region as the directory changes columns', async (t) => {
+  const { page, origin } = await openBrowser(t);
   await page.addInitScript((origin) => {
     if (location.origin !== origin) return;
     localStorage.setItem(
@@ -137,3 +143,189 @@ test('Research cards stay within their region as the directory changes columns',
   await page.keyboard.press('Enter');
   assert.equal(new URL(page.url()).pathname, '/research/media-buys');
 });
+
+async function openBills(t, width) {
+  const { page, origin } = await openBrowser(t, {
+    viewport: { width, height: 840 },
+    hasTouch: width < 1100,
+  });
+  await page.addInitScript((origin) => {
+    if (location.origin !== origin) return;
+    const id = '00000000-0000-0000-0000-000000000001';
+    const exp = Math.floor(Date.now() / 1000) + 3600;
+    const payload = btoa(JSON.stringify({ exp, sub: id, role: 'authenticated' })).replace(/=/g, '');
+    localStorage.setItem(
+      'alethical-finance-auth',
+      JSON.stringify({
+        access_token: 'eyJhbGciOiJIUzI1NiJ9.' + payload + '.dGVzdA',
+        refresh_token: 'local-browser-fixture',
+        token_type: 'bearer',
+        expires_at: exp,
+        expires_in: 3600,
+        user: {
+          id,
+          email: 'reader@example.test',
+          aud: 'authenticated',
+          role: 'authenticated',
+          app_metadata: {},
+          user_metadata: {},
+        },
+      }),
+    );
+  }, origin);
+
+  const { bill_text, canonical_bill } = JSON.parse(
+    await readFile(
+      new URL('../../../alethical/tests/fixtures/bill-sf2483.json', import.meta.url),
+      'utf8',
+    ),
+  );
+  const findings = [
+    ['88022f80-b592-417e-a0fa-0f8f8c518f40', '94-2025-HF9901', 'No chunks test bill'],
+    ['ab75bc71-2626-4abd-b086-4ee8e0e4959b', canonical_bill.bill_key, bill_text.bill_title_text],
+  ].map(([id, bill, title]) => ({
+    id,
+    title,
+    path: '/bills/' + id,
+    evidence_key: id,
+    kind: 'record',
+    fields: { bill, latest_action: null, status: null },
+    citations: [],
+    qualifications: [],
+    export_rows: {},
+  }));
+  await page.route(origin + '/api/v1/finance/research/bills*', (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          state: 'ready',
+          title: 'Legislation',
+          active_tab: 'bills',
+          tabs: [{ id: 'bills', label: 'Bills' }],
+          scope: { kind: 'research', topic: 'bills', tab: 'bills' },
+          source_version: 'local-browser-fixture',
+          findings,
+          total: findings.length,
+          gaps: [],
+          has_more: false,
+        },
+      },
+    }),
+  );
+  await page.goto(origin + '/research/bills?tab=bills');
+  await page.getByRole('link', { name: findings[0].title, exact: true }).waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  return { page, findings };
+}
+
+async function checkBillAlignment(link, { width, checked, wrapped }) {
+  const phone = width < 768;
+  const row = link.locator(phone ? 'xpath=ancestor::li[1]' : 'xpath=ancestor::tr[1]');
+  const box = row.getByRole('checkbox');
+  assert.equal(await box.isChecked(), checked);
+  const geometry = await link.evaluate((link) => {
+    const row = link.closest('tr, li');
+    const input = row.querySelector('input[type="checkbox"]');
+    const target = input.labels[0] ?? input;
+    const range = document.createRange();
+    range.selectNodeContents(link);
+    const lines = Array.from(range.getClientRects()).filter((line) => line.width > 0);
+    const identity =
+      row.querySelector('.inv-record-bill-number')?.getBoundingClientRect() ?? lines[0];
+    const square = input.getBoundingClientRect();
+    const hit = target.getBoundingClientRect();
+    return {
+      centerOffset: square.top + square.height / 2 - (identity.top + identity.height / 2),
+      targetWidth: hit.width,
+      targetHeight: hit.height,
+      targetLeft: hit.left,
+      targetRight: hit.right,
+      linkLeft: Math.min(...lines.map((line) => line.left)),
+      linkRight: Math.max(...lines.map((line) => line.right)),
+      rightInset: row.getBoundingClientRect().right - hit.right,
+      lineCount: new Set(lines.map((line) => line.top)).size,
+    };
+  });
+  const context = width + 'px, ' + (wrapped ? 'wrapped' : 'short') + ' title, checked=' + checked;
+  assert.ok(
+    Math.abs(geometry.centerOffset) <= 3,
+    context + ': checkbox off first line by ' + geometry.centerOffset + 'px',
+  );
+  assert.equal(
+    geometry.lineCount > 1,
+    wrapped,
+    context + ': title should render at its expected length',
+  );
+  assert.ok(geometry.targetWidth >= 44 && geometry.targetHeight >= 44, context + ': 44px hit area');
+  if (phone) {
+    assert.ok(
+      geometry.targetLeft >= geometry.linkRight,
+      context + ': selection must clear title on right',
+    );
+    assert.ok(
+      geometry.rightInset >= 0 && geometry.rightInset <= 24,
+      context + ': target at card right',
+    );
+  } else {
+    assert.ok(
+      geometry.targetRight <= geometry.linkLeft,
+      context + ': selection must clear title on left',
+    );
+  }
+  return box;
+}
+
+for (const width of [1280, 820, 390]) {
+  test('Bills checkbox alignment and independent actions at ' + width + 'px', async (t) => {
+    const { page, findings } = await openBills(t, width);
+    const links = findings.map(({ title }) => page.getByRole('link', { name: title, exact: true }));
+    const shortBox = await checkBillAlignment(links[0], { width, checked: false, wrapped: false });
+    const longBox = await checkBillAlignment(links[1], { width, checked: false, wrapped: true });
+    const shortTarget = shortBox.locator('xpath=ancestor::label[1]');
+    const padding = { position: { x: 3, y: 22 } };
+    if (width < 1100) await shortTarget.tap(padding);
+    else await shortTarget.click(padding);
+    await checkBillAlignment(links[0], {
+      width,
+      checked: true,
+      wrapped: false,
+    });
+    if (width >= 768) {
+      const group = page.getByRole('checkbox', {
+        name: 'Select all on this page',
+      });
+      assert.equal(await group.evaluate((el) => el.indeterminate), true);
+      const groupTarget = group.locator('xpath=ancestor::label[1]');
+      const header = await groupTarget.boundingBox();
+      assert.ok(header.width >= 44 && header.height >= 44, '44px group hit area');
+      await group.focus();
+      await page.keyboard.press('Space');
+      assert.equal(await group.isChecked(), true);
+      await checkBillAlignment(links[1], {
+        width,
+        checked: true,
+        wrapped: true,
+      });
+      await page.keyboard.press('Space');
+      assert.equal(await group.isChecked(), false);
+      assert.equal(await group.evaluate((el) => el.indeterminate), false);
+      assert.equal(await shortBox.isChecked(), false);
+      assert.equal(await longBox.isChecked(), false);
+      if (width < 1100) await groupTarget.tap(padding);
+      else await groupTarget.click(padding);
+      assert.equal(await shortBox.isChecked(), true);
+      assert.equal(await longBox.isChecked(), true);
+    } else {
+      await longBox.focus();
+      await page.keyboard.press('Space');
+      await checkBillAlignment(links[1], {
+        width,
+        checked: true,
+        wrapped: true,
+      });
+    }
+    await links[0].click();
+    await page.waitForURL((url) => url.pathname === findings[0].path);
+    assert.equal(new URL(page.url()).searchParams.get('from'), '/research/bills?tab=bills');
+  });
+}
