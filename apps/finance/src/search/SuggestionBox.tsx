@@ -41,7 +41,7 @@ let requestCounter = 0;
  * arrow keys through every row and View all results, Enter to open, Escape to
  * close.
  */
-export function useSuggestionBox(id: string, from: string | null) {
+export function useSuggestionBox(id: string, from: string | null, destination = searchHref) {
   const {
     apiBaseUrl,
     accessToken,
@@ -224,7 +224,7 @@ export function useSuggestionBox(id: string, from: string | null) {
   const rows = groups.flatMap((group) =>
     group.rows.map((row) => ({ ...row, href: withFrom(row.href, from) })),
   );
-  const allHref = withFrom(searchHref(query), from);
+  const allHref = withFrom(destination(query), from);
   const hrefs = [...rows.map((row) => row.href), allHref];
   const allIndex = rows.length;
   const optionId = (index: number) => (index === allIndex ? `${id}-all` : `${id}-opt-${index}`);
@@ -324,7 +324,7 @@ export function useSuggestionBox(id: string, from: string | null) {
   function submit(event: FormEvent) {
     event.preventDefault();
     close();
-    navigate(withFrom(searchHref(query), from));
+    navigate(withFrom(destination(query), from));
   }
 
   let index = -1;

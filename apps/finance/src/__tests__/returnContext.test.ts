@@ -13,7 +13,7 @@ describe('return context', () => {
   it('names Home by its heading and opens exactly that address', () => {
     expect(returnTarget('?from=%2Fhome%3Fq%3Dhortman')).toEqual({
       to: '/home?q=hortman',
-      name: 'Research public records',
+      name: 'Home',
     });
   });
 

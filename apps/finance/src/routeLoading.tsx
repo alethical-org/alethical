@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 
-import { cameByHistory, keepsSearchFocus, savedScroll } from './router';
+import { cameByHistory, keepsSearchFocus, savedScroll, savedReturnControl } from './router';
 import { Refused } from './ui/controls';
 import { LoadingLine } from './ui/parts';
 
@@ -55,6 +55,43 @@ export function useScreenFocus(screen: string) {
     current.pending = false;
     if (current.preserve) return;
     window.scrollTo(0, current.scroll);
+    const previous = cameByHistory() ? savedReturnControl() : null;
+    if (previous) {
+      const restore = () => {
+        const element = [...document.querySelectorAll<HTMLAnchorElement>('main a[href]')].find(
+          (a) =>
+            previous.key
+              ? a.getAttribute('data-return-key') === previous.key
+              : a.getAttribute('href') === previous.href,
+        );
+        if (!element) return false;
+        window.scrollTo(0, current.scroll);
+        element.focus({ preventScroll: true });
+        element.classList.add('f-returned');
+        element.addEventListener('blur', () => element.classList.remove('f-returned'), {
+          once: true,
+        });
+        return true;
+      };
+      if (restore()) return;
+      const observer = new MutationObserver(() => {
+        if (restore()) stop();
+      });
+      const stop = () => {
+        observer.disconnect();
+        window.removeEventListener('pointerdown', stop);
+        window.removeEventListener('keydown', stop);
+        window.clearTimeout(timer);
+      };
+      const timer = window.setTimeout(stop, 8000);
+      window.addEventListener('pointerdown', stop, { once: true });
+      window.addEventListener('keydown', stop, { once: true });
+      observer.observe(document.querySelector('main') ?? document.body, {
+        subtree: true,
+        childList: true,
+      });
+      return stop;
+    }
     document
       .querySelector<HTMLElement>('main h1, .lp-hero h1, main[tabindex="-1"]')
       ?.focus({ preventScroll: true });

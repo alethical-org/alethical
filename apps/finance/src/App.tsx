@@ -15,6 +15,31 @@ import { isBuilt, matchRoute, type RouteMatch, type RouteName } from './routes';
 import { AppShell } from './shell/AppShell';
 import './ui/finance.css';
 
+const OfficerRecords = lazy(() =>
+  import('./pages/roles/OfficerRecords').then((m) => ({ default: m.OfficerRecords })),
+);
+const RaceWatch = lazy(() =>
+  import('./investigation/RaceWatch').then((m) => ({ default: m.RaceWatch })),
+);
+const VendorNames = lazy(() =>
+  import('./investigation/VendorNames').then((m) => ({ default: m.VendorNames })),
+);
+const ResearchTopic = lazy(() =>
+  import('./investigation/ResearchTopic').then((m) => ({ default: m.ResearchTopic })),
+);
+const Investigation = lazy(() =>
+  import('./investigation/Investigation').then((m) => ({ default: m.Investigation })),
+);
+const ResearchDirectory = lazy(() =>
+  import('./investigation/ResearchDirectory').then((m) => ({ default: m.ResearchDirectory })),
+);
+const SourceDocument = lazy(() =>
+  import('./investigation/SourceDocument').then((m) => ({ default: m.SourceDocument })),
+);
+const WorkspacePage = lazy(() =>
+  import('./workspace/WorkspacePage').then((m) => ({ default: m.WorkspacePage })),
+);
+
 const ElectionSource = lazy(() =>
   import('./pages/elections/Source').then((module) => ({ default: module.ElectionSource })),
 );
@@ -24,8 +49,8 @@ const PaymentsUnderName = lazy(() =>
 const MoneyByRace = lazy(() =>
   import('./pages/MoneyByRace').then((module) => ({ default: module.MoneyByRace })),
 );
-const Recipients = lazy(() =>
-  import('./pages/Recipients').then((module) => ({ default: module.Recipients })),
+const LegacyVendors = lazy(() =>
+  import('./investigation/LegacyVendors').then((m) => ({ default: m.LegacyVendors })),
 );
 const Lobbying = lazy(() =>
   import('./pages/Lobbying').then((module) => ({ default: module.Lobbying })),
@@ -94,6 +119,19 @@ const RollCall = lazy(() =>
 /** Each built signed-in screen. A route missing here answers "not found". */
 const SCREENS: Partial<Record<RouteName, (match: RouteMatch) => ReactNode>> = {
   home: () => <FinanceHome />,
+  investigate: () => <Investigation />,
+  'race-watch': () => <RaceWatch />,
+  'vendor-names': () => <VendorNames />,
+  'research-topic': (match) => <ResearchTopic topic={match.params.topic} />,
+  research: () => <ResearchDirectory />,
+  'source-document': (match) => <SourceDocument id={match.params.id} />,
+  reports: (match) => <WorkspacePage page="reports" id={match.params.id} />,
+  report: (match) => <WorkspacePage page="report" id={match.params.id} />,
+  'saved-searches': (match) => <WorkspacePage page="saved-searches" id={match.params.id} />,
+  matters: (match) => <WorkspacePage page="matters" id={match.params.id} />,
+  matter: (match) => <WorkspacePage page="matter" id={match.params.id} />,
+  watchlists: (match) => <WorkspacePage page="watchlists" id={match.params.id} />,
+  watchlist: (match) => <WorkspacePage page="watchlist" id={match.params.id} />,
   'election-source': (match) => <ElectionSource match={match} />,
   'media-buys': () => <MediaBuys />,
   'check-station-files': () => <CheckStationFiles />,
@@ -104,7 +142,7 @@ const SCREENS: Partial<Record<RouteName, (match: RouteMatch) => ReactNode>> = {
   'payments-under-name': (match) => <PaymentsUnderName match={match} />,
   'payments-name-search': (match) => <PaymentsUnderName match={match} />,
   'money-by-race': (match) => <MoneyByRace match={match} />,
-  recipients: (match) => <Recipients match={match} />,
+  recipients: () => <LegacyVendors />,
   lobbying: (match) => <Lobbying match={match} />,
   lobbyist: (match) => <Lobbyist match={match} />,
   principal: (match) => <Principal match={match} />,
@@ -112,6 +150,10 @@ const SCREENS: Partial<Record<RouteName, (match: RouteMatch) => ReactNode>> = {
   employers: (match) => <DonorsByEmployer match={match} />,
   employer: (match) => <DonorsByEmployer match={match} />,
   search: (match) => <SearchResults match={match} />,
+  officers: (match) => <OfficerRecords match={match} />,
+  officer: (match) => <OfficerRecords match={match} />,
+  legislators: (match) => <People match={match} />,
+  candidates: (match) => <People match={match} />,
   people: (match) => <People match={match} />,
   person: (match) => <Person match={match} />,
   'money-connections': () => <MoneyConnections />,
@@ -196,7 +238,19 @@ export function App() {
         ? 'employers'
         : match?.route.name;
   return (
-    <AppShell section={match?.route.section}>
+    <AppShell
+      section={
+        match?.route.name === 'home'
+          ? 'dashboard'
+          : match?.route.name === 'matters' || match?.route.name === 'matter'
+            ? 'clients'
+            : match?.route.name === 'watchlists' || match?.route.name === 'watchlist'
+              ? 'watchlists'
+              : ['report', 'reports', 'saved-searches'].includes(match?.route.name ?? '')
+                ? undefined
+                : 'research'
+      }
+    >
       <DeferredScreen
         key={family ?? 'not-found'}
         resetKey={location.pathname + location.search}

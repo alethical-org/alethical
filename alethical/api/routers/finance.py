@@ -18,6 +18,10 @@ from sqlalchemy.orm import Session, selectinload
 
 from alethical.api.finance_access import require_finance_access
 from alethical.api.services.finance_access import FinanceAccount
+from alethical.api.routers.finance_investigations import router as investigation_router
+from alethical.api.routers.finance_workspace import router as workspace_router
+from alethical.api.routers.finance_role_records import router as role_records_router
+from alethical.api.routers.finance_profile_geography import router as geography_router
 from alethical.api.routers.public import _payment_page_payload
 from alethical.api.routers.finance_name_discovery import (
     router as name_discovery_router,
@@ -53,6 +57,11 @@ from alethical.db.models import Bill, Legislator, LegislatorServicePeriod, Spons
 from alethical.db.session import get_db
 
 router = APIRouter(prefix="/finance", dependencies=[Depends(require_finance_access)])
+
+router.include_router(investigation_router)
+router.include_router(workspace_router)
+router.include_router(role_records_router)
+router.include_router(geography_router)
 router.include_router(money_router)
 router.include_router(election_router)
 router.include_router(election_finance_router)
@@ -377,6 +386,18 @@ def people(
     office: str | None = Query(
         default=None, min_length=1, max_length=200, pattern=r"^[^\x00]*$"
     ),
+    office_level: str | None = Query(
+        None, min_length=1, max_length=200, pattern=r"^[^\x00]+$"
+    ),
+    office_group: str | None = Query(
+        None, min_length=1, max_length=200, pattern=r"^[^\x00]+$"
+    ),
+    office_choice: str | None = Query(
+        None, min_length=1, max_length=200, pattern=r"^[^\x00]+$"
+    ),
+    place: str | None = Query(
+        None, min_length=1, max_length=200, pattern=r"^[^\x00]+$"
+    ),
     chamber: finance_people.Chamber | None = None,
     sort: finance_people.PeopleSort = "name",
     limit: int = Query(default=50, ge=1, le=100),
@@ -408,6 +429,10 @@ def people(
                 service=service,
                 party=party,
                 office=office,
+                office_level=office_level,
+                office_group=office_group,
+                office_choice=office_choice,
+                place=place,
                 chamber=chamber,
                 sort=sort,
                 limit=limit,

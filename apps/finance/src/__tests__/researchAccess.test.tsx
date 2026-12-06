@@ -142,7 +142,9 @@ it('signs in without a mailbox, keeps the requested page, and hides edit control
   await passwordForm();
   await act(async () => button('Enter').click());
   expect(window.location.pathname).toBe('/media-buys');
-  expect(text()).toContain('Media buys');
+  await vi.waitFor(() =>
+    expect(container.querySelector('main h1')?.textContent).toBe('Media buys'),
+  );
   expect(text()).not.toContain('Check TV station files');
   expect(text()).not.toMatch(/reset password|create account/i);
   expect(readResearchSession()?.access_token).toBe(TOKEN);

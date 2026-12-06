@@ -7,15 +7,11 @@ import { hrefFor, isBuilt, type NavSection, type RouteName } from '../routes';
 import { useBand } from '../ui/band';
 import { Logo } from '../parts/Logo';
 
-/** The record families, in the approved order (Media buys directly after Money) and
- * the drawing's words (Finance Nav). A family whose page is not built yet is left
- * out, never linked to a missing page. */
 const FAMILIES: ReadonlyArray<{ section: NavSection; label: string; route: RouteName }> = [
-  { section: 'money', label: 'Money', route: 'campaign-money' },
-  { section: 'media-buys', label: 'Media buys', route: 'media-buys' },
-  { section: 'lobbying', label: 'Lobbying', route: 'lobbying' },
-  { section: 'people', label: 'People', route: 'people' },
-  { section: 'legislation', label: 'Legislation', route: 'legislation' },
+  { section: 'dashboard', label: 'Dashboard', route: 'home' },
+  { section: 'research', label: 'Research', route: 'research' },
+  { section: 'clients', label: 'Clients and matters', route: 'matters' },
+  { section: 'watchlists', label: 'Watchlists', route: 'watchlists' },
 ];
 
 export function navItems() {
@@ -45,7 +41,7 @@ async function signOutTo(signOut: () => Promise<void>, destination = '/sign-in')
 export function AppShell({ section, children }: { section?: NavSection; children: ReactNode }) {
   const band = useBand();
   const location = useLocation();
-  const { email, signOut, signInPath } = useFinanceSession();
+  const { email, signOut, signInPath, canEdit } = useFinanceSession();
   const showAccountEmail = signInPath !== '/investor-access';
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -53,7 +49,9 @@ export function AppShell({ section, children }: { section?: NavSection; children
   const accountWrap = useRef<HTMLDivElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const header = useRef<HTMLElement>(null);
-  const items = navItems();
+  const items = navItems().filter(
+    (item) => canEdit || !['clients', 'watchlists'].includes(item.section),
+  );
 
   // Every new page closes the header's menus.
   useEffect(() => {
@@ -94,7 +92,7 @@ export function AppShell({ section, children }: { section?: NavSection; children
         <div className="f-nav-bar">
           <Lockup />
           {!isPhone && (
-            <nav aria-label="Record families" className="f-nav-families">
+            <nav aria-label="Main" className="f-nav-families">
               {items.map((item) => (
                 <Link
                   key={item.section}
@@ -108,6 +106,29 @@ export function AppShell({ section, children }: { section?: NavSection; children
             </nav>
           )}
           {isPhone && <div className="f-nav-spacer" />}
+          {location.pathname !== '/home' &&
+            location.pathname !== '/investigate' &&
+            location.pathname !== '/search' && (
+              <Link
+                to={hrefFor('search')}
+                className="f-nav-account-button"
+                aria-label="Search records"
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden="true"
+                >
+                  <circle cx="10" cy="10" r="7" />
+                  <path d="m15.5 15.5 5 5" />
+                </svg>
+                {band === 'computer' ? 'Search records' : null}
+              </Link>
+            )}
           {!isPhone && (
             <div className="f-nav-account" ref={accountWrap}>
               <button
@@ -134,6 +155,16 @@ export function AppShell({ section, children }: { section?: NavSection; children
               </button>
               {accountOpen && (
                 <div id="account-menu" className="f-nav-account-menu">
+                  {canEdit && (
+                    <Link to={hrefFor('reports')} className="f-nav-menuitem">
+                      My Reports
+                    </Link>
+                  )}
+                  {canEdit && (
+                    <Link to={hrefFor('saved-searches')} className="f-nav-menuitem">
+                      Saved searches
+                    </Link>
+                  )}
                   {showAccountEmail && (
                     <>
                       <div className="f-nav-account-who">
@@ -178,7 +209,7 @@ export function AppShell({ section, children }: { section?: NavSection; children
           )}
         </div>
         {menuOpen && isPhone && (
-          <nav aria-label="Record families" className="f-nav-phone-menu">
+          <nav aria-label="Main" className="f-nav-phone-menu">
             {items.map((item) => (
               <Link
                 key={item.section}
@@ -189,6 +220,16 @@ export function AppShell({ section, children }: { section?: NavSection; children
                 {item.label}
               </Link>
             ))}
+            {canEdit && (
+              <Link to={hrefFor('reports')} className="f-nav-phone-link">
+                My Reports
+              </Link>
+            )}
+            {canEdit && (
+              <Link to={hrefFor('saved-searches')} className="f-nav-phone-link">
+                Saved searches
+              </Link>
+            )}
             <div className="f-nav-rule f-nav-rule-dark" />
             {showAccountEmail && (
               <div className="f-nav-phone-who">

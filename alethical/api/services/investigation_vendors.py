@@ -1,0 +1,354 @@
+"""Rank filed payee names and compare only the records covered by identity evidence."""
+
+from decimal import Decimal
+from typing import Literal
+
+from sqlalchemy import case, distinct, exists, func, literal, select, true, or_
+
+from alethical.api.services import (
+    committee_finance,
+    finance_versions,
+    identity_confirmations as identities,
+)
+from alethical.db import models as m
+from alethical.pipeline import campaign_finance_reader as reader
+
+Category = Literal["expenditures", "independent"]
+Sort = Literal["amount", "payers", "name", "amount_smallest", "records"]
+AmountFilter = Literal["any", "ge1k", "ge10k", "lt1k"]
+
+
+def source_scope(db, category, version):
+    committee_finance.pin_to_one_view(db)
+    token = finance_versions.check(db, version, "money", "identity")
+    release = committee_finance.current_release(db)
+    key = "independent_payee_name" if category == "independent" else "payee_name"
+    printed = identities._PRINTED[key]
+    if not release:
+        return token, None, key, printed
+    try:
+        reader._refuse_if_rows_are_gone(db, release, printed.dataset)
+    except reader.ReleaseNoLongerHeld:
+        return token, None, key, printed
+    return token, release.file_for(printed.dataset), key, printed
+
+
+def _confirmed_rows(db, key, printed, snapshot, year):
+    """Match the exact row fingerprint. An approved spelling alone proves nothing."""
+    model = printed.model
+    decision, record = m.IdentityConfirmation, m.IdentityConfirmedRecord
+    stmt = (
+        select(
+            model.row_number,
+            model.vendor_name,
+            model.amount,
+            decision.id.label("decision_id"),
+            decision.entity_id,
+            decision.basis,
+            decision.evidence_locator,
+            decision.evidence_url,
+        )
+        .select_from(decision)
+        .join(record, (record.confirmation_id == decision.id) & record.active)
+        .join(
+            model,
+            (model.vendor_name == decision.record_key)
+            & (record.fingerprint == printed.fingerprint(key)),
+        )
+        .where(
+            decision.record_kind == key, decision.active, model.snapshot_id == snapshot
+        )
+    )
+    if year is not None:
+        stmt = stmt.where(model.year == year)
+    return stmt.subquery()
+
+
+def _net(model):
+    return case(
+        (func.count(model.amount) == func.count(), func.sum(model.amount)), else_=None
+    )
+
+
+def ranking(
+    db,
+    *,
+    category: Category,
+    year,
+    q,
+    sort: Sort,
+    amount: AmountFilter,
+    confirmed,
+    version,
+    limit,
+    offset,
+    payment_type=None,
+    min_amount=None,
+    max_amount=None,
+):
+    token, source, key, printed = source_scope(db, category, version)
+    base = {
+        "version": token,
+        "state": "unavailable",
+        "rows": [],
+        "years": [],
+        "year": year,
+        "has_more": False,
+    }
+    if not source:
+        return base
+    model = printed.model
+    snapshot = source.snapshot_id
+    years = list(
+        db.scalars(
+            select(model.year)
+            .distinct()
+            .where(model.snapshot_id == snapshot, model.year.is_not(None))
+            .order_by(model.year.desc())
+        )
+    )
+    year = year if year is not None else next(iter(years), None)
+    if year is None or year not in years:
+        return {**base, "years": years}
+    filer = (
+        model.spender_reg_num if category == "independent" else model.committee_reg_num
+    )
+    clause = [model.snapshot_id == snapshot, model.year == year]
+    if payment_type:
+        clause.append(model.type == payment_type)
+    # Source row numbers belong to the one current physical file. A replacement
+    # snapshot is never stacked on its predecessor.
+    name = case(
+        (model.vendor_name.op("~")("[[:alnum:]]"), model.vendor_name), else_=None
+    )
+    scoped = (
+        select(
+            name.label("name"),
+            func.count().label("records"),
+            _net(model).label("net"),
+            func.count(distinct(filer)).label("payers"),
+        )
+        .where(*clause)
+        .group_by(name)
+        .cte("payees")
+    )
+    denominator = (
+        select(
+            func.sum(scoped.c.net).label("scope_net"),
+            func.count().filter(scoped.c.net.is_(None)).label("unknown"),
+        )
+        .select_from(scoped)
+        .subquery()
+    )
+    active = db.scalar(
+        select(
+            exists().where(
+                m.IdentityConfirmation.active, m.IdentityConfirmation.record_kind == key
+            )
+        )
+    )
+    checked = literal(0)
+    stmt = select(scoped)
+    if active:
+        matched = _confirmed_rows(db, key, printed, snapshot, year)
+        counts = (
+            select(matched.c.vendor_name, func.count().label("n"))
+            .group_by(matched.c.vendor_name)
+            .subquery()
+        )
+        stmt = stmt.outerjoin(counts, counts.c.vendor_name == scoped.c.name)
+        checked = func.coalesce(counts.c.n, 0)
+    stmt = stmt.add_columns(checked.label("checked"))
+    if confirmed:
+        stmt = stmt.where(checked > 0)
+    if q.strip():
+        matches = scoped.c.name.icontains(q.strip(), autoescape=True)
+        if active:
+            claims = (
+                select(matched.c.vendor_name)
+                .join(m.IdentityEntity, m.IdentityEntity.id == matched.c.entity_id)
+                .where(m.IdentityEntity.name.icontains(q.strip(), autoescape=True))
+            )
+            matches = or_(matches, scoped.c.name.in_(claims))
+        stmt = stmt.where(matches)
+    if min_amount is not None:
+        stmt = stmt.where(scoped.c.net >= min_amount)
+    if max_amount is not None:
+        stmt = stmt.where(scoped.c.net <= max_amount)
+    if amount != "any":
+        threshold = 10000 if amount == "ge10k" else 1000
+        stmt = stmt.where(
+            scoped.c.net < threshold if amount == "lt1k" else scoped.c.net >= threshold
+        )
+    ordering = {
+        "name": [],
+        "amount_smallest": [scoped.c.net.asc().nulls_last()],
+        "records": [scoped.c.records.desc()],
+        "amount": [scoped.c.net.desc().nulls_last()],
+        "payers": [scoped.c.payers.desc(), scoped.c.net.desc().nulls_last()],
+    }[sort]
+    # Materialize the grouped scope once. The full denominator survives a page
+    # with no matches and is independent of every display-only filter.
+    sort_keys = [*ordering, scoped.c.name.asc().nulls_last()]
+    page = (
+        stmt.add_columns(func.row_number().over(order_by=sort_keys).label("position"))
+        .order_by(*sort_keys)
+        .offset(offset)
+        .limit(limit + 1)
+        .subquery()
+    )
+    result = db.execute(
+        select(denominator, page)
+        .select_from(denominator.outerjoin(page, true()))
+        .order_by(page.c.position)
+    ).all()
+    overall, unknown = result[0].scope_net, result[0].unknown
+    values = [r for r in result if r.position is not None]
+
+    def entry(row):
+        share = (
+            None
+            if unknown or not overall or row.net is None
+            else str((100 * row.net / overall).quantize(Decimal("0.1")))
+        )
+        return {
+            "name": row.name,
+            "records": row.records,
+            "amount": str(row.net) if row.net is not None else None,
+            "payers": row.payers,
+            "checked": row.checked,
+            "share": share,
+        }
+
+    return {
+        **base,
+        "state": "reported",
+        "years": years,
+        "year": year,
+        "scope_amount": str(overall) if overall is not None and not unknown else None,
+        "source": source.source_url,
+        "rows": [entry(v) for v in values[:limit]],
+        "has_more": len(values) > limit,
+    }
+
+
+def compare(db, *, name, year, version):
+    token, source, key, printed = source_scope(db, "expenditures", version)
+    base = {
+        "version": token,
+        "name": name,
+        "year": year,
+        "state": "unavailable",
+        "matches": [],
+        "alternatives": [],
+        "verified": [],
+    }
+    if not source:
+        return base
+    model = printed.model
+    clause = [model.snapshot_id == source.snapshot_id]
+    if year is not None:
+        clause.append(model.year == year)
+    matches = list(
+        db.scalars(
+            select(model.vendor_name)
+            .distinct()
+            .where(*clause, model.vendor_name.icontains(name, autoescape=True))
+            .order_by(model.vendor_name)
+            .limit(31)
+        )
+    )
+    exact = db.execute(
+        select(func.count(), _net(model)).where(*clause, model.vendor_name == name)
+    ).one()
+    result = {
+        **base,
+        "state": "reported",
+        "records": exact[0],
+        "amount": str(exact[1]) if exact[1] is not None else None,
+        "source": source.source_url,
+        "alternatives": [v for v in matches if v != name][:30],
+    }
+    if not exact[0]:
+        return result
+    matched = _confirmed_rows(db, key, printed, source.snapshot_id, year)
+    # _today follows explicit merges. Find confirmed payments by standing identity,
+    # then group by the actual decision that explains each component of its total.
+    entity_ids = db.scalars(
+        select(matched.c.entity_id).where(matched.c.vendor_name == name).distinct()
+    ).all()
+    if not entity_ids:
+        return result
+    wanted = {identities._today(db, i).id for i in entity_ids}
+    ids = db.scalars(
+        select(m.IdentityConfirmation.entity_id)
+        .distinct()
+        .where(m.IdentityConfirmation.active, m.IdentityConfirmation.record_kind == key)
+    ).all()
+    standing = {i: identities._today(db, i) for i in ids}
+    for target in wanted:
+        members = [i for i, v in standing.items() if v.id == target]
+        rows = db.execute(
+            select(matched)
+            .where(matched.c.entity_id.in_(members))
+            .order_by(matched.c.vendor_name, matched.c.row_number)
+        ).mappings()
+        evidence = {}
+        net = Decimal(0)
+        incomplete = False
+        total = 0
+        for row in rows:
+            total += 1
+            if row["amount"] is None:
+                incomplete = True
+            else:
+                net += row["amount"]
+            ident = row["decision_id"]
+            if ident not in evidence:
+                evidence[ident] = {
+                    "name": row["vendor_name"],
+                    "basis": row["basis"],
+                    "locator": row["evidence_locator"],
+                    "source": row["evidence_url"],
+                    "row_numbers": [],
+                }
+            evidence[ident]["row_numbers"].append(row["row_number"])
+        result["verified"].append(
+            {
+                "name": standing[members[0]].name,
+                "records": total,
+                "amount": None if incomplete else str(net),
+                "evidence": list(evidence.values()),
+            }
+        )
+    return result
+
+
+def unclear(db, category, year, payment_type, offset):
+    _, source, _, printed = source_scope(db, category, None)
+    if not source:
+        return {"rows": [], "source": None, "has_more": False}
+    m = printed.model
+    filer = m.spender if category == "independent" else m.committee_name
+    stmt = select(m.row_number, m.vendor_name, filer, m.amount, m.type).where(
+        m.snapshot_id == source.snapshot_id,
+        m.year == year,
+        or_(m.vendor_name.is_(None), ~m.vendor_name.op("~")("[[:alnum:]]")),
+    )
+    if payment_type:
+        stmt = stmt.where(m.type == payment_type)
+    results = db.execute(stmt.order_by(m.row_number).offset(offset).limit(26)).all()
+    return {
+        "source": source.source_url,
+        "rows": [
+            {
+                "number": i,
+                "name": name,
+                "payer": payer,
+                "amount": str(a) if a is not None else None,
+                "type": t,
+            }
+            for i, name, payer, a, t in results[:25]
+        ],
+        "has_more": len(results) > 25,
+    }
