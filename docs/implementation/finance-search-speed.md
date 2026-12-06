@@ -73,6 +73,17 @@ The dropdown therefore keeps 1 response per uncached query. Splitting it require
 separate decision about optional spelling expansion or a streaming read that preserves
 one consistent source view; it is not an unconditional second request.
 
+## Opening scoped results from the Dashboard
+
+For Committee, Lobbyist and Vendor or service, Search can show the registrations or
+filed names the Dashboard just checked. The suggestions API marks a source group
+complete only when the source was available and fewer rows matched than its limit.
+The browser can reuse those rows when every group for the chosen category is complete,
+the exact query matches, and the answer is still within the signed-in account’s
+60-second read cache. A newer full answer takes precedence. Direct visits, unavailable
+sources, expired or incomplete groups and older responses without this marker use the
+full search. Candidate and Legislator keep their separate directories.
+
 ## Verification status
 
 113 focused backend tests and 836 Finance browser-logic tests pass. TypeScript, Finance

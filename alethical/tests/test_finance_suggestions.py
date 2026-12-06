@@ -64,6 +64,34 @@ def display_projection(money):
     }
 
 
+def test_complete_groups_prove_exhaustion_without_counting(finance_api, finance_db):
+    from alethical.tests.test_campaign_finance_lists_and_search import _filer, _register
+
+    snapshot = _register(finance_db, filer_count=2)
+    for registration in ("91001", "91002"):
+        _filer(finance_db, snapshot, registration, name="Repinski committee")
+
+    for query, limit, state, exhausted in [
+        ("Repinski", 6, "reported", True),
+        ("Repinski", 2, "reported", False),
+        ("Repinski", 1, "reported", False),
+        ("ZZZunknown", 6, "not_reported", True),
+        ("Re", 6, "unavailable", False),
+    ]:
+        finance_db.connection()
+        answer = finance_api.get(
+            SUGGEST, params={"q": query, "limit": limit, "request_id": "dashboard"}
+        )
+        assert answer.status_code == 200, answer.text
+        group = next(
+            g
+            for g in answer.json()["data"]["money"]["groups"]
+            if g["kind"] == "committees"
+        )
+        assert group["state"] == state
+        assert group["complete"] is exhausted
+
+
 def test_suggestions_do_not_calculate_unused_lobbyist_donations(
     finance_api, finance_db, monkeypatch
 ):
