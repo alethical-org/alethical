@@ -228,3 +228,95 @@ def add_subject(ident: UUID, body: schemas.AddSubject, owner: Owner, db: DB):
             lambda: workspace.add_subject(db, owner, ident, body),
         )
     }
+
+
+@router.post("/evidence-sets")
+def prepare_evidence(body: schemas.PrepareSet, owner: Owner, db: DB):
+    from alethical.api.services import finance_large_evidence as bulk
+
+    reply = workspace.mutate(
+        db, owner, "prepare-evidence", body, lambda: bulk.prepare(db, owner, body)
+    )
+    return evidence_status(UUID(str(reply["id"])), owner, db)
+
+
+@router.get("/evidence-sets/{ident}")
+def evidence_status(ident: UUID, owner: Owner, db: DB):
+    from alethical.api.services import finance_large_evidence as bulk
+
+    row = bulk.require(db, owner, ident)
+    result = bulk.status(row)
+    if row.status == "pending":
+        bulk.schedule(owner, ident)
+    return {"data": result}
+
+
+def report_content(db, owner, ident, version):
+    report = workspace.owned(db, workspace.Report, owner, ident)
+    frozen = workspace.version_row(db, report, version) if version else None
+    detail = workspace.detail(db, report, frozen)
+    storage = frozen.snapshot if frozen else report.draft
+    if "excluded_members" in storage:
+        detail["excluded_members"] = storage["excluded_members"]
+    return detail
+
+
+@router.get("/reports/{ident}/evidence-sets/{set_id}")
+def report_set(
+    ident: UUID,
+    set_id: UUID,
+    owner: Owner,
+    db: DB,
+    version: Annotated[int | None, Query(ge=1)] = None,
+    after: Annotated[int | None, Query(ge=0)] = None,
+    limit: Limit = 25,
+):
+    from alethical.api.services import finance_large_evidence as bulk
+
+    report = report_content(db, owner, ident, version)
+    groups = {g["id"]: g for g in report.get("evidence_sets", [])}
+    if str(set_id) not in groups:
+        raise workspace.not_found()
+    page = list(
+        bulk.frozen_rows(db, owner, report, set_id=set_id, after=after, limit=limit + 1)
+    )
+    return {
+        "data": {
+            "items": [f for _, f in page[:limit]],
+            "count": groups[str(set_id)]["added_count"],
+            "next_after": page[limit - 1][0] if len(page) > limit else None,
+        }
+    }
+
+
+@router.get("/reports/{ident}/output")
+def report_output(
+    ident: UUID,
+    owner: Owner,
+    db: DB,
+    format: Literal["pdf", "payment", "chart", "filing_changes"],
+    version: Annotated[int | None, Query(ge=1)] = None,
+):
+    from fastapi import HTTPException
+    from fastapi.responses import StreamingResponse
+    from alethical.api.services import finance_workspace_output as output
+
+    report = report_content(db, owner, ident, version)
+    if format != "pdf" and format not in report["export_kinds"]:
+        raise HTTPException(422, "This report has no rows for that output")
+    pdf = format == "pdf"
+    stream = (
+        output.pdf_output(db, owner, report)
+        if pdf
+        else output.csv_output(db, owner, report, format)
+    )
+    suffix = "pdf" if pdf else "csv"
+    return StreamingResponse(
+        output.chunks(stream),
+        media_type="application/pdf" if pdf else "text/csv; charset=utf-8",
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": f'attachment; filename="Alethical-report-{ident}.{suffix}"',
+        },
+    )

@@ -272,6 +272,8 @@ def detail(db, report, version=None, mutation=None):
     computed, kinds = evidence.totals(result)
     result.update(totals=computed, export_kinds=kinds, versions=history)
     result.pop("groups", None)
+    result.pop("bulk_summary", None)
+    result.pop("excluded_members", None)
     if mutation:
         result["mutation"] = mutation
     return result
@@ -280,7 +282,7 @@ def detail(db, report, version=None, mutation=None):
 def create_report(db, owner, body):
     matter_exists(db, owner, body.matter_id)
     draft = evidence.empty()
-    counts = evidence.add_groups(db, draft, body.groups, body.contexts)
+    counts = evidence.add_groups(db, draft, body.groups, body.contexts, owner)
     report = Report(
         owner=owner,
         title=body.title,
@@ -289,7 +291,7 @@ def create_report(db, owner, body):
         revision=1,
         latest_version=0,
         updated_at=now(),
-        finding_count=len(draft["findings"]),
+        finding_count=evidence.count_findings(draft),
         draft=draft,
     )
     db.add(report)
@@ -303,10 +305,19 @@ def edit(db, owner, report_id, body):
         raise conflict()
     draft = deepcopy(report.draft)
     remove = set(body.remove_finding_ids)
-    if not remove.issubset({f["id"] for f in draft["findings"]}):
+    from alethical.api.services import finance_large_evidence as bulk
+
+    removed_members = (
+        bulk.remove_members(db, owner, draft, remove)
+        if draft.get("evidence_sets")
+        else set()
+    )
+    if not remove.issubset({f["id"] for f in draft["findings"]} | removed_members):
         raise HTTPException(422, "An item does not belong to this draft")
     draft["findings"] = [f for f in draft["findings"] if f["id"] not in remove]
-    counts = evidence.add_groups(db, draft, body.add_groups, body.contexts)
+    if remove and draft.get("evidence_sets"):
+        bulk.prepare_summary(db, owner, draft)
+    counts = evidence.add_groups(db, draft, body.add_groups, body.contexts, owner)
     counts["removed"] = len(remove)
     if body.title is not None:
         report.title = body.title
@@ -314,7 +325,7 @@ def edit(db, owner, report_id, body):
         matter_exists(db, owner, body.matter_id)
         report.matter_id = body.matter_id
     report.draft = draft
-    report.finding_count = len(draft["findings"])
+    report.finding_count = evidence.count_findings(draft)
     report.status = "draft"
     report.revision += 1
     report.updated_at = now()
@@ -359,7 +370,7 @@ def freeze(db, owner, ident, body):
         **draft,
         "title": report.title,
         "matter_id": str(report.matter_id) if report.matter_id else None,
-        "finding_count": len(draft["findings"]),
+        "finding_count": evidence.count_findings(draft),
     }
     item = Version(
         owner=owner,
@@ -367,14 +378,14 @@ def freeze(db, owner, ident, body):
         version=numbered,
         as_of=stamp,
         title=report.title,
-        finding_count=len(draft["findings"]),
+        finding_count=evidence.count_findings(draft),
         snapshot=snapshot,
     )
     report.latest_version = numbered
     report.status = "saved"
     report.updated_at = stamp
     report.revision += 1
-    report.finding_count = len(draft["findings"])
+    report.finding_count = evidence.count_findings(draft)
     report.draft = draft
     db.add(item)
     db.flush()
@@ -567,11 +578,21 @@ def start_draft(db, owner, ident, body):
         raise conflict()
     original = version_row(db, report, body.base_version).snapshot
     report.draft = {
-        k: deepcopy(original[k]) for k in ("contexts", "findings", "groups", "gaps")
+        k: deepcopy(original[k])
+        for k in (
+            "contexts",
+            "findings",
+            "groups",
+            "gaps",
+            "evidence_sets",
+            "bulk_summary",
+            "excluded_members",
+        )
+        if k in original
     }
     report.title = original["title"]
     report.matter_id = UUID(original["matter_id"]) if original["matter_id"] else None
-    report.finding_count = len(report.draft["findings"])
+    report.finding_count = evidence.count_findings(report.draft)
     report.status = "draft"
     report.revision += 1
     report.updated_at = now()

@@ -399,3 +399,195 @@ def test_saved_investigation_uses_real_held_document(api, client):
             {"id": draft["id"]},
         )
     assert exc.value.orig.sqlstate == "55000"
+
+
+def test_large_filtered_report_frozen_paginated_exact_complete_outputs(
+    api, monkeypatch
+):
+    from io import BytesIO
+    import csv
+    from pypdf import PdfReader
+    from alethical.api.services import finance_large_evidence as bulk
+
+    # On an Apple silicon development Mac the host's Cairo is supplied by Homebrew.
+    import sys
+
+    if sys.platform == "darwin":
+        monkeypatch.setenv(
+            "DYLD_FALLBACK_LIBRARY_PATH", "/opt/homebrew/lib:/usr/local/lib"
+        )
+    runs = []
+
+    def pages(db, scope, version, on_gaps):
+        runs.append(version)
+        on_gaps(["1 payment has no amount"])
+        for start in range(0, 1003, 250):
+            yield [
+                finding("r" + str(i), None if i == 2 else "1.23")
+                for i in range(start, min(start + 250, 1003))
+            ]
+
+    monkeypatch.setattr(bulk, "source_pages", pages)
+    monkeypatch.setattr(bulk, "schedule", bulk.run)
+    ctx = {**context(), "scope": {"kind": "research", "term": "all"}}
+    preparation = {"context": ctx, "source_version": "release-a"}
+    pending = post(api, "/evidence-sets", preparation)
+    sid = pending["id"]
+    ready = api("GET", "/evidence-sets/" + sid).json()["data"]
+    assert ready["status"] == "ready" and ready["finding_count"] == 1003
+    assert post(api, "/evidence-sets", preparation)["id"] == sid and runs == [
+        "release-a"
+    ]
+    assert api("GET", "/evidence-sets/" + sid, who="B").status_code == 404
+    groups = [{**preparation, "mode": "all_filtered", "evidence_set_id": sid}]
+    draft = post(api, "/reports", {"title": "All frozen payments", "groups": groups})
+    assert draft["mutation"]["added"] == 1003 and not draft["findings"]
+    assert draft["totals"][0] == {
+        "type": "payment",
+        "amount": "1232.46",
+        "currency": "USD",
+        "count": 1002,
+        "missing_count": 1,
+    }
+    path = "/reports/" + draft["id"]
+    frozen = post(api, path + "/versions", {"expected_revision": draft["revision"]})
+    assert (
+        frozen["finding_count"] == 1003 and frozen["evidence_sets"][0]["count"] == 1003
+    )
+    assert frozen["gaps"] == ["1 payment has no amount"]
+
+    def page(suffix, who="A"):
+        return api(
+            "GET",
+            path + "/evidence-sets/" + sid + "?version=1&limit=2" + suffix,
+            who=who,
+        )
+
+    first = page("").json()["data"]
+    assert [v["id"] for v in first["items"]] == ["r0", "r1"]
+    second = page("&after=" + str(first["next_after"])).json()["data"]
+    assert second["items"][0]["fields"]["amount"] is None
+    assert page("&after=1001").json()["data"]["items"][0]["id"] == "r1002"
+    assert page("", "B").status_code == 404 and page("", "shared").status_code == 403
+    assert (
+        api("GET", path + "/output?format=payment&version=1", who="B").status_code
+        == 404
+    )
+    rows = list(
+        csv.reader(
+            api("GET", path + "/output?format=payment&version=1")
+            .content.decode("utf-8-sig")
+            .splitlines()
+        )
+    )
+    start = next(i + 1 for i, r in enumerate(rows) if r and r[0] == "payer")
+    assert (
+        len(rows[start:-1]) == 1003
+        and rows[start][4] == "1.23"
+        and rows[-1][4] == "1232.46"
+    )
+    assert rows[start + 1002][11] == "r1002"
+    pdf = api("GET", path + "/output?format=pdf&version=1")
+    assert pdf.headers["content-type"] == "application/pdf"
+    doc = PdfReader(BytesIO(pdf.content))
+    assert len(doc.pages) > 20 and "r1002" in doc.pages[-1].extract_text()
+    assert not doc.is_encrypted
+
+    resumed = post(
+        api,
+        path + "/draft",
+        {"expected_revision": frozen["revision"], "base_version": 1},
+    )
+
+    def resolve(db, scope, source_version, ids):
+        return {
+            "source_version": source_version,
+            "gaps": [],
+            "findings": [finding(k, "1.23") for k in ids],
+        }
+
+    monkeypatch.setattr(evidence, "canonical", resolve)
+    patch = api(
+        "PUT",
+        path + "/draft",
+        {
+            "request_id": str(uuid4()),
+            "expected_revision": resumed["revision"],
+            "add_groups": [
+                {**preparation, "mode": "selected", "ids": ["r1", "extra"]},
+                *groups,
+            ],
+        },
+    )
+    assert patch.status_code == 200, patch.text
+    merged = patch.json()["data"]
+    assert (
+        merged["finding_count"] == 1004 and merged["totals"][0]["amount"] == "1233.69"
+    )
+    assert merged["mutation"] == {"added": 1, "already_present": 1004, "removed": 0}
+    assert page("").json()["data"]["count"] == 1003  # v1 retains every member
+
+    removed = api(
+        "PUT",
+        path + "/draft",
+        {
+            "request_id": str(uuid4()),
+            "expected_revision": merged["revision"],
+            "remove_finding_ids": ["r0", "r1"],
+        },
+    ).json()["data"]
+    assert (
+        removed["finding_count"] == 1002 and removed["totals"][0]["amount"] == "1231.23"
+    )
+    current = api("GET", path + "/evidence-sets/" + sid + "?limit=2").json()["data"]
+    assert [v["id"] for v in current["items"]] == ["r2", "r3"] and current[
+        "count"
+    ] == 1001
+    assert page("").json()["data"]["items"][0]["id"] == "r0"
+
+
+def test_large_evidence_preparation_rolls_back_partial_source_failure_and_retries(
+    api, monkeypatch
+):
+    from alethical.api.services import finance_large_evidence as bulk
+    from alethical.db.models import WorkspaceEvidenceMember
+    from sqlalchemy import func, select
+    from uuid import UUID
+
+    monkeypatch.setattr(bulk, "schedule", bulk.run)
+
+    def interrupted(db, scope, version, on_gaps):
+        yield [finding("first", "7.25")]
+        raise HTTPException(409, "This source changed")
+
+    monkeypatch.setattr(bulk, "source_pages", interrupted)
+    ctx = {**context(), "scope": {"kind": "research", "term": "retry"}}
+    req = {"context": ctx, "source_version": "held-a"}
+    sid = post(api, "/evidence-sets", req)["id"]
+    assert api("GET", "/evidence-sets/" + sid).json()["data"]["status"] == "failed"
+    with get_engine().connect() as conn:
+        assert (
+            conn.scalar(
+                select(func.count())
+                .select_from(WorkspaceEvidenceMember)
+                .where(WorkspaceEvidenceMember.set_id == UUID(sid))
+            )
+            == 0
+        )
+    response = api(
+        "POST",
+        "/reports",
+        {
+            "request_id": str(uuid4()),
+            "title": "Unavailable",
+            "groups": [{**req, "mode": "all_filtered", "evidence_set_id": sid}],
+        },
+    )
+    assert response.status_code == 409
+
+    def recovered(db, scope, version, on_gaps):
+        yield [finding("first", "7.25"), finding("last", None)]
+
+    monkeypatch.setattr(bulk, "source_pages", recovered)
+    assert post(api, "/evidence-sets", req)["id"] == sid
+    assert api("GET", "/evidence-sets/" + sid).json()["data"]["finding_count"] == 2

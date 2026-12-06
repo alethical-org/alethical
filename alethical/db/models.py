@@ -7168,3 +7168,41 @@ class WorkspaceRequest(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     digest: Mapped[str] = mapped_column(String(64))
     result: Mapped[dict] = mapped_column(JSONB)
+
+
+class WorkspaceEvidenceSet(WorkspaceItem, Base):
+    """One owner's immutable evidence for a complete filtered read."""
+
+    __tablename__ = "finance_workspace_evidence_set"
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    scope: Mapped[dict] = mapped_column(JSONB)
+    source_version: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    finding_count: Mapped[int]
+    error: Mapped[str | None] = mapped_column(Text)
+    gaps: Mapped[list] = mapped_column(JSONB)
+    summary: Mapped[dict] = mapped_column(JSONB)
+    __table_args__ = (UniqueConstraint("owner", "fingerprint"),)
+
+
+class WorkspaceEvidenceMember(Base):
+    __tablename__ = "finance_workspace_evidence_member"
+    owner: Mapped[str] = mapped_column(Text, primary_key=True)
+    set_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    position: Mapped[int] = mapped_column(primary_key=True)
+    key_hash: Mapped[str] = mapped_column(String(64))
+    packed_finding: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    amount: Mapped[Decimal | None] = mapped_column(Numeric)
+    known_count: Mapped[int]
+    missing_count: Mapped[int]
+    kinds: Mapped[int]
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["owner", "set_id"],
+            [
+                "finance_workspace_evidence_set.owner",
+                "finance_workspace_evidence_set.id",
+            ],
+        ),
+        UniqueConstraint("owner", "set_id", "key_hash"),
+    )

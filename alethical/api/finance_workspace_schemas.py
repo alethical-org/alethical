@@ -90,12 +90,15 @@ class Selection(Input):
     context: Context
     source_version: Label
     mode: Literal["selected", "all_filtered"]
+    evidence_set_id: UUID | None = None
     ids: list[Label] | None = Field(None, max_length=1000)
 
     @model_validator(mode="after")
     def valid_mode(self):
         if (self.mode == "selected") != (self.ids is not None):
             raise ValueError("Supply selected identifiers only for a selected scope")
+        if self.evidence_set_id is not None and self.mode != "all_filtered":
+            raise ValueError("A complete saved set requires all filtered results")
         return self
 
 
@@ -153,3 +156,8 @@ class AddSubject(Mutation):
 class StartDraft(Mutation):
     expected_revision: Version
     base_version: Version
+
+
+class PrepareSet(Mutation):
+    context: Context
+    source_version: Label

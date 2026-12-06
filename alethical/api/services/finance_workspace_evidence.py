@@ -19,7 +19,7 @@ def bounded_findings(rows):
     if len(rows) > MAX_SNAPSHOT_FINDINGS:
         raise HTTPException(
             413,
-            "A report can hold up to 1,000 findings. Narrow the filters, select rows, or save the search.",
+            "Prepare the complete filtered result before adding more than 1,000 findings",
         )
     return rows
 
@@ -68,14 +68,23 @@ def safe_finding(finding):
     return item
 
 
-def add_groups(db, draft, groups, contexts):
-    before = len(draft["findings"])
-    repeats = 0
+def count_findings(draft):
+    return len(draft["findings"]) + draft.get("bulk_summary", {}).get("count", 0)
+
+
+def add_groups(db, draft, groups, contexts, owner=None):
+    from alethical.api.services import finance_large_evidence as bulk
+
+    before = count_findings(draft)
+    requested = 0
     for context in contexts:
         add_context(draft, context)
     known = {f["evidence_key"]: f for f in draft["findings"]}
     for group in groups:
         cid = add_context(draft, group.context)
+        if group.evidence_set_id:
+            requested += bulk.attach(db, owner, draft, group, cid)
+            continue
         ids = list(dict.fromkeys(group.ids)) if group.ids is not None else None
         result = canonical(db, group.context.scope, group.source_version, ids)
         if result["source_version"] != group.source_version:
@@ -89,10 +98,10 @@ def add_groups(db, draft, groups, contexts):
         for gap in result.get("gaps", []):
             if gap not in draft["gaps"]:
                 draft["gaps"].append(gap)
+        requested += len(findings)
         for finding in findings:
             key = finding["evidence_key"]
             if key in known:
-                repeats += 1
                 if cid not in known[key]["context_ids"]:
                     known[key]["context_ids"].append(cid)
             else:
@@ -101,8 +110,10 @@ def add_groups(db, draft, groups, contexts):
                 finding["context_ids"] = [cid]
                 draft["findings"].append(finding)
                 known[key] = finding
-                bounded_findings(known)
-    return {"added": len(known) - before, "already_present": repeats, "removed": 0}
+    if groups and draft.get("evidence_sets"):
+        bulk.prepare_summary(db, owner, draft)
+    added = count_findings(draft) - before
+    return {"added": added, "already_present": requested - added, "removed": 0}
 
 
 def totals(draft):
@@ -118,15 +129,17 @@ def totals(draft):
                     rows[key] = row.get("amount")
     totals = []
     known = [Decimal(str(v)) for v in rows.values() if v is not None]
-    if known:
-        amount = sum(known)
+    bulk = draft.get("bulk_summary", {})
+    kinds.update(bulk.get("kinds", []))
+    if known or bulk.get("known_count"):
+        amount = sum(known) + Decimal(bulk.get("amount", "0"))
         totals = [
             {
                 "type": "payment",
                 "amount": format(amount, "f"),
                 "currency": "USD",
-                "count": len(known),
-                "missing_count": len(rows) - len(known),
+                "count": len(known) + bulk.get("known_count", 0),
+                "missing_count": len(rows) - len(known) + bulk.get("missing_count", 0),
             }
         ]
     return totals, sorted(kinds)
@@ -138,6 +151,10 @@ def updated(db, draft):
     new_data = {}
     changes = []
     gaps = list(draft["gaps"])
+    if draft.get("evidence_sets"):
+        gaps.append(
+            "Complete filtered results are kept as saved. Rerun the search to check the current records"
+        )
     contexts = {c["id"]: c["scope"] for c in draft["contexts"]}
     for group in draft["groups"]:
         cid = group["context_id"]
