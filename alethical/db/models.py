@@ -3166,6 +3166,12 @@ class CampaignFinanceExpenditureRow(Base):
             postgresql_using="gin",
             postgresql_ops={"vendor_name": "gin_trgm_ops"},
         ),
+        Index(
+            "ix_cf_expenditure_row_purpose_trgm",
+            "purpose",
+            postgresql_using="gin",
+            postgresql_ops={"purpose": "gin_trgm_ops"},
+        ),
     )
 
 
