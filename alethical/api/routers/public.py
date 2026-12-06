@@ -10,7 +10,7 @@ from uuid import UUID
 import requests
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import and_, case, func, or_, select, text, tuple_
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from alethical.api.auth import get_optional_current_user
 from alethical.api.issue_taxonomy import canonical_for
@@ -813,30 +813,6 @@ def get_legislator_by_id(db: Session, legislator_id: str):
     if legislator is None:
         raise HTTPException(status_code=404, detail="legislator not found")
     return legislator
-
-
-def member_name_by_legislator(db: Session, legislator_ids) -> dict[str, str]:
-    """Full name per legislator id, batched in one query for a whole roll call
-    (no per-member N+1). Feeds the /votes per-member records (#83)."""
-    ids = list(legislator_ids)
-    if not ids:
-        return {}
-    rows = db.execute(
-        select(Legislator.id, Legislator.full_name).where(Legislator.id.in_(ids))
-    ).all()
-    return {str(legislator_id): full_name for legislator_id, full_name in rows}
-
-
-def member_slug_by_legislator(db: Session, legislator_ids) -> dict[str, str]:
-    """Readable profile-URL slug per legislator id, batched for a whole roll call
-    so the /votes per-member records can link to /legislators/{slug} (#83)."""
-    ids = list(legislator_ids)
-    if not ids:
-        return {}
-    rows = db.execute(
-        select(Legislator.id, Legislator.slug).where(Legislator.id.in_(ids))
-    ).all()
-    return {str(legislator_id): slug for legislator_id, slug in rows}
 
 
 def service_at_vote(db: Session, bill, events) -> dict[tuple, dict[str, str | None]]:
@@ -2831,8 +2807,7 @@ def bill_detail(
 
 @router.get("/bills/{bill_id}/actions", response_model=CollectionResponse)
 def bill_actions(bill_id: str, db: Session = Depends(get_db)):
-    bill_row = get_bill_by_key(db, bill_id)
-    row = db.scalar(bill_detail_stmt(bill_row.id))
+    row = get_bill_by_key(db, bill_id)
     data = bill_actions_payload(db, row.actions)
     return CollectionResponse(
         data=data, page={"limit": len(data), "next_cursor": None, "has_more": False}
@@ -2841,8 +2816,7 @@ def bill_actions(bill_id: str, db: Session = Depends(get_db)):
 
 @router.get("/bills/{bill_id}/versions", response_model=CollectionResponse)
 def bill_versions(bill_id: str, db: Session = Depends(get_db)):
-    bill_row = get_bill_by_key(db, bill_id)
-    row = db.scalar(bill_detail_stmt(bill_row.id))
+    row = get_bill_by_key(db, bill_id)
     data = bill_version_payloads(row)
     return CollectionResponse(
         data=data, page={"limit": len(data), "next_cursor": None, "has_more": False}
@@ -2934,9 +2908,17 @@ def bill_version_text(
 
 def vote_payloads(db: Session, bill, events):
     voter_ids = {record.legislator_id for event in events for record in event.records}
-    names = member_name_by_legislator(db, voter_ids)
+    names = {}
+    slugs = {}
+    if voter_ids:
+        for member_id, name, slug in db.execute(
+            select(Legislator.id, Legislator.full_name, Legislator.slug).where(
+                Legislator.id.in_(voter_ids)
+            )
+        ):
+            names[member_id] = name
+            slugs[member_id] = slug
     service = service_at_vote(db, bill, events)
-    slugs = member_slug_by_legislator(db, voter_ids)
     chambers = chamber_slug_by_id(db, [event.chamber_id for event in events])
     return [
         {
@@ -2954,8 +2936,8 @@ def vote_payloads(db: Session, bill, events):
             "records": [
                 {
                     "legislator_id": str(record.legislator_id),
-                    "legislator_name": names.get(str(record.legislator_id)),
-                    "slug": slugs.get(str(record.legislator_id)),
+                    "legislator_name": names.get(record.legislator_id),
+                    "slug": slugs.get(record.legislator_id),
                     **service[(event.id, record.legislator_id)],
                     "vote_value": record.vote_value.value,
                 }
@@ -2973,8 +2955,16 @@ def bill_votes(
     response: Response = None,  # type: ignore[assignment]
 ):
     response.headers["Cache-Control"] = PUBLIC_CACHE_CONTROL
-    bill_row = get_bill_by_key(db, bill_id)
-    row = db.scalar(bill_detail_stmt(bill_row.id))
+    row = db.scalar(
+        select(Bill)
+        .where(Bill.bill_key == bill_id)
+        .options(
+            joinedload(Bill.session),
+            selectinload(Bill.vote_events).selectinload(schema.VoteEvent.records),
+        )
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="bill not found")
     data = vote_payloads(db, row, row.vote_events)
     return CollectionResponse(
         data=data, page={"limit": len(data), "next_cursor": None, "has_more": False}
