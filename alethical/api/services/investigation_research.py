@@ -214,6 +214,7 @@ class SourceList:
     order: tuple = ("title", "key")
     gaps: list[str] = field(default_factory=list)
     known_total: int | None = None
+    donor_recipient_count: object | None = None
     expense_release: object = None
     kind: str = "record"
     session_name: str | None = None
@@ -462,6 +463,13 @@ def _money(db, s):
         release.copied_at(slot.dataset),
         order=("-itemized_amount", "key"),
         kind="contribution_group",
+        donor_recipient_count=(
+            stmt.with_only_columns(
+                stmt.selected_columns.recipient_registrations
+            ).group_by(None)
+            if s.tab == "individuals" and not s.q
+            else None
+        ),
     )
 
 
@@ -1446,7 +1454,16 @@ def read(db, scope, *, limit=25, offset=0, version=None, ids=None, freeze=False)
             "unavailable",
         )
     _pin(src.version, version)
-    rel = src.statement.subquery()
+    # The recipient count is not a sort key. Rank donor names using records
+    # and amounts, then count distinct recipients for just the visible names.
+    # Bulk saved reports keep the original single grouped scan.
+    donor_page = src.donor_recipient_count is not None and not freeze
+    ranking = src.statement
+    if donor_page:
+        ranking = ranking.with_only_columns(
+            *(c for c in ranking.selected_columns if c.key != "recipient_registrations")
+        )
+    rel = ranking.subquery()
     query = select(rel)
     wanted = None if ids is None else set(ids)
     prefix = f"{s.topic}:{s.tab}:"
@@ -1476,6 +1493,26 @@ def read(db, scope, *, limit=25, offset=0, version=None, ids=None, freeze=False)
     query = _ordered(query, rel, src)
     if not freeze:
         query = query.offset(offset).limit(limit)
+    if donor_page:
+        page = query.cte("visible_donors")
+        donor = m.CampaignFinanceContributionRow.contributor
+        # The missing name is a real, separate group. Keep equality indexable
+        # for named donors, with an independent lookup for the null group.
+        counts = src.donor_recipient_count
+        recipient_count = case(
+            (
+                page.c._filed_name.is_(None),
+                counts.where(donor.is_(None)).scalar_subquery(),
+            ),
+            else_=counts.where(donor == page.c._filed_name).scalar_subquery(),
+        ).label("recipient_registrations")
+        details = [
+            recipient_count if c.key == "recipient_registrations" else page.c[c.key]
+            for c in src.statement.selected_columns
+        ]
+        if count_groups:
+            details.append(page.c._total)
+        query = _ordered(select(*details), page, src)
     rows = db.execute(query).mappings().all()
     if count_groups and rows:
         total = rows[0]["_total"]

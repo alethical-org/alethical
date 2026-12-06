@@ -655,3 +655,76 @@ def test_legislation_overview_counts_session_records_without_multiplying_bills(
     assert new["bills"] == row["bills"]
     assert new["committees_with_roster"] == row["committees_with_roster"]
     assert before["source_version"] != after["source_version"]
+
+
+def test_individual_donor_page_counts_recipients_only_after_paging(finance_db, board):
+    from sqlalchemy import event
+    from alethical.tests.test_identity_confirmations import gift
+
+    for number, name, reg, year, amount in [
+        (71, None, "1", 2026, "120"),
+        (72, None, "1", 2026, "10"),
+        (73, None, None, 2026, "10"),
+        (74, "Not given", "2", 2026, "120"),
+        (75, "Not given", "3", 2026, "20"),
+        (76, "Not given", "4", 2025, "1"),
+        (77, "Incomplete", None, 2026, None),
+    ]:
+        finance_db.add(
+            gift(
+                board.contributions_snapshot_id,
+                number,
+                contributor=name,
+                contrib_type="Individual",
+                recipient_reg_num=reg,
+                year=year,
+                amount=Decimal(amount) if amount else None,
+            )
+        )
+    finance_db.flush()
+    scope = {"topic": "donors", "tab": "individuals", "year": 2026}
+    whole = research.read(finance_db, scope, freeze=True)
+    captured = []
+
+    def capture(_conn, _cursor, sql, *_):
+        if "recipient_registrations" in sql:
+            captured.append(sql.lower())
+
+    bind = finance_db.get_bind()
+    event.listen(bind, "before_cursor_execute", capture)
+    try:
+        page = research.read(finance_db, scope, limit=2, offset=1)
+    finally:
+        event.remove(bind, "before_cursor_execute", capture)
+    assert page["total"] == whole["total"]
+    assert page["findings"] == whole["findings"][1:3]
+    assert len(captured) == 1
+    assert captured[0].index("limit") < captured[0].index("count(distinct")
+    version = whole["source_version"]
+    for sort in ["", "name"]:
+        current = scope | {"sort": sort}
+        all_records = research.read(finance_db, current, freeze=True)["findings"]
+        assert research.read(finance_db, current, limit=100)["findings"] == all_records
+        twins = [item for item in all_records if item["title"] == "Not given"]
+        assert len({item["id"] for item in twins}) == 2
+        assert sorted(item["fields"]["recipient_registrations"] for item in twins) == [
+            1,
+            2,
+        ]
+        assert sorted(
+            item["fields"]["rows_without_registration"] for item in twins
+        ) == [0, 1]
+        assert (
+            research.resolve_findings(finance_db, current, version, [twins[0]["id"]])[
+                "findings"
+            ]
+            == twins[:1]
+        )
+        streamed = [
+            item
+            for batch in research.iter_snapshot_pages(
+                finance_db, current, version, page_size=2
+            )
+            for item in batch
+        ]
+        assert streamed == all_records
