@@ -217,6 +217,44 @@ describe('private report actions', () => {
       },
     ]);
   });
+  it('offers older kept evidence with zero local picks, and only saves the chosen question', async () => {
+    shared.accessToken = 'another-reader';
+    const next = {
+      ...ctx,
+      question: 'Other question',
+      position: '/investigate?q=other',
+      scope: { kind: 'purpose', term: 'transportation' },
+    };
+    fetcher.mockImplementation(async (_url, init) =>
+      json(init.method === 'POST' ? report : { items: [], next_cursor: null }),
+    );
+    await act(async () =>
+      root.render(
+        <KeepFindings
+          context={ctx}
+          sourceVersion="one"
+          findings={[{ id: 'old', title: 'Earlier item' }]}
+        />,
+      ),
+    );
+    await act(async () =>
+      root.render(
+        <KeepFindings context={next} sourceVersion="two" findings={[]} allFilteredCount={20} />,
+      ),
+    );
+    await click('Add kept findings (1)');
+    const item = host.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    expect(item.checked).toBe(false);
+    expect(host.querySelectorAll('fieldset')).toHaveLength(1);
+    await act(async () => item.click());
+    await click('Add 1 finding');
+    const request = fetcher.mock.calls.find(([, args]) => args.method === 'POST')!;
+    expect(JSON.parse(request[1].body)).toMatchObject({
+      title: ctx.question,
+      contexts: [ctx],
+      groups: [{ context: ctx, mode: 'selected', ids: ['old'] }],
+    });
+  });
   it('withholds private actions and reads on a shared session', async () => {
     shared.canEdit = false;
     await act(async () =>

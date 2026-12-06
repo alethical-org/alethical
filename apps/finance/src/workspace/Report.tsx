@@ -1,3 +1,4 @@
+import { checkAccess } from '../api/client';
 import { hrefFor } from '../routes';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useFinanceSession } from '../auth/session';
@@ -115,6 +116,51 @@ function ReportView({ report: r }: { report: ReportDetail }) {
           <LocalLink path={hrefFor('report', { id: r.id })}>Open the current version</LocalLink>
         )}
       </p>
+      {(r.finding_count > 0 || r.version) && (
+        <div className="wk-report-tools" aria-label="Report actions" role="group">
+          {draft && r.finding_count > 0 && (
+            <button
+              type="button"
+              className="f-btn"
+              disabled={busy}
+              onClick={async () => {
+                const v = await write<ReportDetail>('reports/' + r.id + '/versions', 'POST', {
+                  expected_revision: r.revision,
+                });
+                if (v?.version) navigate(versionRead(v.version));
+              }}
+            >
+              {busy ? 'Saving…' : 'Save as version ' + ((r.latest_version ?? 0) + 1)}
+            </button>
+          )}
+          {r.version && (
+            <button
+              type="button"
+              className="f-btn-secondary"
+              disabled={busy}
+              onClick={async () => {
+                const copy = await write<ReportDetail>('reports/' + r.id + '/draft', 'POST', {
+                  expected_revision: r.revision,
+                  base_version: r.version,
+                });
+                if (copy)
+                  navigate(withFrom(hrefFor('report', { id: r.id }), loc.pathname + loc.search));
+              }}
+            >
+              {busy ? 'Creating…' : 'Create draft'}
+            </button>
+          )}
+          {r.evidence_sets?.length ? (
+            <Suspense fallback={<p role="status">Loading saved records…</p>}>
+              <BulkEvidence report={r} />
+            </Suspense>
+          ) : (
+            r.findings.length > 0 && <Outputs report={r} />
+          )}
+        </div>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {status && <p role="status">{status}</p>}
       {r.contexts.length > 0 && (
         <section className="wk-card">
           <h2>
@@ -142,7 +188,9 @@ function ReportView({ report: r }: { report: ReportDetail }) {
                     ))}
                   </p>
                 )}
-                <LocalLink path={c.position}>Rerun this investigation</LocalLink>
+                <LocalLink path={c.position}>
+                  {draft ? 'Return to where you left off' : 'Rerun this investigation'}
+                </LocalLink>
               </div>
             );
           })}
@@ -217,44 +265,6 @@ function ReportView({ report: r }: { report: ReportDetail }) {
           </ul>
         </section>
       )}
-      {draft && r.finding_count > 0 && (
-        <section className="wk-card">
-          <button
-            type="button"
-            className="f-btn"
-            disabled={busy}
-            onClick={async () => {
-              const v = await write<ReportDetail>('reports/' + r.id + '/versions', 'POST', {
-                expected_revision: r.revision,
-              });
-              if (v?.version) navigate(versionRead(v.version));
-            }}
-          >
-            {busy ? 'Saving…' : 'Save as version ' + ((r.latest_version ?? 0) + 1)}
-          </button>
-        </section>
-      )}
-      {error && <p role="alert">{error}</p>}
-      {status && <p role="status">{status}</p>}
-      {r.version && (
-        <section className="wk-card">
-          <button
-            type="button"
-            className="f-btn-secondary"
-            disabled={busy}
-            onClick={async () => {
-              const copy = await write<ReportDetail>('reports/' + r.id + '/draft', 'POST', {
-                expected_revision: r.revision,
-                base_version: r.version,
-              });
-              if (copy)
-                navigate(withFrom(hrefFor('report', { id: r.id }), loc.pathname + loc.search));
-            }}
-          >
-            {busy ? 'Creating…' : 'Create draft'}
-          </button>
-        </section>
-      )}
       {r.version && !earlier && <Newer report={r} />}
       {r.versions.length > 1 && (
         <section className="wk-card">
@@ -274,13 +284,6 @@ function ReportView({ report: r }: { report: ReportDetail }) {
             ))}
           </ul>
         </section>
-      )}
-      {r.evidence_sets?.length ? (
-        <Suspense fallback={<p role="status">Loading saved records…</p>}>
-          <BulkEvidence report={r} />
-        </Suspense>
-      ) : (
-        r.findings.length > 0 && <Outputs report={r} />
       )}
     </>
   );
@@ -373,7 +376,7 @@ function Outputs({ report: r }: { report: ReportDetail }) {
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(''),
     [failed, setFailed] = useState(false);
-  const { accessToken } = useFinanceSession(),
+  const { accessToken, apiBaseUrl, retry } = useFinanceSession(),
     active = useRef(true),
     owner = useRef(accessToken);
   owner.current = accessToken;
@@ -390,6 +393,19 @@ function Outputs({ report: r }: { report: ReportDetail }) {
     setFailed(false);
     const token = accessToken;
     try {
+      if (!token) return;
+      const access = await checkAccess(apiBaseUrl, token);
+      if (!active.current || owner.current !== token) return;
+      if (access !== 'granted') {
+        if (access === 'signed-out' || access === 'no-access') retry();
+        setFailed(true);
+        setMessage(
+          access === 'unavailable'
+            ? 'Couldn’t check account access. Try again'
+            : 'Sign in with access to download this report',
+        );
+        return;
+      }
       const blob =
         kind === 'pdf'
           ? await (await import('./pdf')).reportPdf(r)
@@ -407,10 +423,14 @@ function Outputs({ report: r }: { report: ReportDetail }) {
     }
   }
   return (
-    <section className="wk-card">
-      <h2>Output</h2>
+    <>
       <div className="wk-actions">
-        <button type="button" disabled={busy} className="f-btn" onClick={() => void save('pdf')}>
+        <button
+          type="button"
+          disabled={busy}
+          className="f-btn-secondary"
+          onClick={() => void save('pdf')}
+        >
           Save PDF
         </button>
         {r.export_kinds.map((kind) => (
@@ -425,7 +445,7 @@ function Outputs({ report: r }: { report: ReportDetail }) {
           </button>
         ))}
       </div>
-      <p role={failed ? 'alert' : 'status'}>{busy ? 'Preparing file…' : message}</p>
-    </section>
+      <span role={failed ? 'alert' : 'status'}>{busy ? 'Preparing file…' : message}</span>
+    </>
   );
 }

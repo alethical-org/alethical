@@ -12,8 +12,16 @@ import {
   type PDFPage,
 } from 'pdf-lib';
 import type { ReportDetail } from './api';
-import { day, external, scopeText, meaningfulTrail, repeatsTitle } from './pieces';
-import { datedVersion, displayNote, exactSourceAmounts, fieldText, label, money } from './outputs';
+import { day, external, scopeText, meaningfulTrail, repeatsTitle, sourceReaderUrl } from './pieces';
+import {
+  datedVersion,
+  displayNote,
+  exactSourceAmounts,
+  fieldText,
+  label,
+  money,
+  shareLabel,
+} from './outputs';
 
 const ink = rgb(0.055, 0.12, 0.15),
   teal = rgb(0.03, 0.34, 0.41),
@@ -193,7 +201,26 @@ export async function reportPdf(r: ReportDetail): Promise<Blob> {
   for (const [i, f] of r.findings.entries()) {
     if (y < 125) newPage();
     await write(i + 1 + '. ' + f.title, 13);
-    for (const [k, v] of Object.entries(f.fields)) await write(label(k) + ': ' + fieldText(k, v));
+    const groups = f.export_rows.chart ?? [];
+    for (const row of groups) {
+      const figure = row.amount == null ? 'Amount not reported' : money(String(row.amount));
+      const count = row.rows_behind_group;
+      await write(
+        [
+          row.group,
+          figure,
+          shareLabel(row.share_of_in_scope_dollars),
+          count == null ? 'Count not reported' : count + (Number(count) === 1 ? ' row' : ' rows'),
+        ].join(' · '),
+      );
+    }
+    if (groups.length && groups[0].denominator != null)
+      await write('Share of ' + money(String(groups[0].denominator)) + ' in-scope cash');
+    for (const [k, v] of Object.entries(f.fields)) {
+      if (groups.length && (k === 'in_scope_total' || groups.some((row) => row.group === k)))
+        continue;
+      await write(label(k) + ': ' + fieldText(k, v));
+    }
     const amounts = exactSourceAmounts(f);
     if (amounts && f.citations.length) await write('Citation · ' + amounts, 10);
     for (const c of f.citations) {
@@ -208,8 +235,16 @@ export async function reportPdf(r: ReportDetail): Promise<Blob> {
           .filter(Boolean)
           .join(' · '),
       );
-      for (const url of new Set([external(c.source_url), external(c.original_url)]))
-        if (url) await write(url, 10, url);
+      const original = sourceReaderUrl(c),
+        source = external(c.source_url);
+      if (original)
+        await write(
+          (c.document_id || c.original_url ? 'Open original' : 'View source') +
+            (c.pdf_page ? ' · page ' + c.pdf_page : ''),
+          10,
+          original,
+        );
+      if (source && source !== original) await write('View source', 10, source);
     }
     for (const q of f.qualifications) await write(displayNote(q));
     y -= 10;

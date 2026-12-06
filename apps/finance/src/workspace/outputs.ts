@@ -1,5 +1,5 @@
 import type { ExportKind, Finding, ReportDetail, Scalar } from './api';
-import { day, scopeText } from './pieces';
+import { day, scopeText, sourceReaderUrl } from './pieces';
 
 export const outputLabels: Record<ExportKind, string> = {
   payment: 'Export payment CSV',
@@ -90,6 +90,12 @@ export function displayNote(text: string) {
 }
 export function fieldText(key: string, value: Scalar) {
   if (value === null) return 'Not reported';
+  if (
+    typeof value === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    /date|period_start|period_end|cutoff|_on$/.test(key)
+  )
+    return day(value);
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (monetaryFields.has(key)) return money(String(value));
   if (key.endsWith('_percent') && /^-?\d+(\.\d+)?$/.test(String(value))) return String(value) + '%';
@@ -124,7 +130,7 @@ export function findingCitation(f: Finding) {
         c.pdf_page ? 'Page ' + c.pdf_page : null,
         c.source_version ? 'Source version ' + c.source_version : null,
         c.retrieved_at ? 'Retrieved ' + day(c.retrieved_at) : null,
-        c.source_url,
+        sourceReaderUrl(c),
       ]
         .filter(Boolean)
         .join(' · '),

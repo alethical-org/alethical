@@ -280,3 +280,17 @@
   outline: 2px solid #754bca;
   outline-offset: 2px;
 }
+
+.wk-report-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 1rem;
+  margin: 1rem 0 1.5rem;
+}
+.wk-report-tools [role='status']:empty {
+  display: none;
+}
+.wk-source + .wk-source {
+  margin-top: 1rem;
+}

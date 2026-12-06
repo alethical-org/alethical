@@ -1,3 +1,4 @@
+import { hrefFor } from '../routes';
 import { useState, type ReactNode } from 'react';
 import type { Read } from '../api/read';
 import { Link, useLocation } from '../router';
@@ -190,44 +191,53 @@ export function Paged<T extends { id: string }>({
     </>
   );
 }
+export function heldSourcePath(c: Citation) {
+  return c.document_id
+    ? hrefFor(
+        'source-document',
+        { id: c.document_id },
+        { page: String(c.pdf_page ?? c.page ?? 1), version: c.source_version ?? null },
+      )
+    : null;
+}
+export function sourceReaderUrl(c: Citation) {
+  const path = heldSourcePath(c);
+  return path
+    ? new URL(path, window.location.origin).href
+    : (external(c.original_url) ?? external(c.source_url));
+}
 export function Source({ citation: c }: { citation: Citation }) {
   const url = external(c.source_url),
+    localPath = heldSourcePath(c),
     original = external(c.original_url),
-    label = [c.source, c.locator].filter(Boolean).join(' · ');
+    page = c.pdf_page ?? c.page;
   return (
     <div className="wk-source">
       {url ? (
         <a href={url} target="_blank" rel="noreferrer">
-          {label}
+          {c.source}
         </a>
       ) : (
-        label
+        <strong>{c.source}</strong>
       )}
-      {c.retrieved_at && <span> · Retrieved {day(c.retrieved_at)}</span>}
-      {c.document_id && (
-        <>
-          {' '}
-          ·{' '}
-          <LocalLink
-            path={
-              '/research/documents/' +
-              encodeURIComponent(c.document_id) +
-              '?page=' +
-              (c.pdf_page ?? c.page ?? 1)
-            }
-          >
-            Open original{c.pdf_page ? ' · page ' + c.pdf_page : ''}
-          </LocalLink>
-        </>
-      )}
-      {original && original !== url && !c.document_id && (
-        <>
-          {' '}
-          ·{' '}
+      <div>
+        {[
+          page ? 'Page ' + page : '',
+          c.locator,
+          c.retrieved_at ? 'Retrieved ' + day(c.retrieved_at) : 'Retrieval date not recorded',
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </div>
+      {localPath ? (
+        <LocalLink path={localPath}>Open original{page ? ' · page ' + page : ''}</LocalLink>
+      ) : (
+        original &&
+        original !== url && (
           <a href={original} target="_blank" rel="noreferrer">
             Open original
           </a>
-        </>
+        )
       )}
     </div>
   );

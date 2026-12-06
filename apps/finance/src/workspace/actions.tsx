@@ -104,6 +104,11 @@ function ReportAction({
     else kept.delete(key);
   }, [accessToken, canEdit, context, findings, key, progress, sourceVersion]);
   if (!canEdit) return null;
+  const older =
+    keptOwner === accessToken
+      ? [...kept.entries()].filter(([k]) => k !== key).map(([, group]) => group)
+      : [];
+  const olderCount = older.reduce((count, group) => count + group.findings.length, 0);
   const current = { context, sourceVersion, findings };
   function launch(mode: 'selected' | 'all_filtered', button: HTMLButtonElement) {
     opener.current = button;
@@ -116,34 +121,37 @@ function ReportAction({
   };
   return (
     <div className="wk-actions">
-      {(progress || findings.length > 0) && (
+      {(progress || findings.length > 0 || olderCount > 0) && (
         <button
           type="button"
           className={progress ? 'f-btn-secondary' : 'f-btn'}
           onClick={(e) => launch('selected', e.currentTarget)}
         >
-          {progress ? 'Save progress' : 'Add to My Reports (' + findings.length + ')'}
+          {progress
+            ? 'Save progress'
+            : findings.length
+              ? 'Add to My Reports (' + findings.length + ')'
+              : 'Add kept findings (' + olderCount.toLocaleString('en-US') + ')'}
         </button>
       )}
-      {!progress && allFilteredCount !== undefined && allFilteredCount > 0 && (
-        <button
-          type="button"
-          className="f-btn-secondary"
-          onClick={(e) => launch('all_filtered', e.currentTarget)}
-        >
-          Add all filtered results ({allFilteredCount.toLocaleString('en-US')})
-        </button>
-      )}
+      {!progress &&
+        allFilteredCount !== undefined &&
+        allFilteredCount > 0 &&
+        allFilteredCount !== findings.length && (
+          <button
+            type="button"
+            className="f-btn-secondary"
+            onClick={(e) => launch('all_filtered', e.currentTarget)}
+          >
+            Add all filtered results ({allFilteredCount.toLocaleString('en-US')})
+          </button>
+        )}
       {open && (
         <DraftPicker
           key={key + accessToken}
           mode={open}
           current={current}
-          older={
-            keptOwner === accessToken
-              ? [...kept.entries()].filter(([k]) => k !== key).map(([, v]) => v)
-              : []
-          }
+          older={older}
           count={allFilteredCount ?? 0}
           progress={progress}
           close={close}
@@ -196,7 +204,7 @@ function DraftPicker({
     ...new Map([...earlier, ...(drafts.data?.items ?? [])].map((r) => [r.id, r])).values(),
   ];
   const [destination, setDestination] = useState('new');
-  const [title, setTitle] = useState(current.context.question || 'Untitled report');
+  const [editedTitle, setTitle] = useState<string | null>(null);
   const groups = [current, ...older];
   const [checked, setChecked] = useState<Set<string>>(
     () => new Set(current.findings.map((f) => '0:' + f.id)),
@@ -237,6 +245,9 @@ function DraftPicker({
     if (ids.length) selections.push({ ...base, mode: 'selected', ids });
   });
   const num = selections.reduce((n, s) => n + (s.mode === 'selected' ? s.ids.length : count), 0);
+  const title =
+    editedTitle ??
+    ((progress ? current.context.question : selections[0]?.context.question) || 'Untitled report');
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if ((!num && !progress) || !drafts.data || busy) return;
@@ -279,12 +290,12 @@ function DraftPicker({
     const payload = target
       ? {
           expected_revision: target.revision,
-          contexts: [current.context],
+          contexts: progress ? [current.context] : selections.map((s) => s.context),
           add_groups: selections,
         }
       : {
           title: title.trim() || 'Untitled report',
-          contexts: [current.context],
+          contexts: progress ? [current.context] : selections.map((s) => s.context),
           groups: selections,
         };
     const r = await write<ReportDetail>(
@@ -320,31 +331,33 @@ function DraftPicker({
         <h2 ref={initial} tabIndex={-1} id={headingId}>
           {progress ? 'Save progress' : 'Add to My Reports'}
         </h2>
-        {groups.map((g, i) => (
-          <fieldset className="wk-choicegroup" key={keyOf(g.context, g.sourceVersion)}>
-            <legend>{g.context.question}</legend>
-            {i === 0 && mode === 'all_filtered' ? (
-              <label className="wk-check">
-                <input type="checkbox" checked={whole} onChange={() => setWhole((v) => !v)} />
-                All {count.toLocaleString('en-US')} filtered records
-              </label>
-            ) : (
-              g.findings.map((f) => (
-                <label className="wk-check" key={f.id}>
-                  <input
-                    type="checkbox"
-                    checked={checked.has(i + ':' + f.id)}
-                    onChange={() => toggle(i + ':' + f.id)}
-                  />
-                  <span>
-                    {f.title}
-                    {f.detail && <small>{f.detail}</small>}
-                  </span>
+        {groups.map((g, i) =>
+          !g.findings.length && (i > 0 || mode !== 'all_filtered') ? null : (
+            <fieldset className="wk-choicegroup" key={keyOf(g.context, g.sourceVersion)}>
+              <legend>{g.context.question}</legend>
+              {i === 0 && mode === 'all_filtered' ? (
+                <label className="wk-check">
+                  <input type="checkbox" checked={whole} onChange={() => setWhole((v) => !v)} />
+                  All {count.toLocaleString('en-US')} filtered records
                 </label>
-              ))
-            )}
-          </fieldset>
-        ))}
+              ) : (
+                g.findings.map((f) => (
+                  <label className="wk-check" key={f.id}>
+                    <input
+                      type="checkbox"
+                      checked={checked.has(i + ':' + f.id)}
+                      onChange={() => toggle(i + ':' + f.id)}
+                    />
+                    <span>
+                      {f.title}
+                      {f.detail && <small>{f.detail}</small>}
+                    </span>
+                  </label>
+                ))
+              )}
+            </fieldset>
+          ),
+        )}
         {drafts.failed && (
           <p role="alert">
             Couldn’t load your drafts{' '}
