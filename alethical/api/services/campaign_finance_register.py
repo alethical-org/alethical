@@ -1199,6 +1199,7 @@ def committees(
         filters.append(filer.kind == schema.CampaignFinanceFilerKind(kind))
     if kind == "candidate_committee" and party is not None:
         filters.append(filer.party == party)
+    earlier_matches = None
     matched_earlier_name = literal(None)
     if query:
         match = name_match or name_contains
@@ -1206,23 +1207,30 @@ def committees(
         if earlier_names:
             prior = aliased(schema.CampaignFinanceFiler)
             version = schema.CampaignFinanceFilingSnapshot
-            earlier = (
-                select(prior.name)
+            # Latest matching earlier spelling per registration. Resolve the list
+            # once so the result and the displayed name use the same held row.
+            earlier_matches = (
+                select(prior.registration_number, prior.name)
+                .select_from(prior)
                 .join(version, version.id == prior.snapshot_id)
+                .join(filer, filer.registration_number == prior.registration_number)
                 .where(
-                    prior.registration_number == filer.registration_number,
+                    *filters,
                     prior.name != filer.name,
                     version.status == schema.CampaignFinanceSnapshotStatus.loaded,
                     version.fetch_completed_at < snapshot.fetch_completed_at,
                     match(prior.name, query),
                 )
-                .order_by(version.fetch_completed_at.desc(), prior.name)
-                .limit(1)
-                .correlate(filer)
-                .scalar_subquery()
+                .distinct(prior.registration_number)
+                .order_by(
+                    prior.registration_number,
+                    version.fetch_completed_at.desc(),
+                    prior.name,
+                )
+                .subquery()
             )
-            matched_earlier_name = earlier
-            named = or_(named, earlier.is_not(None))
+            matched_earlier_name = earlier_matches.c.name
+            named = or_(named, matched_earlier_name.is_not(None))
         filters.append(
             or_(named, name_contains(filer.registration_number, query))
             if search_registration
@@ -1241,6 +1249,11 @@ def committees(
         filer.captured_at,
         matched_earlier_name.label("matched_earlier_name"),
     ).where(*filters)
+    if earlier_matches is not None:
+        matching_filers = matching_filers.select_from(filer).outerjoin(
+            earlier_matches,
+            earlier_matches.c.registration_number == filer.registration_number,
+        )
     if filed_type:
         if release is None:
             matching_filers = matching_filers.where(literal(False))
