@@ -331,9 +331,9 @@ def directory(
                 select(member)
                 .where(member.id.in_(member_ids))
                 .options(
-                    selectinload(member.service_periods).selectinload(period.chamber),
-                    selectinload(member.service_periods).selectinload(period.district),
-                    selectinload(member.service_periods).selectinload(period.session),
+                    selectinload(member.service_periods).joinedload(period.chamber),
+                    selectinload(member.service_periods).joinedload(period.district),
+                    selectinload(member.service_periods).joinedload(period.session),
                 )
             )
         }

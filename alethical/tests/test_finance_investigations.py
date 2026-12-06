@@ -84,6 +84,32 @@ def test_document_answer_and_save_use_the_same_sources(finance_api, finance_db):
     )["findings"] == [finding]
 
 
+def test_vendor_year_choices_use_the_published_files_measurement(
+    finance_api, finance_db, board
+):
+    from sqlalchemy import event
+    from alethical.db import models
+
+    snapshot = finance_db.get(
+        models.CampaignFinanceSnapshot, board.expenditures_snapshot_id
+    )
+    snapshot.rows_by_year = {"2026": 1}
+    finance_db.flush()
+    sql = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        sql.append(" ".join(statement.lower().split()))
+
+    bind = finance_db.get_bind()
+    event.listen(bind, "before_cursor_execute", record)
+    try:
+        ranked = finance_api.get(URL + "/vendor-ranking").json()["data"]
+    finally:
+        event.remove(bind, "before_cursor_execute", record)
+    assert ranked["years"] == [2026]
+    assert not any("select distinct cf_expenditure_row.year" in stmt for stmt in sql)
+
+
 def test_rank_uses_the_whole_year_and_exact_name_comparison(
     finance_api, finance_db, board
 ):  # noqa: F811
