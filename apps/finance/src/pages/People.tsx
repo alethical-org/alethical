@@ -1,8 +1,7 @@
 import { RECORDS_CHANGED, useVersionedRead } from '../api/versionedRead';
 import { useRef, type FormEvent } from 'react';
 import { currentChamber, legislatorDistrictLine } from '@alethical/shared/legislatorProfile';
-import { apiPath, useRead } from '../api/read';
-import { copyDate, type ServedCounts } from '../landing/counts';
+import { apiPath } from '../api/read';
 import { Link, useLocation } from '../router';
 import { useLiveSearch } from '../search/useLiveSearch';
 import { withFrom } from '../returnContext';
@@ -299,8 +298,6 @@ export function People(_props: { match: RouteMatch }) {
         : '';
   const filterOptions = data?.type === type ? data : undefined;
   const electionYear = state.scope === 'past' ? 'past' : state.year;
-  const served = useRead<ServedCounts>('finance/landing/counts');
-  const legislatureDate = served.data ? copyDate(served.data, 'current_legislature_bills') : null;
   return (
     <main id="main" className="f-page">
       <div className="f-content">
@@ -646,12 +643,7 @@ export function People(_props: { match: RouteMatch }) {
       <SourcesAndUpdates
         groups={[
           { source: 'Minnesota Secretary of State', items: ['Candidate records'] },
-          {
-            source: 'Minnesota Legislature',
-            items: [
-              legislatureDate ? `Service records updated ${legislatureDate}` : 'Service records',
-            ],
-          },
+          { source: 'Minnesota Legislature', items: ['Service records'] },
         ]}
       />
     </main>

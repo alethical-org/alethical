@@ -99,14 +99,26 @@ def ranking(
         return base
     model = printed.model
     snapshot = source.snapshot_id
-    years = list(
-        db.scalars(
-            select(model.year)
-            .distinct()
-            .where(model.snapshot_id == snapshot, model.year.is_not(None))
-            .order_by(model.year.desc())
+    measured, active = db.execute(
+        select(
+            m.CampaignFinanceSnapshot.rows_by_year,
+            exists().where(
+                m.IdentityConfirmation.active, m.IdentityConfirmation.record_kind == key
+            ),
+        ).where(m.CampaignFinanceSnapshot.id == snapshot)
+    ).one()
+    if measured is None:
+        # Older files without this measurement still use their exact rows.
+        years = list(
+            db.scalars(
+                select(model.year)
+                .distinct()
+                .where(model.snapshot_id == snapshot, model.year.is_not(None))
+                .order_by(model.year.desc())
+            )
         )
-    )
+    else:
+        years = sorted((int(y) for y, count in measured.items() if count), reverse=True)
     year = year if year is not None else next(iter(years), None)
     if year is None or year not in years:
         return {**base, "years": years}
@@ -139,13 +151,6 @@ def ranking(
         )
         .select_from(scoped)
         .subquery()
-    )
-    active = db.scalar(
-        select(
-            exists().where(
-                m.IdentityConfirmation.active, m.IdentityConfirmation.record_kind == key
-            )
-        )
     )
     checked = literal(0)
     stmt = select(scoped)
