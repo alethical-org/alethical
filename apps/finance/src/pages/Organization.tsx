@@ -1,3 +1,4 @@
+import { ChamberPosition, ChamberPrograms } from './roles/ChamberPrograms';
 import { MediaBuysCard } from './media/MediaBuysCard';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { formatDay } from '../ui/money';
@@ -378,6 +379,13 @@ function Profile({
           )}
         </header>
         <div className="org-sections">
+          {principals.some((p) => p.record_key === '444') && (
+            <>
+              <ChamberPrograms here={here} />
+              <ChamberPosition here={here} />
+            </>
+          )}
+
           <ProfileMoneySection
             id="org-lobbying"
             title="Lobbying"

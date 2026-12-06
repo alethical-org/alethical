@@ -1,0 +1,296 @@
+.wk-page h1,
+.wk-page h2,
+.wk-page h3,
+.wk-dialog h2 {
+  color: #101e23;
+  margin: 0;
+  line-height: 1.23;
+}
+.wk-page h1 {
+  font-size: clamp(1.8rem, 3vw, 2.65rem);
+  overflow-wrap: anywhere;
+}
+.wk-page h2,
+.wk-dialog h2 {
+  font-size: 1.35rem;
+}
+.wk-page h3 {
+  font-size: 1.05rem;
+}
+.wk-page small,
+.wk-dialog small,
+.wk-page h2 small {
+  color: #53616a;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.wk-page li small,
+.wk-dialog label small {
+  display: block;
+  margin-top: 0.25rem;
+}
+.wk-head,
+.wk-row,
+.wk-actions,
+.wk-inline,
+.wk-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
+}
+.wk-head,
+.wk-row {
+  justify-content: space-between;
+}
+.wk-card,
+.wk-dialog {
+  box-sizing: border-box;
+  background: white;
+  border: 1px solid #cbd2d5;
+  border-radius: 10px;
+  padding: clamp(18px, 2.2vw, 30px);
+}
+.wk-card {
+  margin: 1.3rem 0;
+  overflow-wrap: anywhere;
+}
+.wk-card > h2,
+.wk-card > .wk-head,
+.wk-dialog h2 {
+  margin-bottom: 1rem;
+}
+.wk-card p,
+.wk-dialog p {
+  line-height: 1.55;
+  margin: 0.75rem 0;
+}
+.wk-card > :last-child {
+  margin-bottom: 0;
+}
+.wk-list,
+.wk-findings {
+  margin: 0;
+  padding: 0;
+}
+.wk-list {
+  list-style: none;
+}
+.wk-findings {
+  padding-inline-start: 1.6rem;
+}
+.wk-list li,
+.wk-findings li {
+  padding: 0.8rem 0;
+}
+.wk-list li + li,
+.wk-findings li + li,
+.wk-section + .wk-section,
+.wk-total {
+  border-top: 1px solid #dfe4e5;
+}
+.wk-section + .wk-section,
+.wk-total {
+  padding-top: 1rem;
+}
+.wk-section {
+  margin: 0.9rem 0;
+}
+.wk-row a,
+.wk-card a,
+.wk-notice a {
+  color: #085b70;
+  font-weight: 650;
+  text-underline-offset: 3px;
+}
+.wk-text,
+.wk-notice button {
+  border: 0;
+  background: none;
+  padding: 0.45rem 0.3rem;
+  color: #085b70;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.wk-text:hover,
+.wk-notice button:hover {
+  text-decoration: underline;
+}
+.wk-page button:focus-visible,
+.wk-dialog :focus-visible,
+.wk-actions :focus-visible {
+  outline: 2px solid #754bca;
+  outline-offset: 3px;
+}
+.wk-page button:disabled,
+.wk-actions button:disabled,
+.wk-dialog button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.wk-field {
+  display: grid;
+  gap: 0.45rem;
+  font-weight: 650;
+  margin: 1rem 0;
+  max-width: 42rem;
+}
+.wk-field .f-field {
+  width: 100%;
+  min-width: 0;
+}
+.wk-field select {
+  padding-inline-end: 2.2rem;
+}
+.wk-choicegroup {
+  border: 0;
+  margin: 1.3rem 0;
+  padding: 0;
+}
+.wk-choicegroup legend {
+  font-weight: 650;
+  margin-bottom: 0.5rem;
+}
+.wk-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.55rem 0;
+}
+.wk-check input {
+  margin-top: 0.3rem;
+}
+.wk-dialog {
+  width: min(calc(100% - 2rem), 38rem);
+  max-height: 86dvh;
+  overscroll-behavior: contain;
+  font: inherit;
+  color: #15232a;
+}
+.wk-dialog::backdrop {
+  background: rgb(11 31 42 / 48%);
+}
+.wk-dialog h2:focus {
+  outline: none;
+}
+.wk-notice {
+  background: #102a35;
+  border-radius: 7px;
+  padding: 0.55rem 1rem;
+  color: white;
+}
+.wk-notice a,
+.wk-notice button {
+  color: #a8e4f4;
+}
+.wk-facts {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0.7rem 0;
+}
+.wk-facts div {
+  display: grid;
+  grid-template-columns: minmax(8rem, 13rem) minmax(0, 1fr);
+  gap: 1rem;
+}
+.wk-facts dt,
+.wk-source {
+  color: #52616a;
+}
+.wk-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.wk-source {
+  margin: 0.5rem 0;
+  overflow-wrap: anywhere;
+}
+.wk-copy {
+  font-size: 0.9rem;
+  margin-inline-start: 0.7rem;
+}
+.wk-total {
+  font-variant-numeric: tabular-nums;
+}
+.wk-picker {
+  max-width: 42rem;
+}
+@media (max-width: 767px) {
+  .wk-dialog {
+    width: 100%;
+    max-width: 100%;
+    max-height: 88dvh;
+    margin: auto 0 0;
+    border-radius: 12px 12px 0 0;
+  }
+  .wk-facts div {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+  }
+  .wk-row > span {
+    font-size: 0.9rem;
+  }
+  .wk-head {
+    align-items: flex-start;
+  }
+  .wk-notice {
+    width: 100%;
+  }
+}
+.wk-chart {
+  overflow-x: auto;
+  margin-block: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.wk-chart table {
+  border-collapse: collapse;
+}
+.wk-chart caption {
+  text-align: left;
+  margin-bottom: 0.45rem;
+  font-weight: 650;
+}
+.wk-chart :is(th, td) {
+  padding: 0.4rem 0.7rem;
+  border-bottom: 1px solid #dce2e5;
+  text-align: left;
+}
+.wk-chart td {
+  white-space: nowrap;
+}
+
+.wk-finding-actions {
+  margin-top: 0.6rem;
+  column-gap: 1.25rem;
+}
+.wk-finding-actions :is(a, button),
+.wk-details > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+.wk-details > summary {
+  display: list-item;
+  align-content: center;
+  width: fit-content;
+  cursor: pointer;
+}
+.wk-details > summary:focus-visible {
+  outline: 2px solid #754bca;
+  outline-offset: 2px;
+}
+
+.wk-report-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 1rem;
+  margin: 1rem 0 1.5rem;
+}
+.wk-report-tools [role='status']:empty {
+  display: none;
+}
+.wk-source + .wk-source {
+  margin-top: 1rem;
+}

@@ -457,6 +457,20 @@ describe('Committee source notices', () => {
 });
 
 describe('Committee page', () => {
+  it('opens the Pro Jobs Majority source-backed case from the matching committee', async () => {
+    const answers: Answers = JSON.parse(
+      JSON.stringify(loadedAnswers()).replaceAll('90001', '41047'),
+    );
+    await render('/money/committees/41047', answers);
+    const link = [...container.querySelectorAll('a')].find((a) =>
+      a.textContent?.includes('Chamber contributions and Pro Jobs Majority ad spending'),
+    );
+    const dest = new URL(link!.href);
+    expect(dest.pathname).toBe('/investigate');
+    expect(dest.searchParams.get('q')).toBe('Pro Jobs Majority');
+    expect(dest.searchParams.get('from')).toBe('/money/committees/41047');
+  });
+
   it('says a missing official spending total in words, never as $0', async () => {
     await render(
       '/money/committees/90001',

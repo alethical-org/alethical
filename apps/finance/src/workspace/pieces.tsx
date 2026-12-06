@@ -1,0 +1,273 @@
+import { hrefFor } from '../routes';
+import { useState, type ReactNode } from 'react';
+import type { Read } from '../api/read';
+import { Link, useLocation } from '../router';
+import { safeFrom, withFrom } from '../returnContext';
+import {
+  collectionPath,
+  useWorkspace,
+  type Collection,
+  type Citation,
+  type InvestigationContext,
+  type ReportDetail,
+} from './api';
+
+export function day(iso: string | null | undefined) {
+  if (!iso) return '';
+  const date = new Date(iso.length === 10 ? iso + 'T12:00:00Z' : iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: iso.length === 10 ? 'UTC' : 'America/Chicago',
+  });
+}
+export function local(path: string) {
+  return safeFrom(path) ?? null;
+}
+export function external(url: string | null | undefined) {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    return ['https:', 'http:'].includes(u.protocol) ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+export function scopeText(context: InvestigationContext, report?: ReportDetail) {
+  const s = context.scope;
+  const parts: string[] = [];
+  function add(name: string, value: unknown) {
+    if ((typeof value === 'string' && value.trim()) || typeof value === 'number')
+      parts.push(name + ': ' + value);
+  }
+  function words(value: unknown) {
+    return typeof value === 'string' ? value.replaceAll('-', ' ').replaceAll('_', ' ') : '';
+  }
+  if (s.kind === 'payee') add('Payee as filed', s.term);
+  if (s.kind === 'purpose') add('Filed purpose', s.term);
+  if (s.kind === 'vendor_names') add('Vendor name', s.term);
+  if (s.kind === 'research') {
+    const topics: Record<string, string> = {
+      pcr: 'PCR program',
+      bills: 'Legislation',
+    };
+    add('Research topic', topics[String(s.topic)] ?? words(s.topic));
+    add('Records', words(s.tab));
+    add('Search', s.q);
+    add('Account type', words(s.account_type));
+    if (s.doctype && s.doctype !== 'all')
+      add('Document type', s.doctype === 'orders' ? 'Orders and contracts' : words(s.doctype));
+    if (s.pdf_only) parts.push('Has filing PDF');
+  }
+  if (s.kind === 'race_watch') {
+    add('Race', s.race);
+    add('Earlier filing cutoff', s.baseline);
+    add('Later filing cutoff', s.comparison);
+  }
+  if (s.kind === 'role_records') {
+    add('Records', words(s.view));
+    add('Search', s.q);
+    add('Person', s.person);
+    add('Role', s.role);
+    add('Committee registration', s.committee);
+    add('Jurisdiction', s.jurisdiction);
+    add('Filing cutoff', s.cutoff);
+    if (s.view === 'connections') parts.push(s.during ? 'During service' : 'Any time');
+    if (s.view === 'transfers') add('Transfers', s.direction);
+  }
+  if (s.kind === 'payee' || s.kind === 'purpose') {
+    add('Record type', 'Campaign expenditures');
+    if (!s.year) {
+      parts.push('All filing years');
+      const partial = report?.evidence_sets?.some((set) =>
+        (set.context_ids ?? [set.context_id]).includes(context.id ?? ''),
+      );
+      if (report && !partial) {
+        const years = new Set<string>();
+        for (const finding of report.findings) {
+          const belongs = context.id
+            ? finding.context_ids.includes(context.id)
+            : report.contexts.length === 1;
+          const year = String(finding.fields.filing_year ?? '');
+          if (belongs && /^\d{4}$/.test(year)) years.add(year);
+        }
+        if (years.size)
+          add(
+            (years.size === 1 ? 'Filing year' : 'Filing years') + ' in saved findings',
+            [...years].sort().join(', '),
+          );
+      }
+    }
+  }
+  add('Filing year', s.year);
+  add('Payer registration', s.payer);
+  add('Committee registration', s.registration);
+  return parts.join(' · ');
+}
+export function repeatsTitle(title: string, question: string) {
+  const normalize = (value: string) =>
+    value
+      .trim()
+      .replace(/[?!.]+$/, '')
+      .toLocaleLowerCase();
+  return normalize(title) === normalize(question);
+}
+export function meaningfulTrail(context: InvestigationContext) {
+  return context.trail.filter(
+    (t) => !['/', '/home'].includes(t.path) && t.path !== context.position,
+  );
+}
+export function LocalLink({
+  path,
+  children,
+  from = true,
+}: {
+  path: string;
+  children: ReactNode;
+  from?: boolean;
+}) {
+  const loc = useLocation(),
+    url = local(path);
+  return url ? (
+    <Link to={from ? withFrom(url, loc.pathname + loc.search) : url}>{children}</Link>
+  ) : (
+    <>{children}</>
+  );
+}
+export function Load<T>({
+  read,
+  children,
+  missing = 'This record is not held',
+}: {
+  read: Read<T>;
+  children: (value: T) => ReactNode;
+  missing?: string;
+}) {
+  if (read.notFound) return <p role="status">{missing}</p>;
+  if (read.failed && !read.data)
+    return (
+      <p role="alert">
+        Couldn’t load this view{' '}
+        <button type="button" className="wk-text" onClick={read.retry}>
+          Try again
+        </button>
+      </p>
+    );
+  if (!read.data) return <p role="status">Loading…</p>;
+  return (
+    <>
+      {children(read.data)}
+      {read.failed && (
+        <p role="alert">
+          Couldn’t refresh this view{' '}
+          <button type="button" onClick={read.retry}>
+            Try again
+          </button>
+        </p>
+      )}
+    </>
+  );
+}
+export function Paged<T extends { id: string }>({
+  resource,
+  filters = {},
+  empty,
+  render,
+}: {
+  resource: string;
+  filters?: Record<string, string>;
+  empty: string;
+  render: (item: T) => ReactNode;
+}) {
+  const [before, setBefore] = useState<T[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const read = useWorkspace<Collection<T>>(collectionPath(resource, cursor, filters));
+  const items = [
+    ...new Map([...before, ...(read.data?.items ?? [])].map((i) => [i.id, i])).values(),
+  ];
+  return (
+    <>
+      <ul className="wk-list">
+        {items.map((i) => (
+          <li key={i.id}>{render(i)}</li>
+        ))}
+      </ul>
+      <Load read={read}>
+        {(page) => (
+          <>
+            {!items.length && <p>{empty}</p>}
+            {page.next_cursor && (
+              <button
+                type="button"
+                className="f-btn-secondary"
+                onClick={() => {
+                  setBefore(items);
+                  setCursor(page.next_cursor);
+                }}
+              >
+                Show more
+              </button>
+            )}
+          </>
+        )}
+      </Load>
+    </>
+  );
+}
+export function heldSourcePath(c: Citation) {
+  return c.document_id
+    ? hrefFor(
+        'source-document',
+        { id: c.document_id },
+        { page: String(c.pdf_page ?? c.page ?? 1), version: c.source_version ?? null },
+      )
+    : null;
+}
+export function sourceReaderUrl(c: Citation) {
+  const path = heldSourcePath(c);
+  return path
+    ? new URL(path, window.location.origin).href
+    : (external(c.original_url) ?? external(c.source_url));
+}
+export function retrievalLine(c: Citation) {
+  if (!c.retrieved_at) return 'Retrieval date not recorded';
+  const sourceKind =
+    c.document_id || c.original_url
+      ? 'Original retrieved'
+      : /\bdownload\b/i.test(c.locator ?? '') || /\.csv(?:[?#]|$)/i.test(c.source_url ?? '')
+        ? 'Download retrieved'
+        : 'Retrieved';
+  return sourceKind + ' ' + day(c.retrieved_at);
+}
+export function Source({ citation: c }: { citation: Citation }) {
+  const url = external(c.source_url),
+    localPath = heldSourcePath(c),
+    original = external(c.original_url),
+    page = c.pdf_page ?? c.page;
+  return (
+    <div className="wk-source">
+      {url ? (
+        <a href={url} target="_blank" rel="noreferrer">
+          {c.source}
+        </a>
+      ) : (
+        <strong>{c.source}</strong>
+      )}
+      <div>
+        {[page ? 'Page ' + page : '', c.locator, retrievalLine(c)].filter(Boolean).join(' · ')}
+      </div>
+      {localPath ? (
+        <LocalLink path={localPath}>Open original{page ? ' · page ' + page : ''}</LocalLink>
+      ) : (
+        original &&
+        original !== url && (
+          <a href={original} target="_blank" rel="noreferrer">
+            Open original
+          </a>
+        )
+      )}
+    </div>
+  );
+}

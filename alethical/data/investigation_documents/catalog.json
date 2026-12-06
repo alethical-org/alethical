@@ -1,0 +1,1071 @@
+{
+  "documents": {
+    "board-20010-2026-E-0": {
+      "title": "HRCC, 2026 Pre-General Report",
+      "official_url": "https://cfb.mn.gov/rptViewer/Main.php?do=viewPDF",
+      "sha256": "adfd59844932d7367e0a8c425f7a4c573eff5d7463ed3260ebcd516b505d16cd",
+      "retrieved_at": "2026-12-06T03:27:12+00:00",
+      "official_viewer_parameters": {
+        "searchType": "Candidate",
+        "downloadpdf": "true",
+        "year": "26",
+        "type": "ptu",
+        "period": "E",
+        "se": "0",
+        "regnum": "20010",
+        "amend": "0",
+        "disc": "",
+        "date": "",
+        "show": "0"
+      },
+      "retained": true
+    },
+    "board-19019-2026-E-0": {
+      "title": "Repinski, Aaron House Committee, 2026 Pre-General Report",
+      "official_url": "https://cfb.mn.gov/rptViewer/Main.php?do=viewPDF",
+      "sha256": "7ae59c062af1d0560a9f6c8b878c52b1efba97338692bc7a5d0602102ee84e4f",
+      "retrieved_at": "2026-12-06T03:27:13+00:00",
+      "official_viewer_parameters": {
+        "searchType": "Candidate",
+        "downloadpdf": "true",
+        "year": "26",
+        "type": "pcc",
+        "period": "E",
+        "se": "0",
+        "regnum": "19019",
+        "amend": "0",
+        "disc": "",
+        "date": "",
+        "show": "0"
+      },
+      "retained": true
+    },
+    "board-19237-2026-E-0": {
+      "title": "Larson, Leslie House Committee, 2026 Pre-General Report",
+      "official_url": "https://cfb.mn.gov/rptViewer/Main.php?do=viewPDF",
+      "sha256": "f1db52c89fa1906a21cbf2dc3464e6a55d362ab8f82397086d8e752d09b1d266",
+      "retrieved_at": "2026-12-06T03:27:14+00:00",
+      "official_viewer_parameters": {
+        "searchType": "Candidate",
+        "downloadpdf": "true",
+        "year": "26",
+        "type": "pcc",
+        "period": "E",
+        "se": "0",
+        "regnum": "19237",
+        "amend": "0",
+        "disc": "",
+        "date": "",
+        "show": "0"
+      },
+      "retained": true
+    },
+    "board-19205-2026-E-0": {
+      "title": "Heintzeman, Keri Senate Committee, 2026 Pre-General Report",
+      "official_url": "https://cfb.mn.gov/rptViewer/Main.php?do=viewPDF",
+      "sha256": "9ee109abd6b75c468d5afbc8e22bcf883e95c902c1e8427bf85b4246a7b1b14d",
+      "retrieved_at": "2026-12-06T03:27:15+00:00",
+      "official_viewer_parameters": {
+        "searchType": "Candidate",
+        "downloadpdf": "true",
+        "year": "26",
+        "type": "pcc",
+        "period": "E",
+        "se": "0",
+        "regnum": "19205",
+        "amend": "0",
+        "disc": "",
+        "date": "",
+        "show": "0"
+      },
+      "retained": true
+    },
+    "board-17782-2026-E-0": {
+      "title": "Heintzeman, Joshua House Committee, 2026 Pre-General Report",
+      "official_url": "https://cfb.mn.gov/rptViewer/Main.php?do=viewPDF",
+      "sha256": "2c3f4dff0a6415b07adf04232792f96b11727fa266f901702b72ca306f0293a0",
+      "retrieved_at": "2026-12-06T03:27:15+00:00",
+      "official_viewer_parameters": {
+        "searchType": "Candidate",
+        "downloadpdf": "true",
+        "year": "26",
+        "type": "pcc",
+        "period": "E",
+        "se": "0",
+        "regnum": "17782",
+        "amend": "0",
+        "disc": "",
+        "date": "",
+        "show": "0"
+      },
+      "retained": true
+    },
+    "board-19287-2026-C-0": {
+      "title": "Demuth, Lisa Gov Committee, 2026 Pre-Primary Report",
+      "official_url": "https://cfb.mn.gov/rptViewer/Main.php?do=viewPDF",
+      "sha256": "1c2d0f1861789ac959b2543072f3d9cf8b46b726884d02cb4c5f9ecaa34e5068",
+      "retrieved_at": "2026-12-06T03:27:16+00:00",
+      "official_viewer_parameters": {
+        "searchType": "Candidate",
+        "downloadpdf": "true",
+        "year": "26",
+        "type": "pcc",
+        "period": "C",
+        "se": "0",
+        "regnum": "19287",
+        "amend": "0",
+        "disc": "",
+        "date": "",
+        "show": "0"
+      },
+      "retained": true
+    },
+    "kstp-invoice-510114-1": {
+      "title": "KSTP invoice 510114-1",
+      "official_url": "https://files.fcc.gov/download/6fdc7759-1ab7-4716-a21b-0142c94b5fdc.pdf",
+      "sha256": "2502d04a43efd0cf601924860287c6914f8563951e23d350f362990e9587f854",
+      "retrieved_at": "2026-12-06T03:25:14+00:00",
+      "retained": true
+    },
+    "kstp-order-510114": {
+      "title": "KSTP order 510114",
+      "official_url": "https://files.fcc.gov/download/ed1d3122-551d-4bdf-be85-ba8307a73229.pdf",
+      "sha256": "ec6be67184feb2cb2a7d9f34249c67d3317058c91578ce90760af503b18bf8a9",
+      "retrieved_at": "2026-12-06T03:26:27+00:00",
+      "retained": true
+    },
+    "hf5-chamber": {
+      "title": "Minnesota Chamber of Commerce letter on HF 5",
+      "official_url": "https://www.house.mn.gov/comm/docs/DNnK2migK0yfdkavJpQA9g.pdf",
+      "sha256": "e5b5f92bda0704d651b2b016b24b0ba104e7ed07bc1bec539c8ed1ad5bdd3a7b",
+      "retrieved_at": "2026-12-06T03:25:14+00:00",
+      "retained": true
+    },
+    "senate-letter-neal": {
+      "title": "Senators’ letter to David Neal, Strategic Media Services",
+      "official_url": "https://www.welch.senate.gov/wp-content/uploads/2026/03/Sens.-Welch-and-Blumenthal-Letter-to-Strategic-Media-Services-Inc.pdf",
+      "sha256": "f1290ba8887ef6871e58905c8533909cacc8f786d0f320593c0a51422d2692af",
+      "retrieved_at": "2026-12-06T03:25:14+00:00",
+      "retained": true
+    },
+    "dc-register": {
+      "title": "District of Columbia corporate registration",
+      "official_url": "https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/Business_Licensing_and_Grants_WebMercator/MapServer/0/query?where=FILE_NUMBER%3D%27C00006736214%27+OR+UPPER%28BUSINESS_NAME%29+LIKE+%27NEBO%25MEDIA%25%27+OR+UPPER%28BUSINESS_NAME%29+LIKE+%27MHB+MEDIA%25%27+OR+UPPER%28BUSINESS_NAME%29+LIKE+%27STRATEGIC+MEDIA+SERVICES%25%27&outFields=FILE_NUMBER%2CENTITY_STATUS%2CLOCALE%2CMODELTYPE%2CBUSINESS_NAME%2CSUFFIX%2CBUSNIESS_ADDRESS_LINE1%2CBUSNIESS_ADDRESS_LINE2%2CBUSINESS_CITY%2CBUSINESS_STATE%2CZIPCODE%2CRA_NAME%2CEFFECTIVE_DATE%2CDATE_LAST_REPORT_FILED%2CGLOBALID&returnGeometry=false&f=json",
+      "sha256": "e663994761390b2767e50758c879ecd070fa6be8d5d3328ae979f9bf0df738b4",
+      "retrieved_at": "2026-12-06T03:28:01+00:00",
+      "retained": false
+    },
+    "dc-due-2023": {
+      "title": "2023 businesses with reports due, District of Columbia",
+      "official_url": "https://dlcp.dc.gov/sites/default/files/dc/sites/DLCP/publication/attachments/2023%20Businesses%20with%20Reports%20Due_0.pdf",
+      "sha256": "cee0bcc73f740b3b4952649a32f05a97f81822ed9bb64a546a46247fb6fda51e",
+      "retrieved_at": "2026-12-06T03:28:09+00:00",
+      "retained": false
+    },
+    "fec-johnson-2020": {
+      "title": "FEC Schedule B disbursements, Lacy Johnson for Congress, 2020 cycle",
+      "official_url": "https://www.fec.gov/data/disbursements/?committee_id=C00711689&two_year_transaction_period=2020&recipient_name=OLYMPIC+MEDIA",
+      "sha256": "dab5f0e52f550382ab18c51b46727de4607c7fbbf18cb3814a2ef5d97c8e272c",
+      "retrieved_at": "2026-12-06T03:30:56+00:00",
+      "retained": false
+    },
+    "board-41047-2022-D-0": {
+      "title": "Pro Jobs Majority, 2022 September Report",
+      "official_url": "https://cfb.mn.gov/rptViewer/Main.php?do=viewPDF",
+      "sha256": "a07f2354afe5d482ec610c537458ac8b0393c58f09bc5acff26ab4eda71c43e3",
+      "retrieved_at": "2026-12-06T04:23:14+00:00",
+      "official_viewer_parameters": {
+        "searchType": "Candidate",
+        "downloadpdf": "true",
+        "year": "22",
+        "type": "pcf",
+        "period": "D",
+        "se": "0",
+        "regnum": "41047",
+        "amend": "0",
+        "disc": "",
+        "date": "",
+        "show": "0"
+      },
+      "retained": true
+    },
+    "house-hf1242-agenda": {
+      "title": "House Transportation Finance and Policy Committee agenda, March 10, 2025",
+      "official_url": "https://www.house.mn.gov/comm/docs/GVhRFgIkf0KTBjBCXFF4qg.pdf",
+      "sha256": "ea68507fe10cf93ae9a3d16a51d19b28d7bebb644ac7dc80116818367bc8993d",
+      "retrieved_at": "2026-12-06T04:26:08+00:00",
+      "retained": true
+    },
+    "house-hf1242-minutes": {
+      "title": "House Transportation Finance and Policy Committee minutes, March 10, 2025",
+      "official_url": "https://www.house.mn.gov/comm/docs/UMxMXgqbRkSdPyYHtXxtAQ.pdf",
+      "sha256": "3fdd2175091414be698f7383298dd67f77e4f9c68782db0de425e99044c83bd7",
+      "retrieved_at": "2026-12-06T04:26:40+00:00",
+      "retained": true
+    },
+    "board-lobbying-2025-annual": {
+      "title": "Minnesota Board, 2025 principal disbursements and registered lobbyists",
+      "official_url": "https://www.lrl.mn.gov/docs/2026/other/261582.pdf",
+      "sha256": "298c8c07ab2d95785fd3357f3dd659703dcfc7f80c1425b8c1919cddfe88325f",
+      "retrieved_at": "2026-12-06T04:26:43+00:00",
+      "retained": false
+    },
+    "mn-trucking-industry": {
+      "title": "Minnesota Trucking Association, About the MTA",
+      "official_url": "https://www.mntrucking.org/about-the-mta",
+      "sha256": "3c949eacbbd7f415ceecf8370b8f12cbf4a957afc526f7ad9235c345f3ee6638",
+      "retrieved_at": "2026-12-06T04:26:40+00:00",
+      "retained": false
+    }
+  },
+  "board_rows": [
+    {
+      "registration": "20010",
+      "committee_name": "HRCC",
+      "vendor": "Dying to Film",
+      "vendor_as_printed_on_pdf": "Dying To Film",
+      "year": 2026,
+      "date": "2026-10-17",
+      "amount": "16867.88",
+      "unpaid": "0.00",
+      "in_kind": "No",
+      "type": "General Expenditure",
+      "purpose": "Other Services:Consulting",
+      "download_record_number": 220945,
+      "source_release": "e18ad741-b082-449d-8243-75d9931a7f75",
+      "citation": {
+        "document_id": "board-20010-2026-E-0",
+        "pdf_page": 55,
+        "locator": "Schedule B1 - EXP General Expenditures, Dying To Film, 10/17/2026, Other Services:Consulting"
+      },
+      "vendor_city": "Brainerd",
+      "vendor_state": "MN"
+    },
+    {
+      "registration": "19019",
+      "committee_name": "Repinski, Aaron House Committee",
+      "vendor": "Dying to Film",
+      "vendor_as_printed_on_pdf": "Dying to Film",
+      "year": 2026,
+      "date": "2026-10-13",
+      "amount": "2050.00",
+      "unpaid": "0.00",
+      "in_kind": "No",
+      "type": "Campaign Expenditure",
+      "purpose": "Advertising - general: Cable Ad",
+      "download_record_number": 174814,
+      "source_release": "e18ad741-b082-449d-8243-75d9931a7f75",
+      "citation": {
+        "document_id": "board-19019-2026-E-0",
+        "pdf_page": 11,
+        "locator": "Schedule B1 - CE Campaign Expenditures, Dying to Film, 10/13/2026, Advertising - general: Cable Ad"
+      },
+      "vendor_city": "Brainerd",
+      "vendor_state": "MN"
+    },
+    {
+      "registration": "19237",
+      "committee_name": "Larson, Leslie House Committee",
+      "vendor": "Dying to Film",
+      "vendor_as_printed_on_pdf": "Dying to Film",
+      "year": 2026,
+      "date": "2026-10-09",
+      "amount": "300.00",
+      "unpaid": "0.00",
+      "in_kind": "No",
+      "type": "Campaign Expenditure",
+      "purpose": "Other Services: Videographer",
+      "download_record_number": 160798,
+      "source_release": "e18ad741-b082-449d-8243-75d9931a7f75",
+      "citation": {
+        "document_id": "board-19237-2026-E-0",
+        "pdf_page": 14,
+        "locator": "Schedule B1 - CE Campaign Expenditures, Dying to Film, 10/09/2026, Other Services: Videographer"
+      },
+      "vendor_city": "Brainerd",
+      "vendor_state": "MN"
+    },
+    {
+      "registration": "19019",
+      "committee_name": "Repinski, Aaron House Committee",
+      "vendor": "Dying to Film",
+      "vendor_as_printed_on_pdf": "Dying to Film",
+      "year": 2026,
+      "date": "2026-09-24",
+      "amount": "2000.00",
+      "unpaid": "0.00",
+      "in_kind": "No",
+      "type": "Campaign Expenditure",
+      "purpose": "Advertising - general: Cable Ads",
+      "download_record_number": 374975,
+      "source_release": "e18ad741-b082-449d-8243-75d9931a7f75",
+      "citation": {
+        "document_id": "board-19019-2026-E-0",
+        "pdf_page": 11,
+        "locator": "Schedule B1 - CE Campaign Expenditures, Dying to Film, 09/24/2026, Advertising - general: Cable Ads"
+      },
+      "vendor_city": "Brainerd",
+      "vendor_state": "MN"
+    },
+    {
+      "registration": "19205",
+      "committee_name": "Heintzeman, Keri Senate Committee",
+      "vendor": "Dying to Film",
+      "vendor_as_printed_on_pdf": "Dying to Film",
+      "year": 2026,
+      "date": "2026-08-13",
+      "amount": "1000.00",
+      "unpaid": "0.00",
+      "in_kind": "No",
+      "type": "Campaign Expenditure",
+      "purpose": "Other Services: Videography",
+      "download_record_number": 167221,
+      "source_release": "e18ad741-b082-449d-8243-75d9931a7f75",
+      "citation": {
+        "document_id": "board-19205-2026-E-0",
+        "pdf_page": 11,
+        "locator": "Schedule B1 - CE Campaign Expenditures, Dying to Film, 08/13/2026, Other Services: Videography"
+      },
+      "vendor_city": "Brainerd",
+      "vendor_state": "MN"
+    },
+    {
+      "registration": "17782",
+      "committee_name": "Heintzeman, Joshua House Committee",
+      "vendor": "Dying to Film",
+      "vendor_as_printed_on_pdf": "Dying to Film",
+      "year": 2026,
+      "date": "2026-08-10",
+      "amount": "1000.00",
+      "unpaid": "0.00",
+      "in_kind": "No",
+      "type": "Campaign Expenditure",
+      "purpose": "Advertising - general: campaign ad",
+      "download_record_number": 370221,
+      "source_release": "e18ad741-b082-449d-8243-75d9931a7f75",
+      "citation": {
+        "document_id": "board-17782-2026-E-0",
+        "pdf_page": 10,
+        "locator": "Schedule B1 - CE Campaign Expenditures, Dying to Film, 08/10/2026, Advertising - general: campaign ad"
+      },
+      "vendor_city": "Brainerd",
+      "vendor_state": "MN"
+    },
+    {
+      "registration": "19287",
+      "committee_name": "Demuth, Lisa Gov Committee",
+      "vendor": "Strategic Media Services Inc",
+      "vendor_as_printed_on_pdf": "Strategic Media Services Inc",
+      "year": 2026,
+      "date": "2026-07-16",
+      "amount": "126180.00",
+      "unpaid": "0.00",
+      "in_kind": "No",
+      "type": "Campaign Expenditure",
+      "purpose": "Advertising - general: TV Advertising",
+      "download_record_number": 184743,
+      "source_release": "e18ad741-b082-449d-8243-75d9931a7f75",
+      "citation": {
+        "document_id": "board-19287-2026-C-0",
+        "pdf_page": 57,
+        "locator": "Schedule B1 - CE Campaign Expenditures, Strategic Media Services Inc, 07/16/2026, Advertising - general: TV Advertising"
+      },
+      "vendor_city": "Arlington ",
+      "vendor_state": "VA"
+    }
+  ],
+  "findings": {
+    "kstp-invoice": {
+      "kind": "station_invoice",
+      "title": "KSTP invoice 510114-1",
+      "fields": {
+        "invoice_number": "510114-1",
+        "order_number": "510114",
+        "alternative_order": "20155588",
+        "property": "KSTP_KSAX",
+        "advertiser": "Lisa Demuth for Governor Committee",
+        "bill_to": "Strategic Media Services",
+        "invoice_date": "2026-07-26",
+        "currency": "USD",
+        "gross_billed": "20445.00",
+        "listed_commission": "3066.75",
+        "net_amount_due": "17378.25",
+        "calculated_rate_percent": "15.0",
+        "invoice_period_start": "2026-06-29",
+        "invoice_period_end": "2026-07-21"
+      },
+      "citations": [
+        {
+          "document_id": "kstp-invoice-510114-1",
+          "pdf_page": 1,
+          "locator": "Invoice header and billing address"
+        },
+        {
+          "document_id": "kstp-invoice-510114-1",
+          "pdf_page": 10,
+          "locator": "Gross Total, Agency Commission, Net Amount Due"
+        }
+      ],
+      "qualifications": [
+        "Gross and net are billed amounts",
+        "The listed commission divided by the gross amount is 15%"
+      ]
+    },
+    "kstp-scheduled-order": {
+      "kind": "station_order",
+      "title": "KSTP order 510114",
+      "fields": {
+        "order_number": "510114",
+        "alternative_order": "20155588",
+        "advertiser": "Lisa Demuth for Governor Committee",
+        "agency": "Strategic Media Services",
+        "station": "KSTP-TV, LLC and KSAX-TV, LLC",
+        "spots_scheduled": 73,
+        "currency": "USD",
+        "scheduled_gross": "23240.00",
+        "scheduled_net": "19754.00",
+        "listed_rate_percent": "15",
+        "flight_start": "2026-07-17",
+        "flight_end": "2026-07-21"
+      },
+      "citations": [
+        {
+          "document_id": "kstp-order-510114",
+          "pdf_page": 1,
+          "locator": "Orders, Agency, Advertiser, and Bill Plan Totals"
+        },
+        {
+          "document_id": "kstp-order-510114",
+          "pdf_page": 2,
+          "locator": "Header, Alt Order #"
+        }
+      ],
+      "qualifications": [
+        "The order shows scheduled spots and charges"
+      ]
+    },
+    "hf5-chamber-position": {
+      "kind": "stated_position",
+      "title": "Minnesota Chamber of Commerce on HF 5",
+      "fields": {
+        "party": "Minnesota Chamber of Commerce",
+        "date": "2025-01-21",
+        "bill": "HF 5",
+        "session": "Minnesota 2025–26 regular",
+        "committee": "House Transportation Finance and Policy Committee",
+        "stance": "Supports HF 5 provisions concerning the gas tax inflator and delivery fee",
+        "first_signer": "Bentley Graves",
+        "first_signer_title": "Director, Health Care & Transportation Policy",
+        "second_signer": "Brian Cook",
+        "second_signer_title": "Director, Tax & Fiscal Policy"
+      },
+      "citations": [
+        {
+          "document_id": "hf5-chamber",
+          "pdf_page": 1,
+          "locator": "Opening and final paragraphs"
+        },
+        {
+          "document_id": "hf5-chamber",
+          "pdf_page": 2,
+          "locator": "Names and titles below Sincerely"
+        }
+      ],
+      "qualifications": [
+        "The letter limits support to the gas tax inflator and delivery fee provisions"
+      ]
+    },
+    "suite730-letter": {
+      "kind": "letter_addressee",
+      "title": "March 16 letter to David Neal",
+      "fields": {
+        "date": "2026-03-16",
+        "addressee": "David Neal",
+        "named_organization": "Strategic Media Services Inc.",
+        "address_as_printed": "4601 N Fairfax Dr, Suite 730, Arlington, Virginia 22203",
+        "address_role": "mailing address on letter",
+        "signer_1": "Peter Welch",
+        "signer_2": "Richard Blumenthal"
+      },
+      "citations": [
+        {
+          "document_id": "senate-letter-neal",
+          "pdf_page": 1,
+          "locator": "Letterhead, date, addressee and mailing address"
+        },
+        {
+          "document_id": "senate-letter-neal",
+          "pdf_page": 3,
+          "locator": "Signature names"
+        }
+      ],
+      "qualifications": []
+    },
+    "suite730-inquiry": {
+      "kind": "request_for_records",
+      "title": "Request for agreements, invoices and payment recipients",
+      "fields": {
+        "requests": "Subcontract or agreement, invoices and communications; requests identification of people and entities that received payments",
+        "requested_deadline": "2026-03-23",
+        "reported_government_contract_awardee": "Safe America Media LLC",
+        "contract_total_according_to_letter": "143000000",
+        "letter_attributes_to_public_reporting": "Safe America Media hired Strategic Media Services to place ads",
+        "historical_overlap_according_to_letter": "Designated Market Media shared the office address of Strategic Media Services between 2013 and 2021; historical street and suite unspecified"
+      },
+      "citations": [
+        {
+          "document_id": "senate-letter-neal",
+          "pdf_page": 1,
+          "locator": "Opening paragraph and last paragraph"
+        },
+        {
+          "document_id": "senate-letter-neal",
+          "pdf_page": 2,
+          "locator": "Numbered records requests and questions"
+        }
+      ],
+      "qualifications": [
+        "The letter requests payment records. It does not state who received a downstream fee or how much."
+      ]
+    },
+    "dc-mhb-name-history": {
+      "kind": "registry_name_history",
+      "title": "MHB Media, Inc. and its earlier registered name",
+      "fields": {
+        "jurisdiction": "District of Columbia",
+        "entity_id": "C00006736214",
+        "historical_name_as_printed": "NeboMedia Inc.",
+        "historical_snapshot": "2023 businesses with reports due",
+        "current_register_name_as_printed": "MHB Media, Inc.",
+        "registered_address_as_printed": "4601 Fairfax Drive Suite 730",
+        "city_state_zip": "Arlington VA 22203",
+        "address_role": "corporate registration business address"
+      },
+      "citations": [
+        {
+          "document_id": "dc-due-2023",
+          "pdf_page": 829,
+          "locator": "Row NeboMedia Inc., C00006736214"
+        },
+        {
+          "document_id": "dc-register",
+          "pdf_page": null,
+          "locator": "FILE_NUMBER C00006736214, BUSINESS_NAME and business address"
+        }
+      ],
+      "qualifications": [
+        "Two dated registry records share the same DC file number",
+        "The signed name-change filing and its effective date have not been established"
+      ]
+    },
+    "dc-nebo-separate": {
+      "kind": "registry_entity",
+      "title": "NEBO MEDIA, Inc.",
+      "fields": {
+        "jurisdiction": "District of Columbia",
+        "entity_id": "296068",
+        "name_as_printed": "NEBO MEDIA, Inc.",
+        "business_address_as_printed": "1911 Fort Myer Drive, #400, Arlington VA 22209"
+      },
+      "citations": [
+        {
+          "document_id": "dc-register",
+          "pdf_page": null,
+          "locator": "FILE_NUMBER 296068, BUSINESS_NAME and business address"
+        }
+      ],
+      "qualifications": [
+        "This DC registration has its own file number"
+      ]
+    },
+    "demuth-campaign-payment": {
+      "kind": "campaign_payment",
+      "title": "Demuth campaign payment to Strategic Media Services Inc",
+      "fields": {
+        "payer": "Demuth, Lisa Gov Committee",
+        "payment_date": "2026-07-16",
+        "unpaid": "0.00",
+        "currency": "USD",
+        "amount": "126180.00",
+        "payer_registration": "19287",
+        "payee_as_filed": "Strategic Media Services Inc",
+        "purpose_as_filed": "Advertising - general: TV Advertising"
+      },
+      "citations": [
+        {
+          "document_id": "board-19287-2026-C-0",
+          "pdf_page": 57,
+          "locator": "Schedule B1 - CE Campaign Expenditures, Strategic Media Services Inc, 07/16/2026, Advertising - general: TV Advertising"
+        }
+      ],
+      "qualifications": [
+        "The filing does not identify which stations the payment covered"
+      ],
+      "export_rows": {
+        "payment": [
+          {
+            "payer": "Demuth, Lisa Gov Committee",
+            "payment_date": "2026-07-16",
+            "amount": "126180.00",
+            "source": "Minnesota Campaign Finance and Public Disclosure Board",
+            "row_locator": "Download record 184743",
+            "source_version": "e18ad741-b082-449d-8243-75d9931a7f75",
+            "match_basis": "Original filing, paid column",
+            "currency": "USD",
+            "payee_as_filed": "Strategic Media Services Inc",
+            "payer_registration": "19287",
+            "purpose_as_filed": "Advertising - general: TV Advertising",
+            "source_link": "https://cfb.mn.gov/reports-and-data/self-help/data-downloads/campaign-finance/?download=-1890073264",
+            "scope_and_period": "2026 Minnesota campaign expenditures"
+          }
+        ]
+      },
+      "board_download_record": 184743
+    },
+    "johnson-olympic-2020": {
+      "kind": "federal_disbursement_total",
+      "title": "Lacy Johnson for Congress payments to Olympic Media LLC",
+      "fields": {
+        "payer": "LACY JOHNSON FOR CONGRESS",
+        "committee_id": "C00711689",
+        "cycle": 2020,
+        "payee": "OLYMPIC MEDIA LLC",
+        "currency": "USD",
+        "sum_disbursements": "2809386.65",
+        "row_count": 9,
+        "row_kind": "Non-memo line 17 operating expenditures"
+      },
+      "citations": [
+        {
+          "document_id": "fec-johnson-2020",
+          "pdf_page": null,
+          "locator": "9 Schedule B, line 17 transactions"
+        }
+      ],
+      "qualifications": [
+        "These are 2020 federal operating expenditures for digital and fundraising consulting"
+      ],
+      "export_rows": {
+        "payment": [
+          {
+            "payer": "LACY JOHNSON FOR CONGRESS",
+            "payment_date": "2020-11-03",
+            "amount": "711973.61",
+            "row_locator": "BB624EFD8A70D471D9FD",
+            "source_version": "1503099",
+            "source": "Federal Election Commission",
+            "currency": "USD",
+            "match_basis": "As-filed Schedule B transaction",
+            "payee_as_filed": "OLYMPIC MEDIA LLC",
+            "payer_registration": "C00711689",
+            "purpose_as_filed": "DIGITAL CONSULTING",
+            "source_link": "https://docquery.fec.gov/cgi-bin/fecimg/?202103079440301405",
+            "scope_and_period": "2020 federal election cycle"
+          },
+          {
+            "payer": "LACY JOHNSON FOR CONGRESS",
+            "payment_date": "2020-11-03",
+            "amount": "100274.73",
+            "row_locator": "BB3D5C618B7444F44AC3",
+            "source_version": "1503099",
+            "source": "Federal Election Commission",
+            "currency": "USD",
+            "match_basis": "As-filed Schedule B transaction",
+            "payee_as_filed": "OLYMPIC MEDIA LLC",
+            "payer_registration": "C00711689",
+            "purpose_as_filed": "FUNDRAISING CONSULTING",
+            "source_link": "https://docquery.fec.gov/cgi-bin/fecimg/?202103079440301402",
+            "scope_and_period": "2020 federal election cycle"
+          },
+          {
+            "payer": "LACY JOHNSON FOR CONGRESS",
+            "payment_date": "2020-11-02",
+            "amount": "88709.50",
+            "row_locator": "BACCDF8267FB14B3AA68",
+            "source_version": "1503099",
+            "source": "Federal Election Commission",
+            "currency": "USD",
+            "match_basis": "As-filed Schedule B transaction",
+            "payee_as_filed": "OLYMPIC MEDIA LLC",
+            "payer_registration": "C00711689",
+            "purpose_as_filed": "FUNDRAISING CONSULTING",
+            "source_link": "https://docquery.fec.gov/cgi-bin/fecimg/?202103079440301399",
+            "scope_and_period": "2020 federal election cycle"
+          },
+          {
+            "payer": "LACY JOHNSON FOR CONGRESS",
+            "payment_date": "2020-10-14",
+            "amount": "271161.03",
+            "row_locator": "B32A1986611F04861B82",
+            "source_version": "1503098",
+            "source": "Federal Election Commission",
+            "currency": "USD",
+            "match_basis": "As-filed Schedule B transaction",
+            "payee_as_filed": "OLYMPIC MEDIA LLC",
+            "payer_registration": "C00711689",
+            "purpose_as_filed": "DIGITAL CONSULTING",
+            "source_link": "https://docquery.fec.gov/cgi-bin/fecimg/?202103079440295361",
+            "scope_and_period": "2020 federal election cycle"
+          },
+          {
+            "payer": "LACY JOHNSON FOR CONGRESS",
+            "payment_date": "2020-10-12",
+            "amount": "82071.83",
+            "row_locator": "BE3E7266C07B74D57BCE",
+            "source_version": "1503098",
+            "source": "Federal Election Commission",
+            "currency": "USD",
+            "match_basis": "As-filed Schedule B transaction",
+            "payee_as_filed": "OLYMPIC MEDIA LLC",
+            "payer_registration": "C00711689",
+            "purpose_as_filed": "FUNDRAISING CONSULTING",
+            "source_link": "https://docquery.fec.gov/cgi-bin/fecimg/?202103079440295353",
+            "scope_and_period": "2020 federal election cycle"
+          },
+          {
+            "payer": "LACY JOHNSON FOR CONGRESS",
+            "payment_date": "2020-09-30",
+            "amount": "1265199.59",
+            "row_locator": "B6868E869B982481D87D",
+            "source_version": "1503095",
+            "source": "Federal Election Commission",
+            "currency": "USD",
+            "match_basis": "As-filed Schedule B transaction",
+            "payee_as_filed": "OLYMPIC MEDIA LLC",
+            "payer_registration": "C00711689",
+            "purpose_as_filed": "DIGITAL CONSULTING",
+            "source_link": "https://docquery.fec.gov/cgi-bin/fecimg/?202103079440293430",
+            "scope_and_period": "2020 federal election cycle"
+          },
+          {
+            "payer": "LACY JOHNSON FOR CONGRESS",
+            "payment_date": "2020-09-03",
+            "amount": "41540.14",
+            "row_locator": "BA987D43C07BA415F8C5",
+            "source_version": "1503095",
+            "source": "Federal Election Commission",
+            "currency": "USD",
+            "match_basis": "As-filed Schedule B transaction",
+            "payee_as_filed": "OLYMPIC MEDIA LLC",
+            "payer_registration": "C00711689",
+            "purpose_as_filed": "FUNDRAISING CONSULTING",
+            "source_link": "https://docquery.fec.gov/cgi-bin/fecimg/?202103079440293389",
+            "scope_and_period": "2020 federal election cycle"
+          },
+          {
+            "payer": "LACY JOHNSON FOR CONGRESS",
+            "payment_date": "2020-08-14",
+            "amount": "13357.20",
+            "row_locator": "BAE359132BF974C2BAB1",
+            "source_version": "1503095",
+            "source": "Federal Election Commission",
+            "currency": "USD",
+            "match_basis": "As-filed Schedule B transaction",
+            "payee_as_filed": "OLYMPIC MEDIA LLC",
+            "payer_registration": "C00711689",
+            "purpose_as_filed": "FUNDRAISING CONSULTING",
+            "source_link": "https://docquery.fec.gov/cgi-bin/fecimg/?202103079440293365",
+            "scope_and_period": "2020 federal election cycle"
+          },
+          {
+            "payer": "LACY JOHNSON FOR CONGRESS",
+            "payment_date": "2020-07-22",
+            "amount": "235099.02",
+            "row_locator": "B813EC7A950AA4A329EC",
+            "source_version": "1503093",
+            "source": "Federal Election Commission",
+            "currency": "USD",
+            "match_basis": "As-filed Schedule B transaction",
+            "payee_as_filed": "OLYMPIC MEDIA LLC",
+            "payer_registration": "C00711689",
+            "purpose_as_filed": "DIGITAL CONSULTING",
+            "source_link": "https://docquery.fec.gov/cgi-bin/fecimg/?202103079440286773",
+            "scope_and_period": "2020 federal election cycle"
+          }
+        ]
+      }
+    },
+    "chamber-pro-jobs-2022-contributions": {
+      "kind": "reported_contributions",
+      "title": "Minnesota Chamber of Commerce supplied 98.8% of reported contributions",
+      "fields": {
+        "committee": "Pro Jobs Majority",
+        "registration": "41047",
+        "period_start": "2022-01-01",
+        "period_end": "2022-09-20",
+        "received_by_board": "2022-09-26",
+        "amendment_index": 0,
+        "contributor": "Minnesota Chamber of Commerce",
+        "cash": "825000.00",
+        "in_kind": "17302.00",
+        "combined_contribution": "842302.00",
+        "contributions_received": "852302.00",
+        "share_of_contributions": "98.8%",
+        "calculation": "842,302 ÷ 852,302 × 100"
+      },
+      "citations": [
+        {
+          "document_id": "board-41047-2022-D-0",
+          "pdf_page": 4,
+          "locator": "Schedule A1-CR, Minnesota Chamber of Commerce subtotal and total contributions received"
+        },
+        {
+          "document_id": "board-41047-2022-D-0",
+          "pdf_page": 1,
+          "locator": "Registration 41047, reporting period and received date"
+        }
+      ],
+      "qualifications": [
+        "The report covers contributions from January 1 through September 20, 2022"
+      ]
+    },
+    "pro-jobs-2022-arena-abeler": {
+      "kind": "independent_expenditure",
+      "title": "Pro Jobs Majority paid Arena Communications for mail ads supporting Jim Abeler",
+      "fields": {
+        "committee": "Pro Jobs Majority",
+        "registration": "41047",
+        "period_start": "2022-01-01",
+        "period_end": "2022-09-20",
+        "received_by_board": "2022-09-26",
+        "amendment_index": 0,
+        "payee": "Arena Communications",
+        "candidate_committee": "Abeler, Jim Senate Dist. 35 Committee",
+        "affected_registration": "17868",
+        "direction": "For",
+        "date": "2022-09-20",
+        "purpose": "Advertising - Print: Mail Ads",
+        "paid": "3683.00",
+        "unpaid": "0.00",
+        "in_kind": "0.00"
+      },
+      "citations": [
+        {
+          "document_id": "board-41047-2022-D-0",
+          "pdf_page": 8,
+          "locator": "Schedule B3, first entry, affected registration 17868, For checked, Arena Communications, September 20"
+        },
+        {
+          "document_id": "board-41047-2022-D-0",
+          "pdf_page": 1,
+          "locator": "Registration 41047, reporting period and received date"
+        }
+      ],
+      "qualifications": [
+        "The filing names Pro Jobs Majority as the spender"
+      ]
+    },
+    "estenson-taft-trucking-agenda": {
+      "kind": "listed_representative",
+      "title": "House agenda lists Jeremy Estenson of Taft Advisors for Minnesota Trucking Association",
+      "fields": {
+        "date": "2025-03-10",
+        "firm": "Taft Advisors",
+        "represented_client": "Minnesota Trucking Association",
+        "subject": "HF 1242 · Commercial driver training",
+        "venue": "Minnesota House Transportation Finance and Policy Committee"
+      },
+      "citations": [
+        {
+          "document_id": "house-hf1242-agenda",
+          "pdf_page": 1,
+          "locator": "HF 1242, second listed testifier"
+        },
+        {
+          "document_id": "house-hf1242-minutes",
+          "pdf_page": 1,
+          "locator": "HF 1242, list of people recorded as testifying"
+        }
+      ],
+      "qualifications": [
+        "The minutes name John Hausladen and Pat Benner as the people who testified on HF 1242"
+      ]
+    },
+    "estenson-trucking-2025-registration": {
+      "kind": "registered_representation",
+      "title": "The Board lists Jeremy Estenson among the association’s registered lobbyists",
+      "fields": {
+        "year": 2025,
+        "registered_name": "Estenson, Jeremy",
+        "client_as_filed": "MN Trucking Assn",
+        "client_registration": "545"
+      },
+      "citations": [
+        {
+          "document_id": "board-lobbying-2025-annual",
+          "pdf_page": 115,
+          "locator": "MN Trucking Assn (545), registered lobbyists, Estenson, Jeremy"
+        }
+      ],
+      "qualifications": []
+    },
+    "mn-trucking-industry": {
+      "kind": "client_industry",
+      "title": "Minnesota Trucking Association identifies trucking as the industry it represents",
+      "fields": {
+        "client": "Minnesota Trucking Association",
+        "organization_type": "Trade association",
+        "industry": "Trucking"
+      },
+      "citations": [
+        {
+          "document_id": "mn-trucking-industry",
+          "pdf_page": null,
+          "locator": "About the MTA, description of its members and mission"
+        }
+      ],
+      "qualifications": []
+    }
+  },
+  "cases": {
+    "kstp-airtime": {
+      "title": "KSTP airtime",
+      "finding_ids": [
+        "kstp-invoice",
+        "kstp-scheduled-order",
+        "demuth-campaign-payment"
+      ],
+      "gaps": [
+        "No station payment or downstream fee has been established"
+      ],
+      "comparison": {
+        "description": "The research brief gives a $175,595 order and a $26,339 commission. The original has yet to be verified.",
+        "gap": "The original for the separate $175,595 order and $26,339.25 commission has not been verified"
+      },
+      "relations": [
+        {
+          "subject": "kstp-invoice",
+          "relation": "bills_against_order",
+          "object": "kstp-scheduled-order",
+          "basis": [
+            "The order and invoice each show order 510114 and alternate order 20155588 on page 1",
+            "Both name the same advertiser. The order names Strategic Media Services as the agency and the invoice is addressed to that company."
+          ]
+        }
+      ]
+    },
+    "suite-730": {
+      "title": "Suite 730",
+      "finding_ids": [
+        "suite730-letter",
+        "suite730-inquiry",
+        "dc-mhb-name-history",
+        "dc-nebo-separate"
+      ],
+      "gaps": [
+        "The records do not establish a signer of the corporate name-change filing",
+        "The inquiry does not give the street or suite for the historical address overlap it describes"
+      ],
+      "relations": [
+        {
+          "subject": "dc-mhb-name-history",
+          "relation": "different_registration",
+          "object": "dc-nebo-separate",
+          "basis": [
+            "Different District of Columbia file numbers"
+          ]
+        }
+      ]
+    },
+    "david-neal": {
+      "title": "David Neal",
+      "finding_ids": [
+        "suite730-letter",
+        "suite730-inquiry"
+      ],
+      "gaps": [
+        "The letter names Neal as the addressee. It does not identify him as a signer of a corporate filing."
+      ],
+      "relations": []
+    },
+    "hf5-chamber": {
+      "title": "Minnesota Chamber of Commerce and HF 5",
+      "finding_ids": [
+        "hf5-chamber-position"
+      ],
+      "gaps": [
+        "No amount spent on this bill is established"
+      ],
+      "relations": []
+    },
+    "nebomedia-name-history": {
+      "title": "NeboMedia and MHB Media",
+      "finding_ids": [
+        "dc-mhb-name-history",
+        "dc-nebo-separate"
+      ],
+      "gaps": [
+        "The records do not establish a signer of the corporate name-change filing"
+      ],
+      "relations": [
+        {
+          "subject": "dc-mhb-name-history",
+          "relation": "different_registration",
+          "object": "dc-nebo-separate",
+          "basis": [
+            "Different District of Columbia file numbers"
+          ]
+        }
+      ]
+    },
+    "johnson-olympic-2020": {
+      "title": "Lacy Johnson for Congress and Olympic Media",
+      "finding_ids": [
+        "johnson-olympic-2020"
+      ],
+      "gaps": [
+        "No link to the separate KSTP invoice is established"
+      ],
+      "relations": []
+    },
+    "pro-jobs-majority": {
+      "title": "Pro Jobs Majority contributions and spending",
+      "finding_ids": [
+        "chamber-pro-jobs-2022-contributions",
+        "pro-jobs-2022-arena-abeler"
+      ],
+      "gaps": [
+        "The filing does not identify which contributor funded this particular payment"
+      ],
+      "relations": [
+        {
+          "subject": "chamber-pro-jobs-2022-contributions",
+          "relation": "reported_by_same_committee",
+          "object": "pro-jobs-2022-arena-abeler",
+          "basis": [
+            "Both schedules identify Pro Jobs Majority, registration 41047, in the same September report"
+          ]
+        }
+      ]
+    },
+    "transportation-representation": {
+      "title": "Trucking industry representation in Minnesota",
+      "finding_ids": [
+        "estenson-taft-trucking-agenda",
+        "estenson-trucking-2025-registration",
+        "mn-trucking-industry"
+      ],
+      "gaps": [
+        "These records cover one documented relationship and establish no personal campaign contribution"
+      ],
+      "relations": [
+        {
+          "subject": "estenson-taft-trucking-agenda",
+          "relation": "names_same_representative_and_client",
+          "object": "estenson-trucking-2025-registration",
+          "basis": [
+            "The House names the firm and represented client on March 10, 2025. The Board’s 2025 report names the lobbyist and client."
+          ]
+        },
+        {
+          "subject": "estenson-trucking-2025-registration",
+          "relation": "client_describes_industry",
+          "object": "mn-trucking-industry",
+          "basis": [
+            "The association describes its trucking industry members and mission"
+          ]
+        }
+      ]
+    }
+  }
+}

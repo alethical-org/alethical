@@ -1,6 +1,7 @@
-import { lazy, useEffect, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 
 import { useFinanceSession } from './auth/session';
+import { InvestigationEntry } from './investigation/answerRequest';
 import { Investors } from './landing/Investors';
 import { Landing } from './landing/Landing';
 import './landing/fonts.css';
@@ -10,90 +11,131 @@ import { NoAccess } from './pages/NoAccess';
 import { SignIn } from './pages/SignIn';
 import { Checking, NotFound, Unavailable } from './pages/Status';
 import { navigate, useLocation } from './router';
-import { DeferredScreen, ScreenReady, useScreenFocus } from './routeLoading';
+import { DeferredScreen, lazyScreen, ScreenReady, useScreenFocus } from './routeLoading';
 import { isBuilt, matchRoute, type RouteMatch, type RouteName } from './routes';
 import { AppShell } from './shell/AppShell';
 import './ui/finance.css';
 
-const ElectionSource = lazy(() =>
+const OfficerRecords = lazyScreen(() =>
+  import('./pages/roles/OfficerRecords').then((m) => ({ default: m.OfficerRecords })),
+);
+const RaceWatch = lazyScreen(() =>
+  import('./investigation/RaceWatch').then((m) => ({ default: m.RaceWatch })),
+);
+const VendorNames = lazyScreen(() =>
+  import('./investigation/VendorNames').then((m) => ({ default: m.VendorNames })),
+);
+const ResearchTopic = lazyScreen(() =>
+  import('./investigation/ResearchTopic').then((m) => ({ default: m.ResearchTopic })),
+);
+const Investigation = lazyScreen(() =>
+  import('./investigation/Investigation').then((m) => ({ default: m.Investigation })),
+);
+const ResearchDirectory = lazyScreen(() =>
+  import('./investigation/ResearchDirectory').then((m) => ({ default: m.ResearchDirectory })),
+);
+const SourceDocument = lazyScreen(() =>
+  import('./investigation/SourceDocument').then((m) => ({ default: m.SourceDocument })),
+);
+const WorkspacePage = lazyScreen(() =>
+  import('./workspace/WorkspacePage').then((m) => ({ default: m.WorkspacePage })),
+);
+
+const ElectionSource = lazyScreen(() =>
   import('./pages/elections/Source').then((module) => ({ default: module.ElectionSource })),
 );
-const PaymentsUnderName = lazy(() =>
+const PaymentsUnderName = lazyScreen(() =>
   import('./pages/PaymentsUnderName').then((module) => ({ default: module.PaymentsUnderName })),
 );
-const MoneyByRace = lazy(() =>
+const MoneyByRace = lazyScreen(() =>
   import('./pages/MoneyByRace').then((module) => ({ default: module.MoneyByRace })),
 );
-const Recipients = lazy(() =>
-  import('./pages/Recipients').then((module) => ({ default: module.Recipients })),
+const LegacyVendors = lazyScreen(() =>
+  import('./investigation/LegacyVendors').then((m) => ({ default: m.LegacyVendors })),
 );
-const Lobbying = lazy(() =>
+const Lobbying = lazyScreen(() =>
   import('./pages/Lobbying').then((module) => ({ default: module.Lobbying })),
 );
-const Lobbyist = lazy(() =>
+const Lobbyist = lazyScreen(() =>
   import('./pages/Lobbyist').then((module) => ({ default: module.Lobbyist })),
 );
-const Principal = lazy(() =>
+const Principal = lazyScreen(() =>
   import('./pages/Principal').then((module) => ({ default: module.Principal })),
 );
-const Organization = lazy(() =>
+const Organization = lazyScreen(() =>
   import('./pages/Organization').then((module) => ({ default: module.Organization })),
 );
-const DonorsByEmployer = lazy(() =>
+const DonorsByEmployer = lazyScreen(() =>
   import('./pages/DonorsByEmployer').then((module) => ({ default: module.DonorsByEmployer })),
 );
-const SearchResults = lazy(() =>
+const SearchResults = lazyScreen(() =>
   import('./pages/Search').then((module) => ({ default: module.SearchResults })),
 );
-const MediaBuys = lazy(() =>
+const MediaBuys = lazyScreen(() =>
   import('./pages/MediaBuys').then((module) => ({ default: module.MediaBuys })),
 );
-const CheckStationFiles = lazy(() =>
+const CheckStationFiles = lazyScreen(() =>
   import('./pages/CheckStationFiles').then((module) => ({ default: module.CheckStationFiles })),
 );
-const StationFile = lazy(() =>
+const StationFile = lazyScreen(() =>
   import('./pages/StationFile').then((module) => ({ default: module.StationFile })),
 );
-const StationFolder = lazy(() =>
+const StationFolder = lazyScreen(() =>
   import('./pages/StationRecords').then((module) => ({ default: module.StationFolder })),
 );
-const TVStation = lazy(() =>
+const TVStation = lazyScreen(() =>
   import('./pages/StationRecords').then((module) => ({ default: module.TVStation })),
 );
-const PrintedAgency = lazy(() =>
+const PrintedAgency = lazyScreen(() =>
   import('./pages/StationRecords').then((module) => ({ default: module.PrintedAgency })),
 );
-const People = lazy(() => import('./pages/People').then((module) => ({ default: module.People })));
-const Person = lazy(() => import('./pages/Person').then((module) => ({ default: module.Person })));
-const MoneyConnections = lazy(() =>
+const People = lazyScreen(() =>
+  import('./pages/People').then((module) => ({ default: module.People })),
+);
+const Person = lazyScreen(() =>
+  import('./pages/Person').then((module) => ({ default: module.Person })),
+);
+const MoneyConnections = lazyScreen(() =>
   import('./pages/MoneyConnections').then((module) => ({ default: module.MoneyConnections })),
 );
-const CandidateProfile = lazy(() =>
+const CandidateProfile = lazyScreen(() =>
   import('./pages/Candidate').then((module) => ({ default: module.CandidateProfile })),
 );
-const LegislatorProfile = lazy(() =>
+const LegislatorProfile = lazyScreen(() =>
   import('./pages/Legislator').then((module) => ({ default: module.LegislatorProfile })),
 );
-const CampaignMoney = lazy(() =>
+const CampaignMoney = lazyScreen(() =>
   import('./pages/CampaignMoney').then((module) => ({ default: module.CampaignMoney })),
 );
-const Committee = lazy(() =>
+const Committee = lazyScreen(() =>
   import('./pages/Committee').then((module) => ({ default: module.Committee })),
 );
-const CommitteeMembers = lazy(() =>
+const CommitteeMembers = lazyScreen(() =>
   import('./pages/CommitteeMembers').then((module) => ({ default: module.CommitteeMembers })),
 );
-const Legislation = lazy(() =>
+const Legislation = lazyScreen(() =>
   import('./pages/Legislation').then((module) => ({ default: module.Legislation })),
 );
-const Bill = lazy(() => import('./pages/Bill').then((module) => ({ default: module.Bill })));
-const RollCall = lazy(() =>
+const Bill = lazyScreen(() => import('./pages/Bill').then((module) => ({ default: module.Bill })));
+const RollCall = lazyScreen(() =>
   import('./pages/RollCall').then((module) => ({ default: module.RollCall })),
 );
 
 /** Each built signed-in screen. A route missing here answers "not found". */
 const SCREENS: Partial<Record<RouteName, (match: RouteMatch) => ReactNode>> = {
   home: () => <FinanceHome />,
+  'race-watch': () => <RaceWatch />,
+  'vendor-names': () => <VendorNames />,
+  'research-topic': (match) => <ResearchTopic topic={match.params.topic} />,
+  research: () => <ResearchDirectory />,
+  'source-document': (match) => <SourceDocument id={match.params.id} />,
+  reports: (match) => <WorkspacePage page="reports" id={match.params.id} />,
+  report: (match) => <WorkspacePage page="report" id={match.params.id} />,
+  'saved-searches': (match) => <WorkspacePage page="saved-searches" id={match.params.id} />,
+  matters: (match) => <WorkspacePage page="matters" id={match.params.id} />,
+  matter: (match) => <WorkspacePage page="matter" id={match.params.id} />,
+  watchlists: (match) => <WorkspacePage page="watchlists" id={match.params.id} />,
+  watchlist: (match) => <WorkspacePage page="watchlist" id={match.params.id} />,
   'election-source': (match) => <ElectionSource match={match} />,
   'media-buys': () => <MediaBuys />,
   'check-station-files': () => <CheckStationFiles />,
@@ -104,7 +146,7 @@ const SCREENS: Partial<Record<RouteName, (match: RouteMatch) => ReactNode>> = {
   'payments-under-name': (match) => <PaymentsUnderName match={match} />,
   'payments-name-search': (match) => <PaymentsUnderName match={match} />,
   'money-by-race': (match) => <MoneyByRace match={match} />,
-  recipients: (match) => <Recipients match={match} />,
+  recipients: () => <LegacyVendors />,
   lobbying: (match) => <Lobbying match={match} />,
   lobbyist: (match) => <Lobbyist match={match} />,
   principal: (match) => <Principal match={match} />,
@@ -112,6 +154,10 @@ const SCREENS: Partial<Record<RouteName, (match: RouteMatch) => ReactNode>> = {
   employers: (match) => <DonorsByEmployer match={match} />,
   employer: (match) => <DonorsByEmployer match={match} />,
   search: (match) => <SearchResults match={match} />,
+  officers: (match) => <OfficerRecords match={match} />,
+  officer: (match) => <OfficerRecords match={match} />,
+  legislators: (match) => <People match={match} />,
+  candidates: (match) => <People match={match} />,
   people: (match) => <People match={match} />,
   person: (match) => <Person match={match} />,
   'money-connections': () => <MoneyConnections />,
@@ -195,15 +241,36 @@ export function App() {
       : match?.route.name === 'employer'
         ? 'employers'
         : match?.route.name;
+  const showScreen = (children: ReactNode) => (
+    <DeferredScreen
+      key={family ?? 'not-found'}
+      resetKey={location.pathname + location.search}
+      onReady={ready}
+    >
+      {children}
+    </DeferredScreen>
+  );
   return (
-    <AppShell section={match?.route.section}>
-      <DeferredScreen
-        key={family ?? 'not-found'}
-        resetKey={location.pathname + location.search}
-        onReady={ready}
-      >
-        {render && match ? render(match) : <NotFound />}
-      </DeferredScreen>
+    <AppShell
+      section={
+        match?.route.name === 'home'
+          ? 'dashboard'
+          : match?.route.name === 'matters' || match?.route.name === 'matter'
+            ? 'clients'
+            : match?.route.name === 'watchlists' || match?.route.name === 'watchlist'
+              ? 'watchlists'
+              : ['report', 'reports', 'saved-searches'].includes(match?.route.name ?? '')
+                ? undefined
+                : 'research'
+      }
+    >
+      {match?.route.name === 'investigate' ? (
+        <InvestigationEntry>
+          {(request) => showScreen(<Investigation request={request} />)}
+        </InvestigationEntry>
+      ) : (
+        showScreen(render && match ? render(match) : <NotFound />)
+      )}
     </AppShell>
   );
 }

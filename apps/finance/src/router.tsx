@@ -13,6 +13,10 @@ const SCROLL_KEY = 'alethical-finance-scroll:';
 /** True when the current address was reached by Back or Forward, so a page
  * restores where the reader was instead of starting at the top. */
 let arrivedByHistory = false;
+const returnControls = new Map<string, { key: string | null; href: string }>();
+export function savedReturnControl() {
+  return returnControls.get(snapshot());
+}
 let historyRevision = 0;
 let preserveSearchFocus = false;
 
@@ -50,6 +54,7 @@ export function savedScroll(): number | null {
 
 /** Forget every saved position: nothing carries across a sign-out. */
 export function clearSavedScroll() {
+  returnControls.clear();
   try {
     for (const key of Object.keys(window.sessionStorage)) {
       if (key.startsWith(SCROLL_KEY)) window.sessionStorage.removeItem(key);
@@ -97,25 +102,27 @@ export function navigate(
   {
     replace = false,
     preserveFocus = false,
+    returning = false,
     state = null,
   }: {
     replace?: boolean;
     preserveFocus?: boolean;
+    returning?: boolean;
     state?: unknown;
   } = {},
 ) {
   saveScroll();
-  arrivedByHistory = false;
+  arrivedByHistory = returning;
   preserveSearchFocus = preserveFocus;
   if (replace) window.history.replaceState(state, '', to);
   else window.history.pushState(state, '', to);
   notify();
 }
 
-type LinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & { to: string };
+type LinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & { to: string; returning?: boolean };
 
 /** A real anchor: opens in a new tab, copies, and works without scripts. */
-export function Link({ to, onClick, ...rest }: LinkProps) {
+export function Link({ to, returning = false, onClick, ...rest }: LinkProps) {
   function handleClick(event: MouseEvent<HTMLAnchorElement>) {
     onClick?.(event);
     if (
@@ -130,7 +137,16 @@ export function Link({ to, onClick, ...rest }: LinkProps) {
       return;
     }
     event.preventDefault();
-    navigate(to);
+    if (!returning && event.currentTarget.closest('main')) {
+      const address = snapshot();
+      returnControls.delete(address);
+      returnControls.set(address, {
+        key: event.currentTarget.getAttribute('data-return-key'),
+        href: to,
+      });
+      if (returnControls.size > 60) returnControls.delete(returnControls.keys().next().value!);
+    }
+    navigate(to, { returning });
   }
   return <a href={to} onClick={handleClick} {...rest} />;
 }

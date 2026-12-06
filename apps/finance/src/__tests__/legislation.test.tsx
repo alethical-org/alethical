@@ -638,6 +638,28 @@ const renderBill = (path: string, answer: Answer) =>
   render(path, () => <Bill match={matchRoute(path.split('?')[0])!} />, answer);
 
 describe('Bill', () => {
+  it('links the two documented HF 5 provisions and signers to their original pages only in the matching session', async () => {
+    for (const [id, matches] of [
+      ['94-2025-HF5', true],
+      ['94-2025-1-HF5', false],
+      ['94-2025-SF5', false],
+    ] as const) {
+      await renderBill('/bills/' + id, billAnswer({ detail: () => json({ ...DETAIL, id }) }));
+      const position = [...container.querySelectorAll('section')].find(
+        (section) => section.querySelector('h2')?.textContent === 'Organizations and positions',
+      );
+      expect(Boolean(position)).toBe(matches);
+      if (!matches) continue;
+      expect(position?.textContent).toContain('gas tax inflator and the delivery fee');
+      expect(position?.querySelector('a[href*="/principals/444"]')).not.toBeNull();
+      const letter = [...position!.querySelectorAll('a[href*="hf5-chamber"]')].map(
+        (link) => new URL((link as HTMLAnchorElement).href).searchParams,
+      );
+      expect(letter.map((params) => params.get('page'))).toEqual(['1', '2']);
+      expect(letter[0].get('version')).toHaveLength(64);
+    }
+  });
+
   it('heads the bill with its plain-language title and shows the summary', async () => {
     await renderBill('/bills/94-2025-SF334?from=%2Fbills', billAnswer());
     expect(requests).toContain(

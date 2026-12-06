@@ -8,6 +8,23 @@
  * nothing links to it, so an unfinished page is never reachable.
  */
 export type RouteName =
+  | 'legislators'
+  | 'candidates'
+  | 'race-watch'
+  | 'officers'
+  | 'officer'
+  | 'vendor-names'
+  | 'research-topic'
+  | 'investigate'
+  | 'research'
+  | 'reports'
+  | 'report'
+  | 'saved-searches'
+  | 'matters'
+  | 'matter'
+  | 'watchlists'
+  | 'watchlist'
+  | 'source-document'
   | 'landing'
   | 'home'
   | 'election-source'
@@ -45,7 +62,16 @@ export type RouteName =
   | 'bill'
   | 'roll-call';
 
-export type NavSection = 'money' | 'lobbying' | 'people' | 'legislation' | 'media-buys';
+export type NavSection =
+  | 'dashboard'
+  | 'research'
+  | 'clients'
+  | 'watchlists'
+  | 'money'
+  | 'lobbying'
+  | 'people'
+  | 'legislation'
+  | 'media-buys';
 
 export interface RouteDefinition {
   name: RouteName;
@@ -60,6 +86,23 @@ export interface RouteDefinition {
 }
 
 export const ROUTES: readonly RouteDefinition[] = [
+  { name: 'legislators', pattern: '/legislators', title: 'Legislators' },
+  { name: 'candidates', pattern: '/candidates', title: 'Candidates' },
+  { name: 'race-watch', pattern: '/elections/race-watch', title: 'Race watch' },
+  { name: 'officers', pattern: '/money/officers', title: 'Committee officers' },
+  { name: 'officer', pattern: '/money/officers/:id', title: 'Committee officer' },
+  { name: 'vendor-names', pattern: '/money/vendor-names', title: 'Compare vendor names' },
+  { name: 'research-topic', pattern: '/research/:topic', title: 'Research topic' },
+  { name: 'investigate', pattern: '/investigate', title: 'Investigation' },
+  { name: 'research', pattern: '/research', title: 'Research' },
+  { name: 'reports', pattern: '/reports', title: 'My Reports' },
+  { name: 'report', pattern: '/reports/:id', title: 'Report' },
+  { name: 'saved-searches', pattern: '/saved-searches', title: 'Saved searches' },
+  { name: 'matters', pattern: '/clients', title: 'Clients and matters' },
+  { name: 'matter', pattern: '/clients/:id', title: 'Client or matter' },
+  { name: 'watchlists', pattern: '/watchlists', title: 'Watchlists' },
+  { name: 'watchlist', pattern: '/watchlists/:id', title: 'Watchlist' },
+  { name: 'source-document', pattern: '/research/documents/:id', title: 'Original source' },
   {
     name: 'landing',
     pattern: '/',
@@ -68,9 +111,10 @@ export const ROUTES: readonly RouteDefinition[] = [
   },
   {
     name: 'home',
+    section: 'dashboard',
     pattern: '/home',
     title: 'Home',
-    returnName: 'Research public records',
+    returnName: 'Home',
   },
   {
     name: 'investors',
@@ -266,6 +310,24 @@ export const ROUTES: readonly RouteDefinition[] = [
  * aligned with Design's current drawing stays off this list until the pull
  * request that aligns it turns it on. */
 export const BUILT: ReadonlySet<RouteName> = new Set<RouteName>([
+  'legislators',
+  'candidates',
+  'race-watch',
+  'officers',
+  'officer',
+  'vendor-names',
+  'research-topic',
+  'investigate',
+  'research',
+  'reports',
+  'report',
+  'saved-searches',
+  'matters',
+  'matter',
+  'watchlists',
+  'watchlist',
+  'source-document',
+
   'landing',
   'home',
   'election-source',

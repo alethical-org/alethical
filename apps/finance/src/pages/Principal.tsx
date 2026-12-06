@@ -1,3 +1,5 @@
+import { RegistrationHistory } from './lobbying/RegistrationHistory';
+import { ChamberPosition, ChamberPrograms } from './roles/ChamberPrograms';
 import {
   lobbyingPrincipalCopy as COPY,
   LOBBYING_RECORD_LOADING,
@@ -38,7 +40,6 @@ const SPENDING_SCOPE = 'Each row is 1 calendar year of this principal’s report
 const CHART_TITLE = 'Total reported spending, by year';
 const GAP = 'No spending report held';
 const MORE_THAN_ONE = 'Amount unavailable: more than one report';
-const LOBBYISTS_NOTE = 'It does not show who represented it in earlier spending years';
 /** The notes under the chart or table, 1 group: every item ends with a period
  * because some have 2 sentences (eug-31). */
 const NOTES = {
@@ -254,13 +255,23 @@ export function Principal({ match }: { match: RouteMatch }) {
       <div className="f-content">
         {back && <BackLink to={back.to} name={back.name} />}
         {read.loading && !missing && <LoadingLine>{LOBBYING_RECORD_LOADING}</LoadingLine>}
-        {missing && (
-          <div className="lb-state">
-            {/* The page's heading, so focus and heading navigation land on it. */}
-            <h1 tabIndex={-1} className="f-page-title lb-gone-title">
-              {notFoundLine(match.params.id)}
-            </h1>
-          </div>
+        {missing && id && location.searchParams.get('earlier') === '1' ? (
+          <RegistrationHistory
+            key={id}
+            principal={true}
+            id={id}
+            from={here}
+            missingTitle={notFoundLine(match.params.id)}
+          />
+        ) : (
+          missing && (
+            <div className="lb-state">
+              {/* The page's heading, so focus and heading navigation land on it. */}
+              <h1 tabIndex={-1} className="f-page-title lb-gone-title">
+                {notFoundLine(match.params.id)}
+              </h1>
+            </div>
+          )
         )}
         {(unavailable || (read.failed && !record)) && !missing && (
           <div className="lb-state">
@@ -283,6 +294,12 @@ export function Principal({ match }: { match: RouteMatch }) {
             </header>
             {identity && <IdentityBox identity={identity} from={here} />}
 
+            {id === '444' && (
+              <>
+                <ChamberPrograms here={here} />
+                <ChamberPosition here={here} />
+              </>
+            )}
             <div className="lb-main">
               <section aria-labelledby="lbp-spend" className="lbl-section">
                 <h2 id="lbp-spend" className="f-section-title">
@@ -304,6 +321,7 @@ export function Principal({ match }: { match: RouteMatch }) {
                 <h2 id="lbp-lobbyists" className="f-section-title">
                   {COPY.lobbyistsHeading}
                 </h2>
+                <h3>Current</h3>
                 <p className="f-scope f-num">{lobbyistsScope(copied)}</p>
                 {shown.lobbyists.state === 'unavailable' ? (
                   <div className="lbl-box">
@@ -333,7 +351,7 @@ export function Principal({ match }: { match: RouteMatch }) {
                         </li>
                       ))}
                     </ul>
-                    <p className="lb-note lb-note-flush">{LOBBYISTS_NOTE}</p>
+
                     {spellings.map((line) => (
                       <p key={line} className="lbp-spelling">
                         {line}
@@ -341,6 +359,7 @@ export function Principal({ match }: { match: RouteMatch }) {
                     ))}
                   </>
                 )}
+                <RegistrationHistory key={id} principal id={String(shown.entity_id)} from={here} />
               </section>
             </div>
             <div className="mb-buys-after">

@@ -367,7 +367,7 @@ it('selects each same-year campaign account from one response', async () => {
   expect(cards[1].textContent).toContain('$456');
 });
 
-it('keeps headline newest-year and existing URL-year behavior unchanged', async () => {
+it('opens the newest held year and keeps header and account figures on the selected period', async () => {
   await showProfile([
     account,
     { registrationNumber: '200', name: 'Second account', years: [2026, 2024] },
@@ -389,8 +389,8 @@ it('keeps headline newest-year and existing URL-year behavior unchanged', async 
   expect(older).toHaveLength(1);
   await act(async () => older[0].resolve(new Response(JSON.stringify({ data: yearAnswer(2024) }))));
   expect(window.location.search).toContain('year=2024');
-  expect(container.querySelector('.cf-key')?.textContent).toContain('Year 2026');
-  expect(container.querySelector('.cf-key')?.textContent).toContain('$123');
+  expect(container.querySelector('.cf-key')?.textContent).toContain('Year 2024');
+  expect(container.querySelector('.cf-key')?.textContent).toContain('$24');
   expect(first.textContent).toContain('$24');
   // Existing behavior: another card without an explicit local choice follows
   // the URL year. Sharing transport must not change that selection policy.

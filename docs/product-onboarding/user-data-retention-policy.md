@@ -854,3 +854,7 @@ write path if a real product need appears.
   — where the Supabase backup retention setting should be recorded
 - [Issue #803](https://github.com/alethical-org/alethical/issues/803) — the issue this
   document answers
+
+## Private Finance workspace
+
+Saved questions, clients and matters, watches, draft reports, report versions and frozen evidence sets belong to the named Finance account’s provider subject. Shared research access cannot open these private records. Revoking access blocks future reads and exports. It preserves the saved reports. Include this workspace and its request receipts in a manual erasure for that provider subject. Read the [workspace contract](../implementation/investigation-workspace.md).

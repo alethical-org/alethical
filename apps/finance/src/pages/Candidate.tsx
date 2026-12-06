@@ -223,6 +223,7 @@ export function CandidateProfile({ match }: { match: RouteMatch }) {
                 </section>
 
                 <CampaignFinance
+                  profile
                   legislatorId={legislatorId}
                   candidateId={candidateId}
                   years={years}

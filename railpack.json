@@ -1,4 +1,4 @@
 {
   "$schema": "https://schema.railpack.com",
-  "deploy": { "aptPackages": ["...", "poppler-utils", "tesseract-ocr", "tesseract-ocr-eng"] }
+  "deploy": { "aptPackages": ["...", "libcairo2", "fonts-inter", "fonts-dejavu-core", "poppler-utils", "tesseract-ocr", "tesseract-ocr-eng"] }
 }

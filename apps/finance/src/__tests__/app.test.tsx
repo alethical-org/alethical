@@ -195,7 +195,7 @@ describe('the Finance shell', () => {
     expect(container.querySelector('header.f-nav')?.textContent).not.toContain('Finance');
     expect(container.querySelector('header [role="search"]')).toBeNull();
     expect(container.querySelectorAll('main [role="search"]')).toHaveLength(1);
-    expect(container.querySelector('h1')?.textContent).toBe('Research public records');
+    expect(container.querySelector('h1')?.textContent).toBe('What are you investigating?');
     expect(document.title).toBe('Home · Alethical.AI');
   });
 
@@ -205,27 +205,18 @@ describe('the Finance shell', () => {
       text: a.textContent ?? '',
       href: a.getAttribute('href') ?? '',
     }));
-    expect(links.find((link) => link.text === 'Candidates')?.href).toBe(
-      '/people?type=candidates&from=%2Fhome',
-    );
+    expect(links.find((link) => link.text === 'Candidates')?.href).toBe('/candidates?from=%2Fhome');
     expect(links.find((link) => link.text === 'Legislators')?.href).toBe(
-      '/people?type=legislators&service=current&from=%2Fhome',
+      '/legislators?service=current&from=%2Fhome',
     );
     // Entered only from their context (rule eug-44), never from Home.
     expect(container.textContent).not.toContain('Confirm identities');
     expect(container.textContent).not.toContain('Check TV station files');
     expect(container.textContent).not.toContain('Donors by employer');
-    // Money connections stays reachable after the family cards, with Home as return context.
-    const action = container.querySelector<HTMLAnchorElement>('.f-home-connections a');
-    expect(action?.textContent?.replace(/\s+/g, ' ')).toContain('Explore money connections');
-    expect(container.querySelector('.f-page-head a')).toBeNull();
-    expect(container.querySelectorAll('.f-home-connections a')).toHaveLength(1);
-    expect(action?.compareDocumentPosition(container.querySelector('.f-sources')!)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
+    expect(links.find((link) => link.text === 'Compare vendor names')?.href).toBe(
+      '/money/vendor-names?from=%2Fhome',
     );
-    const families = container.querySelector('.f-home-families');
-    expect(families?.compareDocumentPosition(action!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(action?.getAttribute('href')).toBe('/money/connections?from=%2Fhome');
+    expect(links.some((link) => link.href.startsWith('/money/connections'))).toBe(false);
   });
 
   it('lists only the record families whose pages are built', async () => {

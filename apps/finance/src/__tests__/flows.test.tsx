@@ -627,45 +627,22 @@ describe('the record family order', () => {
     }));
   }
 
-  it('puts Media buys directly after Money in the header and on the Home cards', async () => {
+  it('groups browsing on Home and gives Research one entrance in the header', async () => {
     await render('/home', fakeSupabase(session('token-1')).client, answering(200));
     expect(labels('.f-nav-families .f-nav-link')).toEqual([
-      'Money',
-      'Media buys',
-      'Lobbying',
-      'People',
-      'Legislation',
+      'Dashboard',
+      'Research',
+      'Clients and matters',
+      'Watchlists',
     ]);
-    expect(labels('.f-home-family-title')).toEqual([
-      'Campaign money',
-      'Media buys',
-      'Lobbying',
-      'People',
-      'Legislation',
-    ]);
-    // The browse links and the sources keep their own order.
-    expect(labels('.f-home-entrance span')).toEqual([
+    expect(labels('.inv-browse a')).toEqual([
       'Legislators',
       'Candidates',
-      'Lobbyists',
       'Committees and funds',
       'Party units',
-      'Vendors and payees',
-      'Lobbying organizations',
+      'Compare vendor names',
     ]);
-    expect(labels('.f-sources-row dt')).toEqual([
-      'Minnesota Campaign Finance and Public Disclosure Board',
-      'Minnesota Secretary of State',
-      'Minnesota Legislature',
-      'Federal Communications Commission',
-    ]);
-    expect(labels('.f-sources-row dd span')).toEqual([
-      'Campaign money · Payment files',
-      'Lobbying · Lobbyist list',
-      'People · Candidate records',
-      'Legislation · Bills',
-      'Media buys · KSTP-TV, KARE and KMSP-TV files',
-    ]);
+    expect(container.querySelectorAll('main form[role="search"]')).toHaveLength(1);
   });
 
   it('lists the same order in the phone menu', async () => {
@@ -674,11 +651,12 @@ describe('the record family order', () => {
     const menu = container.querySelector<HTMLButtonElement>('button[aria-label="Menu"]')!;
     await act(async () => menu.click());
     expect(labels('.f-nav-phone-menu a.f-nav-phone-link')).toEqual([
-      'Money',
-      'Media buys',
-      'Lobbying',
-      'People',
-      'Legislation',
+      'Dashboard',
+      'Research',
+      'Clients and matters',
+      'Watchlists',
+      'My Reports',
+      'Saved searches',
     ]);
   });
 });

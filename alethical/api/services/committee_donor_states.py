@@ -49,7 +49,14 @@ class DonorStates:
 def donor_states(
     db: Session, release: Release, registration_number: str, year: int
 ) -> DonorStates | None:
-    """Withhold the block without a current agreeing check or a usable reference."""
+    result = donor_state_evidence(db, release, registration_number, year)
+    return result[0] if result else None
+
+
+def donor_state_evidence(
+    db: Session, release: Release, registration_number: str, year: int
+) -> tuple[DonorStates, dict[str, int]] | None:
+    """Derive dollars, printed names and underlying cash-row counts in one checked read."""
     reference = load_zip_state_reference()
     if reference is None:
         return None
@@ -68,7 +75,7 @@ def donor_states(
     answer = db.execute(
         text(f"""
             SELECT eligible.ok, held.contributor, held.contrib_zip, held.cash,
-                   held.unreadable
+                   held.unreadable, held.cash_rows
               FROM (
                 SELECT EXISTS (
                   SELECT 1
@@ -100,6 +107,7 @@ def donor_states(
               LEFT JOIN LATERAL (
                 SELECT contributor, contrib_zip,
                        coalesce(sum(amount) FILTER (WHERE lower(in_kind) = 'no'), 0) AS cash,
+                       count(*) FILTER (WHERE lower(in_kind) = 'no') AS cash_rows,
                        count(*) FILTER (
                            WHERE lower(coalesce(in_kind, '')) NOT IN ('yes', 'no')
                               OR (lower(in_kind) = 'no' AND amount IS NULL)
@@ -127,6 +135,7 @@ def donor_states(
     names: dict[str, set[str]] = {"unknown": set()}
     summary_cash = dict.fromkeys(("minnesota", "other_states", "unknown"), Decimal(0))
     summary_names: dict[str, set[str]] = {key: set() for key in summary_cash}
+    cash_rows = dict.fromkeys(summary_cash, 0)
     for row in rows:
         if row.unreadable:
             return None
@@ -138,6 +147,7 @@ def donor_states(
         )
         cash[state] = cash.get(state, Decimal(0)) + row.cash
         summary_cash[category] += row.cash
+        cash_rows[category] += row.cash_rows
         state_names = names.setdefault(state, set())
         if row.contributor is not None:
             state_names.add(row.contributor)
@@ -156,4 +166,4 @@ def donor_states(
             }
         ),
         reference=reference.public_metadata(),
-    )
+    ), cash_rows

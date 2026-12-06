@@ -494,6 +494,14 @@ export function CampaignMoney(_props: { match: RouteMatch }) {
           </section>
         )}
 
+        {tab !== 'party' && (
+          <p className="role-tabs">
+            <Link to={withFrom('/money/officers', here)}>Committee officers</Link>
+            <Link to={withFrom('/money/officers?investigation=connections', here)}>
+              Officer and vendor connections
+            </Link>
+          </p>
+        )}
         <div className="cm-layout">
           <div className="cm-directory">
             {submitted && (

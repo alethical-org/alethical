@@ -158,14 +158,8 @@ press, so 1 press sends 1 request.
   hourly sign-in refresh, re-checks quietly and keeps the page; a failed re-check keeps the
   last answer, and a refusal replaces the page at once. Every request gives up after 10
   seconds and offers Try again.
-- **Listed account:** the dark navigation bar from the "Finance Nav" drawing: the
-  ALETHICAL | Finance lockup (a link to Home), the record families in this order:
-  Money, Media buys, Lobbying, People, Legislation (the phone Menu lists the same order; a
-  family whose page is not built yet is left out, never linked to a missing page), and the
-  Account menu with Sign out. The current family is underlined. On a phone the families and
-  Sign out sit in a Menu. The lockup returns to the main search on Home. Both menus show the signed-in address for ordinary
-  accounts and omit the shared address for investors. Escape or a press outside closes each menu.
-  Sign out also forgets every answer and scroll position this browser held for the account.
+- **Home** opens with a question, examples and direct Minnesota directories. Research groups the full set of record families by jurisdiction. Follow a result to its source and return to the same investigation. See the [investigation and reporting guide](../implementation/investigation-workspace.md).
+- **Navigation** opens Dashboard, Research, Clients and matters, and Watchlists for named accounts. My Reports holds drafts and saved versions. Account access controls which actions a reader can use. Sign-out clears the browser’s private answers and saved positions.
 - **Search suggestions** on Home: from 2 typed characters, 1
   request per pause in typing to `GET /api/v1/finance/suggestions`; new typing cancels the
   older request immediately and its answer cannot replace the new query. This field reuses

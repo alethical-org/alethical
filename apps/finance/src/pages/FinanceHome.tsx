@@ -1,219 +1,120 @@
-import { centralDateLabel } from '@alethical/shared/moneyLanding';
-
-import { useRead } from '../api/read';
-import type { CountKey, ServedCounts } from '../landing/counts';
+import { useWorkspace } from '../workspace/api';
+import type { ReportSummary } from '../workspace/api';
+import { formatDay } from '../ui/money';
+import { useFinanceSession } from '../auth/session';
+import { browse, investigate } from '../investigation/navigation';
 import { Link } from '../router';
 import { withFrom } from '../returnContext';
-import { hrefFor, isBuilt, type RouteName } from '../routes';
+import { hrefFor } from '../routes';
 import { useSuggestionBox } from '../search/SuggestionBox';
-import { useBand } from '../ui/band';
-import { Arrow, SourcesAndUpdates, type SourceGroup, WithArrow } from '../ui/parts';
+import '../investigation/investigation.css';
 
-const BOARD = 'Minnesota Campaign Finance and Public Disclosure Board';
-const HOME = hrefFor('home');
-
-/** Secondary entrance after the record-family cards. */
-const ACTION: { label: string; route: RouteName } = {
-  label: 'Explore money connections',
-  route: 'money-connections',
-};
-
-/** Entrances only: each opens an existing directory with its filter chosen. */
-const ENTRANCES: ReadonlyArray<{
-  label: string;
-  route: RouteName;
-  query?: Record<string, string>;
-}> = [
-  {
-    label: 'Legislators',
-    route: 'people',
-    query: { type: 'legislators', service: 'current' },
-  },
-  { label: 'Candidates', route: 'people', query: { type: 'candidates' } },
-  { label: 'Lobbyists', route: 'lobbying', query: { tab: 'lobbyists' } },
-  {
-    label: 'Committees and funds',
-    route: 'campaign-money',
-    query: { tab: 'committees' },
-  },
-  { label: 'Party units', route: 'campaign-money', query: { tab: 'party' } },
-  { label: 'Vendors and payees', route: 'recipients' },
-  {
-    label: 'Lobbying organizations',
-    route: 'lobbying',
-    query: { tab: 'principals' },
-  },
+const samples = [
+  'Which committees paid Dying to Film?',
+  'Who paid for videography?',
+  'Suite 730',
+  'What did KSTP charge for airtime?',
 ];
 
-type Dates = Partial<Record<CountKey, string | null>>;
-
-interface Family {
-  title: string;
-  route: RouteName;
-  body: string;
-  source: string;
-  dated: (dates: Dates) => string;
-}
-
-function dated(what: string, verb: string, iso: string | null | undefined): string {
-  return iso ? `${what} ${verb} ${centralDateLabel(iso)}` : what;
-}
-
-const FCC = 'Federal Communications Commission';
-
-/** The family cards, in the approved order (Media buys directly after Campaign
- * money, as in the header). */
-const FAMILIES: readonly Family[] = [
-  {
-    title: 'Campaign money',
-    route: 'campaign-money',
-    body: 'Registered committees, funds and party units; their official report figures and itemized payments',
-    source: BOARD,
-    dated: (d) => dated('Payment files', 'copied', d.campaign_money_records),
-  },
-  {
-    title: 'Media buys',
-    route: 'media-buys',
-    body: 'Political ad files from Minnesota TV stations and providers across the US',
-    source: FCC,
-    dated: (d) => dated('KSTP-TV, KARE and KMSP-TV files', 'copied', d.tv_station_files),
-  },
-  {
-    title: 'Lobbying',
-    route: 'lobbying',
-    body: 'Who is registered to lobby, who they represent, and what is reported spent',
-    source: BOARD,
-    // The lobbyist list's own copy date is read on the Lobbying page; the
-    // landing counts carry the spending reports' date, a different dataset.
-    dated: () => 'Lobbyist list',
-  },
-  {
-    title: 'People',
-    route: 'people',
-    body: 'Candidate profiles, legislative service and links to related records',
-    source: 'Minnesota Secretary of State',
-    dated: () => 'Candidate records',
-  },
-  {
-    title: 'Legislation',
-    route: 'legislation',
-    body: 'Bills, versions, actions, authors, committees and recorded roll calls',
-    source: 'Minnesota Legislature',
-    dated: (d) => dated('Bills', 'updated', d.current_legislature_bills),
-  },
-];
-
-/** Sources and updates keep their own order, independent of the card order. */
-const SOURCE_ORDER = [BOARD, 'Minnesota Secretary of State', 'Minnesota Legislature', FCC];
-
-function copyDates(counts: ServedCounts | null): Dates {
-  const dates: Dates = {};
-  if (!counts) return dates;
-  for (const key of Object.keys(counts) as CountKey[]) {
-    const count = counts[key];
-    dates[key] = count && count.state === 'reported' ? count.copied_at : null;
-  }
-  return dates;
-}
-
-/** Research entry (Finance Home drawing): search with suggestions, entrances
- * into each directory, a card per record family, and their sources. */
 export function FinanceHome() {
-  const band = useBand();
-  const isPhone = band === 'phone';
-  const box = useSuggestionBox('home-sg', HOME);
-  const counts = useRead<ServedCounts>('finance/landing/counts');
-  const dates = copyDates(counts.data);
-
-  const action = isBuilt(ACTION.route) ? ACTION : null;
-  const entrances = ENTRANCES.filter((entrance) => isBuilt(entrance.route));
-  const families = FAMILIES.filter((family) => isBuilt(family.route));
-  const groups: SourceGroup[] = SOURCE_ORDER.map((source) => ({
-    source,
-    items: families
-      .filter((family) => family.source === source)
-      .map((family) => `${family.title} · ${family.dated(dates)}`),
-  })).filter((group) => group.items.length > 0);
-
+  const box = useSuggestionBox('home-sg', '/home', investigate);
+  const { canEdit } = useFinanceSession();
+  const activity = useWorkspace<{
+    saved_search_count: number;
+    report_count: number;
+    recent_drafts: ReportSummary[];
+    recent_versions: ReportSummary[];
+  }>(canEdit ? 'summary' : null);
   return (
-    <main id="main" className="f-page">
-      <div className="f-content">
-        <section className="f-home-hero">
-          <div className="f-page-head">
-            <div>
-              <div className="f-label">MINNESOTA</div>
-              <h1 tabIndex={-1} className="f-home-title">
-                Research public records
-              </h1>
-            </div>
-          </div>
+    <main id="main" className="f-page inv-main">
+      <div className="inv-home">
+        {canEdit && (
+          <nav aria-label="Your workspace" className="inv-side">
+            <Link to={withFrom(hrefFor('saved-searches'), '/home')}>
+              Saved searches {activity.data?.saved_search_count || ''}
+            </Link>
+            <Link to={withFrom(hrefFor('reports'), '/home')}>
+              My Reports {activity.data?.report_count || ''}
+            </Link>
+          </nav>
+        )}
+        <div className="inv-home-content">
+          <h1 tabIndex={-1}>
+            <label htmlFor="home-search">What are you investigating?</label>
+          </h1>
           <form role="search" onSubmit={box.submit} className="f-home-search">
-            <label htmlFor="home-search" className="f-visually-hidden">
-              Search records
-            </label>
             <div ref={box.rootRef} className="f-home-field-wrap">
-              <input
-                {...box.inputProps}
-                id="home-search"
-                className="f-field f-home-field"
-                placeholder={
-                  isPhone ? 'Name or bill number' : 'Find a person, organization, committee or bill'
-                }
-              />
+              <input {...box.inputProps} id="home-search" className="f-field f-home-field" />
               {box.panel && <div className="f-home-sg">{box.panel}</div>}
             </div>
-            <button type="submit" className="f-btn f-home-submit">
+            <button className="f-btn f-home-submit" type="submit">
               Search
             </button>
           </form>
-        </section>
-        {entrances.length > 0 && (
-          <section aria-labelledby="browse-h" className="f-home-browse">
-            <h2 id="browse-h" className="f-card-title">
-              Browse records
-            </h2>
-            {entrances.length > 0 && (
-              <ul aria-labelledby="browse-h" className="f-home-entrances">
-                {entrances.map((entrance) => (
-                  <li key={entrance.label}>
-                    <Link
-                      to={withFrom(hrefFor(entrance.route, {}, entrance.query), HOME)}
-                      className="f-home-entrance"
-                    >
-                      <span>{entrance.label}</span>
-                      <Arrow />
-                    </Link>
-                  </li>
+          <p className="inv-hint">A question, name, place, service, industry, suite or signer</p>
+          {!box.query.trim() && (
+            <section aria-labelledby="try-label" className="inv-examples">
+              <h2 id="try-label">Try</h2>
+              <div className="inv-links">
+                {samples.map((q) => (
+                  <Link key={q} to={withFrom(investigate(q), '/home')}>
+                    {q}
+                  </Link>
                 ))}
-              </ul>
-            )}
+              </div>
+            </section>
+          )}
+          <section className="inv-browse" aria-labelledby="browse-label">
+            <h2 id="browse-label">Browse</h2>
+            <p className="f-label">Minnesota</p>
+            <div className="inv-links">
+              {browse.map(([label, path]) => (
+                <Link key={label} to={withFrom(path, '/home')}>
+                  {label}
+                </Link>
+              ))}
+            </div>
           </section>
-        )}
-        {families.length > 0 && (
-          <section aria-label="Record families" className="f-home-families">
-            {families.map((family) => (
-              <Link key={family.title} to={hrefFor(family.route)} className="f-home-family">
-                <span className="f-home-family-title">{family.title}</span>
-                <p>{family.body}</p>
-                <span className="f-home-family-arrow">
-                  <Arrow />
-                </span>
-              </Link>
-            ))}
-          </section>
-        )}
-        {action && (
-          <div className="f-home-connections">
-            <Link
-              to={withFrom(hrefFor(action.route), HOME)}
-              className="f-dest f-home-connections-link"
-            >
-              <WithArrow>{action.label}</WithArrow>
-            </Link>
-          </div>
-        )}
+          {activity.failed && canEdit && (
+            <button className="f-btn-secondary" onClick={activity.retry}>
+              Retry loading your workspace
+            </button>
+          )}
+          {activity.data &&
+            [
+              ['Continue a draft', activity.data.recent_drafts ?? []],
+              ['Recent reports', activity.data.recent_versions ?? []],
+            ].map(([label, items]) => {
+              const reports = items as ReportSummary[];
+              return (
+                reports.length > 0 && (
+                  <section key={String(label)} className="inv-card">
+                    <h2>{String(label)}</h2>
+                    {reports.map((r) => (
+                      <p key={r.id}>
+                        <Link
+                          to={withFrom(
+                            hrefFor(
+                              'report',
+                              { id: r.id },
+                              r.status === 'saved' && r.latest_version
+                                ? { version: String(r.latest_version) }
+                                : {},
+                            ),
+                            '/home',
+                          )}
+                        >
+                          {r.title}
+                        </Link>{' '}
+                        · {formatDay(r.updated_at.slice(0, 10))}
+                      </p>
+                    ))}
+                  </section>
+                )
+              );
+            })}
+        </div>
       </div>
-      <SourcesAndUpdates groups={groups} />
     </main>
   );
 }

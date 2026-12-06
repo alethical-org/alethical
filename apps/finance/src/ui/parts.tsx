@@ -76,7 +76,7 @@ export function DestLink({ to, children }: { to: string; children: string }) {
 /** "Back to {destination}": names the earlier page it opens. */
 export function BackLink({ to, name }: { to: string; name: string }) {
   return (
-    <Link to={to} className="f-back">
+    <Link to={to} returning className="f-back">
       <Chevron />
       <span>Back to {name}</span>
     </Link>

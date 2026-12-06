@@ -707,6 +707,9 @@ def test_a_pinned_release_read_answers_3_questions_in_one_statement(
         release = committee_service.current_release(db)
     assert len(sent.sent) == 1, sent.sent
     assert "cf_filing_snapshot" in sent.sent[0] and "validation_json" in sent.sent[0]
+    # Both active pointers are singletons. An unbounded join can be costed as
+    # tens of thousands of releases and trigger compilation before the first row.
+    assert "LIMIT" in sent.sent[0]
     with Statements() as later:
         snapshot = filings.live_filings_snapshot(db)
         withheld = committee_service.withheld_filer_years(db, release)
