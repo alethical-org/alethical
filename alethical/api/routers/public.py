@@ -1349,11 +1349,17 @@ def bills(
     data: list[Any]
     if view == "directory":
         short_titles = _target_short_titles(db, {row.id for row in rows})
+        optional_fields = [
+            field
+            for field in ("file_type", "file_number", "latest_action_at")
+            if field in include_set
+        ]
         data = []
         for row in rows:
             data.append(
                 {
                     "id": row.bill_key,
+                    **{field: getattr(row, field) for field in optional_fields},
                     "current_status": row.current_status,
                     "status_key": row.status_key,
                     "session": special_session_ref(row),

@@ -68,6 +68,8 @@ export function billsPath(filters: BillFilters, page: number): string {
   const params = new URLSearchParams({
     limit: String(BILLS_PAGE_SIZE),
     offset: String((page - 1) * BILLS_PAGE_SIZE),
+    view: 'directory',
+    include: 'file_type,file_number,latest_action_at',
   });
   if (filters.q.trim()) params.set('q', filters.q.trim());
   if (filters.session) params.set('session', filters.session);
