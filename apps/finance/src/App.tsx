@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 
 import { useFinanceSession } from './auth/session';
+import { InvestigationEntry } from './investigation/answerRequest';
 import { Investors } from './landing/Investors';
 import { Landing } from './landing/Landing';
 import './landing/fonts.css';
@@ -123,7 +124,6 @@ const RollCall = lazyScreen(() =>
 /** Each built signed-in screen. A route missing here answers "not found". */
 const SCREENS: Partial<Record<RouteName, (match: RouteMatch) => ReactNode>> = {
   home: () => <FinanceHome />,
-  investigate: () => <Investigation />,
   'race-watch': () => <RaceWatch />,
   'vendor-names': () => <VendorNames />,
   'research-topic': (match) => <ResearchTopic topic={match.params.topic} />,
@@ -241,6 +241,15 @@ export function App() {
       : match?.route.name === 'employer'
         ? 'employers'
         : match?.route.name;
+  const showScreen = (children: ReactNode) => (
+    <DeferredScreen
+      key={family ?? 'not-found'}
+      resetKey={location.pathname + location.search}
+      onReady={ready}
+    >
+      {children}
+    </DeferredScreen>
+  );
   return (
     <AppShell
       section={
@@ -255,13 +264,13 @@ export function App() {
                 : 'research'
       }
     >
-      <DeferredScreen
-        key={family ?? 'not-found'}
-        resetKey={location.pathname + location.search}
-        onReady={ready}
-      >
-        {render && match ? render(match) : <NotFound />}
-      </DeferredScreen>
+      {match?.route.name === 'investigate' ? (
+        <InvestigationEntry>
+          {(request) => showScreen(<Investigation request={request} />)}
+        </InvestigationEntry>
+      ) : (
+        showScreen(render && match ? render(match) : <NotFound />)
+      )}
     </AppShell>
   );
 }

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { contributionQuestion } from '../investigation/ContributionQuestion';
+import { contributionQuestion } from '../investigation/answerRequest';
 
 it('looks up the filed name independently from the requested finance year', () => {
   expect(

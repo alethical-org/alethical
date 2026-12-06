@@ -392,3 +392,24 @@ it('keeps the ordinary emailed-code challenge apart from investor entry', async 
   expect(container.querySelector('#password')).not.toBeNull();
   expect(container.querySelector('#code')).toBeNull();
 });
+
+it('waits for access and asks for the active investigation once', async () => {
+  auth.getSession.mockResolvedValue({ data: { session: ordinary } });
+  let allow!: (response: Response) => void;
+  const access = new Promise<Response>((resolve) => {
+    allow = resolve;
+  });
+  fetcher.mockImplementation(async (url: string) =>
+    url.endsWith('/access') ? access : json({ state: 'unavailable', findings: [] }),
+  );
+  const requests = () => fetcher.mock.calls.map(([url]) => String(url));
+  await render('/investigate?q=example&year=2024');
+  expect(requests().filter((url) => url.includes('/investigations?'))).toHaveLength(0);
+  await act(async () => allow(json({ allowed: true, can_edit: true })));
+  await vi.waitFor(() =>
+    expect(
+      requests().filter((url) => url.includes('/investigations?q=example&year=2024')),
+    ).toHaveLength(1),
+  );
+  expect(requests().filter((url) => url.includes('/people?'))).toHaveLength(0);
+});

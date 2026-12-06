@@ -1,16 +1,15 @@
 import { useId, useMemo, useState } from 'react';
-import { apiPath, useRead } from '../api/read';
+import type { InvestigationRequest } from './answerRequest';
 import { useFinanceSession } from '../auth/session';
 import { Link, useLocation } from '../router';
 import { withFrom, returnTarget } from '../returnContext';
 import { hrefFor } from '../routes';
 import { useLiveSearch } from '../search/useLiveSearch';
-import { useAddressState } from '../ui/addressState';
 import { readDraft, saveDraft } from '../ui/drafts';
 import { BackLink } from '../ui/parts';
 import { formatDay, formatMoney } from '../ui/money';
 import { KeepFindings, SaveSearch, SaveProgress } from '../workspace/actions';
-import { ContributionQuestion, contributionQuestion } from './ContributionQuestion';
+import { ContributionQuestion } from './ContributionQuestion';
 import { RelatedRecords } from './RelatedRecords';
 import { investigate } from './navigation';
 import './investigation.css';
@@ -35,7 +34,7 @@ type Finding = {
   qualifications: string[];
 };
 type SelectedFinding = { id: string; title: string; amount?: string | null };
-type Answer = {
+export type Answer = {
   state: string;
   title?: string;
   scope?: Record<string, unknown>;
@@ -72,7 +71,17 @@ const fieldLabels: Record<string, string> = {
   unpaid_amount: 'Reported unpaid',
   in_kind: 'In kind',
   transaction_type: 'Transaction type',
+  alternative_order: 'Alternate order ID',
+  property: 'Property as printed',
+  bill_to: 'Bill to',
+  calculated_rate_percent: 'Calculated commission rate',
+  listed_rate_percent: 'Listed commission rate',
+  net_amount_due: 'Net amount due',
+  order_number: 'Order number',
 };
+function fieldLabel(key: string) {
+  return fieldLabels[key] ?? (key.charAt(0).toUpperCase() + key.slice(1)).replaceAll('_', ' ');
+}
 function valueFor(key: string, value: unknown) {
   if (value === null || value === undefined || value === '') return 'Not given';
   if (
@@ -96,8 +105,8 @@ function valueFor(key: string, value: unknown) {
     /^-?\d+(\.\d+)?$/.test(value)
   )
     return formatMoney(value);
-  if (key === 'calculated_rate_percent' && value != null) return String(value) + '%';
-  if (key === 'payment_date' && typeof value === 'string') return formatDay(value);
+  if (key.endsWith('_rate_percent') && value != null) return String(value) + '%';
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDay(value);
   if (Array.isArray(value))
     return value
       .map((v) => (typeof v === 'object' ? Object.values(v).join(' · ') : String(v)))
@@ -110,7 +119,7 @@ function dateRange(first: string, last?: string) {
   const start = formatDay(first);
   const end = formatDay(last);
   if (!end || first === last) return start;
-  return (first.slice(0, 4) === last?.slice(0, 4) ? start?.split(',')[0] : start) + ' – ' + end;
+  return (first.slice(0, 4) === last?.slice(0, 4) ? start?.split(',')[0] : start) + ' to ' + end;
 }
 function Evidence({ finding, position }: { finding: Finding; position: string }) {
   const [copy, setCopy] = useState('');
@@ -123,7 +132,7 @@ function Evidence({ finding, position }: { finding: Finding; position: string })
         /^-?\d+(\.\d+)?$/.test(value),
     )
     .map(([key, value]) => [
-      fieldLabels[key] ?? key.replaceAll('_', ' '),
+      fieldLabel(key),
       new Intl.NumberFormat('en-US', {
         style: 'currency',
         currency: 'USD',
@@ -208,27 +217,14 @@ function Evidence({ finding, position }: { finding: Finding; position: string })
     </details>
   );
 }
-export function Investigation() {
-  const [state, set] = useAddressState({
-    q: '',
-    kind: '',
-    year: '',
-    payer: '',
-    offset: '',
-    version: '',
-  });
+export function Investigation({ request }: { request: InvestigationRequest }) {
+  const { state, set, geography, path, read, people } = request;
   const location = useLocation();
   const position = location.pathname + location.search;
   const { canEdit, email } = useFinanceSession();
   const [typed, type, apply] = useLiveSearch(state.q, position, (q) =>
     set({ q, kind: '', offset: '', payer: '', version: '' }),
   );
-  const geography = state.kind ? null : contributionQuestion(state.q);
-  const path = state.q.trim() && !geography ? apiPath(['finance', 'investigations'], state) : null;
-  const read = useRead<Answer>(path, {
-    sharePending: true,
-    keepPrevious: true,
-  });
   const a = read.data;
   const retained = Boolean(a && read.dataPath && read.dataPath !== path);
   const previous = new URLSearchParams(read.dataPath?.split('?')[1]);
@@ -317,21 +313,25 @@ export function Investigation() {
             </button>
           </section>
         )}
-        {geography && <ContributionQuestion {...geography} position={position} />}
+        {geography && <ContributionQuestion {...geography} position={position} result={people} />}
         {a && !geography && (
           <section className="inv-card" aria-label="Investigation answer">
             {a.state === 'reported' ? (
               <>
                 {a.registrations == null && (
                   <h1 tabIndex={-1}>
-                    {a.scope?.term === 'kstp-airtime' && current[0]?.fields.gross_billed
-                      ? formatMoney(String(current[0].fields.gross_billed)) +
-                        ' gross on invoice ' +
-                        current[0].fields.invoice_number +
-                        ' · ' +
-                        formatMoney(String(current[0].fields.listed_commission)) +
-                        ' listed commission'
-                      : (a.title ?? a.scope?.term?.toString() ?? state.q)}
+                    {a.scope?.term === 'kstp-airtime' && current[0]?.fields.gross_billed ? (
+                      <>
+                        {formatMoney(String(current[0].fields.gross_billed))} gross on invoice{' '}
+                        <span className="inv-keep-together">
+                          {String(current[0].fields.invoice_number)}
+                        </span>
+                        {' · '}
+                        {formatMoney(String(current[0].fields.listed_commission))} listed commission
+                      </>
+                    ) : (
+                      (a.title ?? a.scope?.term?.toString() ?? state.q)
+                    )}
                   </h1>
                 )}
                 {a.scope?.term === 'kstp-airtime' && (
@@ -344,7 +344,16 @@ export function Investigation() {
                         {a.registrations} {a.paid_confirmed ? 'paying' : 'reporting'}{' '}
                         {a.registrations === 1 ? 'registration' : 'registrations'}
                         {a.amount != null && <> · {formatMoney(a.amount)}</>}
-                        {a.first_date && <> · {dateRange(a.first_date, a.last_date)}</>}
+                        {a.first_date && (
+                          <>
+                            {' '}
+                            ·{' '}
+                            {dateRange(a.first_date, a.last_date)?.replace(
+                              /(\w{3}) (\d{1,2})/g,
+                              '$1\u00a0$2',
+                            )}
+                          </>
+                        )}
                       </a>
                     </h1>
                     <p className="inv-muted">
@@ -512,6 +521,13 @@ export function Investigation() {
                   <dl>
                     {Object.entries(f.fields)
                       .filter(
+                        ([key, value]) =>
+                          !(
+                            ['invoice_number', 'order_number'].includes(key) &&
+                            String(f.title).endsWith(' ' + value)
+                          ),
+                      )
+                      .filter(
                         ([key]) =>
                           f.kind !== 'payment' ||
                           [
@@ -523,7 +539,7 @@ export function Investigation() {
                       )
                       .map(([key, value]) => (
                         <div key={key} style={{ display: 'contents' }}>
-                          <dt>{fieldLabels[key] ?? key.replaceAll('_', ' ')}</dt>
+                          <dt>{fieldLabel(key)}</dt>
                           <dd>{valueFor(key, value)}</dd>
                         </div>
                       ))}
