@@ -15,8 +15,8 @@ import json
 from pathlib import Path
 
 from fastapi import HTTPException
-from sqlalchemy import and_, case, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, case, func, null, or_, select, true, union_all
+from sqlalchemy.orm import Session, load_only
 
 from alethical.api.services.finance_investigations import BOARD
 from alethical.api.services.lobbyist_donation_evidence import (
@@ -24,10 +24,6 @@ from alethical.api.services.lobbyist_donation_evidence import (
     matched_row_numbers,
 )
 from alethical.db import models as m
-from alethical.pipeline.campaign_finance_reader import (
-    ReleaseNoLongerHeld,
-    _refuse_if_rows_are_gone,
-)
 from alethical.pipeline.campaign_finance_filing_calendars import (
     printed_period_start_for_end,
 )
@@ -85,23 +81,25 @@ def _currency(amount):
     return format(amount, "f") if amount is not None else None
 
 
-def _stamp(db, release, source, table):
+def _stamp(db, source, table):
+    rows = select(table.row_number).where(table.snapshot_id == source.snapshot_id)
     if source.checks is not None:
-        # The release reader already validated complete parsing against this
-        # immutable snapshot. Pruning retires all its rows in one transaction.
-        try:
-            _refuse_if_rows_are_gone(db, release, source.dataset)
-        except ReleaseNoLongerHeld as error:
-            raise HTTPException(503, "These filing records are unavailable") from error
+        # Validated snapshots are retired atomically. An indexed existence check
+        # distinguishes an empty file at publication from a file since pruned.
+        available = rows.exists() if source.row_count else true()
     else:
-        held = db.scalar(
+        count = (
             select(func.count())
             .select_from(table)
             .where(table.snapshot_id == source.snapshot_id)
         )
-        if held != source.row_count:
-            raise HTTPException(503, "These filing records are unavailable")
-    filing_id = db.scalar(select(m.CampaignFinanceFilingCurrentSnapshot.snapshot_id))
+        available = count.scalar_subquery() == source.row_count
+    register = select(
+        m.CampaignFinanceFilingCurrentSnapshot.snapshot_id
+    ).scalar_subquery()
+    present, filing_id = db.execute(select(available, register)).one()
+    if not present:
+        raise HTTPException(503, "These filing records are unavailable")
     if not filing_id:
         raise HTTPException(503, "The filing register is unavailable")
     return filing_id
@@ -181,7 +179,7 @@ def _bulk_dates(first, last):
 
 def _outside(db, release, *, key, group, measure, offset, limit, ids):
     source = release.independent_expenditures
-    filing_id = _stamp(db, release, source, Expense)
+    filing_id = _stamp(db, source, Expense)
     direction = case(
         (func.lower(func.trim(Expense.for_against)) == "for", "support"),
         (func.lower(func.trim(Expense.for_against)) == "against", "oppose"),
@@ -209,38 +207,40 @@ def _outside(db, release, *, key, group, measure, offset, limit, ids):
         )
 
     label = "Outside groups by reported independent expenditures"
-    observed = release.copied_at(source.dataset)
-    period_query = (
-        select(Report.registration_number, func.max(Report.cut_off_date))
-        .where(
-            Report.snapshot_id == filing_id,
-            Report.filing_year == YEAR,
-            Report.effective_amendment_index.is_not(None),
-            Report.special_election.is_(False),
-            Report.cut_off_date <= observed.date()
-            if observed
-            else Report.cut_off_date.is_(None),
-            Report.registration_number.in_(scoped(Expense.spender_reg_num).distinct()),
+
+    def metadata(numbers):
+        # The ranking already found its spender IDs. Read only those register
+        # entries and periods, without scanning the expense file again.
+        numbers = {n for n in numbers if n is not None}
+        if not numbers:
+            return {}, {}
+        statement = select(Filer.registration_number, Filer.name, null()).where(
+            Filer.snapshot_id == filing_id, Filer.registration_number.in_(numbers)
         )
-        .group_by(Report.registration_number)
-    )
-    periods = (
-        dict(db.execute(period_query).all())
-        if release.paired_filings(source.dataset) == filing_id
-        else {}
-    )
-    # An expense can omit the spender's printed name while supplying its
-    # registration number. Only that exact filing-register entry may name it.
-    names = dict(
-        db.execute(
-            select(Filer.registration_number, Filer.name).where(
-                Filer.snapshot_id == filing_id,
-                Filer.registration_number.in_(
-                    scoped(Expense.spender_reg_num).distinct()
-                ),
+        observed = release.copied_at(source.dataset)
+        if observed and release.paired_filings(source.dataset) == filing_id:
+            period = (
+                select(
+                    Report.registration_number, null(), func.max(Report.cut_off_date)
+                )
+                .where(
+                    Report.snapshot_id == filing_id,
+                    Report.registration_number.in_(numbers),
+                    Report.filing_year == YEAR,
+                    Report.effective_amendment_index.is_not(None),
+                    Report.special_election.is_(False),
+                    Report.cut_off_date <= observed.date(),
+                )
+                .group_by(Report.registration_number)
             )
-        ).all()
-    )
+            statement = union_all(statement, period)
+        names, periods = {}, {}
+        for number, name, end in db.execute(statement):
+            if name is not None:
+                names[number] = name
+            if end is not None:
+                periods[number] = end
+        return names, periods
 
     def spender_name(filed_name, registration):
         if filed_name and filed_name.strip():
@@ -254,6 +254,7 @@ def _outside(db, release, *, key, group, measure, offset, limit, ids):
         summaries = db.execute(
             scoped(
                 spender.label("spender"),
+                func.array_agg(Expense.spender_reg_num.distinct()).label("numbers"),
                 func.min(func.nullif(func.trim(Expense.spender), "")).label("name"),
                 direction.label("direction"),
                 func.count().label("n"),
@@ -263,6 +264,7 @@ def _outside(db, release, *, key, group, measure, offset, limit, ids):
                 func.max(Expense.transaction_date).label("last"),
             ).group_by(spender, direction)
         ).all()
+        names, periods = metadata(n for row in summaries for n in row.numbers)
         entities = {}
         include_unknown = False
         observed_dates = []
@@ -351,26 +353,35 @@ def _outside(db, release, *, key, group, measure, offset, limit, ids):
     }:
         raise HTTPException(422, "Unknown spending group or measure")
     where.append(spender == key)
-    # Validate the same group as the summary even when selecting saved IDs.
-    inventory = db.execute(
-        scoped(
-            func.count(),
-            func.count(Expense.amount),
-            func.min(func.nullif(func.trim(Expense.spender), "")),
-        )
-    ).one()
-    if not inventory[0] or (
-        (group == "outside-incomplete") != (inventory[0] != inventory[1])
-    ):
-        raise HTTPException(404, "This spending group is outside the ranking")
+    # Validate the full spender before filtering by direction or saved IDs.
+    # The filtered count and date span belong to all matching rows, even on
+    # an empty page beyond the last result.
+    selected = []
     if measure in DIRECTIONS:
-        where.append(direction == measure)
+        selected.append(direction == measure)
     if ids is not None:
         numbers = [
             number for item in ids if (number := _parse_id(item, source)) is not None
         ]
-        where.append(Expense.row_number.in_(numbers))
-    total = db.scalar(scoped(func.count()))
+        selected.append(Expense.row_number.in_(numbers))
+    included = and_(true(), *selected)
+    inventory = db.execute(
+        scoped(
+            func.count().label("all_rows"),
+            func.count(Expense.amount).label("present"),
+            func.min(func.nullif(func.trim(Expense.spender), "")).label("name"),
+            func.array_agg(Expense.spender_reg_num.distinct()).label("numbers"),
+            func.count().filter(included).label("n"),
+            func.min(Expense.transaction_date).filter(included).label("first"),
+            func.max(Expense.transaction_date).filter(included).label("last"),
+        )
+    ).one()
+    if not inventory.all_rows or (
+        (group == "outside-incomplete") != (inventory.all_rows != inventory.present)
+    ):
+        raise HTTPException(404, "This spending group is outside the ranking")
+    names, periods = metadata(inventory.numbers)
+    where.extend(selected)
     rows = db.execute(
         scoped(Expense, direction.label("direction"))
         .order_by(Expense.transaction_date.asc().nulls_last(), Expense.row_number)
@@ -412,16 +423,14 @@ def _outside(db, release, *, key, group, measure, offset, limit, ids):
             )
         )
     end = periods.get(key.removeprefix("reg:")) if key.startswith("reg:") else None
-    span = db.execute(
-        scoped(func.min(Expense.transaction_date), func.max(Expense.transaction_date))
-    ).one()
+    span = inventory.first, inventory.last
     start = printed_period_start_for_end(end) if end else None
     return {
         "groups": [],
         "records": findings,
-        "total": total,
+        "total": inventory.n,
         "title": spender_name(
-            inventory[2], key.removeprefix("reg:") if key.startswith("reg:") else None
+            inventory.name, key.removeprefix("reg:") if key.startswith("reg:") else None
         )
         + (f" · {DIRECTIONS[measure]}" if measure in DIRECTIONS else ""),
         "from_date": start.isoformat() if start else None,
@@ -453,7 +462,7 @@ def _normalized(name):
     )
 
 
-def _donor_groups(db, source, filing_id, calendar, observed):
+def _donor_groups(db, source, filing_id, calendar, observed, key):
     evidence = active_evidence(db, source.snapshot_id, source.row_count) or {}
     associations = matched_row_numbers(
         {"recipients": [r for r in evidence.get("recipients", []) if r["year"] == YEAR]}
@@ -493,6 +502,17 @@ def _donor_groups(db, source, filing_id, calendar, observed):
             Split.amendment_index,
         )
         .select_from(Gift)
+        .options(
+            load_only(
+                Gift.row_number,
+                Gift.contrib_reg_num,
+                Gift.receipt_date,
+                Gift.contributor,
+                Gift.recipient,
+                Gift.recipient_reg_num,
+                Gift.amount,
+            )
+        )
         .outerjoin(Filer, _candidate_match(Gift.recipient_reg_num, filing_id))
         .outerjoin(
             Split,
@@ -511,6 +531,23 @@ def _donor_groups(db, source, filing_id, calendar, observed):
         )
         .order_by(Gift.row_number)
     )
+    if key is not None:
+        prefix, _, value = key.partition(":")
+        if prefix == "reg" and value.isdecimal():
+            by_donor = Gift.contrib_reg_num == value
+            corrected = [row for row, donor in associations.items() if donor == value]
+            if corrected:
+                by_donor = or_(by_donor, Gift.row_number.in_(corrected))
+            statement = statement.where(by_donor)
+        elif (
+            prefix == "row"
+            and value.isascii()
+            and value.isdecimal()
+            and len(value) <= 10
+        ):
+            statement = statement.where(Gift.row_number == int(value))
+        else:
+            return {}
     donors = {}
     for record in db.execute(statement):
         gift = record[0]
@@ -632,10 +669,10 @@ def _gift_finding(gift, period, number, cutoff, source, release, calendar):
 
 def _lobby(db, release, *, key, group, measure, offset, limit, ids):
     source = release.contributions
-    filing_id = _stamp(db, release, source, Gift)
+    filing_id = _stamp(db, source, Gift)
     calendar, revision = registration_evidence()
     donors = _donor_groups(
-        db, source, filing_id, calendar, release.copied_at(source.dataset)
+        db, source, filing_id, calendar, release.copied_at(source.dataset), key
     )
     version = f"{release.id}:{filing_id}:{revision}"
     sections = {

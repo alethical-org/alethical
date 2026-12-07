@@ -39,13 +39,18 @@ def read(
         or (kind != "outside-spending" and measure != "total")
     ):
         raise HTTPException(422, "Unknown amount for this ranking")
-    marks = ["money", "filing_register"]
-    source_digest = None
     if kind == "lobbyist-donors":
-        marks.append("candidate_gift_proof")
-        source_digest = dashboard_lobby_outside.registration_evidence()[1]
-    token = finance_versions.check(db, version, *marks, source_digest=source_digest)
-    release = committee_finance.current_release(db)
+        token = finance_versions.check(
+            db,
+            version,
+            "money",
+            "filing_register",
+            "candidate_gift_proof",
+            source_digest=dashboard_lobby_outside.registration_evidence()[1],
+        )
+        release = committee_finance.current_release(db)
+    else:
+        release, token = finance_versions.check_money_release(db, version)
     service = (
         dashboard_party_house
         if kind in ("party-donors", "house-spending")

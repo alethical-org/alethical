@@ -160,6 +160,10 @@ def current(
     pin(db)
     statement = "SELECT jsonb_build_array(" + ", ".join(MARKS[m] for m in marks) + ")"
     state = db.execute(text(statement)).scalar_one()
+    return _token(marks, state, on_date, source_digest)
+
+
+def _token(marks, state, on_date=None, source_digest=None) -> str:
     payload = repr((marks, state, on_date)).encode()
     if source_digest is not None:
         payload += source_digest.encode()
@@ -175,6 +179,10 @@ def check(
 ) -> str:
     """The current token; 409 when the caller's token names a state that changed."""
     version = current(db, *marks, on_date=on_date, source_digest=source_digest)
+    return _check_token(requested, version)
+
+
+def _check_token(requested: str | None, version: str) -> str:
     if requested is not None and requested != version:
         raise problem_exception(
             409,
@@ -183,3 +191,16 @@ def check(
             type_slug="records-changed",
         )
     return version
+
+
+def check_money_release(db: Session, requested: str | None):
+    """Read the source version and accepted release in the same database trip."""
+    pin(db)
+    release = committee_finance.current_release(db)
+    register = filings.live_filings_snapshot(db)
+    state = [
+        str(release.id) if release else None,
+        str(register.id) if register else None,
+    ]
+    token = _token(("money", "filing_register"), state)
+    return release, _check_token(requested, token)

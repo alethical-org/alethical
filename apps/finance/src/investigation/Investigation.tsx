@@ -273,6 +273,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
     officers,
     geography,
     ranking,
+    rankingRequest,
     path,
     read,
     people,
@@ -592,7 +593,12 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
           </section>
         )}
         {ranking && (!state.savedInvestigation || restored) && (
-          <DashboardRankings kind={ranking} question={state.q} restored={restored} />
+          <DashboardRankings
+            request={rankingRequest}
+            kind={ranking}
+            question={state.q}
+            restored={restored}
+          />
         )}
         {geography && <ContributionQuestion {...geography} position={position} result={people} />}
         {a && !geography && (

@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from sqlalchemy import select, text
 
-from alethical.api.services import finance_people
+from alethical.api.services import finance_people, finance_versions
 from alethical.db.session import get_session_factory
 from alethical.pipeline.fcc_document_text import EXTRACTOR_VERSION
 from alethical.tests.test_finance_people import service_member
@@ -40,6 +40,12 @@ def read(api, path, status=200, **params):
     response = api.get(path, params=params)
     assert response.status_code == status, response.text
     return response.json()
+
+
+def test_dashboard_fast_read_accepts_the_existing_money_version(finance_db, board):
+    old = finance_versions.current(finance_db, "money", "filing_register")
+    release, token = finance_versions.check_money_release(finance_db, old)
+    assert release is not None and token == old
 
 
 @pytest.mark.parametrize("path", LISTS)
