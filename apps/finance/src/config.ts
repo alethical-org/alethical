@@ -6,8 +6,7 @@ export interface FinanceConfig {
   /** On only once Supabase accepts Finance's return address; otherwise Google
    * would hand the reader back to the project's default site. */
   googleSignIn: boolean;
-  /** On only once the server's code route ships; otherwise every code request
-   * would fail. */
+  /** Enable the shared email/password, account creation and recovery forms. */
   emailSignIn: boolean;
 }
 

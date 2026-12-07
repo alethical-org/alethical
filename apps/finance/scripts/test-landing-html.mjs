@@ -24,6 +24,15 @@ test('only the configured public root serves readable content before JavaScript'
   const icon = await readFile('dist/favicon.ico');
   assert.equal(icon.readUInt16LE(2), 1, 'Windows icon file');
   assert.equal(icon.readUInt16LE(4), 3, '3 icon sizes');
+  for (const [index, size] of [16, 32, 48].entries()) {
+    const entry = 6 + 16 * index;
+    const offset = icon.readUInt32LE(entry + 12);
+    assert.equal(icon[entry], size);
+    assert.equal(icon[entry + 1], size);
+    assert.equal(icon.subarray(offset, offset + 8).toString('hex'), '89504e470d0a1a0a');
+    assert.equal(icon.readUInt32BE(offset + 16), size, 'PNG width matches its icon entry');
+    assert.equal(icon.readUInt32BE(offset + 20), size, 'PNG height matches its icon entry');
+  }
   assert.equal(root, await landingDocument(shell, loadEnv('production', process.cwd(), 'VITE_')));
   assert.equal(new JSDOM(shell).window.document.querySelector('#root').childElementCount, 0);
   assert.equal(await landingDocument(shell, {}), shell);
