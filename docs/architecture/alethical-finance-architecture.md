@@ -497,6 +497,8 @@ The API verifies the current account on each protected request. An unconfirmed, 
 
 An editor grant permits changing shared facts and identity connections and opening restricted originals, including station files and text that contain personal details. The server checks this permission. Ordinary accounts can save their own work independently of that grant. The existing eligible team editors keep their grants. Opening an account, changing an email address, or joining the team does not grant editing. Editor identities stay in the private database. The team attribution flag controls what alethical.com can show about a check.
 
+Use `scripts/finance_access.py grant-editor <verified-account-uuid>` to grant shared editing and `revoke-editor <verified-account-uuid>` to remove it. Revoking editing leaves ordinary research and personal work available. The legacy email grant command does not grant editing.
+
 ### Shared research access
 
 The investor access code is retired. Existing shared sessions cannot access the service. Old investor sign-in bookmarks lead to ordinary sign-in. The investor information page remains available by its address.
@@ -511,8 +513,7 @@ The investor access code is retired. Existing shared sessions cannot access the 
   users, metrics, operations.
 - Anyone who uses those alethical.com pages receives an editor grant for the shared checks before they
   retire.
-- The public-copy steps (a copy with personal details blanked, publication approval) belong
-  to alethical.com's public site; Finance has no public pages and does not use them.
+- The public-copy preparation and approval steps belong to alethical.com. Alethical.AI can link readers to an approved copy. When a restricted original has no approved copy, readers can follow the official source directory.
 
 ### Identity confirmations
 
@@ -704,7 +705,7 @@ no confirmations or source records are changed by these reads or their rollback.
 
 `GET /api/v1/finance/media-buys/agencies/{key}/similar-names` uses the existing
 source-derived agency key, `limit` (1 to 50, default 25), `offset`, and optional
-16-character `version`. The Finance allowlist still applies. The response's `data`
+16-character `version`. The reader must be signed in. The response's `data`
 contains key, exact name, version, limit, offset, has_more and rows with the same
 shape as the agency browse list: key, label, file_count, stations and unchecked, plus
 `checked_on`.
