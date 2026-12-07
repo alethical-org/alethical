@@ -512,6 +512,25 @@ def test_cutover_seeds_only_eligible_team_identities_and_disables_legacy_account
     assert investor.revoked_at is not None
 
 
+def test_reader_can_remove_a_saved_search_without_a_response_body(api):
+    from alethical.tests.test_finance_workspace import context
+
+    searches = "/api/v1/finance/workspace/saved-searches"
+    headers = bearer("unlisted")
+    created = api.post(
+        searches,
+        headers=headers,
+        json={"request_id": str(uuid.uuid4()), "context": context()},
+    )
+    assert created.status_code == 200
+    saved_id = created.json()["data"]["id"]
+    removed = api.delete(f"{searches}/{saved_id}", headers=headers)
+    assert removed.status_code == 204
+    assert removed.content == b""
+    assert_private(removed)
+    assert api.get(searches, headers=headers).json()["data"]["items"] == []
+
+
 def test_saved_workspace_report_and_export_enforce_todays_role(api, db):
     from io import BytesIO
     from pypdf import PdfReader

@@ -18,6 +18,7 @@ class FinanceSourceRoute(APIRoute):
                 sources is not None
                 and response.status_code < 300
                 and response.media_type == "application/json"
+                and response.body
             ):
 
                 def render():
