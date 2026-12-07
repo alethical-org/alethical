@@ -12,6 +12,7 @@ import {
 import { isNameQuery, useInvestigationMatches } from './useInvestigationMatches';
 import { useWorkspace, type SavedInvestigation } from '../workspace/api';
 import type { Answer } from './Investigation';
+import { useRankingRequest } from './rankingRequest';
 
 export function contributionQuestion(q: string) {
   const text = q.trim().replace(/[?!.]+$/, '');
@@ -65,6 +66,11 @@ function useInvestigationRequest() {
     );
   const restored = sameScope ? snapshot : null;
   if (restored) request.version = restored.source_version;
+  const rankingRequest = useRankingRequest(
+    !savedInvestigation || restored ? ranking : undefined,
+    state,
+    restored?.source_version,
+  );
   const candidates = useInvestigationMatches(
     state.q,
     !ranking && isNameQuery(state.q) && !cat && !state.kind,
@@ -97,6 +103,7 @@ function useInvestigationRequest() {
     category,
     categoryOnly,
     ranking,
+    rankingRequest,
     officers,
     geography,
     path,

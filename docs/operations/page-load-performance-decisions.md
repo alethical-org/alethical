@@ -2476,3 +2476,22 @@ network requests still incur their actual work. The reading guide and expense
 page share the navigation improvement; their evidence and rendering semantics
 are unchanged. Future archive growth may justify database-side aggregation of
 browse projections, but does not justify an unmeasured rewrite now.
+
+### Dashboard campaign-money questions
+
+Fetch the selected ranking as soon as its investigation opens, in parallel with the
+answer screen's code. A saved investigation first resolves its workspace access and
+source version. Opening the Dashboard alone starts no ranking reads.
+
+Each answer reads one consistent set of filings. The party comparison pages both
+parties in one query with a separate count and completeness check for each party.
+House spending checks the underlying expenses before showing a category total.
+Outside spending shares the spender lookup across directions. The lobbyist query
+uses a partial index on filed lobbyist contributions and still admits original
+rows identified by reviewed donor evidence.
+
+The baseline signed-in Chrome medians from Dashboard click to first linked amount
+were 858 ms for state parties, 812 ms for House spending, 1,902 ms for lobbyists
+and 785 ms for outside groups (3 reloads each, December 7, 2026). Compare using
+the same four amounts and a fresh Dashboard load each time. Time repeat visits
+separately because a warm browser can hide first-visit work.
