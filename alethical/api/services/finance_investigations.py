@@ -246,6 +246,10 @@ def resolve_findings(
     source_version: str | None,
     ids: Sequence[str] | None = None,
 ) -> dict:
+    if scope.get("kind") == "dashboard_ranking":
+        from alethical.api.services import dashboard_rankings
+
+        return dashboard_rankings.resolve_findings(db, scope, source_version, ids)
     if scope.get("kind") == "filing_flow":
         from alethical.api.services import finance_filing_flow
 

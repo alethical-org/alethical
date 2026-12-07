@@ -56,6 +56,14 @@ MARKS = {
         "cf_identity_name_summary_build", "r.snapshot_id, r.record_kind, r.revision"
     ),
     "filing_register": "(SELECT snapshot_id::text FROM cf_filing_current WHERE id)",
+    "candidate_gift_proof": """jsonb_build_array(
+        (SELECT evidence_id FROM lobbyist_donation_evidence_current WHERE id),
+        (SELECT md5(coalesce(string_agg(ROW(s.registration_number, s.xmin)::text,
+                                      '|' ORDER BY s.registration_number), ''))
+         FROM cf_stated_split s
+         JOIN cf_release r ON r.contributions_snapshot_id = s.snapshot_id
+         JOIN cf_current_release c ON c.release_id = r.id AND c.id
+         WHERE s.filing_year = 2026))""",
     "money": "(SELECT release_id::text FROM cf_current_release WHERE id)",
     "identity": _digest("identity_event", "r.id"),
     "accounts": "jsonb_build_array("
@@ -142,20 +150,31 @@ def pin(db: Session) -> None:
         committee_finance.pin_to_one_view(db)
 
 
-def current(db: Session, *marks: str, on_date: date | None = None) -> str:
+def current(
+    db: Session,
+    *marks: str,
+    on_date: date | None = None,
+    source_digest: str | None = None,
+) -> str:
     """The token for these sources, read in this request's pinned view."""
     pin(db)
     statement = "SELECT jsonb_build_array(" + ", ".join(MARKS[m] for m in marks) + ")"
     state = db.execute(text(statement)).scalar_one()
     payload = repr((marks, state, on_date)).encode()
+    if source_digest is not None:
+        payload += source_digest.encode()
     return hashlib.sha256(payload).hexdigest()[:16]
 
 
 def check(
-    db: Session, requested: str | None, *marks: str, on_date: date | None = None
+    db: Session,
+    requested: str | None,
+    *marks: str,
+    on_date: date | None = None,
+    source_digest: str | None = None,
 ) -> str:
     """The current token; 409 when the caller's token names a state that changed."""
-    version = current(db, *marks, on_date=on_date)
+    version = current(db, *marks, on_date=on_date, source_digest=source_digest)
     if requested is not None and requested != version:
         raise problem_exception(
             409,

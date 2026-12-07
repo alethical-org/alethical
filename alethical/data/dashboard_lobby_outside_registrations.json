@@ -1,0 +1,1897 @@
+{
+  "checked_at": "2026-12-07T15:28:55.184841+00:00",
+  "registrations": {
+    "1059": [
+      {
+        "end": null,
+        "name": "Clark, James T",
+        "organization": "MN Twins",
+        "organization_id": "3321",
+        "start": "2002-09-26"
+      }
+    ],
+    "1111": [
+      {
+        "end": null,
+        "name": "Bennett, Cory R",
+        "organization": "MN Occupational Therapy Assn",
+        "organization_id": "2528",
+        "start": "2003-01-09"
+      }
+    ],
+    "1116": [
+      {
+        "end": null,
+        "name": "Strong-Belisle, Sarah",
+        "organization": "LeadingAge Minnesota",
+        "organization_id": "1694",
+        "start": "2006-02-01"
+      }
+    ],
+    "1128": [
+      {
+        "end": null,
+        "name": "Thurlow, Kari",
+        "organization": "LeadingAge Minnesota",
+        "organization_id": "1694",
+        "start": "2007-01-22"
+      }
+    ],
+    "1140": [
+      {
+        "end": null,
+        "name": "McDaniel, Brian R",
+        "organization": "Catholic Charities of St Paul and Minneapolis",
+        "organization_id": "1043",
+        "start": "2023-01-01"
+      }
+    ],
+    "1155": [
+      {
+        "end": null,
+        "name": "Wolff, Sara E",
+        "organization": "CURE",
+        "organization_id": "7949",
+        "start": "2023-03-24"
+      }
+    ],
+    "1159": [
+      {
+        "end": null,
+        "name": "Veverka, Steven E",
+        "organization": "Paradises Lagardere",
+        "organization_id": "8853",
+        "start": "2026-04-09"
+      }
+    ],
+    "1259": [
+      {
+        "end": null,
+        "name": "Moe, Roger D",
+        "organization": "Pharmaceutical Research & Manufacturers of America (PhRMA)",
+        "organization_id": "3381",
+        "start": "2019-02-04"
+      }
+    ],
+    "1295": [
+      {
+        "end": null,
+        "name": "Pearson, Thomas",
+        "organization": "Care Providers of Minnesota",
+        "organization_id": "455",
+        "start": "2008-12-10"
+      }
+    ],
+    "1338": [
+      {
+        "end": null,
+        "name": "Cherryhomes, Jackie",
+        "organization": "Dominium Development & Acquisition LLC",
+        "organization_id": "3952",
+        "start": "2012-01-11"
+      }
+    ],
+    "1354": [
+      {
+        "end": null,
+        "name": "Urdahl, Brent W",
+        "organization": "General Motors LLC",
+        "organization_id": "1172",
+        "start": "2018-01-19"
+      }
+    ],
+    "1384": [
+      {
+        "end": null,
+        "name": "Coleman, Emmett",
+        "organization": "Housing First Minnesota",
+        "organization_id": "4306",
+        "start": "2023-07-26"
+      }
+    ],
+    "141": [
+      {
+        "end": null,
+        "name": "Kozak, Andrew",
+        "organization": "American Express",
+        "organization_id": "2263",
+        "start": "2006-04-06"
+      }
+    ],
+    "1439": [
+      {
+        "end": null,
+        "name": "LeBeau II, Rondell Reid",
+        "organization": "Verizon Wireless",
+        "organization_id": "2038",
+        "start": "2017-01-23"
+      }
+    ],
+    "1440": [
+      {
+        "end": null,
+        "name": "Davidman, Jeffrey N",
+        "organization": "Delta Air Lines, Inc.",
+        "organization_id": "6232",
+        "start": "2010-01-15"
+      }
+    ],
+    "1469": [
+      {
+        "end": null,
+        "name": "Erickson, Sarah",
+        "organization": "Natl Waste & Recycling Assn",
+        "organization_id": "2296",
+        "start": "2024-01-18"
+      }
+    ],
+    "160": [
+      {
+        "end": null,
+        "name": "Hartle, Allyson J",
+        "organization": "BPAM (Bowling Proprietors Assn of MN)",
+        "organization_id": "5047",
+        "start": "2025-11-12"
+      }
+    ],
+    "1613": [
+      {
+        "end": null,
+        "name": "Peterson, Bradley M",
+        "organization": "MN Assn of Rehab Providers",
+        "organization_id": "1890",
+        "start": "2008-03-03"
+      }
+    ],
+    "1653": [
+      {
+        "end": null,
+        "name": "Tiedeman, Chris",
+        "organization": "Cencora",
+        "organization_id": "7517",
+        "start": "2019-02-08"
+      }
+    ],
+    "1733": [
+      {
+        "end": null,
+        "name": "Aafedt, David M",
+        "organization": "American Property Casualty Insurance Assn (APCIA)",
+        "organization_id": "2125",
+        "start": "2019-01-11"
+      }
+    ],
+    "1742": [
+      {
+        "end": null,
+        "name": "Makarios, Kyle",
+        "organization": "Motorcycle Industry Council, Inc.",
+        "organization_id": "1827",
+        "start": "2025-01-13"
+      }
+    ],
+    "1786": [
+      {
+        "end": null,
+        "name": "Goodno, Kevin P",
+        "organization": "Moorhead, City of",
+        "organization_id": "1893",
+        "start": "2009-01-26"
+      }
+    ],
+    "1834": [],
+    "1856": [
+      {
+        "end": null,
+        "name": "Liljenquist, Todd",
+        "organization": "MN Multi-Housing Assn",
+        "organization_id": "438",
+        "start": "2007-01-08"
+      }
+    ],
+    "1906": [
+      {
+        "end": null,
+        "name": "Grivna, Lori",
+        "organization": "Pfizer, Inc.",
+        "organization_id": "2093",
+        "start": "2011-01-11"
+      }
+    ],
+    "1917": [
+      {
+        "end": null,
+        "name": "Erlandson, Mike",
+        "organization": "OTG Concessions Management, LLC (formerly OTG Management, LLC)",
+        "organization_id": "6567",
+        "start": "2016-10-28"
+      }
+    ],
+    "1940": [
+      {
+        "end": null,
+        "name": "Grant, Mark",
+        "organization": "MN State College Faculty",
+        "organization_id": "5378",
+        "start": "2007-03-05"
+      }
+    ],
+    "1959": [
+      {
+        "end": null,
+        "name": "Reed, Melissa S",
+        "organization": "AFLAC",
+        "organization_id": "1521",
+        "start": "2023-06-14"
+      }
+    ],
+    "199": [
+      {
+        "end": null,
+        "name": "Kwilas, Anthony R",
+        "organization": "American Chemistry Council, Inc.",
+        "organization_id": "2750",
+        "start": "2016-02-16"
+      }
+    ],
+    "1995": [
+      {
+        "end": null,
+        "name": "Griffith, William C",
+        "organization": "Mall of America",
+        "organization_id": "3333",
+        "start": "2007-05-17"
+      }
+    ],
+    "2068": [
+      {
+        "end": null,
+        "name": "Humphrey, Hubert (Buck) H",
+        "organization": "Great Lakes Gas Transmission Co",
+        "organization_id": "1496",
+        "start": "2022-02-21"
+      }
+    ],
+    "2115": [
+      {
+        "end": null,
+        "name": "Warren, Kerry",
+        "organization": "Ameriprise Financial Advisors",
+        "organization_id": "309",
+        "start": "2025-02-18"
+      }
+    ],
+    "2121": [
+      {
+        "end": null,
+        "name": "Nelson, Lin M",
+        "organization": "Blue Cross/Blue Shield of MN",
+        "organization_id": "77",
+        "start": "2008-02-13"
+      }
+    ],
+    "218": [
+      {
+        "end": null,
+        "name": "Bagnoli, Joseph T",
+        "organization": "MN Institute of Public Finance, Inc",
+        "organization_id": "1776",
+        "start": "2016-02-08"
+      }
+    ],
+    "2202": [
+      {
+        "end": null,
+        "name": "DeLaForest, Christopher J",
+        "organization": "St Louis County",
+        "organization_id": "3130",
+        "start": "2011-12-02"
+      }
+    ],
+    "2203": [
+      {
+        "end": null,
+        "name": "Wefel, Elizabeth A",
+        "organization": "MN Assn of Rehab Providers",
+        "organization_id": "1890",
+        "start": "2008-09-11"
+      }
+    ],
+    "2233": [
+      {
+        "end": null,
+        "name": "Simons, Anneliese",
+        "organization": "MN Organization for Habilitation and Rehabilitation, Inc.(MOHR)",
+        "organization_id": "2403",
+        "start": "2012-11-26"
+      }
+    ],
+    "2424": [
+      {
+        "end": null,
+        "name": "Berns, John M",
+        "organization": "MN Golf Assn",
+        "organization_id": "1960",
+        "start": "2023-01-18"
+      }
+    ],
+    "2439": [
+      {
+        "end": null,
+        "name": "Jerich, Michael A",
+        "organization": "ABATE MN",
+        "organization_id": "3619",
+        "start": "2010-01-13"
+      }
+    ],
+    "2478": [
+      {
+        "end": null,
+        "name": "Wertish, Gary",
+        "organization": "MN Farmers Union",
+        "organization_id": "513",
+        "start": "2010-02-05"
+      }
+    ],
+    "2553": [
+      {
+        "end": null,
+        "name": "Hynes, Patrick J",
+        "organization": "Ecolab, Inc.",
+        "organization_id": "192",
+        "start": "2019-07-16"
+      }
+    ],
+    "2581": [
+      {
+        "end": null,
+        "name": "Bergeron, Matthew",
+        "organization": "Vinland National Center",
+        "organization_id": "2678",
+        "start": "2016-11-29"
+      }
+    ],
+    "2605": [
+      {
+        "end": null,
+        "name": "Hanson, Thomas J",
+        "organization": "MN Institute of Public Finance, Inc",
+        "organization_id": "1776",
+        "start": "2020-02-25"
+      }
+    ],
+    "2685": [
+      {
+        "end": null,
+        "name": "Brusven, Christina K",
+        "organization": "Enbridge Energy Partners LP",
+        "organization_id": "2406",
+        "start": "2014-03-21"
+      }
+    ],
+    "2710": [
+      {
+        "end": null,
+        "name": "McNeely, Nick",
+        "organization": "MN Environmental Contractors Assn",
+        "organization_id": "2430",
+        "start": "2017-02-15"
+      }
+    ],
+    "2727": [
+      {
+        "end": null,
+        "name": "Kelly, Ryan C",
+        "organization": "Outfront Media Inc",
+        "organization_id": "8350",
+        "start": "2024-02-15"
+      }
+    ],
+    "2731": [
+      {
+        "end": "2026-07-30",
+        "name": "Bryduck, Abigail C",
+        "organization": "MN Asphalt Pavement Assn",
+        "organization_id": "439",
+        "start": "2018-06-11"
+      },
+      {
+        "end": null,
+        "name": "Bryduck, Abigail C",
+        "organization": "Associated General Contractors of MN",
+        "organization_id": "57",
+        "start": "2026-08-13"
+      }
+    ],
+    "275": [
+      {
+        "end": null,
+        "name": "Noble, Michael",
+        "organization": "Google LLC and its Affiliates",
+        "organization_id": "7293",
+        "start": "2025-03-07"
+      }
+    ],
+    "2750": [
+      {
+        "end": null,
+        "name": "Duerr, Andrew",
+        "organization": "Horsemens Benevolent & Protective Assn, Inc.",
+        "organization_id": "2378",
+        "start": "2023-10-04"
+      }
+    ],
+    "2764": [
+      {
+        "end": null,
+        "name": "Walstien, Amy",
+        "organization": "AFLAC",
+        "organization_id": "1521",
+        "start": "2025-04-22"
+      }
+    ],
+    "2785": [
+      {
+        "end": null,
+        "name": "Smith, Ryan",
+        "organization": "MN Credit Union Network",
+        "organization_id": "4656",
+        "start": "2012-02-06"
+      }
+    ],
+    "2829": [
+      {
+        "end": null,
+        "name": "Ramalingam, Nichole",
+        "organization": "Verizon Wireless",
+        "organization_id": "2038",
+        "start": "2017-06-06"
+      }
+    ],
+    "2864": [
+      {
+        "end": null,
+        "name": "Huppert, Erin",
+        "organization": "LeadingAge Minnesota",
+        "organization_id": "1694",
+        "start": "2022-03-09"
+      }
+    ],
+    "2871": [
+      {
+        "end": null,
+        "name": "Scott, Kimberly",
+        "organization": "Natl Audubon Society Minnesota",
+        "organization_id": "2300",
+        "start": "2015-05-05"
+      }
+    ],
+    "2887": [
+      {
+        "end": null,
+        "name": "Plumadore, Genevieve",
+        "organization": "Bristol-Myers Squibb Co",
+        "organization_id": "3608",
+        "start": "2021-01-18"
+      }
+    ],
+    "2888": [
+      {
+        "end": null,
+        "name": "Donnelly, Julia M",
+        "organization": "New Range Copper Nickel",
+        "organization_id": "6115",
+        "start": "2016-12-15"
+      }
+    ],
+    "2905": [
+      {
+        "end": null,
+        "name": "Marsh, Ian G",
+        "organization": "AFLAC",
+        "organization_id": "1521",
+        "start": "2025-02-06"
+      }
+    ],
+    "2921": [
+      {
+        "end": null,
+        "name": "Bilek, Amanda",
+        "organization": "MN Corn Growers Assn",
+        "organization_id": "3106",
+        "start": "2017-06-13"
+      }
+    ],
+    "2937": [
+      {
+        "end": null,
+        "name": "Perzichilli, Andrea",
+        "organization": "Allina Health",
+        "organization_id": "2099",
+        "start": "2013-02-22"
+      }
+    ],
+    "2942": [
+      {
+        "end": null,
+        "name": "Christopherson Bailey, Kirsten",
+        "organization": "180 Degrees",
+        "organization_id": "4477",
+        "start": "2018-11-01"
+      }
+    ],
+    "2955": [
+      {
+        "end": null,
+        "name": "Rouen, Noah",
+        "organization": "Altria Client Services LLC and its Affiliates",
+        "organization_id": "3008",
+        "start": "2022-03-22"
+      }
+    ],
+    "2967": [
+      {
+        "end": null,
+        "name": "Lindseth, Erik",
+        "organization": "Life Time, Inc.",
+        "organization_id": "5073",
+        "start": "2013-03-11"
+      }
+    ],
+    "3016": [
+      {
+        "end": null,
+        "name": "Sellwood, Joe",
+        "organization": "LeadingAge Minnesota",
+        "organization_id": "1694",
+        "start": "2014-01-27"
+      }
+    ],
+    "3031": [
+      {
+        "end": null,
+        "name": "Phillips, Sarah Johnson",
+        "organization": "Enbridge Energy Partners LP",
+        "organization_id": "2406",
+        "start": "2015-11-20"
+      }
+    ],
+    "304": [
+      {
+        "end": null,
+        "name": "Halloran, Brian K",
+        "organization": "Allina Health",
+        "organization_id": "2099",
+        "start": "2002-01-09"
+      }
+    ],
+    "3089": [
+      {
+        "end": "2026-01-30",
+        "name": "Graves, Bentley",
+        "organization": "MN Chamber of Commerce",
+        "organization_id": "444",
+        "start": "2013-10-14"
+      },
+      {
+        "end": null,
+        "name": "Graves, Bentley",
+        "organization": "CenterPoint Energy Resources Corp d/b/a CenterPoint Energy MN Gas",
+        "organization_id": "518",
+        "start": "2026-02-13"
+      }
+    ],
+    "3100": [
+      {
+        "end": null,
+        "name": "McDonough, Martin",
+        "organization": "MN Multi-Housing Assn",
+        "organization_id": "438",
+        "start": "2013-12-04"
+      }
+    ],
+    "3120": [
+      {
+        "end": null,
+        "name": "Broton, Darin",
+        "organization": "MN Agri-Growth Council, Inc.",
+        "organization_id": "436",
+        "start": "2024-06-20"
+      }
+    ],
+    "3163": [
+      {
+        "end": null,
+        "name": "Gottwalt, Steve",
+        "organization": "Central MN Builders Assn",
+        "organization_id": "5549",
+        "start": "2022-09-19"
+      }
+    ],
+    "3189": [
+      {
+        "end": null,
+        "name": "Palen, Jin Lee Johnson",
+        "organization": "MN Assn of Community Mental Health Programs (MACMHP)",
+        "organization_id": "3137",
+        "start": "2016-12-23"
+      }
+    ],
+    "3194": [
+      {
+        "end": "2026-01-04",
+        "name": "Gleckner, Allen",
+        "organization": "Fresh Energy",
+        "organization_id": "4322",
+        "start": "2014-04-16"
+      },
+      {
+        "end": null,
+        "name": "Gleckner, Allen",
+        "organization": "Google LLC and its Affiliates",
+        "organization_id": "7293",
+        "start": "2026-06-11"
+      }
+    ],
+    "3211": [
+      {
+        "end": null,
+        "name": "Steen, Jacob W",
+        "organization": "Housing First Minnesota",
+        "organization_id": "4306",
+        "start": "2025-04-03"
+      }
+    ],
+    "3220": [
+      {
+        "end": null,
+        "name": "Moe, Darrick",
+        "organization": "MN Rural Electric Assn (MREA)",
+        "organization_id": "450",
+        "start": "2014-06-23"
+      }
+    ],
+    "3261": [
+      {
+        "end": null,
+        "name": "Briggs, Amos",
+        "organization": "MN Watersheds",
+        "organization_id": "1337",
+        "start": "2024-01-12"
+      }
+    ],
+    "3280": [
+      {
+        "end": null,
+        "name": "Carr, Brian J",
+        "organization": "MN Water Quality Assn",
+        "organization_id": "4638",
+        "start": "2019-03-15"
+      }
+    ],
+    "3284": [
+      {
+        "end": null,
+        "name": "Nolan, Frederick",
+        "organization": "MN Rural Education Assn (MREA)",
+        "organization_id": "2245",
+        "start": "2026-02-05"
+      }
+    ],
+    "3286": [
+      {
+        "end": null,
+        "name": "Pomroy, Andy",
+        "organization": "Moorhead, City of",
+        "organization_id": "1893",
+        "start": "2015-01-09"
+      }
+    ],
+    "3301": [
+      {
+        "end": null,
+        "name": "Reich, John  C",
+        "organization": "MN Chiefs of Police Assn",
+        "organization_id": "1580",
+        "start": "2023-11-21"
+      }
+    ],
+    "3337": [
+      {
+        "end": null,
+        "name": "Anderson, Chas",
+        "organization": "Nature Conservancy - MN Ch",
+        "organization_id": "1538",
+        "start": "2017-01-31"
+      }
+    ],
+    "3427": [
+      {
+        "end": null,
+        "name": "Glessing, Peter H",
+        "organization": "United Health Group, Inc.",
+        "organization_id": "2586",
+        "start": "2025-01-07"
+      }
+    ],
+    "3433": [
+      {
+        "end": null,
+        "name": "Sen, Katy B",
+        "organization": "Bloomington, City of",
+        "organization_id": "1288",
+        "start": "2015-11-16"
+      }
+    ],
+    "3446": [
+      {
+        "end": null,
+        "name": "Hyland, Jessica",
+        "organization": "MN Watersheds",
+        "organization_id": "1337",
+        "start": "2024-01-19"
+      }
+    ],
+    "3477": [
+      {
+        "end": null,
+        "name": "Thorson, John",
+        "organization": "LIUNA Minnesota & North Dakota (aka Laborers Distr Cncl of MN/ND)",
+        "organization_id": "4214",
+        "start": "2021-01-21"
+      }
+    ],
+    "3502": [
+      {
+        "end": null,
+        "name": "Kingston, Hudson",
+        "organization": "CURE",
+        "organization_id": "7949",
+        "start": "2023-08-23"
+      }
+    ],
+    "3530": [
+      {
+        "end": null,
+        "name": "Wolf, Melissa",
+        "organization": "MN Cable Communications Assn",
+        "organization_id": "480",
+        "start": "2023-11-21"
+      }
+    ],
+    "3548": [
+      {
+        "end": null,
+        "name": "Redmond, Lawrence M",
+        "organization": "Allina Health",
+        "organization_id": "2099",
+        "start": "1994-03-17"
+      }
+    ],
+    "3576": [
+      {
+        "end": "2026-05-18",
+        "name": "Klemz, Aaron",
+        "organization": "MN Center for Environmental Advocacy",
+        "organization_id": "716",
+        "start": "2017-03-06"
+      }
+    ],
+    "3577": [
+      {
+        "end": null,
+        "name": "Frederiksen, Amy",
+        "organization": "Greater Twin Cities United Way",
+        "organization_id": "1523",
+        "start": "2016-03-18"
+      }
+    ],
+    "359": [
+      {
+        "end": null,
+        "name": "Pietsch, Brian J",
+        "organization": "Securities Industry & Financial Markets Assn",
+        "organization_id": "4111",
+        "start": "2025-01-11"
+      }
+    ],
+    "3615": [
+      {
+        "end": null,
+        "name": "Brown, Alison",
+        "organization": "Science Museum of MN",
+        "organization_id": "1656",
+        "start": "2016-05-03"
+      }
+    ],
+    "3770": [
+      {
+        "end": null,
+        "name": "Vesel, Margaret M",
+        "organization": "MN Resource Recovery Assn",
+        "organization_id": "2645",
+        "start": "2021-12-01"
+      }
+    ],
+    "3847": [
+      {
+        "end": null,
+        "name": "Fujii, Stacey",
+        "organization": "Great River Energy",
+        "organization_id": "4804",
+        "start": "2007-07-12"
+      }
+    ],
+    "3868": [
+      {
+        "end": null,
+        "name": "Watson, Jonathan B",
+        "organization": "MN Assn of Community Health Centers",
+        "organization_id": "4600",
+        "start": "1998-01-26"
+      }
+    ],
+    "3882": [
+      {
+        "end": null,
+        "name": "Poul, Thomas J",
+        "organization": "AFLAC",
+        "organization_id": "1521",
+        "start": "2014-11-04"
+      }
+    ],
+    "4036": [
+      {
+        "end": "2026-05-31",
+        "name": "Harper, William",
+        "organization": "Niron Magnetics",
+        "organization_id": "8316",
+        "start": "2024-01-29"
+      }
+    ],
+    "4056": [
+      {
+        "end": null,
+        "name": "Amundson, Kristen A",
+        "organization": "Pfizer, Inc.",
+        "organization_id": "2093",
+        "start": "2009-01-15"
+      }
+    ],
+    "4117": [
+      {
+        "end": null,
+        "name": "Amberg, William J",
+        "organization": "MN Psychological Assn",
+        "organization_id": "1085",
+        "start": "2017-03-27"
+      }
+    ],
+    "4146": [
+      {
+        "end": null,
+        "name": "Hurd, Donovan M",
+        "organization": "Burlington Northern and Sante Fe Railway Co (BNSF)",
+        "organization_id": "1010",
+        "start": "2019-02-08"
+      }
+    ],
+    "4149": [
+      {
+        "end": null,
+        "name": "Moore, Fatima",
+        "organization": "Hennepin County",
+        "organization_id": "3186",
+        "start": "2024-01-10"
+      }
+    ],
+    "4201": [
+      {
+        "end": null,
+        "name": "Mast, Gregg",
+        "organization": "Clean Energy Economy Minnesota",
+        "organization_id": "7291",
+        "start": "2017-02-06"
+      }
+    ],
+    "4203": [
+      {
+        "end": null,
+        "name": "O'Grady, Logan",
+        "organization": "MN Solar Energy Industries Assn (MnSEIA)",
+        "organization_id": "6366",
+        "start": "2021-06-30"
+      }
+    ],
+    "4219": [
+      {
+        "end": null,
+        "name": "Krueger, Kyle",
+        "organization": "Data Recognition Corp",
+        "organization_id": "5634",
+        "start": "2017-03-06"
+      }
+    ],
+    "4323": [
+      {
+        "end": null,
+        "name": "Fitzke, Jamie",
+        "organization": "CenterPoint Energy Resources Corp d/b/a CenterPoint Energy MN Gas",
+        "organization_id": "518",
+        "start": "2023-01-09"
+      }
+    ],
+    "4324": [
+      {
+        "end": null,
+        "name": "Kay, Garrick",
+        "organization": "Cargill, Inc.",
+        "organization_id": "1966",
+        "start": "2023-01-18"
+      }
+    ],
+    "4354": [
+      {
+        "end": null,
+        "name": "Burke, Sean B",
+        "organization": "ISAIAH",
+        "organization_id": "5316",
+        "start": "2021-01-12"
+      }
+    ],
+    "4372": [
+      {
+        "end": null,
+        "name": "Melin, Carly",
+        "organization": "Essentia Health",
+        "organization_id": "5894",
+        "start": "2024-04-26"
+      }
+    ],
+    "4514": [
+      {
+        "end": null,
+        "name": "Anderson, Jeffery D",
+        "organization": "St Louis County",
+        "organization_id": "3130",
+        "start": "2024-08-31"
+      }
+    ],
+    "4519": [
+      {
+        "end": null,
+        "name": "Nesse, Alysen L",
+        "organization": "Catholic Charities of St Paul and Minneapolis",
+        "organization_id": "1043",
+        "start": "2023-01-01"
+      }
+    ],
+    "4523": [
+      {
+        "end": null,
+        "name": "Golnik, Ben",
+        "organization": "North Metro Harness Initiative LLC",
+        "organization_id": "6276",
+        "start": "2022-03-29"
+      }
+    ],
+    "4529": [
+      {
+        "end": null,
+        "name": "Harn, Grady",
+        "organization": "MN Resource Recovery Assn",
+        "organization_id": "2645",
+        "start": "2021-12-01"
+      }
+    ],
+    "4560": [
+      {
+        "end": null,
+        "name": "Krueger, Samuel Edward",
+        "organization": "Great Lakes Gas Transmission Co",
+        "organization_id": "1496",
+        "start": "2021-11-01"
+      }
+    ],
+    "4573": [
+      {
+        "end": null,
+        "name": "Johnson, Barbara A",
+        "organization": "Clearway Energy LLC dba Energy Center Minneapolis LLC",
+        "organization_id": "4829",
+        "start": "2019-10-24"
+      }
+    ],
+    "4675": [
+      {
+        "end": null,
+        "name": "Berndt, Kyle D",
+        "organization": "Care Providers of Minnesota",
+        "organization_id": "455",
+        "start": "2024-11-18"
+      }
+    ],
+    "4700": [
+      {
+        "end": null,
+        "name": "Axvig, Adam",
+        "organization": "MN Assn of Farm Mutual Insur Cos (MAFMIC)",
+        "organization_id": "451",
+        "start": "2020-01-20"
+      }
+    ],
+    "4717": [
+      {
+        "end": null,
+        "name": "Askew, Andrew",
+        "organization": "Essentia Health",
+        "organization_id": "5894",
+        "start": "2020-02-04"
+      }
+    ],
+    "4727": [
+      {
+        "end": null,
+        "name": "Jansen, Molly",
+        "organization": "Nature Conservancy - MN Ch",
+        "organization_id": "1538",
+        "start": "2024-04-11"
+      }
+    ],
+    "4754": [
+      {
+        "end": null,
+        "name": "Endrud, Brita",
+        "organization": "Minnkota Power Cooperative, Inc.",
+        "organization_id": "397",
+        "start": "2020-02-24"
+      }
+    ],
+    "4756": [
+      {
+        "end": null,
+        "name": "Najmaie, Pouya",
+        "organization": "Cooperative Energy Futures",
+        "organization_id": "7679",
+        "start": "2020-02-24"
+      }
+    ],
+    "4760": [],
+    "4782": [
+      {
+        "end": null,
+        "name": "Smith, Cecil",
+        "organization": "MN Multi-Housing Assn",
+        "organization_id": "438",
+        "start": "2020-04-09"
+      }
+    ],
+    "4848": [
+      {
+        "end": null,
+        "name": "Jasper, Courtney",
+        "organization": "MN District Judges Assn",
+        "organization_id": "1191",
+        "start": "2024-08-30"
+      }
+    ],
+    "4858": [
+      {
+        "end": null,
+        "name": "Wolter, Daniel",
+        "organization": "Hy-Vee, Inc.",
+        "organization_id": "7499",
+        "start": "2020-12-21"
+      }
+    ],
+    "4876": [
+      {
+        "end": null,
+        "name": "Mollner, Michael",
+        "organization": "180 Degrees",
+        "organization_id": "4477",
+        "start": "2021-01-11"
+      }
+    ],
+    "4877": [
+      {
+        "end": null,
+        "name": "Dolan, Seamus",
+        "organization": "Blue Cross/Blue Shield of MN",
+        "organization_id": "77",
+        "start": "2021-01-14"
+      }
+    ],
+    "4884": [
+      {
+        "end": null,
+        "name": "Bernstein, Eric Harris",
+        "organization": "Better Together Minnesota",
+        "organization_id": "7764",
+        "start": "2021-01-26"
+      }
+    ],
+    "4885": [
+      {
+        "end": null,
+        "name": "Hayden, Jeffrey",
+        "organization": "Minneapolis, City of",
+        "organization_id": "2256",
+        "start": "2021-01-19"
+      }
+    ],
+    "4966": [
+      {
+        "end": null,
+        "name": "Fossen, Sarah",
+        "organization": "MN Citizens for the Arts",
+        "organization_id": "489",
+        "start": "2021-08-05"
+      }
+    ],
+    "4996": [
+      {
+        "end": null,
+        "name": "Eilers, Andy",
+        "organization": "180 Degrees",
+        "organization_id": "4477",
+        "start": "2023-01-16"
+      }
+    ],
+    "5006": [
+      {
+        "end": null,
+        "name": "Sutton, Charles",
+        "organization": "Mesabi Metallics Company LLC",
+        "organization_id": "7241",
+        "start": "2023-11-06"
+      }
+    ],
+    "502": [
+      {
+        "end": null,
+        "name": "Duffrin, Chris",
+        "organization": "Center for Energy & Environment",
+        "organization_id": "3674",
+        "start": "2016-12-13"
+      }
+    ],
+    "510": [
+      {
+        "end": null,
+        "name": "Witt, Joseph",
+        "organization": "MN Bankers Assn",
+        "organization_id": "474",
+        "start": "2000-02-23"
+      }
+    ],
+    "5108": [
+      {
+        "end": null,
+        "name": "Hoffman, Joseph",
+        "organization": "Southern MN Municipal Power Agency (SMMPA)",
+        "organization_id": "1979",
+        "start": "2022-03-10"
+      }
+    ],
+    "5132": [
+      {
+        "end": null,
+        "name": "Carroll, Sean",
+        "organization": "Land Stewardship Project",
+        "organization_id": "3591",
+        "start": "2024-06-11"
+      }
+    ],
+    "5134": [
+      {
+        "end": null,
+        "name": "Johnson, Steven",
+        "organization": "Entertainment Software Assn",
+        "organization_id": "5063",
+        "start": "2022-12-13"
+      }
+    ],
+    "5141": [
+      {
+        "end": null,
+        "name": "Myszka, Nathan",
+        "organization": "Medtronic, Inc.",
+        "organization_id": "378",
+        "start": "2022-06-01"
+      }
+    ],
+    "5175": [
+      {
+        "end": null,
+        "name": "Pollock, Dan",
+        "organization": "MN Society of Anesthesiologists",
+        "organization_id": "2199",
+        "start": "2022-08-24"
+      }
+    ],
+    "5189": [
+      {
+        "end": null,
+        "name": "Blauvelt, Will",
+        "organization": "MN Employers Workers Compensation Alliance",
+        "organization_id": "1873",
+        "start": "2022-11-08"
+      }
+    ],
+    "5190": [
+      {
+        "end": null,
+        "name": "Johnson, Amanda",
+        "organization": "Care Providers of Minnesota",
+        "organization_id": "455",
+        "start": "2022-11-08"
+      }
+    ],
+    "5245": [
+      {
+        "end": null,
+        "name": "Vautrin, Aurora",
+        "organization": "100%",
+        "organization_id": "8450",
+        "start": "2024-02-05"
+      }
+    ],
+    "5250": [
+      {
+        "end": null,
+        "name": "Jones, Sara",
+        "organization": "Great North Innocence Project",
+        "organization_id": "8040",
+        "start": "2023-01-03"
+      }
+    ],
+    "5253": [
+      {
+        "end": null,
+        "name": "Kuball, Will",
+        "organization": "Natl Waste & Recycling Assn",
+        "organization_id": "2296",
+        "start": "2024-01-18"
+      }
+    ],
+    "5256": [
+      {
+        "end": null,
+        "name": "Maharath, Tina",
+        "organization": "The United Hmong Family",
+        "organization_id": "8641",
+        "start": "2025-03-19"
+      }
+    ],
+    "5263": [
+      {
+        "end": null,
+        "name": "Cobb, Haley D",
+        "organization": "MN Institute of Public Finance, Inc",
+        "organization_id": "1776",
+        "start": "2023-01-06"
+      }
+    ],
+    "5305": [
+      {
+        "end": null,
+        "name": "Loesch, Abby",
+        "organization": "MN Business Partnership, Inc.",
+        "organization_id": "1669",
+        "start": "2023-01-22"
+      }
+    ],
+    "5320": [
+      {
+        "end": null,
+        "name": "Janiak, Adam",
+        "organization": "Education Minnesota",
+        "organization_id": "4725",
+        "start": "2023-01-31"
+      }
+    ],
+    "5338": [
+      {
+        "end": null,
+        "name": "Petersen, Eric",
+        "organization": "St Paul, City of",
+        "organization_id": "1762",
+        "start": "2023-02-03"
+      }
+    ],
+    "5349": [
+      {
+        "end": null,
+        "name": "Smith, Bennett",
+        "organization": "Cooperative Network",
+        "organization_id": "447",
+        "start": "2024-01-16"
+      }
+    ],
+    "5370": [
+      {
+        "end": null,
+        "name": "Bates, JaNae",
+        "organization": "ISAIAH",
+        "organization_id": "5316",
+        "start": "2025-04-07"
+      }
+    ],
+    "5591": [
+      {
+        "end": null,
+        "name": "Ritchie, Mark",
+        "organization": "World's Fair Bid Committee Educational Fund",
+        "organization_id": "8319",
+        "start": "2024-01-22"
+      }
+    ],
+    "5620": [
+      {
+        "end": null,
+        "name": "Mavity, Anne",
+        "organization": "MN Housing Partnership (MHP)",
+        "organization_id": "4583",
+        "start": "2024-02-14"
+      }
+    ],
+    "5624": [
+      {
+        "end": null,
+        "name": "Klinkenberg, John",
+        "organization": "MN Sports and Events",
+        "organization_id": "8064",
+        "start": "2024-02-15"
+      }
+    ],
+    "5636": [
+      {
+        "end": null,
+        "name": "Starns, Byron E",
+        "organization": "Tract Capital Management, LP",
+        "organization_id": "8517",
+        "start": "2026-06-17"
+      }
+    ],
+    "5655": [
+      {
+        "end": "2026-07-15",
+        "name": "Cohen, Richard J",
+        "organization": "Forensic Psychologists Association",
+        "organization_id": "8645",
+        "start": "2025-03-27"
+      }
+    ],
+    "5664": [
+      {
+        "end": null,
+        "name": "Berg, Joshua D",
+        "organization": "Accessible Space, Inc.",
+        "organization_id": "3966",
+        "start": "2024-02-28"
+      }
+    ],
+    "5750": [
+      {
+        "end": null,
+        "name": "Peltier, Paul",
+        "organization": "Range Assn of Municipalities & Schools (RAMS)",
+        "organization_id": "728",
+        "start": "2024-02-12"
+      }
+    ],
+    "580": [
+      {
+        "end": null,
+        "name": "Einess, Ward",
+        "organization": "General Motors LLC",
+        "organization_id": "1172",
+        "start": "2015-01-15"
+      }
+    ],
+    "5839": [
+      {
+        "end": null,
+        "name": "Seck, Gerald L",
+        "organization": "Vinland National Center",
+        "organization_id": "2678",
+        "start": "1991-01-28"
+      }
+    ],
+    "5853": [
+      {
+        "end": null,
+        "name": "Sanneh, Tony",
+        "organization": "Sanneh Foundation",
+        "organization_id": "7167",
+        "start": "2024-08-13"
+      }
+    ],
+    "594": [
+      {
+        "end": null,
+        "name": "Strusinski, William G",
+        "organization": "MN Indian Gaming Assn",
+        "organization_id": "3236",
+        "start": "1997-07-23"
+      }
+    ],
+    "5979": [
+      {
+        "end": null,
+        "name": "Kise, Alexis",
+        "organization": "Greater Twin Cities United Way",
+        "organization_id": "1523",
+        "start": "2025-02-03"
+      }
+    ],
+    "5993": [
+      {
+        "end": null,
+        "name": "O'Neill, Kyle",
+        "organization": "IBEW Local 292",
+        "organization_id": "3149",
+        "start": "2025-01-24"
+      }
+    ],
+    "5995": [
+      {
+        "end": null,
+        "name": "Johnson, Cathy",
+        "organization": "Coalition for Responsible Data Center Development",
+        "organization_id": "8571",
+        "start": "2025-01-02"
+      }
+    ],
+    "6005": [
+      {
+        "end": null,
+        "name": "Lislegard, David",
+        "organization": "Duluth, City of",
+        "organization_id": "2082",
+        "start": "2025-10-19"
+      }
+    ],
+    "6009": [
+      {
+        "end": "2026-05-31",
+        "name": "Aranguiz, Cristina",
+        "organization": "C & G Management LLC",
+        "organization_id": "8593",
+        "start": "2025-02-03"
+      }
+    ],
+    "6011": [
+      {
+        "end": "2026-05-31",
+        "name": "Kapple, Tate",
+        "organization": "C & G Management LLC",
+        "organization_id": "8593",
+        "start": "2025-02-03"
+      }
+    ],
+    "6038": [
+      {
+        "end": null,
+        "name": "Hassan, Hodan",
+        "organization": "Lake Street Council",
+        "organization_id": "8051",
+        "start": "2026-03-12"
+      }
+    ],
+    "6040": [
+      {
+        "end": null,
+        "name": "Cook, Judy E",
+        "organization": "LeadingAge Minnesota",
+        "organization_id": "1694",
+        "start": "2006-02-01"
+      }
+    ],
+    "6065": [
+      {
+        "end": "2026-01-29",
+        "name": "Vujovich, Pete",
+        "organization": "CARFAX, Inc",
+        "organization_id": "8523",
+        "start": "2025-02-26"
+      },
+      {
+        "end": null,
+        "name": "Vujovich, Pete",
+        "organization": "Everytown for Gun Safety Action Fund",
+        "organization_id": "6757",
+        "start": "2026-02-04"
+      }
+    ],
+    "6090": [
+      {
+        "end": null,
+        "name": "Rybak, Raymond T",
+        "organization": "Minneapolis Foundation",
+        "organization_id": "5687",
+        "start": "2025-03-19"
+      }
+    ],
+    "6144": [
+      {
+        "end": null,
+        "name": "Erickson, James C",
+        "organization": "National Loon Center Foundation",
+        "organization_id": "7875",
+        "start": "2024-03-01"
+      }
+    ],
+    "6187": [
+      {
+        "end": null,
+        "name": "Larson, Heidi",
+        "organization": "US Steel Corp",
+        "organization_id": "955",
+        "start": "2025-09-09"
+      }
+    ],
+    "6190": [
+      {
+        "end": "2026-01-30",
+        "name": "Niehoff, Jodi",
+        "organization": "Medical Alley Association",
+        "organization_id": "2665",
+        "start": "2025-09-22"
+      },
+      {
+        "end": "2026-03-20",
+        "name": "Niehoff, Jodi",
+        "organization": "Pulsar Helium",
+        "organization_id": "8480",
+        "start": "2026-02-24"
+      }
+    ],
+    "6206": [
+      {
+        "end": null,
+        "name": "Kimball, Roxanne",
+        "organization": "MN Homeownership Center",
+        "organization_id": "6419",
+        "start": "2025-10-20"
+      }
+    ],
+    "6223": [
+      {
+        "end": null,
+        "name": "Radovich, Tom",
+        "organization": "MN Forest Industries, Inc.",
+        "organization_id": "515",
+        "start": "2025-11-11"
+      }
+    ],
+    "626": [
+      {
+        "end": null,
+        "name": "Donahoe, Margaret",
+        "organization": "MN Transportation Alliance",
+        "organization_id": "519",
+        "start": "2000-10-19"
+      }
+    ],
+    "6306": [
+      {
+        "end": "2026-05-31",
+        "name": "Moss, Carol",
+        "organization": "Grow One, LLC",
+        "organization_id": "8795",
+        "start": "2026-02-03"
+      },
+      {
+        "end": null,
+        "name": "Moss, Carol",
+        "organization": "Northern Heights, LLC",
+        "organization_id": "8891",
+        "start": "2026-07-21"
+      }
+    ],
+    "638": [
+      {
+        "end": null,
+        "name": "Rowen, Robyn",
+        "organization": "MN Insurance Guaranty Assn",
+        "organization_id": "2548",
+        "start": "2023-01-09"
+      }
+    ],
+    "6485": [
+      {
+        "end": null,
+        "name": "Rice, Brian F",
+        "organization": "MN Professional Fire Fighters",
+        "organization_id": "1210",
+        "start": "2007-12-07"
+      }
+    ],
+    "679": [
+      {
+        "end": null,
+        "name": "Walseth, Samuel P",
+        "organization": "Verizon Wireless",
+        "organization_id": "2038",
+        "start": "2024-03-12"
+      }
+    ],
+    "681": [
+      {
+        "end": null,
+        "name": "Maccabee, Paula G",
+        "organization": "WaterLegacy",
+        "organization_id": "7811",
+        "start": "2021-04-07"
+      }
+    ],
+    "7237": [],
+    "7357": [
+      {
+        "end": null,
+        "name": "Lambert, Scott",
+        "organization": "MN Automobile Dealers Assn (MADA)",
+        "organization_id": "471",
+        "start": "1988-09-21"
+      }
+    ],
+    "7419": [
+      {
+        "end": "2026-11-04",
+        "name": "Shaver, Maureen H",
+        "organization": "Hennepin County",
+        "organization_id": "3186",
+        "start": "2022-01-28"
+      }
+    ],
+    "81": [
+      {
+        "end": null,
+        "name": "Elwood, Ron",
+        "organization": "Mid-Minnesota Legal Aid (MMLA)",
+        "organization_id": "1114",
+        "start": "1998-12-07"
+      }
+    ],
+    "864": [
+      {
+        "end": null,
+        "name": "Psick, Sarah J",
+        "organization": "MN Glass Assn",
+        "organization_id": "2015",
+        "start": "2017-03-06"
+      }
+    ],
+    "8692": [
+      {
+        "end": null,
+        "name": "Carlson, Joel",
+        "organization": "MN Assn of Verbatim Reporters & Captioners (MAVRC)",
+        "organization_id": "2337",
+        "start": "2002-11-12"
+      }
+    ],
+    "8705": [
+      {
+        "end": null,
+        "name": "Cassidy, Paul D",
+        "organization": "MN Employers Workers Compensation Alliance",
+        "organization_id": "1873",
+        "start": "2004-11-10"
+      }
+    ],
+    "88": [
+      {
+        "end": null,
+        "name": "Hill, Todd A",
+        "organization": "Great Lakes Gas Transmission Co",
+        "organization_id": "1496",
+        "start": "2021-11-01"
+      }
+    ],
+    "8965": [
+      {
+        "end": null,
+        "name": "Loscalzo, Julian Empson",
+        "organization": "CoNorth (formerly Northountrt Cooperative Foundation)",
+        "organization_id": "5918",
+        "start": "2016-07-15"
+      }
+    ],
+    "9036": [
+      {
+        "end": null,
+        "name": "Sundberg, Kristine",
+        "organization": "Elder Voice Family Advocates",
+        "organization_id": "7748",
+        "start": "2020-12-21"
+      }
+    ],
+    "9098": [
+      {
+        "end": null,
+        "name": "Breitinger, Jennifer W",
+        "organization": "MN Comprehensive Health Assn",
+        "organization_id": "1599",
+        "start": "1995-01-18"
+      }
+    ],
+    "9100": [
+      {
+        "end": null,
+        "name": "Johnson, David H",
+        "organization": "Burlington Northern and Sante Fe Railway Co (BNSF)",
+        "organization_id": "1010",
+        "start": "2019-01-02"
+      }
+    ],
+    "9166": [
+      {
+        "end": null,
+        "name": "Cerkvenik, Gary E",
+        "organization": "Duluth Ind School Dist 709",
+        "organization_id": "3238",
+        "start": "2019-02-04"
+      }
+    ],
+    "9353": [
+      {
+        "end": null,
+        "name": "Silesky, Nancy",
+        "organization": "MN Electronic Security & Technology Assn",
+        "organization_id": "1903",
+        "start": "2005-01-14"
+      }
+    ],
+    "945": [
+      {
+        "end": null,
+        "name": "Haas, Nancy A",
+        "organization": "MN District Judges Assn",
+        "organization_id": "1191",
+        "start": "2006-01-30"
+      }
+    ],
+    "9500": [
+      {
+        "end": null,
+        "name": "Streitz, Thomas",
+        "organization": "Outdoor School for All Minnesota",
+        "organization_id": "8214",
+        "start": "2023-01-01"
+      }
+    ],
+    "9578": [
+      {
+        "end": null,
+        "name": "Tyler, F Clayton",
+        "organization": "DoorDash",
+        "organization_id": "7766",
+        "start": "2024-04-08"
+      }
+    ],
+    "9611": [
+      {
+        "end": null,
+        "name": "Sampson, Randall",
+        "organization": "Canterbury Park Holding Corp",
+        "organization_id": "3881",
+        "start": "2024-05-14"
+      }
+    ],
+    "962": [
+      {
+        "end": null,
+        "name": "Humphrey, Mara",
+        "organization": "MN Credit Union Network",
+        "organization_id": "4656",
+        "start": "2004-12-14"
+      }
+    ],
+    "9705": [
+      {
+        "end": null,
+        "name": "O'Connell, Maureen",
+        "organization": "OutFront MN",
+        "organization_id": "3628",
+        "start": "2023-02-11"
+      }
+    ],
+    "9713": [
+      {
+        "end": null,
+        "name": "Ginsberg, Richard W",
+        "organization": "Mille Lacs Band of Ojibwe Indians-Corp Comm",
+        "organization_id": "3587",
+        "start": "1997-12-03"
+      }
+    ],
+    "9775": [
+      {
+        "end": null,
+        "name": "Huepenbecker, William G",
+        "organization": "MN Hockey Ventures Group",
+        "organization_id": "4661",
+        "start": "2013-02-25"
+      }
+    ],
+    "9853": [
+      {
+        "end": null,
+        "name": "Kleven, Bruce M",
+        "organization": "MN Dak Farmers Cooperative",
+        "organization_id": "2075",
+        "start": "1995-01-23"
+      }
+    ],
+    "9856": [
+      {
+        "end": null,
+        "name": "Cerkvenik, Paul D",
+        "organization": "MN Private College Council",
+        "organization_id": "561",
+        "start": "2009-12-14"
+      }
+    ],
+    "9865": [
+      {
+        "end": null,
+        "name": "Larson, Daniel G",
+        "organization": "MN Watersheds",
+        "organization_id": "1337",
+        "start": "2024-01-12"
+      }
+    ],
+    "9871": [
+      {
+        "end": "2026-03-01",
+        "name": "Oyaas, Mark J",
+        "organization": "CenterPoint Energy Resources Corp d/b/a CenterPoint Energy MN Gas",
+        "organization_id": "518",
+        "start": "2013-01-24"
+      }
+    ],
+    "9888": [
+      {
+        "end": null,
+        "name": "Almeida, Cristine",
+        "organization": "MN Public Radio, Inc.",
+        "organization_id": "2349",
+        "start": "2010-10-07"
+      }
+    ],
+    "9980": [
+      {
+        "end": null,
+        "name": "Cox, Barbara H",
+        "organization": "HealthPartners, Inc.",
+        "organization_id": "256",
+        "start": "2011-02-08"
+      }
+    ]
+  },
+  "viewer": "https://cfb.mn.gov/reports-and-data/viewers/lobbying/lobbyists/",
+  "year": 2026
+}

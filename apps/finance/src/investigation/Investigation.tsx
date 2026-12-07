@@ -10,6 +10,7 @@ import { readDraft, saveDraft } from '../ui/drafts';
 import { BackLink } from '../ui/parts';
 import { formatDay, formatMoney } from '../ui/money';
 import { KeepFindings, SaveSearch, SaveInvestigation } from '../workspace/actions';
+import { DashboardRankings, rankingBack } from './DashboardRankings';
 import { ContributionQuestion } from './ContributionQuestion';
 import { CategoryResults } from './CategoryResults';
 import { RelatedRecords } from './RelatedRecords';
@@ -139,7 +140,15 @@ function dateRange(first: string, last?: string) {
   if (!end || first === last) return start;
   return (first.slice(0, 4) === last?.slice(0, 4) ? start?.split(',')[0] : start) + ' to ' + end;
 }
-function EvidenceContent({ finding, position }: { finding: Finding; position: string }) {
+export function EvidenceContent({
+  finding,
+  position,
+  showAmounts = true,
+}: {
+  finding: Finding;
+  position: string;
+  showAmounts?: boolean;
+}) {
   const [copy, setCopy] = useState('');
   const ident = useId();
   const amounts = Object.entries(finding.fields)
@@ -174,11 +183,12 @@ function EvidenceContent({ finding, position }: { finding: Finding; position: st
   ].join('\n');
   return (
     <>
-      {amounts.map(([key, value]) => (
-        <p key={key}>
-          {key} · {value}
-        </p>
-      ))}
+      {showAmounts &&
+        amounts.map(([key, value]) => (
+          <p key={key}>
+            {key} · {value}
+          </p>
+        ))}
       {finding.citations.map((c, i) => (
         <div key={i}>
           <p>
@@ -247,7 +257,8 @@ function Evidence(props: { finding: Finding; position: string }) {
   return (
     <details>
       <summary>
-        View source<span className="f-visually-hidden"> for {props.finding.title}</span>
+        View source
+        <span className="f-visually-hidden"> for {props.finding.title}</span>
       </summary>
       <EvidenceContent {...props} />
     </details>
@@ -261,6 +272,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
     categoryOnly,
     officers,
     geography,
+    ranking,
     path,
     read,
     people,
@@ -272,7 +284,21 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
   const position = location.pathname + location.search;
   const { canUseWorkspace, email } = useFinanceSession();
   const [typed, type, apply] = useLiveSearch(state.q, position, (q) =>
-    set({ q, kind: '', cat: '', offset: '', payer: '', version: '', savedInvestigation: '' }),
+    set({
+      q,
+      kind: '',
+      cat: '',
+      offset: '',
+      payer: '',
+      version: '',
+      savedInvestigation: '',
+      rankGroup: '',
+      rankKey: '',
+      rankMeasure: '',
+      rankBack: '',
+      rankVersion: '',
+      rankOffset: '',
+    }),
   );
   const answer = path ? read.data : null;
   const direct =
@@ -284,6 +310,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
   const choosingOfficer = state.q.trim().toLowerCase() === 'datwyler' && appointments.length > 1;
   const choices = choosingOfficer ? appointments : matches;
   const ambiguousMatches =
+    !ranking &&
     !restored &&
     !state.savedInvestigation &&
     !state.cat &&
@@ -298,7 +325,10 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
   const retained = Boolean(a && read.dataPath && read.dataPath !== path);
   const previous = new URLSearchParams(read.dataPath?.split('?')[1]);
   const current = a?.findings ?? [];
-  const back = returnTarget(location.search) ?? { to: '/home', name: 'Dashboard' };
+  const back = ((ranking && rankingBack(location)) || returnTarget(location.search)) ?? {
+    to: '/home',
+    name: 'Dashboard',
+  };
   const [selection, setSelection] = useState<{
     scope: string;
     rows: Map<string, SelectedFinding>;
@@ -561,6 +591,9 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
             </button>
           </section>
         )}
+        {ranking && (!state.savedInvestigation || restored) && (
+          <DashboardRankings kind={ranking} question={state.q} restored={restored} />
+        )}
         {geography && <ContributionQuestion {...geography} position={position} result={people} />}
         {a && !geography && (
           <section
@@ -712,7 +745,11 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                         hrefFor(
                           'investigate',
                           {},
-                          { q: c, kind: 'payee', ...(category ? { cat: category } : {}) },
+                          {
+                            q: c,
+                            kind: 'payee',
+                            ...(category ? { cat: category } : {}),
+                          },
                         ),
                         position,
                       )}

@@ -121,7 +121,7 @@ rechecks remain unfinished.
 
 ## Command-line tools
 
-The `scripts/` folder has 156 runnable files. GitHub jobs call 53 of them
+The `scripts/` folder has 157 runnable files. GitHub jobs call 53 of them
 directly and 3 document checks through `local_checks.py`. The 4 Mac helpers above
 call `worktree_backup.py` and `worktree_cleanup.py`, which uses `worktree_inventory.py`
 for the complete folder report; the older shell command
@@ -140,6 +140,7 @@ Tests inside `scripts/tests/` are excluded from this direct-file inventory.
 | Supervise a reviewed finite recovery window | `supervise_committee_link_recovery.py` (explicit launch only; pinned clean release, schema and frozen inventory; existing turn limits plus local 60-second quiet floor; durable stop/resume and tested owner return route) |
 | Inspect missing action links without changing data | `report_bill_action_committee_links.py` (bounded read-only sample; saved XML hash required for a proposed link) |
 | Detect official sources needing a reviewed mapping | `check_legislative_sessions.py`, `check_supporting_sources.py` |
+| Collect dated Board registration records for Dashboard lobbyist contributions | `dashboard_lobby_outside_registrations.py` |
 | Prepare private donor evidence and recover reviewed campaign totals | `prepare_lobbyist_donor_evidence.py`, `rollback_campaign_finance_filings.py` |
 | Retain election results, campaign reports and reviewed account relationships | `election_comparison.py` (source preparation, retained result generations and guarded publication), `collect_election_sources.py` (bounded original-source collection with retained attempts; no publication or identity confirmation), `collect_election_finance_reports.py` (effective report collection with source and figure reconciliation), `stage_election_finance.py` (scoped report collections and guarded publication), `review_election_account.py` (explicit append-only account decisions; offline validation by default), `review_election_outcome.py` (source-bound outcome decisions with immutable history), `review_election_source_reading.py` (explicit checks of listed visible source fields; dry by default, immutable decisions, no identity confirmation or publication), `review_election_source_provenance.py` (private checked acquisition and typed publisher-root history; dry by default, no acquisition, account confirmation or publication), `review_external_election_finance.py` (source-bound federal/local generations and account review with fixed extraction adapters), `audit_election_attribution.py` (read-only exact-row accounting against current sources and checked account dates) |
 | Keep the national FCC archive and grant members access to originals | `national_fcc_objects.py` (prepare and verify private files), `national_fcc_db.py` (stage, publish or restore a snapshot), `national_fcc_db_renew.py` (renew file access), `national_fcc_collect.py` (check every indexed filing for its PDF), `national_fcc_history.py` (store whole FCC history days and fold them into the filing inventory), `national_fcc_search.py` (build, publish and activate the Finance search file) |

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from alethical.api.services import (
     committee_finance,
+    dashboard_rankings,
     finance_filing_flow,
     finance_investigations,
 )
@@ -36,6 +37,31 @@ def read_investigation(
     return {
         "data": finance_investigations.answer(
             db, scope, limit=limit, offset=offset, version=version
+        )
+    }
+
+
+@router.get("/investigations/dashboard-rankings/{kind}")
+def dashboard_ranking(
+    kind: dashboard_rankings.Kind,
+    group: str | None = Query(None, max_length=512, pattern=r"^[^\x00]+$"),
+    key: str | None = Query(None, max_length=512, pattern=r"^[^\x00]+$"),
+    measure: dashboard_rankings.Measure | None = None,
+    offset: int = Query(0, ge=0, le=2147483647),
+    limit: int = Query(50, ge=1, le=100),
+    version: str | None = Query(None, pattern=r"^[0-9a-f]{16}$"),
+    db: Session = Depends(get_db),
+):
+    return {
+        "data": dashboard_rankings.read(
+            db,
+            kind,
+            group=group,
+            key=key,
+            measure=measure,
+            offset=offset,
+            limit=limit,
+            version=version,
         )
     }
 

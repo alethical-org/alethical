@@ -93,7 +93,7 @@ export function FinanceHome() {
           </form>
           {!typed ? (
             <section className="inv-examples">
-              <h2>Try</h2>
+              <h2>Explore Minnesota campaign money</h2>
               <div className="inv-links">
                 {examples.map((q) => (
                   <Link key={q} to={withFrom(investigate(q), position)}>

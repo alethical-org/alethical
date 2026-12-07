@@ -58,7 +58,13 @@ def require(db, owner, ident):
 
 def prepare(db, owner, body):
     scope = body.context.scope
-    if scope.get("kind") not in {"research", "payee", "purpose", "role_records"}:
+    if scope.get("kind") not in {
+        "research",
+        "payee",
+        "purpose",
+        "role_records",
+        "dashboard_ranking",
+    }:
         raise HTTPException(422, "This source does not use large collections")
     fp = evidence.digest([scope, body.source_version])
     db.execute(
@@ -85,6 +91,22 @@ def prepare(db, owner, body):
 
 
 def source_pages(db, scope, version, on_gaps):
+    if scope["kind"] == "dashboard_ranking":
+        from alethical.api.services.dashboard_rankings import record_page
+
+        offset = 0
+        while True:
+            data = record_page(db, scope, version, offset=offset, limit=250)
+            if not offset and data.get("note"):
+                on_gaps([data["note"]])
+            rows = data["records"]
+            if rows:
+                yield rows
+                offset += len(rows)
+            if offset >= data["total"]:
+                return
+            if not rows:
+                raise HTTPException(409, "Some contributing records could not be saved")
     if scope["kind"] == "research":
         from alethical.api.services.investigation_research import iter_snapshot_pages
 
