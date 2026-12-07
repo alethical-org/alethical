@@ -1,8 +1,7 @@
 """Election evidence reads, mounted inside Finance's access boundary."""
 
-from alethical.api.finance_access import require_finance_access, require_finance_editor
+from alethical.api.finance_access import require_finance_access
 from alethical.api.services.finance_access import FinanceAccount
-from alethical.api.services.finance_reader_sources import is_vote_table
 from alethical.api.finance_source_routes import FinanceSourceRoute
 from fastapi import Request, APIRouter, Depends, Path, Query
 from fastapi.responses import Response
@@ -94,10 +93,12 @@ def source_download(
     db: Session = Depends(get_db),
 ):
     body, metadata = reads.source_body(
-        db, election_key=election_key, snapshot_id=snapshot_id, source_hash=source_hash
+        db,
+        election_key=election_key,
+        snapshot_id=snapshot_id,
+        source_hash=source_hash,
+        allow_private=account.can_edit,
     )
-    if not is_vote_table(metadata):
-        require_finance_editor(account)
     extension = {
         "application/pdf": "pdf",
         "text/html": "html",
@@ -137,11 +138,10 @@ def source_lines(
         election_key=election_key,
         snapshot_id=snapshot_id,
         source_hash=source_hash,
+        allow_private=account.can_edit,
         start=start,
         limit=limit,
     )
-    if not is_vote_table(data["source"]):
-        require_finance_editor(account)
     return DetailResponse(data=data)
 
 

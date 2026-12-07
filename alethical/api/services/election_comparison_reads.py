@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from alethical.api.problems import problem_exception
 from alethical.api.services import finance_versions
+from alethical.api.services.finance_reader_sources import is_vote_table
 from alethical.api.services.election_source_io import outcome_map
 from alethical.db import models as m
 from alethical.pipeline.election_comparison import read_source
@@ -361,6 +362,7 @@ def source_body(
     election_key: str,
     snapshot_id: str,
     source_hash: str,
+    allow_private: bool = True,
 ) -> tuple[bytes, dict]:
     source = snapshot(db, election_key, snapshot_id)
     metadata = next(
@@ -373,6 +375,13 @@ def source_body(
     )
     if metadata is None:
         _not_found()
+    if not allow_private and not is_vote_table(metadata):
+        raise problem_exception(
+            403,
+            "Forbidden",
+            "This original requires shared record editing access.",
+            type_slug="finance-editor-required",
+        )
     stored = db.get(m.ElectionResultSource, source_hash)
     if stored is None:
         raise problem_exception(
@@ -400,9 +409,14 @@ def source_lines(
     source_hash: str,
     start: int,
     limit: int,
+    allow_private: bool = True,
 ) -> dict:
     body, metadata = source_body(
-        db, election_key=election_key, snapshot_id=snapshot_id, source_hash=source_hash
+        db,
+        election_key=election_key,
+        snapshot_id=snapshot_id,
+        source_hash=source_hash,
+        allow_private=allow_private,
     )
     if metadata.get("media_type") == "application/pdf":
         raise problem_exception(
