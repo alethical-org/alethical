@@ -481,3 +481,23 @@ def test_election_summary_keeps_sparse_coverage(finance_db, coverage):
     _current(finance_db)
     finance_db.flush()
     assert reads.elections(finance_db)["elections"][0]["coverage"] == expected
+
+
+def test_reader_restrictions_run_before_opening_an_unreviewed_original(
+    finance_api, finance_db, published, monkeypatch
+):
+    from alethical.api.services.finance_access import revoke
+    from alethical.tests.finance_fixtures import FINANCE_EMAIL
+
+    revoke(finance_db, FINANCE_EMAIL)
+    finance_db.commit()
+    monkeypatch.setattr(
+        reads,
+        "raw_file_store_from_env",
+        lambda: pytest.fail("A restricted file was opened"),
+    )
+    for suffix in ("", "/lines"):
+        result = finance_api.get(
+            f"{BASE}/sources/{SOURCE}{suffix}", params={"snapshot_id": SNAPSHOT}
+        )
+        assert result.status_code == 403

@@ -737,3 +737,110 @@ def test_file_search_orders_direct_agency_before_typo_match(
         held["second_version"],
     ]
     assert all("_discovery_rank" not in row for row in rows)
+
+
+def test_regular_account_reads_approved_metadata_instead_of_station_originals(
+    finance_api, finance_db, held
+):
+    from alethical.api.services.finance_access import revoke
+
+    revoke(finance_db, FINANCE_EMAIL)
+    finance_db.commit()
+    for path in (
+        "/recent",
+        "/browse?tab=folders",
+        f"/folders/{held['folder']}",
+        "/stations/kstp-tv",
+        "/connections?kind=committee&target=19002",
+    ):
+        response = finance_api.get(BASE + path)
+        assert response.status_code == 200, (path, response.text)
+        assert "Private title" not in response.text
+        assert "Synthetic organization_address quote" not in response.text
+    folder = finance_api.get(BASE + f"/folders/{held['folder']}").json()["data"]
+    assert folder["label"] == "Reviewed folder label"
+    assert finance_api.get(BASE + f"/files/{held['key']}").status_code == 403
+    graph = finance_api.get(
+        "/api/v1/finance/connections", params={"relationship": "station_agency"}
+    )
+    assert graph.status_code == 200
+    assert graph.json()["data"]["edges"] == []
+
+
+def test_reader_public_copy_is_the_reviewed_pdf_and_withdrawal_is_immediate(
+    finance_api, finance_db, source, held, monkeypatch
+):
+    from alethical.api.services.finance_access import revoke
+    from uuid import UUID
+
+    revoke(finance_db, FINANCE_EMAIL)
+    finance_db.commit()
+    _, store = source
+    monkeypatch.setattr(review, "raw_file_store_from_env", lambda: store)
+    folder = finance_api.get(BASE + f"/folders/{held['folder']}").json()["data"]
+    row = next(row for row in folder["files"] if row["key"] == held["key"])
+    public = row["approved_copy_url"]
+    assert public.startswith(BASE + "/public-copies/")
+    publication = finance_db.get(m.TVAdPublication, UUID(public.split("/")[-1]))
+    response = finance_api.get(public)
+    assert response.status_code == 200
+    assert response.content == review.read_artifact(publication, store)
+    assert finance_api.get(BASE + f"/files/{held['key']}").status_code == 403
+    review.withdraw_copy(finance_db, publication.id, ACTOR, "Withdrawal test")
+    finance_db.commit()
+    assert finance_api.get(public).status_code == 404
+
+
+def test_national_listing_links_only_a_matching_approved_copy(
+    finance_api, finance_db, held, monkeypatch
+):
+    from alethical.api.routers import finance_media_buys as router
+    from alethical.api.services.finance_access import revoke
+
+    revoke(finance_db, FINANCE_EMAIL)
+    finance_db.commit()
+    monkeypatch.setattr(router, "_ready", lambda db: object())
+
+    def rows(ready, **filters):
+        assert filters["include_hash"]
+        common = {
+            "name": "Test filing",
+            "folder": "Test folder",
+            "station": "Test station",
+            "service": "TV",
+            "uploaded": None,
+            "file_id": "test",
+            "pdf": "saved",
+            "minnesota_key": None,
+        }
+        return {
+            "tab": "all-filings",
+            "q": "",
+            "year": 2026,
+            "years": [2026],
+            "page": 1,
+            "page_size": 2,
+            "total": 2,
+            "about": {
+                "index_through": "2026-01-01",
+                "filings": 2,
+                "saved": 2,
+                "saved_updated": "2026-01-01",
+                "complete": True,
+            },
+            "rows": [
+                {
+                    **common,
+                    "key": "approved",
+                    "_content_hash": held["document"].content_hash,
+                },
+                {**common, "key": "uncleared", "_content_hash": "e" * 64},
+            ],
+        }
+
+    monkeypatch.setattr(router.search, "filings", rows)
+    response = finance_api.get(BASE + "/filings")
+    assert response.status_code == 200, response.text
+    result = response.json()["data"]["rows"]
+    assert result[0]["approved_copy_url"].startswith(BASE + "/public-copies/")
+    assert result[1]["approved_copy_url"] is None

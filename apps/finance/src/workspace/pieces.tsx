@@ -1,3 +1,4 @@
+import { publicCopyHref, citationAction } from '../sourceLinks';
 import { hrefFor } from '../routes';
 import { useState, type ReactNode } from 'react';
 import type { Read } from '../api/read';
@@ -269,7 +270,7 @@ export function heldSourcePath(c: Citation) {
           version: c.source_version ?? null,
         },
       )
-    : null;
+    : publicCopyHref(c.approved_copy_url, c.pdf_page ?? c.page);
 }
 export function sourceReaderUrl(c: Citation) {
   const path = heldSourcePath(c);
@@ -280,7 +281,7 @@ export function sourceReaderUrl(c: Citation) {
 export function retrievalLine(c: Citation) {
   if (!c.retrieved_at) return 'Retrieval date not recorded';
   const sourceKind =
-    c.document_id || c.original_url
+    c.document_id || (c.original_url && !c.approved_copy_url)
       ? 'Original retrieved'
       : /\bdownload\b/i.test(c.locator ?? '') || /\.csv(?:[?#]|$)/i.test(c.source_url ?? '')
         ? 'Download retrieved'
@@ -303,6 +304,7 @@ export function Source({
       {url && url !== primaryHref ? (
         <a href={url} target="_blank" rel="noreferrer">
           {c.source}
+          {c.link_purpose === 'View source directory' ? ' · View source directory' : ''}
         </a>
       ) : (
         <strong>{c.source}</strong>
@@ -312,7 +314,10 @@ export function Source({
       </div>
       {localPath
         ? localPath !== primaryHref && (
-            <LocalLink path={localPath}>Open original{page ? ' · page ' + page : ''}</LocalLink>
+            <LocalLink path={localPath}>
+              {citationAction(c, 'Open original')}
+              {page ? ' · page ' + page : ''}
+            </LocalLink>
           )
         : original &&
           original !== url &&

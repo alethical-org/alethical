@@ -28,7 +28,11 @@ import { matchRoute } from '../routes';
 const API = 'https://api.example.test';
 
 vi.mock('../auth/session', () => ({
-  useFinanceSession: () => ({ apiBaseUrl: 'https://api.example.test', accessToken: 'token' }),
+  useFinanceSession: () => ({
+    canEdit: true,
+    apiBaseUrl: 'https://api.example.test',
+    accessToken: 'token',
+  }),
 }));
 
 const OFFICES = [

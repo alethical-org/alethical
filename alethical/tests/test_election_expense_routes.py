@@ -7,7 +7,7 @@ import io
 import pytest
 
 from alethical.api.services import election_expense_analytics as reads
-from alethical.api.services import finance_access
+from alethical.tests.finance_fixtures import lock_finance_fixture
 from alethical.tests.finance_fixtures import (  # noqa: F401
     FINANCE_EMAIL,
     finance_api,
@@ -48,7 +48,7 @@ def test_no_expense_or_source_reads_without_finance_access(
     if status == 401:
         finance_api.headers.pop("Authorization")
     else:
-        finance_access.revoke(finance_db, FINANCE_EMAIL)
+        lock_finance_fixture(finance_db)
         finance_db.commit()
     response = finance_api.get(BASE + suffix, params=PINS | {"view": view})
     assert response.status_code == status, response.text

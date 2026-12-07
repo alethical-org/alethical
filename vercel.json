@@ -6,7 +6,7 @@
       "gh-readonly-queue/**": false
     }
   },
-  "ignoreCommand": "bash scripts/vercel-ignore-build.sh -- api apps/frontend patches package.json pnpm-lock.yaml pnpm-workspace.yaml vercel.json",
+  "ignoreCommand": "bash scripts/vercel-ignore-build.sh -- api apps/frontend packages/shared patches package.json pnpm-lock.yaml pnpm-workspace.yaml vercel.json",
   "installCommand": "pnpm install --frozen-lockfile",
   "buildCommand": "pnpm --dir apps/frontend run build",
   "outputDirectory": "apps/frontend/dist",

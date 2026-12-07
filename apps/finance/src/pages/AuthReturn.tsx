@@ -6,12 +6,8 @@ import { Link, navigate } from '../router';
 import { AccessPage } from './AccessPage';
 import { homePath } from '../routes';
 
-/**
- * What the address carried when the page opened, read once. Finance's emails
- * carry no link, so a sign-in token in the address is never used: it is taken
- * out of the address bar at once, and a crafted link cannot sign a visitor into
- * someone else's account. The query string carries Google's own parameters.
- */
+/** Google's return carries provider parameters. Email links open the separate
+ * confirmation form, which requires the reader to confirm the address. */
 function readArrival() {
   const query = new URLSearchParams(window.location.search);
   const fragment = new URLSearchParams(window.location.hash.replace(/^#/, ''));
@@ -73,10 +69,6 @@ export function AuthReturn() {
           <h1 ref={heading} tabIndex={-1}>
             That sign-in link didn’t work
           </h1>
-          <p>
-            It may have been used already, expired, or lost when this page was reloaded. Ask for a
-            new code.
-          </p>
           <Link to="/sign-in" className="text-link">
             Back to sign-in options
           </Link>

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { InvestigationRequest } from './answerRequest';
 import { useFinanceSession } from '../auth/session';
+import { publicCopyHref, citationAction, portableSourceUrl } from '../sourceLinks';
 import { Link, useLocation } from '../router';
 import { withFrom, returnTarget } from '../returnContext';
 import { hrefFor } from '../routes';
@@ -26,6 +27,8 @@ const FilingMoneyFlow = lazy(async () => ({
 }));
 type Citation = {
   source: string;
+  approved_copy_url?: string | null;
+  link_purpose?: string | null;
   source_url?: string;
   locator?: string;
   retrieved_at?: string;
@@ -168,7 +171,14 @@ export function EvidenceContent({
     finding.title,
     ...amounts.map(([label, value]) => label + ' · ' + value),
     ...finding.citations.map((c) =>
-      [c.source, c.locator, c.retrieved_at, c.source_url].filter(Boolean).join(' · '),
+      [
+        c.source,
+        c.locator,
+        c.retrieved_at,
+        c.source_url && portableSourceUrl(c.source_url, c.pdf_page),
+      ]
+        .filter(Boolean)
+        .join(' · '),
     ),
   ].join('\n');
   return (
@@ -186,6 +196,11 @@ export function EvidenceContent({
             {c.locator && <> · {c.locator}</>}
           </p>
           {c.retrieved_at && <p>Retrieved {formatDay(c.retrieved_at.slice(0, 10))}</p>}
+          {publicCopyHref(c.approved_copy_url, c.pdf_page) && (
+            <Link to={withFrom(publicCopyHref(c.approved_copy_url, c.pdf_page)!, position)}>
+              Open public copy
+            </Link>
+          )}
           {c.document_id && c.original_url?.startsWith('/api/') && (
             <Link
               to={withFrom(
@@ -213,7 +228,7 @@ export function EvidenceContent({
           {c.source_url && !c.original_url && /^https?:\/\//.test(c.source_url) && (
             <p>
               <a href={c.source_url} target="_blank" rel="noreferrer">
-                Open publisher’s source
+                {citationAction(c, 'Open publisher’s source')}
               </a>
             </p>
           )}
@@ -267,7 +282,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
   } = request;
   const location = useLocation();
   const position = location.pathname + location.search;
-  const { canEdit, email } = useFinanceSession();
+  const { canUseWorkspace, email } = useFinanceSession();
   const [typed, type, apply] = useLiveSearch(state.q, position, (q) =>
     set({
       q,
@@ -395,7 +410,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
     setSelection({ scope: scopeKey, rows });
   }
   const selectionBar = useRef<HTMLElement>(null);
-  const showSelection = Boolean(canEdit && !retained && a?.source_version && selected.size);
+  const showSelection = Boolean(canUseWorkspace && !retained && a?.source_version && selected.size);
   useEffect(() => {
     const bar = selectionBar.current;
     if (!bar || !showSelection || typeof ResizeObserver === 'undefined') return;
@@ -433,7 +448,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
   const selectedPayer = payerLabels.find((p) => p.value === state.payer)?.label;
   return (
     <main id="main" className="f-page inv-main discovery-answer">
-      {canEdit && <WorkspaceNav />}
+      {canUseWorkspace && <WorkspaceNav />}
       <div className="inv-content">
         <BackLink {...back} />
         <label className="inv-question-label" htmlFor="investigate-q">
@@ -698,7 +713,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                       {g}
                     </p>
                   ))}
-                {canEdit && !retained && (
+                {canUseWorkspace && !retained && (
                   <div className="inv-save-options">
                     <div>
                       <SaveSearch context={context} />
@@ -792,7 +807,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                     ? a.scope.term
                     : null
                 }
-                editable={canEdit}
+                editable={canUseWorkspace}
                 disabled={retained}
                 selected={selected}
                 toggle={toggleFinding}
@@ -808,7 +823,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                 {current.map((f) => (
                   <li className="inv-record" key={f.id}>
                     <header>
-                      {canEdit ? (
+                      {canUseWorkspace ? (
                         <label>
                           <input
                             type="checkbox"
@@ -904,7 +919,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                 )}
               </nav>
             )}
-            {canEdit && !retained && a.source_version && (
+            {canUseWorkspace && !retained && a.source_version && (
               <section
                 ref={selectionBar}
                 className="discovery-selection"

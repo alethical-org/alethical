@@ -331,12 +331,12 @@ def _key(r) -> str:
 
 ROW_SOURCE = "filings f JOIN folders d ON d.id = f.folder_id JOIN outlets o ON o.id = f.outlet_id"
 FILING_FIELDS = (
-    "f.id, f.file_id, f.name, f.uploaded, f.pdf, f.mn_key, d.path AS folder,"
+    "f.id, f.file_id, f.name, f.uploaded, f.pdf, f.mn_key, f.sha256, d.path AS folder,"
     " o.name AS station, o.service, o.entity_id"
 )
 
 
-def _filing_row(r) -> dict:
+def _filing_row(r, include_hash=False) -> dict:
     return {
         "key": _key(r),
         "name": r["name"],
@@ -346,6 +346,11 @@ def _filing_row(r) -> dict:
         "uploaded": _day(r["uploaded"]),
         "file_id": _text(r["file_id"]),
         "pdf": PDF_STATE[r["pdf"]],
+        **(
+            {"_content_hash": r["sha256"].hex() if r["sha256"] else None}
+            if include_hash
+            else {}
+        ),
         "minnesota_key": r["mn_key"],
     }
 
@@ -410,6 +415,7 @@ def filings(
     pdf_only: bool,
     sort: str,
     page: int,
+    include_hash: bool = False,
     preview: bool = False,
 ) -> dict:
     page = _page(page)
@@ -471,7 +477,7 @@ def filings(
         "page": page,
         "page_size": PAGE_SIZE,
         "total": total,
-        "rows": [_filing_row(r) for r in rows],
+        "rows": [_filing_row(r, include_hash) for r in rows],
         "about": about(ready.meta),
     }
 

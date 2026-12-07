@@ -3,13 +3,13 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from alethical.api.finance_source_routes import FinanceSourceRoute
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from alethical.api import finance_workspace_schemas as schemas
 from alethical.api.finance_access import require_finance_access
-from alethical.api.problems import problem_exception
 from alethical.api.services import finance_workspace as workspace
 from alethical.api.services.finance_access import FinanceAccount
 from alethical.db.session import get_db
@@ -18,17 +18,10 @@ from alethical.db.session import get_db
 def named_owner(
     account: Annotated[FinanceAccount, Depends(require_finance_access)],
 ) -> str:
-    if not account.can_edit:
-        raise problem_exception(
-            403,
-            "Forbidden",
-            "This account can only view and research records.",
-            type_slug="finance-read-only",
-        )
     return account.provider_subject
 
 
-router = APIRouter(prefix="/workspace")
+router = APIRouter(route_class=FinanceSourceRoute, prefix="/workspace")
 DB = Annotated[Session, Depends(get_db)]
 Owner = Annotated[str, Depends(named_owner)]
 Limit = Annotated[int, Query(ge=1, le=100)]
@@ -380,6 +373,7 @@ def report_set(
 
 @router.get("/reports/{ident}/output")
 def report_output(
+    request: Request,
     ident: UUID,
     owner: Owner,
     db: DB,
@@ -393,11 +387,14 @@ def report_output(
     report = report_content(db, owner, ident, version)
     if format != "pdf" and format not in report["export_kinds"]:
         raise HTTPException(422, "This report has no rows for that output")
+    reader_sources = getattr(request.state, "finance_reader_sources", None)
+    if reader_sources is not None:
+        report = reader_sources.export_links().project(report)
     pdf = format == "pdf"
     stream = (
-        output.pdf_output(db, owner, report)
+        output.pdf_output(db, owner, report, reader_sources=reader_sources)
         if pdf
-        else output.csv_output(db, owner, report, format)
+        else output.csv_output(db, owner, report, format, reader_sources=reader_sources)
     )
     suffix = "pdf" if pdf else "csv"
     return StreamingResponse(

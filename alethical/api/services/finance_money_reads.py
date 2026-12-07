@@ -589,7 +589,17 @@ def _recipient_fields(kinds, number):
 
 
 def committee_payments(
-    db, *, registration, direction, year, sort, limit, offset, request, version=None
+    db,
+    *,
+    registration,
+    direction,
+    year,
+    sort,
+    limit,
+    offset,
+    request,
+    version=None,
+    include_private_invoices=False,
 ):
     # Reuse the complete existing read/formatter, including statement attachments,
     # missing-release states and source paging. Only Finance gets these extra fields.
@@ -617,18 +627,20 @@ def committee_payments(
     if direction == "made":
         from alethical.api.services.finance_payment_invoices import matching_invoices
 
-        release = committee_finance.current_release(db)
-        invoices = matching_invoices(
-            db,
-            snapshot_id=release.expenditures.snapshot_id
-            if release and str(release.id) == data.get("release_id")
-            else None,
-            row_numbers=[
-                row["record_number"]
-                for row in data["payments"]
-                if row["expenditure_type"] != "Contribution"
-            ],
-        )
+        invoices = {}
+        if include_private_invoices:
+            release = committee_finance.current_release(db)
+            invoices = matching_invoices(
+                db,
+                snapshot_id=release.expenditures.snapshot_id
+                if release and str(release.id) == data.get("release_id")
+                else None,
+                row_numbers=[
+                    row["record_number"]
+                    for row in data["payments"]
+                    if row["expenditure_type"] != "Contribution"
+                ],
+            )
         kinds = _recipient_types(
             db,
             {

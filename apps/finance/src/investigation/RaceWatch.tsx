@@ -50,7 +50,7 @@ export function RaceWatch() {
     example: '',
   });
   const session = useFinanceSession();
-  const summary = useWorkspace<WorkspaceSummary>(session.canEdit ? 'summary' : null);
+  const summary = useWorkspace<WorkspaceSummary>(session.canUseWorkspace ? 'summary' : null);
   const { write, busy, error: saveError } = useWrite();
   const [file, show] = useState<LocalFile | null>(null);
   const [error, fail] = useState('');
@@ -173,8 +173,8 @@ export function RaceWatch() {
   }
   return (
     <main id="main" className="f-page inv-main race-watch-page">
-      <div className={session.canEdit ? 'f-content wk-shell' : 'f-content'}>
-        {session.canEdit && <WorkspaceNav counts={summary.data ?? undefined} />}
+      <div className={session.canUseWorkspace ? 'f-content wk-shell' : 'f-content'}>
+        {session.canUseWorkspace && <WorkspaceNav counts={summary.data ?? undefined} />}
         <div className="inv-content">
           <BackLink
             {...(returnTarget(loc.search) ?? {
@@ -300,7 +300,7 @@ export function RaceWatch() {
                     Export filing changes CSV
                   </button>
                 )}
-                {session.canEdit && (
+                {session.canUseWorkspace && (
                   <button
                     className="f-btn f-btn-secondary"
                     disabled={busy || saved === ownerKey}

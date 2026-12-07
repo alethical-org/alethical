@@ -6,12 +6,12 @@ import { KeepFindings, SaveSearch, SaveInvestigation } from '../workspace/action
 import { clearReadCache } from '../api/read';
 import type { InvestigationContext, ReportDetail } from '../workspace/api';
 import { scopeText, retrievalLine } from '../workspace/pieces';
-import { makeCsv, money } from '../workspace/outputs';
+import { makeCsv, money, findingCitation } from '../workspace/outputs';
 import { WorkspacePage } from '../workspace/WorkspacePage';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const shared = vi.hoisted(() => ({
-  canEdit: true,
+  canUseWorkspace: true,
   userId: 'local-reader',
   accessToken: 'reader',
   apiBaseUrl: 'https://workspace.example',
@@ -92,7 +92,7 @@ async function click(text: string) {
   await flush();
 }
 beforeEach(() => {
-  shared.canEdit = true;
+  shared.canUseWorkspace = true;
   shared.userId = 'local-reader';
   shared.accessToken = 'reader';
   clearReadCache();
@@ -226,11 +226,11 @@ describe('private report actions', () => {
     await act(async () => root.render(<WorkspacePage page="reports" />));
     expect(host.textContent).toContain('This selection is no longer available');
     expect(host.textContent).not.toContain('First payment');
-    shared.canEdit = false;
+    shared.canUseWorkspace = false;
     await act(async () => root.render(<WorkspacePage page="reports" />));
     expect(host.textContent).toContain('Private workspace');
     shared.userId = 'local-reader';
-    shared.canEdit = true;
+    shared.canUseWorkspace = true;
     await act(async () => root.render(<WorkspacePage page="reports" />));
     await flush();
     const legends = [...host.querySelectorAll('form legend')].map((el) => el.textContent);
@@ -408,7 +408,7 @@ describe('private report actions', () => {
     });
   });
   it('withholds private actions and reads on a shared session', async () => {
-    shared.canEdit = false;
+    shared.canUseWorkspace = false;
     await act(async () =>
       root.render(
         <>
@@ -517,6 +517,42 @@ describe('private report actions', () => {
     expect(pageLinks()).toEqual([primary]);
     primary.focus();
     expect(document.activeElement).toBe(primary);
+  });
+  it('opens a saved public copy in the signed-in reader and exports a portable link', async () => {
+    const id = 'f1d97216-be36-4730-9015-61f9fca81d48';
+    const apiPath = '/api/v1/finance/media-buys/public-copies/' + id;
+    const path = '/media-buys/public-copies/' + id;
+    const original = report.findings[0];
+    const saved = {
+      ...report,
+      findings: [
+        {
+          ...original,
+          citations: [
+            {
+              ...original.citations[0],
+              approved_copy_url: apiPath,
+              original_url: apiPath,
+              source_url: apiPath,
+              pdf_page: 2,
+              link_purpose: 'Open public copy',
+            },
+          ],
+          export_rows: { payment: [{ ...original.export_rows.payment![0], source_link: apiPath }] },
+        },
+      ],
+    };
+    fetcher.mockImplementation(async () => json(saved));
+    await act(async () => root.render(<WorkspacePage page="report" id={saved.id} />));
+    await flush();
+    const link = host.querySelector<HTMLAnchorElement>('.wk-findings .wk-actions a');
+    expect(link?.textContent).toBe('Open public copy · page 2');
+    expect(link?.pathname).toBe(path);
+    expect(new URL(link!.href).searchParams.get('page')).toBe('2');
+    const csv = makeCsv(saved, 'payment');
+    expect(csv).toContain(window.location.origin + path);
+    expect(csv).not.toContain('/api/v1/');
+    expect(findingCitation(saved.findings[0])).toContain(window.location.origin + path + '?page=2');
   });
   it('keeps cents, a source and its specific locator in version exports', () => {
     expect(money('4567.98')).toBe('$4,567');

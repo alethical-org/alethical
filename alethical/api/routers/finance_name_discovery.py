@@ -2,6 +2,7 @@
 
 from typing import Literal
 
+from alethical.api.finance_source_routes import FinanceSourceRoute
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
@@ -26,7 +27,9 @@ from alethical.api.services.lobbying_donations import last_completed_year
 from alethical.db.session import get_db
 from alethical.pipeline.campaign_finance_reader import ReleaseNoLongerHeld
 
-router = APIRouter(dependencies=[Depends(require_finance_access)])
+router = APIRouter(
+    route_class=FinanceSourceRoute, dependencies=[Depends(require_finance_access)]
+)
 
 
 def _release(db):

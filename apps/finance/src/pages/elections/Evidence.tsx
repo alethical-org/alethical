@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+import { useFinanceSession } from '../../auth/session';
+import { BOARD_DIRECTORY, ELECTION_DIRECTORY, FEC_DIRECTORY } from '../../sourceLinks';
 import { useRead } from '../../api/read';
 import { EvidencePanel, Refused, type Evidence } from '../../ui/controls';
 import { LoadingLine } from '../../ui/parts';
@@ -15,6 +17,17 @@ export interface ElectionEvidence {
   children?: ReactNode;
 }
 
+function electionDirectory(path: string) {
+  if (path.includes('/external-finance/sources/')) return FEC_DIRECTORY;
+  if (
+    path.includes('/finance/sources/') ||
+    path.includes('/analytics/sources/') ||
+    path.includes('/outside-spending/source?')
+  )
+    return BOARD_DIRECTORY;
+  return null;
+}
+
 /** Original bytes stay inside Finance access. Never point a private source button
  * at the vendor's current download or send an account token to a source URL. */
 export function RetainedEvidence({
@@ -26,13 +39,25 @@ export function RetainedEvidence({
   onClose: () => void;
   onReload?: () => void;
 }) {
-  const attachment = useElectionAttachment(selection.attachment);
-  const lines = useRead<SourceLinesAnswer>(selection.lines ?? null);
+  const { canEdit } = useFinanceSession();
+  const retained = selection.attachment ?? selection.lines ?? '';
+  const directory = canEdit
+    ? null
+    : (electionDirectory(retained) ??
+      (selection.evidence.sourceHref === ELECTION_DIRECTORY ? ELECTION_DIRECTORY : null));
+  const attachment = useElectionAttachment(directory ? null : selection.attachment);
+  const sourceDirectory =
+    directory ?? (!canEdit && attachment.restricted ? ELECTION_DIRECTORY : null);
+  const linePath = sourceDirectory ? null : (selection.lines ?? null);
+  const lines = useRead<SourceLinesAnswer>(linePath);
   const body = lines.data?.lines.filter(
     (line) => !selection.selectedLines || selection.selectedLines.includes(line.number),
   );
   const evidence: Evidence = {
     ...selection.evidence,
+    ...(sourceDirectory
+      ? { sourceHref: sourceDirectory, sourceLabel: 'View source directory' }
+      : {}),
     ...(body?.length
       ? {
           quote: body.map((line) => `${line.number}  ${line.text}`).join('\n'),
@@ -62,16 +87,17 @@ export function RetainedEvidence({
           </button>
         </div>
       )}
-      {selection.attachment && attachment.state === 'failed' && !attachment.changed && (
-        <Refused onRetry={attachment.retry}>Couldn’t load source</Refused>
-      )}
-      {selection.lines && lines.loading && <LoadingLine>Loading source lines…</LoadingLine>}
-      {selection.lines && lines.failed && (
+      {selection.attachment &&
+        attachment.state === 'failed' &&
+        !attachment.changed &&
+        !sourceDirectory && <Refused onRetry={attachment.retry}>Couldn’t load source</Refused>}
+      {linePath && lines.loading && <LoadingLine>Loading source lines…</LoadingLine>}
+      {linePath && lines.failed && (
         <Refused onRetry={lines.retry} retrying={lines.pending}>
           Couldn’t load source lines
         </Refused>
       )}
-      {selection.lines && lines.notFound && <p>This source is not held</p>}
+      {linePath && lines.notFound && <p>This source is not held</p>}
       {selection.children}
     </EvidencePanel>
   );

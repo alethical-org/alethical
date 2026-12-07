@@ -1,3 +1,4 @@
+import { citationAction } from '../sourceLinks';
 import fontkit from '@pdf-lib/fontkit';
 import {
   PDFDocument,
@@ -248,7 +249,7 @@ export async function reportPdf(r: ReportDetail): Promise<Blob> {
         source = external(c.source_url);
       if (original)
         await write(
-          (c.document_id || c.original_url ? 'Open original' : 'View source') +
+          citationAction(c, c.document_id || c.original_url ? 'Open original' : 'View source') +
             (c.pdf_page ? ' · page ' + c.pdf_page : ''),
           10,
           original,

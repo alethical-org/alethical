@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { useRead, type Read } from '../api/read';
+import { publicCopyHref, FCC_DIRECTORY } from '../sourceLinks';
 import { useFinanceSession } from '../auth/session';
 import { cameByHistory, Link, navigate, savedScroll, useLocation } from '../router';
 import { useLiveSearch } from '../search/useLiveSearch';
@@ -164,6 +165,7 @@ function busy(read: Read<unknown>) {
 }
 
 export function MediaBuys() {
+  const { canEdit } = useFinanceSession();
   const location = useLocation();
   const here = location.pathname + location.search;
   const back = returnTarget(location.search);
@@ -241,7 +243,9 @@ export function MediaBuys() {
 
   const [source, setSource] = useState<FilingRow | null>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const detail = useRead<FilingDetail>(source ? mediaPath(['filings', source.key]) : null);
+  const detail = useRead<FilingDetail>(
+    source && canEdit ? mediaPath(['filings', source.key]) : null,
+  );
   const closeSource = useCallback(() => setSource(null), []);
   useEffect(() => {
     if (source !== null || !opener.current) return;
@@ -278,8 +282,7 @@ export function MediaBuys() {
   const filter = (changes: Partial<Record<'year' | 'doctype' | 'pdf', string>>) =>
     setAddress({ ...changes, page: '1' }, { replace: false });
 
-  const session = useFinanceSession();
-  const check = session.canEdit !== false && isBuilt('check-station-files');
+  const check = canEdit && isBuilt('check-station-files');
   const band = useBand();
   const search = SEARCH[view.tab];
   const years = [
@@ -470,20 +473,33 @@ export function MediaBuys() {
         <FilingGuide about={about} />
       </div>
       <EvidencePanel
-        evidence={source ? sourceEvidence(source, detail.data) : null}
+        evidence={source ? sourceEvidence(source, detail.data, canEdit) : null}
         onClose={closeSource}
       >
-        {source && sourceGap(source, detail)}
+        {source && canEdit && sourceGap(source, detail)}
       </EvidencePanel>
     </main>
   );
 }
 
 /** A filing's FCC details: what the index holds, with no separate evidence check. */
-function sourceEvidence(row: FilingRow, held: FilingDetail | null): Evidence {
+function sourceEvidence(row: FilingRow, held: FilingDetail | null, canEdit: boolean): Evidence {
   const record = held && held.key === row.key ? held : null;
   const rows = filingEvidenceRows(record ?? row, record?.saved_on);
-  return { title: row.name, authority: 'FCC Public Inspection Files', rows, checked: null };
+  const approved = publicCopyHref(row.approved_copy_url);
+  const publicSource = canEdit
+    ? {}
+    : {
+        sourceHref: approved ?? FCC_DIRECTORY,
+        sourceLabel: approved ? 'Open public copy' : 'View source directory',
+      };
+  return {
+    ...publicSource,
+    title: row.name,
+    authority: 'FCC Public Inspection Files',
+    rows,
+    checked: null,
+  };
 }
 
 function sourceGap(row: FilingRow, detail: Read<FilingDetail>) {
@@ -493,6 +509,15 @@ function sourceGap(row: FilingRow, detail: Read<FilingDetail>) {
 }
 
 function PdfCell({ row, here }: { row: FilingRow; here: string }) {
+  const { canEdit } = useFinanceSession();
+  const approved = publicCopyHref(row.approved_copy_url);
+  if (!canEdit && approved)
+    return (
+      <Link className="mbf-link" to={withFrom(approved, here)}>
+        Open public copy
+      </Link>
+    );
+  if (row.pdf === 'saved' && !canEdit) return <span>Saved</span>;
   if (row.pdf === 'saved')
     return (
       <Link

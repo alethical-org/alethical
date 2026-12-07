@@ -11,15 +11,15 @@ from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from alethical.api.finance_source_routes import FinanceSourceRoute
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from alethical.api.finance_access import require_finance_access
+from alethical.api.finance_access import require_finance_access, require_finance_read
 from alethical.api.services.finance_access import FinanceAccount
 from alethical.api.routers.finance_investigations import router as investigation_router
-from alethical.api.routers.finance_workspace import router as workspace_router
 from alethical.api.routers.finance_role_records import router as role_records_router
 from alethical.api.routers.finance_profile_geography import router as geography_router
 from alethical.api.routers.public import _payment_page_payload
@@ -56,10 +56,13 @@ from alethical.api.services import (
 from alethical.db.models import Bill, Legislator, LegislatorServicePeriod, Sponsorship
 from alethical.db.session import get_db
 
-router = APIRouter(prefix="/finance", dependencies=[Depends(require_finance_access)])
+router = APIRouter(
+    route_class=FinanceSourceRoute,
+    prefix="/finance",
+    dependencies=[Depends(require_finance_read)],
+)
 
 router.include_router(investigation_router)
-router.include_router(workspace_router)
 router.include_router(role_records_router)
 router.include_router(geography_router)
 router.include_router(money_router)
@@ -85,6 +88,7 @@ def money_connections(
         pattern=r"^[0-9a-f]{16}$",
         description="The version an earlier page returned; 409 when its sources changed.",
     ),
+    account: FinanceAccount = Depends(require_finance_access),
     db: Session = Depends(get_db),
 ) -> dict | JSONResponse:
     token = finance_versions.check(
@@ -101,6 +105,7 @@ def money_connections(
     try:
         data = finance_connections.connections(
             db,
+            include_private_originals=account.can_edit,
             query=q.strip(),
             year=year,
             relationship=relationship,
@@ -204,13 +209,7 @@ def payments_under_name(
 
 @router.get("/access")
 def access(account: FinanceAccount = Depends(require_finance_access)) -> dict:
-    """200 for a listed account; the access check answers 401 or 403 otherwise."""
-    return {
-        "data": {
-            "allowed": True,
-            **({"can_edit": False} if not account.can_edit else {}),
-        }
-    }
+    return {"data": {"allowed": True, "can_edit": account.can_edit}}
 
 
 @router.get("/suggestions")

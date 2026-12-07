@@ -1,8 +1,8 @@
 import type { Session } from '@supabase/auth-js';
 import type { AuthClient } from '@supabase/auth-js';
 
-import type { AuthOperationResult, AuthUser } from './operations';
-import { authFailure, authSuccess } from './operations';
+import type { AuthOperationResult, AuthUser } from './operationResult';
+import { authFailure, authSuccess } from './operationResult';
 import {
   rejectProviderSession,
   sameProviderSession,
@@ -101,18 +101,20 @@ export async function requestAccountCode(
   }
 }
 
+type EmailProof = string | { tokenHash: string };
+
 export async function verifyAccountCode(
   client: InstanceType<typeof AuthClient>,
   email: string,
-  code: string,
+  code: EmailProof,
 ): Promise<AuthOperationResult<Session>> {
   const safeEmail = normalizeEmail(email);
   try {
-    const verified = await client.verifyOtp({
-      email: safeEmail,
-      token: code.trim(),
-      type: 'email',
-    });
+    const verified = await client.verifyOtp(
+      typeof code === 'string'
+        ? { email: safeEmail, token: code.trim(), type: 'email' }
+        : { token_hash: code.tokenHash, type: 'email' },
+    );
     if (!verified.error && verified.data.session) return authSuccess(verified.data.session);
 
     const failure = mapProviderAuthError(verified.error, safeEmail);
@@ -194,7 +196,7 @@ export class AccountCodeAccessController {
   }
 
   async verify(
-    code: string,
+    code: EmailProof,
   ): Promise<AuthOperationResult<{ session: Session; account: AuthUser }>> {
     if (this.invalid || this.disposed) return authFailure(null, this.email);
     if (!this.session) {

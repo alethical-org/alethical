@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom';
 import { useEffect, useState } from 'react';
+import { citationAction, portableSourceUrl } from '../../sourceLinks';
 import { apiPath, useRead } from '../../api/read';
 import { Link, useLocation } from '../../router';
 import { returnTarget, withFrom } from '../../returnContext';
@@ -455,8 +456,12 @@ export function RecordResults({
                           {f.citations.map((c, i) => (
                             <p key={i}>
                               {c.source_url ? (
-                                <a href={c.source_url} target="_blank" rel="noreferrer">
-                                  {c.locator || c.source}
+                                <a
+                                  href={portableSourceUrl(c.source_url, c.pdf_page)}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                >
+                                  {citationAction(c, c.locator || c.source)}
                                 </a>
                               ) : (
                                 c.locator || c.source
@@ -579,8 +584,12 @@ export function CommitteeOfficers({ id }: { id: string }) {
               </Link>
               <p>{f.fields.period}</p>
               {f.citations[0].source_url && (
-                <a href={f.citations[0].source_url} target="_blank" rel="noreferrer">
-                  View officer record
+                <a
+                  href={portableSourceUrl(f.citations[0].source_url, f.citations[0].pdf_page)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {citationAction(f.citations[0], 'View officer record')}
                 </a>
               )}
             </li>

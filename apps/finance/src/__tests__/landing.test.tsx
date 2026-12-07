@@ -109,7 +109,7 @@ async function renderAt(
   const fetcher = vi.fn(async (url: string) =>
     url.endsWith('/landing/counts')
       ? new Response(JSON.stringify(counts), { status })
-      : new Response(null, { status: accessStatus }),
+      : Response.json({ data: { allowed: true, can_edit: true } }, { status: accessStatus }),
   );
   vi.stubGlobal('fetch', fetcher);
   await act(async () => {
@@ -183,7 +183,7 @@ describe('the public Finance site', () => {
     expect(container.querySelector('[data-copied="true"]')?.textContent).toBe('Link copied');
   });
 
-  it('links For investors from the header and Contact us to the company form', async () => {
+  it('offers ordinary sign-in in both headers and links Contact us to the company form', async () => {
     await renderAt('/', { data: SERVED }, 200, { screens: true });
     const contact = [...container.querySelectorAll('a')].find(
       (a) => a.textContent === 'Contact us',
@@ -200,31 +200,28 @@ describe('the public Finance site', () => {
     ).toBe(false);
     const logos = container.querySelectorAll('[role="img"][aria-label="Alethical.AI"]');
     expect(logos.length).toBe(2);
-    const investors = container.querySelector<HTMLAnchorElement>('.lp-top a[href="/investors"]')!;
-    expect(investors.textContent).toBe('For investors');
+    expect(container.querySelectorAll('a[href="/sign-in"]')).toHaveLength(2);
+    expect(container.textContent).not.toMatch(/investor/i);
     for (const link of container.querySelectorAll('.lp-bar a')) {
       expect(link.getAttribute('tabindex')).toBe('-1');
     }
-    await act(async () => investors.click());
+  });
+
+  it('opens regular research from the bookmarked investor information page', async () => {
+    await renderAt('/investors', { data: SERVED }, 200, { screens: true });
     expect(window.location.pathname).toBe('/investors');
     expect(document.title).toBe('Alethical.AI for investors');
     expect(container.querySelector('h1')?.textContent).toBe('Alethical.AI for investors');
     expect(container.querySelector('a[aria-current="page"]')?.textContent).toBe('For investors');
     expect(container.textContent).not.toMatch(/SAFE|minimum investment/i);
-    const access = [...container.querySelectorAll('a')].filter(
-      (a) => a.textContent === 'Investor access',
-    );
-    expect(access).toHaveLength(1);
-    await act(async () => access[0].click());
-    expect(window.location.pathname).toBe('/investor-access');
-    expect(container.querySelector('h1')?.textContent).toBe('Investor access');
-    expect(container.querySelector('label')?.textContent).toBe('Code');
+    expect(container.querySelector('a[href="/investor-access"]')).toBeNull();
+    const explore = container.querySelector<HTMLAnchorElement>('.lp-investor-copy a')!;
+    expect(explore.getAttribute('href')).toBe('/home');
+    await act(async () => explore.click());
+    expect(window.location.pathname).toBe('/sign-in');
+    expect(container.querySelector('h1')?.textContent).toBe('Sign in');
     const home = container.querySelector<HTMLAnchorElement>('a[aria-label="Alethical.AI"]');
     expect(home?.getAttribute('href')).toBe('/');
-    expect(document.activeElement).toBe(container.querySelector('h1'));
-    expect(container.querySelector('#password')?.getAttribute('type')).toBe('text');
-    expect(container.querySelector('input[type="email"]')).toBeNull();
-    expect(container.textContent).not.toContain('Sign in with email');
     await act(async () => home!.click());
     expect(window.location.pathname).toBe('/');
   });

@@ -1,12 +1,13 @@
 """Drill from a checked chart to its source contribution rows."""
 
+from alethical.api.finance_source_routes import FinanceSourceRoute
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from alethical.api.services import committee_finance, finance_profile_geography
 from alethical.db.session import get_db
 
-router = APIRouter()
+router = APIRouter(route_class=FinanceSourceRoute)
 
 
 @router.get("/profiles/contribution-geography")

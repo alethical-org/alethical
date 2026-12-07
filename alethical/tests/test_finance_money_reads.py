@@ -5,6 +5,7 @@ from datetime import date
 from decimal import Decimal
 
 from alethical.db.session import get_db
+from alethical.tests.finance_fixtures import lock_finance_fixture
 from alethical.tests.finance_fixtures import finance_api, finance_db  # noqa: F401
 from alethical.tests.test_identity_confirmations import (  # noqa: F401
     DONOR,
@@ -982,11 +983,9 @@ def test_report_reasons_describe_missing_held_evidence_not_failure_to_file(
 def test_finance_raw_payment_wrapper_keeps_access_boundary(
     finance_api, finance_db, board
 ):
-    from alethical.api.services import finance_access
-    from alethical.tests.finance_fixtures import FINANCE_EMAIL
 
     path = BASE + "/committees/18135/payments?direction=made&year=2026"
-    finance_access.revoke(finance_db, FINANCE_EMAIL)
+    lock_finance_fixture(finance_db)
     finance_db.commit()
     refused = finance_api.get(path)
     assert refused.status_code == 403

@@ -279,7 +279,7 @@ export function DashboardRankings({
   });
   const read = useRead<Ranking>(path, { sharePending: true });
   const answer = read.data;
-  const { canEdit, userId } = useFinanceSession();
+  const { canUseWorkspace, userId } = useFinanceSession();
   const back = rankingBack(location);
   const params = new URLSearchParams(location.search);
   params.delete('savedInvestigation');
@@ -405,7 +405,7 @@ export function DashboardRankings({
           )
         )}
         {answer?.note && <p className="rank-note">{answer.note}</p>}
-        {answer && !stale && canEdit && (
+        {answer && !stale && canUseWorkspace && (
           <div className="rank-save">
             <div>
               <SaveSearch context={context} />
@@ -458,7 +458,7 @@ export function DashboardRankings({
                     kind={kind}
                     group={group}
                     measure={measure}
-                    editable={canEdit && !!sourceVersion}
+                    editable={canUseWorkspace && !!sourceVersion}
                     picks={new Set(picks.map((p) => p.id))}
                     toggle={(f, checked) =>
                       choose(
@@ -520,7 +520,7 @@ export function DashboardRankings({
                 {next && <Link to={pageLink(offset + pageSize)}>Next</Link>}
               </nav>
             )}
-            {recordView && canEdit && sourceVersion && answer.total > 0 && (
+            {recordView && canUseWorkspace && sourceVersion && answer.total > 0 && (
               <section
                 ref={bar}
                 className="discovery-selection"

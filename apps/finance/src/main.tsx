@@ -2,6 +2,8 @@ import './moneySign';
 import { StrictMode } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 
+import { captureEmailConfirmation } from './auth/emailConfirmation';
+import { clearRetiredResearchSession } from './auth/retiredResearchSession';
 import { createFinanceSupabase } from './auth/supabase';
 import { SessionProvider } from './auth/session';
 import { readConfig, screensApproved } from './config';
@@ -16,6 +18,8 @@ const container = document.getElementById('root')!;
 if (!config) {
   createRoot(container).render(<NotConfigured />);
 } else {
+  captureEmailConfirmation();
+  clearRetiredResearchSession();
   const site = (
     <StrictMode>
       <SessionProvider

@@ -23,6 +23,7 @@ export type Selection = {
 } & ({ mode: 'selected'; ids: string[] } | { mode: 'all_filtered'; evidence_set_id?: string });
 export interface Citation {
   source: string;
+  approved_copy_url?: string | null;
   source_url: string | null;
   retrieved_at: string | null;
   locator: string | null;
@@ -178,13 +179,13 @@ export function workspacePath(path: string) {
 }
 
 export function useWorkspace<T>(path: string | null) {
-  const { canEdit } = useFinanceSession();
+  const { canUseWorkspace } = useFinanceSession();
   const revision = useSyncExternalStore(
     subscribe,
     () => workspaceRevision,
     () => 0,
   );
-  const address = path && canEdit ? workspacePath(path) : null;
+  const address = path && canUseWorkspace ? workspacePath(path) : null;
   const read = useRead<T>(address, {
     revision,
     sharePending: true,
@@ -232,7 +233,7 @@ export async function writeWorkspace<T>(
 }
 
 export function useWrite() {
-  const { apiBaseUrl, accessToken, canEdit, retry: recheckAccess } = useFinanceSession();
+  const { apiBaseUrl, accessToken, canUseWorkspace, retry: recheckAccess } = useFinanceSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const scope = useRef(accessToken);
@@ -253,7 +254,7 @@ export function useWrite() {
     method: string,
     body?: Record<string, unknown>,
   ): Promise<T | undefined> {
-    if (active.current || !accessToken || !canEdit) return;
+    if (active.current || !accessToken || !canUseWorkspace) return;
     const owner = accessToken;
     const key = JSON.stringify([path, method, body]);
     if (key !== operation.current?.key) operation.current = { key, id: crypto.randomUUID() };

@@ -1,3 +1,4 @@
+import { ELECTION_DIRECTORY } from '../../sourceLinks';
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { useRead, type Read } from '../../api/read';
 import { Link, navigate, useLocation } from '../../router';
@@ -1809,6 +1810,7 @@ function evidenceFor(
       ? {
           evidence: {
             title: item.file ?? 'Election source',
+            sourceHref: item.url === ELECTION_DIRECTORY ? item.url : undefined,
             authority: SOS,
             rows: [
               {

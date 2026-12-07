@@ -36,7 +36,7 @@ ENDPOINTS = [
     (CANDIDATE + "/payments", PINS, "payment_records"),
     (BASE + f"/sources/{SOURCE}", {"generation_id": GENERATION}, "source_body"),
 ]
-SUBJECTS = {"listed": str(UUID(int=1001)), "unlisted": str(UUID(int=1002))}
+SUBJECTS = {"listed": str(UUID(int=1001)), "unverified": str(UUID(int=1002))}
 
 
 class TestAccounts:
@@ -63,11 +63,16 @@ def api(client, db):
     for token, subject in SUBJECTS.items():
         db.execute(
             text(
-                "INSERT INTO auth.users (id,email,email_confirmed_at) VALUES (:id,:email,CURRENT_TIMESTAMP)"
+                "INSERT INTO auth.users (id,email,email_confirmed_at) VALUES (:id,:email,CASE WHEN :confirmed THEN CURRENT_TIMESTAMP END)"
             ),
-            {"id": subject, "email": f"{token}@example.test"},
+            {
+                "id": subject,
+                "email": f"{token}@example.test",
+                "confirmed": token != "unverified",
+            },
         )
     finance_access.grant(db, "listed@example.test", team=False)
+    finance_access.set_editor(db, UUID(str(SUBJECTS["listed"])), enabled=True)
     client.app.dependency_overrides[get_db] = lambda: db
     client.app.dependency_overrides[get_auth_service] = lambda: TestAccounts()
     return client
@@ -84,7 +89,7 @@ def private(response):
 
 
 @pytest.mark.parametrize("url,params,service", ENDPOINTS)
-@pytest.mark.parametrize("account,status", [(None, 401), ("unlisted", 403)])
+@pytest.mark.parametrize("account,status", [(None, 401), ("unverified", 403)])
 def test_access_denied_before_any_external_service_store_or_bootstrap(
     api, monkeypatch, url, params, service, account, status
 ):
@@ -115,7 +120,7 @@ def test_access_denied_before_any_external_service_store_or_bootstrap(
         "funders",
     ],
 )
-@pytest.mark.parametrize("account,status", [(None, 401), ("unlisted", 403)])
+@pytest.mark.parametrize("account,status", [(None, 401), ("unverified", 403)])
 def test_analytics_access_denied_before_bulk_adapter_bootstrap(
     api, monkeypatch, path, account, status
 ):

@@ -1,29 +1,23 @@
-"""Alethical.AI's Media buys: TV station files, read and checked by every
-Finance account.
-
-Behind the Finance access check, through the same readers alethical.com's
-administrators use, in their Finance reading
-(``alethical/api/services/finance_media_buys.py``), and Finance's own checks on
-original versions (``alethical/api/services/finance_station_checks.py``). Each
-answer passes through its response model in
-``alethical/api/finance_media_buys_schemas.py``, so only the fields named there
-reach Finance: never alethical.com's public-copy steps, links or account
-identifiers, nor whether a team account made a check.
-"""
+"""Station records for signed-in readers, with shared checks and originals for editors."""
 
 from __future__ import annotations
 
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, Path, Query, Response
+from alethical.api.finance_source_routes import FinanceSourceRoute
+from fastapi import APIRouter, Body, Depends, Path, Query, Request, Response
 from starlette.background import BackgroundTask
 from starlette.responses import StreamingResponse
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from alethical.api import finance_media_buys_schemas as schema
-from alethical.api.finance_access import require_finance_access
+from alethical.api.finance_access import (
+    require_finance_access,
+    require_finance_editor,
+    require_finance_read,
+)
 from alethical.api.problems import problem_exception
 from alethical.api.services import finance_media_buys as media
 from alethical.api.services import finance_national_files as national
@@ -38,7 +32,9 @@ from alethical.db import models as m
 from alethical.db.session import get_db
 
 router = APIRouter(
-    prefix="/finance/media-buys", dependencies=[Depends(require_finance_access)]
+    route_class=FinanceSourceRoute,
+    prefix="/finance/media-buys",
+    dependencies=[Depends(require_finance_read)],
 )
 
 CONNECTION_KINDS = {
@@ -124,8 +120,11 @@ def answer(model):
 
 
 @router.get("/counts", **answer(schema.FinanceCounts))
-def counts(db: Session = Depends(records)) -> dict:
-    return {"data": media.counts(db)}
+def counts(
+    account: FinanceAccount = Depends(require_finance_access),
+    db: Session = Depends(records),
+) -> dict:
+    return {"data": reader.counts(db, originals=account.can_edit)}
 
 
 @router.get("/sources", **answer(schema.FinanceSources))
@@ -134,8 +133,11 @@ def sources(db: Session = Depends(records)) -> dict:
 
 
 @router.get("/recent", **answer(schema.FinanceRecent))
-def recent(db: Session = Depends(records)) -> dict:
-    return {"data": media.recent(db)}
+def recent(
+    account: FinanceAccount = Depends(require_finance_access),
+    db: Session = Depends(records),
+) -> dict:
+    return {"data": reader.recent(db, originals=account.can_edit)}
 
 
 @router.get("/browse", **answer(schema.FinanceBrowse))
@@ -153,6 +155,7 @@ def browse(
         description="The version an earlier page returned; 409 when its sources changed.",
     ),
     search_scope: Literal["files", "tab"] = "files",
+    account: FinanceAccount = Depends(require_finance_access),
     db: Session = Depends(records),
 ) -> dict:
     token = finance_versions.check(db, version, "station")
@@ -161,6 +164,7 @@ def browse(
             "version": token,
             **media.browse(
                 db,
+                originals=account.can_edit,
                 tab=tab,
                 q=q,
                 station=station,
@@ -176,14 +180,21 @@ def browse(
 
 @router.get("/connections", **answer(schema.FinanceConnected))
 def connections(
-    kind: str, target: str = Query(max_length=200), db: Session = Depends(records)
+    kind: str,
+    target: str = Query(max_length=200),
+    account: FinanceAccount = Depends(require_finance_access),
+    db: Session = Depends(records),
 ) -> dict:
     if kind not in CONNECTION_KINDS:
         raise ValueError("Unsupported connection kind")
-    return {"data": media.connected(db, kind, target)}
+    return {"data": media.connected(db, kind, target, originals=account.can_edit)}
 
 
-@router.get("/queue", **answer(schema.FinanceQueue))
+@router.get(
+    "/queue",
+    dependencies=[Depends(require_finance_editor)],
+    **answer(schema.FinanceQueue),
+)
 def queue(
     q: str = Query("", max_length=200),
     station: str = Query("", max_length=40),
@@ -208,7 +219,11 @@ def queue(
     }
 
 
-@router.get("/files/{key}/suggestions", **answer(schema.FinanceSuggestions))
+@router.get(
+    "/files/{key}/suggestions",
+    dependencies=[Depends(require_finance_editor)],
+    **answer(schema.FinanceSuggestions),
+)
 def suggestions(
     key: str,
     version: str = Query(pattern=r"^[a-f0-9]{64}$"),
@@ -217,7 +232,11 @@ def suggestions(
     return {"data": station_queue.suggestions(db, key, version)}
 
 
-@router.get("/files/{key}", **answer(schema.FinanceFileDetail))
+@router.get(
+    "/files/{key}",
+    dependencies=[Depends(require_finance_editor)],
+    **answer(schema.FinanceFileDetail),
+)
 def file_detail(
     key: str,
     version: str | None = Query(None, pattern=r"^[a-f0-9]{64}$"),
@@ -226,7 +245,26 @@ def file_detail(
     return {"data": media.file_detail(db, key, version)}
 
 
-@router.get("/files/{key}/pages/{page}")
+@router.get("/public-copies/{copy_id}")
+def public_copy(copy_id: UUID, db: Session = Depends(records)) -> Response:
+    publication = db.get(m.TVAdPublication, copy_id)
+    if (
+        publication is None
+        or publication.facility_id not in reader.STATIONS
+        or publication.status != "approved"
+    ):
+        raise problem_exception(404, "Not Found", "This public copy is unavailable.")
+    return Response(
+        review.read_artifact(publication),
+        media_type="application/pdf",
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get("/files/{key}/pages/{page}", dependencies=[Depends(require_finance_editor)])
 def page_image(
     key: str,
     page: int,
@@ -243,23 +281,49 @@ def page_image(
 
 
 @router.get("/folders/{key}", **answer(schema.FinanceFolder))
-def folder(key: str, db: Session = Depends(records)) -> dict:
-    return {"data": media.folder(db, key)}
+def folder(
+    key: str,
+    account: FinanceAccount = Depends(require_finance_access),
+    db: Session = Depends(records),
+) -> dict:
+    return {
+        "data": media.folder(db, key)
+        if account.can_edit
+        else reader.folder_detail(db, key)
+    }
 
 
 @router.get("/agencies/{key}", **answer(schema.FinanceAgency))
-def agency(key: str, db: Session = Depends(records)) -> dict:
+def agency(
+    key: str,
+    account: FinanceAccount = Depends(require_finance_access),
+    db: Session = Depends(records),
+) -> dict:
     token = finance_versions.check(db, None, "station")
-    return {"data": {"version": token, **media.agency(db, key)}}
+    return {
+        "data": {
+            "version": token,
+            **reader.agency_detail(db, key, originals=account.can_edit),
+        }
+    }
 
 
 @router.get("/stations/{key}", **answer(schema.FinanceStation))
-def station(key: str, db: Session = Depends(records)) -> dict:
-    return {"data": media.station(db, key)}
+def station(
+    key: str,
+    account: FinanceAccount = Depends(require_finance_access),
+    db: Session = Depends(records),
+) -> dict:
+    return {
+        "data": media.station(db, key)
+        if account.can_edit
+        else reader.station_detail(db, key)
+    }
 
 
 @router.get(
     "/files/{key}/versions/{version}/target-preview",
+    dependencies=[Depends(require_finance_editor)],
     **answer(schema.FinanceTargetPreview),
 )
 def target_preview(
@@ -346,16 +410,25 @@ def withdraw_connection(
 
 @router.get("/national-files", **answer(schema.FinanceBrowse))
 def national_files(
+    request: Request,
     q: str = Query("", max_length=200),
     page: int = Query(1, ge=1, le=100000),
     preview: bool = False,
     version: str | None = Query(None, pattern=r"^[a-f0-9]{16}$"),
     db: Session = Depends(records),
 ) -> dict:
-    return {"data": national.browse(db, q, page, version, preview)}
+    result = national.browse(db, q, page, version, preview)
+    sources = getattr(request.state, "finance_reader_sources", None)
+    if sources:
+        sources.link_public_copies(result["rows"], "version_id")
+    return {"data": result}
 
 
-@router.get("/national-files/{key}", **answer(schema.FinanceNationalFile))
+@router.get(
+    "/national-files/{key}",
+    dependencies=[Depends(require_finance_editor)],
+    **answer(schema.FinanceNationalFile),
+)
 def national_detail(
     key: str,
     version: str | None = Query(None, pattern=r"^[a-f0-9]{64}$"),
@@ -366,6 +439,7 @@ def national_detail(
 
 @router.get(
     "/national-files/{key}/original",
+    dependencies=[Depends(require_finance_editor)],
     response_class=StreamingResponse,
     responses={200: {"content": {"application/pdf": {}}}},
 )
@@ -397,7 +471,11 @@ def national_original(
     )
 
 
-@router.get("/national-files/{key}/text", **answer(schema.FinanceOriginalText))
+@router.get(
+    "/national-files/{key}/text",
+    dependencies=[Depends(require_finance_editor)],
+    **answer(schema.FinanceOriginalText),
+)
 def national_text(
     key: str,
     version: str = Query(pattern=r"^[a-f0-9]{64}$"),
@@ -421,6 +499,7 @@ def _ready(db: Session):
 
 @router.get("/filings", **answer(schema.FinanceFilings))
 def all_filings(
+    request: Request,
     q: str = Query("", max_length=200),
     year: int = Query(2026, ge=1990, le=2100),
     doctype: Literal["all", "orders"] = "all",
@@ -431,18 +510,21 @@ def all_filings(
     db: Session = Depends(records),
 ) -> dict:
     ready = _ready(db)
-    return {
-        "data": search.filings(
-            ready,
-            q=q.strip(),
-            year=year,
-            doctype=doctype,
-            pdf_only=pdf == "yes",
-            sort=sort,
-            page=page,
-            preview=preview,
-        )
-    }
+    sources = getattr(request.state, "finance_reader_sources", None)
+    result = search.filings(
+        ready,
+        include_hash=sources is not None,
+        q=q.strip(),
+        year=year,
+        doctype=doctype,
+        pdf_only=pdf == "yes",
+        sort=sort,
+        page=page,
+        preview=preview,
+    )
+    if sources:
+        sources.link_public_copies(result["rows"], "_content_hash")
+    return {"data": result}
 
 
 @router.get("/filing-advertisers", **answer(schema.FinanceFilingFolders))

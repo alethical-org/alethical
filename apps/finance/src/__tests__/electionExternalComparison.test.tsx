@@ -12,6 +12,7 @@ import fixture from './fixtures/electionComparison.json';
 const retry = vi.fn();
 vi.mock('../auth/session', () => ({
   useFinanceSession: () => ({
+    canEdit: true,
     apiBaseUrl: 'https://api.example.test',
     accessToken: 'token',
     email: 'reader@example.test',

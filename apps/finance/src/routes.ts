@@ -24,6 +24,7 @@ export type RouteName =
   | 'matter'
   | 'watchlists'
   | 'watchlist'
+  | 'public-copy'
   | 'source-document'
   | 'landing'
   | 'home'
@@ -102,6 +103,7 @@ export const ROUTES: readonly RouteDefinition[] = [
   { name: 'matter', pattern: '/clients/:id', title: 'Client or matter' },
   { name: 'watchlists', pattern: '/watchlists', title: 'Watchlists' },
   { name: 'watchlist', pattern: '/watchlists/:id', title: 'Watchlist' },
+  { name: 'public-copy', pattern: '/media-buys/public-copies/:id', title: 'Public copy' },
   { name: 'source-document', pattern: '/research/documents/:id', title: 'Original source' },
   {
     name: 'landing',
@@ -326,6 +328,7 @@ export const BUILT: ReadonlySet<RouteName> = new Set<RouteName>([
   'matter',
   'watchlists',
   'watchlist',
+  'public-copy',
   'source-document',
 
   'landing',
@@ -447,9 +450,27 @@ export function matchRoute(pathname: string): RouteMatch | null {
 export function safeReturnPath(value: string | null | undefined, screens: boolean): string {
   const home = homePath(screens);
   if (!screens || !value || !value.startsWith('/') || value.startsWith('//')) return home;
-  if (value.includes('\\')) return home;
-  const pathname = value.split(/[?#]/, 1)[0];
-  const match = matchRoute(pathname);
-  if (!match || match.route.signedOut || !isBuilt(match.route.name)) return home;
-  return value;
+  if (value.includes('\\') || /[\t\r\n]/.test(value)) return home;
+  const origin = 'https://alethical.ai';
+  const url = new URL(value, origin);
+  const match = matchRoute(url.pathname);
+  if (url.origin !== origin || !match || match.route.signedOut || !isBuilt(match.route.name))
+    return home;
+  // Section IDs can travel through sign-in. Provider callbacks use parameter
+  // fragments instead, which must never enter a query string or return store.
+  const section = /^#[a-zA-Z][a-zA-Z0-9_-]*$/.test(url.hash) ? url.hash : '';
+  for (const key of [
+    'access_token',
+    'refresh_token',
+    'token_hash',
+    'provider_token',
+    'provider_refresh_token',
+    'code',
+    'auth_action',
+    'error',
+    'error_description',
+  ]) {
+    if (url.searchParams.has(key)) url.searchParams.delete(key);
+  }
+  return url.pathname + url.search + section;
 }

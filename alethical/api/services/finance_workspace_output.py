@@ -85,13 +85,13 @@ def csv_line(values):
     return line.getvalue()
 
 
-def all_findings(db, owner, report):
+def all_findings(db, owner, report, reader_sources=None):
     yield from report["findings"]
     for _, finding in bulk.frozen_rows(db, owner, report):
-        yield finding
+        yield reader_sources.project(finding) if reader_sources else finding
 
 
-def csv_output(db, owner, report, kind):
+def csv_output(db, owner, report, kind, *, reader_sources=None):
     relationship_chart = (
         kind == "chart"
         and not report.get("evidence_sets")
@@ -129,7 +129,7 @@ def csv_output(db, owner, report, kind):
         yield csv_line(["reopen_address", context["position"]])
     yield csv_line([])
     yield csv_line(names)
-    for finding in all_findings(db, owner, report):
+    for finding in all_findings(db, owner, report, reader_sources):
         for entry in finding.get("export_rows", {}).get(kind, []):
             row = dict(entry)
             if kind == "payment":
@@ -328,7 +328,7 @@ def retrieval_line(citation):
     return f"{label} {date}"
 
 
-def pdf_output(db, owner, report):
+def pdf_output(db, owner, report, *, reader_sources=None):
     import cairocffi as cairo
 
     output = PageBytes()
@@ -421,7 +421,7 @@ def pdf_output(db, owner, report):
             ]
             if trail:
                 lines(" › ".join(trail))
-        for finding in all_findings(db, owner, report):
+        for finding in all_findings(db, owner, report, reader_sources):
             lines(finding["title"], 13, True, gap=2)
             flow = finding["kind"] == "filing_flow"
             for name, val in finding.get("fields", {}).items():

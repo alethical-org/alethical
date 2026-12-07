@@ -14,8 +14,24 @@ test('only the configured public root serves readable content before JavaScript'
   for (const path of ['/home', '/research/bills', '/reports', '/sign-in']) {
     assert.ok(matches.test(path), path);
   }
-  for (const path of ['/', '/robots.txt', '/assets/app.js']) {
+  for (const path of ['/', '/robots.txt', '/favicon.ico', '/assets/app.js']) {
     assert.equal(matches.test(path), false, path);
+  }
+  for (const page of [root, shell]) {
+    const icon = new JSDOM(page).window.document.querySelector('link[rel="icon"]');
+    assert.equal(icon?.getAttribute('href'), '/favicon.ico');
+  }
+  const icon = await readFile('dist/favicon.ico');
+  assert.equal(icon.readUInt16LE(2), 1, 'Windows icon file');
+  assert.equal(icon.readUInt16LE(4), 3, '3 icon sizes');
+  for (const [index, size] of [16, 32, 48].entries()) {
+    const entry = 6 + 16 * index;
+    const offset = icon.readUInt32LE(entry + 12);
+    assert.equal(icon[entry], size);
+    assert.equal(icon[entry + 1], size);
+    assert.equal(icon.subarray(offset, offset + 8).toString('hex'), '89504e470d0a1a0a');
+    assert.equal(icon.readUInt32BE(offset + 16), size, 'PNG width matches its icon entry');
+    assert.equal(icon.readUInt32BE(offset + 20), size, 'PNG height matches its icon entry');
   }
   assert.equal(root, await landingDocument(shell, loadEnv('production', process.cwd(), 'VITE_')));
   assert.equal(new JSDOM(shell).window.document.querySelector('#root').childElementCount, 0);
@@ -32,7 +48,8 @@ test('only the configured public root serves readable content before JavaScript'
     'https://www.alethical.com/about/contact?purpose=alethical-ai',
   );
   assert.ok(doc.querySelector('a[href="/sign-in"]'));
-  assert.ok(doc.querySelector('a[href="/investors"]'));
+  assert.equal(doc.querySelector('a[href="/investors"]'), null);
+  assert.doesNotMatch(doc.body.textContent, /investor/i);
   assert.ok(doc.querySelector('[data-node]'));
   assert.equal(doc.querySelectorAll('[style]').length, 0, 'the site blocks inline styles');
   assert.equal(

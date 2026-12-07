@@ -126,18 +126,7 @@ trusting it (`alethical/api/auth.py`, `alethical/api/services/auth.py`). An addr
 counts as the reader's identity once Supabase says it was confirmed, which is what stops one
 person claiming another person's account by typing their address.
 
-Alethical.AI, the sign-in-only research product, admits only addresses on its access
-list, the `finance_access_entry` table. Every route under `/api/v1/finance/` depends on 1
-check (`require_finance_access` in `alethical/api/finance_access.py`), which reads the
-account's current confirmed address from Supabase's own account records on every request,
-so a revocation applies to the next one. Signed-out requests get 401; an unlisted, revoked,
-unconfirmed, banned, deleted or locked account gets the same 403, which never names the
-reason. Every listed account has the same access. The list is kept only in the database,
-because a client's address names the client and this repository is public: addresses are
-added and revoked with `scripts/finance_access.py`, which reads the address from its
-arguments. Finance's 2 signed-out sign-in routes, asking for a code and proving it, are the
-only Finance routes without that check
-([sign-in-guide.md § Alethical.AI sign-in](../product-onboarding/sign-in-guide.md#alethicalai-sign-in)).
+Alethical.AI checks each signed-in account's current status. All eligible accounts can use their own workspace. Shared record edits and private originals require a separate grant. [Alethical.AI architecture and access decisions](alethical-finance-architecture.md#3-access) owns these permissions and [How sign-in works](../product-onboarding/sign-in-guide.md#alethicalai-sign-in) describes the account flows.
 
 ## 5. Background jobs
 

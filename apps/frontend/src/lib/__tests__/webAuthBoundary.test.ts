@@ -38,7 +38,7 @@ describe('the web authentication boundary', () => {
     expect(webClient).toContain("flowType: 'pkce'");
     expect(webClient).toContain('lock: webAuthLock');
     expect(webClient).toContain('lockAcquireTimeout: -1');
-    expect(webClient).toContain('navigatorLock');
+    expect(source('../auth/webAuthClient.ts')).toContain('navigatorLock');
     expect(webClient).toContain("new URL('auth/v1', baseUrl)");
     expect(webClient).toContain('Authorization: `Bearer ${clientKey}`');
     expect(webClient).toContain('apikey: clientKey');

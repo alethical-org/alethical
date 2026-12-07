@@ -8,7 +8,7 @@ import { KeepFindings } from '../../workspace/actions';
 import type { Citation } from '../../workspace/api';
 import { money } from '../../workspace/outputs';
 import { day } from '../../workspace/pieces';
-import { filingEndpoint, filingRowPath } from './OriginalFilingRows';
+import { filingEndpoint, FilingSourceLink } from './OriginalFilingRows';
 import './filingMoneyFlow.css';
 
 type Edge = {
@@ -71,7 +71,7 @@ function Chart({
   here: string;
   showExpenditure: boolean;
 }) {
-  const { canEdit, email } = useFinanceSession();
+  const { canUseWorkspace, email } = useFinanceSession();
   const selectionKey =
     'filing-flow-selection:' + JSON.stringify([email, here, chart.source_version]);
   const [choice, select] = useState<{ key: string; ids: string[] }>();
@@ -81,9 +81,6 @@ function Chart({
     : [];
   const payment = chart.findings.find((r) => r.id === 'payment');
   const purpose = chart.findings.find((r) => r.id === 'purpose');
-  const expenseSource = payment?.citations[0]
-    ? filingRowPath(payment.citations[0], payment.id)
-    : null;
   const active = chart.findings.filter((r) => selected.includes(r.id));
   function toggle(id: string) {
     const ids = selected.includes(id)
@@ -96,11 +93,10 @@ function Chart({
     <>
       <ol className="filing-flow-edges" aria-label="Reported relationships">
         {chart.findings.map(({ id, fields: f, citations }) => {
-          const sourcePath = citations[0] && filingRowPath(citations[0], id);
           const cash = f.cash != null && f.in_kind != null;
           return (
-            <li className={canEdit ? 'has-picker' : ''} key={id}>
-              {canEdit && (
+            <li className={canUseWorkspace ? 'has-picker' : ''} key={id}>
+              {canUseWorkspace && (
                 <label className="filing-flow-pick">
                   <input
                     type="checkbox"
@@ -133,15 +129,14 @@ function Chart({
                     f.amount &&
                     ` · ${money(f.amount)} of ${money(f.denominator)} total contributions (${f.share})`}
                 </p>
-                {sourcePath && (
-                  <Link
-                    className="filing-flow-source"
-                    data-return-key={`flow-${id}-source`}
-                    to={withFrom(sourcePath, here)}
-                  >
-                    View {f.schedule}
-                  </Link>
-                )}
+                <FilingSourceLink
+                  citation={citations[0]}
+                  row={id}
+                  here={here}
+                  returnKey={`flow-${id}-source`}
+                  label={'View ' + f.schedule}
+                  className="filing-flow-source"
+                />
               </div>
             </li>
           );
@@ -161,7 +156,7 @@ function Chart({
           <p>One payment from Schedule B3</p>
           <div className="filing-flow-expense-row">
             <div>
-              {canEdit && (
+              {canUseWorkspace && (
                 <label className="filing-flow-pick">
                   <input
                     type="checkbox"
@@ -206,15 +201,17 @@ function Chart({
                 </dd>
               </div>
             </dl>
-            {expenseSource && (
-              <Link data-return-key="expense-source" to={withFrom(expenseSource, here)}>
-                View Schedule B3
-              </Link>
-            )}
+            <FilingSourceLink
+              citation={payment.citations[0]}
+              row={payment.id}
+              here={here}
+              returnKey="expense-source"
+              label="View Schedule B3"
+            />
           </div>
         </section>
       )}
-      {canEdit && active.length > 0 && (
+      {canUseWorkspace && active.length > 0 && (
         <div className="filing-flow-save">
           <KeepFindings
             context={{

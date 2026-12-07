@@ -1,25 +1,68 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import type {
+  AccountCodeAccessController,
+  AccountCodePurpose,
+  AccountCodePasswordResult,
+} from '@alethical/shared/auth/accountCodeFlow';
+import type { PasswordSignInController } from '@alethical/shared/auth/passwordSignInFlow';
+import {
+  normalizeEmail,
+  REV9_AUTH_MESSAGES,
+  uncertainPasswordSaveMessage,
+  validateEmail,
+  validatePassword,
+  validatePasswordMatch,
+} from '@alethical/shared/auth/rev9Auth';
 
-import { proveSignInCode, requestSignInCode, signInResearch } from '../api/client';
-import { forgetCodeRequest, readCodeRequest, rememberCodeRequest } from '../auth/codeRequest';
+import {
+  accountCode,
+  passwordSignIn,
+  readEmailReturn,
+  saveEmailReturn,
+  readPendingCode,
+  savePendingCode,
+} from '../auth/accountFlow';
+import {
+  clearConfirmation,
+  emailConfirmationUrl,
+  pendingConfirmation,
+} from '../auth/emailConfirmation';
+import { Unavailable } from './Status';
 import { rememberReturnPath } from '../auth/returnPath';
 import { useFinanceSession } from '../auth/session';
-import { Link, navigate, useLocation } from '../router';
-import { AccessPage } from './AccessPage';
+import { navigate, useLocation } from '../router';
 import { safeReturnPath } from '../routes';
+import { AccessPage } from './AccessPage';
 
-type Step = 'options' | 'email' | 'code' | 'password';
+type Step =
+  | 'options'
+  | 'email'
+  | AccountCodePurpose
+  | 'code'
+  | 'password'
+  | 'finish'
+  | 'choice'
+  | 'uncertain'
+  | 'confirm'
+  | 'done';
+type Field = 'email' | 'password' | 'confirmation' | 'code';
+const headings: Record<Step, string> = {
+  options: 'Sign in',
+  email: 'Sign in with email',
+  create: 'Create your Alethical account',
+  recover: 'Recover your account',
+  code: 'Enter the newest code',
+  password: 'Choose a password',
+  finish: 'Finish signing in',
+  choice: 'Choose an account',
+  uncertain: 'Couldn’t confirm the password was saved',
+  confirm: 'Confirm your email',
+  done: 'Signing in…',
+};
 
-export const RESEND_WAIT_SECONDS = 60;
+const resendDelay = 60_000;
 
-/**
- * Google or an emailed code for ordinary accounts; an operator-managed password
- * for shared research access. No sign-up: the
- * server sends a code only to an address on Finance's access list, and answers
- * every address alike, so this screen never says whether one is listed. A
- * reload within a code's lifetime returns to the code step for the same request.
- */
-export function SignIn({ investor = false }: { investor?: boolean }) {
+export function SignIn() {
   const {
     supabase,
     apiBaseUrl,
@@ -27,217 +70,371 @@ export function SignIn({ investor = false }: { investor?: boolean }) {
     emailSignIn,
     screens,
     status,
-    startResearchSession,
-    beginOrdinarySignIn,
+    accessToken,
+    email: openEmail,
   } = useFinanceSession();
   const location = useLocation();
-  const next = safeReturnPath(location.searchParams.get('next'), screens);
-  const googleCancelled = location.searchParams.get('google') === 'cancelled';
-  // This tab's newest code request; the code is proved with its challenge.
-  const [request, setRequest] = useState(() =>
-    emailSignIn && !investor ? readCodeRequest() : null,
+  const [linkReturnPath, setLinkReturnPath] = useState<string | null>(null);
+  const next = safeReturnPath(linkReturnPath ?? location.searchParams.get('next'), screens);
+  const [arrival] = useState(pendingConfirmation);
+  const linkProof = useRef(arrival?.tokenHash ?? null);
+  useEffect(() => {
+    clearConfirmation();
+  }, []);
+  const [pending] = useState(() => (emailSignIn ? readPendingCode() : null));
+  const [step, setStep] = useState<Step>(arrival ? 'confirm' : pending ? 'code' : 'options');
+  const [purpose, setPurpose] = useState<AccountCodePurpose>(
+    arrival?.purpose ?? pending?.purpose ?? 'create',
   );
-  const [step, setStep] = useState<Step>(investor ? 'password' : request ? 'code' : 'options');
-  const [email, setEmail] = useState(request?.email ?? '');
+  const [email, setEmail] = useState(arrival ? '' : (pending?.email ?? ''));
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState<'google' | 'send' | 'verify' | 'resend' | 'password' | null>(
-    null,
+  const [confirmation, setConfirmation] = useState('');
+  const [visible, setVisible] = useState(false);
+  const [error, setError] = useState(
+    location.searchParams.get('google') === 'cancelled' ? 'Google didn’t finish. Try again.' : '',
   );
-  const [error, setError] = useState<string | null>(googleCancelled ? 'google' : null);
-  const [resent, setResent] = useState(false);
-  const [waitUntil, setWaitUntil] = useState(
-    request ? request.requestedAt + RESEND_WAIT_SECONDS * 1000 : 0,
-  );
-  const [now, setNow] = useState(() => Date.now());
-  const [verified, setVerified] = useState(false);
+  const [fieldError, setFieldError] = useState<{ field: Field; message: string } | null>(null);
+  const [busy, setBusy] = useState('');
+  const [notice, setNotice] = useState('');
+  const [uncertain, setUncertain] = useState(false);
+  const [resendAt, setResendAt] = useState((pending?.requestedAt ?? 0) + resendDelay);
+  const [now, setNow] = useState(Date.now);
+  const codeFlow = useRef<AccountCodeAccessController | null>(null);
+  const signInFlow = useRef<PasswordSignInController | null>(null);
+  const generation = useRef(0);
+  const lock = useRef(false);
   const moved = useRef(false);
-  // Set at once on a press, before the busy state redraws, so a double press sends once.
-  const inFlight = useRef(false);
-  const currentRequest = useRef(0);
+
+  function disposeFlows() {
+    void codeFlow.current?.dispose();
+    void signInFlow.current?.dispose();
+    codeFlow.current = null;
+    signInFlow.current = null;
+  }
+
   useEffect(
     () => () => {
-      currentRequest.current += 1;
+      generation.current++;
+      disposeFlows();
     },
     [],
   );
 
   useEffect(() => {
-    if (status === 'granted' || status === 'no-access') navigate(next, { replace: true });
-    if (verified && status === 'signed-out') {
-      setVerified(false);
-      setError('finish');
+    if (
+      (step === 'options' || step === 'done') &&
+      !busy &&
+      (status === 'granted' || status === 'no-access')
+    ) {
+      navigate(next, { replace: true });
     }
-  }, [next, status, verified]);
+  }, [next, status, step, busy]);
 
-  // Each step change puts keyboard focus where the next action is.
   useEffect(() => {
-    if (!moved.current) return;
-    const target =
-      step === 'options'
-        ? '#sign-in-heading'
-        : step === 'email'
-          ? '#email'
-          : step === 'password'
-            ? '#password'
-            : '#code';
-    document.querySelector<HTMLElement>(target)?.focus();
-  }, [step]);
+    if (!moved.current && !pending && !arrival) return;
+    const field =
+      step === 'email' || step === 'create' || step === 'recover' || step === 'confirm'
+        ? 'email'
+        : step === 'password'
+          ? 'password'
+          : step === 'code'
+            ? 'code'
+            : 'sign-in-heading';
+    document.getElementById(field)?.focus();
+  }, [step, pending, arrival]);
 
-  // Back from Google can restore this page from the browser's cache mid-press.
   useEffect(() => {
-    function restored(event: PageTransitionEvent) {
-      if (event.persisted) setBusy(null);
+    if (step !== 'code' || now >= resendAt) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), 1000);
+    return () => clearTimeout(timer);
+  }, [step, now, resendAt]);
+
+  useEffect(() => {
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) {
+        lock.current = false;
+        setBusy('');
+      }
     }
-    window.addEventListener('pageshow', restored);
-    return () => window.removeEventListener('pageshow', restored);
+    window.addEventListener('pageshow', restore);
+    return () => window.removeEventListener('pageshow', restore);
   }, []);
 
-  function goTo(nextStep: Step) {
+  function go(to: Step) {
     moved.current = true;
-    setStep(nextStep);
-  }
-
-  useEffect(() => {
-    if (waitUntil <= now) return;
-    const timer = window.setTimeout(() => setNow(Date.now()), 1000);
-    return () => window.clearTimeout(timer);
-  }, [now, waitUntil]);
-
-  async function continueWithGoogle() {
-    setBusy('google');
-    setError(null);
-    forgetCodeRequest();
-    rememberReturnPath(next, screens);
-    beginOrdinarySignIn();
-    const { error: failure } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: `${window.location.origin}/auth/return?source=google`,
-      },
-    });
-    if (failure) {
-      setBusy(null);
-      setError('google');
-    }
-  }
-
-  function leaveForm(destination: 'options' | 'email') {
-    if (busy === 'verify' || finishing) return;
-    currentRequest.current += 1;
-    inFlight.current = false;
-    setBusy(null);
-    setError(null);
-    setResent(false);
+    setFieldError(null);
+    setError('');
+    setNotice('');
     setCode('');
-    goTo(destination);
-  }
-
-  async function sendCode(event?: FormEvent) {
-    event?.preventDefault();
-    // A busy button stays focusable (aria-disabled), so a repeat press stops here.
-    if (busy !== null || inFlight.current) return;
-    const address = email.trim();
-    if (!address) {
-      setError('email');
-      return;
-    }
-    inFlight.current = true;
-    setBusy(step === 'code' ? 'resend' : 'send');
-    setError(null);
-    setResent(false);
-    const id = ++currentRequest.current;
-    const result = await requestSignInCode(apiBaseUrl, address);
-    if (id !== currentRequest.current) return;
-    inFlight.current = false;
-    setBusy(null);
-    if (result.kind === 'invalid-email') {
-      setError(step === 'code' ? 'send' : 'email');
-      return;
-    }
-    if (result.kind !== 'accepted') {
-      setError('send');
-      return;
-    }
-    const kept = rememberCodeRequest(address, result.challenge);
-    setRequest(kept);
-    if (step === 'code') setResent(true);
-    setCode('');
-    goTo('code');
-    setWaitUntil(kept.requestedAt + RESEND_WAIT_SECONDS * 1000);
-    setNow(Date.now());
-  }
-
-  async function verifyCode(event: FormEvent) {
-    event.preventDefault();
-    if (busy !== null || finishing || inFlight.current) return;
-    if (!code.trim()) {
-      setError('code');
-      return;
-    }
-    inFlight.current = true;
-    setBusy('verify');
-    setError(null);
-    // Alethical checks the code; Supabase turns the 1-time token into a session.
-    const proof = await proveSignInCode(
-      apiBaseUrl,
-      email.trim(),
-      code.trim(),
-      request?.challenge ?? '',
-    );
-    inFlight.current = false;
-    if (proof.kind !== 'token') {
-      setBusy(null);
-      setError(proof.kind === 'refused' ? 'code' : 'check');
-      return;
-    }
-    beginOrdinarySignIn();
-    const { error: failure } = await supabase.auth.verifyOtp({
-      token_hash: proof.tokenHash,
-      type: proof.type,
-    });
-    setBusy(null);
-    if (failure) {
-      setError('finish');
-      return;
-    }
-    forgetCodeRequest();
-    setVerified(true);
-  }
-
-  async function passwordSignIn(event: FormEvent) {
-    event.preventDefault();
-    if (!password) {
-      setError('credentials');
-      return;
-    }
-    setBusy('password');
-    setError(null);
-    const result = await signInResearch(apiBaseUrl, password);
-    if (result.kind !== 'session') {
-      setBusy(null);
-      setError(result.kind === 'refused' ? 'password-refused' : result.kind);
-      return;
-    }
-    forgetCodeRequest();
-    await startResearchSession(result.session);
     setPassword('');
-    setVerified(true);
-    setBusy(null);
+    setConfirmation('');
+    setVisible(false);
+    setStep(to);
   }
 
-  const waitSeconds = Math.max(0, Math.ceil((waitUntil - now) / 1000));
-  // Busy from the code check until the access answer arrives.
-  const finishing = verified && (status === 'loading' || status === 'checking');
+  function startOver(to: Step) {
+    generation.current++;
+    lock.current = false;
+    setBusy('');
+    disposeFlows();
+    savePendingCode(null);
+    setUncertain(false);
+    linkProof.current = null;
+    go(to);
+  }
 
+  function invalid(field: Field, message: string) {
+    setFieldError({ field, message });
+    document.getElementById(field)?.focus();
+  }
+
+  async function perform(label: string, fn: (active: () => boolean) => Promise<void>) {
+    if (lock.current) return;
+    lock.current = true;
+    const request = ++generation.current;
+    const active = () => generation.current === request;
+    setBusy(label);
+    setError('');
+    setFieldError(null);
+    setNotice('');
+    try {
+      await fn(active);
+    } catch {
+      if (active()) setError(REV9_AUTH_MESSAGES.requestFailure);
+    } finally {
+      if (active()) {
+        lock.current = false;
+        setBusy('');
+      }
+    }
+  }
+
+  function currentCodeFlow(why: AccountCodePurpose) {
+    if (
+      codeFlow.current &&
+      (codeFlow.current.email !== normalizeEmail(email) || codeFlow.current.purpose !== why)
+    ) {
+      void codeFlow.current.dispose();
+      codeFlow.current = null;
+    }
+    if (!codeFlow.current) codeFlow.current = accountCode(supabase, apiBaseUrl, why, email);
+    return codeFlow.current;
+  }
+
+  async function requestCode(why: AccountCodePurpose) {
+    const address = normalizeEmail(email);
+    const validation = validateEmail(address);
+    if (validation) return invalid('email', validation);
+    await perform(step === 'code' ? 'Sending…' : 'Continuing…', async (active) => {
+      const result = await currentCodeFlow(why).request(emailConfirmationUrl(why));
+      if (!active()) return;
+      if (!result.ok) {
+        if (result.error.kind === 'too-many-attempts') {
+          setResendAt(Date.now() + resendDelay);
+          setNow(Date.now());
+        }
+        return setError(result.error.message);
+      }
+      const requestedAt = Date.now();
+      savePendingCode({ email: address, purpose: why, requestedAt });
+      saveEmailReturn(address, next, requestedAt);
+      setEmail(address);
+      setPurpose(why);
+      setNow(requestedAt);
+      setResendAt(requestedAt + resendDelay);
+      go('code');
+      if (step === 'code') {
+        setNotice('New code requested');
+        document.getElementById('code')?.focus();
+      }
+    });
+  }
+
+  function afterPassword(result: AccountCodePasswordResult) {
+    if (!result.ok) {
+      if (result.canRetryPassword) return setError(result.error.message);
+      go('finish');
+      setError(result.error.message);
+      return;
+    }
+    const unknown = result.data.passwordStatus === 'unknown';
+    setUncertain(unknown);
+    if (result.data.requiresAccountChoice) go('choice');
+    else go(unknown ? 'uncertain' : 'done');
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (lock.current) return;
+    if (step === 'create' || step === 'recover') return requestCode(step);
+    if (step === 'email') {
+      const validation = validateEmail(email);
+      if (validation) return invalid('email', validation);
+      if (!password) return invalid('password', 'Enter your password');
+      return perform('Signing in…', async (active) => {
+        const flow = passwordSignIn(supabase, apiBaseUrl);
+        signInFlow.current = flow;
+        const result = await flow.signIn(email, password);
+        if (!active()) return;
+        if (!result.ok) return setError(result.error.message);
+        go('done');
+      });
+    }
+    if (step === 'confirm' || step === 'code') {
+      if (step === 'confirm') {
+        const validation = validateEmail(email);
+        if (validation) return invalid('email', validation);
+        if (!linkProof.current) return setError('That email link has expired. Request a new code.');
+      } else if (!code.trim()) return invalid('code', 'Enter your code');
+      return perform('Checking…', async (active) => {
+        // A new tab need not be the one that requested the email. Confirm the address
+        // before changing a password, and keep the open account during the proof.
+        const flow = currentCodeFlow(purpose);
+        const result = await flow.verify(
+          step === 'confirm' ? { tokenHash: linkProof.current! } : code,
+        );
+        if (!active()) return;
+        if (!result.ok) {
+          const message =
+            step === 'confirm' && result.error.kind === 'wrong-or-expired-code'
+              ? 'That email link is no longer valid. Request a new code.'
+              : result.error.message;
+          return setError(message);
+        }
+        const target = readEmailReturn(flow.email);
+        if (step === 'confirm' && target) setLinkReturnPath(target);
+        savePendingCode(null);
+        const same = await flow.finishCreateIfSameAccountOpen();
+        if (!active()) return;
+        if (!same.ok) return setError(same.error.message);
+        linkProof.current = null;
+        go(same.data ? 'done' : 'password');
+      });
+    }
+    if (step === 'password' || step === 'finish') {
+      if (step === 'password') {
+        const weak = validatePassword(password);
+        if (weak) return invalid('password', weak);
+        const mismatch = validatePasswordMatch(password, confirmation);
+        if (mismatch) return invalid('confirmation', mismatch);
+      }
+      return perform(step === 'password' ? 'Saving…' : 'Continuing…', async (active) => {
+        const flow = currentCodeFlow(purpose);
+        const result =
+          step === 'finish' ? await flow.retryFinish() : await flow.savePassword(password);
+        if (active()) afterPassword(result);
+      });
+    }
+  }
+
+  async function choose(switchAccount: boolean) {
+    await perform(switchAccount ? 'Switching…' : 'Continuing…', async (active) => {
+      const flow = currentCodeFlow(purpose);
+      if (switchAccount) {
+        const result = await flow.switchAccount();
+        if (!active()) return;
+        if (!result.ok) return setError(result.error.message);
+      } else await flow.keepCurrentAccount();
+      if (active()) go(uncertain ? 'uncertain' : 'done');
+    });
+  }
+
+  async function google() {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy('Continuing with Google…');
+    setError('');
+    rememberReturnPath(next, screens);
+    try {
+      const { error: failure } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: `${window.location.origin}/auth/return?source=google` },
+      });
+      if (!failure) return;
+    } catch {
+      /* Same recovery path when the provider cannot be reached. */
+    }
+    lock.current = false;
+    setBusy('');
+    setError('Google didn’t finish. Try again.');
+  }
+
+  function field(id: Field, label: string, value: string, update: (v: string) => void) {
+    const isPassword = id === 'password' || id === 'confirmation';
+    const failed = fieldError?.field === id;
+    return (
+      <div className="stack">
+        <label htmlFor={id}>{label}</label>
+        <input
+          id={id}
+          autoComplete={
+            id === 'email'
+              ? 'email'
+              : id === 'code'
+                ? 'one-time-code'
+                : step === 'email'
+                  ? 'current-password'
+                  : 'new-password'
+          }
+          type={id === 'email' ? 'email' : isPassword && !visible ? 'password' : 'text'}
+          inputMode={id === 'code' ? 'numeric' : id === 'email' ? 'email' : undefined}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          readOnly={!!busy}
+          aria-invalid={failed}
+          aria-describedby={failed ? id + '-error' : undefined}
+          value={value}
+          onChange={(event) => {
+            update(event.target.value);
+            if (failed) setFieldError(null);
+            setError('');
+          }}
+        />
+        {failed && (
+          <p className="error" id={id + '-error'} role="alert">
+            {fieldError.message}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  const form = ['confirm', 'email', 'create', 'recover', 'code', 'password', 'finish'].includes(
+    step,
+  );
+  const seconds = Math.max(0, Math.ceil((resendAt - now) / 1000));
+  const codeRequestBusy =
+    busy === 'Sending…' || ((step === 'create' || step === 'recover') && busy === 'Continuing…');
+  const canLeave = !busy || codeRequestBusy;
+  const showBack = form;
+  const primary =
+    step === 'password'
+      ? 'Save password'
+      : step === 'email'
+        ? 'Sign in'
+        : step === 'finish'
+          ? 'Try again'
+          : 'Continue';
+  const googleButton = googleSignIn && (
+    <button type="button" className="google" disabled={!!busy} onClick={google}>
+      <GoogleMark />
+      {busy === 'Continuing with Google…' ? busy : 'Continue with Google'}
+    </button>
+  );
+  if (accessToken && status === 'unavailable' && (step === 'options' || step === 'done'))
+    return <Unavailable />;
   return (
     <AccessPage>
-      {(step === 'email' || step === 'code') && (
+      {showBack && (
         <button
           type="button"
           className="link access-back"
-          aria-disabled={busy === 'verify' || finishing}
-          onClick={() => leaveForm('options')}
+          aria-disabled={!canLeave}
+          onClick={() => {
+            if (canLeave) startOver('options');
+          }}
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path
@@ -252,189 +449,179 @@ export function SignIn({ investor = false }: { investor?: boolean }) {
         </button>
       )}
       <h1 id="sign-in-heading" tabIndex={-1}>
-        {investor
-          ? 'Investor access'
-          : step === 'email'
-            ? 'Sign in with email'
-            : step === 'code'
-              ? 'Enter the newest code'
-              : 'Sign in'}
+        {headings[step]}
       </h1>
-
+      {step === 'confirm' && (
+        <p className="access-lead">Enter the email address where you received this link</p>
+      )}
+      {step === 'recover' && (
+        <p className="access-lead">
+          Enter your email to choose a new password. If no account exists, this creates one.
+        </p>
+      )}
+      {(step === 'code' || step === 'password' || step === 'finish') && (
+        <p className="access-lead">For {email}</p>
+      )}
+      {error && (
+        <p role="alert" className="error-box">
+          {error}
+        </p>
+      )}
       {step === 'options' && (
         <div className="stack">
-          {error === 'google' && (
-            <p role="alert" className="error">
-              {emailSignIn
-                ? 'Google didn’t finish. Try again, or use email.'
-                : 'Google didn’t finish. Try again.'}
-            </p>
-          )}
-          {googleSignIn && (
-            <button
-              type="button"
-              className="google"
-              onClick={continueWithGoogle}
-              disabled={busy !== null}
-            >
-              <GoogleMark />
-              {busy === 'google' ? 'Continuing with Google…' : 'Continue with Google'}
-            </button>
-          )}
+          {googleButton}
           {emailSignIn && (
-            <button
-              type="button"
-              onClick={() => {
-                setError(null);
-                goTo('email');
-              }}
-            >
-              Sign in with email
-            </button>
+            <>
+              <button type="button" disabled={!!busy} onClick={() => go('email')}>
+                Sign in with email
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                disabled={!!busy}
+                onClick={() => go('create')}
+              >
+                Create account
+              </button>
+              <button
+                type="button"
+                className="link"
+                disabled={!!busy}
+                onClick={() => go('recover')}
+              >
+                Forgot password?
+              </button>
+            </>
           )}
-          {!googleSignIn && !emailSignIn && <p>Sign-in to Alethical.AI is not open yet.</p>}
+          {!emailSignIn && !googleSignIn && <p>Sign-in to Alethical.AI is not open yet</p>}
         </div>
       )}
-
-      {step === 'password' && (
-        <form className="stack investor-access-form" onSubmit={passwordSignIn} noValidate>
-          {error && error !== 'credentials' && error !== 'password-refused' && (
-            <p role="alert" className="error-box">
-              {error === 'rate-limited'
-                ? 'Too many attempts. Wait a minute and try again.'
-                : 'Couldn’t open investor access. Try again.'}
-            </p>
+      {form && (
+        <form className="stack" noValidate onSubmit={submit}>
+          {step === 'create' && !openEmail && googleButton}
+          {(step === 'confirm' || step === 'create' || step === 'recover' || step === 'email') &&
+            field('email', 'Email', email, setEmail)}
+          {step === 'code' && field('code', 'Code', code, setCode)}
+          {(step === 'password' || step === 'email') && (
+            <>
+              {field(
+                'password',
+                step === 'password' ? 'Password (at least 8 characters)' : 'Password',
+                password,
+                setPassword,
+              )}
+              {step === 'password' &&
+                field('confirmation', 'Confirm password', confirmation, setConfirmation)}
+              <button
+                type="button"
+                className="link"
+                aria-pressed={visible}
+                onClick={() => setVisible(!visible)}
+              >
+                {visible ? 'Hide password' : 'Show password'}
+              </button>
+            </>
           )}
-          <label htmlFor="password">Code</label>
-          <input
-            id="password"
-            type="text"
-            autoComplete="off"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            value={password}
-            onChange={(event) => {
-              setPassword(event.target.value);
-              if (error === 'credentials' || error === 'password-refused') setError(null);
-            }}
-            disabled={busy !== null || finishing}
-            aria-invalid={error === 'credentials' || error === 'password-refused'}
-            aria-describedby={
-              error === 'credentials' || error === 'password-refused' ? 'password-error' : undefined
-            }
-          />
-          {(error === 'credentials' || error === 'password-refused') && (
-            <p id="password-error" role="alert" className="error">
-              {error === 'credentials' ? 'Enter your code' : 'That code is not right. Try again.'}
-            </p>
-          )}
-          <button type="submit" disabled={busy !== null || finishing}>
-            {busy === 'password' || finishing ? 'Opening…' : 'Enter'}
+          <button type="submit" aria-disabled={!!busy}>
+            {busy && !codeRequestBusy
+              ? busy
+              : codeRequestBusy && step !== 'code'
+                ? 'Continuing…'
+                : primary}
           </button>
         </form>
       )}
-
+      {step === 'confirm' && (
+        <div className="access-links">
+          <button
+            type="button"
+            className="link"
+            disabled={!!busy}
+            onClick={() => startOver(purpose)}
+          >
+            Request a new code
+          </button>
+        </div>
+      )}
       {step === 'email' && (
-        <form className="stack" onSubmit={sendCode} noValidate>
-          {error === 'send' && (
-            <p role="alert" className="error-box">
-              Couldn’t send a code. Try again.
-            </p>
-          )}
-          <label htmlFor="email">Email</label>
-          <input
-            id="email"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            value={email}
-            onChange={(event) => {
-              setEmail(event.target.value);
-              if (error === 'email') setError(null);
-            }}
-            readOnly={busy !== null}
-            aria-invalid={error === 'email'}
-            aria-describedby={error === 'email' ? 'email-error' : undefined}
-          />
-          {error === 'email' && (
-            <p id="email-error" role="alert" className="error">
-              Enter an email address
-            </p>
-          )}
-          <button type="submit" aria-disabled={busy !== null}>
-            {busy === 'send' ? 'Continuing…' : 'Continue'}
+        <div className="access-links">
+          <button className="link" disabled={!!busy} onClick={() => startOver('recover')}>
+            Forgot password?
           </button>
-        </form>
+          <button className="link" disabled={!!busy} onClick={() => startOver('create')}>
+            Create account
+          </button>
+        </div>
       )}
-
       {step === 'code' && (
-        <>
-          <p className="access-lead">If {email.trim()} has access, a code is on its way.</p>
-          <form className="stack" onSubmit={verifyCode} noValidate>
-            {(error === 'send' || error === 'check' || error === 'finish') && (
-              <p role="alert" className="error-box">
-                {error === 'send'
-                  ? 'Couldn’t send a code. Try again.'
-                  : error === 'check'
-                    ? 'Couldn’t check the code. Try again.'
-                    : 'Couldn’t finish signing in. Send a new code and try again.'}
-              </p>
-            )}
-            <label htmlFor="code">Code</label>
-            <input
-              id="code"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={8}
-              value={code}
-              onChange={(event) => {
-                setCode(event.target.value);
-                if (error === 'code') setError(null);
-              }}
-              readOnly={busy === 'verify' || finishing}
-              aria-invalid={error === 'code'}
-              aria-describedby={error === 'code' ? 'code-error' : undefined}
-            />
-            {error === 'code' && (
-              <p id="code-error" role="alert" className="error">
-                That code didn’t work.
-              </p>
-            )}
-            <button type="submit" aria-disabled={busy !== null || finishing}>
-              {busy === 'verify' || finishing ? 'Continuing…' : 'Continue'}
-            </button>
-          </form>
-          <div className="access-links">
-            {busy === 'resend' ? (
-              <button type="button" className="link" aria-disabled="true">
-                Sending a new code…
-              </button>
-            ) : waitSeconds > 0 ? (
-              <p className="access-wait">You can ask for a new code in {waitSeconds} seconds</p>
-            ) : (
-              <button type="button" className="link" onClick={() => sendCode()}>
-                Send a new code
-              </button>
-            )}
+        <div className="access-links">
+          {seconds > 0 ? (
+            <p className="access-wait">You can ask for a new code in {seconds} seconds</p>
+          ) : (
             <button
-              type="button"
               className="link"
-              aria-disabled={busy === 'verify' || finishing}
-              onClick={() => leaveForm('email')}
+              aria-disabled={!!busy}
+              onClick={() => {
+                if (!lock.current) void requestCode(purpose);
+              }}
             >
-              Use another email
+              {busy === 'Sending…' ? busy : 'Send a new code'}
             </button>
-          </div>
-          <p role="status" className="access-status">
-            {resent && busy !== 'resend' ? 'New code requested' : ''}
-          </p>
-        </>
+          )}
+          <button
+            className="link"
+            aria-disabled={!canLeave}
+            onClick={() => {
+              if (canLeave) startOver(purpose);
+            }}
+          >
+            Use another email
+          </button>
+        </div>
       )}
+      {step === 'code' && (
+        <p>
+          No code? Check spam or contact <a href="mailto:ask@alethical.com">ask@alethical.com</a>.
+        </p>
+      )}
+      {step === 'choice' && (
+        <div className="stack">
+          <p>
+            {uncertain ? uncertainPasswordSaveMessage(email) : `${email} is ready.`}{' '}
+            {openEmail ? `You’re signed in as ${openEmail}.` : 'Choose which account to use.'}
+          </p>
+          <button disabled={!!busy} onClick={() => void choose(false)}>
+            Keep current account
+          </button>
+          <button className="secondary" disabled={!!busy} onClick={() => void choose(true)}>
+            Switch account
+          </button>
+        </div>
+      )}
+      {step === 'uncertain' && (
+        <div className="stack">
+          <p>{uncertainPasswordSaveMessage(email)}</p>
+          <button onClick={() => go('done')}>Continue</button>
+        </div>
+      )}
+      {step === 'done' && status === 'signed-out' && (
+        <div className="stack">
+          <p>Couldn’t finish signing in. Try again.</p>
+          <button onClick={() => startOver('options')}>Back to sign-in options</button>
+        </div>
+      )}
+      {(step === 'options' || step === 'create') && (googleSignIn || emailSignIn) && (
+        <p>
+          By continuing you agree to our <a href="https://www.alethical.com/terms">Terms of Use</a>{' '}
+          and <a href="https://www.alethical.com/privacy">Privacy Policy</a>
+        </p>
+      )}
+      <p className={busy ? 'f-visually-hidden' : 'access-status'} role="status">
+        {notice || busy}
+      </p>
     </AccessPage>
   );
 }
-
 /** Google's mark beside Continue with Google (Access drawing). */
 function GoogleMark() {
   return (

@@ -17,7 +17,7 @@ import { navigate } from '../router';
 
 vi.mock('../auth/session', () => ({
   useFinanceSession: () => ({
-    canEdit: true,
+    canUseWorkspace: true,
     accessToken: 'local-reader',
     apiBaseUrl: 'https://local.example',
     retry() {},

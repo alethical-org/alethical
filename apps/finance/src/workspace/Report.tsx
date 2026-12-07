@@ -396,7 +396,7 @@ function Outputs({ report: r }: { report: ReportDetail }) {
     const token = accessToken;
     try {
       if (!token) return;
-      const access = await checkAccess(apiBaseUrl, token);
+      const { status: access } = await checkAccess(apiBaseUrl, token);
       if (!active.current || owner.current !== token) return;
       if (access !== 'granted') {
         if (access === 'signed-out' || access === 'no-access') retry();

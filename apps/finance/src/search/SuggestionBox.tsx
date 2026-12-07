@@ -46,14 +46,14 @@ export function useSuggestionBox(id: string, from: string | null, destination = 
     apiBaseUrl,
     accessToken,
     email,
-    signInPath,
+    canEdit,
     status: accessStatus,
     retry: checkAccess,
   } = useFinanceSession();
   const allowed = accessStatus === 'granted';
   // Refreshing the same account's token must not erase what the reader typed.
   // Without a known identity, retain the stricter token boundary.
-  const accountScope = `${apiBaseUrl}|${email ?? accessToken}|${signInPath}|${allowed}`;
+  const accountScope = `${apiBaseUrl}|${email ?? accessToken}|${canEdit}|${allowed}`;
   const scope = `${accountScope}|${accessToken}`;
   const currentScope = useRef(scope);
   currentScope.current = scope;

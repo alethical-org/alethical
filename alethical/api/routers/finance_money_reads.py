@@ -2,13 +2,16 @@
 
 from uuid import UUID
 from typing import Literal
+from alethical.api.finance_source_routes import FinanceSourceRoute
 from fastapi import APIRouter, Depends, Path, Query, Request
 from sqlalchemy.orm import Session
+from alethical.api.finance_access import require_finance_access
+from alethical.api.services.finance_access import FinanceAccount
 from alethical.api.schemas import DetailResponse
 from alethical.api.services import finance_money_reads as money
 from alethical.db.session import get_db
 
-router = APIRouter()
+router = APIRouter(route_class=FinanceSourceRoute)
 TEXT = r"^[^\x00]*$"
 
 
@@ -187,11 +190,13 @@ def committee_payments(
     limit: int = Query(50, ge=1, le=250),
     offset: int = Query(0, ge=0, le=2147483647),
     version: str | None = Query(None, pattern=r"^[0-9a-f]{16}$"),
+    account: FinanceAccount = Depends(require_finance_access),
     db: Session = Depends(get_db),
 ):
     return DetailResponse(
         data=money.committee_payments(
             db,
+            include_private_invoices=account.can_edit,
             registration=registration,
             direction=direction,
             year=year,

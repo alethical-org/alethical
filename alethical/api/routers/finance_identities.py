@@ -11,12 +11,17 @@ from __future__ import annotations
 from typing import Literal
 from uuid import UUID
 
+from alethical.api.finance_source_routes import FinanceSourceRoute
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from alethical.api.finance_access import require_finance_access
+from alethical.api.finance_access import (
+    require_finance_access,
+    require_finance_editor,
+    require_finance_read,
+)
 from alethical.api.problems import problem_exception
 from alethical.api.services import identity_confirmations as identities
 from alethical.api.services import finance_identity_directory as directory
@@ -25,7 +30,9 @@ from alethical.api.services.finance_access import FinanceAccount
 from alethical.db.session import get_db
 
 router = APIRouter(
-    prefix="/finance/identities", dependencies=[Depends(require_finance_access)]
+    route_class=FinanceSourceRoute,
+    prefix="/finance/identities",
+    dependencies=[Depends(require_finance_read)],
 )
 
 SHARED = (
@@ -196,7 +203,7 @@ def list_entities(
     }
 
 
-@router.get("/queue")
+@router.get("/queue", dependencies=[Depends(require_finance_editor)])
 def queue(
     record_type: Literal["all", "donor", "employer", "payee"] = Query("all"),
     status: Literal["unconfirmed", "confirmed", "all"] = Query("unconfirmed"),

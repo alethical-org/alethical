@@ -3,46 +3,58 @@ import { useFinanceSession } from '../auth/session';
 import { returnTarget } from '../returnContext';
 import { useLocation } from '../router';
 import { filingDocument, OriginalFilingCitation } from '../pages/committee/OriginalFilingRows';
+import { approvedCopyPath, BOARD_DIRECTORY, FCC_DIRECTORY } from '../sourceLinks';
 import { BackLink } from '../ui/parts';
 
-export function SourceDocument({ id }: { id: string }) {
+export function SourceDocument({ id, publicCopy = false }: { id: string; publicCopy?: boolean }) {
   const { apiBaseUrl, accessToken } = useFinanceSession();
   const location = useLocation();
   const back = returnTarget(location.search) ?? {
-    to: '/research',
-    name: 'Research',
+    to: publicCopy ? '/media-buys' : '/research',
+    name: publicCopy ? 'Media buys' : 'Research',
   };
   const page = Math.max(1, Number(location.searchParams.get('page')) || 1);
   const [result, setResult] = useState<{
     key: string;
     url?: string;
     failed?: boolean;
-    mime?: string;
+    directory?: string;
   }>();
   const [attempt, retry] = useState(0);
   const version = location.searchParams.get('version') || '';
-  const key = JSON.stringify([id, version, accessToken, attempt]);
+  const path = publicCopy
+    ? approvedCopyPath(id)
+    : '/api/v1/finance/investigations/documents/' +
+      encodeURIComponent(id) +
+      (version ? '?version=' + encodeURIComponent(version) : '');
+  const key = JSON.stringify([path, apiBaseUrl, accessToken, attempt]);
+  const title = publicCopy ? 'Public copy' : 'Original source';
   useEffect(() => {
     const controller = new AbortController();
     let url: string | undefined;
-    if (!accessToken) return;
-    void fetch(
-      apiBaseUrl +
-        '/api/v1/finance/investigations/documents/' +
-        encodeURIComponent(id) +
-        (version ? '?version=' + encodeURIComponent(version) : ''),
-      {
-        headers: { Authorization: 'Bearer ' + accessToken },
-        cache: 'no-store',
-        signal: controller.signal,
-      },
-    )
+    if (!accessToken || !path) return;
+    void fetch(apiBaseUrl + path, {
+      headers: { Authorization: 'Bearer ' + accessToken },
+      cache: 'no-store',
+      redirect: 'error',
+      signal: controller.signal,
+    })
       .then(async (response) => {
-        if (!response.ok) throw Error();
+        if (
+          response.status === 403 &&
+          !publicCopy &&
+          !controller.signal.aborted &&
+          (id.startsWith('board-') || id.startsWith('fcc-') || id.startsWith('kstp-'))
+        ) {
+          setResult({ key, directory: id.startsWith('board-') ? BOARD_DIRECTORY : FCC_DIRECTORY });
+          return;
+        }
+        if (!response.ok || response.redirected) throw Error();
         const blob = await response.blob();
+        if (blob.type.split(';')[0] !== 'application/pdf') throw Error();
         if (controller.signal.aborted) return;
         url = URL.createObjectURL(blob);
-        setResult({ key, url, mime: blob.type });
+        setResult({ key, url });
       })
       .catch(() => {
         if (!controller.signal.aborted) setResult({ key, failed: true });
@@ -51,15 +63,14 @@ export function SourceDocument({ id }: { id: string }) {
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [id, version, apiBaseUrl, accessToken, key]);
+  }, [id, path, publicCopy, apiBaseUrl, accessToken, key]);
   const shown = result?.key === key ? result : null;
-  const src =
-    shown?.url && (shown.mime === 'application/pdf' ? shown.url + '#page=' + page : shown.url);
+  const src = shown?.url && shown.url + '#page=' + page;
   return (
     <main id="main" className="f-page inv-main">
       <div className="inv-content">
         <BackLink {...back} />
-        {id === filingDocument && (page === 4 || page === 8) && accessToken ? (
+        {!publicCopy && id === filingDocument && (page === 4 || page === 8) && accessToken ? (
           <OriginalFilingCitation
             page={page}
             row={location.searchParams.get('row')}
@@ -67,22 +78,28 @@ export function SourceDocument({ id }: { id: string }) {
             originalReady={Boolean(src)}
           />
         ) : (
-          <h1 tabIndex={-1}>Original source</h1>
+          <h1 tabIndex={-1}>{title}</h1>
         )}
         {src ? (
           <>
             <a href={src} target="_blank" rel="noreferrer">
-              Open original in a new tab
+              {publicCopy ? 'Open public copy in a new tab' : 'Open original in a new tab'}
             </a>
-            <iframe title={'Original source, page ' + page} src={src} className="inv-original" />
+            <iframe title={title + ', page ' + page} src={src} className="inv-original" />
           </>
+        ) : shown?.directory ? (
+          <a href={shown.directory} target="_blank" rel="noreferrer">
+            View source directory
+          </a>
+        ) : !path ? (
+          <p role="alert">Couldn’t find this public copy</p>
         ) : shown?.failed ? (
           <div role="alert">
-            Couldn’t open the original{' '}
+            {publicCopy ? 'Couldn’t open the public copy' : 'Couldn’t open the original'}{' '}
             <button onClick={() => retry((n) => n + 1)}>Try again</button>
           </div>
         ) : (
-          <p role="status">Opening original…</p>
+          <p role="status">{publicCopy ? 'Opening public copy…' : 'Opening original…'}</p>
         )}
       </div>
     </main>

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type { Finding } from './api';
+import { citationAction } from '../sourceLinks';
 import { Source, LocalLink, external, day, heldSourcePath } from './pieces';
 import {
   displayNote,
@@ -16,7 +17,7 @@ export function FindingView({ finding: f, action }: { finding: Finding; action?:
     [manual, setManual] = useState('');
   const citations = f.citations.length ? findingCitation(f) : '';
   const first =
-    f.citations.find((c) => c.document_id) ??
+    f.citations.find((c) => heldSourcePath(c)) ??
     f.citations.find((c) => external(c.original_url) || external(c.source_url));
   const localPath = first ? heldSourcePath(first) : null;
   const page = first?.pdf_page ?? first?.page;
@@ -101,11 +102,14 @@ export function FindingView({ finding: f, action }: { finding: Finding; action?:
       )}
       <div className="wk-actions wk-finding-actions">
         {localPath ? (
-          <LocalLink path={localPath}>Open original{page ? ' · page ' + page : ''}</LocalLink>
+          <LocalLink path={localPath}>
+            {citationAction(first!, 'Open original')}
+            {page ? ' · page ' + page : ''}
+          </LocalLink>
         ) : (
           sourceUrl && (
             <a href={sourceUrl} target="_blank" rel="noreferrer">
-              View source
+              {citationAction(first!, 'View source')}
             </a>
           )
         )}

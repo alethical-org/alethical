@@ -1,10 +1,4 @@
-"""The 1 access check every Alethical.AI endpoint depends on.
-
-Ordinary accounts use the current confirmed address and access list. Shared
-research accounts use separate, revocable Finance-only sessions and may only
-read. Both checks read current database state on every request, so a revocation
-applies to the next one (docs/architecture/alethical-finance-architecture.md §3).
-"""
+"""Verify a named Alethical account and enforce shared-record editing permission."""
 
 from __future__ import annotations
 
@@ -18,12 +12,12 @@ from supabase_auth.errors import AuthApiError, AuthRetryableError
 
 from alethical.api.auth import get_auth_service
 from alethical.api.problems import problem_exception
+from alethical.api.services.finance_reader_sources import ReaderSources
 from alethical.api.services.finance_access import (
     FinanceAccount,
     confirmed_address_access,
     supabase_account_access,
 )
-from alethical.api.services import finance_research_access
 from alethical.db.session import get_db
 
 NO_ACCESS_DETAIL = "This account does not have access to Alethical.AI."
@@ -44,7 +38,7 @@ def _signed_out(detail: str = "Sign in to continue."):
 
 
 def no_access():
-    # 1 answer for every refused account: unlisted, revoked, unconfirmed,
+    # 1 answer for every refused account: unconfirmed,
     # banned, deleted or locked. The reason is never named to the caller.
     return problem_exception(
         403, "Forbidden", NO_ACCESS_DETAIL, type_slug="finance-no-access"
@@ -62,24 +56,8 @@ def require_finance_access(
     token = authorization.removeprefix("Bearer ").strip()
     if not token:
         raise _signed_out()
-    if token.startswith(finance_research_access.TOKEN_PREFIX):
-        try:
-            with Session(bind=db.get_bind()) as access_db:
-                account = finance_research_access.session_account(access_db, token)
-        except SQLAlchemyError:
-            raise _unavailable(request) from None
-        if account is None:
-            raise _signed_out("Sign in again to continue.")
-        # Central deny-by-default: adding a new Finance write route cannot
-        # accidentally grant a research account the right to change records.
-        if request.method not in {"GET", "HEAD"}:
-            raise problem_exception(
-                403,
-                "Forbidden",
-                "This account can only view and research records.",
-                type_slug="finance-read-only",
-            )
-        return account
+    if token.startswith("finance_research_"):
+        raise _signed_out("Sign in again to continue.")
     if auth_service is None:
         raise _unavailable(request)
     try:
@@ -95,7 +73,7 @@ def require_finance_access(
         # forged one missing claims: the caller signs in again, as on /me.
         raise _signed_out("Sign in again to continue.") from None
 
-    # The list is read through its own short session on the same database, so
+    # Account permissions are read through their own short session on the same database, so
     # the endpoint's session starts untouched: a money read pins its whole
     # request to 1 instant of the database (``pin_to_one_view`` in
     # alethical/api/services/committee_finance.py), and that pin is silently
@@ -119,4 +97,31 @@ def require_finance_access(
         raise _unavailable(request) from None
     if account is None:
         raise no_access()
+    if not account.can_edit:
+        sources = ReaderSources(db)
+        request.state.finance_reader_sources = sources
     return account
+
+
+def require_finance_editor(
+    account: FinanceAccount = Depends(require_finance_access),
+) -> FinanceAccount:
+    if not account.can_edit:
+        raise problem_exception(
+            403,
+            "Forbidden",
+            "This action requires shared record editing access.",
+            type_slug="finance-editor-required",
+        )
+    return account
+
+
+def require_finance_read(
+    request: Request, account: FinanceAccount = Depends(require_finance_access)
+) -> None:
+    """General research routers allow reads. Shared writes require an editor.
+
+    Personal workspace mutations instead use their verified account as owner.
+    """
+    if request.method not in {"GET", "HEAD"}:
+        require_finance_editor(account)

@@ -6,8 +6,8 @@ import { useFinanceSession } from '../auth/session';
 import { AuthReturn } from '../pages/AuthReturn';
 import { NoAccess } from '../pages/NoAccess';
 import { SignIn } from '../pages/SignIn';
-import { NotFound, Unavailable } from '../pages/Status';
-import { useLocation } from '../router';
+import { NotFound } from '../pages/Status';
+import { navigate, useLocation } from '../router';
 import { Investors } from './Investors';
 import { Landing } from './Landing';
 
@@ -20,10 +20,13 @@ export function FinanceSite({ screens }: { screens: boolean }) {
  * What Finance serves until its screens are approved (`VITE_FINANCE_SCREENS` is
  * not `on`): the landing page, sign-in and the sign-in return. Every other
  * address is not found, so no unfinished screen is public. A signed-in account
- * that is not on the list is told so; a listed one sees the landing page.
+ * that is refused is told so. Eligible accounts see the landing page.
  */
 export function PublicSite() {
   const { pathname } = useLocation();
+  useEffect(() => {
+    if (pathname === '/investor-access') navigate('/sign-in', { replace: true });
+  }, [pathname]);
   const { status, accessToken } = useFinanceSession();
   const page =
     pathname === '/'
@@ -54,7 +57,7 @@ export function PublicSite() {
   // loading to signed out just after the first draw, which is no new screen.
   const view =
     page === 'sign-in'
-      ? // Signed in by code but access could not be checked: offer Try again here.
+      ? // Account signed in but access could not be checked: offer Try again here.
         accessToken && status === 'unavailable'
         ? 'unavailable'
         : 'sign-in'
@@ -74,8 +77,8 @@ export function PublicSite() {
     document.querySelector<HTMLElement>('main h1, .lp-hero h1')?.focus();
   }, [view]);
 
-  if (view === 'sign-in') return <SignIn />;
-  if (view === 'unavailable') return <Unavailable />;
+  if (pathname === '/investor-access') return null;
+  if (view === 'sign-in' || view === 'unavailable') return <SignIn />;
   if (view === 'auth-return') return <AuthReturn />;
   if (view === 'not-found') return <NotFound />;
   if (view === 'no-access') return <NoAccess />;

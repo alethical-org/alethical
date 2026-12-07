@@ -1,3 +1,4 @@
+import { portableSourceUrl } from '../sourceLinks';
 import type { ExportKind, Finding, ReportDetail, Scalar } from './api';
 import { day, scopeText, retrievalLine, sourceReaderUrl } from './pieces';
 
@@ -170,7 +171,7 @@ export function filename(r: ReportDetail) {
   );
 }
 function cell(value: Scalar | undefined) {
-  let t = value == null ? '' : String(value);
+  let t = typeof value === 'string' ? portableSourceUrl(value) : value == null ? '' : String(value);
   // File names, payee names and citations can start with spreadsheet formula syntax.
   // Preserve signed decimal amounts as numbers when the file is opened.
   if (/^[\s]*[=+@-]/.test(t) && !/^[+-]?\d+(\.\d+)?$/.test(t)) t = "'" + t;

@@ -80,14 +80,11 @@ function LandingLogo() {
   );
 }
 
-/** For investors and Sign in, in both the opening header and the slim bar. */
+/** Sign in from either the opening header or the slim bar. */
 function LandingNav({ hidden }: { hidden: boolean }) {
   const tab = hidden ? -1 : 0;
   return (
     <nav aria-label="Alethical.AI" className="lp-nav">
-      <Link to="/investors" className="lp-investors" tabIndex={tab}>
-        For investors
-      </Link>
       <Link to="/sign-in" className="lp-signin" tabIndex={tab}>
         Sign in
       </Link>

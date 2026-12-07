@@ -1,11 +1,14 @@
 import { useCallback, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { filingEvidenceRows } from '../pages/media/filingEvidence';
+import { publicCopyHref, citationAction } from '../sourceLinks';
 import { EvidencePanel } from '../ui/controls';
 import { formatDay } from '../ui/money';
 
 type FilingCitation = {
   source: string;
+  approved_copy_url?: string | null;
+  link_purpose?: string | null;
   source_url: string | null;
   locator: string | null;
   retrieved_at: string | null;
@@ -72,10 +75,10 @@ export function ResearchFilingSource({
             rows,
             checked: null,
             authority: citation?.source ?? 'FCC Public Inspection Files',
-            sourceHref: citation?.source_url?.startsWith('https://')
-              ? citation.source_url
-              : undefined,
-            sourceLabel: 'View the FCC source',
+            sourceHref:
+              publicCopyHref(citation?.approved_copy_url) ??
+              (citation?.source_url?.startsWith('https://') ? citation.source_url : undefined),
+            sourceLabel: citationAction(citation ?? {}, 'View the FCC source'),
           }}
           onClose={close}
         >

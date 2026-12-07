@@ -61,6 +61,12 @@ def finance_db(seed_database):
                 {"id": FINANCE_SUBJECT, "email": FINANCE_EMAIL},
             )
             finance_access.grant(session, FINANCE_EMAIL, team=False)
+            session.execute(
+                text(
+                    "UPDATE finance_access_entry SET editor_subject=:id WHERE email=:email"
+                ),
+                {"id": FINANCE_SUBJECT, "email": FINANCE_EMAIL},
+            )
             yield session
         transaction.rollback()
 
@@ -100,3 +106,13 @@ def insert_migration_snapshot(
         validation_json={},
     )
     return identifier
+
+
+def lock_finance_fixture(db: Session) -> None:
+    """Keep a real 403 test by locking the fixture's verified account."""
+    db.execute(
+        text(
+            "UPDATE auth.users SET banned_until=now() + interval '1 day' WHERE id=:id"
+        ),
+        {"id": FINANCE_SUBJECT},
+    )

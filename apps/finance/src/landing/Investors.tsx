@@ -12,7 +12,6 @@ const PLATFORM_URL = 'https://www.alethical.com/';
  * introduction only: raise amount, terms and milestones stay in the deck.
  */
 export function Investors() {
-  // Investor access is served only with the signed-in screens on.
   const { screens } = useFinanceSession();
   return (
     <div className="lp lp-investor-page">
@@ -56,8 +55,8 @@ export function Investors() {
               </p>
             </div>
             {screens && (
-              <Link to="/investor-access" className="lp-demo">
-                Investor access
+              <Link to="/home" className="lp-demo">
+                Explore Alethical.AI
               </Link>
             )}
           </div>

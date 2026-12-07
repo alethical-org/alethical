@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 from typing import Literal
+from alethical.api.finance_source_routes import FinanceSourceRoute
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from alethical.api.services import (
@@ -13,7 +14,7 @@ from alethical.api.services import (
 from alethical.api.services import investigation_vendors as vendors
 from alethical.db.session import get_db
 
-router = APIRouter()
+router = APIRouter(route_class=FinanceSourceRoute)
 
 
 @router.get("/investigations")

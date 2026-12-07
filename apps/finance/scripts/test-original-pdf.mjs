@@ -1,3 +1,4 @@
+import { installBrowserAccount } from './browser-account.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -38,20 +39,11 @@ async function openPdfReader(t) {
     preview: { port: 0, host: '127.0.0.1', headers },
   });
   const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
-  browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || 'chromium' });
+  browser = await chromium.launch({
+    channel: process.env.PLAYWRIGHT_CHANNEL || 'chromium',
+  });
   const page = await browser.newPage();
-  const token = 'finance_research_' + 't'.repeat(40);
-  await page.addInitScript((access_token) => {
-    if (window !== window.top || location.protocol !== 'http:') return;
-    localStorage.setItem(
-      'alethical-finance-research-session',
-      JSON.stringify({
-        access_token,
-        email: 'reader@example.test',
-        expires_at: new Date(Date.now() + 3600_000).toISOString(),
-      }),
-    );
-  }, token);
+  const token = await installBrowserAccount(page, origin);
   return { page, origin, scratch, token, headers };
 }
 
@@ -74,7 +66,10 @@ test('Chrome saves the displayed original after the former 60-second expiry', as
     if (route.request().headers().authorization !== 'Bearer ' + token)
       return route.fulfill({ status: 401, body: '' });
     const url = new URL(route.request().url());
-    if (url.pathname === '/api/v1/finance/access') return route.fulfill({ json: {} });
+    if (url.pathname === '/api/v1/finance/access')
+      return route.fulfill({
+        json: { data: { allowed: true, can_edit: true } },
+      });
     if (url.pathname === listPath)
       return route.fulfill({
         json: {
@@ -133,7 +128,9 @@ test('Chrome saves the displayed original after the former 60-second expiry', as
     await document.headerValue('content-security-policy'),
     headers['Content-Security-Policy'],
   );
-  const result = page.getByRole('link', { name: 'Open filing PDF for Disclosure Schedule.pdf' });
+  const result = page.getByRole('link', {
+    name: 'Open filing PDF for Disclosure Schedule.pdf',
+  });
   await result.waitFor();
   const directory = page.url();
   await result.click();
@@ -202,9 +199,17 @@ test('a filed vendor payment retries the retained page and restores the selected
   const fields = payment.fields;
   const entry = {
     id: 'payment',
-    fields: { to_name: fields.payee, payment_date: fields.date, amount: fields.paid },
+    fields: {
+      to_name: fields.payee,
+      payment_date: fields.date,
+      amount: fields.paid,
+    },
     citations: [
-      { ...source, source: catalog.documents[source.document_id].title, source_version: version },
+      {
+        ...source,
+        source: catalog.documents[source.document_id].title,
+        source_version: version,
+      },
     ],
   };
   let originalGets = 0;
@@ -215,7 +220,10 @@ test('a filed vendor payment retries the retained page and restores the selected
     const url = new URL(route.request().url());
     if (route.request().headers().authorization !== 'Bearer ' + token)
       return route.fulfill({ status: 401 });
-    if (url.pathname.endsWith('/finance/access')) return route.fulfill({ json: {} });
+    if (url.pathname.endsWith('/finance/access'))
+      return route.fulfill({
+        json: { data: { allowed: true, can_edit: true } },
+      });
     if (url.pathname.endsWith('/filing-flow/pro-jobs-majority')) {
       citationGets++;
       return route.fulfill({
@@ -223,7 +231,10 @@ test('a filed vendor payment retries the retained page and restores the selected
           data: {
             findings: [entry],
             receipts: [],
-            original: { page_count: 20, row_locators: { payment: source.locator } },
+            original: {
+              page_count: 20,
+              row_locators: { payment: source.locator },
+            },
           },
         },
       });
@@ -273,7 +284,9 @@ test('a filed vendor payment retries the retained page and restores the selected
     allowOriginal = resolve;
   });
   const prior = citationGets;
-  await page.goto(new URL(direct, origin).href, { waitUntil: 'domcontentloaded' });
+  await page.goto(new URL(direct, origin).href, {
+    waitUntil: 'domcontentloaded',
+  });
   try {
     await expect.poll(() => citationGets).toBeGreaterThan(prior);
     await expect(page.getByRole('button', { name: 'Copy citation' })).toHaveCount(0);

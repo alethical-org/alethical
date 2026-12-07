@@ -1,13 +1,16 @@
 """Browse the same evidence a signed-in user can save to a report."""
 
+from alethical.api.finance_source_routes import FinanceSourceRoute
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
-from alethical.api.finance_access import require_finance_access
+from alethical.api.finance_access import require_finance_read
 from alethical.api.services import committee_finance, investigation_research as research
 from alethical.db.session import get_db
 
 router = APIRouter(
-    prefix="/finance/research", dependencies=[Depends(require_finance_access)]
+    route_class=FinanceSourceRoute,
+    prefix="/finance/research",
+    dependencies=[Depends(require_finance_read)],
 )
 
 

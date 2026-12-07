@@ -51,6 +51,7 @@ const SOURCES = { expenditures: null, lobbyists: null };
 
 vi.mock('../auth/session', () => ({
   useFinanceSession: () => ({
+    canEdit: true,
     apiBaseUrl: 'https://api.example.test',
     accessToken: 'token',
   }),

@@ -5,6 +5,7 @@ import pytest
 
 from alethical.api.services import election_comparison_reads as reads
 from alethical.api.services import election_source_io
+from alethical.api.services.finance_access import FinanceAccount
 from alethical.api.routers import election_comparison as router
 from alethical.pipeline import election_outcomes as outcomes
 from alethical.pipeline import election_comparison as storage
@@ -29,7 +30,11 @@ def test_original_download_preserves_format_without_inline_execution(
         reads, "source_body", lambda *a, **k: (b"original", {"media_type": media_type})
     )
     response = router.source_download(
-        election_key="election", source_hash="a" * 64, snapshot_id="b" * 64, db=None
+        election_key="election",
+        source_hash="a" * 64,
+        snapshot_id="b" * 64,
+        account=FinanceAccount("editor", "editor@example.test", False, can_edit=True),
+        db=None,
     )
     assert response.body == b"original"
     assert response.headers["content-disposition"].endswith(f'.{extension}"')

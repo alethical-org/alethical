@@ -12,7 +12,7 @@ import { SignIn } from './pages/SignIn';
 import { Checking, NotFound, Unavailable } from './pages/Status';
 import { navigate, useLocation } from './router';
 import { DeferredScreen, lazyScreen, ScreenReady, useScreenFocus } from './routeLoading';
-import { isBuilt, matchRoute, type RouteMatch, type RouteName } from './routes';
+import { isBuilt, matchRoute, safeReturnPath, type RouteMatch, type RouteName } from './routes';
 import { AppShell } from './shell/AppShell';
 import './ui/finance.css';
 
@@ -128,6 +128,7 @@ const SCREENS: Partial<Record<RouteName, (match: RouteMatch) => ReactNode>> = {
   'vendor-names': () => <VendorNames />,
   'research-topic': (match) => <ResearchTopic topic={match.params.topic} />,
   research: () => <ResearchDirectory />,
+  'public-copy': (match) => <SourceDocument id={match.params.id} publicCopy />,
   'source-document': (match) => <SourceDocument id={match.params.id} />,
   reports: (match) => <WorkspacePage page="reports" id={match.params.id} />,
   report: (match) => <WorkspacePage page="report" id={match.params.id} />,
@@ -174,13 +175,16 @@ const SCREENS: Partial<Record<RouteName, (match: RouteMatch) => ReactNode>> = {
 /** The whole Finance site while its signed-in screens are on. */
 export function App() {
   const location = useLocation();
-  const { status, accessToken, canEdit, signInPath } = useFinanceSession();
+  const { status, accessToken, canEdit, userId } = useFinanceSession();
   const found = matchRoute(location.pathname);
   // An address whose screen is not built answers exactly as an unknown one.
-  const editing = found?.route.name === 'check-station-files';
-  const match =
-    found && isBuilt(found.route.name) && !(canEdit === false && editing) ? found : null;
+  const editorOnly =
+    found?.route.name === 'check-station-files' ||
+    found?.route.name === 'station-file' ||
+    found?.route.name === 'identities';
+  const match = found && isBuilt(found.route.name) && (!editorOnly || canEdit) ? found : null;
   const signedOutRoute = match?.route.signedOut === true;
+  const retiredInvestorRoute = match?.route.name === 'investor-access';
 
   // A page's own title only once the reader can see that page.
   const pageVisible = signedOutRoute || status === 'granted';
@@ -193,21 +197,25 @@ export function App() {
   }, [match, pageVisible]);
 
   useEffect(() => {
-    if (!signedOutRoute && status === 'signed-out') {
-      const next = location.pathname + location.search;
-      navigate(`${signInPath}?next=${encodeURIComponent(next)}`, {
+    if (retiredInvestorRoute) {
+      const next = new URLSearchParams(location.search).get('next');
+      navigate(
+        next ? '/sign-in?' + new URLSearchParams({ next: safeReturnPath(next, true) }) : '/sign-in',
+        { replace: true },
+      );
+    } else if (!signedOutRoute && status === 'signed-out') {
+      const next = safeReturnPath(location.pathname + location.search + window.location.hash, true);
+      navigate(`/sign-in?next=${encodeURIComponent(next)}`, {
         replace: true,
       });
     }
-  }, [location, signedOutRoute, status, signInPath]);
+  }, [location, signedOutRoute, status, retiredInvestorRoute]);
 
   // When the screen changes after the first one, focus its heading so keyboard
   // and screen-reader users start at the new content. The first screen keeps
   // the browser's own starting point.
   const signInShowsUnavailable =
-    (match?.route.name === 'sign-in' || match?.route.name === 'investor-access') &&
-    accessToken !== null &&
-    status === 'unavailable';
+    match?.route.name === 'sign-in' && accessToken !== null && status === 'unavailable';
   const screen = signedOutRoute
     ? `${location.pathname}|${signInShowsUnavailable ? 'unavailable' : 'page'}`
     : `${location.pathname}|${status === 'granted' ? 'page' : status}`;
@@ -217,16 +225,8 @@ export function App() {
   // The landing page is for everyone, signed in or not (Design decision D20).
   if (match?.route.name === 'landing')
     return eager(status === 'no-access' ? <NoAccess /> : <Landing />);
-  if (match?.route.name === 'sign-in' || match?.route.name === 'investor-access') {
-    // Signed in by code but access could not be checked: offer Try again here.
-    return eager(
-      accessToken && status === 'unavailable' ? (
-        <Unavailable />
-      ) : (
-        <SignIn key={match.route.name} investor={match.route.name === 'investor-access'} />
-      ),
-    );
-  }
+  if (retiredInvestorRoute) return eager(<Checking />);
+  if (match?.route.name === 'sign-in') return eager(<SignIn />);
   if (match?.route.name === 'investors') return eager(<Investors />);
   if (match?.route.name === 'auth-return') return eager(<AuthReturn />);
   if (status === 'loading' || status === 'checking' || status === 'signed-out')
@@ -252,6 +252,7 @@ export function App() {
   );
   return (
     <AppShell
+      key={userId + ':' + canEdit}
       section={
         match?.route.name === 'home'
           ? 'dashboard'

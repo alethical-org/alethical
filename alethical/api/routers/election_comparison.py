@@ -1,6 +1,9 @@
 """Election evidence reads, mounted inside Finance's access boundary."""
 
-from fastapi import APIRouter, Depends, Path, Query
+from alethical.api.finance_access import require_finance_access
+from alethical.api.services.finance_access import FinanceAccount
+from alethical.api.finance_source_routes import FinanceSourceRoute
+from fastapi import Request, APIRouter, Depends, Path, Query
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
@@ -8,7 +11,7 @@ from alethical.api.schemas import DetailResponse
 from alethical.api.services import election_comparison_reads as reads
 from alethical.db.session import get_db
 
-router = APIRouter()
+router = APIRouter(route_class=FinanceSourceRoute)
 HASH = r"^[0-9a-f]{64}$"
 ELECTION = r"^mn-\d{4}-\d{2}-\d{2}-(general|primary|special)$"
 TEXT = r"^[^\x00]*$"
@@ -86,10 +89,15 @@ def source_download(
     election_key: str = Path(pattern=ELECTION),
     source_hash: str = Path(pattern=HASH),
     snapshot_id: str = Query(pattern=HASH),
+    account: FinanceAccount = Depends(require_finance_access),
     db: Session = Depends(get_db),
 ):
     body, metadata = reads.source_body(
-        db, election_key=election_key, snapshot_id=snapshot_id, source_hash=source_hash
+        db,
+        election_key=election_key,
+        snapshot_id=snapshot_id,
+        source_hash=source_hash,
+        allow_private=account.can_edit,
     )
     extension = {
         "application/pdf": "pdf",
@@ -122,22 +130,24 @@ def source_lines(
     snapshot_id: str = Query(pattern=HASH),
     start: int = Query(1, ge=1, le=2147483647),
     limit: int = Query(50, ge=1, le=100),
+    account: FinanceAccount = Depends(require_finance_access),
     db: Session = Depends(get_db),
 ):
-    return DetailResponse(
-        data=reads.source_lines(
-            db,
-            election_key=election_key,
-            snapshot_id=snapshot_id,
-            source_hash=source_hash,
-            start=start,
-            limit=limit,
-        )
+    data = reads.source_lines(
+        db,
+        election_key=election_key,
+        snapshot_id=snapshot_id,
+        source_hash=source_hash,
+        allow_private=account.can_edit,
+        start=start,
+        limit=limit,
     )
+    return DetailResponse(data=data)
 
 
 @router.get("/elections/{election_key}/races/{race_id}/export.csv")
 def race_csv(
+    request: Request,
     election_key: str = Path(pattern=ELECTION),
     race_id: str = Path(pattern=HASH),
     snapshot_id: str = Query(pattern=HASH),
@@ -152,8 +162,12 @@ def race_csv(
 ):
     from alethical.api.services import election_comparison_export
 
+    reader_sources = getattr(request.state, "finance_reader_sources", None)
+    if reader_sources:
+        reader_sources.export_links()
     body = election_comparison_export.export_csv(
         db,
+        reader_sources=reader_sources,
         election_key=election_key,
         race_id=race_id,
         snapshot_id=snapshot_id,

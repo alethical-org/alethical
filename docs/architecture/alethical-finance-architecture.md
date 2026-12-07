@@ -4,7 +4,7 @@
 
 **Net:** Alethical.AI is a sign-in-only research product for law firms and their
 political committees. It runs on the same records, database, server and product rules as
-alethical.com; only its screens are separate. Ordinary accounts have the same access; shared research accounts can only read, and every research tool lives in Finance.
+alethical.com; only its screens are separate. Every verified account can research and save its own work. Explicit editor grants protect shared records and private originals.
 
 Finance's primary address is [alethical.ai](https://alethical.ai).
 Links to [alethicalfinance.com](https://alethicalfinance.com) and
@@ -27,7 +27,7 @@ out and move live settings for no visible gain.
 | Calculations: totals, reconciliations, record counts | `alethical/api/services/` |
 | Product rules: cite or refuse, no money chains, missing never zero | [`.claude/rules/grounded-answers.md`](../../.claude/rules/grounded-answers.md) |
 | Sign-in | Supabase Auth ([backend-stack.md](backend-stack.md) §4) |
-| Server endpoints | 1 set. Finance-only data is served only to accounts on Finance's access list; there is no Finance copy of a public endpoint. |
+| Server endpoints | 1 set. Finance checks the signed-in account and its permission for the requested data; there is no Finance copy of a public endpoint. |
 
 Finance is for finding connections between money, people and policy. Ask (cited answers
 about bills), tracking with update emails, and Alethical's research and guides are not part
@@ -54,7 +54,7 @@ version at `files/{key}/versions/{content hash}/` (`target-preview`, `facts`,
 `connections`) and withdraws them at `facts/{id}/withdraw` and `connections/{id}/withdraw`
 ([tv-ad-records-guide.md](../product-onboarding/tv-ad-records-guide.md), In Alethical
 Finance). Identity confirmations (§4) answer under `/identities/`
-(`alethical/api/routers/finance_identities.py`). The access check reads the list through its own short
+(`alethical/api/routers/finance_identities.py`). The access check reads the account and editor grant through its own short
 database session, so the money search still reads its whole answer from 1 instant of the
 database.
 
@@ -331,7 +331,7 @@ paging; loading or failed groups remain comparison links. Agency comparisons use
 `exclude_key` with the station-state version. Agency `/spellings` uses the station-state
 version pin; its file/version deduplication retains every other source spelling. Existing
 identity confirmation, merge, split, withdrawal and TV-file checking tools remain shared
-and available to listed accounts.
+and available to eligible signed-in accounts.
 
 Finance-only discovery routes opt into the bounded word-spelling matcher, installed by
 migration `0088_finance_word_spelling` before the new reader deploys. Public routes
@@ -489,82 +489,31 @@ of approval to build the graph frontend.
 
 ## 3. Access
 
-- **Ordinary accounts share 1 access level.** Every account on Finance's ordinary access list has the same access. Shared research accounts are the read-only exception described below. Finance has no administrator role, label, tag or state.
-- **Access by list only.** Alethical adds and removes each email. Nobody can sign up, and
-  there are no guest or self-service accounts.
-- **The list lives in the database, never in the repository**, which is public: a client's
-  email would name the client.
-- **Each entry records whether the account belongs to Alethical's own team.** Finance never
-  shows or uses this; it decides only what alethical.com may print (§5).
-- **Ordinary sign-in is Google, or a code emailed to the address.** Ordinary accounts have no Finance passwords.
-  Alethical sends its own 8-digit codes, only to listed addresses, and answers every
-  address alike, so sign-in never shows whether an address is a client; the Supabase
-  account is created or found only after a code is proved
-  ([sign-in-guide.md § Alethical.AI sign-in](../product-onboarding/sign-in-guide.md#alethicalai-sign-in)).
-  An account that signs in but is not on the list sees the no-access state. Google returns
-  to the page's own address, so Supabase's list of allowed return addresses needs
-  `https://alethical.ai/**`.
-- **The server checks the list on every Finance request.** A request carrying an
-  Authorization header is never marked cacheable (`default_public_cache` in
-  `alethical/api/main.py`), so 1 account's response never reaches another.
-- **What the access check answers** (`alethical/api/finance_access.py`), so a
-  client can tell an ended listing from an ended session:
+Alethical.AI accepts the same verified Alethical account as alethical.com. Anyone can register on .ai or sign in with Google or email and password, with no manual approval. New accounts can research public records, save searches, and write and export their own reports. Saved work belongs to the verified account ID. Each site keeps its own browser session. Sign-in, signup, and recovery use the .ai sign-in page and return readers to their requested .ai page.
 
-  | Answer | When | What the client does |
-  |---|---|---|
-  | 200 (`GET /access`: `{"data": {"allowed": true}}`) | A listed account with a valid session | Shows Finance |
-  | 401, "Sign in to continue." | No token | Asks the person to sign in |
-  | 401, "Sign in again to continue." | An expired, invalid or unreadable token | Asks the person to sign in again |
-  | 403, type `finance-no-access`, "This account does not have access to Alethical.AI." | Refused: never listed, revoked, unconfirmed address, locked, banned or deleted account | Shows the no-access state |
-  | 503, type `service-unavailable` | The sign-in service or the list cannot be read | Keeps the page and offers Try again; never reads it as no access |
+The API verifies the current account on each protected request. An unconfirmed, banned, locked, or deleted account cannot enter. A missing or expired session gets a sign-in prompt. A temporary service failure offers a retry. Signed-in responses are private and cannot be shared by a cache.
 
-  A listing has no expiry date: it ends only when Alethical revokes it
-  (`scripts/finance_access.py`), and the very next request answers 403. The 403 is
-  identical for every refused reason, which is never named. Restoring an ended listing
-  keeps the same entry with new dates.
+### Editors and private originals
+
+An editor grant permits changing shared facts and identity connections and opening restricted originals, including station files and text that contain personal details. The server checks this permission. Ordinary accounts can save their own work independently of that grant. The existing eligible team editors keep their grants. Opening an account, changing an email address, or joining the team does not grant editing. Editor identities stay in the private database. The team attribution flag controls what alethical.com can show about a check.
+
+Use `scripts/finance_access.py grant-editor <verified-account-uuid>` to grant shared editing and `revoke-editor <verified-account-uuid>` to remove it. Revoking editing leaves ordinary research and personal work available. The legacy email grant command does not grant editing.
 
 ### Shared research access
 
-Investors choose **Investor access** in the landing page hero, opening `/investor-access`,
-and enter one reusable **Access code**, without
-an email field. The server resolves the private `ALETHICAL_FINANCE_RESEARCH_EMAIL`
-setting to the operator-created shared account; absent or invalid configuration
-answers unavailable. Older clients may still send an explicit research-account email.
-The code is the account password, with the same hashing and session rules below. This login can
-search, browse, filter and read Finance records and sources. It cannot create,
-confirm, change, merge, split, withdraw or delete records. Editing links and the
-identity/station-checking pages are hidden; a direct visit answers not found. The
-server independently rejects every non-GET/HEAD Finance request authenticated by
-a research session. Existing ordinary-account access is unchanged.
-
-Research accounts and sessions are separate from Supabase users and the ordinary
-access list. Their opaque tokens work only with Finance's access check, never the
-public site's account API. Passwords are salted scrypt hashes; session tokens are
-stored only as SHA-256 digests. Both database tables deny browser roles access.
-Sign-in has the existing per-IP limit, bounded password input and bounded concurrent
-checks, with the same refusal for a wrong password, missing account or revoked account.
-
-Each browser sign-in creates its own session, valid for 30 days. The server checks
-expiry and revocation on every request. Sign-out ends only that session. The operator
-can change the shared password or revoke access; either ends all existing sessions
-atomically. There is no investor signup, password-change or reset flow and no setup
-or recovery email is sent. Account addresses, passwords and mailbox aliases remain
-private operational settings, never source code or public documentation. The
-[research access command](../../scripts/finance_research_access.py) manages access
-through a hidden password prompt or private standard input.
+The investor access code is retired. Existing shared sessions cannot access the service. Old investor sign-in bookmarks lead to ordinary sign-in. The investor information page remains available by its address.
 
 ## 4. Every tool has 1 home: Finance
 
 - Checking station files (facts and connections) and confirming identities happen in
-  Finance, open to ordinary accounts. Shared research accounts can read the results.
+  Finance. Only editors can make changes or inspect restricted source material.
 - alethical.com's administrator station-file pages and review screen
   ([tv-ad-records-guide.md](../product-onboarding/tv-ad-records-guide.md)) retire once
   Finance's media buys ship. alethical.com's administrator area keeps running that site:
   users, metrics, operations.
-- Anyone who uses those alethical.com pages receives a Finance access entry before they
+- Anyone who uses those alethical.com pages receives an editor grant for the shared checks before they
   retire.
-- The public-copy steps (a copy with personal details blanked, publication approval) belong
-  to alethical.com's public site; Finance has no public pages and does not use them.
+- The public-copy preparation and approval steps belong to alethical.com. Alethical.AI can link readers to an approved copy. When a restricted original has no approved copy, readers can follow the official source directory.
 
 ### Identity confirmations
 
@@ -690,7 +639,7 @@ exact name or number confirmed, and the quotation (at least 3 characters) must s
   apart from the basis or reason: on a confirmation (copied to a split's replacement), on
   its withdrawal (`withdrawal_source`), and in a merge's or split's history event. Blank is
   stored as nothing. Like the basis, every Finance account reads it.
-- **Every account sees everything.** Every change is kept in `identity_event`, and every
+- **Identity confirmations are shared research records.** Every change is kept in `identity_event`, and every
   identity, confirmation and event records whether a team account made it, which Finance
   never shows; no answer names who made a change. Every Finance account reads every
   confirmation, so the names, relations, bases and reasons typed into them must never hold
@@ -703,7 +652,7 @@ It takes the exact `name` (1 to 500 characters, not blank), `role` (`donor`, `pa
 `employer`), optional `year` (1900 to 2100), exact `filer` registration string
 (1 to 20 characters, no NUL), `dataset` (`contributions`, `expenditures`, `independent`),
 `limit` (1 to 50, default 25), `offset`
-and optional `version`. Access is the same Finance allowlist as every private read.
+and optional `version`. Private original-file access requires an editor grant.
 The reply echoes these choices and returns `rows`, `has_more`, payment `release_id`,
 per-file `sources` (dataset, snapshot id, source URL and copy date), and `version`.
 A version covers both the payment release and identity events through the shared
@@ -756,7 +705,7 @@ no confirmations or source records are changed by these reads or their rollback.
 
 `GET /api/v1/finance/media-buys/agencies/{key}/similar-names` uses the existing
 source-derived agency key, `limit` (1 to 50, default 25), `offset`, and optional
-16-character `version`. The Finance allowlist still applies. The response's `data`
+16-character `version`. The reader must be signed in. The response's `data`
 contains key, exact name, version, limit, offset, has_more and rows with the same
 shape as the agency browse list: key, label, file_count, stations and unchecked, plus
 `checked_on`.
@@ -826,7 +775,7 @@ similarity scan. This read changes no source, check, identity, publication or ad
   pending and unavailable filings. Distinct FCC identities survive when their original
   bytes match, and Minnesota station copies count once. The national archive is an imported
   snapshot with separate dates and coverage from the recurring Minnesota collection.
-- Every Finance account sees original station files and their machine-read text, marked Not
+- Only editors see original station files and their machine-read text, marked Not
   checked. Original files carry campaign staff and agency contact details as the stations
   filed them.
 - Station-file amounts (ordered, billed, credited, paid) stay on the file. They never enter

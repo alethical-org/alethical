@@ -2,7 +2,8 @@
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Query, Response
+from alethical.api.finance_source_routes import FinanceSourceRoute
+from fastapi import Request, APIRouter, Depends, Path, Query, Response
 from sqlalchemy.orm import Session
 
 from alethical.api.problems import problem_exception
@@ -10,7 +11,7 @@ from alethical.api.routers.election_finance_reads import ELECTION, HASH, VERSION
 from alethical.api.services import election_expense_analytics as reads
 from alethical.db.session import get_db
 
-router = APIRouter()
+router = APIRouter(route_class=FinanceSourceRoute)
 PayeeId = Annotated[str, Query(pattern=HASH)]
 
 
@@ -126,6 +127,7 @@ def payments(
 
 @router.get("/elections/{election_key}/analytics/expenses/export")
 def export(
+    request: Request,
     filters: dict = Depends(_filters),
     format: Literal["json", "csv"] = "json",
     search_query: str = Query("", max_length=200, pattern=r"^[^\x00]*$"),
@@ -138,8 +140,15 @@ def export(
     and subsidy stay separate from itemized detail.
     """
     _require_pinned(filters)
+    reader_sources = getattr(request.state, "finance_reader_sources", None)
+    if reader_sources:
+        reader_sources.export_links()
     body, filename = reads.export(
-        db, **filters, format=format, search_query=search_query
+        db,
+        reader_sources=reader_sources,
+        **filters,
+        format=format,
+        search_query=search_query,
     )
     return Response(
         content=body,

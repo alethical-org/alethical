@@ -96,7 +96,7 @@ beforeEach(() => {
     getItem: (key: string) => store.get(key) ?? null,
     setItem: (key: string, value: string) => store.set(key, value),
   });
-  session.mockReturnValue({ canEdit: true, email: 'reader@example.test' });
+  session.mockReturnValue({ canUseWorkspace: true, email: 'reader@example.test' });
   read.mockReturnValue({ data });
   keep.mockClear();
   host = document.createElement('div');
@@ -194,7 +194,7 @@ describe('source-backed spending chart', () => {
     expect(host.querySelectorAll('input:checked')).toHaveLength(0);
   });
   it('keeps the chart readable in a read-only session and offers retry on a failed read', () => {
-    session.mockReturnValue({ canEdit: false });
+    session.mockReturnValue({ canUseWorkspace: false });
     act(() => root.render(<FilingMoneyFlow here={here} />));
     expect(host.querySelector('ol')).not.toBeNull();
     expect(host.querySelector('input')).toBeNull();

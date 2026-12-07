@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../App';
 import { navigate } from '../router';
-import { rememberCodeRequest } from '../auth/codeRequest';
 import { SessionProvider } from '../auth/session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -53,24 +52,14 @@ async function renderAt(
   emailSignIn = true,
 ) {
   window.history.replaceState(null, '', path);
-  const fetcher = vi.fn(async (url: string) =>
-    url.endsWith('/sign-in/verify')
-      ? new Response(
-          JSON.stringify({
-            data: { token_hash: 'one-time-token', type: 'email' },
-          }),
-          { status: 200 },
-        )
-      : url.endsWith('/sign-in/code')
-        ? new Response(
-            JSON.stringify({
-              data: { status: 'accepted', challenge: 'challenge-1' },
-            }),
-            {
-              status: 202,
-            },
-          )
-        : new Response(null, { status: accessStatus }),
+  const fetcher = vi.fn(
+    async (url: string) =>
+      new Response(
+        url.endsWith('/finance/access') && accessStatus === 200
+          ? JSON.stringify({ data: { allowed: true, can_edit: false } })
+          : null,
+        { status: accessStatus },
+      ),
   );
   vi.stubGlobal('fetch', fetcher);
   await act(async () => {
@@ -99,7 +88,7 @@ async function waitForPage() {
 
 const SIGNED_IN = {
   access_token: 'token-1',
-  user: { email: 'reader@example.test' },
+  user: { id: 'ordinary', email: 'reader@example.test' },
 };
 
 describe('the Finance shell', () => {
@@ -112,13 +101,13 @@ describe('the Finance shell', () => {
     expect(container.textContent).toContain('Sign in');
   });
 
-  it('keeps ordinary sign-in separate from investor access without account creation', async () => {
+  it('offers signup and ordinary sign-in together', async () => {
     await renderAt('/sign-in', fakeSupabase(null));
     const text = container.textContent ?? '';
     expect(text).toContain('Continue with Google');
     expect(text).toContain('Sign in with email');
     expect(text).not.toContain('Investor access');
-    expect(text).not.toMatch(/create account/i);
+    expect(text).toMatch(/create account/i);
     expect(container.querySelector('input[type="password"]')).toBeNull();
   });
 
@@ -128,8 +117,7 @@ describe('the Finance shell', () => {
     expect(container.textContent).toContain('Sign in with email');
   });
 
-  it('hides email sign-in and its saved challenge when email access is off', async () => {
-    rememberCodeRequest('reader@example.test', 'previous-challenge');
+  it('hides email sign-in when email access is off', async () => {
     await renderAt('/sign-in', fakeSupabase(null), 200, true, false);
     expect(container.textContent).toContain('Continue with Google');
     expect(container.textContent).not.toContain('Sign in with email');
@@ -137,53 +125,15 @@ describe('the Finance shell', () => {
     expect(container.querySelector('a[aria-label="Alethical.AI"]')?.getAttribute('href')).toBe('/');
   });
 
-  it('keeps shared-password access when ordinary sign-in methods are off', async () => {
-    await renderAt('/investor-access', fakeSupabase(null), 200, false, false);
-    expect(container.textContent).toContain('Investor');
-    expect(container.querySelectorAll('button')).toHaveLength(1);
-  });
-
-  it('asks the server for a code, then proves it to Supabase', async () => {
-    const supabase = fakeSupabase(null);
-    const fetcher = await renderAt('/sign-in', supabase);
-    const click = async (label: string) => {
-      const button = [...container.querySelectorAll('button')].find((b) => b.textContent === label);
-      await act(async () => button!.click());
-    };
-    const type = async (selector: string, value: string) => {
-      const input = container.querySelector<HTMLInputElement>(selector)!;
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
-          input,
-          value,
-        );
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-      });
-    };
-    await click('Sign in with email');
-    await type('#email', 'reader@example.test');
-    await click('Continue');
-    expect(fetcher).toHaveBeenCalledWith(`${API}/api/v1/finance/sign-in/code`, expect.anything());
-    expect(container.textContent).toContain(
-      'If reader@example.test has access, a code is on its way.',
-    );
-    await type('#code', ' 12345678 ');
-    await click('Continue');
-    expect(fetcher).toHaveBeenCalledWith(
-      `${API}/api/v1/finance/sign-in/verify`,
-      expect.objectContaining({
-        body: JSON.stringify({
-          email: 'reader@example.test',
-          code: '12345678',
-          challenge: 'challenge-1',
-        }),
-      }),
-    );
-    expect(supabase.auth.verifyOtp).toHaveBeenCalledWith({
-      token_hash: 'one-time-token',
-      type: 'email',
-    });
-  });
+  it.each(['/investor-access', '/investor-access/'])(
+    'returns %s bookmarks to ordinary sign-in with their requested page',
+    async (path) => {
+      await renderAt(path + '?next=%2Fmedia-buys', fakeSupabase(null));
+      expect(window.location.pathname).toBe('/sign-in');
+      expect(new URLSearchParams(window.location.search).get('next')).toBe('/media-buys');
+      expect(container.textContent).toContain('Continue with Google');
+    },
+  );
 
   it('shows Finance Home in the shell to a listed account', async () => {
     await renderAt('/home', fakeSupabase(SIGNED_IN));

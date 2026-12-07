@@ -7,11 +7,10 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import delete
 
-from alethical.api.services import finance_access
 from alethical.api.services.election_outside_spending import SOURCE_COLUMNS
 from alethical.db import models as m
+from alethical.tests.finance_fixtures import lock_finance_fixture
 from alethical.tests.finance_fixtures import (
-    FINANCE_EMAIL,
     finance_api,  # noqa: F401
     finance_db,  # noqa: F401
 )
@@ -340,7 +339,7 @@ def test_authentication_and_private_cache(finance_api, spending):
 
 def test_unlisted_account_cannot_read_spending(finance_api, finance_db, spending):
     context = _data(finance_api)
-    finance_access.revoke(finance_db, FINANCE_EMAIL)
+    lock_finance_fixture(finance_db)
     finance_db.commit()
     assert finance_api.get(BASE).status_code == 403
     assert _page(finance_api, context).status_code == 403

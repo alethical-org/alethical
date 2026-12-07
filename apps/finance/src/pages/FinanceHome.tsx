@@ -16,8 +16,8 @@ export function FinanceHome() {
   const typed = query.trim();
   const position = loc.pathname + loc.search;
   const chosen = validCategory(loc.searchParams.get('cat'));
-  const { canEdit } = useFinanceSession();
-  const activity = useWorkspace<WorkspaceSummary>(canEdit ? 'summary' : null);
+  const { canUseWorkspace } = useFinanceSession();
+  const activity = useWorkspace<WorkspaceSummary>(canUseWorkspace ? 'summary' : null);
   const [debounced, setDebounced] = useState(typed);
   useEffect(() => {
     const timer = window.setTimeout(() => setDebounced(typed), 140);
@@ -173,7 +173,9 @@ export function FinanceHome() {
             </>
           )}
         </section>
-        {canEdit && <WorkspaceNav variant="dashboard" counts={activity.data ?? undefined} />}
+        {canUseWorkspace && (
+          <WorkspaceNav variant="dashboard" counts={activity.data ?? undefined} />
+        )}
         <nav className="inv-browse" aria-labelledby="browse-label">
           <h2 id="browse-label">Browse Minnesota</h2>
           <div className="inv-links">
@@ -184,7 +186,7 @@ export function FinanceHome() {
             ))}
           </div>
         </nav>
-        {activity.failed && canEdit && (
+        {activity.failed && canUseWorkspace && (
           <button className="f-btn f-btn-secondary dashboard-retry" onClick={activity.retry}>
             Retry loading your workspace
           </button>

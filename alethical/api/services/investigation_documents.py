@@ -205,6 +205,14 @@ def original_board_citation(
     return _citation(matches[0]["citation"]) if len(matches) == 1 else None
 
 
+def catalog_source(document_id: str) -> dict | None:
+    return _catalog()["documents"].get(document_id)
+
+
+def reader_can_open(source: dict) -> bool:
+    return source.get("reader_reviewed_sha256") == source["sha256"]
+
+
 def document_original(document_id: str) -> OriginalDocument | None:
     """Return only a known, intact retained PDF. Outside sources have public links."""
     source = _catalog()["documents"].get(document_id)

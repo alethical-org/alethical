@@ -1,30 +1,9 @@
 import type { Session } from '@supabase/auth-js';
 
 import { getCurrentUserFromApi, isAccountDeactivatedError } from '../../data/api';
-import { PublicAuthError, REV9_AUTH_MESSAGES, mapProviderAuthError } from './rev9Auth';
-
-export interface AuthUser {
-  id: string;
-  name: string;
-  email: string;
-  signInMethods: { google: boolean; password: boolean } | null;
-  isAdmin?: boolean;
-}
-
-export type AuthOperationResult<T = undefined> =
-  { ok: true; data: T } | { ok: false; error: PublicAuthError };
-
-export function authSuccess<T = undefined>(data?: T): AuthOperationResult<T> {
-  return { ok: true, data: data as T };
-}
-
-export function authFailure(
-  error: unknown,
-  email?: string,
-  options?: { passwordSave?: boolean },
-): AuthOperationResult<never> {
-  return { ok: false, error: mapProviderAuthError(error, email, options) };
-}
+import { REV9_AUTH_MESSAGES } from './rev9Auth';
+import { authSuccess, type AuthOperationResult, type AuthUser } from './operationResult';
+export * from './operationResult';
 
 /**
  * A Supabase session is only half of sign-in. Alethical must also confirm that

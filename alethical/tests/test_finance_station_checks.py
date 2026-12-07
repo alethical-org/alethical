@@ -759,8 +759,12 @@ def test_reads_fetch_only_the_checks_of_the_files_they_show(original, monkeypatc
     theirs = (elsewhere.facility_id, elsewhere.file_id, elsewhere.content_hash)
     assert read(lambda: media.file_detail(db, key)) == {mine}
     assert read(lambda: media.file_detail(db, _key(elsewhere))) == {theirs}
-    assert read(lambda: media.connected(db, "committee", "19003")) == {theirs}
-    assert read(lambda: media.connected(db, "committee", "19002")) == set()
+    assert read(lambda: media.connected(db, "committee", "19003", originals=True)) == {
+        theirs
+    }
+    assert (
+        read(lambda: media.connected(db, "committee", "19002", originals=True)) == set()
+    )
 
 
 @pytest.fixture()

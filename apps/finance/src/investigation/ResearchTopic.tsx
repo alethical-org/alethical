@@ -4,6 +4,7 @@ import { readDraft, saveDraft } from '../ui/drafts';
 import { useBand } from '../ui/band';
 import { apiPath, useRead } from '../api/read';
 import { useFinanceSession } from '../auth/session';
+import { publicCopyHref, citationAction } from '../sourceLinks';
 import { Link, useLocation } from '../router';
 import { returnTarget, withFrom } from '../returnContext';
 import { useLiveSearch } from '../search/useLiveSearch';
@@ -24,6 +25,8 @@ import type { FilingAbout } from '../pages/media/types';
 
 type Citation = {
   source: string;
+  approved_copy_url?: string | null;
+  link_purpose?: string | null;
   source_url: string | null;
   locator: string | null;
   retrieved_at: string | null;
@@ -33,6 +36,7 @@ type Citation = {
   pdf_page?: number;
 };
 type RecordRow = {
+  approved_copy_url?: string | null;
   id: string;
   title: string;
   path?: string;
@@ -306,7 +310,7 @@ export function ResearchTopic({ topic }: { topic: string }) {
   const [state, set] = useAddressState(defaults);
   const location = useLocation(),
     position = location.pathname + location.search;
-  const { canEdit, email } = useFinanceSession();
+  const { canUseWorkspace, email } = useFinanceSession();
   const [draft, update, apply] = useLiveSearch(state.q, position, (q) =>
     set({ q, offset: '', version: '' }),
   );
@@ -378,7 +382,7 @@ export function ResearchTopic({ topic }: { topic: string }) {
   const overviewRecords = active === 'overview' && !vendorRanking && topic !== 'bills';
   const RecordContainer = overviewRecords ? 'details' : 'div';
   const barRef = useRef<HTMLElement>(null);
-  const persistentBar = selected.size > 0 && actual && canEdit;
+  const persistentBar = selected.size > 0 && actual && canUseWorkspace;
   useEffect(() => {
     const bar = barRef.current;
     if (!persistentBar || !bar || typeof ResizeObserver === 'undefined') return;
@@ -408,7 +412,7 @@ export function ResearchTopic({ topic }: { topic: string }) {
     topic,
     heading: rowLabel.heading ?? label(rowLabel.singular),
     position,
-    canEdit,
+    canUseWorkspace,
     selected,
     pick,
   };
@@ -607,7 +611,7 @@ export function ResearchTopic({ topic }: { topic: string }) {
                       ' ' +
                       (data.total === 1 ? rowLabel.singular : plural)}
                 </span>
-                {canEdit && <SaveSearch context={context} />}
+                {canUseWorkspace && <SaveSearch context={context} />}
               </div>
               {data.sort_options && data.sort_options.length > 1 && (
                 <div className="inv-controls">
@@ -661,7 +665,7 @@ export function ResearchTopic({ topic }: { topic: string }) {
                   )}
                 </nav>
               )}
-              {canEdit && data.source_version && !!data.total && (
+              {canUseWorkspace && data.source_version && !!data.total && (
                 <aside
                   ref={barRef}
                   className="discovery-selection inv-topic-selection"
@@ -719,7 +723,7 @@ function ResearchRows({
   heading,
   topic,
   position,
-  canEdit,
+  canUseWorkspace,
   selected,
   pick,
 }: {
@@ -728,10 +732,11 @@ function ResearchRows({
   heading: string;
   topic: string;
   position: string;
-  canEdit: boolean;
+  canUseWorkspace: boolean;
   selected: Map<string, FindingChoice>;
   pick: (rows: RecordRow[], selected: boolean) => void;
 }) {
+  const { canEdit } = useFinanceSession();
   const mobile = useBand() === 'phone';
   const [opened, setOpen] = useState<string | null>(null);
   if (!items.length) return null;
@@ -821,6 +826,14 @@ function ResearchRows({
       );
     if (k === 'recipient' && r.path && ['giving-history', 'contributions'].includes(tab))
       return <Link to={withFrom(r.path, position)}>{value(k, r.fields[k] ?? null)}</Link>;
+    if (k === 'pdf' && !canEdit) {
+      const approved = publicCopyHref(r.approved_copy_url ?? r.citations[0]?.approved_copy_url);
+      return approved ? (
+        <Link to={withFrom(approved, position)}>Open public copy</Link>
+      ) : (
+        value(k, r.fields[k] ?? null)
+      );
+    }
     return k === 'pdf' && r.fields.pdf === 'saved' && r.path ? (
       <Link to={withFrom(r.path, position)} aria-label={'Open filing PDF for ' + r.title}>
         Open
@@ -853,6 +866,11 @@ function ResearchRows({
             <strong>{c.source}</strong>
             {c.locator && <> · {c.locator}</>}
             {c.retrieved_at && <> · Retrieved {formatDay(c.retrieved_at.slice(0, 10))}</>}
+            {publicCopyHref(c.approved_copy_url, c.pdf_page) && (
+              <Link to={withFrom(publicCopyHref(c.approved_copy_url, c.pdf_page)!, position)}>
+                Open public copy
+              </Link>
+            )}
             {c.document_id && (
               <>
                 {' '}
@@ -879,7 +897,7 @@ function ResearchRows({
                 {' '}
                 ·{' '}
                 <a href={c.source_url} target="_blank" rel="noreferrer">
-                  Publisher’s source
+                  {citationAction(c, 'Publisher’s source')}
                 </a>
               </>
             )}
@@ -898,7 +916,7 @@ function ResearchRows({
           <li className="inv-record" key={r.id}>
             <div className="inv-mobile-record-title">
               <h3>{identity(r)}</h3>
-              {canEdit && selectionBox(r)}
+              {canUseWorkspace && selectionBox(r)}
             </div>
             <dl>
               {columns.map((k) => (
@@ -928,7 +946,7 @@ function ResearchRows({
       <table>
         <thead>
           <tr>
-            {canEdit && (
+            {canUseWorkspace && (
               <th scope="col" className="inv-research-select-cell">
                 <label className="inv-research-pick">
                   <input
@@ -959,7 +977,7 @@ function ResearchRows({
           {items.map((r) => (
             <Fragment key={r.id}>
               <tr>
-                {canEdit && <td className="inv-research-select-cell">{selectionBox(r)}</td>}
+                {canUseWorkspace && <td className="inv-research-select-cell">{selectionBox(r)}</td>}
                 <th scope="row">{identity(r)}</th>
                 {columns.map((k) => (
                   <td key={k}>{fact(r, k)}</td>
@@ -981,7 +999,7 @@ function ResearchRows({
               </tr>
               {opened === r.id && (
                 <tr>
-                  <td colSpan={columns.length + (canEdit ? 3 : 2)}>{source(r)}</td>
+                  <td colSpan={columns.length + (canUseWorkspace ? 3 : 2)}>{source(r)}</td>
                 </tr>
               )}
             </Fragment>
