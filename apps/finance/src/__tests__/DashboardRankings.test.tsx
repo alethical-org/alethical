@@ -8,6 +8,8 @@ import {
   type RankingKind,
 } from '../investigation/DashboardRankings';
 import { navigate } from '../router';
+import { InvestigationEntry } from '../investigation/answerRequest';
+import { examples, rankingForQuestion } from '../investigation/dashboardMatches';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock('../auth/session', () => ({
@@ -21,7 +23,9 @@ vi.mock('../auth/session', () => ({
   }),
 }));
 let host: HTMLElement, root: Root;
-const entry = '/investigate?q=question&from=%2Fhome';
+const entry = (kind: RankingKind) =>
+  '/investigate?' +
+  new URLSearchParams({ q: examples.find((q) => rankingForQuestion(q) === kind)!, from: '/home' });
 const base = { source_version: 'filings-3', records: [], groups: [], total: 1 };
 const makeRow = (key: string, label: string, amount = '77.55') => ({
   key,
@@ -48,7 +52,7 @@ afterEach(async () => {
   host.remove();
   vi.unstubAllGlobals();
 });
-async function open(kind: RankingKind, read: (q: URLSearchParams) => unknown, path = entry) {
+async function open(kind: RankingKind, read: (q: URLSearchParams) => unknown, path = entry(kind)) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string) => {
@@ -62,7 +66,18 @@ async function open(kind: RankingKind, read: (q: URLSearchParams) => unknown, pa
   );
   await act(async () => {
     navigate(path);
-    root.render(<DashboardRankings kind={kind} question="question" />);
+    root.render(
+      <InvestigationEntry>
+        {(req) => (
+          <DashboardRankings
+            kind={kind}
+            question={req.state.q}
+            request={req.rankingRequest}
+            restored={req.restored}
+          />
+        )}
+      </InvestigationEntry>,
+    );
   });
 }
 function byText<T extends HTMLElement>(selector: string, text: string) {
@@ -120,7 +135,7 @@ it('keeps the two parties, periods and contributing rows distinct, down to the o
     version: 'filings-3',
   });
   expect(rankingBack(new URL(window.location.href))).toEqual({
-    to: entry,
+    to: entry('party-donors'),
     name: 'Republican donors',
   });
   const evidence = byText('button', 'View download row');
@@ -300,4 +315,53 @@ it('keeps a shorter donor list distinct from a party with no filed records', asy
 it('lets an ordinary account save a dashboard question in its own workspace', async () => {
   await open('party-donors', () => ({ ...base, groups: [makeGroup('dfl', 'DFL', [])] }));
   expect(byText('button', 'Save search')).toBeTruthy();
+});
+
+it.each(examples)(
+  'starts only the selected ranking while its screen is still loading: %s',
+  async (question) => {
+    const fetcher = vi.fn(async (_input: string) => new Response(JSON.stringify({ data: base })));
+    vi.stubGlobal('fetch', fetcher);
+    await act(async () => {
+      navigate(
+        '/investigate?' +
+          new URLSearchParams({
+            q: question,
+            rankGroup: 'a',
+            rankKey: 'b',
+            rankMeasure: 'total',
+            rankVersion: 'filings-3',
+            rankOffset: '50',
+          }),
+      );
+      root.render(<InvestigationEntry>{() => <p>Loading screen</p>}</InvestigationEntry>);
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const url = new URL(String(fetcher.mock.calls[0][0]));
+    expect(url.pathname).toBe(
+      '/api/v1/finance/investigations/dashboard-rankings/' + rankingForQuestion(question),
+    );
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      group: 'a',
+      key: 'b',
+      measure: 'total',
+      version: 'filings-3',
+      offset: '50',
+      limit: '50',
+    });
+  },
+);
+
+it('waits for the saved investigation before reading its ranking', async () => {
+  const fetcher = vi.fn(async (_input: string) => new Response('{}', { status: 404 }));
+  vi.stubGlobal('fetch', fetcher);
+  await act(async () => {
+    navigate(
+      '/investigate?' + new URLSearchParams({ q: examples[0], savedInvestigation: 'unknown' }),
+    );
+    root.render(<InvestigationEntry>{() => <p>Loading screen</p>}</InvestigationEntry>);
+  });
+  expect(fetcher.mock.calls.some((call) => String(call[0]).includes('/dashboard-rankings/'))).toBe(
+    false,
+  );
 });

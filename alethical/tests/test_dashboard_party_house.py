@@ -248,6 +248,55 @@ def test_unknown_paid_amount_and_unreadable_donor_do_not_become_zero(db, held):
     assert not house["groups"] and "amount paid" in house["note"]
 
 
+def test_each_party_pages_independently_and_keeps_its_whole_count(db, held):
+    for n, (party, name) in enumerate(
+        [("20003", "B"), ("20003", "A"), ("20008", "Only donor")], start=1
+    ):
+        _add_receipt(db, held, n, name, "1", party=party)
+    db.flush()
+
+    def page(offset):
+        groups = read_ranking(db, held, "party-donors", offset=offset, limit=1)[
+            "groups"
+        ]
+        return [(g["total"], [r["label"] for r in g["rows"]]) for g in groups]
+
+    assert page(0) == [(2, ["A"]), (1, ["Only donor"])]
+    assert page(1) == [(2, ["B"]), (1, [])]
+    assert page(2) == [(2, []), (1, [])]
+
+    # Missing evidence still withholds one party even beyond its last page.
+    _add_receipt(db, held, 4, "", "1", party="20008")
+    db.flush()
+    dfl, republican = read_ranking(db, held, "party-donors", offset=2, limit=1)[
+        "groups"
+    ]
+    assert dfl["total"] == 2 and dfl["rows"] == []
+    assert republican["total"] == 0 and "missing" in republican["note"]
+
+
+def test_house_paging_preserves_empty_totals_and_unpaid_rows_with_missing_fields(
+    db, held
+):
+    _add_payment(db, held, 1, "19761", "Printing", "100", unpaid="100")
+    db.flush()
+    empty = read_ranking(db, held, "house-spending")["groups"][0]
+    assert empty["total"] == 0 and empty["rows"] == []
+    _add_payment(db, held, 2, "19761", "Mailing", "1")
+    _add_payment(db, held, 3, "19761", "Advertising", "1")
+    db.flush()
+    page = read_ranking(db, held, "house-spending", offset=1, limit=1)["groups"][0]
+    assert page["total"] == 2 and [r["key"] for r in page["rows"]] == [
+        "Printing and mail"
+    ]
+    past = read_ranking(db, held, "house-spending", offset=2, limit=1)["groups"][0]
+    assert past["total"] == 2 and past["rows"] == []
+    _add_payment(db, held, 4, "19761", "Printing", "1", unpaid="1", in_kind=None)
+    db.flush()
+    withheld = read_ranking(db, held, "house-spending", offset=2, limit=1)
+    assert not withheld["groups"] and "missing" in withheld["note"]
+
+
 def test_closing_report_uses_registration_end_and_future_periods_stay_out(db, held):
     snapshot_id = held.filing_snapshot_id
     filer = db.get(m.CampaignFinanceFiler, (snapshot_id, "19761"))

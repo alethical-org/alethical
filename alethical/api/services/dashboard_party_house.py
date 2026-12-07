@@ -12,12 +12,16 @@ from alethical.api.services.finance_investigations import BOARD
 from alethical.api.services.finance_role_records import finding
 from alethical.api.services.investigation_documents import original_board_citation
 from alethical.db import models as m
+from alethical.pipeline import campaign_finance_filings as filings
 from alethical.pipeline import campaign_finance_reader as reader
 from alethical.pipeline.campaign_finance_filing_calendars import (
     printed_period_start_for_end,
 )
 
 PARTIES = {"dfl": ("20003", "DFL"), "republican": ("20008", "Republican")}
+INCOMPLETE_DONORS = (
+    "No verified ranking: a contribution is missing its amount, date or donor"
+)
 FIRST = date(2026, 1, 1)
 LAST = date(2026, 12, 31)
 Contribution = m.CampaignFinanceContributionRow
@@ -124,18 +128,31 @@ def _filing_scope(db, release, party):
     paired = release.paired_filings(dataset)
     filer = m.CampaignFinanceFiler
     report = m.CampaignFinanceFilingReport
-    snapshot = paired
-    if not snapshot or not db.scalar(
-        select(select(1).where(filer.snapshot_id == snapshot).exists())
-    ):
-        snapshot = db.scalar(
-            select(m.CampaignFinanceFilingCurrentSnapshot.snapshot_id).where(
-                m.CampaignFinanceFilingCurrentSnapshot.id.is_(True)
-            )
-        )
     copied = release.copied_at(dataset)
     if copied is None:
         return {}, []
+    memo = filings.pinned_memo(db)
+    if memo is not None and "snapshot" in memo:
+        live = memo["snapshot"]
+        current = live.id if live else None
+        current_is_paired = current == paired
+    else:
+        pointer = m.CampaignFinanceFilingCurrentSnapshot
+        current = (
+            select(pointer.snapshot_id).where(pointer.id.is_(True)).scalar_subquery()
+        )
+        current_is_paired = False
+    snapshot = current
+    if paired and not current_is_paired:
+        # An older paired snapshot is usable until its filer rows are pruned.
+        held = (
+            select(filer.snapshot_id)
+            .where(filer.snapshot_id == paired)
+            .limit(1)
+            .correlate(None)
+            .scalar_subquery()
+        )
+        snapshot = func.coalesce(held, current)
     # The Board puts a nominal Dec 31 cutoff on a closing year-end report
     # filed months earlier. A closed registration can cover only its lifetime.
     cutoff = func.least(report.cut_off_date, filer.termination_date)
@@ -145,11 +162,12 @@ def _filing_scope(db, release, party):
         report.filing_year == FIRST.year,
         report.cut_off_date.between(FIRST, LAST),
     ]
-    if not paired or snapshot != paired:
+    if not paired or not current_is_paired:
         # Independently refreshed files: only accept a report demonstrably held when
         # the row file was copied. Otherwise its later cutoff could overstate coverage.
         conditions.append(
             or_(
+                filer.snapshot_id == paired,
                 report.filed_date < copied.date(),
                 filer.captured_at <= copied,
                 and_(
@@ -296,19 +314,75 @@ def _ranked(db, conditions, key, label, value, offset, limit):
     )
 
 
-def _party_conditions(release, registration, end):
+def _party_conditions(release, cutoffs):
+    eligible = [
+        and_(
+            Contribution.recipient_reg_num == number,
+            or_(
+                Contribution.receipt_date.is_(None),
+                Contribution.receipt_date.between(FIRST, end),
+            ),
+        )
+        for number, end in cutoffs.items()
+    ]
     return [
         Contribution.snapshot_id == release.contributions.snapshot_id,
-        Contribution.recipient_reg_num == registration,
+        or_(*eligible),
         Contribution.year == FIRST.year,
-        or_(
-            Contribution.receipt_date.is_(None),
-            Contribution.receipt_date.between(FIRST, end),
-        ),
         Contribution.receipt_type == "Contribution",
         Contribution.recipient_type == "PTU",
         Contribution.recipient_subtype == "SPU",
     ]
+
+
+def _party_page(db, conditions, unknown, offset, limit):
+    """Rank donors within each party and check the entire party before paging."""
+    number, donor = Contribution.recipient_reg_num, _donor_key()
+    amount, label = func.sum(Contribution.amount), func.min(Contribution.contributor)
+    ranked = (
+        select(
+            number.label("party"),
+            donor.label("donor"),
+            label.label("name"),
+            amount.label("amount"),
+            func.count().label("receipts"),
+            func.bool_or(func.bool_or(unknown))
+            .over(partition_by=number)
+            .label("missing"),
+            func.count().over(partition_by=number).label("donors"),
+            func.row_number()
+            .over(partition_by=number, order_by=(amount.desc(), label, donor))
+            .label("position"),
+        )
+        .where(*conditions)
+        .group_by(number, donor)
+        .subquery()
+    )
+    # Row one carries the count and completeness even beyond the last page.
+    position = ranked.c.position
+    rows = db.execute(
+        select(ranked)
+        .where(or_(position == 1, position.between(offset + 1, offset + limit)))
+        .order_by(ranked.c.party, position)
+    )
+    pages = {}
+    for row in rows:
+        page = pages.setdefault(row.party, {"rows": [], "total": row.donors})
+        if row.missing:
+            page.update(
+                total=0,
+                note=INCOMPLETE_DONORS,
+            )
+        elif offset < row.position <= offset + limit:
+            page["rows"].append(
+                {
+                    "key": row.donor,
+                    "label": row.name,
+                    "amounts": {"total": str(row.amount)},
+                    "count": row.receipts,
+                }
+            )
+    return pages
 
 
 def _house_conditions(release, coverage):
@@ -475,6 +549,23 @@ def read_ranking(
             or (measure and not key)
         ):
             _error()
+        cutoffs = {
+            number: coverage[number][1]
+            for slug, (number, _) in PARTIES.items()
+            if number in coverage and (not group or slug == group)
+        }
+        unknown = or_(
+            Contribution.amount.is_(None),
+            Contribution.receipt_date.is_(None),
+            Contribution.contributor.is_(None),
+            Contribution.contributor == "",
+        )
+        conditions = _party_conditions(release, cutoffs) if cutoffs else []
+        pages = (
+            _party_page(db, conditions, unknown, offset, limit)
+            if cutoffs and not key
+            else {}
+        )
         for slug, (number, name) in PARTIES.items():
             if group and slug != group:
                 continue
@@ -482,44 +573,27 @@ def read_ranking(
             section = {"key": slug, "label": name, **period, "rows": [], "total": 0}
             if number not in coverage:
                 section["note"] = "No verified ranking for this period"
+            elif not key:
+                section.update(pages.get(number, {}))
             else:
-                conditions = _party_conditions(release, number, coverage[number][1])
-                unknown = or_(
-                    Contribution.amount.is_(None),
-                    Contribution.receipt_date.is_(None),
-                    Contribution.contributor.is_(None),
-                    Contribution.contributor == "",
-                )
                 if db.scalar(select(select(1).where(*conditions, unknown).exists())):
-                    section["note"] = (
-                        "No verified ranking: a contribution is missing its amount, date or donor"
-                    )
+                    section["note"] = INCOMPLETE_DONORS
                     base["groups"].append(section)
                     continue
-                if key:
-                    conditions.append(_donor_key() == key)
-                    records, n = _details(
-                        db, release, conditions, True, coverage, ids, offset, limit
-                    )
-                    label = db.scalar(
-                        select(func.min(Contribution.contributor)).where(*conditions)
-                    )
-                    return {
-                        **base,
-                        **period,
-                        "records": records,
-                        "total": n,
-                        "title": f"{label or 'Donor'} → {name}",
-                    }
-                section["rows"], section["total"] = _ranked(
-                    db,
-                    conditions,
-                    _donor_key(),
-                    Contribution.contributor,
-                    Contribution.amount,
-                    offset,
-                    limit,
+                conditions.append(_donor_key() == key)
+                records, n = _details(
+                    db, release, conditions, True, coverage, ids, offset, limit
                 )
+                label = db.scalar(
+                    select(func.min(Contribution.contributor)).where(*conditions)
+                )
+                return {
+                    **base,
+                    **period,
+                    "records": records,
+                    "total": n,
+                    "title": f"{label or 'Donor'} → {name}",
+                }
             base["groups"].append(section)
         base["total"] = max((s["total"] for s in base["groups"]), default=0)
         base["note"] = (
@@ -553,7 +627,21 @@ def read_ranking(
         Expense.in_kind.is_(None),
         func.lower(Expense.in_kind) != "no",
     )
-    if db.scalar(select(select(1).where(*conditions, unknown).exists())):
+    if not category:
+        # The category list is bounded. Keep unknown rows as their own group
+        # so even an incomplete, wholly unpaid expense still withholds the answer.
+        bucket = case((unknown, None), else_=_category())
+        amount = func.sum(spend)
+        category_totals = db.execute(
+            select(bucket, amount, func.count())
+            .where(*conditions, or_(unknown, Expense.amount != Expense.unpaid_amount))
+            .group_by(bucket)
+            .order_by(amount.desc(), bucket)
+        ).all()
+        incomplete = any(label is None for label, _, _ in category_totals)
+    else:
+        incomplete = db.scalar(select(select(1).where(*conditions, unknown).exists()))
+    if incomplete:
         return {
             **base,
             "note": "No verified ranking: a campaign expense is missing its date or the amount paid",
@@ -577,16 +665,28 @@ def read_ranking(
         return {**base, "records": records, "total": n, "title": title}
     if category:
         slug, label = "vendors:" + category, category + " vendors"
-        expr, names = (
+        rows, n = _ranked(
+            db,
+            conditions,
             _vendor_key(),
             func.coalesce(Expense.vendor_name, "Vendor name not reported"),
+            spend,
+            offset,
+            limit,
         )
     else:
         slug, label = "categories", "Expense categories"
-        expr = names = _category()
         base["excluded"] = missing
-    rows, n = _ranked(db, conditions, expr, names, spend, offset, limit)
-    if not category:
+        n = len(category_totals)
+        rows = [
+            {
+                "key": name,
+                "label": name,
+                "amounts": {"total": str(total)},
+                "count": count,
+            }
+            for name, total, count in category_totals[offset : offset + limit]
+        ]
         for row in rows:
             if row["key"] == "Uncategorized":
                 row["note"] = "Purpose as filed matched no category"

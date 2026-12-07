@@ -297,3 +297,75 @@ def test_printed_regular_period_is_distinct_from_later_download_dates(db):
     )
     assert details["records"][1]["fields"]["filing_cutoff"] == "2026-07-20"
     assert "after the regular filing cutoff" in details["note"]
+
+
+def test_donor_detail_follows_reviewed_identity_and_preserves_unidentified_rows(
+    db, monkeypatch
+):
+    register = _register(db)
+    _filer(db, register, CANDIDATE, name="State campaign", office="House")
+    published = Published(db)
+    source = published.contributions
+    # The donor proof reassigns an Individual row filed without a reliable
+    # contributor number to the checked registration. A different Lobbyist row
+    # lacks any number and must remain reachable without picking a name.
+    for n, kind, donor in [(1, "Individual", "20"), (2, "Lobbyist", None)]:
+        db.add(
+            m.CampaignFinanceContributionRow(
+                snapshot_id=source.id,
+                row_number=n,
+                recipient_reg_num=CANDIDATE,
+                recipient="State campaign",
+                recipient_type="PCC",
+                contributor="Donor",
+                contrib_reg_num=donor,
+                contrib_type=kind,
+                receipt_type="Contribution",
+                amount=Decimal("10"),
+                receipt_date=date(2026, 5, 1),
+                year=2026,
+            )
+        )
+    source.row_count = 2
+    db.commit()
+    monkeypatch.setattr(
+        dashboard,
+        "active_evidence",
+        lambda *args: {
+            "recipients": [
+                {
+                    "year": 2026,
+                    "registration_number": CANDIDATE,
+                    "donors": {"10": {"status": "agrees", "row_numbers": [1]}},
+                }
+            ]
+        },
+    )
+    release = _release(db)
+    group = "lobbyists-unverified"
+    expected = dashboard.read_ranking(db, release, LOBBYIST)["groups"][1]
+    assert {row["key"] for row in expected["rows"]} == {"reg:10", "row:2"}
+    corrected = dashboard.read_ranking(db, release, LOBBYIST, group=group, key="reg:10")
+    assert [r["fields"]["payer_registration"] for r in corrected["records"]] == ["10"]
+    unidentified = dashboard.read_ranking(
+        db, release, LOBBYIST, group=group, key="row:2"
+    )
+    assert (
+        unidentified["total"] == 1
+        and unidentified["records"][0]["fields"]["payer_registration"] is None
+    )
+    for wrong_key in ("reg:20", "row:1"):
+        with pytest.raises(HTTPException) as err:
+            dashboard.read_ranking(db, release, LOBBYIST, group=group, key=wrong_key)
+        assert err.value.status_code == 404
+
+
+def test_manifest_does_not_allow_reading_an_already_pruned_source(db):
+    _register(db)
+    Published(db, published_rows=1)
+    release = _release(db)
+    source = replace(release.independent_expenditures, checks=[])
+    manifest_release = replace(release, independent_expenditures=source)
+    with pytest.raises(HTTPException) as err:
+        dashboard.read_ranking(db, manifest_release, OUTSIDE)
+    assert err.value.status_code == 503

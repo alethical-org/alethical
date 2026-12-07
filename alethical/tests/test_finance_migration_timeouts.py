@@ -17,6 +17,7 @@ from alethical.tests.test_election_source_review_concurrency import isolated_eng
     "name, statement_start, expected",
     [
         ("0105_finance_purpose_search", "CREATE INDEX CONCURRENTLY", "8min"),
+        ("0108_dashboard_lobbyist_index", "CREATE INDEX CONCURRENTLY", "8min"),
         ("0106_donor_type_totals", "WITH target AS MATERIALIZED", "1min"),
     ],
 )
@@ -60,24 +61,25 @@ def test_finance_migration_restores_custom_timeout(
 def test_concurrent_migration_pins_the_same_supabase_project(
     isolated_engine, monkeypatch
 ):
-    migration = import_module("alethical.alembic.versions.0105_finance_purpose_search")
+    from alethical.alembic import index_build
+
     local = isolated_engine.url
     pooler = local.set(host="test.pooler.supabase.com", port=6543)
-    factory = migration.create_engine
+    factory = index_build.create_engine
     opened = []
 
     def open_local(url, **options):
         opened.append(url)
         return factory(local, **options)
 
-    monkeypatch.setattr(migration, "create_engine", open_local)
+    monkeypatch.setattr(index_build, "create_engine", open_local)
     with isolated_engine.connect() as conn:
         monkeypatch.setattr(conn.engine, "url", pooler)
         ctx = MigrationContext.configure(conn)
         with (
             Operations.context(ctx),
             ctx.begin_transaction(),
-            migration._index_connection() as pinned,
+            index_build.index_connection() as pinned,
         ):
             assert pinned is not conn
             assert pinned.scalar(text("SHOW statement_timeout")) == "8min"

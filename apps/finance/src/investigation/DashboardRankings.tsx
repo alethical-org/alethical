@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { apiPath, useRead } from '../api/read';
+import {
+  rankingPageSize as pageSize,
+  type RankingGroup as Group,
+  type RankingRequest,
+} from './rankingRequest';
 import { useFinanceSession } from '../auth/session';
 import { Link, useLocation } from '../router';
 import { returnTarget, withFrom } from '../returnContext';
@@ -7,41 +11,12 @@ import { readDraft, saveDraft } from '../ui/drafts';
 import { formatDay, formatMoney } from '../ui/money';
 import { SaveSearch, SaveInvestigation, KeepFindings } from '../workspace/actions';
 import type { FindingChoice, SavedInvestigation } from '../workspace/api';
-import type { Finding } from './Investigation';
+
 import { DashboardRankingsRecords } from './DashboardRankingsRecords';
 import './DashboardRankings.css';
 
 export type RankingKind =
   'party-donors' | 'house-spending' | 'lobbyist-donors' | 'outside-spending';
-type RankingRow = {
-  key: string;
-  label: string;
-  amounts: Record<string, string | null>;
-  count?: number;
-  counts?: Record<string, number>;
-  note?: string;
-};
-type Group = {
-  key: string;
-  label: string;
-  from_date?: string | null;
-  to_date?: string | null;
-  rows: RankingRow[];
-  note?: string;
-  total?: number;
-};
-type Ranking = {
-  from_date?: string | null;
-  to_date?: string | null;
-  excluded?: { label: string; reason: string }[];
-  groups: Group[];
-  records: Finding[];
-  total: number;
-  title?: string;
-  note?: string;
-  source_version?: string;
-};
-const pageSize = 50;
 const outsideMeasures = ['support', 'oppose', 'unreported'];
 const measures: Record<string, string> = {
   support: 'Support',
@@ -257,27 +232,15 @@ export function DashboardRankings({
   kind,
   question,
   restored,
+  request,
 }: {
+  request: RankingRequest;
   kind: RankingKind;
   question: string;
   restored?: SavedInvestigation | null;
 }) {
   const location = useLocation();
-  const group = location.searchParams.get('rankGroup') ?? '';
-  const key = location.searchParams.get('rankKey') ?? '';
-  const measure = location.searchParams.get('rankMeasure') ?? '';
-  const requested = Number(location.searchParams.get('rankOffset'));
-  const offset = Number.isSafeInteger(requested) && requested > 0 ? requested : 0;
-  const version = restored?.source_version || location.searchParams.get('rankVersion');
-  const path = apiPath(['finance', 'investigations', 'dashboard-rankings', kind], {
-    group,
-    key,
-    measure,
-    limit: pageSize,
-    offset,
-    version,
-  });
-  const read = useRead<Ranking>(path, { sharePending: true });
+  const { group, key, measure, offset, version, path, read } = request;
   const answer = read.data;
   const { canUseWorkspace, userId } = useFinanceSession();
   const back = rankingBack(location);
