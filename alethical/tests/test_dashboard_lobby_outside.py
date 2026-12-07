@@ -1,5 +1,6 @@
 """Dashboard totals, their source rows and their evidence boundaries."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
@@ -95,6 +96,35 @@ def test_direction_totals_keep_zero_unknown_original_rows_and_filter_selection(d
     with pytest.raises(HTTPException) as err:
         dashboard.read_ranking(db, _release(db), OUTSIDE)
     assert err.value.status_code == 503
+
+
+def test_spender_omitted_from_download_uses_only_its_exact_board_registration(db):
+    register = _register(db)
+    _filer(db, register, CANDIDATE, name="State campaign", office="House")
+    _filer(
+        db,
+        register,
+        "30809",
+        name="Filed name",
+        kind=m.CampaignFinanceFilerKind.political_committee_or_fund,
+    )
+    published = Published(db, published_rows=2)
+    for reg in ("30809", "40000"):
+        _independent(db, published.independent, year=2026, spender="", spender_reg=reg)
+    db.commit()
+    release = _release(db)
+    rows = dashboard.read_ranking(db, release, OUTSIDE)["groups"][0]["rows"]
+    assert {r["key"]: r["label"] for r in rows} == {
+        "reg:30809": "Filed name",
+        "reg:40000": "Spender registration 40000",
+    }
+    detail = dashboard.read_ranking(
+        db, release, OUTSIDE, group="outside", key="reg:30809", measure="total"
+    )
+    assert (
+        detail["title"] == "Filed name"
+        and detail["records"][0]["fields"]["payer"] == "Filed name"
+    )
 
 
 def test_missing_amount_withholds_spender_and_directs_to_rows(db):
@@ -232,3 +262,38 @@ def test_one_unverified_gift_withholds_whole_donor_with_a_specific_reason(
     db.scalar(select(m.CampaignFinanceStatedSplit)).amendment_index = None
     db.commit()
     assert dashboard.read_ranking(db, release, LOBBYIST)["groups"][0]["total"] == 0
+
+
+def test_printed_regular_period_is_distinct_from_later_download_dates(db):
+    """A late payment can be in the download while outside the regular report."""
+    register = _register(db)
+    _filer(db, register, CANDIDATE, name="State campaign", office="House")
+    published = Published(db, published_rows=2)
+    db.add_all(
+        [
+            m.CampaignFinanceFilingReport(
+                snapshot_id=register.id,
+                row_number=idx,
+                registration_number=FUND,
+                filing_year=2026,
+                report_type="PP",
+                cut_off_date=end,
+                special_election=False,
+                effective_amendment_index=1,
+            )
+            for idx, end in enumerate((date(2026, 7, 20), date(2026, 12, 31)), start=1)
+        ]
+    )
+    _independent(db, published.independent, year=2026, on=date(2026, 7, 1))
+    _independent(db, published.independent, year=2026, on=date(2026, 8, 3))
+    db.commit()
+    release = replace(_release(db), filing_snapshot_id=register.id)
+    group = dashboard.read_ranking(db, release, OUTSIDE)["groups"][0]
+    assert group["from_date"] == "2026-01-01"
+    assert group["to_date"] == "2026-07-20"
+    assert "Board download payment dates Jul 1 to Aug 3, 2026" in group["note"]
+    details = dashboard.read_ranking(
+        db, release, OUTSIDE, group="outside", key=f"reg:{FUND}", measure="support"
+    )
+    assert details["records"][1]["fields"]["filing_cutoff"] == "2026-07-20"
+    assert "after the regular filing cutoff" in details["note"]

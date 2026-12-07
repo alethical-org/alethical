@@ -39,6 +39,18 @@ Filer = m.CampaignFinanceFiler
 Split = m.CampaignFinanceStatedSplit
 Report = m.CampaignFinanceFilingReport
 CANDIDATE = m.CampaignFinanceFilerKind.candidate_committee
+STATE_OFFICES = {
+    "House",
+    "Senate",
+    "Governor",
+    "Lieutenant Governor",
+    "Secretary of State",
+    "State Auditor",
+    "Attorney General",
+    "District Court",
+    "Appellate Court",
+    "Supreme Court",
+}
 DIRECTIONS = {
     "support": "Support",
     "oppose": "Oppose",
@@ -155,6 +167,7 @@ def _candidate_match(reg, snapshot):
         Filer.snapshot_id == snapshot,
         Filer.registration_number == reg,
         Filer.kind == CANDIDATE,
+        Filer.office.in_(STATE_OFFICES),
     )
 
 
@@ -216,12 +229,32 @@ def _outside(db, release, *, key, group, measure, offset, limit, ids):
         if release.paired_filings(source.dataset) == filing_id
         else {}
     )
+    # An expense can omit the spender's printed name while supplying its
+    # registration number. Only that exact filing-register entry may name it.
+    names = dict(
+        db.execute(
+            select(Filer.registration_number, Filer.name).where(
+                Filer.snapshot_id == filing_id,
+                Filer.registration_number.in_(
+                    scoped(Expense.spender_reg_num).distinct()
+                ),
+            )
+        ).all()
+    )
+
+    def spender_name(filed_name, registration):
+        if filed_name and filed_name.strip():
+            return filed_name.strip()
+        if registration and registration != "0":
+            return names.get(registration) or f"Spender registration {registration}"
+        return "Spender not named"
+
     version = f"{release.id}:{filing_id}"
     if key is None:
         summaries = db.execute(
             scoped(
                 spender.label("spender"),
-                func.min(Expense.spender).label("name"),
+                func.min(func.nullif(func.trim(Expense.spender), "")).label("name"),
                 direction.label("direction"),
                 func.count().label("n"),
                 func.count(Expense.amount).label("present"),
@@ -239,7 +272,12 @@ def _outside(db, release, *, key, group, measure, offset, limit, ids):
                 row.spender,
                 {
                     "key": row.spender,
-                    "label": row.name or "Spender not named",
+                    "label": spender_name(
+                        row.name,
+                        row.spender.removeprefix("reg:")
+                        if row.spender.startswith("reg:")
+                        else None,
+                    ),
                     "count": 0,
                     "amounts": dict.fromkeys(DIRECTIONS, Decimal(0)),
                     "counts": dict.fromkeys(DIRECTIONS, 0),
@@ -278,7 +316,7 @@ def _outside(db, release, *, key, group, measure, offset, limit, ids):
             if observed_dates
             else ""
         )
-        section["note"] = ". ".join(
+        section["note"] = " · ".join(
             filter(
                 None,
                 [
@@ -315,7 +353,11 @@ def _outside(db, release, *, key, group, measure, offset, limit, ids):
     where.append(spender == key)
     # Validate the same group as the summary even when selecting saved IDs.
     inventory = db.execute(
-        scoped(func.count(), func.count(Expense.amount), func.min(Expense.spender))
+        scoped(
+            func.count(),
+            func.count(Expense.amount),
+            func.min(func.nullif(func.trim(Expense.spender), "")),
+        )
     ).one()
     if not inventory[0] or (
         (group == "outside-incomplete") != (inventory[0] != inventory[1])
@@ -337,7 +379,7 @@ def _outside(db, release, *, key, group, measure, offset, limit, ids):
     ).all()
     findings = []
     for payment, side in rows:
-        name = payment.spender or "Spender not named"
+        name = spender_name(payment.spender, payment.spender_reg_num)
         when = (
             payment.transaction_date.isoformat() if payment.transaction_date else None
         )
@@ -378,15 +420,17 @@ def _outside(db, release, *, key, group, measure, offset, limit, ids):
         "groups": [],
         "records": findings,
         "total": total,
-        "title": f"{inventory[2] or 'Spender not named'}"
+        "title": spender_name(
+            inventory[2], key.removeprefix("reg:") if key.startswith("reg:") else None
+        )
         + (f" · {DIRECTIONS[measure]}" if measure in DIRECTIONS else ""),
         "from_date": start.isoformat() if start else None,
         "to_date": end.isoformat() if end else None,
         "note": _bulk_dates(*span)
         + (
-            ". Regular filing period unavailable"
+            " · Regular filing period unavailable"
             if end is None
-            else ". Includes payments after the regular filing cutoff"
+            else " · Includes payments after the regular filing cutoff"
             if span[1] and span[1] > end
             else ""
         ),
@@ -505,6 +549,8 @@ def _donor_groups(db, source, filing_id, calendar, observed):
                 and record.cut_off_date <= observed.date()
                 and record.filings_snapshot_id == filing_id
                 and record.amendment_index is not None
+                and record.self_test == "passed"
+                and record.status == m.CampaignFinanceStatedSplitStatus.agrees
             )
             else None
         )
@@ -536,6 +582,7 @@ def _donor_groups(db, source, filing_id, calendar, observed):
                 select(Filer.registration_number).where(
                     Filer.snapshot_id == filing_id,
                     Filer.kind == CANDIDATE,
+                    Filer.office.in_(STATE_OFFICES),
                     Filer.registration_number.in_(
                         [recipient for _, recipient in rejected]
                     ),
@@ -647,7 +694,7 @@ def _lobby(db, release, *, key, group, measure, offset, limit, ids):
                 reason
                 or f"Filed donor and registration {donor_key.removeprefix('reg:')} verified on each gift date"
             )
-            detail["note"] = ". ".join(filter(None, [identity, coverage]))
+            detail["note"] = " · ".join(filter(None, [identity, coverage]))
             return detail
     if key is not None:
         raise HTTPException(404, "This donor is outside the selected ranking")
@@ -665,12 +712,12 @@ def _lobby(db, release, *, key, group, measure, offset, limit, ids):
             if not section["rows"]:
                 section["note"] = "No verified ranking for this period"
             elif unverified:
-                section["note"] = ". ".join(
+                section["note"] = " · ".join(
                     filter(
                         None,
                         [
                             section["note"],
-                            f"{unverified} donors have unverified totals and are outside this ranking",
+                            f"{unverified} donors are outside this ranking pending verification",
                         ],
                     )
                 )
