@@ -244,6 +244,8 @@ function GroupTable({
             </tbody>
           </table>
         </div>
+      ) : (group.total ?? 0) > 0 ? (
+        <p className="rank-note">No more results in this list</p>
       ) : (
         !group.note && <p className="rank-note">No matching records for this period</p>
       )}
@@ -380,7 +382,7 @@ export function DashboardRankings({
           {key && answer?.title ? answer.title : 'Results for “' + question + '”'}
         </h1>
         {groupCoverage ? (
-          <p>Statewide party registrations only · local units and caucuses excluded</p>
+          <p>Only gifts to the two state parties are included</p>
         ) : (
           (coverage || (kind === 'lobbyist-donors' && !recordView)) && (
             <div className="rank-fixed">

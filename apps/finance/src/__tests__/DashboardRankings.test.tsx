@@ -278,3 +278,20 @@ it('keeps zero spend with evidence distinct from a direction with no rows and pi
   expect(last.get('version')).toBe('filings-3');
   expect(host.querySelector('.rank-paging')?.textContent).toBe('Previous');
 });
+
+it('keeps a shorter donor list distinct from a party with no filed records', async () => {
+  await open('party-donors', (q) => ({
+    ...base,
+    groups: [
+      {
+        ...makeGroup('dfl', 'DFL', q.has('offset') ? [] : [makeRow('a', 'First donor')]),
+        total: 1,
+      },
+      { ...makeGroup('republican', 'Republican', [makeRow('b', 'Another donor')]), total: 51 },
+    ],
+    total: 51,
+  }));
+  await click(byText('a', 'Next'));
+  expect(host.textContent).toContain('No more results in this list');
+  expect(host.textContent).not.toContain('No matching records for this period');
+});
