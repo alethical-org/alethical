@@ -270,10 +270,9 @@ class TestItWatchesWhatVercelActuallyBuildsFrom:
         assert "patches" in check.website_paths()
         assert "packages/shared" in check.website_paths()
         finance_config = json.loads((ROOT / "apps/finance/vercel.json").read_text())
-        assert (
-            "packages/shared"
-            in finance_config["ignoreCommand"].split(" -- ", 1)[1].split()
-        )
+        finance_paths = finance_config["ignoreCommand"].split(" -- ", 1)[1].split()
+        assert "packages/shared" in finance_paths
+        assert "apps/frontend/src/lib/auth" in finance_paths
 
     def test_the_stamps_name_matches_the_script_that_writes_it(self):
         writer = (ROOT / "apps/frontend/scripts/stamp-release-commit.mjs").read_text()

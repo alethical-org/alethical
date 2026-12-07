@@ -4,7 +4,7 @@
   "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
   "buildCommand": "pnpm run build",
   "outputDirectory": "dist",
-  "ignoreCommand": "cd ../.. && bash scripts/vercel-ignore-build.sh -- apps/finance packages/shared pnpm-lock.yaml pnpm-workspace.yaml package.json patches",
+  "ignoreCommand": "cd ../.. && bash scripts/vercel-ignore-build.sh -- apps/finance apps/frontend/src/lib/auth packages/shared pnpm-lock.yaml pnpm-workspace.yaml package.json patches",
   "trailingSlash": false,
   "rewrites": [
     {
