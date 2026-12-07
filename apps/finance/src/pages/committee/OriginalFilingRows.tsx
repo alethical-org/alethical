@@ -3,7 +3,8 @@ import { apiPath, useRead } from '../../api/read';
 import { withFrom } from '../../returnContext';
 import { Link } from '../../router';
 import { money } from '../../workspace/outputs';
-import { day, heldSourcePath } from '../../workspace/pieces';
+import { citationAction } from '../../sourceLinks';
+import { day, external, heldSourcePath } from '../../workspace/pieces';
 import type { Citation } from '../../workspace/api';
 import './filingMoneyFlow.css';
 
@@ -29,7 +30,39 @@ type View = 'receipts' | 'chamber' | 'vendor' | 'candidate';
 
 export function filingRowPath(citation: Citation, row: string) {
   const path = heldSourcePath(citation);
-  return path && path + '&row=' + encodeURIComponent(row);
+  return path && citation.document_id ? path + '&row=' + encodeURIComponent(row) : path;
+}
+
+export function FilingSourceLink({
+  citation,
+  row,
+  here,
+  returnKey,
+  label,
+  className,
+}: {
+  citation?: Citation;
+  row: string;
+  here: string;
+  returnKey: string;
+  label: string;
+  className?: string;
+}) {
+  if (!citation) return null;
+  const path = filingRowPath(citation, row);
+  if (path)
+    return (
+      <Link to={withFrom(path, here)} className={className} data-return-key={returnKey}>
+        {citationAction(citation, label)}
+      </Link>
+    );
+  const directory =
+    citation.link_purpose === 'View source directory' && external(citation.source_url);
+  return directory ? (
+    <a className={className} href={directory} target="_blank" rel="noreferrer">
+      View source directory
+    </a>
+  ) : null;
 }
 
 export function OriginalFilingRows({ view, here }: { view: View; here: string }) {
@@ -79,7 +112,6 @@ export function OriginalFilingRows({ view, here }: { view: View; here: string })
                 view === 'candidate' ? read.data?.findings.find((r) => r.id === 'purpose') : null;
               const sourceId = purpose?.id ?? id;
               const citation = view === 'candidate' ? purpose?.citations[0] : citations[0];
-              const source = citation && filingRowPath(citation, sourceId);
               return (
                 <tr key={id}>
                   <th scope="row">{receipts ? f.contributor : f.to_name}</th>
@@ -92,14 +124,13 @@ export function OriginalFilingRows({ view, here }: { view: View; here: string })
                       : `${view === 'candidate' ? 'Mail ads in support' : 'Mail ads supporting Jim Abeler'} · ${day(f.payment_date)}`}
                   </td>
                   <td data-label="Source">
-                    {source && (
-                      <Link
-                        data-return-key={'ledger-' + view + '-' + sourceId}
-                        to={withFrom(source, here)}
-                      >
-                        View {receipts ? 'Schedule A1-CR' : 'Schedule B3'}
-                      </Link>
-                    )}
+                    <FilingSourceLink
+                      citation={citation}
+                      row={sourceId}
+                      here={here}
+                      returnKey={'ledger-' + view + '-' + sourceId}
+                      label={receipts ? 'View Schedule A1-CR' : 'View Schedule B3'}
+                    />
                   </td>
                 </tr>
               );

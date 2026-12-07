@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { InvestigationRequest } from './answerRequest';
 import { useFinanceSession } from '../auth/session';
+import { publicCopyHref, citationAction, portableSourceUrl } from '../sourceLinks';
 import { Link, useLocation } from '../router';
 import { withFrom, returnTarget } from '../returnContext';
 import { hrefFor } from '../routes';
@@ -25,6 +26,8 @@ const FilingMoneyFlow = lazy(async () => ({
 }));
 type Citation = {
   source: string;
+  approved_copy_url?: string | null;
+  link_purpose?: string | null;
   source_url?: string;
   locator?: string;
   retrieved_at?: string;
@@ -159,7 +162,14 @@ function EvidenceContent({ finding, position }: { finding: Finding; position: st
     finding.title,
     ...amounts.map(([label, value]) => label + ' · ' + value),
     ...finding.citations.map((c) =>
-      [c.source, c.locator, c.retrieved_at, c.source_url].filter(Boolean).join(' · '),
+      [
+        c.source,
+        c.locator,
+        c.retrieved_at,
+        c.source_url && portableSourceUrl(c.source_url, c.pdf_page),
+      ]
+        .filter(Boolean)
+        .join(' · '),
     ),
   ].join('\n');
   return (
@@ -176,6 +186,11 @@ function EvidenceContent({ finding, position }: { finding: Finding; position: st
             {c.locator && <> · {c.locator}</>}
           </p>
           {c.retrieved_at && <p>Retrieved {formatDay(c.retrieved_at.slice(0, 10))}</p>}
+          {publicCopyHref(c.approved_copy_url, c.pdf_page) && (
+            <Link to={withFrom(publicCopyHref(c.approved_copy_url, c.pdf_page)!, position)}>
+              Open public copy
+            </Link>
+          )}
           {c.document_id && c.original_url?.startsWith('/api/') && (
             <Link
               to={withFrom(
@@ -203,7 +218,7 @@ function EvidenceContent({ finding, position }: { finding: Finding; position: st
           {c.source_url && !c.original_url && /^https?:\/\//.test(c.source_url) && (
             <p>
               <a href={c.source_url} target="_blank" rel="noreferrer">
-                Open publisher’s source
+                {citationAction(c, 'Open publisher’s source')}
               </a>
             </p>
           )}

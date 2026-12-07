@@ -4,6 +4,7 @@ import { readDraft, saveDraft } from '../ui/drafts';
 import { useBand } from '../ui/band';
 import { apiPath, useRead } from '../api/read';
 import { useFinanceSession } from '../auth/session';
+import { publicCopyHref, citationAction } from '../sourceLinks';
 import { Link, useLocation } from '../router';
 import { returnTarget, withFrom } from '../returnContext';
 import { useLiveSearch } from '../search/useLiveSearch';
@@ -24,6 +25,8 @@ import type { FilingAbout } from '../pages/media/types';
 
 type Citation = {
   source: string;
+  approved_copy_url?: string | null;
+  link_purpose?: string | null;
   source_url: string | null;
   locator: string | null;
   retrieved_at: string | null;
@@ -33,6 +36,7 @@ type Citation = {
   pdf_page?: number;
 };
 type RecordRow = {
+  approved_copy_url?: string | null;
   id: string;
   title: string;
   path?: string;
@@ -732,6 +736,7 @@ function ResearchRows({
   selected: Map<string, FindingChoice>;
   pick: (rows: RecordRow[], selected: boolean) => void;
 }) {
+  const { canEdit } = useFinanceSession();
   const mobile = useBand() === 'phone';
   const [opened, setOpen] = useState<string | null>(null);
   if (!items.length) return null;
@@ -821,6 +826,14 @@ function ResearchRows({
       );
     if (k === 'recipient' && r.path && ['giving-history', 'contributions'].includes(tab))
       return <Link to={withFrom(r.path, position)}>{value(k, r.fields[k] ?? null)}</Link>;
+    if (k === 'pdf' && !canEdit) {
+      const approved = publicCopyHref(r.approved_copy_url ?? r.citations[0]?.approved_copy_url);
+      return approved ? (
+        <Link to={withFrom(approved, position)}>Open public copy</Link>
+      ) : (
+        value(k, r.fields[k] ?? null)
+      );
+    }
     return k === 'pdf' && r.fields.pdf === 'saved' && r.path ? (
       <Link to={withFrom(r.path, position)} aria-label={'Open filing PDF for ' + r.title}>
         Open
@@ -853,6 +866,11 @@ function ResearchRows({
             <strong>{c.source}</strong>
             {c.locator && <> · {c.locator}</>}
             {c.retrieved_at && <> · Retrieved {formatDay(c.retrieved_at.slice(0, 10))}</>}
+            {publicCopyHref(c.approved_copy_url, c.pdf_page) && (
+              <Link to={withFrom(publicCopyHref(c.approved_copy_url, c.pdf_page)!, position)}>
+                Open public copy
+              </Link>
+            )}
             {c.document_id && (
               <>
                 {' '}
@@ -879,7 +897,7 @@ function ResearchRows({
                 {' '}
                 ·{' '}
                 <a href={c.source_url} target="_blank" rel="noreferrer">
-                  Publisher’s source
+                  {citationAction(c, 'Publisher’s source')}
                 </a>
               </>
             )}

@@ -23,6 +23,7 @@ export type Selection = {
 } & ({ mode: 'selected'; ids: string[] } | { mode: 'all_filtered'; evidence_set_id?: string });
 export interface Citation {
   source: string;
+  approved_copy_url?: string | null;
   source_url: string | null;
   retrieved_at: string | null;
   locator: string | null;

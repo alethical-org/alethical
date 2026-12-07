@@ -45,6 +45,17 @@ describe('safeReturnPath', () => {
     );
   });
 
+  it('keeps a section name but strips credential fragments and query parameters', () => {
+    expect(safeReturnPath('/lobbying/lobbyists/123?year=2025#contributions', true)).toBe(
+      '/lobbying/lobbyists/123?year=2025#contributions',
+    );
+    expect(safeReturnPath('/home?year=2025&token_hash=discard#access_token=discard', true)).toBe(
+      '/home?year=2025',
+    );
+    expect(safeReturnPath('/home#auth_action=account-code&token_hash=discard', true)).toBe('/home');
+    expect(safeReturnPath('/money/committees/../../auth/return#landing', true)).toBe('/home');
+  });
+
   it('returns to the landing page while the signed-in screens are off', () => {
     expect(safeReturnPath('/home?q=hortman', false)).toBe('/');
   });

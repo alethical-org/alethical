@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { apiPath, useRead } from '../../api/read';
 import { centralDateLabel } from '@alethical/shared/moneyLanding';
 import { Link } from '../../router';
+import { BOARD_DIRECTORY } from '../../sourceLinks';
 import { hrefFor } from '../../routes';
 import { withFrom } from '../../returnContext';
 
@@ -83,7 +84,9 @@ export function RegistrationHistory({
                     State entity {r.entity_id}
                   </p>
                   <a href={r.source_url} target="_blank" rel="noreferrer">
-                    Board registration download
+                    {r.source_url === BOARD_DIRECTORY
+                      ? 'View source directory'
+                      : 'Board registration download'}
                   </a>
                 </details>
               </li>

@@ -11,6 +11,7 @@ import { reportedMoneyLabel } from '../pages/elections/format';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock('../auth/session', () => ({
   useFinanceSession: () => ({
+    canEdit: true,
     apiBaseUrl: 'https://api.example.test',
     accessToken: 'private-token',
     status: 'granted',

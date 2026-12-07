@@ -14,6 +14,7 @@ export interface Sources {
   text_reader_version: string;
 }
 export interface FileRow {
+  approved_copy_url?: string | null;
   key: string;
   name: string;
   label: string;
@@ -258,6 +259,7 @@ export interface FilingAbout {
   complete: boolean;
 }
 export interface FilingRow {
+  approved_copy_url?: string | null;
   key: string;
   name: string;
   folder: string;

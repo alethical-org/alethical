@@ -12,7 +12,7 @@ import { SignIn } from './pages/SignIn';
 import { Checking, NotFound, Unavailable } from './pages/Status';
 import { navigate, useLocation } from './router';
 import { DeferredScreen, lazyScreen, ScreenReady, useScreenFocus } from './routeLoading';
-import { isBuilt, matchRoute, type RouteMatch, type RouteName } from './routes';
+import { isBuilt, matchRoute, safeReturnPath, type RouteMatch, type RouteName } from './routes';
 import { AppShell } from './shell/AppShell';
 import './ui/finance.css';
 
@@ -128,6 +128,7 @@ const SCREENS: Partial<Record<RouteName, (match: RouteMatch) => ReactNode>> = {
   'vendor-names': () => <VendorNames />,
   'research-topic': (match) => <ResearchTopic topic={match.params.topic} />,
   research: () => <ResearchDirectory />,
+  'public-copy': (match) => <SourceDocument id={match.params.id} publicCopy />,
   'source-document': (match) => <SourceDocument id={match.params.id} />,
   reports: (match) => <WorkspacePage page="reports" id={match.params.id} />,
   report: (match) => <WorkspacePage page="report" id={match.params.id} />,
@@ -198,9 +199,12 @@ export function App() {
   useEffect(() => {
     if (retiredInvestorRoute) {
       const next = new URLSearchParams(location.search).get('next');
-      navigate(next ? '/sign-in?' + new URLSearchParams({ next }) : '/sign-in', { replace: true });
+      navigate(
+        next ? '/sign-in?' + new URLSearchParams({ next: safeReturnPath(next, true) }) : '/sign-in',
+        { replace: true },
+      );
     } else if (!signedOutRoute && status === 'signed-out') {
-      const next = location.pathname + location.search;
+      const next = safeReturnPath(location.pathname + location.search + window.location.hash, true);
       navigate(`/sign-in?next=${encodeURIComponent(next)}`, {
         replace: true,
       });

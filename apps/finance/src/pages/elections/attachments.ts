@@ -8,6 +8,7 @@ export interface ElectionAttachment {
   objectUrl: string | null;
   contentType: string | null;
   accessDenied: boolean;
+  restricted: boolean;
   changed: boolean;
   retry: () => void;
 }
@@ -68,6 +69,7 @@ export function useElectionAttachment(path: string | null): ElectionAttachment {
   const {
     apiBaseUrl,
     accessToken,
+    canEdit,
     email,
     status,
     revoked,
@@ -79,12 +81,13 @@ export function useElectionAttachment(path: string | null): ElectionAttachment {
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
   const allowed = status === 'granted' && !revoked && !!accessToken;
   const valid = path !== null && retainedPath(path);
-  const key = JSON.stringify([apiBaseUrl, accessToken, email, allowed, path, attempt]);
+  const key = JSON.stringify([apiBaseUrl, accessToken, email, allowed, canEdit, path, attempt]);
   const [answer, setAnswer] = useState<{
     key: string;
     objectUrl: string | null;
     contentType: string | null;
     accessDenied: boolean;
+    restricted: boolean;
     changed: boolean;
   } | null>(null);
 
@@ -94,6 +97,7 @@ export function useElectionAttachment(path: string | null): ElectionAttachment {
     let live = true;
     let objectUrl: string | null = null;
     let accessDenied = false;
+    let restricted = false;
     let changed = false;
     const timer = window.setTimeout(() => controller.abort(), requestTimeoutMs(path));
     void fetch(`${apiBaseUrl.replace(/\/+$/, '')}/api/v1/${path}`, {
@@ -103,6 +107,7 @@ export function useElectionAttachment(path: string | null): ElectionAttachment {
       signal: controller.signal,
     })
       .then(async (response) => {
+        restricted = response.status === 403;
         accessDenied = response.status === 401 || response.status === 403;
         if (response.status === 409) {
           const problem = await response.json().catch(() => null);
@@ -124,13 +129,14 @@ export function useElectionAttachment(path: string | null): ElectionAttachment {
           objectUrl,
           contentType: blob.type,
           accessDenied: false,
+          restricted: false,
           changed: false,
         });
       })
       .catch(() => {
         if (live) {
-          setAnswer({ key, objectUrl: null, contentType: null, accessDenied, changed });
-          if (accessDenied) accessCheck.current?.();
+          setAnswer({ key, objectUrl: null, contentType: null, accessDenied, restricted, changed });
+          if (accessDenied && (!restricted || canEdit)) accessCheck.current?.();
         }
       })
       .finally(() => window.clearTimeout(timer));
@@ -140,7 +146,7 @@ export function useElectionAttachment(path: string | null): ElectionAttachment {
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [key, apiBaseUrl, accessToken, allowed, valid, path]);
+  }, [key, apiBaseUrl, accessToken, canEdit, allowed, valid, path]);
 
   const current = answer?.key === key ? answer : null;
   const state =
@@ -158,6 +164,7 @@ export function useElectionAttachment(path: string | null): ElectionAttachment {
     objectUrl: state === 'ready' ? (current?.objectUrl ?? null) : null,
     contentType: state === 'ready' ? (current?.contentType ?? null) : null,
     accessDenied: current?.accessDenied ?? false,
+    restricted: current?.restricted ?? false,
     changed: current?.changed ?? false,
     retry,
   };

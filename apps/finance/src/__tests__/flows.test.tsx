@@ -611,6 +611,26 @@ describe('the return page', () => {
     expect(new URLSearchParams(window.location.search).get('next')).toBe(destination);
   });
 
+  it('returns from Google to the original lobbyist section', async () => {
+    const destination = '/lobbying/lobbyists/123?year=2025#contributions';
+    await render(destination, fakeSupabase(null).client, answering(401));
+    expect(new URLSearchParams(window.location.search).get('next')).toBe(destination);
+    const google = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Continue with Google',
+    )!;
+    await act(async () => google.click());
+    act(() => root.unmount());
+    root = createRoot(container);
+    await render(
+      '/auth/return?source=google',
+      fakeSupabase(session('token-1')).client,
+      answering(200),
+    );
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe(
+      destination,
+    );
+  });
+
   it('finishes Google at the page that was asked for', async () => {
     rememberReturnPath('/bills/94-2025-SF1832', true);
     await render(

@@ -2,6 +2,7 @@ import { useFinanceSession } from '../auth/session';
 import type { CSSProperties } from 'react';
 import { centralDateLabel } from '@alethical/shared/moneyLanding';
 import { apiPath, useRead } from '../api/read';
+import { publicCopyHref } from '../sourceLinks';
 import { Link, useLocation } from '../router';
 import { withFrom } from '../returnContext';
 import { hrefFor, isBuilt, type RouteMatch } from '../routes';
@@ -230,6 +231,21 @@ export function StationFolder({ match }: { match: RouteMatch }) {
   );
 }
 
+function FileName({ file, here, canEdit }: { file: FileRow; here: string; canEdit: boolean }) {
+  const name = file.label || file.name;
+  const path = canEdit
+    ? fileHref(file.key, file.version_id)
+    : publicCopyHref(file.approved_copy_url);
+  return path ? (
+    <Link to={withFrom(path, here)}>
+      {name}
+      {!canEdit && ' · Open public copy'}
+    </Link>
+  ) : (
+    <>{name}</>
+  );
+}
+
 function FolderFiles({ files, here }: { files: FileRow[]; here: string }) {
   const { canEdit } = useFinanceSession();
   const cols = {
@@ -246,13 +262,7 @@ function FolderFiles({ files, here }: { files: FileRow[]; here: string }) {
       {files.map((file) => (
         <div role="row" key={file.key} className="mb-table-row" style={cols}>
           <span role="cell" className="mb-cell-name">
-            {canEdit ? (
-              <Link to={withFrom(fileHref(file.key, file.version_id), here)}>
-                {file.label || file.name}
-              </Link>
-            ) : (
-              file.label || file.name
-            )}
+            <FileName file={file} here={here} canEdit={canEdit} />
             <span className="mb-cell-sub">
               {plural(file.version_count, 'saved version', 'saved versions')}
             </span>
@@ -554,13 +564,7 @@ export function PrintedAgency({ match }: { match: RouteMatch }) {
                             style={cols}
                           >
                             <span role="cell" className="mb-cell-name">
-                              {canEdit ? (
-                                <Link to={withFrom(fileHref(file.key, file.version_id), here)}>
-                                  {file.label || file.name}
-                                </Link>
-                              ) : (
-                                file.label || file.name
-                              )}
+                              <FileName file={file} here={here} canEdit={canEdit} />
                               {file.alsoPrintedAs.length > 0 && (
                                 <span className="mb-cell mb-also-printed">
                                   Also printed as: {file.alsoPrintedAs.join(', ')}

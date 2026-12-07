@@ -222,6 +222,8 @@ describe('Media buys', () => {
     },
     {
       key: 'TV|43|b',
+      approved_copy_url:
+        '/api/v1/finance/media-buys/public-copies/f1d97216-be36-4730-9015-61f9fca81d48',
       name: 'example-kare-invoice.pdf',
       folder: 'Political File / 2026 / Local / Example Committee',
       station: 'KARE',
@@ -614,10 +616,22 @@ describe('Media buys', () => {
     await render('/media-buys', () => <MediaBuys />);
     expect(container.querySelector('a[aria-label^="Open filing PDF"]')).toBeNull();
     expect(text()).not.toContain('Check TV station files');
-    const button = row('example-kare-invoice').querySelector<HTMLButtonElement>('button')!;
+    const approved = row('example-kare-invoice').querySelector<HTMLAnchorElement>(
+      'a[href*="/public-copies/"]',
+    );
+    expect(approved?.pathname).toBe(
+      '/media-buys/public-copies/f1d97216-be36-4730-9015-61f9fca81d48',
+    );
+    expect(approved?.textContent).toBe('Open public copy');
+    const button = row('example-exmp-order').querySelector<HTMLButtonElement>('button')!;
     await act(async () => button.click());
     await flush();
     expect(container.querySelector('[role="dialog"]')?.textContent).toContain('FCC file ID');
+    const directory = container.querySelector<HTMLAnchorElement>(
+      '[role="dialog"] a.f-evidence-source',
+    );
+    expect(directory?.textContent).toMatch(/View source\s+directory/);
+    expect(directory?.href).toBe('https://publicfiles.fcc.gov/');
     expect(fetcher.mock.calls.some(([url]) => String(url).includes('/media-buys/filings/'))).toBe(
       false,
     );

@@ -38,6 +38,7 @@ beforeEach(() => {
     status: 'granted',
     accessToken: 'private-token',
     revoked: false,
+    canEdit: true,
     email: 'reader@example.test',
   });
   session.retry.mockClear();
@@ -99,6 +100,68 @@ it.each([
   expect(window.location.href).not.toContain('private-token');
   expect(container.textContent).not.toContain('private-token');
   expect(container.querySelector('.f-evidence-checked')).toBeNull();
+});
+
+it.each([
+  ['report', 'collection_id', 'https://cfb.mn.gov/reports-and-data/'],
+  ['finance', 'collection_id', 'https://cfb.mn.gov/reports-and-data/'],
+  ['external', 'generation_id', 'https://www.fec.gov/data/'],
+])(
+  'gives readers the publisher directory for %s without requesting the private file',
+  async (kind, pinName, directory) => {
+    session.canEdit = false;
+    await open(`${path}?kind=${kind}&${pinName}=${pin}`);
+    const link = container.querySelector<HTMLAnchorElement>('a.f-evidence-source');
+    expect(link?.textContent).toMatch(/View source\s+directory/);
+    expect(link?.href).toBe(directory);
+    expect(fetcher).not.toHaveBeenCalled();
+  },
+);
+
+it('keeps ordinary election results available and replaces a restricted receipt without restarting sign-in', async () => {
+  session.canEdit = false;
+  const results = `${path}?kind=election&snapshot_id=${pin}`;
+  await open(results);
+  expect(container.querySelector('a[href="blob:retained-source"]')).not.toBeNull();
+  fetcher.mockResolvedValueOnce(new Response(null, { status: 403 }));
+  await open(results.replace(source, 'c'.repeat(64)));
+  expect(container.querySelector<HTMLAnchorElement>('.f-evidence-source')?.href).toBe(
+    'https://www.sos.mn.gov/elections-voting/election-results/',
+  );
+  expect(session.retry).not.toHaveBeenCalled();
+  expect(container.textContent).not.toContain('Try again');
+});
+
+it('opens an approved media copy through the configured API and shows the cited page', async () => {
+  session.canEdit = false;
+  const id = 'f1d97216-be36-4730-9015-61f9fca81d48';
+  await open('/media-buys/public-copies/' + id + '?page=3');
+  await vi.waitFor(() =>
+    expect(container.querySelector('iframe')?.src).toBe('blob:retained-source#page=3'),
+  );
+  expect(container.querySelector('h1')?.textContent).toBe('Public copy');
+  expect(fetcher).toHaveBeenCalledExactlyOnceWith(
+    'https://api.example.test/api/v1/finance/media-buys/public-copies/' + id,
+    {
+      headers: { Authorization: 'Bearer private-token' },
+      cache: 'no-store',
+      redirect: 'error',
+      signal: expect.any(AbortSignal),
+    },
+  );
+  await open('/media-buys/public-copies/unrecognized');
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(container.querySelector('iframe')).toBeNull();
+  expect(revoke).toHaveBeenCalledWith('blob:retained-source');
+});
+
+it('displays a retry when the document service returns a web page instead of a PDF', async () => {
+  fetcher.mockResolvedValueOnce(
+    new Response('Unavailable', { headers: { 'content-type': 'text/html' } }),
+  );
+  await open('/media-buys/public-copies/f1d97216-be36-4730-9015-61f9fca81d48');
+  expect(container.querySelector('iframe')).toBeNull();
+  expect(container.querySelector('[role="alert"] button')?.textContent).toBe('Try again');
 });
 
 it('keeps the full immutable address through ordinary sign-in continuation', async () => {
