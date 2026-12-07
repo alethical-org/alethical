@@ -22,7 +22,11 @@ import {
   readPendingCode,
   savePendingCode,
 } from '../auth/accountFlow';
-import { clearConfirmation, pendingConfirmation } from '../auth/emailConfirmation';
+import {
+  clearConfirmation,
+  emailConfirmationUrl,
+  pendingConfirmation,
+} from '../auth/emailConfirmation';
 import { Unavailable } from './Status';
 import { rememberReturnPath } from '../auth/returnPath';
 import { useFinanceSession } from '../auth/session';
@@ -56,8 +60,6 @@ const headings: Record<Step, string> = {
   done: 'Signing in…',
 };
 
-// The shared signup email appends its one-time proof inside this fragment.
-const emailRedirect = 'https://alethical.ai/sign-in#auth_action=account-code';
 const resendDelay = 60_000;
 
 export function SignIn() {
@@ -81,7 +83,9 @@ export function SignIn() {
   }, []);
   const [pending] = useState(() => (emailSignIn ? readPendingCode() : null));
   const [step, setStep] = useState<Step>(arrival ? 'confirm' : pending ? 'code' : 'options');
-  const [purpose, setPurpose] = useState<AccountCodePurpose>(pending?.purpose ?? 'create');
+  const [purpose, setPurpose] = useState<AccountCodePurpose>(
+    arrival?.purpose ?? pending?.purpose ?? 'create',
+  );
   const [email, setEmail] = useState(arrival ? '' : (pending?.email ?? ''));
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
@@ -223,7 +227,7 @@ export function SignIn() {
     const validation = validateEmail(address);
     if (validation) return invalid('email', validation);
     await perform(step === 'code' ? 'Sending…' : 'Continuing…', async (active) => {
-      const result = await currentCodeFlow(why).request(emailRedirect);
+      const result = await currentCodeFlow(why).request(emailConfirmationUrl(why));
       if (!active()) return;
       if (!result.ok) {
         if (result.error.kind === 'too-many-attempts') {
@@ -533,7 +537,7 @@ export function SignIn() {
             type="button"
             className="link"
             disabled={!!busy}
-            onClick={() => startOver('create')}
+            onClick={() => startOver(purpose)}
           >
             Request a new code
           </button>

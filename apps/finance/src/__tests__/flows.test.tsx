@@ -253,18 +253,18 @@ describe('sign-in steps', () => {
     });
   };
 
-  function accountClients() {
+  function accountClients(openSession: Session | null = null) {
     const ordinary = fakeSupabase(null);
     const proved = { ...session('proved'), refresh_token: 'renew' };
     const temp = {
       signInWithOtp: vi.fn(async () => ({ error: null as Error | null })),
       verifyOtp: vi.fn(async () => ({ data: { session: proved }, error: null })),
-      updateUser: vi.fn(async () => ({ error: null })),
+      updateUser: vi.fn(async () => ({ error: null as { code: string; status: number } | null })),
       getSession: vi.fn(async () => ({ data: { session: proved }, error: null })),
       signInWithPassword: vi.fn(async () => ({ data: { session: proved }, error: null })),
       signOut: vi.fn(async () => ({ error: null })),
     };
-    let saved: Session | null = null;
+    let saved: Session | null = openSession;
     ordinary.auth.getSession.mockImplementation(async () => ({ data: { session: saved } }));
     const handoff = vi.fn(async () => {
       saved = proved;
@@ -302,7 +302,10 @@ describe('sign-in steps', () => {
         email: 'reader@example.test',
         options: {
           shouldCreateUser: true,
-          emailRedirectTo: 'https://alethical.ai/sign-in#auth_action=account-code',
+          emailRedirectTo:
+            entry === 'Forgot password?'
+              ? 'https://alethical.ai/sign-in#auth_action=recover-account'
+              : 'https://alethical.ai/sign-in#auth_action=account-code',
         },
       });
       await reload('/sign-in?next=%2Fmoney', ordinary.client, answering(200));
@@ -418,6 +421,39 @@ describe('sign-in steps', () => {
     await type('#confirmation', 'eight-characters');
     await click('Save password');
     expect(window.location.pathname).toBe('/money');
+  });
+
+  it.each(['signed out', 'same account open'])(
+    'preserves recovery in a fresh email-link tab with %s',
+    async (state) => {
+      const openSession = state === 'same account open' ? session('old-login') : null;
+      const { ordinary, temp, handoff } = accountClients(openSession);
+      // Already-saved passwords need explicit revocation; new passwords revoke on provider save.
+      temp.updateUser.mockResolvedValueOnce({ error: { code: 'same_password', status: 422 } });
+      saveEmailReturn('reader@example.test', '/money', Date.now());
+      const path = openEmailLink('#auth_action=recover-account&token_hash=example&type=email');
+      await render(path, ordinary.client, answering(200));
+      expect(text()).toContain('Confirm your email');
+      expect(temp.verifyOtp).not.toHaveBeenCalled();
+      await type('#email', 'reader@example.test');
+      await click('Continue');
+      expect(text()).toContain('Choose a password');
+      await type('#password', 'existing-password');
+      await type('#confirmation', 'existing-password');
+      await click('Save password');
+      expect(temp.updateUser).toHaveBeenCalledOnce();
+      expect(temp.signOut).toHaveBeenCalledWith({ scope: 'others' });
+      expect(handoff).toHaveBeenCalledOnce();
+      expect(window.location.pathname).toBe('/money');
+    },
+  );
+
+  it('keeps the recovery purpose when an expired link needs a replacement', async () => {
+    const { ordinary } = accountClients();
+    const path = openEmailLink('#auth_action=recover-account&type=email');
+    await render(path, ordinary.client, answering(200));
+    await click('Request a new code');
+    expect(text()).toContain('Recover your account');
   });
 
   it('rejects a link for a different address and leaves both account and password untouched', async () => {

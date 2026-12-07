@@ -1,6 +1,18 @@
+import type { AccountCodePurpose } from '@alethical/shared/auth/accountCodeFlow';
 import { parseEmailLinkUrl } from '@alethical/shared/auth/linkSession';
 
+const actions: Record<AccountCodePurpose, string> = {
+  create: 'account-code',
+  recover: 'recover-account',
+};
+
+/** The shared signup email appends its proof in the same fragment. The URL works in a fresh tab. */
+export function emailConfirmationUrl(purpose: AccountCodePurpose): string {
+  return `https://alethical.ai/sign-in#auth_action=${actions[purpose]}`;
+}
+
 interface Confirmation {
+  purpose: AccountCodePurpose;
   tokenHash: string | null;
 }
 
@@ -13,8 +25,12 @@ export function captureEmailConfirmation() {
   const url = new URL(window.location.href);
   const fragment = new URLSearchParams(url.hash.slice(1));
   const parsed = parseEmailLinkUrl(url.href, url.origin);
-  if (fragment.get('auth_action') === 'account-code') {
-    arrival = { tokenHash: parsed.link?.type === 'email' ? parsed.link.tokenHash : null };
+  const markers = fragment.getAll('auth_action');
+  const marker = markers.length === 1 ? markers[0] : null;
+  const purpose =
+    marker === actions.create ? 'create' : marker === actions.recover ? 'recover' : null;
+  if (purpose) {
+    arrival = { purpose, tokenHash: parsed.link?.type === 'email' ? parsed.link.tokenHash : null };
     const clean = new URL(parsed.cleanPath, url.origin);
     clean.hash = '';
     window.history.replaceState(window.history.state, '', clean.pathname + clean.search);
