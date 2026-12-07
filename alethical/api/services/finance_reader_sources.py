@@ -335,6 +335,7 @@ class ReaderSources:
                 "original_url",
                 "retained_source_url",
                 "source_link",
+                "source",
                 "Original URL",
                 "Source URL",
                 "Official source URL",

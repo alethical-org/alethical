@@ -597,7 +597,11 @@ def test_project_only_supplied_evidence_preserves_workspace_words(db):
         "excerpt": [["Street", "private first line"], ["City", "Duluth"]],
         "source_url": "https://files.fcc.gov/download/example.pdf",
     }
-    projected = ReaderSources(db).project({**own, "findings": [evidence]})
+    sources = ReaderSources(db)
+    assert sources.project({"source": "https://cfb.mn.gov/data/?download=123"}) == {
+        "source": "https://cfb.mn.gov/reports-and-data/"
+    }
+    projected = sources.project({**own, "findings": [evidence]})
     assert {key: projected[key] for key in own} == own
     assert projected["findings"] == [
         {

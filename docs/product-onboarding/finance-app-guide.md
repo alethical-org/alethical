@@ -615,10 +615,7 @@ one names its exact saved version and page.
     Filing (with FCC folder), Station or provider (with service), Uploaded (the original
     upload date, also for a filing the station later deleted), FCC file ID,
     Order number (Orders and contracts only; "Not checked"), Filing PDF and Source.
-    Filing PDF reads **Open** for a verified saved PDF (Minnesota copies open their TV
-    station file; others open the national file reader), **Not available** only after a
-    conclusive unsuccessful check, and **Check pending** while the FCC check is
-    unresolved. Every row keeps View source, which shows the FCC details without any
+    Readers see **Open public copy** for an approved copy of that filing, or **Saved** when an original is held. Editors can open the original with **Open**. Minnesota originals open in their TV station file and others open in the national file reader. A conclusive unsuccessful check shows **Not available**. An unresolved check shows **Check pending**. Every row keeps View source, which shows the FCC details without any
     claim of a separate check. The note beside results says filename or folder matches
     do not prove a purchase, buyer, order number, document type or price.
   - **Advertisers**: folder names as printed, each "Folder name as printed · Not checked",
@@ -660,7 +657,7 @@ one names its exact saved version and page.
   on that same Minnesota day. Mixed or missing dates keep Checked; an unchecked file makes
   the row Not checked. Similar spelling establishes no shared identity or address. During a
   changed selection or failed read, kept names stay labelled with their original agency.
-- **TV station file (`/media-buys/files/:key`)**: 1 saved version's original page images
+- **TV station file for editors (`/media-buys/files/:key`)**: 1 saved version's original page images
   (version, page and zoom in the document bar; version and page in the address), checked
   facts and related records for that version only, each with View evidence, and its
   machine-read text marked Not checked. The evidence panel shows the saved quote and that

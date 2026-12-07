@@ -17,7 +17,7 @@ rule 6); when you find drift, fix it rather than adding another hedge.
 
 ## Private Finance spelling suggestions
 
-Finance's allowlisted reads include `GET /api/v1/finance/similar-names` for exact
+Signed-in Alethical.AI accounts can read `GET /api/v1/finance/similar-names` for exact
 donor, payee and employer spellings, and
 `GET /api/v1/finance/media-buys/agencies/{key}/similar-names` for held agency labels.
 Both return separately named records, never an inferred identity or combined money.
@@ -26,8 +26,7 @@ owns their matching, counts, paging versions, source evidence and failure contra
 
 ## Private Finance election comparisons
 
-Finance access protects all `GET /api/v1/finance/elections` reads, including original
-source downloads. `/elections/{election_key}/races` lists the published generation;
+Verified accounts can read election research at `GET /api/v1/finance/elections`. Readers can open official vote tables. Restricted original filings and their raw data require an editor grant. `/elections/{election_key}/races` lists the published generation;
 `/races/{race_id}` and `/races/{race_id}/precincts` return the exact contest and paged
 precinct records. Result reads accept a pinned `snapshot_id` and refuse a changed
 current generation. Election source bytes and bounded line windows live under
@@ -65,8 +64,7 @@ Federal and local records use `/elections/{election_key}/external-finance`, with
 `/races/{race_id}/candidates/{candidate_id}` and its `/payments` suffix. These
 responses preserve each authority's native measures, currency and filing periods.
 Originals use `/external-finance/sources/{source_hash}` with the exact generation.
-The reader must have Finance access even when opening a source from an exported
-spreadsheet. Reporting and review status describe available evidence, not the
+An editor grant is required to open these retained originals. Reader exports link to the publisher’s directory. Reporting and review status describe available evidence, not the
 effect of spending on an election outcome. The implementation plan records which
 code, data and live acceptance steps are complete.
 
