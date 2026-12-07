@@ -1,22 +1,7 @@
-"""Alethical.AI's view of the TV station files it calls Media buys.
+"""Read private station originals for editors and published metadata for verified readers.
 
-The same readers alethical.com's administrators use (``alethical/api/services/
-tv_ads.py``), in their Finance reading (``originals=True``), as
-docs/architecture/alethical-finance-architecture.md requires:
-
-- **Every file, list row and search result is the station's original** (§4, §6):
-  its own title, folder, category, pages and machine-read text, never an approved
-  public copy's. Finance has no public pages, so it never uses the public-copy
-  steps.
-- **Every check made on that exact version is shown**: Finance's own checks
-  (``finance_station_checks.py``) and those from any non-draft copy of it,
-  published or not. No check names who made it or whether a team account did
-  (§5). A list matches a check on any version of a file, under that version's
-  row.
-- **No answer links to alethical.com** (§7). Each connection carries
-  ``target: {kind, id}`` when Finance can open its other side, and the Finance app
-  builds its own link. Which fields reach Finance at all is the allow list in
-  ``alethical/api/finance_media_buys_schemas.py``.
+Checks on originals stay with their exact source version. Approved derivative files
+and their safe labels are selected by the common station reader for other users.
 """
 
 from __future__ import annotations
@@ -138,10 +123,10 @@ def recent(db: Session) -> dict:
     return reader.recent(db, originals=True)
 
 
-def browse(db: Session, **filters) -> dict:
+def browse(db: Session, *, originals: bool, **filters) -> dict:
     return reader.browse(
         db,
-        originals=True,
+        originals=originals,
         name_match=discovery_text,
         direct_name=direct_text,
         **filters,
@@ -183,7 +168,7 @@ def station(db: Session, key: str) -> dict:
     return _station(db, key, originals=True)
 
 
-def connected(db: Session, kind: str, record: str) -> dict:
+def connected(db: Session, kind: str, record: str, *, originals: bool) -> dict:
     if kind in {"person", "legislator", "organization"}:
         from alethical.api.services.finance_media_profiles import groups
 
@@ -197,6 +182,6 @@ def connected(db: Session, kind: str, record: str) -> dict:
                 "groups": [],
             }
         return reader.connected(
-            db, kind, record, originals=True, profile_groups=profile_groups
+            db, kind, record, originals=originals, profile_groups=profile_groups
         )
-    return reader.connected(db, kind, record, originals=True)
+    return reader.connected(db, kind, record, originals=originals)

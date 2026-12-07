@@ -2,13 +2,18 @@
 
 from fastapi import APIRouter, Depends, Query, Response
 
-from alethical.api.finance_access import require_finance_access
+from alethical.api.finance_access import (
+    require_finance_read,
+    require_finance_access,
+    require_finance_editor,
+)
+from alethical.api.services.finance_access import FinanceAccount
 from alethical.api.problems import problem_exception
 from alethical.api.services import investigation_documents as documents
 
 router = APIRouter(
     prefix="/finance/investigations/documents",
-    dependencies=[Depends(require_finance_access)],
+    dependencies=[Depends(require_finance_read)],
 )
 
 
@@ -18,8 +23,13 @@ router = APIRouter(
     responses={200: {"content": {"application/pdf": {}}}},
 )
 def original(
-    document_id: str, version: str | None = Query(None, pattern="^[0-9a-f]{64}$")
+    document_id: str,
+    version: str | None = Query(None, pattern="^[0-9a-f]{64}$"),
+    account: FinanceAccount = Depends(require_finance_access),
 ):
+    entry = documents.catalog_source(document_id)
+    if entry and entry["retained"] and not documents.reader_can_open(entry):
+        require_finance_editor(account)
     try:
         doc = documents.document_original(document_id)
     except documents.OriginalUnavailable as exc:

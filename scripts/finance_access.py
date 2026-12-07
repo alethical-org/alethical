@@ -1,31 +1,11 @@
 #!/usr/bin/env python3
-"""Add, revoke or read 1 address on Alethical.AI's access list.
+"""Manage Alethical.AI editor grants and legacy email-code entries.
 
-The address comes from the command's arguments only, never from a file in this
-repository: a client's address names the client, and the repository is public
-(docs/architecture/alethical-finance-architecture.md §3). Every listed account
-gets the same Finance access; ``--team`` marks an Alethical team account, which
-decides only what alethical.com may print.
-
-Usage:
-    # Read 1 entry.
-    ALETHICAL_DATABASE_TARGET=production PYTHONPATH=. uv run \
-        python scripts/finance_access.py show person@example.com
-
-    # Add a client, or restore a revoked one.
-    ALETHICAL_DATABASE_TARGET=production PYTHONPATH=. uv run \
-        python scripts/finance_access.py grant person@example.com --client
-
-    # Add an Alethical team account.
-    ALETHICAL_DATABASE_TARGET=production PYTHONPATH=. uv run \
-        python scripts/finance_access.py grant person@example.com --team
-
-    # Revoke. The next Finance request from that account is refused.
-    ALETHICAL_DATABASE_TARGET=production PYTHONPATH=. uv run \
-        python scripts/finance_access.py revoke person@example.com
-
-Each command first prints which database it reads, then the entry as it stands after
-the change. Undo a grant with ``revoke`` and a revoke with ``grant``.
+Use grant-editor or revoke-editor with the verified Supabase account UUID.
+Everyone with a verified active Alethical account can sign in and research.
+The legacy grant, show and revoke commands accept an email address. Adding or
+restoring an email never grants editing. Revoking an email also clears its
+editor assignment. The team flag controls attribution on alethical.com.
 """
 
 from __future__ import annotations
@@ -34,6 +14,7 @@ import argparse
 import os
 import sys
 from pathlib import Path
+from uuid import UUID
 
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
@@ -60,6 +41,16 @@ def _describe(entry) -> str:
 
 
 def run(session: Session, args: argparse.Namespace) -> tuple[int, str]:
+    if args.command in {"grant-editor", "revoke-editor"}:
+        try:
+            message = finance_access.set_editor(
+                session, args.subject, enabled=args.command == "grant-editor"
+            )
+        except ValueError as exc:
+            session.rollback()
+            return 1, str(exc)
+        session.commit()
+        return 0, message
     if args.command == "show":
         entry = finance_access.read_entry(session, args.email)
         if entry is None:
@@ -90,6 +81,11 @@ def _read_back(session: Session, entry):
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
     commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("grant-editor", "revoke-editor"):
+        sub = commands.add_parser(
+            name, help="Change shared editing for a verified account ID"
+        )
+        sub.add_argument("subject", type=UUID)
     show = commands.add_parser("show", help="Read 1 entry")
     show.add_argument("email")
     grant = commands.add_parser("grant", help="Add or restore an address")
@@ -111,7 +107,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
-        finance_access.normalize_email(args.email)
+        if hasattr(args, "email"):
+            finance_access.normalize_email(args.email)
     except ValueError:
         print("Not an email address.", file=sys.stderr)
         return 2

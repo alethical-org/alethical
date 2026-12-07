@@ -3,7 +3,9 @@
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Path, Query, Response
+from alethical.api.finance_access import require_finance_editor
+from alethical.api.finance_source_routes import FinanceSourceRoute
+from fastapi import Request, APIRouter, Depends, Path, Query, Response
 from sqlalchemy.orm import Session
 
 from alethical.api.problems import problem_exception
@@ -11,7 +13,7 @@ from alethical.api.routers.election_finance_reads import ELECTION, HASH, VERSION
 from alethical.api.services import election_analytics as reads
 from alethical.db.session import get_db
 
-router = APIRouter()
+router = APIRouter(route_class=FinanceSourceRoute)
 Metric = Literal[
     "direct_contributions",
     "other_receipts",
@@ -119,6 +121,7 @@ def records(
 
 @router.get("/elections/{election_key}/analytics/export")
 def export(
+    request: Request,
     filters: dict = Depends(_filters),
     format: Literal["json", "csv"] = "json",
     candidate_id: str | None = Query(
@@ -137,8 +140,12 @@ def export(
     """
     _require_pinned(filters)
     _candidate_scope(filters, candidate_id)
+    reader_sources = getattr(request.state, "finance_reader_sources", None)
+    if reader_sources:
+        reader_sources.export_links()
     body, filename = reads.export(
         db,
+        reader_sources=reader_sources,
         **filters,
         format=format,
         candidate_id=candidate_id,
@@ -155,7 +162,10 @@ def export(
     )
 
 
-@router.get("/elections/{election_key}/analytics/sources/{dataset}")
+@router.get(
+    "/elections/{election_key}/analytics/sources/{dataset}",
+    dependencies=[Depends(require_finance_editor)],
+)
 def source_body(
     election_key: str = Path(pattern=ELECTION),
     dataset: Literal[

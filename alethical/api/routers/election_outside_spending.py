@@ -3,6 +3,8 @@
 from typing import Literal
 from uuid import UUID
 
+from alethical.api.finance_access import require_finance_editor
+from alethical.api.finance_source_routes import FinanceSourceRoute
 from fastapi import APIRouter, Depends, Path, Query, Response
 from sqlalchemy.orm import Session
 
@@ -10,14 +12,17 @@ from alethical.api.schemas import DetailResponse
 from alethical.api.services import election_outside_spending as reads
 from alethical.db.session import get_db
 
-router = APIRouter()
+router = APIRouter(route_class=FinanceSourceRoute)
 ELECTION = r"^mn-\d{4}-\d{2}-\d{2}-(general|primary|special)$"
 HASH = r"^[a-f0-9]{64}$"
 VERSION = r"^[a-f0-9]{16}$"
 TEXT = r"^[^\x00]*$"
 
 
-@router.get("/elections/{election_key}/outside-spending/source")
+@router.get(
+    "/elections/{election_key}/outside-spending/source",
+    dependencies=[Depends(require_finance_editor)],
+)
 def source_body(
     election_key: str = Path(pattern=ELECTION),
     election_snapshot_id: str = Query(pattern=HASH),

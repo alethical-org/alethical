@@ -1,17 +1,14 @@
-"""Alethical.AI's Media buys answers: an allow list of every field it sends.
+"""Alethical.AI's station responses explicitly select the shared reader fields.
 
-A field reaches Finance only when a model here names it; every other key the
-shared readers return (``alethical/api/services/tv_ads.py``) is dropped, including
-any added there later. None of these models has a field for an alethical.com
-link or address, a public copy's id, status or approval, or an account
-identifier (docs/architecture/alethical-finance-architecture.md §4, §5, §7).
+An approved derivative can be downloaded using its authenticated .ai URL.
+Private staff or account identifiers never appear in these schemas.
 """
 
 from __future__ import annotations
 
 from typing import Generic, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 T = TypeVar("T")
 
@@ -47,6 +44,18 @@ class FinanceSources(Model):
 
 
 class FinanceFileRow(Model):
+    approved_copy_url: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def approved_copy(cls, data):
+        if isinstance(data, dict) and data.get("copy_id"):
+            return {
+                **data,
+                "approved_copy_url": f"/api/v1/finance/media-buys/public-copies/{data['copy_id']}",
+            }
+        return data
+
     agency_unchecked: bool = False
     # When the shown agency-name check on this exact version was made.
     agency_checked_at: str | None = None
@@ -388,6 +397,7 @@ class FinanceFilingAbout(Model):
 
 
 class FinanceFilingRow(Model):
+    approved_copy_url: str | None = None
     key: str
     name: str
     folder: str
@@ -456,6 +466,7 @@ class FinanceFilingOutlets(Model):
 
 
 class FinanceFilingDetail(Model):
+    approved_copy_url: str | None = None
     key: str
     name: str
     folder: str

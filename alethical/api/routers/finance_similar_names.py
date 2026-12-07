@@ -1,11 +1,12 @@
 """Private Finance spelling suggestions; every spelling keeps its own records."""
 
+from alethical.api.finance_source_routes import FinanceSourceRoute
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from uuid import UUID
 
-from alethical.api.finance_access import require_finance_access
+from alethical.api.finance_access import require_finance_read
 from alethical.api.problems import problem_exception
 from alethical.api.services import finance_similar_names as similar
 from alethical.api.services.identity_confirmations import IdentityError
@@ -13,7 +14,11 @@ from alethical.api.services.finance_payments_under_name import ReleaseChanged
 from alethical.db.session import get_db
 from alethical.pipeline.campaign_finance_reader import ReleaseNoLongerHeld
 
-router = APIRouter(prefix="/finance", dependencies=[Depends(require_finance_access)])
+router = APIRouter(
+    route_class=FinanceSourceRoute,
+    prefix="/finance",
+    dependencies=[Depends(require_finance_read)],
+)
 
 
 @router.get("/similar-names")

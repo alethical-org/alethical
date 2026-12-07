@@ -16,6 +16,7 @@ from alethical.api.routers.public import pin_campaign_finance_to_one_view
 from alethical.api.services import finance_access, finance_suggestions
 from alethical.db.session import get_session_factory
 from alethical.db import models as m
+from alethical.tests.finance_fixtures import lock_finance_fixture
 from alethical.tests.finance_fixtures import (
     FINANCE_EMAIL,
     FINANCE_SUBJECT,
@@ -378,8 +379,8 @@ def test_query_and_limit_bounds_are_enforced(finance_api):  # noqa: F811
     assert all(len(group["results"]) <= 1 for group in data["money"]["groups"])
 
 
-def test_an_unlisted_account_gets_no_suggestions(finance_api, finance_db):  # noqa: F811
-    finance_access.revoke(finance_db, FINANCE_EMAIL)
+def test_a_locked_account_gets_no_suggestions(finance_api, finance_db):  # noqa: F811
+    lock_finance_fixture(finance_db)
     response = finance_api.get(SUGGEST, params={"q": "abc", "request_id": "h"})
     assert response.status_code == 403
 

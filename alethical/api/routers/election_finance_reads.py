@@ -2,14 +2,16 @@
 
 from typing import Literal
 
+from alethical.api.finance_source_routes import FinanceSourceRoute
 from fastapi import APIRouter, Depends, Path, Query, Response
 from sqlalchemy.orm import Session
 
+from alethical.api.finance_access import require_finance_editor
 from alethical.api.schemas import DetailResponse
 from alethical.api.services import election_finance_reads as reads
 from alethical.db.session import get_db
 
-router = APIRouter()
+router = APIRouter(route_class=FinanceSourceRoute)
 HASH = r"^[a-f0-9]{64}$"
 ELECTION = r"^mn-\d{4}-\d{2}-\d{2}-(general|primary|special)$"
 VERSION = r"^[a-f0-9]{16}$"
@@ -70,7 +72,10 @@ def outside_records(
     )
 
 
-@router.get("/elections/{election_key}/finance/sources/{document_hash}")
+@router.get(
+    "/elections/{election_key}/finance/sources/{document_hash}",
+    dependencies=[Depends(require_finance_editor)],
+)
 def source_pdf(
     election_key: str = Path(pattern=ELECTION),
     document_hash: str = Path(pattern=HASH),
@@ -93,7 +98,10 @@ def source_pdf(
     )
 
 
-@router.get("/elections/{election_key}/finance/sources/{source_hash}/raw")
+@router.get(
+    "/elections/{election_key}/finance/sources/{source_hash}/raw",
+    dependencies=[Depends(require_finance_editor)],
+)
 def source_body(
     election_key: str = Path(pattern=ELECTION),
     source_hash: str = Path(pattern=HASH),
@@ -118,6 +126,7 @@ def source_body(
 
 @router.get(
     "/elections/{election_key}/finance/sources/{source_hash}/lines",
+    dependencies=[Depends(require_finance_editor)],
     response_model=DetailResponse,
 )
 def source_lines(

@@ -352,6 +352,7 @@ def _external_payments(entries, selected_reports):
 def export_csv(
     db,
     *,
+    reader_sources=None,
     election_key,
     race_id,
     snapshot_id,
@@ -450,6 +451,8 @@ def export_csv(
     def add(kind, **fields):
         nonlocal retained_size
         row = {**common, "Row type": kind, **fields}
+        if reader_sources:
+            row = reader_sources.project(row)
         # Bound retained row memory before serializing, not after collecting a huge race.
         retained_size += sum(
             len(_cell(value).encode("utf-8")) * 2 + 3 for value in row.values()
@@ -528,6 +531,12 @@ def export_csv(
 
     # Only referenced race sources are exported, never every source in the election.
     election_sources = {s["sha256"]: s for s in detail["sources"]}
+    if reader_sources:
+        from alethical.api.services.finance_reader_sources import is_vote_table
+
+        reader_sources.vote_tables.update(
+            h for h, item in election_sources.items() if is_vote_table(item)
+        )
     for key in ("source_sha256", "candidate_source_sha256", "summary_source_sha256"):
         h = race.get(key)
         if h:
@@ -1332,11 +1341,18 @@ def export_csv(
                 store.raise_if_failed()
                 _problem(503, "This retained external source is unavailable")
             meta = external.public_source(external_sources[h])
+        official_url = meta.get("url", meta.get("source_url"))
+        if reader_sources and (
+            kind != "election" or h not in reader_sources.vote_tables
+        ):
+            from alethical.api.services.finance_reader_sources import public_directory
+
+            official_url = public_directory(official_url)
         add(
             "Source",
             **ref["fields"]
             | {
-                "Official source URL": meta.get("url", meta.get("source_url")),
+                "Official source URL": official_url,
                 "Copied at": meta.get("copied_at", meta.get("fetched_at")),
             },
         )

@@ -1265,6 +1265,7 @@ def _fcc_finding(s, ready, row, ident):
             "minnesota_station",
             "minnesota_key",
             "_publisher_url",
+            "_content_hash",
         }
     }
     title = row.get("name") or row.get("label") or row["key"]
@@ -1276,6 +1277,8 @@ def _fcc_finding(s, ready, row, ident):
         retrieved_at=None,
         locator=str(locator),
     )
+    if row.get("_content_hash"):
+        citation["source_content_hash"] = row["_content_hash"]
     finding = dict(
         id=ident,
         evidence_key=f"fcc:{s.tab}:{ready.release_id}:{row['key']}",
@@ -1354,6 +1357,7 @@ def _fcc(db, s, *, limit, offset, version, ids, freeze):
         if s.tab == "all-filings":
             page_data = fcc.filings(
                 ready,
+                include_hash=True,
                 q=s.q,
                 year=s.year,
                 doctype=s.doctype,

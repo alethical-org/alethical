@@ -168,13 +168,7 @@ class FinanceResearchSession(Base):
 
 
 class FinanceAccessEntry(Base):
-    """1 address Alethical lets into Alethical.AI; never committed anywhere.
-
-    Every active ordinary entry has the same Finance access. Research accounts
-    use separate tables. ``is_alethical_team`` grants
-    nothing in Finance; it decides only which checks alethical.com may print
-    (docs/architecture/alethical-finance-architecture.md §3 and §5).
-    """
+    """Historical beta listing and explicit editor permission by Supabase account ID."""
 
     __tablename__ = "finance_access_entry"
     __table_args__ = (
@@ -191,6 +185,9 @@ class FinanceAccessEntry(Base):
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     email: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    editor_subject: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), unique=True
+    )
     is_alethical_team: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("false")
     )

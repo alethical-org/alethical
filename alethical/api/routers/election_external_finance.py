@@ -1,5 +1,7 @@
 """Published external finance evidence, mounted inside Finance's access boundary."""
 
+from alethical.api.finance_source_routes import FinanceSourceRoute
+from alethical.api.finance_access import require_finance_editor
 from fastapi import APIRouter, Depends, Path, Query, Response
 from sqlalchemy.orm import Session
 
@@ -10,7 +12,9 @@ from alethical.db.session import get_db
 from alethical.pipeline.election_comparison import ComparisonImportError
 from alethical.pipeline.election_external_adapters import register_external_adapters
 
-router = APIRouter(prefix="/elections/{election_key}/external-finance")
+router = APIRouter(
+    route_class=FinanceSourceRoute, prefix="/elections/{election_key}/external-finance"
+)
 HASH = r"^[a-f0-9]{64}$"
 ELECTION = r"^mn-\d{4}-\d{2}-\d{2}-(general|primary|special)$"
 CANDIDATE = r"^[^\x00]+$"
@@ -98,7 +102,7 @@ def payments(
     )
 
 
-@router.get("/sources/{source_hash}")
+@router.get("/sources/{source_hash}", dependencies=[Depends(require_finance_editor)])
 def source_download(
     election_key: str = Path(pattern=ELECTION),
     source_hash: str = Path(pattern=HASH),

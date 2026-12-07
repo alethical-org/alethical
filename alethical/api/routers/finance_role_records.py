@@ -1,12 +1,13 @@
 """Read role and payment evidence inside the existing signed-in Finance boundary."""
 
 from typing import Annotated
+from alethical.api.finance_source_routes import FinanceSourceRoute
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from alethical.api.services import committee_finance, finance_role_records
 from alethical.db.session import get_db
 
-router = APIRouter()
+router = APIRouter(route_class=FinanceSourceRoute)
 
 
 @router.get("/role-records")

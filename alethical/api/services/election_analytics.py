@@ -2145,7 +2145,7 @@ def _csv_leaves(value, path=""):
         yield path, value
 
 
-def _csv_export(data, races):
+def _csv_export(data, races, reader_sources=None):
     """One payment row per source row; alternative summaries never share its amount column."""
     source_fields = list(
         dict.fromkeys(
@@ -2290,6 +2290,8 @@ def _csv_export(data, races):
     }
 
     def write(row):
+        if reader_sources:
+            row = reader_sources.project(row)
         cells = {}
         for key, value in (common | row).items():
             if isinstance(value, (dict, list, tuple, set)):
@@ -2399,7 +2401,9 @@ def _csv_export(data, races):
         "Support and opposition": data["definitions"]["support"]
         + "; "
         + data["definitions"]["opposition"],
-        "Source links": "Source URL opens the exact retained source in Alethical.AI; sign in if needed. Source record means a CSV record number, not a physical text line.",
+        "Source links": "Source links open a public vote table or a publisher directory. Source record means a CSV record number."
+        if reader_sources
+        else "Source URL opens the exact retained source in Alethical.AI; sign in if needed. Source record means a CSV record number, not a physical text line.",
         "Text values": "An initial apostrophe protects formula-like text and long or zero-prefixed identifiers in spreadsheets; it is not part of the original source value.",
     }.items():
         write({"Row type": "Guide", "Context field": label, "Context value": text})
@@ -2788,6 +2792,7 @@ def _csv_export(data, races):
 def export(
     db: Session,
     *,
+    reader_sources=None,
     format="json",
     candidate_id=None,
     metric=None,
@@ -2808,13 +2813,15 @@ def export(
         "rows": rows,
         "candidacies": candidacies,
     }
+    if reader_sources:
+        data = reader_sources.project(data)
     if format == "json":
         body = (
             json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
             + "\n"
         )
     else:
-        body = _csv_export(data, races)
+        body = _csv_export(data, races, reader_sources)
     return (
         body,
         f"election-analytics-{context['election_date']}-{context['version']}.{format}",

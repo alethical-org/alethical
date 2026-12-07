@@ -3019,6 +3019,14 @@ def _csv_source_url(url):
         parsed = urlsplit(url)
     except ValueError:
         return None
+    from alethical.api.services.finance_reader_sources import (
+        BOARD_DIRECTORY,
+        ELECTION_DIRECTORY,
+        FEC_DIRECTORY,
+    )
+
+    if url in (BOARD_DIRECTORY, ELECTION_DIRECTORY, FEC_DIRECTORY):
+        return url
     if parsed.scheme or parsed.netloc or parsed.fragment:
         return None
     match = re.fullmatch(
@@ -3777,7 +3785,7 @@ def _csv_body(data):
     return output.getvalue()
 
 
-def export(db, *, format="json", search_query="", **kwargs):
+def export(db, *, reader_sources=None, format="json", search_query="", **kwargs):
     if format not in {"json", "csv"}:
         _bad("Unknown export format")
     if (
@@ -3791,6 +3799,8 @@ def export(db, *, format="json", search_query="", **kwargs):
     # account ownership, report selection, source totals or the pinned version.
     data["filters"]["search_query"] = search_query
     data["generated_at"] = datetime.now(UTC).isoformat()
+    if reader_sources:
+        data = reader_sources.project(data)
     if format == "json":
         body = (
             json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))

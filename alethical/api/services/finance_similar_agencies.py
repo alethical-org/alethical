@@ -115,10 +115,10 @@ def _read(db, key, limit, offset, excluded_keys=(), strong_only=False):
 
 @reader.projection
 def _complete_read(db, key, limit, offset, excluded_keys=(), strong_only=False):
-    result = _read(db, key, limit, offset, excluded_keys, strong_only, originals=True)
+    result = _read(db, key, limit, offset, excluded_keys, strong_only)
     if strong_only:
         result["spellings"] = [
-            reader.agency_detail(db, reader.agency_key(name), originals=True)
+            reader.agency_detail(db, reader.agency_key(name))
             for name in result.pop("names")
         ]
     return result
@@ -133,6 +133,7 @@ def read(
     version: str | None,
     excluded_keys: tuple[str, ...] | list[str] = (),
     strong_only: bool = False,
+    originals: bool = False,
 ) -> dict:
     token = finance_versions.check(db, version, "station")
     if version is None:
@@ -144,6 +145,6 @@ def read(
         {"timeout": spelling.QUERY_TIMEOUT_MS, "threshold": spelling.SIMILARITY},
     )
     result = _complete_read(
-        db, key, limit, offset, excluded_keys, strong_only, originals=True
+        db, key, limit, offset, excluded_keys, strong_only, originals=originals
     )
     return {"version": token, **result}

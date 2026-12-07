@@ -1082,6 +1082,7 @@ def _summaries(db, release):
 def connections(
     db,
     *,
+    include_private_originals=False,
     query="",
     year=None,
     relationship: Relationship = "all",
@@ -1143,11 +1144,14 @@ def connections(
         if not available:
             unavailable.append("lobbying")
     if relationship == "all" or relationship.startswith("station_"):
-        found, held_years, available = _station_edges(
-            db, identifiers, year, originals=True
-        )
-        other.extend(found)
-        years.update(held_years)
+        if include_private_originals:
+            found, held_years, available = _station_edges(
+                db, identifiers, year, originals=True
+            )
+            other.extend(found)
+            years.update(held_years)
+        else:
+            available = False
         if not available:
             unavailable.append("station_file")
     other = [

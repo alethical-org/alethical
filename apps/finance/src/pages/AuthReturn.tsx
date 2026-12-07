@@ -6,12 +6,8 @@ import { Link, navigate } from '../router';
 import { AccessPage } from './AccessPage';
 import { homePath } from '../routes';
 
-/**
- * What the address carried when the page opened, read once. Finance's emails
- * carry no link, so a sign-in token in the address is never used: it is taken
- * out of the address bar at once, and a crafted link cannot sign a visitor into
- * someone else's account. The query string carries Google's own parameters.
- */
+/** Google's return carries provider parameters. Email links open the separate
+ * confirmation form, which requires the reader to confirm the address. */
 function readArrival() {
   const query = new URLSearchParams(window.location.search);
   const fragment = new URLSearchParams(window.location.hash.replace(/^#/, ''));

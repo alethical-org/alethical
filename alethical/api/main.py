@@ -33,6 +33,7 @@ from alethical.api.routers.mail_upload import (
 from alethical.api.routers.tv_ads import router as tv_ads_router
 from alethical.api.routers.admin import router as admin_router
 from alethical.api.routers.finance import router as finance_router
+from alethical.api.routers.finance_workspace import router as finance_workspace_router
 from alethical.api.routers.finance_investigation_research import (
     router as research_topic_router,
 )
@@ -375,6 +376,9 @@ def create_app() -> FastAPI:
     app.include_router(admin_router, prefix="/api/v1", tags=["admin"])
     app.include_router(research_topic_router, prefix="/api/v1", tags=["finance"])
     app.include_router(documentary_router, prefix="/api/v1", tags=["finance"])
+    app.include_router(
+        finance_workspace_router, prefix="/api/v1/finance", tags=["finance"]
+    )
     app.include_router(finance_router, prefix="/api/v1", tags=["finance"])
     app.include_router(finance_identities_router, prefix="/api/v1", tags=["finance"])
     app.include_router(finance_media_router, prefix="/api/v1", tags=["finance"])

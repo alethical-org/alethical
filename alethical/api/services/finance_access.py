@@ -1,11 +1,4 @@
-"""Alethical.AI's access list: who may sign in, and nothing else.
-
-Every active ordinary entry has the same access. Research accounts are separate
-(``finance_research_access``). The list lives only in the database,
-because a client's address names the client and the repository is public
-(docs/architecture/alethical-finance-architecture.md §3). Addresses reach it
-through ``scripts/finance_access.py``, never through a committed file.
-"""
+"""Verified Alethical accounts can research. Shared edits require a pinned account ID."""
 
 from __future__ import annotations
 
@@ -39,7 +32,7 @@ class FinanceAccount:
     provider_subject: str
     email: str
     is_alethical_team: bool
-    can_edit: bool = True
+    can_edit: bool = False
 
 
 @dataclass(frozen=True)
@@ -107,6 +100,7 @@ def revoke(db: Session, raw_email: str) -> EntryChange | None:
     if entry.revoked_at is not None:
         return _snapshot(entry, "already revoked")
     entry.revoked_at = func.now()
+    entry.editor_subject = None
     db.flush()
     db.refresh(entry)
     return _snapshot(entry, "revoked")
@@ -125,14 +119,15 @@ def read_entry(db: Session, raw_email: str) -> EntryChange | None:
 # the token or a profile field: confirmed, not deleted, not anonymous, not
 # banned, and not mapped to a locked Alethical account. The same conditions
 # alethical.com's administrator check uses (alethical/api/services/admin_access.py).
-_CURRENT_LISTED_ACCOUNT = text("""
-    SELECT lower(u.email) AS email, e.is_alethical_team
+_CURRENT_ACCOUNT = text("""
+    SELECT lower(u.email) AS email, coalesce(e.is_alethical_team, false) AS is_alethical_team,
+           (e.editor_subject IS NOT NULL) AS can_edit
     FROM auth.users u
-    JOIN public.finance_access_entry e
-      ON e.email = lower(u.email) AND e.revoked_at IS NULL
+    LEFT JOIN public.finance_access_entry e
+      ON e.editor_subject = u.id AND e.revoked_at IS NULL
     WHERE u.id = CAST(:subject AS uuid)
       AND u.deleted_at IS NULL AND NOT u.is_anonymous
-      AND u.email_confirmed_at IS NOT NULL
+      AND u.email_confirmed_at IS NOT NULL AND nullif(btrim(u.email), '') IS NOT NULL
       AND (u.banned_until IS NULL OR u.banned_until <= CURRENT_TIMESTAMP)
       AND NOT EXISTS (
         SELECT 1 FROM public.auth_identity linked
@@ -142,16 +137,11 @@ _CURRENT_LISTED_ACCOUNT = text("""
       )
 """)
 
-_LISTED_ADDRESS = text("""
-    SELECT email, is_alethical_team FROM public.finance_access_entry
-    WHERE email = :email AND revoked_at IS NULL
-""")
-
 
 def supabase_account_access(
     db: Session, provider_subject: str
 ) -> FinanceAccount | None:
-    """The listed Finance account for a verified Supabase subject, or None.
+    """The current Finance permissions for a verified Supabase subject, or None.
 
     Database failures propagate, so a caller can answer "unavailable" rather
     than "no access" when the list could not be read.
@@ -160,13 +150,14 @@ def supabase_account_access(
         subject = str(UUID(provider_subject))
     except (TypeError, ValueError):
         return None
-    row = db.execute(_CURRENT_LISTED_ACCOUNT, {"subject": subject}).mappings().first()
+    row = db.execute(_CURRENT_ACCOUNT, {"subject": subject}).mappings().first()
     if row is None:
         return None
     return FinanceAccount(
         provider_subject=subject,
         email=row["email"],
         is_alethical_team=row["is_alethical_team"],
+        can_edit=row["can_edit"],
     )
 
 
@@ -182,11 +173,43 @@ def confirmed_address_access(
         email = normalize_email(confirmed_email)
     except ValueError:
         return None
-    row = db.execute(_LISTED_ADDRESS, {"email": email}).mappings().first()
-    if row is None:
-        return None
     return FinanceAccount(
-        provider_subject=provider_subject,
-        email=row["email"],
-        is_alethical_team=row["is_alethical_team"],
+        provider_subject=provider_subject, email=email, is_alethical_team=False
     )
+
+
+def set_editor(db: Session, subject: UUID, *, enabled: bool) -> str:
+    """Manage a shared editor by verified identity, independently of email grants."""
+    existing = db.scalar(
+        select(FinanceAccessEntry)
+        .where(FinanceAccessEntry.editor_subject == subject)
+        .with_for_update()
+    )
+    if not enabled:
+        if existing is None:
+            return "No editor grant"
+        existing.editor_subject = None
+        db.flush()
+        return "Editor access revoked"
+    account = supabase_account_access(db, str(subject))
+    if account is None:
+        raise ValueError("No active verified account with this ID")
+    if existing is not None:
+        return "Already an editor"
+    entry = db.scalar(
+        select(FinanceAccessEntry)
+        .where(FinanceAccessEntry.email == account.email)
+        .with_for_update()
+    )
+    if entry is not None and entry.editor_subject not in (None, subject):
+        raise ValueError("Another account holds the grant on this entry")
+    if entry is None or entry.revoked_at is not None:
+        grant(db, account.email, team=entry.is_alethical_team if entry else False)
+        entry = db.scalar(
+            select(FinanceAccessEntry)
+            .where(FinanceAccessEntry.email == account.email)
+            .with_for_update()
+        )
+    entry.editor_subject = subject
+    db.flush()
+    return "Editor access granted"

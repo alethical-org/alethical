@@ -24,13 +24,13 @@ def api(client):
     prefix = str(uuid4())
 
     def account(authorization: str | None = Header(None)):
-        if authorization not in {"Bearer A", "Bearer B", "Bearer shared"}:
+        if authorization not in {"Bearer A", "Bearer B"}:
             raise HTTPException(401)
         return FinanceAccount(
             f"{prefix}-{authorization}",
             "private@example.test",
             False,
-            authorization != "Bearer shared",
+            False,
         )
 
     client.app.dependency_overrides[require_finance_access] = account
@@ -82,7 +82,7 @@ def test_workspace_owner_and_readonly(api):
         "/saved-searches",
         "/watchlists",
     ):
-        assert api("GET", collection, who="shared").status_code == 403
+        assert api("GET", collection, who="shared").status_code == 401
         assert api("GET", collection, who="unknown").status_code == 401
     client = post(api, "/matters", {"type": "client", "name": "A private client"})
     audience = post(
@@ -488,7 +488,7 @@ def test_large_filtered_report_frozen_paginated_exact_complete_outputs(
     second = page("&after=" + str(first["next_after"])).json()["data"]
     assert second["items"][0]["fields"]["amount"] is None
     assert page("&after=1001").json()["data"]["items"][0]["id"] == "r1002"
-    assert page("", "B").status_code == 404 and page("", "shared").status_code == 403
+    assert page("", "B").status_code == 404 and page("", "shared").status_code == 401
     assert (
         api("GET", path + "/output?format=payment&version=1", who="B").status_code
         == 404
@@ -730,7 +730,7 @@ def test_resumable_investigations_and_earlier_race_follows(api):
         path = "/investigations/" + saved["id"]
         assert api("GET", path).json()["data"] == saved
         assert api("GET", path, who="B").status_code == 404
-        assert api("GET", path, who="shared").status_code == 403
+        assert api("GET", path, who="shared").status_code == 401
     assert api("GET", "/investigation-library", who="B").json()["data"]["items"] == []
     assert [first["scroll_y"], second["scroll_y"]] == [81, 256]
     assert first["picks"] == first_body["picks"]
