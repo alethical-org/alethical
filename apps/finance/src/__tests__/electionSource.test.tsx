@@ -17,7 +17,6 @@ const session = vi.hoisted(() => ({
   revoked: false,
   screens: true,
   canEdit: true,
-  signInPath: '/sign-in',
   retry: vi.fn(),
 }));
 vi.mock('../auth/session', () => ({ useFinanceSession: () => session }));

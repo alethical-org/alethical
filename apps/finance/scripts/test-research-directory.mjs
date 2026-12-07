@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { installBrowserAccount } from './browser-account.mjs';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 
@@ -28,7 +29,10 @@ async function openBrowser(t, options = {}) {
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
-    if (url.pathname === '/api/v1/finance/access') return route.fulfill({ json: {} });
+    if (url.pathname === '/api/v1/finance/access')
+      return route.fulfill({
+        json: { data: { allowed: true, can_edit: false } },
+      });
     return route.continue();
   });
   return { page, origin };
@@ -36,17 +40,7 @@ async function openBrowser(t, options = {}) {
 
 test('Research cards stay within their region as the directory changes columns', async (t) => {
   const { page, origin } = await openBrowser(t);
-  await page.addInitScript((origin) => {
-    if (location.origin !== origin) return;
-    localStorage.setItem(
-      'alethical-finance-research-session',
-      JSON.stringify({
-        access_token: 'finance_research_' + 't'.repeat(40),
-        email: 'reader@example.test',
-        expires_at: new Date(Date.now() + 3600_000).toISOString(),
-      }),
-    );
-  }, origin);
+  await installBrowserAccount(page, origin);
 
   await page.goto(origin + '/research');
   const national = page.getByRole('region', { name: 'United States' });
@@ -149,30 +143,7 @@ async function openBills(t, width) {
     viewport: { width, height: 840 },
     hasTouch: width < 1100,
   });
-  await page.addInitScript((origin) => {
-    if (location.origin !== origin) return;
-    const id = '00000000-0000-0000-0000-000000000001';
-    const exp = Math.floor(Date.now() / 1000) + 3600;
-    const payload = btoa(JSON.stringify({ exp, sub: id, role: 'authenticated' })).replace(/=/g, '');
-    localStorage.setItem(
-      'alethical-finance-auth',
-      JSON.stringify({
-        access_token: 'eyJhbGciOiJIUzI1NiJ9.' + payload + '.dGVzdA',
-        refresh_token: 'local-browser-fixture',
-        token_type: 'bearer',
-        expires_at: exp,
-        expires_in: 3600,
-        user: {
-          id,
-          email: 'reader@example.test',
-          aud: 'authenticated',
-          role: 'authenticated',
-          app_metadata: {},
-          user_metadata: {},
-        },
-      }),
-    );
-  }, origin);
+  await installBrowserAccount(page, origin);
 
   const { bill_text, canonical_bill } = JSON.parse(
     await readFile(
@@ -279,8 +250,16 @@ for (const width of [1280, 820, 390]) {
   test('Bills checkbox alignment and independent actions at ' + width + 'px', async (t) => {
     const { page, findings } = await openBills(t, width);
     const links = findings.map(({ title }) => page.getByRole('link', { name: title, exact: true }));
-    const shortBox = await checkBillAlignment(links[0], { width, checked: false, wrapped: false });
-    const longBox = await checkBillAlignment(links[1], { width, checked: false, wrapped: true });
+    const shortBox = await checkBillAlignment(links[0], {
+      width,
+      checked: false,
+      wrapped: false,
+    });
+    const longBox = await checkBillAlignment(links[1], {
+      width,
+      checked: false,
+      wrapped: true,
+    });
     const shortTarget = shortBox.locator('xpath=ancestor::label[1]');
     const padding = { position: { x: 3, y: 22 } };
     if (width < 1100) await shortTarget.tap(padding);
@@ -333,7 +312,9 @@ for (const width of [1280, 820, 390]) {
 test('the public landing keeps its section spacing and chart groups across all bands', async (t) => {
   const { page, origin } = await openBrowser(t, { reducedMotion: 'reduce' });
   await page.goto(origin);
-  const title = page.getByRole('heading', { name: 'Start with a name, follow the connections' });
+  const title = page.getByRole('heading', {
+    name: 'Start with a name, follow the connections',
+  });
   await title.waitFor();
   await page.evaluate(() => document.fonts.ready);
   for (const [width, inset, sectionGap, titleSize, chartGap] of [

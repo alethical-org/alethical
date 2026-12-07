@@ -5,9 +5,11 @@ import type { FinanceAuthClient } from '../auth/supabase';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../App';
-import { readCodeRequest } from '../auth/codeRequest';
+import { captureEmailConfirmation } from '../auth/emailConfirmation';
+import { saveEmailReturn } from '../auth/accountFlow';
 import { rememberReturnPath, takeReturnPath } from '../auth/returnPath';
 import { SessionProvider } from '../auth/session';
+import { resetProviderSessionRejectionsForTests } from '@alethical/shared/auth/providerSessionAcceptance';
 import { STORAGE_KEY } from '../auth/supabase';
 import { navigate } from '../router';
 
@@ -32,7 +34,14 @@ function fakeSupabase(initial: Session | null) {
       listener = callback;
       return { data: { subscription: { unsubscribe() {} } } };
     }),
-    signOut: vi.fn(async () => ({ error: null as Error | null })),
+    signOutSessionIfUnchanged: vi.fn(async (_session: Session) => ({
+      changed: false,
+      error: null as Error | null,
+    })),
+    clearSessionIfUnchanged: vi.fn(async (_session: Session) => {
+      window.localStorage.removeItem(STORAGE_KEY);
+      return true;
+    }),
     signInWithOAuth: vi.fn(async () => ({ error: null })),
     verifyOtp: vi.fn(async () => ({ data: {}, error: null as Error | null })),
   };
@@ -91,6 +100,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   vi.unstubAllGlobals();
+  resetProviderSessionRejectionsForTests();
 });
 
 async function render(path: string, client: FinanceAuthClient, fetcher: typeof fetch) {
@@ -113,17 +123,10 @@ function answering(...statuses: number[]) {
   let call = 0;
   return vi.fn(
     async () =>
-      new Response(null, {
+      new Response(JSON.stringify({ data: { allowed: true, can_edit: true } }), {
         status: statuses[Math.min(call++, statuses.length - 1)],
       }),
   );
-}
-
-/** The code request's answer: accepted, with the challenge the proof must carry. */
-function accepted(challenge = 'challenge-1') {
-  return new Response(JSON.stringify({ data: { status: 'accepted', challenge } }), {
-    status: 202,
-  });
 }
 
 const text = () => container.textContent ?? '';
@@ -175,7 +178,7 @@ describe('the access answer', () => {
     });
     await render('/money', supabase.client, fetcher as unknown as typeof fetch);
     await act(async () => supabase.emit('SIGNED_IN', session('token-9', 'user-2')));
-    await act(async () => releaseFirst(new Response(null, { status: 200 })));
+    await act(async () => releaseFirst(Response.json({ data: { allowed: true, can_edit: true } })));
     await act(async () => {});
     expect(text()).toContain('doesn’t have access');
     expect(container.querySelector('nav')).toBeNull();
@@ -208,7 +211,7 @@ describe('the access answer', () => {
       (b) => b.textContent === 'Trying again…',
     )!;
     expect(busy.getAttribute('aria-disabled')).toBe('true');
-    await act(async () => answer(new Response(null, { status: 200 })));
+    await act(async () => answer(Response.json({ data: { allowed: true, can_edit: true } })));
     await act(async () => {});
     expect(container.querySelector('nav')).not.toBeNull();
   });
@@ -250,269 +253,195 @@ describe('sign-in steps', () => {
     });
   };
 
-  it('clears a field warning as soon as the reader starts correcting it', async () => {
-    await render(
-      '/sign-in',
-      fakeSupabase(null).client,
-      vi.fn(async () => accepted()),
-    );
-    await act(async () => button('Sign in with email').click());
-    await act(async () => button('Continue').click());
+  function accountClients() {
+    const ordinary = fakeSupabase(null);
+    const proved = { ...session('proved'), refresh_token: 'renew' };
+    const temp = {
+      signInWithOtp: vi.fn(async () => ({ error: null as Error | null })),
+      verifyOtp: vi.fn(async () => ({ data: { session: proved }, error: null })),
+      updateUser: vi.fn(async () => ({ error: null })),
+      getSession: vi.fn(async () => ({ data: { session: proved }, error: null })),
+      signInWithPassword: vi.fn(async () => ({ data: { session: proved }, error: null })),
+      signOut: vi.fn(async () => ({ error: null })),
+    };
+    let saved: Session | null = null;
+    ordinary.auth.getSession.mockImplementation(async () => ({ data: { session: saved } }));
+    const handoff = vi.fn(async () => {
+      saved = proved;
+      ordinary.emit('SIGNED_IN', proved);
+      return { changed: false, data: { session: proved }, error: null };
+    });
+    Object.assign(ordinary.auth, { setSessionIfUnchanged: handoff });
+    Object.assign(ordinary.client, { temporary: () => temp });
+    return {
+      ordinary,
+      temp,
+      handoff,
+      switchTab() {
+        saved = session('other', 'other-user', 'other@example.test');
+        ordinary.emit('SIGNED_IN', saved);
+      },
+    };
+  }
+
+  const click = async (label: string) => {
+    await act(async () => button(label).click());
+  };
+
+  it.each(['Create account', 'Forgot password?'])(
+    '%s verifies the address before saving a password and returns to the requested page',
+    async (entry) => {
+      const { ordinary, temp, handoff } = accountClients();
+      await render('/sign-in?next=%2Fmoney', ordinary.client, answering(200));
+      await click(entry);
+      if (entry === 'Forgot password?')
+        expect(text()).toContain('If no account exists, this creates one');
+      await type('#email', 'Reader@example.test');
+      await click('Continue');
+      expect(temp.signInWithOtp).toHaveBeenCalledWith({
+        email: 'reader@example.test',
+        options: {
+          shouldCreateUser: true,
+          emailRedirectTo: 'https://alethical.ai/sign-in#auth_action=account-code',
+        },
+      });
+      await reload('/sign-in?next=%2Fmoney', ordinary.client, answering(200));
+      expect(document.activeElement?.id).toBe('code');
+      await type('#code', '123456');
+      await click('Continue');
+      expect(temp.verifyOtp).toHaveBeenCalledWith({
+        email: 'reader@example.test',
+        token: '123456',
+        type: 'email',
+      });
+      expect(handoff).not.toHaveBeenCalled();
+      await type('#password', 'eight-characters');
+      await type('#confirmation', 'typed-differently');
+      await click('Save password');
+      expect(text()).toContain('Passwords do not match');
+      expect(temp.updateUser).not.toHaveBeenCalled();
+      await type('#confirmation', 'eight-characters');
+      await click('Save password');
+      expect(temp.updateUser).toHaveBeenCalledOnce();
+      expect(handoff).toHaveBeenCalledOnce();
+      expect(window.location.pathname).toBe('/money');
+    },
+  );
+
+  it('keeps another tab’s account until the reader chooses which account to use', async () => {
+    const { ordinary, switchTab, handoff } = accountClients();
+    await render('/sign-in?next=%2Fmoney', ordinary.client, answering(200));
+    await click('Create account');
+    await type('#email', 'reader@example.test');
+    await click('Continue');
+    await type('#code', '123456');
+    await click('Continue');
+    await act(async () => switchTab());
+    await type('#password', 'eight-characters');
+    await type('#confirmation', 'eight-characters');
+    await click('Save password');
+    expect(text()).toContain('other@example.test');
+    expect(window.location.pathname).toBe('/sign-in');
+    expect(handoff).not.toHaveBeenCalled();
+    await click('Keep current account');
+    expect(handoff).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe('/money');
+  });
+
+  it('signs in with the existing account password after an editable failure', async () => {
+    const { ordinary, temp, handoff } = accountClients();
+    await render('/sign-in?next=%2Fmoney', ordinary.client, answering(200));
+    await click('Sign in with email');
+    await click('Sign in');
     expect(container.querySelector('#email-error')).not.toBeNull();
     await type('#email', 'reader@example.test');
     expect(container.querySelector('#email-error')).toBeNull();
-    await act(async () => button('Continue').click());
-    await act(async () => button('Continue').click());
-    expect(container.querySelector('#code-error')).not.toBeNull();
-    await type('#code', '1');
-    expect(container.querySelector('#code-error')).toBeNull();
-  });
-
-  it('stays on the chosen step when the reader goes back during a pending code request', async () => {
-    let finish!: (response: Response) => void;
-    await render(
-      '/sign-in',
-      fakeSupabase(null).client,
-      vi.fn(
-        () =>
-          new Promise<Response>((resolve) => {
-            finish = resolve;
-          }),
-      ),
-    );
-    await act(async () => button('Sign in with email').click());
-    await type('#email', 'reader@example.test');
-    await act(async () => button('Continue').click());
-    await act(async () => button('Back to sign-in options').click());
-    await act(async () => finish(accepted()));
-    expect(container.querySelector('h1')?.textContent).toBe('Sign in');
-    expect(document.activeElement?.id).toBe('sign-in-heading');
-  });
-
-  it('moves focus to each step’s field and keeps the page asked for', async () => {
-    await render(
-      '/sign-in?next=%2Flobbying',
-      fakeSupabase(null).client,
-      vi.fn(async () => accepted()),
-    );
-    await act(async () => button('Sign in with email').click());
-    expect(document.activeElement?.id).toBe('email');
-    await type('#email', 'reader@example.test');
-    await act(async () => button('Continue').click());
-    expect(document.activeElement?.id).toBe('code');
-    // A code finishes on this page, which still holds where to go next; nothing is saved.
-    expect(new URLSearchParams(window.location.search).get('next')).toBe('/lobbying');
-    expect(takeReturnPath(true)).toBe('/home');
-  });
-
-  it('stays busy after a correct code until access is known', async () => {
-    const supabase = fakeSupabase(null);
-    let answer: (response: Response) => void = () => {};
-    const fetcher = vi.fn((url: string) =>
-      url.endsWith('/sign-in/code')
-        ? Promise.resolve(accepted())
-        : url.endsWith('/sign-in/verify')
-          ? Promise.resolve(
-              new Response(
-                JSON.stringify({
-                  data: { token_hash: 'one-time-token', type: 'email' },
-                }),
-                { status: 200 },
-              ),
-            )
-          : new Promise<Response>((resolve) => (answer = resolve)),
-    );
-    supabase.auth.verifyOtp.mockImplementationOnce(async () => {
-      supabase.emit('SIGNED_IN', session('token-7'));
-      return { data: {}, error: null };
-    });
-    await render('/sign-in', supabase.client, fetcher as unknown as typeof fetch);
-    await act(async () => button('Sign in with email').click());
-    await type('#email', 'reader@example.test');
-    await act(async () => button('Continue').click());
-    await type('#code', '12345678');
-    await act(async () => button('Continue').click());
-    expect(button('Continuing…').getAttribute('aria-disabled')).toBe('true');
-    expect(container.querySelector('h1')?.textContent).toBe('Enter the newest code');
-    await act(async () => answer(new Response(null, { status: 200 })));
-    await act(async () => {});
-    expect(window.location.pathname).toBe('/home');
-    expect(readCodeRequest()).toBeNull();
-  });
-
-  it('says sign-in could not finish when the new session is refused as signed out', async () => {
-    const supabase = fakeSupabase(null);
-    supabase.auth.verifyOtp.mockImplementationOnce(async () => {
-      supabase.emit('SIGNED_IN', session('token-8'));
-      return { data: {}, error: null };
-    });
-    let calls = 0;
-    const fetcher = vi.fn(async (url: string) => {
-      if (url.endsWith('/sign-in/code')) return accepted();
-      if (url.endsWith('/sign-in/verify'))
-        return new Response(
-          JSON.stringify({
-            data: { token_hash: 'one-time-token', type: 'email' },
-          }),
-          { status: 200 },
-        );
-      calls += 1;
-      supabase.emit('SIGNED_OUT', null);
-      return new Response(null, { status: 401 });
-    });
-    await render('/sign-in', supabase.client, fetcher as unknown as typeof fetch);
-    await act(async () => button('Sign in with email').click());
-    await type('#email', 'reader@example.test');
-    await act(async () => button('Continue').click());
-    await type('#code', '12345678');
-    await act(async () => button('Continue').click());
-    await act(async () => {});
-    expect(calls).toBeGreaterThan(0);
-    expect(text()).toContain('Couldn’t finish signing in.');
-  });
-
-  it.each([
-    [400, 'That code didn’t work.'],
-    [503, 'Couldn’t check the code. Try again.'],
-  ])('a code the server answers with %i never reaches Supabase', async (status, message) => {
-    const supabase = fakeSupabase(null);
-    const fetcher = vi.fn(async (url: string) =>
-      url.endsWith('/sign-in/code')
-        ? accepted()
-        : new Response(null, {
-            status: url.endsWith('/sign-in/verify') ? status : 401,
-          }),
-    );
-    await render('/sign-in', supabase.client, fetcher as unknown as typeof fetch);
-    await act(async () => button('Sign in with email').click());
-    await type('#email', 'reader@example.test');
-    await act(async () => button('Continue').click());
-    await type('#code', '12345678');
-    await act(async () => button('Continue').click());
-    expect(supabase.auth.verifyOtp).not.toHaveBeenCalled();
-    expect(text()).toContain(message);
-  });
-
-  it('proves the code with the challenge from the newest code request', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    try {
-      let requests = 0;
-      const fetcher = vi.fn(async (url: string, _init?: RequestInit) => {
-        if (url.endsWith('/sign-in/code')) return accepted(`challenge-${++requests}`);
-        return new Response(null, { status: url.endsWith('/sign-in/verify') ? 400 : 401 });
-      });
-      await render('/sign-in', fakeSupabase(null).client, fetcher as unknown as typeof fetch);
-      await act(async () => button('Sign in with email').click());
-      await type('#email', 'reader@example.test');
-      await act(async () => button('Continue').click());
-      for (let second = 0; second <= 60; second++) {
-        await act(async () => vi.advanceTimersByTime(1000));
-      }
-      await act(async () => button('Send a new code').click());
-      expect(text()).toContain('New code requested');
-      await type('#code', '12345678');
-      await act(async () => button('Continue').click());
-      const [, proof] = fetcher.mock.calls.find(([url]) => url.endsWith('/sign-in/verify'))!;
-      expect(JSON.parse(String(proof?.body)).challenge).toBe('challenge-2');
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  /** Answers each code request with the next challenge and refuses every proof. */
-  function codeServer() {
-    let requests = 0;
-    const fetcher = vi.fn(async (url: string, _init?: RequestInit) => {
-      if (url.endsWith('/sign-in/code')) return accepted(`challenge-${++requests}`);
-      return new Response(null, { status: url.endsWith('/sign-in/verify') ? 400 : 401 });
-    });
-    const provedWith = () => {
-      const [, proof] = fetcher.mock.calls.find(([url]) => url.endsWith('/sign-in/verify'))!;
-      return JSON.parse(String(proof?.body)) as { email: string; challenge: string };
-    };
-    return { fetcher: fetcher as unknown as typeof fetch, provedWith };
-  }
-
-  async function askForACode(address = 'reader@example.test') {
-    await act(async () => button('Sign in with email').click());
-    await type('#email', address);
-    await act(async () => button('Continue').click());
-  }
-
-  async function proveACode() {
-    await type('#code', '12345678');
-    await act(async () => button('Continue').click());
-  }
-
-  it('sends 1 code request when Continue is pressed twice', async () => {
-    const server = codeServer();
-    const supabase = fakeSupabase(null);
-    await render('/sign-in', supabase.client, server.fetcher);
-    await act(async () => button('Sign in with email').click());
-    expect(container.querySelector('h1')?.textContent).toBe('Sign in with email');
-    await type('#email', 'reader@example.test');
-    const continueButton = button('Continue');
-    await act(async () => {
-      continueButton.click();
-      continueButton.click();
-    });
-    const requests = (server.fetcher as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(
-      ([url]) => String(url).endsWith('/sign-in/code'),
-    );
-    expect(requests).toHaveLength(1);
-    expect(container.querySelector('h1')?.textContent).toBe('Enter the newest code');
-  });
-
-  it('returns to the code step after a reload and proves with the kept challenge', async () => {
-    const server = codeServer();
-    const supabase = fakeSupabase(null);
-    await render('/sign-in', supabase.client, server.fetcher);
-    await askForACode();
-    await reload('/sign-in', supabase.client, server.fetcher);
-    expect(text()).toContain('If reader@example.test has access, a code is on its way.');
-    // The wait replaces the link until it ends.
-    expect(text()).toMatch(/You can ask for a new code in \d+ seconds/);
-    expect(
-      [...container.querySelectorAll('button')].some((b) => b.textContent === 'Send a new code'),
-    ).toBe(false);
-    expect(button('Back to sign-in options')).toBeDefined();
-    await proveACode();
-    expect(server.provedWith()).toMatchObject({
+    await type('#password', 'entered-password');
+    await click('Show password');
+    expect(container.querySelector<HTMLInputElement>('#password')?.type).toBe('text');
+    await click('Hide password');
+    temp.signInWithPassword.mockRejectedValueOnce({ code: 'invalid_credentials' });
+    await click('Sign in');
+    expect(text()).toContain('Email or password is incorrect');
+    expect(handoff).not.toHaveBeenCalled();
+    await click('Sign in');
+    expect(temp.signInWithPassword).toHaveBeenCalledWith({
       email: 'reader@example.test',
-      challenge: 'challenge-1',
+      password: 'entered-password',
     });
+    expect(window.location.pathname).toBe('/money');
   });
 
-  it('proves with a second request’s challenge when it was made inside the minute', async () => {
-    const server = codeServer();
-    const supabase = fakeSupabase(null);
-    // This tab cannot keep anything, so the reload starts over and asks again.
-    Object.defineProperty(window, 'sessionStorage', {
-      get() {
-        throw new DOMException('blocked', 'SecurityError');
-      },
-      configurable: true,
+  it('ignores duplicate and late code requests after the reader leaves the form', async () => {
+    const { ordinary, temp } = accountClients();
+    let finish!: (reply: { error: null }) => void;
+    temp.signInWithOtp.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await render('/sign-in', ordinary.client, answering(200));
+    await click('Create account');
+    await type('#email', 'reader@example.test');
+    await act(async () => {
+      button('Continue').click();
+      button('Continue').click();
     });
-    await render('/sign-in', supabase.client, server.fetcher);
-    await askForACode();
-    await reload('/sign-in', supabase.client, server.fetcher);
+    expect(temp.signInWithOtp).toHaveBeenCalledOnce();
+    await click('Back to sign-in options');
+    await act(async () => finish({ error: null }));
     expect(text()).toContain('Sign in with email');
-    await askForACode();
-    await proveACode();
-    expect(server.provedWith().challenge).toBe('challenge-2');
+    expect(container.querySelector('#code')).toBeNull();
   });
 
-  it('proves with the newest challenge after Use another email and the same address', async () => {
-    const server = codeServer();
-    const supabase = fakeSupabase(null);
-    await render('/sign-in', supabase.client, server.fetcher);
-    await askForACode();
-    await act(async () => button('Use another email').click());
-    expect(container.querySelector<HTMLInputElement>('#email')!.value).toBe('reader@example.test');
-    await act(async () => button('Continue').click());
-    await reload('/sign-in', supabase.client, server.fetcher);
-    await proveACode();
-    expect(server.provedWith().challenge).toBe('challenge-2');
+  function openEmailLink(hash: string) {
+    window.history.replaceState(null, '', '/sign-in' + hash);
+    captureEmailConfirmation();
+    expect(window.location.href).not.toContain('token_hash');
+    return window.location.pathname + window.location.search;
+  }
+
+  it('confirms a received email link with explicit email proof before choosing a password', async () => {
+    const { ordinary, temp, handoff } = accountClients();
+    saveEmailReturn('reader@example.test', '/money', Date.now());
+    const path = openEmailLink('#auth_action=account-code&token_hash=example&type=email');
+    await render(path, ordinary.client, answering(200));
+    expect(text()).toContain('Confirm your email');
+    expect(temp.verifyOtp).not.toHaveBeenCalled();
+    await type('#email', 'reader@example.test');
+    await click('Continue');
+    expect(temp.verifyOtp).toHaveBeenCalledWith({ token_hash: 'example', type: 'email' });
+    expect(handoff).not.toHaveBeenCalled();
+    expect(text()).toContain('Choose a password');
+    await type('#password', 'eight-characters');
+    await type('#confirmation', 'eight-characters');
+    await click('Save password');
+    expect(window.location.pathname).toBe('/money');
+  });
+
+  it('rejects a link for a different address and leaves both account and password untouched', async () => {
+    const { ordinary, temp, handoff } = accountClients();
+    const path = openEmailLink('#auth_action=account-code&token_hash=example&type=email');
+    await render(path, ordinary.client, answering(200));
+    await type('#email', 'different@example.test');
+    await click('Continue');
+    expect(temp.signOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(temp.updateUser).not.toHaveBeenCalled();
+    expect(handoff).not.toHaveBeenCalled();
+    expect(container.querySelector('#password')).toBeNull();
+    await click('Request a new code');
+    expect(text()).toContain('Create your Alethical account');
+  });
+
+  it('scrubs a confirmation token sent in the query and requires a new code', async () => {
+    const { ordinary, temp } = accountClients();
+    const path = openEmailLink('?token_hash=example&type=email#auth_action=account-code');
+    await render(path, ordinary.client, answering(200));
+    await type('#email', 'reader@example.test');
+    await click('Continue');
+    expect(temp.verifyOtp).not.toHaveBeenCalled();
+    expect(text()).toContain('Request a new code');
   });
 
   it('re-enables Google when Back restores the page from the browser cache', async () => {
@@ -531,7 +460,7 @@ describe('sign-in steps', () => {
     let call = 0;
     const fetcher = vi.fn(() =>
       ++call === 1
-        ? Promise.resolve(new Response(null, { status: 200 }))
+        ? Promise.resolve(Response.json({ data: { allowed: true, can_edit: true } }))
         : new Promise<Response>((resolve) => (answer = resolve)),
     );
     await render('/money', supabase.client, fetcher as unknown as typeof fetch);
@@ -570,7 +499,8 @@ describe('Google and sign-out', () => {
 
   it('signs out this browser only, and clears the saved session if Supabase cannot', async () => {
     const supabase = fakeSupabase(session('token-1'));
-    supabase.auth.signOut.mockResolvedValueOnce({
+    supabase.auth.signOutSessionIfUnchanged.mockResolvedValueOnce({
+      changed: false,
       error: new Error('offline'),
     });
     window.localStorage.setItem(STORAGE_KEY, '{"access_token":"token-1"}');
@@ -584,7 +514,8 @@ describe('Google and sign-out', () => {
     )!;
     await act(async () => signOut.click());
     await act(async () => {});
-    expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(supabase.auth.signOutSessionIfUnchanged).toHaveBeenCalledWith(session('token-1'));
+    expect(supabase.auth.clearSessionIfUnchanged).toHaveBeenCalledWith(session('token-1'));
     expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
     expect(window.location.pathname).toBe('/sign-in');
   });
@@ -620,9 +551,6 @@ describe('the return page', () => {
     expect(supabase.auth.verifyOtp).not.toHaveBeenCalled();
     expect(container.querySelector('button')).toBeNull();
     expect(text()).toContain('That sign-in link didn’t work');
-    expect(text()).toContain(
-      'It may have been used already, expired, or lost when this page was reloaded. Ask for a new code.',
-    );
     expect(text()).toContain('Back to sign-in options');
     expect(window.location.pathname).toBe('/auth/return');
   });

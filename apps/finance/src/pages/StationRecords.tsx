@@ -1,3 +1,4 @@
+import { useFinanceSession } from '../auth/session';
 import type { CSSProperties } from 'react';
 import { centralDateLabel } from '@alethical/shared/moneyLanding';
 import { apiPath, useRead } from '../api/read';
@@ -88,6 +89,7 @@ function stationLink(callSign: string, here: string) {
 
 /** A TV station folder: the files held in it and its one checked connection. */
 export function StationFolder({ match }: { match: RouteMatch }) {
+  const { canEdit } = useFinanceSession();
   const location = useLocation();
   const here = location.pathname + location.search;
   const read = useRead<Folder>(mediaPath(['folders', match.params.id]));
@@ -95,7 +97,10 @@ export function StationFolder({ match }: { match: RouteMatch }) {
   const data = read.data;
   const source = sources.data?.stations.find((s) => s.call_sign === data?.station);
   const connection = data?.relationship?.status === 'checked' ? data.relationship : null;
-  const to = connection ? connectionPath(connection) : null;
+  const to =
+    connection && (canEdit || connection.target?.kind !== 'file')
+      ? connectionPath(connection)
+      : null;
   const listed = source?.last_list_check ? day(source.last_list_check) : null;
   return (
     <MediaPage
@@ -226,6 +231,7 @@ export function StationFolder({ match }: { match: RouteMatch }) {
 }
 
 function FolderFiles({ files, here }: { files: FileRow[]; here: string }) {
+  const { canEdit } = useFinanceSession();
   const cols = {
     '--cols': 'minmax(0, 1fr) 150px 150px',
     '--cols-tablet': 'minmax(0, 1fr) 130px 130px',
@@ -240,9 +246,13 @@ function FolderFiles({ files, here }: { files: FileRow[]; here: string }) {
       {files.map((file) => (
         <div role="row" key={file.key} className="mb-table-row" style={cols}>
           <span role="cell" className="mb-cell-name">
-            <Link to={withFrom(fileHref(file.key, file.version_id), here)}>
-              {file.label || file.name}
-            </Link>
+            {canEdit ? (
+              <Link to={withFrom(fileHref(file.key, file.version_id), here)}>
+                {file.label || file.name}
+              </Link>
+            ) : (
+              file.label || file.name
+            )}
             <span className="mb-cell-sub">
               {plural(file.version_count, 'saved version', 'saved versions')}
             </span>
@@ -455,6 +465,7 @@ export function agencySpellingGroups(agencies: Agency[]) {
 
 /** Files grouped by original spelling, with exact-spelling address evidence. */
 export function PrintedAgency({ match }: { match: RouteMatch }) {
+  const { canEdit } = useFinanceSession();
   const location = useLocation();
   const here = location.pathname + location.search;
   const read = useRead<Agency>(mediaPath(['agencies', match.params.name]));
@@ -543,9 +554,13 @@ export function PrintedAgency({ match }: { match: RouteMatch }) {
                             style={cols}
                           >
                             <span role="cell" className="mb-cell-name">
-                              <Link to={withFrom(fileHref(file.key, file.version_id), here)}>
-                                {file.label || file.name}
-                              </Link>
+                              {canEdit ? (
+                                <Link to={withFrom(fileHref(file.key, file.version_id), here)}>
+                                  {file.label || file.name}
+                                </Link>
+                              ) : (
+                                file.label || file.name
+                              )}
                               {file.alsoPrintedAs.length > 0 && (
                                 <span className="mb-cell mb-also-printed">
                                   Also printed as: {file.alsoPrintedAs.join(', ')}
@@ -632,17 +647,19 @@ export function PrintedAgency({ match }: { match: RouteMatch }) {
                                 <CheckedIcon />
                                 Checked on {checkedDay(evidence.checked_at)}
                               </span>
-                              <Link
-                                className="f-dest mb-inline-dest"
-                                to={withFrom(
-                                  fileHref(evidence.file_key, evidence.version_id, evidence.page),
-                                  here,
-                                )}
-                              >
-                                <span>
-                                  <WithArrow>View evidence</WithArrow>
-                                </span>
-                              </Link>
+                              {canEdit && (
+                                <Link
+                                  className="f-dest mb-inline-dest"
+                                  to={withFrom(
+                                    fileHref(evidence.file_key, evidence.version_id, evidence.page),
+                                    here,
+                                  )}
+                                >
+                                  <span>
+                                    <WithArrow>View evidence</WithArrow>
+                                  </span>
+                                </Link>
+                              )}
                             </div>
                           </div>
                         ))}

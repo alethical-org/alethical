@@ -255,7 +255,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
   } = request;
   const location = useLocation();
   const position = location.pathname + location.search;
-  const { canEdit, email } = useFinanceSession();
+  const { canUseWorkspace, email } = useFinanceSession();
   const [typed, type, apply] = useLiveSearch(state.q, position, (q) =>
     set({ q, kind: '', cat: '', offset: '', payer: '', version: '', savedInvestigation: '' }),
   );
@@ -365,7 +365,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
     setSelection({ scope: scopeKey, rows });
   }
   const selectionBar = useRef<HTMLElement>(null);
-  const showSelection = Boolean(canEdit && !retained && a?.source_version && selected.size);
+  const showSelection = Boolean(canUseWorkspace && !retained && a?.source_version && selected.size);
   useEffect(() => {
     const bar = selectionBar.current;
     if (!bar || !showSelection || typeof ResizeObserver === 'undefined') return;
@@ -403,7 +403,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
   const selectedPayer = payerLabels.find((p) => p.value === state.payer)?.label;
   return (
     <main id="main" className="f-page inv-main discovery-answer">
-      {canEdit && <WorkspaceNav />}
+      {canUseWorkspace && <WorkspaceNav />}
       <div className="inv-content">
         <BackLink {...back} />
         <label className="inv-question-label" htmlFor="investigate-q">
@@ -665,7 +665,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                       {g}
                     </p>
                   ))}
-                {canEdit && !retained && (
+                {canUseWorkspace && !retained && (
                   <div className="inv-save-options">
                     <div>
                       <SaveSearch context={context} />
@@ -755,7 +755,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                     ? a.scope.term
                     : null
                 }
-                editable={canEdit}
+                editable={canUseWorkspace}
                 disabled={retained}
                 selected={selected}
                 toggle={toggleFinding}
@@ -771,7 +771,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                 {current.map((f) => (
                   <li className="inv-record" key={f.id}>
                     <header>
-                      {canEdit ? (
+                      {canUseWorkspace ? (
                         <label>
                           <input
                             type="checkbox"
@@ -867,7 +867,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                 )}
               </nav>
             )}
-            {canEdit && !retained && a.source_version && (
+            {canUseWorkspace && !retained && a.source_version && (
               <section
                 ref={selectionBar}
                 className="discovery-selection"

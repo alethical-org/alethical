@@ -3,7 +3,7 @@
 <!-- describes: apps/finance/** -->
 
 **Net:** Alethical.AI is the sign-in-only research site for professional political and
-policy researchers (the app lives in `apps/finance`). With its signed-in screens on, a listed account researches bills,
+policy researchers (the app lives in `apps/finance`). With its signed-in screens on, a verified account researches bills,
 legislators, committees and their money from Home; a page not built yet answers
 exactly like an unknown address. With them off, https://alethical.ai serves only
 the landing page and sign-in.
@@ -14,13 +14,13 @@ app is its own React web app in `apps/finance`, not a mode of alethical.com's ap
 
 ## The public site
 
-Until Finance's signed-in screens are approved, the build setting `VITE_FINANCE_SCREENS`
-stays off (anything other than `on`), and the app serves 3 addresses:
+For a landing-only deployment, the build setting `VITE_FINANCE_SCREENS`
+can be left off (anything other than `on`) to serve the public pages:
 
 - **`/`, the landing page**, follows Design's Product Landing drawing (Alethical.AI landing
   and investor pages handoff, 23 Nov 2026). Both headers, the opening one and the slim bar
   that appears once the opening scrolls away, carry the ALETHICAL.AI logo (named
-  "Alethical.AI" for screen readers), a **For investors** link to `/investors` and **Sign in**.
+  "Alethical.AI" for screen readers) and **Sign in**. The browser tab uses the teal Alethical.AI mark on a dark background.
   The slim bar's links are skipped by the keyboard until it appears. The opening reads “A
   clearer view of money and media in elections and legislation”, says the team prepares
   reports today and an AI analyst is being built, and has one button, **Contact our team**,
@@ -51,15 +51,9 @@ stays off (anything other than `on`), and the app serves 3 addresses:
   with no groups the figures block is left out. "Sources and updates" links each of the 4
   sources to its own site, says what it supplies, and gives its own date only where it differs
   from its group's date; a missing date reads "Copy date not recorded".
-- Alethical.AI is a private beta. No **Request access** email action appears on the landing
-  page.
-- **`/investors`**, "Alethical.AI for investors", has the same header with **For investors**
-  marked as the current page, 3 paragraphs of introduction and one **Investor access** button
-  to `/investor-access`. The introduction fills the first screen. Raise amount and terms are
-  not on the page.
-- **Sign in** opens `/sign-in`. After signing in, an account not on the access list sees the
-  not-listed state at `/`; a listed account sees the landing page, because no signed-in screen
-  is public yet.
+- **`/investors`**, “Alethical.AI for investors”, remains available directly. Its **Explore Alethical.AI** button opens the same research home that other readers use.
+- **Sign in** opens `/sign-in`. People can use an existing Alethical account or create one there.
+
 - **`/sign-in`, `/investors` and `/auth/return`** work as described below.
 - **Every other address** shows "Couldn’t find that page" with a link to the landing page,
   so no unfinished screen is public.
@@ -74,87 +68,15 @@ of this guide. `/` stays the landing page for everyone, signed in or not, and Ho
   address so sign-in returns there. A return address is kept only when it is a built
   signed-in Finance page; anything else, another site included, returns to Home at
   `/home` (to `/` while the screens are off).
-- **`/sign-in`.** Google or an emailed code for listed accounts. Ordinary accounts
-  have no Finance password or signup path. Shared research accounts enter through the
-  Investor access button on `/investors`. Each way
-  is shown only once it works: Google once Supabase accepts
-  Finance's return address (`VITE_GOOGLE_SIGN_IN`), because Google would otherwise hand the
-  visitor back to alethical.com, and email once Alethical's code sending is switched on
-  (`VITE_EMAIL_SIGN_IN`). With neither on, the page says "Sign-in to Alethical.AI is
-  not open yet."
-- **`/auth/return`.** Where Google brings the visitor back, to the Finance page they asked
-  for. Finance's emails carry no link, so email sign-in never comes here. A sign-in token in
-  the address, from any link, is never used: the page takes it out of the address bar at
-  once, so a crafted link cannot sign a visitor into someone else's account. A failed Google
-  sign-in returns to `/sign-in` with "Google didn’t finish. Try again, or use email." Opened
-  any other way without a finished sign-in, the page says "That sign-in link didn’t work"
-  and links back to sign-in.
+- **`/sign-in`.** Continue with Google, sign in with email and password, create an account, or recover a password. Account creation and recovery use a code sent to the reader’s email. These steps stay in the Alethical.AI layout. Google returns to the app at `/auth/return`.
+- **`/investor-access`.** Bookmarks open ordinary sign-in. The shared investor code and its saved sessions have been retired.
 
-## Shared research sign-in
-
-Ordinary `/sign-in` has the heading **Sign in** and no investor option. The separate
-`/investor-access` page has the heading **Investor access**, one **Code** field and an
-**Enter** button (**Opening…** while pending). Sign in, investor access, the no-access answer
-and the signing-in step share 1 layout: the ALETHICAL.AI logo on the dark ground above a white
-card. **Continue with Google** is a white button with Google's mark; **Sign in with email**,
-when switched on, is the teal button below it. On sign-in and investor access the logo links to
-the landing page; on the no-access
-and signing-in pages it is not a link. The investor field shows the code as typed and
-disables automatic capitalization, correction and spellcheck. "Enter your code" and "That
-code is not right. Try again." appear under the field; "Too many attempts. Wait a minute and
-try again." and "Couldn’t open investor access. Try again." appear at the top of the card.
-The investor page asks for no email.
-The server chooses the shared account through its private configuration. It accepts an operator-created research
-account and returns to the requested browsing page. An invalid code, too many
-attempts and unavailable service have distinct retry messages; fields stay filled
-on failure and submission is blocked while sign-in is pending. Passwords are never
-saved by the app. The account has no signup, reset or password-change control. Investor sign-out returns
-to `/investor-access`; expiry or revocation returns there with the requested research
-page preserved. Ordinary accounts keep `/sign-in` as their return path.
-
-Search, filters, sources, profiles and research tools stay available. Editing links
-and dedicated editing pages are hidden, with direct visits answering not found.
-The server enforces the restriction independently. A research session persists in
-the browser, rechecks on return to the tab, expires after 30 days and clears held
-results on sign-out, expiry or refused access. Signing into an ordinary account
-clears the research session; entering research access leaves the ordinary account.
-See [shared research access](../architecture/alethical-finance-architecture.md#shared-research-access)
-for the owning permission and password-management rules.
-
-## Sign-in by emailed code
-
-The steps follow Design's Sign in drawing. The start step offers **Continue with Google**
-and **Sign in with email**; the email and code steps each have their own heading and a
-**Back to sign-in options** button above it. Busy buttons stay focusable and ignore a second
-press, so 1 press sends 1 request.
-
-1. **Email ("Sign in with email"):** the visitor types an address and presses Continue
-   (**Continuing…** while it sends). An empty or malformed address shows "Enter an email
-   address" under the field; a failed request shows "Couldn’t send a code. Try again." at
-   the top of the card.
-2. The app asks the server for a code (`POST /api/v1/finance/sign-in/code`). The server
-   answers every address the same way, with a new challenge the app keeps, and Alethical
-   emails an 8-digit code, with no link, only to a listed one, so the next step says "If
-   {address} has access, a code is on its way.", never that a code was sent.
-3. **Code ("Enter the newest code"):** the visitor types or pastes the code (number keypad,
-   one-time-code autofill). The app sends it with the challenge from this tab's newest
-   request (`POST /api/v1/finance/sign-in/verify`); the server returns a 1-time sign-in token
-   that the app hands to Supabase. A request made again within 50 seconds, for example after
-   a reload or Use another email, sends no new email, and the code already sent still works.
-   Reloaded within the code's 10 minutes, the page opens at this step for the same address.
-   Any failed code (wrong, expired, used or never sent) shows "That code didn’t work.", the
-   same for every case because the server answers them alike; if the server cannot check
-   it, "Couldn’t check the code. Try again." appears at the top of the card. Below the form,
-   **Send a new code** (**Sending a new code…** while it sends, then "New code requested")
-   is replaced by "You can ask for a new code in N seconds" during the 60-second wait, and
-   **Use another email** goes back with the address kept. After a correct code, Continue
-   stays busy until the access answer arrives; if access cannot be checked, the page offers
-   Try again.
+See [How sign-in works](sign-in-guide.md#alethicalai-sign-in) for account behavior and [Alethical.AI architecture and access decisions](../architecture/alethical-finance-architecture.md#3-access) for editor permissions.
 
 ## After sign-in
 
-- **Checking access…** shows while the server checks the list. Every Finance request checks
-  it again, so a revoked account is refused on its next request. Returning to the tab, or the
+- **Checking access…** shows while the server checks the account. Every protected request checks
+  current permissions, so a disabled account is refused on its next request. Returning to the tab, or the
   hourly sign-in refresh, re-checks quietly and keeps the page; a failed re-check keeps the
   last answer, and a refusal replaces the page at once. Every request gives up after 10
   seconds and offers Try again.
@@ -669,7 +591,7 @@ none.
   when Supabase cannot be reached.
 - Ordinary Finance accounts are Supabase accounts in alethical.com's sign-in project,
   so those sign-ins and Google users appear among alethical.com's accounts and sign-up
-  figures. Shared research accounts remain separate from Supabase.
+  figures. Shared investor codes cannot sign in.
 - The site runs at https://alethical.ai, the `alethical-finance` Vercel project.
   Old links at https://alethicalfinance.com and https://finance.alethical.com redirect
   to the same page on the primary address
@@ -679,7 +601,7 @@ none.
 
 The screens at `/media-buys`, `/media-buys/folders/:id`, `/media-buys/files/:key`,
 `/media-buys/agencies/:name`, `/media-buys/stations/:id` and `/media-buys/check` read
-Finance's private original-file routes (`/api/v1/finance/media-buys/…`). A TV station file
+the relevant research routes, with editing and private originals restricted to editors (`/api/v1/finance/media-buys/…`). A TV station file
 is keyed by its station and FCC source file id, never by its filename, and every link to
 one names its exact saved version and page.
 

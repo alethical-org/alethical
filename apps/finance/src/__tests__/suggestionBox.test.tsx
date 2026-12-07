@@ -9,7 +9,6 @@ const session = vi.hoisted(() => ({
   apiBaseUrl: 'https://api.test',
   accessToken: 'account-one',
   email: 'one@example.test',
-  signInPath: '/sign-in',
   status: 'granted',
   retry: vi.fn(),
 }));

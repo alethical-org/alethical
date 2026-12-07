@@ -33,11 +33,11 @@ function Lockup() {
   );
 }
 
-async function signOutTo(signOut: () => Promise<void>, destination = '/sign-in') {
+async function signOutTo(signOut: () => Promise<void>) {
   clearReadCache();
   clearSavedScroll();
   await signOut();
-  navigate(destination, { replace: true });
+  navigate('/sign-in', { replace: true });
 }
 
 /** The signed-in frame: lockup, record families and the Account menu; on phone,
@@ -45,8 +45,7 @@ async function signOutTo(signOut: () => Promise<void>, destination = '/sign-in')
 export function AppShell({ section, children }: { section?: NavSection; children: ReactNode }) {
   const band = useBand();
   const location = useLocation();
-  const { email, signOut, signInPath, canEdit } = useFinanceSession();
-  const showAccountEmail = signInPath !== '/investor-access';
+  const { email, signOut, canUseWorkspace } = useFinanceSession();
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -166,12 +165,12 @@ export function AppShell({ section, children }: { section?: NavSection; children
               </button>
               {accountOpen && (
                 <div id="account-menu" className="f-nav-account-menu">
-                  {canEdit && (
+                  {canUseWorkspace && (
                     <Link to={hrefFor('reports')} className="f-nav-menuitem">
                       My Reports
                     </Link>
                   )}
-                  {showAccountEmail && (
+                  {email && (
                     <div className="f-nav-account-who">
                       <div className="f-label">SIGNED IN AS</div>
                       <div className="f-nav-account-email">{email}</div>
@@ -180,7 +179,7 @@ export function AppShell({ section, children }: { section?: NavSection; children
                   <button
                     type="button"
                     className="f-nav-menuitem"
-                    onClick={() => void signOutTo(signOut, signInPath)}
+                    onClick={() => void signOutTo(signOut)}
                   >
                     Sign out
                   </button>
@@ -230,12 +229,12 @@ export function AppShell({ section, children }: { section?: NavSection; children
             ))}
             <div className="f-nav-rule f-nav-rule-dark" />
             <section aria-label="Account">
-              {canEdit && (
+              {canUseWorkspace && (
                 <Link to={hrefFor('reports')} className="f-nav-phone-link">
                   My Reports
                 </Link>
               )}
-              {showAccountEmail && (
+              {email && (
                 <div className="f-nav-phone-who">
                   <div className="f-label">SIGNED IN AS</div>
                   <div className="f-nav-phone-email">{email}</div>
@@ -244,7 +243,7 @@ export function AppShell({ section, children }: { section?: NavSection; children
               <button
                 type="button"
                 className="f-nav-phone-link f-nav-phone-signout"
-                onClick={() => void signOutTo(signOut, signInPath)}
+                onClick={() => void signOutTo(signOut)}
               >
                 Sign out
               </button>

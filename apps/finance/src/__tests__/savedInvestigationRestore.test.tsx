@@ -9,7 +9,7 @@ import { navigate } from '../router';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock('../auth/session', () => ({
   useFinanceSession: () => ({
-    canEdit: true,
+    canUseWorkspace: true,
     accessToken: 'test-token',
     email: 'reader@example.test',
     apiBaseUrl: 'https://api.example',

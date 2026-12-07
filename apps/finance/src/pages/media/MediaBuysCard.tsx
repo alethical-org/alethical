@@ -1,3 +1,4 @@
+import { useFinanceSession } from '../../auth/session';
 import { useRead } from '../../api/read';
 import { Link, useLocation } from '../../router';
 import { withFrom } from '../../returnContext';
@@ -82,23 +83,31 @@ function Row({ row, here }: { row: FileRow; here: string }) {
   const lead = row.kind
     ? `${row.station} ${row.kind.toLowerCase()}`
     : `${row.station} ${row.label}`;
+  const { canEdit } = useFinanceSession();
+  const description = (
+    <span>
+      <span className="mb-link-name mb-buys-lead">
+        <span>{lead} ·</span>
+        <span className="f-nowrap">
+          {row.uploaded_at ? day(row.uploaded_at) : 'upload date not given'}
+        </span>
+      </span>
+      {row.role && <span className="mb-link-note">{row.role}</span>}
+    </span>
+  );
   return (
     <li>
-      <Link
-        className="mb-link-row"
-        to={withFrom(fileHref(row.key, row.version_id, row.page ?? undefined), here)}
-      >
-        <span>
-          <span className="mb-link-name mb-buys-lead">
-            <span>{lead} ·</span>
-            <span className="f-nowrap">
-              {row.uploaded_at ? day(row.uploaded_at) : 'upload date not given'}
-            </span>
-          </span>
-          {row.role && <span className="mb-link-note">{row.role}</span>}
-        </span>
-        <Arrow />
-      </Link>
+      {canEdit ? (
+        <Link
+          className="mb-link-row"
+          to={withFrom(fileHref(row.key, row.version_id, row.page ?? undefined), here)}
+        >
+          {description}
+          <Arrow />
+        </Link>
+      ) : (
+        description
+      )}
     </li>
   );
 }

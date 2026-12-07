@@ -857,4 +857,4 @@ write path if a real product need appears.
 
 ## Private Finance workspace
 
-Saved questions, clients and matters, watches, draft reports, report versions and frozen evidence sets belong to the named Finance account’s provider subject. Shared research access cannot open these private records. Revoking access blocks future reads and exports. It preserves the saved reports. Include this workspace and its request receipts in a manual erasure for that provider subject. Read the [workspace contract](../implementation/investigation-workspace.md).
+Saved questions, clients and matters, watches, draft reports, report versions and frozen evidence sets belong to the named Finance account’s provider subject. Other accounts cannot open these private records. Disabling the account blocks future reads and exports. It preserves the saved reports. Include this workspace and its request receipts in a manual erasure for that provider subject. Read the [workspace contract](../implementation/investigation-workspace.md).

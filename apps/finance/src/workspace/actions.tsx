@@ -56,7 +56,7 @@ export function SaveSearch({
   const { write, busy, error } = useWrite();
   const [saved, setSaved] = useState('');
   const key = JSON.stringify([session.accessToken, context, matterId]);
-  if (!session.canEdit) return null;
+  if (!session.canUseWorkspace) return null;
   return (
     <div className="wk-inline">
       <button
@@ -89,12 +89,12 @@ export function SaveInvestigation({
   picks: FindingChoice[];
   scrollY?: number;
 }) {
-  const { canEdit, accessToken } = useFinanceSession();
+  const { canUseWorkspace, accessToken } = useFinanceSession();
   const { write, busy, error } = useWrite();
   const [saved, setSaved] = useState('');
   const key = JSON.stringify([accessToken, context, sourceVersion, picks]);
   const pendingScroll = useRef<{ key: string; value: number } | null>(null);
-  if (!canEdit) return null;
+  if (!canUseWorkspace) return null;
   async function save() {
     if (!error || pendingScroll.current?.key !== key) {
       pendingScroll.current = {
@@ -142,7 +142,7 @@ function ReportAction({
   assembly,
   progress,
 }: KeepProps & { progress: boolean }) {
-  const { canEdit, accessToken, userId } = useFinanceSession();
+  const { canUseWorkspace, accessToken, userId } = useFinanceSession();
   const key = keyOf(context, sourceVersion);
   const [open, setOpen] = useState<'selected' | 'all_filtered' | null>(null);
   const [saved, setSaved] = useState<{
@@ -167,15 +167,15 @@ function ReportAction({
     (requested ?? selectedButton.current ?? filteredButton.current)?.focus();
   }
   useEffect(() => {
-    if (accessToken !== keptOwner || !canEdit) {
+    if (accessToken !== keptOwner || !canUseWorkspace) {
       kept.clear();
       keptOwner = accessToken;
     }
-    if (!canEdit || progress) return;
+    if (!canUseWorkspace || progress) return;
     if (findings.length) kept.set(key, { context, sourceVersion, findings });
     else kept.delete(key);
-  }, [accessToken, canEdit, context, findings, key, progress, sourceVersion]);
-  if (!canEdit) return null;
+  }, [accessToken, canUseWorkspace, context, findings, key, progress, sourceVersion]);
+  if (!canUseWorkspace) return null;
   const older =
     keptOwner === accessToken
       ? [...kept.entries()]

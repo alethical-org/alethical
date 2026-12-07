@@ -40,7 +40,8 @@ const RELATION_KEYS = Object.keys(RELATIONSHIPS);
 
 /** A node's page as opened from 1 relationship: a committee opens on the tab,
  * year and name that hold this relationship's records. */
-function linkFor(node: GraphNode, edge: GraphEdge, other: GraphNode) {
+function linkFor(node: GraphNode, edge: GraphEdge, other: GraphNode, canEdit: boolean) {
+  if (node.target?.kind === 'file' && !canEdit) return null;
   return node.kind === 'committee' ? committeeEdgeHref(edge, node, other) : nodeHref(node);
 }
 
@@ -91,7 +92,7 @@ export function MoneyConnections() {
       : '';
   const relation = RELATION_KEYS.includes(address.rel) ? address.rel : '';
   const focus = address.focus;
-  const { apiBaseUrl, accessToken } = useFinanceSession();
+  const { apiBaseUrl, accessToken, canEdit } = useFinanceSession();
   const authScope = `${apiBaseUrl}|${accessToken}`;
   const scope = JSON.stringify([authScope, q, year, relation, focus]);
   const [wanted, setWanted] = useState({ scope, count: 1 });
@@ -172,6 +173,7 @@ export function MoneyConnections() {
   }
   function openSource(edge: GraphEdge) {
     const next = edgeEvidence(edge, nodes.get(edge.from)!, nodes.get(edge.to)!);
+    if (edge.source.file_key && !canEdit) next.sourceHref = undefined;
     if (edge.source.file_key && next.sourceHref) navigate(withFrom(next.sourceHref, here));
     else setEvidence(next);
   }
@@ -196,7 +198,8 @@ export function MoneyConnections() {
   } | null = null;
   if (selectedNode) {
     const label = nodeLinkLabel(selectedNode);
-    const href = label ? nodeHref(selectedNode) : null;
+    const href =
+      label && (canEdit || selectedNode.target?.kind !== 'file') ? nodeHref(selectedNode) : null;
     selection = {
       kind: nodeKind(selectedNode),
       tone: selectedNode.unresolved
@@ -222,7 +225,7 @@ export function MoneyConnections() {
   } else if (selectedEdge) {
     const from = nodes.get(selectedEdge.from)!,
       to = nodes.get(selectedEdge.to)!;
-    const href = linkFor(to, selectedEdge, from);
+    const href = linkFor(to, selectedEdge, from, canEdit);
     selection = {
       kind: RELATIONSHIPS[selectedEdge.relationship] ?? selectedEdge.relationship,
       tone: 'plain',
@@ -497,7 +500,7 @@ export function MoneyConnections() {
                               <td>
                                 <NodeCell
                                   node={from}
-                                  href={linkFor(from, edge, to)}
+                                  href={linkFor(from, edge, to, canEdit)}
                                   from={hereWith(edge.id)}
                                   onOpen={() => setAddress({ edge: edge.id, focus: '' })}
                                 />
@@ -513,7 +516,7 @@ export function MoneyConnections() {
                               <td>
                                 <NodeCell
                                   node={to}
-                                  href={linkFor(to, edge, from)}
+                                  href={linkFor(to, edge, from, canEdit)}
                                   from={hereWith(edge.id)}
                                   onOpen={() => setAddress({ edge: edge.id, focus: '' })}
                                 />

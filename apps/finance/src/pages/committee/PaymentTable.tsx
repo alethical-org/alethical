@@ -1,3 +1,4 @@
+import { useFinanceSession } from '../../auth/session';
 import { Link } from '../../router';
 import { withFrom } from '../../returnContext';
 import { hrefFor, isBuilt } from '../../routes';
@@ -73,7 +74,8 @@ function GroupName({ group, here, year }: { group: Group; here: string; year: nu
 }
 
 function InvoiceLink({ invoice, here }: { invoice?: MatchingInvoice | null; here: string }) {
-  if (!invoice || !isBuilt('station-file')) return null;
+  const { canEdit } = useFinanceSession();
+  if (!canEdit || !invoice || !isBuilt('station-file')) return null;
   return (
     <Link
       to={withFrom(fileHref(invoice.key, invoice.version, invoice.page), here)}

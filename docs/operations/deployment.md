@@ -541,13 +541,7 @@ alethical.com's Cloudflare zone so old links keep working. Vercel also answers a
 The 6 build settings are public values: `VITE_SUPABASE_URL`,
 `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_API_BASE_URL` (`https://api.alethical.com`),
 `VITE_GOOGLE_SIGN_IN`, `VITE_EMAIL_SIGN_IN`, and `VITE_FINANCE_SCREENS`.
-`VITE_EMAIL_SIGN_IN` is `on` and the API's emailed-code switch is enabled, so listed accounts can
-sign in with Google or an emailed code. To close the emailed-code flow, turn both switches off as described in
-[sign-in-guide.md § Alethical.AI sign-in](../product-onboarding/sign-in-guide.md#alethicalai-sign-in).
-`VITE_FINANCE_SCREENS` is `on`, so a listed account reaches the signed-in screens built so far;
-unset, the site serves only
-the landing page and sign-in
-([finance-app-guide.md § The public site](../product-onboarding/finance-app-guide.md#the-public-site)).
+Email and Google sign-in use the shared Supabase project. Turn on `VITE_EMAIL_SIGN_IN` for email/password, signup, and recovery, and `VITE_GOOGLE_SIGN_IN` for Google. With `VITE_FINANCE_SCREENS=on`, eligible accounts open the requested research page. The landing page and sign-in also work when the research screens are off.
 
 The project's Root Directory setting is `apps/finance`, so Vercel builds that folder with
 its own `vercel.json`, which installs from the repository root. The project is not connected
@@ -583,15 +577,7 @@ Before anyone can sign in at that address:
    [repo-and-service-settings.md § Supabase sign-in](repo-and-service-settings.md#supabase-sign-in).
 3. `VITE_GOOGLE_SIGN_IN` is set to `on` and the app deployed again.
 
-Emailed codes need the API's `SUPABASE_SECRET_KEY` (a Supabase secret key, added by a
-person) and working email sender settings, with `ALETHICAL_FINANCE_SIGN_IN_CODE_ENABLED` set
-to `1` and `VITE_EMAIL_SIGN_IN` set to `on` in the deployed Finance build
-([sign-in-guide.md § Alethical.AI sign-in](../product-onboarding/sign-in-guide.md#alethicalai-sign-in)).
-
-Investor sign-in needs `ALETHICAL_FINANCE_RESEARCH_EMAIL` set privately on the API
-and that research account created through `scripts/finance_research_access.py`.
-The browser submits only the reusable access code; do not put the account address
-or code in frontend settings.
+Account creation and password recovery use the existing shared Supabase sender and templates. Test with an authorized mailbox through the branded .ai form. The retired investor code and its sessions cannot open a research page. Verify a named editor and an ordinary reader separately, including their access to private originals and their own saved work. [Alethical.AI access](../architecture/alethical-finance-architecture.md#3-access) owns the permission rules.
 
 The former address remains in the API and Supabase settings so it can serve the app
 again if the redirect needs to be rolled back. Remove the redirect in Vercel before

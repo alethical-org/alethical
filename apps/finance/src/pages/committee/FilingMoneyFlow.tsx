@@ -71,7 +71,7 @@ function Chart({
   here: string;
   showExpenditure: boolean;
 }) {
-  const { canEdit, email } = useFinanceSession();
+  const { canUseWorkspace, email } = useFinanceSession();
   const selectionKey =
     'filing-flow-selection:' + JSON.stringify([email, here, chart.source_version]);
   const [choice, select] = useState<{ key: string; ids: string[] }>();
@@ -99,8 +99,8 @@ function Chart({
           const sourcePath = citations[0] && filingRowPath(citations[0], id);
           const cash = f.cash != null && f.in_kind != null;
           return (
-            <li className={canEdit ? 'has-picker' : ''} key={id}>
-              {canEdit && (
+            <li className={canUseWorkspace ? 'has-picker' : ''} key={id}>
+              {canUseWorkspace && (
                 <label className="filing-flow-pick">
                   <input
                     type="checkbox"
@@ -161,7 +161,7 @@ function Chart({
           <p>One payment from Schedule B3</p>
           <div className="filing-flow-expense-row">
             <div>
-              {canEdit && (
+              {canUseWorkspace && (
                 <label className="filing-flow-pick">
                   <input
                     type="checkbox"
@@ -214,7 +214,7 @@ function Chart({
           </div>
         </section>
       )}
-      {canEdit && active.length > 0 && (
+      {canUseWorkspace && active.length > 0 && (
         <div className="filing-flow-save">
           <KeepFindings
             context={{

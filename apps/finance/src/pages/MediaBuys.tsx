@@ -164,6 +164,7 @@ function busy(read: Read<unknown>) {
 }
 
 export function MediaBuys() {
+  const { canEdit } = useFinanceSession();
   const location = useLocation();
   const here = location.pathname + location.search;
   const back = returnTarget(location.search);
@@ -241,7 +242,9 @@ export function MediaBuys() {
 
   const [source, setSource] = useState<FilingRow | null>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const detail = useRead<FilingDetail>(source ? mediaPath(['filings', source.key]) : null);
+  const detail = useRead<FilingDetail>(
+    source && canEdit ? mediaPath(['filings', source.key]) : null,
+  );
   const closeSource = useCallback(() => setSource(null), []);
   useEffect(() => {
     if (source !== null || !opener.current) return;
@@ -278,8 +281,7 @@ export function MediaBuys() {
   const filter = (changes: Partial<Record<'year' | 'doctype' | 'pdf', string>>) =>
     setAddress({ ...changes, page: '1' }, { replace: false });
 
-  const session = useFinanceSession();
-  const check = session.canEdit !== false && isBuilt('check-station-files');
+  const check = canEdit && isBuilt('check-station-files');
   const band = useBand();
   const search = SEARCH[view.tab];
   const years = [
@@ -473,7 +475,7 @@ export function MediaBuys() {
         evidence={source ? sourceEvidence(source, detail.data) : null}
         onClose={closeSource}
       >
-        {source && sourceGap(source, detail)}
+        {source && canEdit && sourceGap(source, detail)}
       </EvidencePanel>
     </main>
   );
@@ -493,6 +495,8 @@ function sourceGap(row: FilingRow, detail: Read<FilingDetail>) {
 }
 
 function PdfCell({ row, here }: { row: FilingRow; here: string }) {
+  const { canEdit } = useFinanceSession();
+  if (row.pdf === 'saved' && !canEdit) return <span>Saved</span>;
   if (row.pdf === 'saved')
     return (
       <Link

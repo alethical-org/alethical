@@ -337,7 +337,7 @@ function Workbench({
   const lookupScope = `${apiBaseUrl}|${accessToken}|${canEdit}|${fileKey}|${version}`;
   const currentScope = useRef(lookupScope);
   currentScope.current = lookupScope;
-  const mayLookUp = !!accessToken && canEdit !== false && draft.mode === 'connection';
+  const mayLookUp = !!accessToken && canEdit === true && draft.mode === 'connection';
   const lookupQuery = conn.query.trim();
   const lookupKey =
     mayLookUp &&

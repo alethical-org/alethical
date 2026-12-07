@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 const AuthClient = vi.fn(class {});
-vi.mock('@supabase/auth-js', () => ({ AuthClient }));
+vi.mock('@supabase/auth-js', () => ({ AuthClient, navigatorLock: vi.fn(), processLock: vi.fn() }));
 
 describe('the Finance sign-in client', () => {
   it('uses PKCE, its own storage name, and finishes sign-in from the address', async () => {
@@ -21,6 +21,8 @@ describe('the Finance sign-in client', () => {
       autoRefreshToken: true,
       detectSessionInUrl: true,
       storageKey: STORAGE_KEY,
+      lock: expect.any(Function),
+      lockAcquireTimeout: -1,
     });
     expect(STORAGE_KEY).toBe('alethical-finance-auth');
   });

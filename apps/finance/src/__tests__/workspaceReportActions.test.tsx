@@ -11,7 +11,7 @@ import { WorkspacePage } from '../workspace/WorkspacePage';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const shared = vi.hoisted(() => ({
-  canEdit: true,
+  canUseWorkspace: true,
   userId: 'local-reader',
   accessToken: 'reader',
   apiBaseUrl: 'https://workspace.example',
@@ -92,7 +92,7 @@ async function click(text: string) {
   await flush();
 }
 beforeEach(() => {
-  shared.canEdit = true;
+  shared.canUseWorkspace = true;
   shared.userId = 'local-reader';
   shared.accessToken = 'reader';
   clearReadCache();
@@ -226,11 +226,11 @@ describe('private report actions', () => {
     await act(async () => root.render(<WorkspacePage page="reports" />));
     expect(host.textContent).toContain('This selection is no longer available');
     expect(host.textContent).not.toContain('First payment');
-    shared.canEdit = false;
+    shared.canUseWorkspace = false;
     await act(async () => root.render(<WorkspacePage page="reports" />));
     expect(host.textContent).toContain('Private workspace');
     shared.userId = 'local-reader';
-    shared.canEdit = true;
+    shared.canUseWorkspace = true;
     await act(async () => root.render(<WorkspacePage page="reports" />));
     await flush();
     const legends = [...host.querySelectorAll('form legend')].map((el) => el.textContent);
@@ -408,7 +408,7 @@ describe('private report actions', () => {
     });
   });
   it('withholds private actions and reads on a shared session', async () => {
-    shared.canEdit = false;
+    shared.canUseWorkspace = false;
     await act(async () =>
       root.render(
         <>

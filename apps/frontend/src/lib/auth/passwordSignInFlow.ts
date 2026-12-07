@@ -1,8 +1,8 @@
 import type { Session } from '@supabase/auth-js';
 import type { AuthClient } from '@supabase/auth-js';
 
-import type { AuthOperationResult, AuthUser } from './operations';
-import { authFailure, authSuccess } from './operations';
+import type { AuthOperationResult, AuthUser } from './operationResult';
+import { authFailure, authSuccess } from './operationResult';
 import { rejectProviderSession, sameProviderSessionLineage } from './providerSessionAcceptance';
 import { normalizeEmail } from './rev9Auth';
 

@@ -33,7 +33,7 @@ export function VendorNames() {
   const loc = useLocation();
   const pos = loc.pathname + loc.search;
   const [state, set] = useAddressState({ q: '', year: '' });
-  const { canEdit } = useFinanceSession();
+  const { canUseWorkspace } = useFinanceSession();
   const [typed, type, apply] = useLiveSearch(state.q, pos, (q) => set({ q }));
   const r = useRead<Comparison>(
     state.q.trim() ? apiPath(['finance', 'investigations', 'vendor-names'], state) : null,
@@ -142,7 +142,7 @@ export function VendorNames() {
                 </ul>
               </section>
             )}
-            {canEdit && (
+            {canUseWorkspace && (
               <SaveSearch
                 context={{
                   question: 'Compare vendor names · ' + d.name,

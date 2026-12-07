@@ -306,7 +306,7 @@ export function ResearchTopic({ topic }: { topic: string }) {
   const [state, set] = useAddressState(defaults);
   const location = useLocation(),
     position = location.pathname + location.search;
-  const { canEdit, email } = useFinanceSession();
+  const { canUseWorkspace, email } = useFinanceSession();
   const [draft, update, apply] = useLiveSearch(state.q, position, (q) =>
     set({ q, offset: '', version: '' }),
   );
@@ -378,7 +378,7 @@ export function ResearchTopic({ topic }: { topic: string }) {
   const overviewRecords = active === 'overview' && !vendorRanking && topic !== 'bills';
   const RecordContainer = overviewRecords ? 'details' : 'div';
   const barRef = useRef<HTMLElement>(null);
-  const persistentBar = selected.size > 0 && actual && canEdit;
+  const persistentBar = selected.size > 0 && actual && canUseWorkspace;
   useEffect(() => {
     const bar = barRef.current;
     if (!persistentBar || !bar || typeof ResizeObserver === 'undefined') return;
@@ -408,7 +408,7 @@ export function ResearchTopic({ topic }: { topic: string }) {
     topic,
     heading: rowLabel.heading ?? label(rowLabel.singular),
     position,
-    canEdit,
+    canUseWorkspace,
     selected,
     pick,
   };
@@ -607,7 +607,7 @@ export function ResearchTopic({ topic }: { topic: string }) {
                       ' ' +
                       (data.total === 1 ? rowLabel.singular : plural)}
                 </span>
-                {canEdit && <SaveSearch context={context} />}
+                {canUseWorkspace && <SaveSearch context={context} />}
               </div>
               {data.sort_options && data.sort_options.length > 1 && (
                 <div className="inv-controls">
@@ -661,7 +661,7 @@ export function ResearchTopic({ topic }: { topic: string }) {
                   )}
                 </nav>
               )}
-              {canEdit && data.source_version && !!data.total && (
+              {canUseWorkspace && data.source_version && !!data.total && (
                 <aside
                   ref={barRef}
                   className="discovery-selection inv-topic-selection"
@@ -719,7 +719,7 @@ function ResearchRows({
   heading,
   topic,
   position,
-  canEdit,
+  canUseWorkspace,
   selected,
   pick,
 }: {
@@ -728,7 +728,7 @@ function ResearchRows({
   heading: string;
   topic: string;
   position: string;
-  canEdit: boolean;
+  canUseWorkspace: boolean;
   selected: Map<string, FindingChoice>;
   pick: (rows: RecordRow[], selected: boolean) => void;
 }) {
@@ -898,7 +898,7 @@ function ResearchRows({
           <li className="inv-record" key={r.id}>
             <div className="inv-mobile-record-title">
               <h3>{identity(r)}</h3>
-              {canEdit && selectionBox(r)}
+              {canUseWorkspace && selectionBox(r)}
             </div>
             <dl>
               {columns.map((k) => (
@@ -928,7 +928,7 @@ function ResearchRows({
       <table>
         <thead>
           <tr>
-            {canEdit && (
+            {canUseWorkspace && (
               <th scope="col" className="inv-research-select-cell">
                 <label className="inv-research-pick">
                   <input
@@ -959,7 +959,7 @@ function ResearchRows({
           {items.map((r) => (
             <Fragment key={r.id}>
               <tr>
-                {canEdit && <td className="inv-research-select-cell">{selectionBox(r)}</td>}
+                {canUseWorkspace && <td className="inv-research-select-cell">{selectionBox(r)}</td>}
                 <th scope="row">{identity(r)}</th>
                 {columns.map((k) => (
                   <td key={k}>{fact(r, k)}</td>
@@ -981,7 +981,7 @@ function ResearchRows({
               </tr>
               {opened === r.id && (
                 <tr>
-                  <td colSpan={columns.length + (canEdit ? 3 : 2)}>{source(r)}</td>
+                  <td colSpan={columns.length + (canUseWorkspace ? 3 : 2)}>{source(r)}</td>
                 </tr>
               )}
             </Fragment>

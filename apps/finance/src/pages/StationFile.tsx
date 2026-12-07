@@ -113,7 +113,7 @@ function TVFile({ match }: { match: RouteMatch }) {
   const selected = data?.versions.find((v) => v.id === version);
   const versionText = versionLabel(selected);
   const isCurrent = !!data && version === data.current_source_version;
-  const checking = useFinanceSession().canEdit !== false && isBuilt('check-station-files');
+  const checking = useFinanceSession().canEdit === true && isBuilt('check-station-files');
   const newIds = state.new ? state.new.split(',') : [];
   const facts = data
     ? [...data.facts, ...data.dates].filter(

@@ -23,10 +23,11 @@ import './workspace.css';
 type Page =
   'reports' | 'report' | 'saved-searches' | 'matters' | 'matter' | 'watchlists' | 'watchlist';
 export function WorkspacePage({ page, id }: { page: Page; id?: string }) {
-  const { canEdit, accessToken } = useFinanceSession();
+  const { canUseWorkspace, accessToken } = useFinanceSession();
   const loc = useLocation(),
     back = returnTarget(loc.search);
-  const hasNav = canEdit && (page === 'reports' || page === 'report' || page === 'saved-searches');
+  const hasNav =
+    canUseWorkspace && (page === 'reports' || page === 'report' || page === 'saved-searches');
   const summary = useWorkspace<WorkspaceSummary>(hasNav ? 'summary' : null);
   return (
     <main id="main" className={'f-page wk-page wk-' + page}>
@@ -37,7 +38,7 @@ export function WorkspacePage({ page, id }: { page: Page; id?: string }) {
             counts={summary.data ?? undefined}
           />
         )}
-        {!canEdit ? (
+        {!canUseWorkspace ? (
           <>
             {back && <BackLink {...back} />}
             <h1 tabIndex={-1}>Private workspace</h1>

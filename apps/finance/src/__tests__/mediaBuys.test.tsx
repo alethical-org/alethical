@@ -19,7 +19,11 @@ import { navigate, useLocation } from '../router';
 import { withFrom } from '../returnContext';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const memberSession = vi.hoisted(() => ({ accessToken: 'test-token', retry: vi.fn() }));
+const memberSession = vi.hoisted(() => ({
+  accessToken: 'test-token',
+  canEdit: true,
+  retry: vi.fn(),
+}));
 vi.mock('../auth/session', () => ({
   useFinanceSession: () => ({
     apiBaseUrl: 'https://api.example.test',
@@ -179,6 +183,7 @@ async function click(text: string) {
 
 beforeEach(() => {
   memberSession.accessToken = 'test-token';
+  memberSession.canEdit = true;
   memberSession.retry.mockClear();
   clearReadCache();
   container = document.createElement('div');
@@ -601,6 +606,21 @@ describe('Media buys', () => {
       .map(([input]) => new URL(input).pathname.split('/media-buys/')[1])
       .filter(Boolean);
     expect(new Set(routes)).toEqual(new Set([route]));
+  });
+
+  it('lets a regular reader see the filing source without offering or requesting its private original', async () => {
+    memberSession.canEdit = false;
+    const fetcher = serve(answer);
+    await render('/media-buys', () => <MediaBuys />);
+    expect(container.querySelector('a[aria-label^="Open filing PDF"]')).toBeNull();
+    expect(text()).not.toContain('Check TV station files');
+    const button = row('example-kare-invoice').querySelector<HTMLButtonElement>('button')!;
+    await act(async () => button.click());
+    await flush();
+    expect(container.querySelector('[role="dialog"]')?.textContent).toContain('FCC file ID');
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes('/media-buys/filings/'))).toBe(
+      false,
+    );
   });
 
   it('opens a filing’s FCC details and returns focus to its View source button', async () => {

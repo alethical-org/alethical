@@ -14,9 +14,16 @@ test('only the configured public root serves readable content before JavaScript'
   for (const path of ['/home', '/research/bills', '/reports', '/sign-in']) {
     assert.ok(matches.test(path), path);
   }
-  for (const path of ['/', '/robots.txt', '/assets/app.js']) {
+  for (const path of ['/', '/robots.txt', '/favicon.ico', '/assets/app.js']) {
     assert.equal(matches.test(path), false, path);
   }
+  for (const page of [root, shell]) {
+    const icon = new JSDOM(page).window.document.querySelector('link[rel="icon"]');
+    assert.equal(icon?.getAttribute('href'), '/favicon.ico');
+  }
+  const icon = await readFile('dist/favicon.ico');
+  assert.equal(icon.readUInt16LE(2), 1, 'Windows icon file');
+  assert.equal(icon.readUInt16LE(4), 3, '3 icon sizes');
   assert.equal(root, await landingDocument(shell, loadEnv('production', process.cwd(), 'VITE_')));
   assert.equal(new JSDOM(shell).window.document.querySelector('#root').childElementCount, 0);
   assert.equal(await landingDocument(shell, {}), shell);
@@ -32,7 +39,8 @@ test('only the configured public root serves readable content before JavaScript'
     'https://www.alethical.com/about/contact?purpose=alethical-ai',
   );
   assert.ok(doc.querySelector('a[href="/sign-in"]'));
-  assert.ok(doc.querySelector('a[href="/investors"]'));
+  assert.equal(doc.querySelector('a[href="/investors"]'), null);
+  assert.doesNotMatch(doc.body.textContent, /investor/i);
   assert.ok(doc.querySelector('[data-node]'));
   assert.equal(doc.querySelectorAll('[style]').length, 0, 'the site blocks inline styles');
   assert.equal(

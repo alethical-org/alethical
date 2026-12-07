@@ -238,7 +238,8 @@ type Answers = Record<string, { status: number; body?: unknown }>;
 function fetcherFor(answers: Answers) {
   return vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
-    if (url.endsWith('/finance/access')) return new Response(null, { status: 200 });
+    if (url.endsWith('/finance/access'))
+      return Response.json({ data: { allowed: true, can_edit: true } });
     const path = url.replace(`${API}/api/v1`, '');
     const key = Object.keys(answers).find((prefix) => path.startsWith(prefix));
     const answer = key ? answers[key] : { status: 404 };

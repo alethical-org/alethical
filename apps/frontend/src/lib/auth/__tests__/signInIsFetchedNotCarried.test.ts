@@ -104,6 +104,7 @@ describe('sign-in is fetched, not carried by every page', () => {
 
   it.each([
     ['the sign-in client', 'src/lib/supabase.web.ts'],
+    ['the shared web auth client', 'src/lib/auth/webAuthClient.ts'],
     ['the sign-in dialog', 'src/components/auth/SignInDialog.tsx'],
     ['the dialog and its flows', 'src/providers/SignInMachinery.tsx'],
     ['the account menu and password dialog', 'src/components/auth/AccountControl.tsx'],
@@ -138,7 +139,7 @@ describe('sign-in is fetched, not carried by every page', () => {
     );
     expect(constructs.sort()).toEqual([
       'src/lib/auth/temporaryAuthClient.ts',
-      'src/lib/supabase.web.ts',
+      'src/lib/auth/webAuthClient.ts',
     ]);
   });
 });
