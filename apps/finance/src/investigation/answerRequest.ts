@@ -3,7 +3,12 @@ import type { ReactNode } from 'react';
 import { apiPath, useRead } from '../api/read';
 import type { PeoplePage } from '../pages/People';
 import { useAddressState } from '../ui/addressState';
-import { categoryForQuery, officerQuestion, validCategory } from './dashboardMatches';
+import {
+  categoryForQuery,
+  officerQuestion,
+  rankingForQuestion,
+  validCategory,
+} from './dashboardMatches';
 import { isNameQuery, useInvestigationMatches } from './useInvestigationMatches';
 import { useWorkspace, type SavedInvestigation } from '../workspace/api';
 import type { Answer } from './Investigation';
@@ -34,8 +39,17 @@ function useInvestigationRequest() {
     offset: '',
     version: '',
     savedInvestigation: '',
+    rankGroup: '',
+    rankKey: '',
+    rankMeasure: '',
+    rankOffset: '',
+    rankBack: '',
+    rankVersion: '',
   });
-  const { cat, savedInvestigation, ...request } = state;
+  const { cat, savedInvestigation } = state;
+  const { q, kind, year, payer, offset, version } = state;
+  const request = { q, kind, year, payer, offset, version };
+  const ranking = !cat && !kind ? rankingForQuestion(q) : undefined;
   const saved = useWorkspace<SavedInvestigation>(
     savedInvestigation ? 'investigations/' + encodeURIComponent(savedInvestigation) : null,
   );
@@ -46,22 +60,33 @@ function useInvestigationRequest() {
   const savedParams = new URLSearchParams(snapshot?.context.position.split('?')[1]);
   const sameScope =
     !!snapshot &&
-    ['q', 'payer', 'year', 'kind', 'cat'].every(
+    ['q', 'payer', 'year', 'kind', 'cat', 'rankGroup', 'rankKey', 'rankMeasure'].every(
       (k) => (savedParams.get(k) ?? '') === (state[k as keyof typeof state] ?? ''),
     );
   const restored = sameScope ? snapshot : null;
   if (restored) request.version = restored.source_version;
-  const candidates = useInvestigationMatches(state.q, isNameQuery(state.q) && !cat && !state.kind);
+  const candidates = useInvestigationMatches(
+    state.q,
+    !ranking && isNameQuery(state.q) && !cat && !state.kind,
+  );
   const matches = candidates.rows;
   const category = validCategory(cat);
   const categoryOnly = !!category && !categoryForQuery(state.q).includes(category);
   const officers = !categoryOnly && officerQuestion(state.q);
   const geography = state.kind || categoryOnly ? null : contributionQuestion(state.q);
   const path =
-    (!savedInvestigation || restored) && state.q.trim() && !geography && !categoryOnly && !officers
+    (!savedInvestigation || restored) &&
+    state.q.trim() &&
+    !ranking &&
+    !geography &&
+    !categoryOnly &&
+    !officers
       ? apiPath(['finance', 'investigations'], request)
       : null;
-  const read = useRead<Answer>(path, { sharePending: true, keepPrevious: true });
+  const read = useRead<Answer>(path, {
+    sharePending: true,
+    keepPrevious: true,
+  });
   const people = useRead<PeoplePage>(
     geography ? apiPath(['finance', 'people'], { q: geography.name, limit: 50 }) : null,
     { sharePending: true },
@@ -71,6 +96,7 @@ function useInvestigationRequest() {
     set,
     category,
     categoryOnly,
+    ranking,
     officers,
     geography,
     path,
