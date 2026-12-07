@@ -12,7 +12,8 @@ import { navigate } from '../router';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock('../auth/session', () => ({
   useFinanceSession: () => ({
-    canEdit: true,
+    canEdit: false,
+    canUseWorkspace: true,
     userId: 'account',
     accessToken: 'test',
     apiBaseUrl: 'https://api.example',
@@ -294,4 +295,9 @@ it('keeps a shorter donor list distinct from a party with no filed records', asy
   await click(byText('a', 'Next'));
   expect(host.textContent).toContain('No more results in this list');
   expect(host.textContent).not.toContain('No matching records for this period');
+});
+
+it('lets an ordinary account save a dashboard question in its own workspace', async () => {
+  await open('party-donors', () => ({ ...base, groups: [makeGroup('dfl', 'DFL', [])] }));
+  expect(byText('button', 'Save search')).toBeTruthy();
 });
