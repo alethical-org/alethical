@@ -586,6 +586,10 @@ def read_ranking(
         expr = names = _category()
         base["excluded"] = missing
     rows, n = _ranked(db, conditions, expr, names, spend, offset, limit)
+    if not category:
+        for row in rows:
+            if row["key"] == "Uncategorized":
+                row["note"] = "Purpose as filed matched no category"
     base.update(
         {
             "total": n,
