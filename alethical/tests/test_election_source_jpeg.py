@@ -8,6 +8,7 @@ import pytest
 
 from PIL import Image
 
+from alethical.api.services.finance_access import FinanceAccount
 from alethical.pipeline import election_source_readings as readings
 from alethical.pipeline.election_comparison import ComparisonImportError
 from alethical.tests.test_election_source_files import Store, source
@@ -319,7 +320,8 @@ def test_comparison_source_route_preserves_jpeg_attachment(monkeypatch, media_ty
     body = jpeg()
     h = hashlib.sha256(body).hexdigest()
 
-    def checked(db, *, election_key, snapshot_id, source_hash):
+    def checked(db, *, election_key, snapshot_id, source_hash, allow_private):
+        assert allow_private
         assert election_key == "mn-2026-11-03-general"
         assert snapshot_id == "a" * 64 and source_hash == h
         return body, {"media_type": media_type}
@@ -329,6 +331,7 @@ def test_comparison_source_route_preserves_jpeg_attachment(monkeypatch, media_ty
         election_key="mn-2026-11-03-general",
         source_hash=h,
         snapshot_id="a" * 64,
+        account=FinanceAccount("editor", "editor@example.test", False, can_edit=True),
         db=object(),
     )
     assert response.body == body

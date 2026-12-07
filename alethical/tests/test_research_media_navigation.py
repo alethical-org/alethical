@@ -10,6 +10,7 @@ from alethical.tests.test_national_fcc_search import ready  # noqa: F401
 def test_only_an_available_copy_gets_a_viewer_and_its_saved_date(ready, monkeypatch):  # noqa: F811
     monkeypatch.setattr(search.FILES, "current", lambda _: ready)
     by_state = set()
+    saved_hashes = set()
     for year in (2024, 2026):
         result = research.read(
             None, {"topic": "media-buys", "tab": "all-filings", "year": year}
@@ -22,6 +23,11 @@ def test_only_an_available_copy_gets_a_viewer_and_its_saved_date(ready, monkeypa
             assert filing["fields"]["pdf"] == status
             assert filing["citations"][0]["locator"] == official["file_id"]
             if status == "saved":
+                assert (
+                    filing["citations"][0].get("source_content_hash")
+                    == official["content_hash"]
+                )
+                saved_hashes.add(official["content_hash"])
                 assert filing["fields"]["saved_on"] == official["saved_on"]
                 assert filing["path"].startswith("/media-buys/files/")
             else:
@@ -33,6 +39,7 @@ def test_only_an_available_copy_gets_a_viewer_and_its_saved_date(ready, monkeypa
         )
         assert [row for page in streamed for row in page] == result["findings"]
     assert by_state == {"saved", "unavailable", "unchecked"}
+    assert None in saved_hashes and any(saved_hashes)
 
 
 def test_folder_drill_down_keeps_research_selection_available(ready, monkeypatch):  # noqa: F811

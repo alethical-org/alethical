@@ -128,7 +128,7 @@ class SourceRefreshAttempt(Base):
 
 
 class FinanceResearchAccount(Base):
-    """Shared research access, managed only through the operator command."""
+    """Retired shared research accounts retained for revocation history."""
 
     __tablename__ = "finance_research_account"
     __table_args__ = (
@@ -149,7 +149,7 @@ class FinanceResearchAccount(Base):
 
 
 class FinanceResearchSession(Base):
-    """Only a digest is retained; the browser holds the opaque bearer token."""
+    """Historical session digests for the retired shared research accounts."""
 
     __tablename__ = "finance_research_session"
     token_digest: Mapped[str] = mapped_column(String(64), primary_key=True)

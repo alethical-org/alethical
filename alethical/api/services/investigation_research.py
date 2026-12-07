@@ -1569,7 +1569,7 @@ def _fcc_stream_rows(connection, s):
         query = f"SELECT {fcc.FILING_FIELDS}, f.manager, f.saved_on FROM {fcc.ROW_SOURCE} WHERE {' AND '.join(where)} ORDER BY f.{'name_rank' if s.sort == 'name' else 'id'}"
         for row in connection.execute(query, args):
             yield {
-                **fcc._filing_row(row),
+                **fcc._filing_row(row, include_hash=True),
                 "saved_on": row["saved_on"],
                 "_publisher_url": _fcc_original_url(row["manager"]),
             }
