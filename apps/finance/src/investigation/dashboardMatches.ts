@@ -14,7 +14,30 @@ export type Category = (typeof categories)[number];
 export function validCategory(value: string | null): Category | undefined {
   return categories.find((c) => c === value);
 }
-export const examples = [
+const campaignQuestions = {
+  'party-donors': 'Who gave the most to Minnesota’s DFL and Republican state parties in 2026?',
+  'house-spending': 'What did Minnesota House campaigns spend the most on in 2026?',
+  'lobbyist-donors': 'Which registered lobbyists gave the most to Minnesota candidates in 2026?',
+  'outside-spending':
+    'Which outside groups spent the most to support or oppose Minnesota candidates in 2026?',
+} as const;
+export type DashboardRankingKind = keyof typeof campaignQuestions;
+export const examples = Object.values(campaignQuestions);
+const normalizeQuestion = (text: string) =>
+  text
+    .trim()
+    .toLowerCase()
+    .replaceAll('’', "'")
+    .replace(/[?.!]+$/, '')
+    .replace(/\s+/g, ' ');
+export function rankingForQuestion(text: string): DashboardRankingKind | undefined {
+  const normalized = normalizeQuestion(text);
+  return (Object.keys(campaignQuestions) as DashboardRankingKind[]).find(
+    (kind) => normalizeQuestion(campaignQuestions[kind]) === normalized,
+  );
+}
+const suggestedQuestions = [
+  ...examples,
   'Which committees paid Dying to Film?',
   'What did KSTP charge for airtime?',
   'Where did Aaron Repinski’s money come from?',
@@ -114,10 +137,15 @@ export function dashboardMatches(q: string, groups: SuggestionGroup[]) {
     }
   const tokens = words(q).filter((w) => w.length > 1 && !stop.has(w));
   if (tokens.length)
-    for (const name of examples) {
+    for (const name of suggestedQuestions) {
       const terms = words(name);
       if (tokens.every((t) => terms.some((w) => w.startsWith(t)))) {
-        rows.push({ name, label: 'Question', context: '', href: investigate(name) });
+        rows.push({
+          name,
+          label: 'Question',
+          context: '',
+          href: investigate(name),
+        });
         for (const c of categoryForQuery(name))
           if (scores.has(c)) scores.set(c, (scores.get(c) ?? 0) + 30);
       }
