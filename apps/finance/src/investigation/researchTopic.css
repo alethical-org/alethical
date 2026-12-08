@@ -304,3 +304,9 @@
 .inv-topic-metric-detail li a {
   text-decoration: none;
 }
+
+.inv-author-accounts {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}

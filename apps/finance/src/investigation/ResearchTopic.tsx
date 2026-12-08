@@ -98,6 +98,9 @@ const defaults = {
 };
 const fields: Record<string, string> = {
   amount: 'Reported amount',
+  author_role: 'Role',
+  bill_title: 'Bill',
+  campaign_account: 'Campaign account',
   itemized_amount: 'Itemized amount',
   payee_as_filed: 'Payee as filed',
   payer_registration: 'Payer registration',
@@ -294,7 +297,12 @@ const label = (name: string) =>
   fields[name] ?? name.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
 function value(key: string, v: RecordRow['fields'][string]) {
   if (v === null || v === '') return 'Not given';
-  if (key === 'author_role') return label(String(v));
+  if (key === 'author_role')
+    return v === 'co_author'
+      ? 'Co-author'
+      : v === 'co_chief_author'
+        ? 'Co-chief author'
+        : label(String(v));
   if (key === 'account_type' || key === 'stage' || key === 'session_type') return label(String(v));
   if (key === 'summary_type')
     return v === 'candidate'
@@ -746,10 +754,11 @@ function RecordTopic({ topic }: { topic: string }) {
                           state.chamber && label(state.chamber),
                           state.subject &&
                             (state.subject_kind === 'client'
-                              ? 'Client #'
+                              ? 'Client #' + state.subject
                               : state.subject_kind === 'legislator'
-                                ? 'Legislator '
-                                : 'As filed · ') + state.subject,
+                                ? authors.data?.authors.find((a) => a.id === state.subject)?.name ||
+                                  'Selected legislator'
+                                : 'As filed · ' + state.subject),
                           state.payer && 'Payer ' + state.payer,
                           state.account_type.replaceAll('_', ' '),
                           state.doctype === 'orders' && 'Orders and contracts',
@@ -1008,7 +1017,10 @@ function ResearchRows({
   };
   const keys = Object.keys(items[0].fields).filter((k) => !['payer', 'payee_as_filed'].includes(k));
   const common = preferred[tab]?.filter((k) => keys.includes(k)) ?? [];
-  const columns = (common.length ? common : keys).slice(0, 4);
+  const columns =
+    tab === 'authors' && keys.includes('author_role')
+      ? ['author_role', 'bill_title', 'campaign_account']
+      : (common.length ? common : keys).slice(0, 4);
   function identity(r: RecordRow) {
     const title = rowName(topic, tab, r);
     const name =
@@ -1045,11 +1057,6 @@ function ResearchRows({
                 </a>
               </small>
             )}
-            {r.campaign_accounts?.map((account) => (
-              <Link key={account.path} to={withFrom(account.path, position)}>
-                {account.name}
-              </Link>
-            ))}
             {r.profiles?.map((profile) => (
               <Link
                 key={profile.id}
@@ -1125,8 +1132,31 @@ function ResearchRows({
         </Fragment>
       ));
     }
-    if (tab === 'authors' && k === 'bill_title' && r.path)
-      return <Link to={withFrom(r.path, position)}>{String(r.fields[k])}</Link>;
+    if (tab === 'authors' && k === 'campaign_account')
+      return r.campaign_accounts?.length ? (
+        <span className="inv-author-accounts">
+          {r.campaign_accounts.map((account) => (
+            <Link key={account.path} to={withFrom(account.path, position)}>
+              {account.name}
+            </Link>
+          ))}
+        </span>
+      ) : (
+        'No campaign account linked'
+      );
+    if (tab === 'authors' && k === 'bill_title' && r.path) {
+      const number = String(r.fields.bill || '').match(/(HF|SF)([0-9]+)$/);
+      return (
+        <Link to={withFrom(r.path, position)}>
+          {number && (
+            <span className="inv-record-bill-number">
+              {number[1]} {number[2]}
+            </span>
+          )}
+          {String(r.fields[k])}
+        </Link>
+      );
+    }
 
     if (tab === 'all-filings' && k === 'station' && r.fields.service)
       return (
