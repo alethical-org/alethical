@@ -153,6 +153,11 @@ def sort_options(s):
             {"id": "amount", "label": "Largest amount"},
             {"id": "name", "label": "Name A–Z"},
         ]
+    if s.tab == "votes":
+        return [
+            {"id": "", "label": "Newest first"},
+            {"id": "num", "label": "Bill number"},
+        ]
     if s.tab == "reported-spending":
         return [
             {"id": "", "label": "Name A–Z"},
@@ -1384,6 +1389,8 @@ def _bills(db, s):
                 yes=v.yes_count,
                 no=v.no_count,
                 occurred_at=v.occurred_at,
+                _file_type=b.file_type,
+                _file_number=b.file_number,
                 _source=func.coalesce(v.official_url, b.official_url),
                 _path=func.concat("/votes/", v.id),
                 _retrieved=v.updated_at,
@@ -1449,11 +1456,16 @@ def _bills(db, s):
                     )
                 )
             )
-    order = (
-        ("session_type", "-first_year", "-last_year", "title", "key")
-        if s.tab == "overview"
-        else ("title", "key")
-    )
+    if s.tab == "overview":
+        order = ("session_type", "-first_year", "-last_year", "title", "key")
+    elif s.tab == "votes" and s.sort == "num":
+        # House before Senate, then the number as a number (HF 999 before HF 1014).
+        order = ("_file_type", "_file_number", "-occurred_at", "key")
+    elif s.tab == "votes":
+        # Roll calls carry a date without a time, so same-day rows read in bill order.
+        order = ("-occurred_at", "_file_type", "_file_number", "key")
+    else:
+        order = ("title", "key")
     return SourceList(
         stmt,
         _version(parts),
