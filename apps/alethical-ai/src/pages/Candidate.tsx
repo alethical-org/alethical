@@ -13,7 +13,7 @@ import { returnTarget, withFrom } from '../returnContext';
 import { hrefFor, isBuilt, type RouteMatch } from '../routes';
 import { Refused } from '../ui/controls';
 import { Arrow, BackLink, LoadingLine, WithArrow } from '../ui/parts';
-import { MediaBuysCard } from './media/MediaBuysCard';
+import { MediaBuysCard, ticketPersonNames } from './media/MediaBuysCard';
 import { CandidateAdvertising } from '../investigation/Advertising';
 import './people.css';
 
@@ -254,6 +254,7 @@ export function CandidateProfile({ match }: { match: RouteMatch }) {
                   kind="candidate"
                   target={match.params.id}
                   name={record.candidate.name}
+                  searchName={ticketPersonNames(record.candidate.name)}
                 />
 
                 <section aria-labelledby="result-heading" className="lg2-section">

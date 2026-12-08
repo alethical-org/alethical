@@ -136,6 +136,14 @@
   color: #08586e;
   font-weight: 600;
 }
+/* A toggle inside a table cell, or a phone card's value, sits on the first line with
+   the other values, not below them. */
+.inv-main :is(td, th, dd) > details:first-child {
+  margin-top: 0;
+}
+.inv-main :is(td, th, dd) > details:first-child > summary {
+  padding-top: 0;
+}
 .inv-record dl {
   display: grid;
   grid-template-columns: minmax(7.5em, auto) 1fr;

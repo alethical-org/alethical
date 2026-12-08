@@ -471,7 +471,12 @@ export function LegislatorProfile({ match }: { match: RouteMatch }) {
                 {record.slug === 'jim-abeler' && (
                   <OriginalFilingRows view="candidate" here={here} />
                 )}
-                <MediaBuysCard kind="legislator" target={record.slug} name={record.full_name} />
+                <MediaBuysCard
+                  kind="legislator"
+                  target={record.slug}
+                  name={record.full_name}
+                  searchName={record.full_name}
+                />
                 {(current || (history && history.lines.length > 0)) && (
                   <section aria-labelledby="service-heading" className="lg2-section">
                     <h2 id="service-heading" className="f-section-title">

@@ -1514,6 +1514,185 @@ describe('Media buys card', () => {
     expect(text()).not.toContain('candidate');
   });
 
+  describe('not-checked name matches', () => {
+    const LEAD = {
+      ...FILE,
+      key: 'kare-55',
+      label: 'Political File Copy Supplement_Minnesota Progress PAC',
+      uploaded_at: '2026-09-02',
+      match_label: 'Matched the file text, page 3',
+      excerpt: 'REFERENCED\n   3349415   Aric Putnam   N/A',
+      text_match: true,
+    };
+    function answer(browse: (url: URL) => Response) {
+      return serve((url) =>
+        url.pathname.endsWith('/finance/media-buys/browse') ? browse(url) : json(connected([])),
+      );
+    }
+
+    it('keeps checked groups apart from files that only print the name', async () => {
+      const { MediaBuysCard } = await import('../pages/media/MediaBuysCard');
+      vi.spyOn(routes, 'isBuilt').mockReturnValue(true);
+      const fetcher = answer(() => json({ total: 1, page_size: 12, rows: [LEAD] }));
+      await render('/legislators/aric-putnam', () => (
+        <MediaBuysCard
+          kind="legislator"
+          target="aric-putnam"
+          name="Aric Putnam"
+          searchName="Aric Putnam"
+        />
+      ));
+      expect(text()).toContain('No TV station files have a checked connection to Aric Putnam');
+      expect(container.querySelector('.mb-buys-card h3')?.textContent).toBe(
+        'Not checked: station files that print “Aric Putnam”',
+      );
+      expect(text()).toContain('A printed name does not show who bought an ad');
+      expect(text()).toContain('Page 3: REFERENCED 3349415 Aric Putnam N/A');
+      expect(text()).toContain('Showing 1 of 1 matching files');
+      // The row opens the page that prints the name, at the exact version.
+      expect(container.querySelector('.mb-buys-card a')?.getAttribute('href')).toBe(
+        `/media-buys/files/kare-55?version=${VERSION}&page=3&from=%2Flegislators%2Faric-putnam`,
+      );
+      const search = fetcher.mock.calls
+        .map(([url]) => new URL(String(url)))
+        .find((url) => url.pathname.endsWith('/finance/media-buys/browse'));
+      expect(search?.searchParams.get('q')).toBe('Aric Putnam');
+      expect(text()).not.toContain('Show more');
+    });
+
+    it('searches each person on a ticket, never the joined phrase', async () => {
+      const { MediaBuysCard, ticketPersonNames } = await import('../pages/media/MediaBuysCard');
+      vi.spyOn(routes, 'isBuilt').mockReturnValue(true);
+      const fetcher = answer((url) =>
+        url.searchParams.get('q') === 'Lisa Demuth'
+          ? json({ total: 1, rows: [LEAD] })
+          : json({ total: 0, rows: [] }),
+      );
+      await render('/candidates/x', () => (
+        <MediaBuysCard
+          kind="candidate"
+          target="x"
+          name="Lisa Demuth and Ryan Wilson"
+          searchName={ticketPersonNames('Lisa Demuth and Ryan Wilson')}
+        />
+      ));
+      const headings = [...container.querySelectorAll('.mb-buys-card h3')].map(
+        (h) => h.textContent,
+      );
+      expect(headings).toEqual([
+        'Not checked: station files that print “Lisa Demuth”',
+        'Not checked: station files that print “Ryan Wilson”',
+      ]);
+      expect(text()).toContain('No held station file prints “Ryan Wilson”');
+      const asked = fetcher.mock.calls
+        .map(([url]) => new URL(String(url)))
+        .filter((url) => url.pathname.endsWith('/finance/media-buys/browse'))
+        .map((url) => url.searchParams.get('q'));
+      expect(asked).not.toContain('Lisa Demuth and Ryan Wilson');
+      expect(ticketPersonNames('Patty Acomb')).toEqual(['Patty Acomb']);
+    });
+
+    it('says when no held file prints the name', async () => {
+      const { MediaBuysCard } = await import('../pages/media/MediaBuysCard');
+      vi.spyOn(routes, 'isBuilt').mockReturnValue(true);
+      answer(() => json({ total: 0, rows: [] }));
+      await render('/legislators/x', () => (
+        <MediaBuysCard kind="legislator" target="x" name="Pat Example" searchName="Pat Example" />
+      ));
+      expect(text()).toContain('No held station file prints “Pat Example”');
+      expect(container.querySelector('.mb-buys-card a')).toBeNull();
+    });
+
+    it('says a failed search failed, never that nothing matched, and retries', async () => {
+      const { MediaBuysCard } = await import('../pages/media/MediaBuysCard');
+      vi.spyOn(routes, 'isBuilt').mockReturnValue(true);
+      let fail = true;
+      answer(() => (fail ? json(null, 503) : json({ total: 1, rows: [LEAD] })));
+      await render('/legislators/x', () => (
+        <MediaBuysCard kind="legislator" target="x" name="Aric Putnam" searchName="Aric Putnam" />
+      ));
+      expect(text()).toContain('Couldn’t search TV station files for “Aric Putnam”');
+      expect(text()).not.toContain('No held station file prints');
+      fail = false;
+      await click('Try again');
+      expect(text()).toContain('Page 3: REFERENCED');
+    });
+
+    it('does not search originals for an account that cannot read them', async () => {
+      const { MediaBuysCard } = await import('../pages/media/MediaBuysCard');
+      vi.spyOn(routes, 'isBuilt').mockReturnValue(true);
+      memberSession.canEdit = false;
+      try {
+        const fetcher = answer(() => json({ total: 1, rows: [LEAD] }));
+        await render('/legislators/x', () => (
+          <MediaBuysCard kind="legislator" target="x" name="Aric Putnam" searchName="Aric Putnam" />
+        ));
+        expect(text()).toContain('Your account can’t search the original station files');
+        expect(text()).not.toContain('No held station file prints');
+        expect(
+          fetcher.mock.calls.some(([url]) => String(url).includes('/finance/media-buys/browse')),
+        ).toBe(false);
+      } finally {
+        memberSession.canEdit = true;
+      }
+    });
+
+    it('reads the next page only when asked', async () => {
+      const { MediaBuysCard } = await import('../pages/media/MediaBuysCard');
+      vi.spyOn(routes, 'isBuilt').mockReturnValue(true);
+      const fetcher = answer((url) =>
+        json({
+          total: 13,
+          page_size: 12,
+          rows:
+            url.searchParams.get('page') === '2'
+              ? [
+                  {
+                    ...LEAD,
+                    key: 'kare-99',
+                    match_label: 'Matched the folder label',
+                    excerpt: 'Folder “Lisa Demuth”',
+                  },
+                ]
+              : Array.from({ length: 12 }, (_, i) => ({
+                  ...LEAD,
+                  key: `kare-${i}`,
+                })),
+        }),
+      );
+      await render('/legislators/x', () => (
+        <MediaBuysCard kind="legislator" target="x" name="Lisa Demuth" searchName="Lisa Demuth" />
+      ));
+      expect(text()).toContain('Showing 12 of 13 matching files');
+      const pages = () =>
+        fetcher.mock.calls
+          .map(([url]) => new URL(String(url)))
+          .filter((url) => url.pathname.endsWith('/finance/media-buys/browse'))
+          .map((url) => url.searchParams.get('page'));
+      expect(pages()).toEqual([null]);
+      await click('Show more');
+      expect(pages()).toEqual([null, '2']);
+      expect(text()).toContain('Filed in the station folder “Lisa Demuth”');
+      expect(text()).toContain('Showing 13 of 13 matching files');
+      expect(text()).not.toContain('Show more');
+    });
+
+    it('names a Board candidate committee’s person only as a search term', async () => {
+      const { committeePersonName, leadReason } = await import('../pages/media/MediaBuysCard');
+      expect(committeePersonName('Putnam, Aric Senate Committee')).toBe('Aric Putnam');
+      expect(committeePersonName('Demuth, Lisa Gov Committee')).toBe('Lisa Demuth');
+      expect(committeePersonName('Minnesota DFL State Central Committee')).toBeNull();
+      expect(committeePersonName('Registration number 1')).toBeNull();
+      expect(
+        leadReason({
+          ...LEAD,
+          match_label: 'Matched the file name',
+          excerpt: null,
+        }),
+      ).toBe('The file name prints the name');
+    });
+  });
+
   it('lists each connected file once, at its exact version, with a way back', async () => {
     const { MediaBuysCard } = await import('../pages/media/MediaBuysCard');
     vi.spyOn(routes, 'isBuilt').mockReturnValue(true);

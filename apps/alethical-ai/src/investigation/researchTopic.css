@@ -128,9 +128,11 @@
   gap: 8px 16px;
   margin: 22px 0 10px;
 }
+/* Names in every research table break between words, never letter by letter,
+   when a wide column beside them takes the room. */
 .inv-research-row-title {
   line-height: 1.5;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .inv-research-topic .inv-table-wrap th,
 .inv-research-topic .inv-table-wrap td {
@@ -141,8 +143,27 @@
 .inv-research-individuals tbody th {
   min-width: 256px;
 }
-.inv-research-individuals .inv-research-row-title {
-  overflow-wrap: break-word;
+/* A committee's referred bills: the "N bills" toggle sits on the row's first line
+   like the other cells, and an opened list wraps several bill numbers per line
+   instead of stacking 100+ single numbers down the page. The width cap keeps an
+   opened list from taking the Committee column's room. */
+.inv-main .inv-referred-bills > summary {
+  padding-block: 0;
+}
+.inv-referred-bill-list {
+  display: flex;
+  max-width: 26rem;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.inv-referred-bills > .inv-referred-bill-list {
+  margin-top: 8px;
+}
+.inv-referred-bill-list > li {
+  white-space: nowrap;
 }
 .inv-employer-more {
   display: flex;
