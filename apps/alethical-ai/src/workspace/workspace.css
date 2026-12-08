@@ -42,8 +42,14 @@
 .wk-search-count {
   display: flex;
   align-items: baseline;
-  flex-wrap: wrap;
   gap: 0.5rem 1rem;
+}
+.wk-search-count > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wk-search-count .wk-save-search {
+  flex-shrink: 0;
 }
 .wk-save-search {
   display: grid;

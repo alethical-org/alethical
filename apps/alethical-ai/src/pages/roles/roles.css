@@ -129,6 +129,9 @@
   flex-wrap: wrap;
   gap: 0.65rem 1rem;
 }
+.officer-search {
+  flex-wrap: nowrap;
+}
 .officer-search .role-search {
   flex: 1 1 15rem;
   min-width: 0;

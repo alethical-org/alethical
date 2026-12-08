@@ -599,7 +599,8 @@ test('Officer directory and record pages follow their separate drawing widths an
     }));
     const gutter = width === 390 ? 16 : width === 768 ? 20 : 24;
     assert.equal(heading.size, width === 390 ? '26px' : '32px');
-    assert.equal(heading.x, width === 1280 ? 80 : gutter);
+    const contentWidth = await page.evaluate(() => document.body.clientWidth);
+    assert.equal(heading.x, Math.max(gutter, (contentWidth - 1120) / 2));
     const search = await page
       .getByRole('searchbox', { name: 'Search by person or committee' })
       .boundingBox();
