@@ -43,7 +43,7 @@ for (const admin of [false, true]) {
     }
     await page.goto('/money');
     await expect(
-      page.getByRole('heading', { name: 'Money in politics', exact: true }),
+      page.getByRole('heading', { name: 'Campaign finance and lobbying', exact: true }),
     ).toBeVisible();
     if (admin) {
       await page.getByRole('button', { name: /account panel/i }).click();

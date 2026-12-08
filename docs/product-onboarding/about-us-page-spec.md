@@ -13,7 +13,7 @@ purpose, beliefs, team, planned work and correction-first contact in plain langu
 - **What Alethical does** states the whole offering once, in 3 rows that share 1 reading
   pattern: a short heading and introduction, then green links each with its own short
   description. **Public platform** links Bills and votes, Legislators, Find my legislators,
-  Find my candidates, Money in politics and Track bills. **Research, guides and debates**
+  Find my candidates, Campaign finance and lobbying and Track bills. **Research, guides and debates**
   links the blog and The Forward Debate, with the homepage debate photograph under the
   debate description as decoration (empty alternative text, hidden if it fails to load).
   **Campaign services** links `/services`. Only the green title is a link.

@@ -107,6 +107,11 @@ export async function runReaderChecks(options) {
     });
     const page = await context.newPage();
     page.setDefaultTimeout(20_000);
+    const homeBillsTask = (target) =>
+      target
+        .locator('a[href="/bills"]', { hasText: 'Search bills' })
+        .filter({ visible: true })
+        .first();
     const check = async (name, action) => {
       activeCheck = name;
       const started = Date.now();
@@ -147,10 +152,11 @@ export async function runReaderChecks(options) {
         );
       } while (true);
       await expect(page).toHaveTitle(/Alethical/);
-      await expect(page.getByRole('link', { name: 'Search bills', exact: true })).toBeVisible();
+      // Home's bills task is 1 link holding its title, description and green Search bills button.
+      await expect(homeBillsTask(page)).toBeVisible();
     });
     await check('home-link-opens-bills', async () => {
-      await page.getByRole('link', { name: 'Search bills', exact: true }).click();
+      await homeBillsTask(page).click();
       await expect(page).toHaveURL(
         new RegExp(`${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/bills$`),
       );
@@ -237,19 +243,38 @@ export async function runReaderChecks(options) {
       activeCheck = 'research-link-opens-article';
       await article.click();
       await expect(page).toHaveURL(/\/blog\/research\/[^/?]+(?:\?[^#]*)?$/);
-      activeCheck = 'research-article-has-title-and-return-link';
+      activeCheck = 'research-article-has-title';
       await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      // An earlier screen can stay mounted but hidden; the reader sees this one.
       const returnLink = page
         .getByRole('link', { name: 'Back to Research reports', exact: true })
+        .filter({ visible: true })
         .first();
-      await expect(returnLink).toBeVisible();
+      activeCheck = 'research-article-has-return-link';
+      await expect(returnLink)
+        .toBeVisible()
+        .catch(async (error) => {
+          // Static page labels only: which address shape opened and which return
+          // links a reader saw, so a failure names its cause in the job log.
+          const seen = await page.evaluate(() => ({
+            path: location.pathname,
+            hasSource: new URLSearchParams(location.search).has('from'),
+            returns: [...document.querySelectorAll('a')]
+              .filter((node) => /^\s*Back to /.test(node.textContent ?? ''))
+              .filter((node) => node.getBoundingClientRect().height > 0)
+              .map((node) => node.textContent?.trim()),
+          }));
+          console.error(`Research article return link: ${JSON.stringify(seen)}`);
+          throw error;
+        });
+      activeCheck = 'research-return-link-opens-collection';
       await returnLink.click();
       await expect(page).toHaveURL(/\/blog(?:\/research)?(?:\?[^#]*)?$/);
     });
     await check('money-lane-opens-legislator-money-tab', async () => {
       await page.goto(`${base}/money`);
       await expect(
-        page.getByRole('heading', { name: 'Money in politics', exact: true }),
+        page.getByRole('heading', { name: 'Campaign finance and lobbying', exact: true }),
       ).toBeVisible();
       await page
         .locator('[data-testid="money-lanes"] a')

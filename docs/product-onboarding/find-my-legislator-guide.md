@@ -8,7 +8,7 @@ Senate, and U.S. congressional district numbers.
 
 You do not need an account. Open **Search → Find my legislators** or go straight to
 `/find-my-legislator`. The signed-in homepage also has this finder; the signed-out
-homepage has **Find my candidates**.
+homepage has a **Find candidates** task that opens the address lookup at `/candidates`.
 
 ---
 

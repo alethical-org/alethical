@@ -5,16 +5,16 @@ import { useResponsive } from '../../hooks/useResponsive';
 import { eventIndexBySlug } from '../../lib/eventsIndex';
 
 import {
-  HOME_PUBLIC_BILLS_HEADING,
-  HOME_PUBLIC_BILLS_BODY,
+  HOME_FEATURED_READING,
   HOME_PUBLIC_SERVICES_HEADING,
   HOME_PUBLIC_SERVICES_BODY,
   HOME_PUBLIC_SERVICES_CTA,
+  HOME_RESEARCH_HEADING,
 } from '../../lib/homepage';
 import { linkProps, routePath } from '../../navigation/links';
-import { theme as t, prefersReducedMotion } from '../../theme/tokens';
-import { LinkArrow } from '../LinkArrow';
-import { isWeb, useFineHover } from '../billDetail/interactions';
+import { theme as t } from '../../theme/tokens';
+import { useFineHover } from '../billDetail/interactions';
+import { HomeTitleArrow, cardLinkHover } from './HomeTasks';
 
 const event = eventIndexBySlug('forward-debate-2026');
 const replayPath = event ? `/blog/events/${event.slug}` : '';
@@ -23,28 +23,20 @@ function Action({
   label,
   phone,
   hovered,
-  paid = false,
   play = false,
 }: {
   label: string;
   phone: boolean;
   hovered: boolean;
-  paid?: boolean;
   play?: boolean;
 }) {
   return (
     <View
       style={[
         s.button,
+        play && { paddingLeft: phone ? 9 : 21 },
         phone && s.buttonPhone,
-        phone &&
-          (play
-            ? { paddingLeft: 9, paddingRight: 12 }
-            : paid
-              ? { paddingHorizontal: 6 }
-              : { paddingLeft: 16, paddingRight: 13 }),
-        paid && s.paid,
-        hovered && (paid ? s.paidHover : s.buttonHover),
+        hovered && s.buttonHover,
       ]}
     >
       {play && (
@@ -52,86 +44,22 @@ function Action({
           <Path d="M7 4.5v15l12.5-7.5z" fill="#0f7a45" />
         </Svg>
       )}
-      <Text style={[s.buttonLabel, phone && { fontSize: 19 }, paid && { color: '#fff' }]}>
-        {label}
-      </Text>
-      {!play &&
-        (paid ? (
-          <Text aria-hidden style={{ color: '#fff', fontSize: phone ? 19 : 17 }}>
-            →
-          </Text>
-        ) : (
-          <LinkArrow color="#0f7a45" />
-        ))}
+      <Text style={[s.buttonLabel, phone && { fontSize: 19 }]}>{label}</Text>
+      {!play && (
+        <Text aria-hidden style={[s.buttonArrow, phone && { fontSize: 19 }]}>
+          →
+        </Text>
+      )}
     </View>
   );
 }
 
-function BillLink({ legislators = false, phone }: { legislators?: boolean; phone: boolean }) {
-  const navigation = useNavigation<any>();
-  const [hovered, hover] = useFineHover();
-  return (
-    <Pressable
-      {...linkProps(legislators ? routePath.legislators() : routePath.bills(), () =>
-        navigation.navigate(legislators ? 'Legislators' : 'Bills'),
-      )}
-      {...hover}
-      style={phone ? { alignSelf: 'stretch', width: '100%' } : { alignSelf: 'flex-start' }}
-    >
-      <Action
-        label={legislators ? 'Search legislators' : 'Search bills'}
-        phone={phone}
-        hovered={!phone && hovered}
-      />
-    </Pressable>
-  );
-}
-
-/** Source order changes with the approved reading order; grid placement never changes Tab order. */
-export function HomeFeatureCards({ servicesReady }: { servicesReady: boolean }) {
+function DebateCard() {
   const navigation = useNavigation<any>();
   const { isMobile: phone, isTablet: tablet, isDesktop: desktop } = useResponsive();
-  const [debateHovered, debateHover] = useFineHover();
-  const [servicesHovered, servicesHover] = useFineHover();
-  const card = [s.card, phone ? s.phone : tablet ? s.tablet : undefined];
-  const heading = [
-    s.heading,
-    { fontSize: phone ? 28 : tablet ? 26 : 30, lineHeight: phone ? 31 : tablet ? 30 : 34 },
-  ];
-  const body = [s.body, phone && { fontSize: 21, lineHeight: 31.5 }];
-  const interactive = (hovered: boolean) => [
-    isWeb && !prefersReducedMotion()
-      ? ({
-          transitionProperty: 'border-color, box-shadow, transform',
-          transitionDuration: '0.16s',
-          transitionTimingFunction: 'ease',
-        } as object)
-      : {},
-    !phone && hovered && s.cardHover,
-    !phone && hovered && !prefersReducedMotion() && { transform: [{ translateY: -3 }] },
-  ];
-  const legislature = (
-    <View
-      key="legislature"
-      testID="home-legislature"
-      style={[...card, desktop && ({ gridColumn: 1, gridRow: 1 } as object)]}
-    >
-      <Text accessibilityRole="header" aria-level={2} style={heading}>
-        {HOME_PUBLIC_BILLS_HEADING}
-      </Text>
-      <Text style={body}>{HOME_PUBLIC_BILLS_BODY}</Text>
-      <View
-        style={[
-          s.billActions,
-          phone && { flexDirection: 'column', alignItems: 'stretch', paddingTop: 24 },
-        ]}
-      >
-        <BillLink phone={phone} />
-        <BillLink phone={phone} legislators />
-      </View>
-    </View>
-  );
-  const photo = event && (
+  const [hovered, hover] = useFineHover();
+  if (!event) return null;
+  const photo = (
     <View style={[s.photo, desktop ? s.photoDesktop : tablet ? s.photoTablet : s.photoPhone]}>
       {desktop ? (
         <View style={s.desktopCrop}>
@@ -146,49 +74,51 @@ export function HomeFeatureCards({ servicesReady }: { servicesReady: boolean }) 
       )}
     </View>
   );
-  const details = event && (
-    <Text style={[s.details, phone && { fontSize: 21, lineHeight: 31.5 }]}>
-      <Text style={desktop ? ({ display: 'inline-block', maxWidth: '100%' } as object) : undefined}>
+  const date = event.dateLabel.replace(/^\w+, /, '');
+  const details = (
+    <Text style={[s.details, phone && { fontSize: 21, lineHeight: 32 }]}>
+      <Text style={inlineBlock}>
         {event.district}
         {desktop ? ' ·' : ''}
       </Text>
       {desktop ? ' ' : '\n'}
-      {!desktop && (
-        <Text style={{ display: 'inline-block', maxWidth: '100%' } as object}>
-          Hosted by Alethical ·
-        </Text>
-      )}
+      {!desktop && <Text style={inlineBlock}>Hosted by Alethical ·</Text>}
       {!desktop && ' '}
-      <Text style={{ display: 'inline-block', maxWidth: '100%' } as object}>
-        {event.dateLabel.replace(/^\w+, /, '')}
-      </Text>
+      <Text style={inlineBlock}>{date}</Text>
     </Text>
   );
   const watch = (
     <View style={[s.action, phone && { paddingTop: 24 }]}>
-      <Action label="Watch the debate" phone={phone} hovered={!phone && debateHovered} play />
+      <Action label="Watch the debate" phone={phone} hovered={hovered} play />
     </View>
   );
-  const title = event && (
+  const title = (
     <Text
       accessibilityRole="header"
-      aria-level={2}
-      style={[heading, desktop && ({ display: 'inline-block', maxWidth: '100%' } as object)]}
+      aria-level={3}
+      style={[
+        s.heading,
+        {
+          fontSize: phone ? 28 : tablet ? 26 : 30,
+          lineHeight: phone ? 31 : tablet ? 30 : 34,
+        },
+        desktop && (inlineBlock as object),
+      ]}
     >
       {event.title}
     </Text>
   );
-  const debate = event ? (
+  return (
     <Pressable
-      key="debate"
       testID="home-debate"
       {...linkProps(replayPath, () => navigation.navigate('Event', { slug: event.slug }))}
-      {...debateHover}
+      {...hover}
       style={[
-        ...card,
-        ...interactive(debateHovered),
-        desktop && ({ gridColumn: 2, gridRow: '1 / span 2' } as object),
-        tablet && ({ gridColumn: '1 / -1', flexDirection: 'row', gap: 28 } as object),
+        s.card,
+        phone ? s.phone : tablet ? s.tablet : undefined,
+        tablet && { flexDirection: 'row', gap: 28 },
+        desktop && { flex: 2 },
+        ...cardLinkHover(hovered),
       ]}
     >
       {tablet ? (
@@ -212,48 +142,103 @@ export function HomeFeatureCards({ servicesReady }: { servicesReady: boolean }) 
         </>
       )}
     </Pressable>
-  ) : null;
-  const services = servicesReady ? (
-    <Pressable
-      key="services"
-      testID="home-services"
-      {...linkProps(routePath.services(), () => navigation.navigate('Services'))}
-      {...servicesHover}
-      style={[
-        ...card,
-        ...interactive(servicesHovered),
-        desktop && ({ gridColumn: 1, gridRow: 2 } as object),
-      ]}
-    >
-      <Text accessibilityRole="header" aria-level={2} style={heading}>
-        {HOME_PUBLIC_SERVICES_HEADING}
-      </Text>
-      <Text style={body}>{HOME_PUBLIC_SERVICES_BODY}</Text>
-      <View style={[s.action, phone && { paddingTop: 24 }]}>
-        <Action
-          label={HOME_PUBLIC_SERVICES_CTA}
-          phone={phone}
-          hovered={!phone && servicesHovered}
-          paid
-        />
-      </View>
-    </Pressable>
-  ) : null;
+  );
+}
+
+function ReadingCard({ item }: { item: (typeof HOME_FEATURED_READING)[number] }) {
+  const navigation = useNavigation<any>();
+  const { isMobile: phone, isDesktop: desktop } = useResponsive();
+  const [hovered, hover] = useFineHover();
   return (
-    <View
-      testID="home-feature-cards"
+    <Pressable
+      testID="home-reading"
+      {...linkProps(item.href, () => navigation.navigate(item.route.name, item.route.params))}
+      {...hover}
       style={[
-        s.grid,
-        desktop && ({ gridTemplateColumns: 'minmax(0,48fr) minmax(0,52fr)' } as object),
-        tablet && ({ gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))' } as object),
-        phone && { display: 'flex', flexDirection: 'column' },
+        s.reading,
+        desktop ? s.readingDesktop : phone ? s.readingPhone : s.readingTablet,
+        ...cardLinkHover(hovered),
       ]}
     >
-      {desktop
-        ? [legislature, debate, services]
-        : phone
-          ? [debate, services, legislature]
-          : [debate, legislature, services]}
+      <Text style={s.kind}>{item.kind}</Text>
+      <Text
+        accessibilityRole="header"
+        aria-level={3}
+        style={[s.readingTitle, !desktop && { fontSize: 22, lineHeight: 26.5 }]}
+      >
+        {item.title}
+      </Text>
+      <Text style={[s.meta, phone && { fontSize: 17, lineHeight: 25 }]}>
+        {item.meta[0]} <Text style={s.nowrap}>{item.meta[1]}</Text>
+      </Text>
+    </Pressable>
+  );
+}
+
+/** Research & reports: the heading links to /blog; the debate and 3 pieces follow. */
+export function HomeResearchSection() {
+  const navigation = useNavigation<any>();
+  const { isMobile: phone, isTablet: tablet, isDesktop: desktop } = useResponsive();
+  const [headHovered, headHover] = useFineHover();
+  return (
+    <View testID="home-research">
+      <Text accessibilityRole="header" aria-level={2} style={s.researchHeadingWrap}>
+        <Pressable
+          {...linkProps(routePath.read(), () => navigation.navigate('Read'))}
+          {...headHover}
+          style={s.researchHeadingLink}
+        >
+          <Text
+            style={[
+              s.researchHeading,
+              { fontSize: phone ? 26 : tablet ? 28 : 30 },
+              headHovered && s.researchHeadingHover,
+            ]}
+          >
+            {HOME_RESEARCH_HEADING}
+          </Text>
+          <View style={{ marginLeft: phone ? 8 : 10 }}>
+            <HomeTitleArrow size={phone ? 22 : 26} />
+          </View>
+        </Pressable>
+      </Text>
+      <View
+        style={[
+          { marginTop: phone ? 14 : tablet ? 18 : 20 },
+          desktop ? s.researchRow : { gap: phone ? 16 : 14 },
+        ]}
+      >
+        <DebateCard />
+        <View style={desktop ? s.readingColumn : { gap: phone ? 16 : 14 }}>
+          {HOME_FEATURED_READING.map((item) => (
+            <ReadingCard key={item.href} item={item} />
+          ))}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** The secondary services invitation: an outlined box with an outlined button. */
+export function HomeServicesCard() {
+  const navigation = useNavigation<any>();
+  const { isMobile: phone } = useResponsive();
+  const [hovered, hover] = useFineHover();
+  return (
+    <View testID="home-services" style={[s.services, phone && s.servicesPhone]}>
+      <View style={[s.servicesWords, phone && { flexBasis: 'auto' }]}>
+        <Text accessibilityRole="header" aria-level={2} style={s.servicesHeading}>
+          {HOME_PUBLIC_SERVICES_HEADING}
+        </Text>
+        <Text style={s.servicesBody}>{HOME_PUBLIC_SERVICES_BODY}</Text>
+      </View>
+      <Pressable
+        {...linkProps(routePath.services(), () => navigation.navigate('Services'))}
+        {...hover}
+        style={phone ? { alignSelf: 'stretch' } : undefined}
+      >
+        <Action label={HOME_PUBLIC_SERVICES_CTA} phone={phone} hovered={hovered} />
+      </Pressable>
     </View>
   );
 }
@@ -267,8 +252,9 @@ const imageStyle = {
   maxWidth: 'none',
   height: 'auto',
 } as const;
+const inlineBlock = { display: 'inline-block', maxWidth: '100%' } as object;
+
 const s = StyleSheet.create({
-  grid: { display: 'grid', gap: 24 } as object,
   card: {
     minWidth: 0,
     backgroundColor: '#fff',
@@ -294,26 +280,7 @@ const s = StyleSheet.create({
     letterSpacing: -0.6,
     color: '#11150f',
   },
-  body: {
-    marginTop: 14,
-    fontFamily: t.typography.body,
-    fontSize: 18,
-    lineHeight: 28,
-    color: '#4f5651',
-    maxWidth: 680,
-    ...({ textWrap: 'pretty' } as object),
-  },
-  billActions: {
-    marginTop: 'auto',
-    paddingTop: 28,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'flex-start',
-    columnGap: 16,
-    rowGap: 12,
-  },
   action: { marginTop: 'auto', paddingTop: 28 },
-  cardHover: { borderColor: 'rgba(45,212,126,0.85)', boxShadow: '0 22px 46px rgba(17,21,15,0.14)' },
   button: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
@@ -342,20 +309,19 @@ const s = StyleSheet.create({
     fontWeight: '700',
     color: '#11150f',
   },
-  paid: { backgroundColor: '#11150f', borderColor: '#11150f' },
+  buttonArrow: { fontFamily: t.typography.ui, fontSize: 17, color: '#11150f' },
   buttonHover: { backgroundColor: '#f7f8fa', borderColor: 'rgba(17,21,15,0.3)' },
-  paidHover: { backgroundColor: '#3a423b', borderColor: '#3a423b' },
   titleRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     columnGap: 14,
-    rowGap: 6,
+    rowGap: 2,
     alignItems: 'baseline',
   },
   host: {
     fontFamily: t.typography.body,
     fontSize: 16,
-    lineHeight: 24,
+    lineHeight: 22,
     fontWeight: '600',
     color: '#4f5651',
   },
@@ -374,7 +340,7 @@ const s = StyleSheet.create({
     backgroundColor: '#dfe3e0',
     minWidth: 0,
   },
-  photoDesktop: { marginTop: 20, flex: 1, minHeight: 281 },
+  photoDesktop: { marginTop: 20, flexGrow: 1, minHeight: 300 },
   desktopCrop: {
     position: 'absolute',
     left: 0,
@@ -387,4 +353,97 @@ const s = StyleSheet.create({
   } as object,
   photoTablet: { flex: 52, aspectRatio: '16 / 9' as any, alignSelf: 'stretch' },
   photoPhone: { marginTop: 20, aspectRatio: 3 / 2 },
+  researchHeadingWrap: { alignSelf: 'flex-start' },
+  researchHeadingLink: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
+  researchHeading: {
+    fontFamily: t.typography.title,
+    fontWeight: '800',
+    letterSpacing: -0.6,
+    color: '#11150f',
+  },
+  researchHeadingHover: { color: '#0f7a45' },
+  researchRow: { flexDirection: 'row', gap: 24, alignItems: 'stretch' },
+  readingColumn: { flex: 1, minWidth: 0, gap: 20 },
+  reading: {
+    minWidth: 0,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: 'rgba(17,21,15,0.08)',
+    borderRadius: 20,
+    boxShadow: '0 18px 44px rgba(17,21,15,0.08)',
+  },
+  readingDesktop: {
+    paddingTop: 28,
+    paddingHorizontal: 28,
+    paddingBottom: 26,
+    ...({ flexGrow: 1, flexBasis: 0, minHeight: 'auto' } as object),
+  },
+  readingTablet: { paddingTop: 24, paddingHorizontal: 24, paddingBottom: 22 },
+  readingPhone: { padding: 22 },
+  kind: {
+    fontFamily: t.typography.ui,
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: '700',
+    letterSpacing: 2.08,
+    textTransform: 'uppercase',
+    color: '#0f7a45',
+  },
+  readingTitle: {
+    marginTop: 10,
+    fontFamily: t.typography.title,
+    fontSize: 24,
+    lineHeight: 29,
+    fontWeight: '800',
+    letterSpacing: -0.24,
+    color: '#11150f',
+    ...({ textWrap: 'pretty' } as object),
+  },
+  meta: {
+    marginTop: 'auto',
+    paddingTop: 14,
+    fontFamily: t.typography.body,
+    fontSize: 16,
+    lineHeight: 23,
+    color: '#4f5651',
+    fontVariant: ['tabular-nums'],
+  },
+  nowrap: { ...({ whiteSpace: 'nowrap' } as object) },
+  services: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    rowGap: 20,
+    columnGap: 40,
+    paddingVertical: 28,
+    paddingHorizontal: 32,
+    borderWidth: 1,
+    borderColor: 'rgba(17,21,15,0.12)',
+    borderRadius: 20,
+  },
+  servicesPhone: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    paddingVertical: 24,
+    paddingHorizontal: 20,
+  },
+  servicesWords: { minWidth: 0, flexGrow: 1, flexShrink: 1, flexBasis: 420 },
+  servicesHeading: {
+    fontFamily: t.typography.title,
+    fontSize: 24,
+    lineHeight: 27,
+    fontWeight: '800',
+    letterSpacing: -0.48,
+    color: '#11150f',
+  },
+  servicesBody: {
+    marginTop: 10,
+    fontFamily: t.typography.body,
+    fontSize: 17,
+    lineHeight: 26,
+    color: '#4f5651',
+    maxWidth: 782,
+    ...({ textWrap: 'pretty' } as object),
+  },
 });

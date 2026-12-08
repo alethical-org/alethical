@@ -12,24 +12,30 @@ vi.mock('../../../lib/eventsIndex', () => ({
   eventIndexBySlug: () => undefined,
 }));
 vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null }));
+vi.mock('../../../theme/primitives', () => ({ UploadIconPaths: () => null }));
 
-import { HomeFeatureCards } from '../HomeFeatureCards';
+import { HomeResearchSection, HomeServicesCard } from '../HomeFeatureCards';
 import { homePageSnapshot, renderPageSnapshot } from '../../../lib/pageSnapshot';
 
 describe('homepage respects event publication', () => {
-  it('omits an unavailable debate while keeping Legislature and services usable', () => {
-    const html = renderToStaticMarkup(<HomeFeatureCards servicesReady />);
+  it('omits an unavailable debate while keeping the pieces and services usable', () => {
+    const html = renderToStaticMarkup(
+      <>
+        <HomeResearchSection />
+        <HomeServicesCard />
+      </>,
+    );
     expect(html).not.toContain('/blog/events/forward-debate-2026');
-    expect(html).toContain('href="/bills"');
-    expect(html).toContain('href="/legislators"');
+    expect(html).toContain('href="/blog"');
+    expect(html).toContain('href="/blog/research/the-money-only-goes-one-way"');
     expect(html).toContain('href="/services"');
   });
 
   it('uses the same omission in the first response', () => {
     const html = renderPageSnapshot(homePageSnapshot());
     expect(html).not.toContain('/blog/events/forward-debate-2026');
-    expect(html).toContain('href="/bills"');
-    expect(html).toContain('href="/legislators"');
+    expect(html).toContain('href="/blog"');
+    expect(html).toContain('href="/blog/research/the-money-only-goes-one-way"');
     expect(html).toContain('href="/services"');
   });
 });

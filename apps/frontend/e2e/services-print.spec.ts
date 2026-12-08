@@ -161,7 +161,10 @@ test('print content belongs to the current services visit and disappears when le
   await page.emulateMedia({ media: 'print' });
   await expect(page.getByTestId('home-services')).toBeVisible();
   await page.emulateMedia({ media: 'screen' });
-  await page.getByTestId('home-services').click();
+  await page
+    .getByTestId('home-services')
+    .getByRole('link', { name: 'Explore our services', exact: true })
+    .click();
   await expect(page.locator('.services-print')).toHaveCount(1);
   await page.emulateMedia({ media: 'print' });
   await expectCompletePrint(page.locator('.services-print'));

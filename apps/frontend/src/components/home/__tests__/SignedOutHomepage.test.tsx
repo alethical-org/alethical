@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Bill } from '../../../data/types';
-import { HOME_PUBLIC_INTRO } from '../../../lib/homepage';
+import { HOME_PUBLIC_INTRO, HOME_TASKS } from '../../../lib/homepage';
 import { SignedOutHomepage } from '../SignedOutHomepage';
 
 const state = vi.hoisted(() => ({
@@ -30,10 +30,6 @@ vi.mock('../../../hooks/useResponsive', () => ({
   }),
 }));
 vi.mock('../../../hooks/useAppQueries', () => ({
-  useCampaignFinanceSummary: () => ({
-    data: { register: { filerCount: 1603 } },
-    isLoading: false,
-  }),
   useFeaturedBills: (ids: string[], options: { enabled: boolean }) => {
     state.featured(ids, options);
     return { data: state.news, isLoading: state.newsLoading };
@@ -46,6 +42,7 @@ vi.mock('../../../theme/primitives', () => ({
   PageBackground: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   TopNav: () => <nav data-testid="top-nav" />,
   Footer: () => <footer data-testid="footer">Footer</footer>,
+  UploadIconPaths: () => null,
 }));
 vi.mock('react-native-svg', () => ({
   default: () => null,
@@ -66,12 +63,12 @@ afterAll(() => {
   else delete moduleRequire.extensions['.svg'];
 });
 
-function render(options?: { servicesReady?: boolean }) {
+function render() {
   const example = vi.fn(() => <div data-testid="answer-example">Cited answer example</div>);
   const news = vi.fn((bill: Bill) => <article data-bill-id={bill.id}>{bill.id}</article>);
   const page = document.createElement('div');
   page.innerHTML = renderToStaticMarkup(
-    <SignedOutHomepage {...options} renderExample={example} renderNews={news} />,
+    <SignedOutHomepage renderExample={example} renderNews={news} />,
   );
   return { page, example, news };
 }
@@ -87,13 +84,15 @@ beforeEach(() => {
 describe('signed-out homepage destinations', () => {
   it.each([1440, 900, 375])('gives each card 1 real link at %ipx', (width) => {
     state.width = width;
-    const { page } = render({ servicesReady: true });
+    const { page } = render();
     expect(page.textContent).toContain(HOME_PUBLIC_INTRO);
 
     for (const [href, heading, action] of [
-      ['/money', 'Follow the money', 'Search the money records'],
+      ...HOME_TASKS.map((task) => [task.href, task.title, task.cta]),
+      ['/mail-upload', 'Upload political mail', 'See who paid for your mailer'],
       ['/blog/events/forward-debate-2026', 'The Forward Debate', 'Watch the debate'],
-      ['/services', 'Campaign services', 'Explore our services'],
+      ['/blog/research/the-money-only-goes-one-way', 'The Money Only Goes One Way', '8 min'],
+      ['/blog/sets/how-the-money-works', 'How the Money Works', '5 guides'],
     ]) {
       const matches = page.querySelectorAll(`a[href="${href}"]`);
       expect(matches).toHaveLength(1);
@@ -108,34 +107,31 @@ describe('signed-out homepage destinations', () => {
   it.each([1600, 1100, 900, 768, 406, 320])('keeps reading and link order at %ipx', (width) => {
     state.width = width;
     const { page } = render();
-    const cards = page.querySelector('[data-testid="home-feature-cards"]')!;
-    expect([...cards.children].map((node) => node.getAttribute('data-testid'))).toEqual(
-      width >= 1100
-        ? ['home-legislature', 'home-debate', 'home-services']
-        : width >= 768
-          ? ['home-debate', 'home-legislature', 'home-services']
-          : ['home-debate', 'home-services', 'home-legislature'],
-    );
-    const legislature = page.querySelector('[data-testid="home-legislature"]')!;
-    expect(legislature.tagName).not.toBe('A');
-    expect([...legislature.querySelectorAll('a')].map((node) => node.getAttribute('href'))).toEqual(
-      ['/bills', '/legislators'],
-    );
-    expect(page.textContent).not.toContain('MONEY IN POLITICS');
-    expect(cards.querySelector('[tabindex="1"]')).toBeNull();
+    expect([...page.querySelectorAll('a')].map((node) => node.getAttribute('href'))).toEqual([
+      '/candidates',
+      '/money',
+      '/bills',
+      '/mail-upload',
+      '/blog',
+      '/blog/events/forward-debate-2026',
+      '/blog/research/committee-officers-and-the-firms-they-pay',
+      '/blog/research/the-money-only-goes-one-way',
+      '/blog/sets/how-the-money-works',
+      '/services',
+    ]);
+    expect(page.querySelector('[tabindex="1"]')).toBeNull();
   });
 
-  it('shows launched services and the working candidate address form', () => {
+  it('keeps the services card secondary, with its button as the only link', () => {
     const { page } = render();
-    expect(page.querySelector('a[href="/services"]')).not.toBeNull();
-    expect(page.querySelector('a[href="/candidates"]')).toBeNull();
-    expect(page.querySelector('textarea[autocomplete="street-address"]')).not.toBeNull();
-    expect(page.textContent).toContain('Campaign services');
-    expect(page.textContent).toContain('Find my candidates');
-    expect(page.textContent).toContain(
-      'Explore the candidates in your Minnesota races, with links to official records',
-    );
-    expect(page.querySelectorAll('a')).toHaveLength(5);
+    const services = page.querySelector('[data-testid="home-services"]')!;
+    expect(services.tagName).not.toBe('A');
+    expect([...services.querySelectorAll('a')].map((node) => node.getAttribute('href'))).toEqual([
+      '/services',
+    ]);
+    expect(page.textContent).not.toContain('Follow the money');
+    expect(page.textContent).not.toMatch(/registered campaigns/);
+    expect(page.querySelector('textarea')).toBeNull();
   });
 
   it('keeps the editorial answer on desktop and tablet only', () => {
@@ -169,7 +165,7 @@ describe('phone news placement and bill identity', () => {
       '94-2025-SF856',
     ]);
     const text = page.textContent ?? '';
-    expect(text.indexOf('In the news')).toBeGreaterThan(text.indexOf('Legislature'));
+    expect(text.indexOf('In the news')).toBeGreaterThan(text.indexOf('Campaign services'));
     expect(text.indexOf('Footer')).toBeGreaterThan(text.indexOf('94-2025-SF856'));
     expect(text).not.toContain('SF3933');
     expect(text).not.toContain('Find My Legislator');

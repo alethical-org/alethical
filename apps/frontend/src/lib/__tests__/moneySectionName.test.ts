@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { IA } from '../../navigation/ia';
-import { MONEY_PROMO_CTA, MONEY_PROMO_HEADING } from '../homepage';
+import { HOME_FINANCE_TASK } from '../homepage';
 import { MONEY_LANDING_HEADING } from '../moneyLanding';
 import { BACK_TO_MONEY_SECTION, MONEY_SECTION_NAME } from '../moneySectionName';
 import { STATIC_PAGE_METADATA } from '../staticPageMetadata';
@@ -10,18 +10,20 @@ import { LOBBYING_DIRECTORY_COPY } from '../lobbyingDirectoryCopy';
 
 describe('one name for the /money destination', () => {
   it('uses the short nav label while keeping the full destination name elsewhere', () => {
-    expect(MONEY_SECTION_NAME).toBe('Money in politics');
-    expect(BACK_TO_MONEY_SECTION).toBe('Back to Money in politics');
+    expect(MONEY_SECTION_NAME).toBe('Campaign finance and lobbying');
+    expect(BACK_TO_MONEY_SECTION).toBe('Back to Campaign finance and lobbying');
     expect(IA.find((item) => item.path === '/money')?.label).toBe('Money');
-    expect(MONEY_PROMO_CTA).toBe('Search the money records');
     expect(MONEY_LANDING_HEADING).toBe(MONEY_SECTION_NAME);
-    expect(STATIC_PAGE_METADATA['/money'].title).toBe('Money in politics in Minnesota | Alethical');
+    expect(STATIC_PAGE_METADATA['/money'].title).toBe(
+      'Campaign finance and lobbying in Minnesota | Alethical',
+    );
     expect(STATIC_PAGE_METADATA['/money'].socialTitle).toBe(MONEY_SECTION_NAME);
-    expect(LOBBYING_DIRECTORY_COPY.landingLabel).toBe('MONEY IN POLITICS');
+    expect(LOBBYING_DIRECTORY_COPY.landingLabel).toBe('CAMPAIGN FINANCE AND LOBBYING');
   });
 
-  it('keeps the homepage invitation distinct from the destination name', () => {
-    expect(MONEY_PROMO_HEADING).toBe('Follow the money');
+  it('names the homepage finance card after the destination', () => {
+    expect(HOME_FINANCE_TASK.title).toBe(MONEY_SECTION_NAME);
+    expect(HOME_FINANCE_TASK.href).toBe('/money');
   });
 
   it.each([

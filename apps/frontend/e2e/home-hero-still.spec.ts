@@ -2,15 +2,15 @@ import { expect, test } from '@playwright/test';
 
 import { suppressSiteMetrics } from './suppress-site-metrics';
 
-// The signed-out hero text is centred beside the money card, so anything that
-// changes the card's height after first paint moves the whole hero. 3 things
-// did: the text the server sends first was drawn in another layout until the
-// app replaced it, the filer count arrived taller than its loading bar, the
-// text drawn before Libre Franklin arrived wrapped differently in Helvetica.
-// This check makes all 3 arrive late, records the top bar, the hero and the card on
-// every frame from the first paint of the served text, and fails on any
-// movement over 1px. Layout-shift scores cannot catch the first one: the browser
-// scores a replaced element as 0.
+// The top bar, the hero and the top of the task panel under it must not move
+// after first paint. 2 things have moved them before: the text the server sends
+// first was drawn in another layout until the app replaced it, and text drawn
+// before Libre Franklin arrived wrapped differently in Helvetica. This check
+// makes both arrive late, records the top bar, the hero and where the finance
+// task card starts on every frame from the first paint of the served text, and
+// fails on any movement over 1px. Layout-shift scores cannot catch the first
+// one: the browser scores a replaced element as 0. The card's own height may
+// change by a line when the font swaps: nothing above it depends on it.
 
 type Frame = {
   t: number;
@@ -18,34 +18,14 @@ type Frame = {
   logo: [number, number];
   hero: number;
   card: number | null;
-  loading: boolean;
-};
-
-const SUMMARY = {
-  data: {
-    register: { state: 'reported', filer_count: 1613 },
-    legislator_committee_confirmations: { state: 'unavailable' },
-    contests: { state: 'unavailable' },
-    independent_expenditure_rows: { state: 'unavailable' },
-    freshness: { downloads_fetched_at: null, register_fetched_at: null },
-  },
 };
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test.beforeEach(async ({ context }) => {
   await suppressSiteMetrics(context);
-  await context.route('https://api.alethical.com/**', async (route) => {
-    if (!route.request().url().includes('/campaign-finance/summary')) return route.abort();
-    await delay(1500);
-    await route
-      .fulfill({
-        json: SUMMARY,
-        headers: { 'access-control-allow-origin': '*' },
-      })
-      .catch(() => {});
-  });
-  // Libre Franklin lands after the served text has painted in its stand-in.
+  // Home reads nothing from the data service before the hero settles.
+  await context.route('https://api.alethical.com/**', (route) => route.abort());
   await context.route('**/fonts/libre-franklin-*.woff2', async (route) => {
     await delay(700);
     await route.continue().catch(() => {});
@@ -72,7 +52,8 @@ test.beforeEach(async ({ context }) => {
       if (eyebrow && logo) {
         const card = Array.from(document.querySelectorAll('a[href="/money"]')).find(
           (node) =>
-            node.textContent?.includes('Follow the money') &&
+            node.textContent?.includes('Campaign finance and lobbying') &&
+            node.querySelector('h2') !== null &&
             node.getBoundingClientRect().height > 0,
         );
         const logoBox = logo.getBoundingClientRect();
@@ -81,10 +62,7 @@ test.beforeEach(async ({ context }) => {
           served: !!document.querySelector('#root .page-snapshot'),
           logo: [logoBox.left, logoBox.top],
           hero: eyebrow.getBoundingClientRect().top,
-          card: card ? card.getBoundingClientRect().height : null,
-          loading: !!document.querySelector(
-            '[aria-label="Loading how many filers the register holds"]',
-          ),
+          card: card ? card.getBoundingClientRect().top : null,
         });
       }
       if (performance.now() < 6000) requestAnimationFrame(tick);
@@ -101,7 +79,8 @@ for (const width of [1280, 900, 390]) {
   test(`homepage hero holds still from first paint at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
-    await expect(page.getByText('1,613', { exact: true })).toBeVisible();
+    // The app has replaced the served first paint.
+    await expect(page.locator('#root .page-snapshot')).toHaveCount(0);
     await page.evaluate(() => document.fonts.ready);
     // A few more frames after the last arrival.
     await page.waitForTimeout(300);
@@ -121,10 +100,7 @@ for (const width of [1280, 900, 390]) {
     // The check only counts if every late arrival happened after first paint.
     expect(frames.length).toBeGreaterThan(10);
     expect(frames[0].served).toBe(true);
-    expect(frames.some((frame) => !frame.served && frame.loading)).toBe(true);
-    expect(frames.some((frame) => !frame.served && !frame.loading)).toBe(true);
-    // Signed-out money has no mono eyebrow to load after the label removal.
-    await expect(page.getByText('MONEY IN POLITICS', { exact: true })).toHaveCount(0);
+    expect(frames.some((frame) => !frame.served)).toBe(true);
     expect(libreLoaded).toBeGreaterThan(frames[0].t);
 
     const spread = (values: number[]) => Math.max(...values) - Math.min(...values);

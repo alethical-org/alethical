@@ -214,6 +214,28 @@ function Logo({
 // --- Shared navigation dropdowns (docs/product-onboarding/site-navigation-guide.md) ---
 
 /** Dropdown-row icon tiles — inline SVGs lifted from the DC source. */
+/** The upload arrow shared by the More menu's mail row and the homepage mail card. */
+export function UploadIconPaths({ color }: { color: string }) {
+  return (
+    <>
+      <Path
+        d="M12 15.5V4.5 M7.5 9 12 4.5 16.5 9"
+        stroke={color}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M4.5 14v4a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-4"
+        stroke={color}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  );
+}
+
 function MenuRowIcon({ itemId, disabled }: { itemId: string; disabled?: boolean }) {
   const c = disabled ? '#a4aba5' : t.colors.brand.graphics;
   return (
@@ -283,6 +305,18 @@ function MenuRowIcon({ itemId, disabled }: { itemId: string; disabled?: boolean 
             <Circle cx={15.5} cy={8.5} r={1.3} fill={c} />
           </>
         ) : null}
+        {itemId === 'read' ? (
+          <>
+            <Path
+              d="M12 6.5C10.3 5.2 7.9 4.6 4.5 4.6v13.6c3.4 0 5.8.6 7.5 1.9 1.7-1.3 4.1-1.9 7.5-1.9V4.6c-3.4 0-5.8.6-7.5 1.9Z"
+              stroke={c}
+              strokeWidth={2}
+              strokeLinejoin="round"
+            />
+            <Path d="M12 6.5v13.6" stroke={c} strokeWidth={2} />
+          </>
+        ) : null}
+        {itemId === 'about-mail-upload' ? <UploadIconPaths color={c} /> : null}
         {itemId === 'about-us' ? (
           <>
             <Circle cx={9.5} cy={8} r={3.2} stroke={c} strokeWidth={2} />
@@ -592,7 +626,7 @@ function NavBarLink({
   );
 }
 
-/** One row under a group heading in the phone drawer (Search's and About's rows). */
+/** One row under a group heading in the phone drawer (Search's and More's rows). */
 function MenuDrawerRow({
   item,
   current,
@@ -615,7 +649,7 @@ function MenuDrawerRow({
 }
 
 /**
- * Money and Blog use the existing top-level phone row: taller than menu children,
+ * Money uses the existing top-level phone row: taller than menu children,
  * with rules above and below and a decorative right arrow.
  */
 function MenuDrawerBarRow({

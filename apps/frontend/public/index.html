@@ -941,10 +941,11 @@
       }
       /*
         Signed-out Home in the app's own layout and sizes
-        (components/home/SignedOutHomepage.tsx and MoneyPromoCard.tsx). The hero
-        text is centred beside the money card, so every size above and inside the
-        card is the app's: a different height here moved the whole hero when the
-        app took over. Computer first; tablet and phone follow.
+        (components/home/SignedOutHomepage.tsx, HomeTasks.tsx and
+        HomeFeatureCards.tsx): the hero, the 3 tasks in 1 panel, the mail card,
+        Research & reports and Campaign services. Every size is the app's, so
+        nothing moves when the app takes over. Computer first; tablet and phone
+        follow.
       */
       .page-snapshot-home {
         background: #fbfcfd;
@@ -952,24 +953,26 @@
       }
       .page-snapshot-home h1,
       .page-snapshot-home h2,
+      .page-snapshot-home h3,
       .page-snapshot-home p {
         margin: 0;
       }
-      /* The app's text keeps the spaces where a line wraps, as here. */
-      .page-snapshot-home .ph-copy,
-      .page-snapshot-home .ph-money,
-      .page-snapshot-home .ph-invite {
+      .page-snapshot-home a {
+        color: inherit;
+        text-decoration: none;
+      }
+      .page-snapshot-home .ph-copy {
         white-space: pre-wrap;
       }
       .page-snapshot-home .ph-hero {
         position: relative;
-        background: #ffffff;
+        background: #fbfcfd;
         background-image: linear-gradient(
           180deg,
           #f4f5f7 0%,
           #f7f8fa 55%,
           #fdfdfe 90%,
-          #ffffff 100%
+          #fbfcfd 100%
         );
       }
       .page-snapshot-home .ph-dots {
@@ -1002,33 +1005,19 @@
         margin-top: -83px;
         padding-top: 83px;
       }
-      .page-snapshot-home .ph-hero-inner {
-        position: relative;
-      }
       .page-snapshot-home .ph-inner {
+        position: relative;
         width: 100%;
         box-sizing: border-box;
         padding: 0 56px;
       }
       .page-snapshot-home .ph-hero-inner {
-        padding-top: 64px;
-        padding-bottom: 96px;
-      }
-      .page-snapshot-home .ph-hero-row {
-        display: flex;
-        align-items: center;
-        gap: 96px;
+        padding-top: 56px;
+        padding-bottom: 4px;
       }
       .page-snapshot-home .ph-copy {
         display: flex;
         flex-direction: column;
-        flex: 1 1 0%;
-        min-width: 0;
-      }
-      .page-snapshot-home .ph-money-column {
-        display: flex;
-        flex-direction: column;
-        flex: 0.72 1 0%;
         min-width: 0;
       }
       .page-snapshot-home .ph-eyebrow {
@@ -1045,14 +1034,13 @@
         letter-spacing: calc(var(--ph-heading) * -0.02);
         font-weight: 800;
         color: #11150f;
-        white-space: pre-wrap;
       }
       .page-snapshot-home .ph-green {
         color: #149d5b;
       }
       .page-snapshot-home .ph-intro {
         margin-top: 36px;
-        max-width: 640px;
+        max-width: 650px;
         font-size: 23px;
         line-height: 34.5px;
         color: #6b716b;
@@ -1063,196 +1051,318 @@
         width: 292px;
         height: 40px;
       }
-      .page-snapshot-home .ph-money {
+      .page-snapshot-home .ph-body {
+        padding-top: 52px;
+      }
+      .page-snapshot-home .ph-tasks {
         display: flex;
-        flex-direction: column;
-        box-sizing: border-box;
-        width: 100%;
-        padding: 46px 44px;
         background: #ffffff;
         border: 1px solid rgba(17, 21, 15, 0.08);
         border-radius: 20px;
         box-shadow: 0 18px 44px rgba(17, 21, 15, 0.08);
-        color: #11150f;
-        text-decoration: none;
       }
-      .page-snapshot-home .ph-money-phone {
-        display: none;
-      }
-      .page-snapshot-home .ph-money-eyebrow {
-        font-family: 'JetBrains Mono', 'Courier New', monospace;
-        font-size: 14px;
-        line-height: 18px;
-        font-weight: 700;
-        letter-spacing: 1.9px;
-        color: #0f7a45;
-      }
-      .page-snapshot-home .ph-money-heading {
-        margin-top: 30px;
-        font-size: 48px;
-        line-height: 50px;
-        font-weight: 800;
-        letter-spacing: -0.6px;
-        color: #11150f;
-      }
-      .page-snapshot-home .ph-money-body {
-        margin-top: 28px;
-        font-size: 21px;
-        line-height: 32px;
-        color: #4f5651;
-      }
-      .page-snapshot-home .ph-count {
-        position: relative;
-        margin-top: 20px;
-      }
-      .page-snapshot-home .ph-count-reserve {
-        display: block;
-        opacity: 0;
-        font-size: 17px;
-        line-height: 26px;
-      }
-      /* The width of the app's 12 no-break spaces in Libre Franklin, held without a
-         font so the line breaks in the same place before the font arrives. */
-      .page-snapshot-home .ph-count-reserve > span {
-        display: inline-block;
-        width: 42.6px;
-      }
-      .page-snapshot-home .ph-count-bar {
-        position: absolute;
-        top: 2px;
-        left: 0;
-        width: 328px;
-        max-width: 100%;
-        height: 17px;
-        border-radius: 6px;
-        background: rgba(17, 21, 15, 0.08);
-      }
-      .page-snapshot-home .ph-money-cta {
-        display: flex;
-        align-items: center;
-        align-self: flex-start;
-        gap: 11px;
-        box-sizing: border-box;
-        min-height: 44px;
-        margin-top: 32px;
-        padding: 18px 32px;
-        border: 1px solid #2ed47e;
-        border-radius: 12px;
-        background: #2ed47e;
-        color: #06231a;
-        font-size: 18px;
-        font-weight: 700;
-      }
-      .page-snapshot-home .ph-money-cta svg {
-        flex: none;
-        width: 17px;
-        height: 17px;
-      }
-      .page-snapshot-home .ph-invites {
-        display: flex;
-        align-items: stretch;
-        gap: 24px;
-      }
-      .page-snapshot-home .ph-invite {
+      .page-snapshot-home .ph-task {
         display: flex;
         flex-direction: column;
         flex: 1 1 0%;
         min-width: 0;
+        padding: 30px 30px 32px;
         box-sizing: border-box;
-        padding: 34px 32px 32px;
+      }
+      .page-snapshot-home .ph-task + .ph-task {
+        border-left: 1px solid rgba(17, 21, 15, 0.08);
+      }
+      .page-snapshot-home .ph-task h2 {
+        font-size: 28px;
+        line-height: 32px;
+        font-weight: 800;
+        letter-spacing: -0.56px;
+        color: #11150f;
+        text-wrap: pretty;
+      }
+      .page-snapshot-home .ph-task-body {
+        margin-top: 12px;
+        font-size: 18px;
+        line-height: 28px;
+        color: #4f5651;
+        text-wrap: pretty;
+      }
+      .page-snapshot-home .ph-task-action {
+        margin-top: auto;
+        padding-top: 24px;
+      }
+      .page-snapshot-home .ph-green-button,
+      .page-snapshot-home .ph-outline {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        box-sizing: border-box;
+        min-height: 52px;
+        padding: 14px 24px;
+        border: 1px solid #2ed47e;
+        border-radius: 12px;
+        background: #2ed47e;
+        color: #06231a;
+        font-size: 17px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .page-snapshot-home .ph-outline {
+        border-color: rgba(17, 21, 15, 0.16);
+        background: #ffffff;
+        color: #11150f;
+      }
+      .page-snapshot-home .ph-outline svg {
+        width: 16px;
+        height: 16px;
+      }
+      .page-snapshot-home .ph-mail {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        margin-top: 40px;
+        padding: 22px 30px;
+        background: #ffffff;
+        border: 1px solid rgba(17, 21, 15, 0.08);
+        border-radius: 20px;
+        box-shadow: 0 10px 28px rgba(17, 21, 15, 0.06);
+      }
+      .page-snapshot-home .ph-mail-icon {
+        display: flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        width: 48px;
+        height: 48px;
+        border-radius: 14px;
+        background: #e4f8ee;
+      }
+      .page-snapshot-home .ph-mail-icon svg {
+        width: 24px;
+        height: 24px;
+      }
+      .page-snapshot-home .ph-mail-words {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .page-snapshot-home .ph-mail-title {
+        font-size: 22px;
+        line-height: 26px;
+        font-weight: 800;
+        letter-spacing: -0.22px;
+        color: #11150f;
+      }
+      .page-snapshot-home .ph-arrow {
+        display: inline-block;
+        width: 20px;
+        height: 20px;
+        margin-left: 8px;
+        vertical-align: -0.12em;
+      }
+      .page-snapshot-home .ph-mail-body {
+        margin-top: 4px;
+        font-size: 17px;
+        line-height: 25.5px;
+        color: #4f5651;
+        text-wrap: pretty;
+      }
+      .page-snapshot-home .ph-nowrap {
+        white-space: nowrap;
+      }
+      .page-snapshot-home .ph-research {
+        padding-top: 88px;
+      }
+      .page-snapshot-home .ph-research-heading a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        font-size: 30px;
+        font-weight: 800;
+        letter-spacing: -0.6px;
+        color: #11150f;
+      }
+      .page-snapshot-home .ph-research-heading .ph-arrow {
+        width: 26px;
+        height: 26px;
+        margin-left: 10px;
+        vertical-align: middle;
+      }
+      .page-snapshot-home .ph-research-grid {
+        display: flex;
+        gap: 24px;
+        margin-top: 20px;
+      }
+      .page-snapshot-home .ph-debate,
+      .page-snapshot-home .ph-reading {
+        box-sizing: border-box;
+        min-width: 0;
         background: #ffffff;
         border: 1px solid rgba(17, 21, 15, 0.08);
         border-radius: 20px;
         box-shadow: 0 18px 44px rgba(17, 21, 15, 0.08);
-        color: #11150f;
-        text-decoration: none;
       }
-      .page-snapshot-home .ph-invite h2 {
+      .page-snapshot-home .ph-debate {
+        display: flex;
+        flex-direction: column;
+        flex: 2 1 0%;
+        padding: 34px 32px 32px;
+      }
+      .page-snapshot-home .ph-debate-words {
+        display: contents;
+      }
+      .page-snapshot-home .ph-debate-title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        column-gap: 14px;
+        row-gap: 2px;
+        order: 1;
+      }
+      .page-snapshot-home .ph-debate h3 {
         font-size: 30px;
         line-height: 34px;
         font-weight: 800;
         letter-spacing: -0.6px;
         color: #11150f;
       }
-      .page-snapshot-home .ph-invite-body {
-        margin-top: 14px;
-        max-width: 680px;
+      .page-snapshot-home .ph-host {
+        font-size: 16px;
+        line-height: 22px;
+        font-weight: 600;
+        color: #4f5651;
+      }
+      .page-snapshot-home .ph-photo {
+        display: block;
+        position: relative;
+        order: 2;
+        overflow: hidden;
+        min-width: 0;
+        min-height: 300px;
+        margin-top: 20px;
+        flex-grow: 1;
+        border-radius: 12px;
+        background: #dfe3e0;
+      }
+      .page-snapshot-home .ph-crop {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        width: 100%;
+        height: 0;
+        min-height: 100%;
+        padding-top: 68.15%;
+        box-sizing: border-box;
+      }
+      .page-snapshot-home .ph-photo img {
+        position: absolute;
+        left: -41.38%;
+        top: 0;
+        width: 182.9%;
+        max-width: none;
+        height: auto;
+      }
+      .page-snapshot-home .ph-debate-details {
+        display: block;
+        order: 3;
+        margin-top: 16px;
         font-size: 18px;
         line-height: 28px;
         color: #4f5651;
+        font-variant-numeric: tabular-nums;
       }
-      .page-snapshot-home .ph-invite-action {
-        display: flex;
-        flex-direction: column;
+      .page-snapshot-home .ph-date {
+        display: inline-block;
+        max-width: 100%;
+      }
+      .page-snapshot-home .ph-narrow {
+        display: none;
+      }
+      .page-snapshot-home .ph-debate-action {
+        display: block;
+        order: 4;
         margin-top: auto;
         padding-top: 28px;
       }
-      .page-snapshot-home .ph-button {
+      .page-snapshot-home .ph-debate .ph-outline {
+        padding-left: 21px;
+      }
+      .page-snapshot-home .ph-readings {
         display: flex;
-        align-items: center;
-        justify-content: center;
-        align-self: flex-start;
-        gap: 6px;
-        box-sizing: border-box;
-        min-height: 52px;
-        padding: 14px 24px;
-        border: 1px solid rgba(17, 21, 15, 0.16);
-        border-radius: 12px;
-        background: #ffffff;
-        color: #11150f;
-        font-size: 17px;
+        flex-direction: column;
+        flex: 1 1 0%;
+        gap: 20px;
+        min-width: 0;
+      }
+      .page-snapshot-home .ph-reading {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 0%;
+        padding: 28px 28px 26px;
+      }
+      .page-snapshot-home .ph-kind {
+        font-size: 13px;
+        line-height: 16px;
         font-weight: 700;
+        letter-spacing: 2.08px;
+        text-transform: uppercase;
+        color: #0f7a45;
       }
-      .page-snapshot-home .ph-button-paid {
-        background: #11150f;
-        border-color: #11150f;
-        color: #ffffff;
+      .page-snapshot-home .ph-reading h3 {
+        margin-top: 10px;
+        font-size: 24px;
+        line-height: 29px;
+        font-weight: 800;
+        letter-spacing: -0.24px;
+        color: #11150f;
+        text-wrap: pretty;
       }
-      .page-snapshot-home .ph-button svg {
-        flex: none;
-        width: 19px;
-        height: 19px;
+      .page-snapshot-home .ph-meta {
+        margin-top: auto;
+        padding-top: 14px;
+        font-size: 16px;
+        line-height: 23px;
+        color: #4f5651;
+        font-variant-numeric: tabular-nums;
       }
-      .page-snapshot-home .ph-candidates {
-        padding-top: 96px;
+      .page-snapshot-home .ph-services {
+        padding-top: 72px;
         padding-bottom: 96px;
       }
-      .page-snapshot-home .ph-candidates h2 {
-        font-size: 34px;
-        line-height: 41px;
+      .page-snapshot-home .ph-services-box {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px 40px;
+        padding: 28px 32px;
+        border: 1px solid rgba(17, 21, 15, 0.12);
+        border-radius: 20px;
+      }
+      .page-snapshot-home .ph-services-words {
+        flex: 1 1 420px;
+        min-width: 0;
+      }
+      .page-snapshot-home .ph-services h2 {
+        font-size: 24px;
+        line-height: 27px;
         font-weight: 800;
+        letter-spacing: -0.48px;
+        color: #11150f;
       }
-      .page-snapshot-home .ph-candidates p {
-        margin-top: 14px;
-        font-size: 18px;
-        line-height: 28px;
+      .page-snapshot-home .ph-services p {
+        margin-top: 10px;
+        max-width: 782px;
+        font-size: 17px;
+        line-height: 26px;
         color: #4f5651;
-      }
-      .page-snapshot-home .ph-candidates a {
-        display: inline-block;
-        margin-top: 20px;
-        color: #0f7a45;
-        font-weight: 700;
+        text-wrap: pretty;
       }
       @media (max-width: 1099.98px) {
         .page-snapshot-home .ph-inner {
           padding-left: 40px;
           padding-right: 40px;
-        }
-        .page-snapshot-home .ph-hero-inner {
-          padding-bottom: 80px;
-        }
-        .page-snapshot-home .ph-hero-row {
-          flex-direction: column;
-          align-items: stretch;
-          gap: 0;
-        }
-        .page-snapshot-home .ph-copy,
-        .page-snapshot-home .ph-money-column {
-          flex: none;
-        }
-        .page-snapshot-home .ph-money-column {
-          margin-top: 48px;
         }
         .page-snapshot-home .ph-eyebrow {
           margin-bottom: 30px;
@@ -1263,28 +1373,109 @@
         }
         .page-snapshot-home .ph-intro {
           margin-top: 28px;
+          max-width: 640px;
           font-size: 21px;
           line-height: 31.5px;
         }
         .page-snapshot-home .ph-social {
           margin-top: 24px;
         }
-        .page-snapshot-home .ph-money {
-          padding: 38px 36px;
+        .page-snapshot-home .ph-body {
+          padding-top: 44px;
         }
-        .page-snapshot-home .ph-money-heading {
-          font-size: 40px;
-          line-height: 42px;
+        .page-snapshot-home .ph-tasks {
+          flex-direction: column;
         }
-        .page-snapshot-home .ph-invite {
-          padding: 30px 28px 28px;
+        .page-snapshot-home .ph-task {
+          padding: 26px 30px 28px;
         }
-        .page-snapshot-home .ph-invite h2 {
+        .page-snapshot-home .ph-task + .ph-task {
+          border-left: 0;
+          border-top: 1px solid rgba(17, 21, 15, 0.08);
+        }
+        .page-snapshot-home .ph-task h2 {
           font-size: 26px;
           line-height: 30px;
         }
-        .page-snapshot-home .ph-candidates {
-          padding-top: 80px;
+        .page-snapshot-home .ph-task-action {
+          padding-top: 20px;
+        }
+        .page-snapshot-home .ph-task-action .ph-green-button {
+          align-self: flex-start;
+        }
+        .page-snapshot-home .ph-mail {
+          gap: 18px;
+          margin-top: 36px;
+        }
+        .page-snapshot-home .ph-research {
+          padding-top: 72px;
+        }
+        .page-snapshot-home .ph-research-heading a {
+          font-size: 28px;
+        }
+        .page-snapshot-home .ph-research-grid {
+          flex-direction: column;
+          gap: 14px;
+          margin-top: 18px;
+        }
+        .page-snapshot-home .ph-readings {
+          gap: 14px;
+        }
+        .page-snapshot-home .ph-debate,
+        .page-snapshot-home .ph-readings,
+        .page-snapshot-home .ph-reading {
+          flex: none;
+        }
+        .page-snapshot-home .ph-debate {
+          display: grid;
+          grid-template-columns: minmax(0, 48fr) minmax(0, 52fr);
+          gap: 28px;
+          padding: 30px 28px 28px;
+        }
+        .page-snapshot-home .ph-debate-words {
+          display: flex;
+          flex-direction: column;
+          min-width: 0;
+        }
+        .page-snapshot-home .ph-debate h3 {
+          font-size: 26px;
+          line-height: 30px;
+        }
+        .page-snapshot-home .ph-host,
+        .page-snapshot-home .ph-wide {
+          display: none;
+        }
+        .page-snapshot-home .ph-narrow {
+          display: inline;
+        }
+        .page-snapshot-home .ph-date.ph-narrow {
+          display: inline-block;
+        }
+        .page-snapshot-home .ph-photo {
+          margin-top: 0;
+          min-height: 0;
+          aspect-ratio: 16/9;
+          align-self: stretch;
+        }
+        .page-snapshot-home .ph-crop {
+          top: 0;
+          bottom: 0;
+          height: 100%;
+          padding: 0;
+        }
+        .page-snapshot-home .ph-photo img {
+          top: 50%;
+          margin-top: -48.28%;
+        }
+        .page-snapshot-home .ph-reading {
+          padding: 24px 24px 22px;
+        }
+        .page-snapshot-home .ph-reading h3 {
+          font-size: 22px;
+          line-height: 26.5px;
+        }
+        .page-snapshot-home .ph-services {
+          padding-top: 64px;
           padding-bottom: 80px;
         }
       }
@@ -1292,118 +1483,150 @@
         .page-snapshot-home .ph-hero {
           margin-top: -78px;
           padding-top: 78px;
-          background-image: none;
-        }
-        .page-snapshot-home .ph-dots,
-        .page-snapshot-home .ph-money-column {
-          display: none;
+          background-image: linear-gradient(180deg, #edf0f4 0%, #f7f9fb 60%, #fbfcfd 100%);
         }
         .page-snapshot-home .ph-inner {
           padding-left: 20px;
           padding-right: 20px;
         }
         .page-snapshot-home .ph-hero-inner {
-          padding-top: 36px;
-          padding-bottom: 56px;
+          padding-top: 28px;
         }
         .page-snapshot-home .ph-eyebrow {
-          font-size: 21px;
-          letter-spacing: 3.78px;
+          margin-bottom: 22px;
         }
         .page-snapshot-home .ph-heading {
           --ph-heading: min(36px, calc((100vw - 40px) * 0.1));
           line-height: calc(var(--ph-heading) * 1.05);
+          letter-spacing: calc(var(--ph-heading) * -0.025);
         }
         .page-snapshot-home .ph-intro {
-          margin-top: 26px;
+          margin-top: 20px;
         }
         .page-snapshot-home .ph-social {
-          margin-top: 18px;
+          margin-top: 14px;
           margin-left: -9px;
           width: 308px;
           height: 44px;
         }
-        .page-snapshot-home .ph-band {
-          display: flex;
-          flex-direction: column;
-          gap: 24px;
-          padding: 40px 20px 56px;
-          background-color: #eaf6ef;
-          background-image: linear-gradient(
-            180deg,
-            #eaf6ef 0%,
-            #f1f9f4 18%,
-            #f8fbf9 60%,
-            #ffffff 100%
-          );
-        }
-        .page-snapshot-home .ph-band > .ph-inner {
-          padding: 0;
-        }
-        .page-snapshot-home .ph-money-phone {
-          display: flex;
-          padding: 26px 24px 28px;
-          border-color: rgba(17, 21, 15, 0.1);
-          box-shadow: 0 10px 28px rgba(17, 21, 15, 0.07);
-        }
-        .page-snapshot-home .ph-money-eyebrow {
-          font-size: 15px;
-          line-height: 20px;
-        }
-        .page-snapshot-home .ph-money-heading {
-          margin-top: 14px;
-          font-size: 34px;
-          line-height: 35px;
-        }
-        .page-snapshot-home .ph-money-body {
-          margin-top: 14px;
-        }
-        .page-snapshot-home .ph-count {
-          margin-top: 16px;
-        }
-        .page-snapshot-home .ph-money-cta {
-          align-self: stretch;
-          justify-content: center;
-          min-height: 56px;
-          margin-top: 24px;
-          padding: 15px 20px;
-          border-radius: 14px;
-          font-size: 17px;
-        }
-        .page-snapshot-home .ph-money-cta svg {
-          width: 16px;
-          height: 16px;
-        }
-        .page-snapshot-home .ph-invites {
-          flex-direction: column;
-        }
-        .page-snapshot-home .ph-invite {
-          flex: none;
-          padding: 26px 24px 28px;
-          border-color: rgba(17, 21, 15, 0.1);
-          box-shadow: 0 10px 28px rgba(17, 21, 15, 0.07);
-        }
-        .page-snapshot-home .ph-invite h2 {
-          font-size: 28px;
-          line-height: 31px;
-        }
-        .page-snapshot-home .ph-invite-body {
-          font-size: 21px;
-          line-height: 31.5px;
-        }
-        .page-snapshot-home .ph-invite-action {
+        .page-snapshot-home .ph-body {
           padding-top: 24px;
         }
-        .page-snapshot-home .ph-button {
-          align-self: stretch;
+        .page-snapshot-home .ph-tasks {
+          border-color: rgba(17, 21, 15, 0.1);
+          box-shadow: 0 10px 28px rgba(17, 21, 15, 0.07);
+        }
+        .page-snapshot-home .ph-task {
+          padding: 20px 18px 22px;
+        }
+        .page-snapshot-home .ph-task h2 {
+          font-size: 22px;
+          line-height: 25px;
+        }
+        .page-snapshot-home .ph-task-body {
+          font-size: 19px;
+          line-height: 29.5px;
+        }
+        .page-snapshot-home .ph-task-action {
+          padding-top: 18px;
+        }
+        .page-snapshot-home .ph-task-action .ph-green-button,
+        .page-snapshot-home .ph-debate .ph-outline,
+        .page-snapshot-home .ph-services .ph-outline {
+          display: flex;
+          width: 100%;
           min-height: 56px;
           padding: 15px 20px;
+          gap: 11px;
           border-radius: 14px;
           font-size: 19px;
         }
-        .page-snapshot-home .ph-candidates {
+        .page-snapshot-home .ph-debate .ph-outline {
+          padding-left: 9px;
+        }
+        .page-snapshot-home .ph-mail {
+          align-items: flex-start;
+          gap: 14px;
+          margin-top: 28px;
+          padding: 18px;
+        }
+        .page-snapshot-home .ph-mail-icon {
+          width: 44px;
+          height: 44px;
+        }
+        .page-snapshot-home .ph-mail-icon svg {
+          width: 22px;
+          height: 22px;
+        }
+        .page-snapshot-home .ph-mail-title {
+          font-size: 20px;
+          line-height: 24px;
+        }
+        .page-snapshot-home .ph-mail-body {
+          font-size: 16px;
+          line-height: 24px;
+        }
+        .page-snapshot-home .ph-research {
           padding-top: 56px;
+        }
+        .page-snapshot-home .ph-research-heading a {
+          font-size: 26px;
+        }
+        .page-snapshot-home .ph-research-heading .ph-arrow {
+          width: 22px;
+          height: 22px;
+          margin-left: 8px;
+        }
+        .page-snapshot-home .ph-research-grid,
+        .page-snapshot-home .ph-readings {
+          gap: 16px;
+        }
+        .page-snapshot-home .ph-research-grid {
+          margin-top: 14px;
+        }
+        .page-snapshot-home .ph-debate {
+          display: flex;
+          padding: 26px 24px 28px;
+          border-color: rgba(17, 21, 15, 0.1);
+          box-shadow: 0 10px 28px rgba(17, 21, 15, 0.07);
+        }
+        .page-snapshot-home .ph-debate-words {
+          display: contents;
+        }
+        .page-snapshot-home .ph-debate h3 {
+          font-size: 28px;
+          line-height: 31px;
+        }
+        .page-snapshot-home .ph-photo {
+          margin-top: 20px;
+          aspect-ratio: 3/2;
+          flex-grow: 0;
+        }
+        .page-snapshot-home .ph-debate-details {
+          font-size: 21px;
+          line-height: 32px;
+        }
+        .page-snapshot-home .ph-debate-action {
+          padding-top: 24px;
+        }
+        .page-snapshot-home .ph-reading {
+          padding: 22px;
+        }
+        .page-snapshot-home .ph-meta {
+          font-size: 17px;
+          line-height: 25px;
+        }
+        .page-snapshot-home .ph-services {
+          padding-top: 48px;
           padding-bottom: 56px;
+        }
+        .page-snapshot-home .ph-services-box {
+          flex-direction: column;
+          align-items: stretch;
+          padding: 24px 20px;
+        }
+        .page-snapshot-home .ph-services-words {
+          flex: none;
         }
       }
       @media (max-width: 335.98px) {
@@ -1583,213 +1806,6 @@
         }
       }
 
-      /* Homepage card grid, shared with HomeFeatureCards. */
-      .page-snapshot-home .ph-money-heading {
-        margin-top: 0;
-      }
-      .page-snapshot-home .ph-invites {
-        display: grid;
-        grid-template-columns: minmax(0, 48fr) minmax(0, 52fr);
-        gap: 24px;
-      }
-      .page-snapshot-home .ph-features-tablet,
-      .page-snapshot-home .ph-features-phone {
-        display: none;
-      }
-      .ph-legislature {
-        grid-column: 1;
-        grid-row: 1;
-      }
-      .ph-services {
-        grid-column: 1;
-        grid-row: 2;
-      }
-      .ph-debate {
-        grid-column: 2;
-        grid-row: 1 / span 2;
-      }
-      .ph-bill-actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 12px 16px;
-        margin-top: auto;
-        padding-top: 28px;
-      }
-      .page-snapshot-home .ph-button {
-        gap: 10px;
-        text-decoration: none;
-      }
-      .ph-debate-title {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: baseline;
-        column-gap: 14px;
-        row-gap: 6px;
-      }
-      .ph-debate-title h2 {
-        white-space: nowrap;
-      }
-      .ph-host {
-        font-size: 16px;
-        line-height: 24px;
-        font-weight: 600;
-        color: #4f5651;
-      }
-      .ph-photo {
-        display: block;
-        position: relative;
-        overflow: hidden;
-        border-radius: 12px;
-        background: #dfe3e0;
-        min-width: 0;
-      }
-      .ph-crop {
-        position: absolute;
-        left: 0;
-        bottom: 0;
-        width: 100%;
-        height: 0;
-        min-height: 100%;
-        padding-top: 68.15%;
-        box-sizing: border-box;
-      }
-      .ph-photo img {
-        position: absolute;
-        left: -41.38%;
-        top: 0;
-        width: 182.9%;
-        max-width: none;
-        height: auto;
-      }
-      .ph-debate-details {
-        display: block;
-        margin-top: 16px;
-        font-size: 18px;
-        line-height: 28px;
-        color: #4f5651;
-        font-variant-numeric: tabular-nums;
-      }
-      .ph-date {
-        display: inline-block;
-        max-width: 100%;
-      }
-      .ph-features-desktop .ph-photo {
-        margin-top: 20px;
-        flex: 1;
-        min-height: 281px;
-      }
-      .ph-features-desktop .ph-debate-words .ph-invite-action {
-        display: none;
-      }
-      .ph-features-tablet .ph-invites {
-        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-      }
-      @media (min-width: 768px) and (max-width: 1099px) {
-        .page-snapshot-home .ph-features-desktop {
-          display: none;
-        }
-        .page-snapshot-home .ph-features-tablet {
-          display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-        }
-        .ph-legislature,
-        .ph-services {
-          grid-column: auto;
-          grid-row: auto;
-        }
-        .page-snapshot-home .ph-debate {
-          grid-column: 1 / -1;
-          grid-row: auto;
-          flex-direction: row;
-          gap: 28px;
-        }
-        .ph-debate-words {
-          display: flex;
-          flex-direction: column;
-          flex: 48;
-          min-width: 0;
-        }
-        .ph-debate .ph-photo {
-          flex: 52;
-          aspect-ratio: 16/9;
-          align-self: stretch;
-        }
-      }
-      @media (max-width: 767px) {
-        .page-snapshot-home .ph-features-desktop {
-          display: none;
-        }
-        .page-snapshot-home .ph-features-phone {
-          display: flex;
-          flex-direction: column;
-        }
-        .ph-debate-title h2 {
-          white-space: normal;
-        }
-        .ph-features-phone .ph-debate {
-          display: flex;
-        }
-        .ph-features-phone .ph-debate-words {
-          display: contents;
-        }
-        .ph-features-phone .ph-debate-title {
-          order: 0;
-        }
-        .ph-features-phone .ph-photo {
-          order: 1;
-          aspect-ratio: 3/2;
-          margin-top: 20px;
-        }
-        .ph-features-phone .ph-debate-details {
-          order: 2;
-          font-size: 21px;
-          line-height: 31.5px;
-        }
-        .ph-features-phone .ph-invite-action {
-          order: 3;
-          padding-top: 24px;
-        }
-        .ph-bill-actions {
-          flex-direction: column;
-          align-items: stretch;
-          padding-top: 24px;
-        }
-      }
-      @media (max-width: 1099px) {
-        .ph-crop {
-          top: 0;
-          bottom: 0;
-          height: 100%;
-          padding: 0;
-        }
-        .ph-photo img {
-          top: 50%;
-          margin-top: -48.28%;
-        }
-      }
-      .page-snapshot-home .ph-invite-body {
-        text-wrap: pretty;
-      }
-      @media (max-width: 767px) {
-        .ph-bill-actions .ph-button {
-          width: 100%;
-          align-self: stretch;
-        }
-      }
-      @media (max-width: 767px) {
-        .ph-debate .ph-button {
-          padding-left: 9px;
-          padding-right: 12px;
-        }
-        .ph-services .ph-button {
-          padding-left: 6px;
-          padding-right: 6px;
-        }
-        .ph-bill-actions .ph-button {
-          padding-left: 16px;
-          padding-right: 13px;
-        }
-      }
     </style>
   </head>
 
@@ -1943,8 +1959,8 @@
     -->
     <div class="comment-return-loading" role="status">Loading comments…</div>
     <!-- prettier-ignore -->
-    <div id="root"><!--alethical:page-snapshot--><div class="page-snapshot page-snapshot-home"><header class="ps-nav"><div class="ps-inner ps-nav-row"><a class="ps-logo" href="/" aria-label="Alethical home"><svg class="ps-mark" viewBox="0 0 84 82" fill="none" aria-hidden="true"><path d="M0 82 L38 0 L38 82 Z M84 82 L46 0 L46 82 Z" fill="currentColor"></path></svg><span class="ps-wordmark">ALETHICAL</span></a><div class="ps-nav-right"><nav class="ps-nav-links" aria-label="Site"><a href="/blog">Media</a><a href="/money">Money</a><a href="/bills">Search<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></a><a href="/about">About<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></a></nav><span class="ps-signin">Sign in</span><span class="ps-menu" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#11150f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16"></path><path d="M4 12h16"></path><path d="M4 19h16"></path></svg></span></div></div></header><main><div class="ph-hero"><div class="ph-dots"></div><div class="ph-inner ph-hero-inner"><div class="ph-hero-row"><div class="ph-copy"><p class="ph-eyebrow">TRUTH, UNCONCEALED</p><h1 class="ph-heading">Grounded answers
-<span class="ph-green">on Minnesota politics</span></h1><p class="ph-intro">We turn scattered public records into clear information you can use. Understand what’s happening, check the evidence, and get practical support to act on what you learn.</p><div class="ph-social"></div></div><div class="ph-money-column"><a class="ph-money ph-money-hero" href="/money"><h2 class="ph-money-heading">Follow the money</h2><span class="ph-money-body">Explore records of campaign donations, political spending, and lobbying. Browse campaign money by legislator, committee, or race.</span><span class="ph-count" aria-hidden="true"><span class="ph-count-reserve"><span></span> registered campaigns, parties, and funds</span><span class="ph-count-bar"></span></span><span class="ph-money-cta"><span>Search the money records</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12 H19 M14 7 L19 12 L14 17" stroke="#06231a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span></a></div></div></div></div><div class="ph-band"><a class="ph-money ph-money-phone" href="/money"><h2 class="ph-money-heading">Follow the money</h2><span class="ph-money-body">Explore records of campaign donations, political spending, and lobbying. Browse campaign money by legislator, committee, or race.</span><span class="ph-count" aria-hidden="true"><span class="ph-count-reserve"><span></span> registered campaigns, parties, and funds</span><span class="ph-count-bar"></span></span><span class="ph-money-cta"><span>Search the money records</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12 H19 M14 7 L19 12 L14 17" stroke="#06231a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span></a><div class="ph-inner"><div class="ph-invites ph-features-desktop"><div class="ph-invite ph-legislature"><h2>Legislature</h2><span class="ph-invite-body">Bill summaries and progress, legislator profiles and votes</span><div class="ph-bill-actions"><a class="ph-button" href="/bills">Search bills<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.5 12 H19.5 M13 6 L19.5 12 L13 18" stroke="#0f7a45" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></a><a class="ph-button" href="/legislators">Search legislators<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.5 12 H19.5 M13 6 L19.5 12 L13 18" stroke="#0f7a45" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></a></div></div><a class="ph-invite ph-debate" href="/blog/events/forward-debate-2026"><div class="ph-debate-words"><div class="ph-debate-title"><h2>The Forward Debate</h2><span class="ph-host">Hosted by Alethical</span></div><span class="ph-invite-action"><span class="ph-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="#0f7a45"></path></svg>Watch the debate</span></span></div><span class="ph-photo"><span class="ph-crop"><img src="/events/forward-debate-2026-home-desktop.jpg" alt="" /></span></span><span class="ph-debate-details"><span class="ph-date">Minnesota Senate District 13 ·</span> <span class="ph-date">October 15, 2026</span></span><span class="ph-invite-action"><span class="ph-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="#0f7a45"></path></svg>Watch the debate</span></span></a><a class="ph-invite ph-services" href="/services"><h2>Campaign services</h2><span class="ph-invite-body">Political intelligence and practical support for candidates and organizations, including campaign-finance research, websites, content, tools and hosted debates</span><span class="ph-invite-action"><span class="ph-button ph-button-paid"><span>Explore our services</span><span aria-hidden="true">→</span></span></span></a></div><div class="ph-invites ph-features-tablet"><a class="ph-invite ph-debate" href="/blog/events/forward-debate-2026"><div class="ph-debate-words"><div class="ph-debate-title"><h2>The Forward Debate</h2></div><span class="ph-debate-details">Minnesota Senate District 13<br/><span class="ph-date">Hosted by Alethical ·</span> <span class="ph-date">October 15, 2026</span></span><span class="ph-invite-action"><span class="ph-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="#0f7a45"></path></svg>Watch the debate</span></span></div><span class="ph-photo"><span class="ph-crop"><img src="/events/forward-debate-2026-home.jpg" alt="" /></span></span></a><div class="ph-invite ph-legislature"><h2>Legislature</h2><span class="ph-invite-body">Bill summaries and progress, legislator profiles and votes</span><div class="ph-bill-actions"><a class="ph-button" href="/bills">Search bills<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.5 12 H19.5 M13 6 L19.5 12 L13 18" stroke="#0f7a45" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></a><a class="ph-button" href="/legislators">Search legislators<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.5 12 H19.5 M13 6 L19.5 12 L13 18" stroke="#0f7a45" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></a></div></div><a class="ph-invite ph-services" href="/services"><h2>Campaign services</h2><span class="ph-invite-body">Political intelligence and practical support for candidates and organizations, including campaign-finance research, websites, content, tools and hosted debates</span><span class="ph-invite-action"><span class="ph-button ph-button-paid"><span>Explore our services</span><span aria-hidden="true">→</span></span></span></a></div><div class="ph-invites ph-features-phone"><a class="ph-invite ph-debate" href="/blog/events/forward-debate-2026"><div class="ph-debate-words"><div class="ph-debate-title"><h2>The Forward Debate</h2></div><span class="ph-debate-details">Minnesota Senate District 13<br/><span class="ph-date">Hosted by Alethical ·</span> <span class="ph-date">October 15, 2026</span></span><span class="ph-invite-action"><span class="ph-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="#0f7a45"></path></svg>Watch the debate</span></span></div><span class="ph-photo"><span class="ph-crop"><img src="/events/forward-debate-2026-home.jpg" alt="" /></span></span></a><a class="ph-invite ph-services" href="/services"><h2>Campaign services</h2><span class="ph-invite-body">Political intelligence and practical support for candidates and organizations, including campaign-finance research, websites, content, tools and hosted debates</span><span class="ph-invite-action"><span class="ph-button ph-button-paid"><span>Explore our services</span><span aria-hidden="true">→</span></span></span></a><div class="ph-invite ph-legislature"><h2>Legislature</h2><span class="ph-invite-body">Bill summaries and progress, legislator profiles and votes</span><div class="ph-bill-actions"><a class="ph-button" href="/bills">Search bills<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.5 12 H19.5 M13 6 L19.5 12 L13 18" stroke="#0f7a45" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></a><a class="ph-button" href="/legislators">Search legislators<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.5 12 H19.5 M13 6 L19.5 12 L13 18" stroke="#0f7a45" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></a></div></div></div></div></div><section class="ph-inner ph-candidates"><h2>Who’s running where you live?</h2><p>Explore the candidates in your Minnesota races, with links to official records</p><a href="/candidates">Find my candidates</a></section></main></div><!--/alethical:page-snapshot--></div>
+    <div id="root"><!--alethical:page-snapshot--><div class="page-snapshot page-snapshot-home"><header class="ps-nav"><div class="ps-inner ps-nav-row"><a class="ps-logo" href="/" aria-label="Alethical home"><svg class="ps-mark" viewBox="0 0 84 82" fill="none" aria-hidden="true"><path d="M0 82 L38 0 L38 82 Z M84 82 L46 0 L46 82 Z" fill="currentColor"></path></svg><span class="ps-wordmark">ALETHICAL</span></a><div class="ps-nav-right"><nav class="ps-nav-links" aria-label="Site"><a href="/money">Money</a><a href="/candidates">Search<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></a><a href="/blog">More<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></a></nav><span class="ps-signin">Sign in</span><span class="ps-menu" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#11150f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16"></path><path d="M4 12h16"></path><path d="M4 19h16"></path></svg></span></div></div></header><main><div class="ph-hero"><div class="ph-dots"></div><div class="ph-inner ph-hero-inner"><div class="ph-copy"><p class="ph-eyebrow">TRUTH, UNCONCEALED</p><h1 class="ph-heading">Grounded answers
+<span class="ph-green">on Minnesota politics</span></h1><p class="ph-intro">We turn scattered public records into clear information you can use. Understand what’s happening, check the evidence, and get practical support to act on what you learn.</p><div class="ph-social"></div></div></div></div><div class="ph-inner ph-body"><div class="ph-tasks"><a class="ph-task" href="/candidates"><h2>Find candidates</h2><span class="ph-task-body">Find your ballot by address</span><span class="ph-task-action"><span class="ph-green-button"><span>Search candidates</span><span aria-hidden="true">→</span></span></span></a><a class="ph-task" href="/money"><h2>Campaign finance and lobbying</h2><span class="ph-task-body">See who gives to Minnesota campaigns, who gets paid, and who spends money on lobbying</span><span class="ph-task-action"><span class="ph-green-button"><span>Explore records</span><span aria-hidden="true">→</span></span></span></a><a class="ph-task" href="/bills"><h2>Explore bills</h2><span class="ph-task-body">Read bill summaries, check their status, and see how legislators voted</span><span class="ph-task-action"><span class="ph-green-button"><span>Search bills</span><span aria-hidden="true">→</span></span></span></a></div><a class="ph-mail" href="/mail-upload"><span class="ph-mail-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#0f7a45" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15.5V4.5 M7.5 9 12 4.5 16.5 9"></path><path d="M4.5 14v4a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-4"></path></svg></span><span class="ph-mail-words"><h2 class="ph-mail-title">Upload political <span class="ph-nowrap">mail<svg class="ph-arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.5 12 H19.5 M13 6 L19.5 12 L13 18" stroke="#0f7a45" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></span></h2><span class="ph-mail-body">See who paid for your mailer and what public records show about them</span></span></a><section class="ph-research"><h2 class="ph-research-heading"><a href="/blog">Research &amp; reports<svg class="ph-arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.5 12 H19.5 M13 6 L19.5 12 L13 18" stroke="#0f7a45" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></a></h2><div class="ph-research-grid"><a class="ph-debate" href="/blog/events/forward-debate-2026"><span class="ph-debate-words"><span class="ph-debate-title"><h3>The Forward Debate</h3><span class="ph-host">Hosted by Alethical</span></span><span class="ph-debate-details"><span class="ph-date">Minnesota Senate District 13<span class="ph-wide"> ·</span></span><span class="ph-wide"> </span><br class="ph-narrow" /><span class="ph-date ph-narrow">Hosted by Alethical ·</span><span class="ph-narrow"> </span><span class="ph-date">October 15, 2026</span></span><span class="ph-debate-action"><span class="ph-outline"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="#0f7a45"></path></svg>Watch the debate</span></span></span><span class="ph-photo"><span class="ph-crop"><picture><source media="(max-width: 1099.98px)" srcset="/events/forward-debate-2026-home.jpg" /><img src="/events/forward-debate-2026-home-desktop.jpg" alt="" /></picture></span></span></a><div class="ph-readings"><a class="ph-reading" href="/blog/research/committee-officers-and-the-firms-they-pay"><span class="ph-kind">Articles</span><h3>Who keeps the books, and who gets paid?</h3><span class="ph-meta">4 min · <span class="ph-nowrap">Published Oct 8, 2026</span></span></a><a class="ph-reading" href="/blog/research/the-money-only-goes-one-way"><span class="ph-kind">Research</span><h3>The Money Only Goes One Way</h3><span class="ph-meta">8 min · <span class="ph-nowrap">Published Aug 20, 2026</span></span></a><a class="ph-reading" href="/blog/sets/how-the-money-works"><span class="ph-kind">Guides</span><h3>How the Money Works</h3><span class="ph-meta">5 guides · <span class="ph-nowrap">25 min</span></span></a></div></div></section><section class="ph-services"><div class="ph-services-box"><div class="ph-services-words"><h2>Campaign services</h2><p>Political intelligence and practical support for candidates and organizations, including campaign-finance research, websites, content, tools and hosted debates</p></div><a class="ph-outline" href="/services"><span>Explore our services</span><span aria-hidden="true">→</span></a></div></section></div></main></div><!--/alethical:page-snapshot--></div>
     <!--
       The records api/page.ts already read for this address, handed to the app in
       the same response so it draws them without asking the data service for the
