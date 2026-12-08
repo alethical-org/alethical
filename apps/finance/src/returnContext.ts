@@ -71,6 +71,18 @@ export function returnTarget(search: string): { to: string; name: string } | nul
   const earlier = safeFrom(new URLSearchParams(search).get('from'));
   if (!earlier) return null;
   const match = matchRoute(earlier.split(/[?#]/, 1)[0]);
+  const prior = addressParts(earlier).params;
+  if (
+    (match?.route.name === 'committee' && prior.get('tab') === 'advertising') ||
+    (match?.route.name === 'candidate' && prior.get('adOpen') === 'yes')
+  )
+    return { to: earlier, name: 'Advertising' };
+  if (match?.route.name === 'research-topic' && match.params.topic === 'vendors') {
+    const vendor = prior.get('vendor');
+    if (prior.has('verify')) return { to: earlier, name: 'Verify media buy' };
+    if (vendor) return { to: earlier, name: vendor };
+    if (prior.get('tab') === 'paying-committees') return { to: earlier, name: 'Paying committees' };
+  }
   if (match?.route.name === 'research-topic' && Object.hasOwn(topicBySlug, match.params.topic)) {
     return { to: earlier, name: topicBySlug[match.params.topic].name };
   }

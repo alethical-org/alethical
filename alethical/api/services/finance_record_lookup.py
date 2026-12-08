@@ -140,6 +140,14 @@ def lookup(db, query, money, limit):
                     + ("principals/" if kind == "principal" else "lobbyists/")
                     + quote(number, safe="")
                 )
+                if kind == "principal" and not r.get("linkable", True):
+                    url = "/research/lobbying?" + urlencode(
+                        {
+                            "tab": "registrations",
+                            "subject_kind": "client",
+                            "subject": number,
+                        }
+                    )
                 role = ROLES[kind]
                 entries.append(
                     (
@@ -152,7 +160,11 @@ def lookup(db, query, money, limit):
                         None,
                     )
                 )
-            elif kind == "payment_name" and r["role"] in {"contributor", "vendor"}:
+            elif kind == "payment_name" and r["role"] in {
+                "contributor",
+                "vendor",
+                "independent_vendor",
+            }:
                 role = "donor" if r["role"] == "contributor" else "payee"
                 path = "/money/names?" + urlencode({"q": name, "role": role})
                 card(

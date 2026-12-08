@@ -218,6 +218,24 @@ def test_open_signup_keeps_shared_writes_restricted_and_owner_actions_available(
     )
 
 
+def test_following_is_available_to_a_verified_reader_and_never_to_shared_credentials(
+    api,
+):
+    reader = bearer("unlisted")
+    assert api.get(ACCESS, headers=reader).json()["data"] == {
+        "allowed": True,
+        "can_edit": False,
+    }
+    feed = "/api/v1/finance/workspace/tracking/feed?summary=true"
+    response = api.get(feed, headers=reader)
+    assert (
+        response.status_code == 200 and response.json()["data"]["watches"]["total"] == 0
+    )
+    assert_private(response)
+    denied = api.get(feed, headers=bearer("finance_research_retired"))
+    assert denied.status_code == 401 and "watches" not in denied.json()
+
+
 @pytest.mark.parametrize(
     "mutation",
     [

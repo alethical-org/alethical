@@ -579,7 +579,11 @@ describe('Committee page', () => {
     expect(text()).toContain(
       'Period Jan 1, 2026 to Jul 20, 2026. Figures are as filed in the selected report.',
     );
-    const tabs = [...container.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent);
+    const tabs = [
+      ...container.querySelectorAll(
+        '[aria-label="Contribution kinds and expenditures"] [role="tab"]',
+      ),
+    ].map((tab) => tab.textContent);
     // The outgoing counts are known before opening either tab, without a full
     // outgoing payment read. The miscellaneous receipt belongs to no tab.
     const paths = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
@@ -730,7 +734,13 @@ describe('Committee page', () => {
     expect(text()).toContain('No official report figures are held for 2026.');
     expect(text()).toContain('None held for 2026');
     expect(text()).not.toContain('$0');
-    expect([...container.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual([
+    expect(
+      [
+        ...container.querySelectorAll(
+          '[aria-label="Contribution kinds and expenditures"] [role="tab"]',
+        ),
+      ].map((tab) => tab.textContent),
+    ).toEqual([
       'Individuals0',
       'Lobbyists0',
       'Committees and funds0',
@@ -755,7 +765,13 @@ describe('Committee page', () => {
         '/finance/committees/90001/payments?direction=made': { status: 500 },
       }),
     );
-    expect([...container.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual([
+    expect(
+      [
+        ...container.querySelectorAll(
+          '[aria-label="Contribution kinds and expenditures"] [role="tab"]',
+        ),
+      ].map((tab) => tab.textContent),
+    ).toEqual([
       'Individuals',
       'Lobbyists',
       'Committees and funds',
@@ -777,7 +793,11 @@ describe('Committee page', () => {
         },
       }),
     );
-    const tabs = [...container.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent);
+    const tabs = [
+      ...container.querySelectorAll(
+        '[aria-label="Contribution kinds and expenditures"] [role="tab"]',
+      ),
+    ].map((tab) => tab.textContent);
     expect(tabs).toContain('Expenditures');
     expect(tabs).toContain('Contributions made0');
   });
@@ -1402,7 +1422,11 @@ describe('Contributions made and report availability', () => {
     expect(table.textContent).not.toContain('Example Recipient');
     expect(table.textContent).not.toContain('Candidate-looking name');
     expect(text()).toContain('Total itemized expenditures $200');
-    const tabs = [...container.querySelectorAll('[role="tab"]')].map((node) => node.textContent);
+    const tabs = [
+      ...container.querySelectorAll(
+        '[aria-label="Contribution kinds and expenditures"] [role="tab"]',
+      ),
+    ].map((node) => node.textContent);
     expect(tabs).toContain('Expenditures1');
     expect(tabs).toContain('Contributions made2');
   });

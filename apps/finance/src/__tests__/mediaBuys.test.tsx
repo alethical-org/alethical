@@ -516,6 +516,9 @@ describe('Media buys', () => {
     const fetcher = serve(answer);
     await render('/media-buys', () => <MediaBuys />);
     const pushes = vi.spyOn(window.history, 'pushState');
+    const filterButton = container.querySelector<HTMLButtonElement>('button.rf-trigger')!;
+    await act(async () => filterButton.click());
+    expect(container.querySelector('[role="dialog"][aria-label="Filters"]')).toBeTruthy();
     await choose('File year', '2024');
     expect(address().get('year')).toBe('2024');
     await choose('Document type', 'Orders and contracts');
@@ -535,6 +538,11 @@ describe('Media buys', () => {
     await flush();
     expect(address().get('pdf')).toBe('yes');
     expect(pushes).toHaveBeenCalledTimes(3);
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.rf-actions button:last-child')!.click(),
+    );
+    expect(filterButton.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(filterButton);
     await choose('Sort by', 'Name A–Z');
     expect(address().get('sort')).toBe('name');
     expect(pushes).toHaveBeenCalledTimes(3);

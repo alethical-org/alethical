@@ -463,3 +463,41 @@ def test_record_lookup_opens_exact_party_registration(finance_api, finance_db):
         "Party unit",
         "/money/committees/32108",
     )
+
+
+def test_record_lookup_reaches_registration_only_clients_and_outside_payees(finance_db):
+    from urllib.parse import parse_qs, urlsplit
+    from alethical.api.services.finance_record_lookup import lookup
+
+    groups = [
+        {
+            "results": [
+                {
+                    "kind": "principal",
+                    "entity_id": 314,
+                    "name": "Union",
+                    "linkable": False,
+                },
+                {
+                    "kind": "payment_name",
+                    "role": "independent_vendor",
+                    "name": "Union print",
+                },
+            ],
+            "state": "reported",
+            "has_more": False,
+        }
+    ]
+    found = lookup(finance_db, "Union", {"groups": groups}, 10)
+    client = urlsplit(found["confirmed"][0]["path"])
+    assert client.path == "/research/lobbying"
+    assert parse_qs(client.query) == {
+        "tab": ["registrations"],
+        "subject_kind": ["client"],
+        "subject": ["314"],
+    }
+    outside = urlsplit(found["printed"][0]["path"])
+    assert outside.path == "/money/names" and parse_qs(outside.query) == {
+        "q": ["Union print"],
+        "role": ["payee"],
+    }

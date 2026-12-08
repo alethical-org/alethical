@@ -83,6 +83,11 @@ def _catalog() -> dict:
     return json.loads((ROOT / "catalog.json").read_text(encoding="utf-8"))
 
 
+def case_scope(case_key: str) -> dict:
+    """A preserved filing's own scope, when the documentary case records one."""
+    return _catalog()["cases"].get(case_key, {}).get("scope", {})
+
+
 def _citation(ref: dict) -> DocumentCitation:
     key = ref["document_id"]
     source = _catalog()["documents"][key]
@@ -106,6 +111,38 @@ def _citation(ref: dict) -> DocumentCitation:
         document_id=key,
         pdf_page=page,
     )
+
+
+def advertising_candidacy(candidate_id: str):
+    """Only a verified ticket plus its separately documented campaign registration."""
+    from alethical.api.services.candidate_legislators import reviewed_links
+
+    scope = _catalog()["advertising_candidacies"].get(candidate_id)
+    entry = reviewed_links().get(candidate_id)
+    if (
+        not scope
+        or not entry
+        or not all(
+            entry.get(k) == scope[field]
+            for k, field in (
+                ("candidate_name", "candidate_name"),
+                ("election_id", "election_id"),
+                ("election_date", "election_date"),
+                ("office", "ticket_office"),
+            )
+        )
+    ):
+        return {"registrations": []}
+    return {
+        "registrations": [
+            {
+                "registration": scope["registration"],
+                "name": scope["name"],
+                "year": int(scope["election_date"][:4]),
+                "citation": _citation(scope["citation"]).model_dump(),
+            }
+        ]
+    }
 
 
 def lookup_document_case(

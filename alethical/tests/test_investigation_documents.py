@@ -90,7 +90,11 @@ def test_original_matches_all_six_and_demuth_without_asserting_unpaid_is_paid():
         ("17782", 10),
         ("19287", 57),
     ]
-    cases = docs._catalog()["board_rows"]
+    cases = [
+        r
+        for r in docs._catalog()["board_rows"]
+        if docs.catalog_source(r["citation"]["document_id"])["retained"]
+    ]
     assert [(r["registration"], r["citation"]["pdf_page"]) for r in cases] == expected
     for r in cases:
         result = docs.original_board_citation(

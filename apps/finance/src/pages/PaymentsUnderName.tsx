@@ -1,3 +1,4 @@
+import { FollowControl } from '../following/FollowControl';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useLiveSearch } from '../search/useLiveSearch';
 
@@ -804,6 +805,16 @@ export function PaymentsUnderName({ match }: { match: RouteMatch }) {
             </form>
           </div>
           <div className="pn-payment-results">
+            {name &&
+              (role === 'donor' || role === 'payee') &&
+              reads.some((r) => r.data?.state === 'reported') && (
+                <FollowControl
+                  role={role === 'donor' ? 'donor' : 'vendor'}
+                  subjectKind="spelling"
+                  subjectKey={name}
+                  label={name}
+                />
+              )}
             {name === 'Arena Communications' &&
               role === 'payee' &&
               (address.year === 'all' || address.year === '2022') &&

@@ -1,3 +1,4 @@
+import { ResearchFilterPanel } from '../investigation/ResearchFilterPanel';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { useRead, type Read } from '../api/read';
 import { publicCopyHref, FCC_DIRECTORY } from '../sourceLinks';
@@ -361,37 +362,41 @@ export function MediaBuys() {
               />
             </form>
             <div className="mbf-menus">
-              {years.length > 0 && (
-                <Dropdown
-                  name="File year"
-                  value={yearValue}
-                  options={years.map((year) => ({ value: String(year), label: String(year) }))}
-                  onChange={(year) => filter({ year })}
-                />
-              )}
-              {view.tab === 'all-filings' && (
-                <>
+              <ResearchFilterPanel clear={() => filter({ year: '', doctype: '', pdf: '' })}>
+                {years.length > 0 && (
                   <Dropdown
-                    name="Document type"
-                    value={view.doctype}
-                    options={DOCTYPES}
-                    onChange={(doctype) => filter({ doctype })}
+                    name="File year"
+                    value={yearValue}
+                    options={years.map((year) => ({ value: String(year), label: String(year) }))}
+                    onChange={(year) => filter({ year })}
                   />
-                  <label className="mbf-toggle" data-checked={view.pdf === 'yes' || undefined}>
-                    <input
-                      type="checkbox"
-                      checked={view.pdf === 'yes'}
-                      onChange={(event) => filter({ pdf: event.target.checked ? 'yes' : '' })}
+                )}
+                {view.tab === 'all-filings' && (
+                  <>
+                    <Dropdown
+                      name="Document type"
+                      value={view.doctype}
+                      options={DOCTYPES}
+                      onChange={(doctype) => filter({ doctype })}
                     />
-                    Has filing PDF
-                  </label>
-                  <Dropdown
-                    name="Sort by"
-                    value={view.sort}
-                    options={SORTS}
-                    onChange={(sort) => setAddress({ sort, page: '1' })}
-                  />
-                </>
+                    <label className="mbf-toggle" data-checked={view.pdf === 'yes' || undefined}>
+                      <input
+                        type="checkbox"
+                        checked={view.pdf === 'yes'}
+                        onChange={(event) => filter({ pdf: event.target.checked ? 'yes' : '' })}
+                      />
+                      Has filing PDF
+                    </label>
+                  </>
+                )}
+              </ResearchFilterPanel>
+              {view.tab === 'all-filings' && (
+                <Dropdown
+                  name="Sort by"
+                  value={view.sort}
+                  options={SORTS}
+                  onChange={(sort) => setAddress({ sort, page: '1' })}
+                />
               )}
             </div>
           </div>

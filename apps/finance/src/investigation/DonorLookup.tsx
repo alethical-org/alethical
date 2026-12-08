@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { apiPath, useRead } from '../api/read';
-import { FollowControl } from '../following/FollowControl';
+import { FollowControl, FollowListAccess } from '../following/FollowControl';
 import { Link, navigate } from '../router';
 import { withFrom } from '../returnContext';
 import { useLiveSearch } from '../search/useLiveSearch';
@@ -114,6 +114,7 @@ export function DonorLookup({
       {rows && rows.length > 0 && (
         <>
           <p>Each filed name includes only contributions reported under that spelling</p>
+          <FollowListAccess />
           <ul className="inv-records">
             {rows.map((row) => (
               <li key={row.id} className="inv-record">
@@ -136,7 +137,13 @@ export function DonorLookup({
                   {row.fields.records === 1 ? 'contribution' : 'contributions'}
                 </p>
                 {row.profiles?.map((profile) => (
-                  <Link key={profile.id} to={withFrom(profile.path, from)}>
+                  <Link
+                    key={profile.id}
+                    to={withFrom(
+                      profile.path + (year ? '?' + new URLSearchParams({ year }) : ''),
+                      from,
+                    )}
+                  >
                     Confirmed records for {profile.name}
                   </Link>
                 ))}

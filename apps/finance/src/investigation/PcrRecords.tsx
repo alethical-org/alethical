@@ -1,0 +1,315 @@
+import { useAccountSelection } from './AccountSelection';
+import { apiPath, useRead } from '../api/read';
+import {
+  DataGrid,
+  usd,
+  day,
+  FiledSource,
+  RecordLink,
+  committeePage,
+  ReadStatus,
+  PageButtons,
+} from './accountControls';
+
+type Row = {
+  year: number;
+  key?: number;
+  report_key?: string;
+  registration: string | null;
+  name?: string;
+  printed?: string;
+  kind: string;
+  committee?: string;
+  office?: string;
+  amount: string | null;
+  count: number | null;
+  count_source?: string | null;
+  source: string | null;
+  participation?: string;
+  signed_date?: string;
+  participation_source?: string;
+  revenue_source?: string;
+  row?: number;
+  page?: number;
+  date?: string;
+};
+type Data = {
+  source_version?: string;
+  year: number;
+  years: number[];
+  rows: Row[];
+  more: boolean;
+  total: number | null;
+  agreements_source?: string;
+  agreements_year?: number;
+  participating?: number;
+};
+const label = (kind: string) =>
+  kind === 'statewide'
+    ? 'Statewide'
+    : kind === 'candidate'
+      ? 'Candidate committees'
+      : 'Party units';
+function RefundDetails({ r }: { r: Row }) {
+  return (
+    <details>
+      <summary>Record details</summary>
+      {r.printed && (
+        <p>
+          Printed as {r.printed}
+          {r.office ? ' · ' + r.office : ''}
+        </p>
+      )}
+      {r.amount != null && (
+        <p>
+          Refunds to contributors {usd(r.amount, true)}
+          {r.count != null && r.count_source
+            ? ' · ' + r.count.toLocaleString('en-US') + ' · ' + r.count_source
+            : ''}
+        </p>
+      )}
+      {r.signed_date && <p>Agreement date {day(r.signed_date)}</p>}
+      <FiledSource url={r.source}>
+        {r.page ? 'View refund report, page ' + r.page : 'View refund report'}
+      </FiledSource>
+      {r.row && <small>Filed row {r.row}</small>}
+      {r.revenue_source && r.revenue_source !== r.source && (
+        <p>
+          <FiledSource url={r.revenue_source}>Department of Revenue report</FiledSource>
+        </p>
+      )}
+      {r.participation_source && (
+        <p>
+          <FiledSource url={r.participation_source}>View participation source</FiledSource>
+        </p>
+      )}
+    </details>
+  );
+}
+export function PcrRecords({
+  tab,
+  year,
+  reg,
+  q = '',
+  sort = 'amount',
+  offset = 0,
+  version,
+  onPage,
+}: {
+  tab: string;
+  year?: number;
+  reg?: string;
+  q?: string;
+  sort?: string;
+  offset?: number;
+  version?: string;
+  onPage?: (n: number, version?: string) => void;
+}) {
+  const path = apiPath(['finance', 'investigations', 'pcr-accounts'], {
+    tab,
+    year,
+    reg,
+    q,
+    sort,
+    offset,
+    version: offset ? version : undefined,
+  });
+  const read = useRead<Data>(path, { keepPrevious: !reg });
+  const d = read.data;
+  const gifts = tab === 'reported-contributions';
+  const reportTab = gifts
+    ? 'contributions'
+    : ['trends', 'sources-and-coverage'].includes(tab)
+      ? tab
+      : 'reported-contributions';
+  const reportTopic = gifts ? 'campaign-finance' : 'pcr';
+  const sel = useAccountSelection(
+    reportTopic,
+    reportTab,
+    d?.source_version,
+    gifts ? year : undefined,
+  );
+  const pick = (r: Row) =>
+    sel.box(
+      gifts || r.report_key
+        ? reportTopic + ':' + reportTab + ':' + (gifts ? r.key : r.report_key)
+        : undefined,
+      r.name || r.printed || r.year + ' ' + label(r.kind),
+    );
+  let body;
+  if (d) {
+    if (tab === 'overview' || tab === 'trends' || tab === 'sources-and-coverage') {
+      const state = d.rows.filter((r) => r.kind === 'statewide');
+      const newest = state[0];
+      body = (
+        <>
+          {tab === 'overview' && (
+            <>
+              <div className="acct-metrics">
+                {newest && (
+                  <RecordLink to={'/research/pcr?tab=trends&year=' + newest.year}>
+                    <span>Refunds to contributors · {newest.year}</span>
+                    <strong>{usd(newest.amount)}</strong>
+                    <span>{newest.count?.toLocaleString('en-US')} refunds</span>
+                  </RecordLink>
+                )}
+                <RecordLink to={'/research/pcr?tab=candidate-committees&year=' + d.agreements_year}>
+                  <span>Participating candidate committees · {d.agreements_year}</span>
+                  <strong>{d.participating?.toLocaleString('en-US') ?? 'Not held'}</strong>
+                </RecordLink>
+              </div>
+              <p>
+                Refunds to contributors are amounts Minnesota refunded to qualifying contributors
+              </p>
+            </>
+          )}
+          {tab === 'sources-and-coverage' && (
+            <p>
+              <FiledSource url={d.agreements_source}>
+                Public subsidy agreements · {d.agreements_year}
+              </FiledSource>
+            </p>
+          )}
+          {tab !== 'overview' && (
+            <DataGrid
+              columns={[
+                'Program year',
+                'Source coverage',
+                'Refunds to contributors',
+                'Refunds',
+                'Source',
+              ]}
+              rows={d.rows.map((r) => ({
+                key: r.year + r.kind,
+                cells: [
+                  <>
+                    {pick(r)}
+                    {r.year}
+                  </>,
+                  label(r.kind),
+                  usd(r.amount),
+                  r.count?.toLocaleString('en-US') ?? 'Not printed',
+                  <FiledSource url={r.source} />,
+                ],
+              }))}
+            />
+          )}
+        </>
+      );
+    } else if (tab === 'reported-contributions') {
+      body = (
+        <>
+          <p>
+            Individual contributions to committees with a dated subsidy agreement · {d.year}. These
+            records do not identify individual refund claims.
+          </p>
+          <DataGrid
+            columns={['Date', 'Contributor', 'Participating committee', 'Amount', 'Source']}
+            rows={d.rows.map((r) => ({
+              key: String(r.key),
+              cells: [
+                <>
+                  {pick(r)}
+                  {day(r.date)}
+                </>,
+                <RecordLink
+                  to={
+                    r.name
+                      ? '/money/names/' + encodeURIComponent(r.name) + '?role=contributor'
+                      : null
+                  }
+                >
+                  {r.name || 'Name not reported'}
+                </RecordLink>,
+                <RecordLink
+                  to={r.registration ? committeePage(r.registration, d.year, 'pcr') : null}
+                >
+                  {r.committee}
+                </RecordLink>,
+                usd(r.amount),
+                <FiledSource url={r.source} />,
+              ],
+            }))}
+          />
+        </>
+      );
+    } else {
+      const history = tab === 'history';
+      const participation = history || tab === 'candidate-committees';
+      const refundColumn = history || d.year < 2026;
+      body = (
+        <>
+          {history && <h2>PCR history</h2>}
+          {!history && (
+            <p>
+              {d.total?.toLocaleString('en-US')}{' '}
+              {tab === 'party-units' ? 'party unit' : 'candidate committee'} records · {d.year}
+            </p>
+          )}
+          <DataGrid
+            columns={[
+              history ? 'Program year' : 'Committee',
+              ...(participation ? ['Participation'] : []),
+              ...(refundColumn ? ['Contributions refunded', 'Refunds to contributors'] : []),
+              'Source',
+            ]}
+            rows={d.rows.map((r, i) => ({
+              key: [r.year, r.registration, r.row, i].join('-'),
+              cells: [
+                history ? (
+                  <strong>
+                    {pick(r)}
+                    {r.year}
+                    {r.year === year ? ' · Selected year' : ''}
+                  </strong>
+                ) : (
+                  <>
+                    {pick(r)}
+                    <RecordLink
+                      to={r.registration ? committeePage(r.registration, d.year, 'pcr') : null}
+                    >
+                      {r.name}
+                    </RecordLink>
+                    <small>
+                      {r.registration ? '#' + r.registration : 'Account identity unconfirmed'}
+                    </small>
+                  </>
+                ),
+                ...(participation ? [r.participation ?? 'Not held'] : []),
+                ...(refundColumn
+                  ? [
+                      r.count?.toLocaleString('en-US') ??
+                        (r.amount == null ? 'Not held' : 'Not printed'),
+                      usd(r.amount),
+                    ]
+                  : []),
+                r.source || r.revenue_source || r.participation_source ? (
+                  <RefundDetails r={r} />
+                ) : (
+                  'Not held'
+                ),
+              ],
+            }))}
+          />
+        </>
+      );
+    }
+  }
+  return (
+    <section className="acct-section">
+      <ReadStatus
+        loaded={!!d}
+        failed={read.failed}
+        retry={() => (offset && onPage ? onPage(0) : read.retry())}
+      />
+      {body}
+      {sel.bar}
+      {d?.rows.length === 0 && tab !== 'overview' && (
+        <p>{d.total === null ? 'No records are held for this selection' : 'No matching records'}</p>
+      )}
+      {d && onPage && (
+        <PageButtons offset={offset} more={d.more} onPage={(n) => onPage(n, d.source_version)} />
+      )}
+    </section>
+  );
+}

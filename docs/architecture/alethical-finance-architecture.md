@@ -345,6 +345,41 @@ number, link availability and printed transaction types. These fields never chan
 fingerprint. Conflicting names or types on repeated fingerprints remain distinguishable;
 no unresolved filer number becomes a link.
 
+### Party-approved spending for candidates
+
+The signed-in `/api/v1/finance/investigations/approved-spending` reader uses
+the party's Schedule B2B–CAN. Each itemized row carries the paying party, the
+benefiting committee's registration, the printed vendor and purpose, the
+date, amounts paid and unpaid, the report edition and the original page.
+Equal amounts and dates can occur on separate filed rows. Direct expenses,
+independent spending, contributions on B2A–CAN and the candidate's receipt
+each keep their own figures.
+
+Filter by year, paying party, benefiting candidate and exact vendor. A vendor
+substring search is also available. The default uses the regular election
+series. Select `series=special` for special elections. The current view
+first selects the Board's latest listed amendment for each report. It counts
+a cumulative period once and exposes missing or partly overlapping coverage.
+A specific filing ID opens the retained edition and lists other held editions.
+Totals cover the selected itemized rows before pagination. Related candidate
+receipts identify their own report edition.
+
+For example, the Republican Party of Minnesota reported paying Strategic
+Media Services, Inc. $501,760 for Demuth on September 29, 2026. Her campaign
+recorded $501,760 in kind and $0 paid. Keep the two records linked and retain
+the original payment in the party's scope. An invoice or airing needs its
+own evidence. [Party schedule, page 32](https://cfb.mn.gov/rptViewer/Main.php?do=viewPDF&year=26&type=ptu&period=E&se=0&regnum=20008&amend=0#page=32)
+and [candidate expense, page 225](https://cfb.mn.gov/rptViewer/Main.php?do=viewPDF&year=26&type=pcc&period=E&se=0&regnum=19287&amend=0#page=225).
+
+The [index command](../../scripts/index_party_approved_spending.py) plans its
+scope by default. A release can limit imports by year, period and repeated
+`--payer`. `--apply --batch UUID` reads the current official register and
+adds reconciled source rows. Replays preserve separate printed rows and
+versions. `--history` also reads earlier amendments listed by the Board.
+`--rollback-batch UUID` previews that batch's additions and `--apply`
+restores the previous index. An unreadable original or an unknown amendment
+stays unavailable.
+
 ### Exact matching station invoices
 
 Finance’s committee `payments` wrapper adds `matching_invoice: {key, version, page}`

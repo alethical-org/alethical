@@ -19,6 +19,7 @@ from alethical.api.finance_access import (
     require_finance_read,
 )
 from alethical.api.problems import problem_exception
+from alethical.api.services import finance_advertising
 from alethical.api.services import finance_media_buys as media
 from alethical.api.services import finance_national_files as national
 from alethical.api.services import finance_national_search as search
@@ -175,6 +176,54 @@ def browse(
                 search_scope=search_scope,
             ),
         }
+    }
+
+
+@router.get("/advertising")
+def advertising(
+    registration: str = Query(min_length=1, max_length=20, pattern=r"^[^\x00]+$"),
+    year: int | None = Query(None, ge=1900, le=2200),
+    direction: Literal["committee", "independent", "about"] = "committee",
+    offset: int = Query(0, ge=0, le=2147483647),
+    limit: int = Query(25, ge=1, le=100),
+    version: str | None = Query(None, pattern=r"^[0-9a-f]{16}$"),
+    account: FinanceAccount = Depends(require_finance_access),
+    db: Session = Depends(records),
+):
+    return {
+        "data": finance_advertising.advertising(
+            db,
+            registration=registration,
+            year=year,
+            direction=direction,
+            offset=offset,
+            limit=limit,
+            version=version,
+            originals=account.can_edit,
+        )
+    }
+
+
+@router.get("/advertising/candidate-registration")
+def advertising_candidacy(candidate_id: str = Query(pattern=r"^[a-f0-9]{64}$")):
+    from alethical.api.services import investigation_documents
+
+    return {"data": investigation_documents.advertising_candidacy(candidate_id)}
+
+
+@router.get("/vendor-mentions")
+def vendor_mentions(
+    vendor: str = Query(min_length=1, max_length=200, pattern=r"^[^\x00]+$"),
+    year: int | None = Query(None, ge=1900, le=2200),
+    offset: int = Query(0, ge=0, le=2147483647),
+    limit: int = Query(25, ge=1, le=100),
+    version: str | None = Query(None, pattern=r"^[0-9a-f]{16}$"),
+    db: Session = Depends(records),
+):
+    return {
+        "data": finance_advertising.mentions(
+            db, vendor=vendor, year=year, offset=offset, limit=limit, version=version
+        )
     }
 
 

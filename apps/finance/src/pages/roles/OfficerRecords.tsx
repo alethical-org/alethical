@@ -1,8 +1,10 @@
+import { useLiveSearch } from '../../search/useLiveSearch';
+import { FollowControl } from '../../following/FollowControl';
 import { createPortal } from 'react-dom';
-import { useEffect, useState } from 'react';
-import { citationAction, portableSourceUrl } from '../../sourceLinks';
+import { useEffect, useId, useRef, useState } from 'react';
+import { citationAction, citationHref } from '../../sourceLinks';
 import { apiPath, useRead } from '../../api/read';
-import { Link, useLocation } from '../../router';
+import { Link, navigate, useLocation } from '../../router';
 import { returnTarget, withFrom } from '../../returnContext';
 import { hrefFor, type RouteMatch } from '../../routes';
 import { useAddressState } from '../../ui/addressState';
@@ -10,7 +12,7 @@ import { BackLink } from '../../ui/parts';
 import { formatDay, formatMoney } from '../../ui/money';
 import { WorkspaceSelect } from '../../workspace/WorkspaceSelect';
 import { KeepFindings, SaveSearch } from '../../workspace/actions';
-import type { Finding } from '../../workspace/api';
+import type { Citation, Finding } from '../../workspace/api';
 import './roles.css';
 
 const funds: Record<string, string> = {
@@ -26,6 +28,13 @@ interface Result {
   findings: Finding[];
   gaps: string[];
   total: number;
+  unavailable_officers?: {
+    committee: string;
+    registration: string;
+    roles: string[];
+    year: number;
+    citation: Citation;
+  }[];
   stats?: {
     members: number;
     covered_members: number;
@@ -169,6 +178,16 @@ export function RecordResults({
     version: '',
     ids: [],
   });
+  const treasurer =
+    person &&
+    data?.findings.find(
+      (f) =>
+        f.kind === 'appointment' &&
+        f.fields.person_id === person &&
+        f.fields.identity_confirmed === true &&
+        f.fields.jurisdiction === 'Minnesota' &&
+        ['Treasurer', 'Deputy treasurer'].includes(String(f.fields.role)),
+    );
   const version = JSON.stringify([path, data?.source_version]);
   const selected = selection.version === version ? selection.ids : [];
   const question =
@@ -253,6 +272,7 @@ export function RecordResults({
                 ['', minnesotaDirectory ? 'Chair or treasurer' : 'All roles'],
                 ['Chair', 'Chair'],
                 ['Treasurer', 'Treasurer'],
+                ['Deputy treasurer', 'Deputy treasurer'],
               ]}
               scoped={minnesotaDirectory}
             />
@@ -342,6 +362,14 @@ export function RecordResults({
               {g}
             </p>
           ))}
+          {treasurer && (
+            <FollowControl
+              role="treasurer"
+              subjectKind="officer"
+              subjectKey={person}
+              label={String(treasurer.fields.name_as_filed)}
+            />
+          )}
           {!data.findings.length && !data.gaps.length && <p>No matching records</p>}
           {!!data.findings.length && (
             <ul className="role-list">
@@ -419,6 +447,9 @@ export function RecordResults({
                                     'legislator_id',
                                     'date_basis',
                                     'name_as_filed',
+                                    'service_status',
+                                    'observation_date',
+                                    'identity_confirmed',
                                     'supported_start',
                                     'supported_end',
                                   ].includes(k) && v !== null,
@@ -457,7 +488,7 @@ export function RecordResults({
                             <p key={i}>
                               {c.source_url ? (
                                 <a
-                                  href={portableSourceUrl(c.source_url, c.pdf_page)}
+                                  href={citationHref(c) || undefined}
                                   target="_blank"
                                   rel="noreferrer"
                                 >
@@ -514,13 +545,385 @@ export function RecordResults({
   );
 }
 
+function OfficerDirectory() {
+  const location = useLocation();
+  const here = location.pathname + location.search;
+  const [state, set] = useAddressState(keys);
+  const [draft, type, apply] = useLiveSearch(state.query, here, (query) =>
+    set({ query, rowpage: '1' }),
+  );
+  const [open, setOpen] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(e: PointerEvent) {
+      if (!panel.current?.contains(e.target as Node)) setOpen(false);
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    }
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+  const typedYears = state.query.match(/\b(?:19|20)\d{2}\b/g) ?? [];
+  const typedYear = typedYears.length === 1 ? typedYears[0] : '';
+  const conflict = typedYear && state.recordYear && typedYear !== state.recordYear;
+  const query = typedYear ? state.query.replace(typedYear, '').trim() : state.query;
+  const year = state.recordYear || typedYear;
+  const page = Math.max(1, Number.parseInt(state.rowpage, 10) || 1);
+  const path = apiPath(['finance', 'role-records'], {
+    view: 'officers',
+    q: query,
+    role: state.officerRole,
+    year,
+    jurisdiction: state.jurisdiction,
+    cutoff: state.asof,
+    offset: (page - 1) * 25,
+  });
+  const read = useRead<Result>(path, { keepPrevious: true });
+  const data = read.data;
+  const current = read.dataPath === path;
+  const [selection, pick] = useState<{ version: string; ids: string[] }>({ version: '', ids: [] });
+  const version = JSON.stringify([path, data?.source_version]);
+  const selected = selection.version === version ? selection.ids : [];
+  const groups = [
+    ['current', year ? 'Serving in ' + year + ' · current' : 'Current'],
+    ['former', year ? 'Serving in ' + year + ' · former' : 'Former'],
+    ['listed', 'Service dates not confirmed'],
+  ];
+  const filter = (key: keyof typeof keys, value: string) => set({ [key]: value, rowpage: '1' });
+  const filters = [
+    {
+      key: 'officerRole',
+      label: 'Role',
+      values: ['Chair', 'Treasurer', 'Deputy treasurer'],
+      all: 'All roles',
+    },
+    {
+      key: 'recordYear',
+      label: 'Year',
+      values: Array.from(
+        new Set([
+          ...(year ? [year] : []),
+          ...Array.from({ length: Math.max(1, new Date().getFullYear() - 2019) }, (_, i) =>
+            String(new Date().getFullYear() - i),
+          ),
+        ]),
+      )
+        .sort()
+        .reverse(),
+      all: 'All years',
+    },
+    {
+      key: 'jurisdiction',
+      label: 'Jurisdiction',
+      values: ['Minnesota', 'Federal'],
+      all: 'All jurisdictions',
+    },
+  ] as const;
+  const active = filters.filter((f) => state[f.key]);
+  const context = {
+    question: 'Committee officers',
+    scope: data?.scope ?? {},
+    position: here,
+    trail: [],
+  };
+  return (
+    <section className="role-records officer-directory" aria-label="Appointments">
+      <p>
+        Chairs, treasurers and deputies across committees. Each appointment shows the period its
+        record supports and the filing it comes from.
+      </p>
+      <div className="officer-search">
+        <form
+          className="role-search"
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            apply();
+          }}
+        >
+          <label>
+            Search by person or committee
+            <input type="search" value={draft} onChange={(e) => type(e.target.value)} />
+          </label>
+        </form>
+        <div className="officer-filter" ref={panel}>
+          <button
+            className="f-btn f-btn-secondary"
+            type="button"
+            aria-expanded={open}
+            aria-controls={panelId}
+            ref={trigger}
+            onClick={() => setOpen(!open)}
+          >
+            Filters{active.length ? ' · ' + active.length : ''}
+          </button>
+          {open && (
+            <div
+              id={panelId}
+              className="role-filters officer-filter-panel"
+              role="group"
+              aria-label="Officer filters"
+            >
+              {filters.map((f) => (
+                <RoleChoice
+                  key={f.key}
+                  label={f.label}
+                  value={state[f.key]}
+                  onChange={(v) => filter(f.key, v)}
+                  options={[['', f.all], ...f.values.map((v) => [v, v] as [string, string])]}
+                  scoped
+                />
+              ))}
+              {!!active.length && (
+                <button
+                  type="button"
+                  className="f-link"
+                  onClick={() =>
+                    set({ officerRole: '', recordYear: '', jurisdiction: '', rowpage: '1' })
+                  }
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+      {!!active.length && (
+        <div className="officer-chips" aria-label="Applied filters">
+          {active.map((f) => (
+            <button
+              type="button"
+              className="f-chip"
+              key={f.key}
+              aria-label={'Remove ' + f.label + ' ' + state[f.key]}
+              onClick={() => filter(f.key, '')}
+            >
+              {f.label} · {state[f.key]} ×
+            </button>
+          ))}
+        </div>
+      )}
+      {conflict && (
+        <div role="status">
+          Search says {typedYear}. The Year filter shows {state.recordYear}.{' '}
+          <button type="button" className="f-link" onClick={() => filter('recordYear', typedYear)}>
+            Use {typedYear}
+          </button>{' '}
+          <button type="button" className="f-link" onClick={() => apply(query)}>
+            Keep {state.recordYear}
+          </button>
+        </div>
+      )}
+      {read.failed && (
+        <p role="alert">
+          Couldn’t load these records{' '}
+          <button type="button" onClick={read.retry}>
+            Try again
+          </button>
+        </p>
+      )}
+      {!data && !read.failed && <p role="status">Loading records…</p>}
+      {data && (
+        <>
+          <p role="status">
+            {!current ? (read.failed ? 'Previous results · ' : 'Updating results · ') : ''}
+            {data.total} {data.total === 1 ? 'appointment' : 'appointments'}
+          </p>
+          {groups.map(([key, title]) => {
+            const rows = data.findings.filter((f) => f.fields.service_status === key);
+            return rows.length ? (
+              <section key={key} className="officer-group" aria-label={title}>
+                <h2>
+                  {title} · {rows.length}
+                </h2>
+                {key === 'listed' && year && (
+                  <p className="f-scope">
+                    Shown for every year because these records give no service interval
+                  </p>
+                )}
+                <ul className="role-list">
+                  {rows.map((f) => {
+                    const x = f.fields,
+                      reg = String(x.registration ?? ''),
+                      id = String(x.person_id);
+                    const officerPath = hrefFor('officer', { id });
+                    const citation = f.citations[0];
+                    const source = citation && citationHref(citation);
+                    return (
+                      <li key={f.id}>
+                        <div className="role-line">
+                          <input
+                            type="checkbox"
+                            aria-label={'Select ' + f.title + ' · ' + x.committee}
+                            disabled={!current}
+                            checked={selected.includes(f.id)}
+                            onChange={(e) =>
+                              pick({
+                                version,
+                                ids: e.target.checked
+                                  ? [...selected, f.id]
+                                  : selected.filter((id) => id !== f.id),
+                              })
+                            }
+                          />
+                          <div>
+                            <strong>
+                              {x.identity_confirmed ? (
+                                <Link to={withFrom(officerPath, here)} data-return-key={f.id}>
+                                  {f.title}
+                                </Link>
+                              ) : (
+                                <>
+                                  {f.title}{' '}
+                                  <small className="officer-unconfirmed">
+                                    Identity unconfirmed
+                                  </small>
+                                </>
+                              )}
+                            </strong>
+                            <p>
+                              <b>{x.role}</b> ·{' '}
+                              {reg ? (
+                                <>
+                                  <Link
+                                    to={withFrom(hrefFor('committee', { id: reg }), here)}
+                                    data-return-key={f.id + '-committee'}
+                                  >
+                                    {x.committee}
+                                  </Link>{' '}
+                                  #{reg}
+                                </>
+                              ) : (
+                                x.committee
+                              )}{' '}
+                              · {x.jurisdiction}
+                            </p>
+                            <p>{x.period}</p>
+                            {source && (
+                              <p className="f-scope">
+                                <a href={source} target="_blank" rel="noreferrer">
+                                  {citationAction(citation, citation.locator || citation.source)}
+                                </a>
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ) : null;
+          })}
+          {!!data.unavailable_officers?.length && (
+            <section className="officer-group" aria-label="Officer information unavailable">
+              <h2>Officer information unavailable</h2>
+              <ul className="role-list">
+                {data.unavailable_officers.map((gap) => {
+                  const source = citationHref(gap.citation);
+                  return (
+                    <li key={gap.registration}>
+                      <Link to={withFrom(hrefFor('committee', { id: gap.registration }), here)}>
+                        {gap.committee}
+                      </Link>{' '}
+                      #{gap.registration}
+                      <p>
+                        {gap.roles.join(' and ')} · Not named in this {gap.year} record
+                      </p>
+                      {source && (
+                        <a href={source} target="_blank" rel="noreferrer">
+                          {citationAction(
+                            gap.citation,
+                            gap.citation.locator || gap.citation.source,
+                          )}
+                        </a>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+          {data.total === 0 && (
+            <p>
+              No appointments match. Search covers officer names and committee names in the held
+              records.
+            </p>
+          )}
+          {(data.total > 25 || page > 1) && (
+            <nav aria-label="Record pages" className="role-pager">
+              <button
+                disabled={page <= 1 || !current}
+                onClick={() => set({ rowpage: String(page - 1) })}
+              >
+                Previous
+              </button>
+              <span>Page {page}</span>
+              <button
+                disabled={page * 25 >= data.total || !current}
+                onClick={() => set({ rowpage: String(page + 1) })}
+              >
+                Next
+              </button>
+            </nav>
+          )}
+          <p className="f-scope">
+            Service dates come from registrations and amendments. A name listed on a filing shows
+            the filing date. Other committees and periods may have no officer information.
+          </p>
+          {current && (
+            <div className="role-actions">
+              <SaveSearch context={context} />
+              {data.total > 0 && (
+                <KeepFindings
+                  context={context}
+                  sourceVersion={data.source_version}
+                  allFilteredCount={data.total}
+                  findings={data.findings.filter((f) => selected.includes(f.id))}
+                />
+              )}
+            </div>
+          )}
+        </>
+      )}
+      <Link
+        to={withFrom(
+          hrefFor('campaign-money', {}, { directory: 'committees', investigation: 'connections' }),
+          here,
+        )}
+      >
+        Officer and vendor connections
+      </Link>
+    </section>
+  );
+}
+
 export function OfficerRecords({ match }: { match: RouteMatch }) {
   const loc = useLocation();
   const b = returnTarget(loc.search) ?? {
     name: 'Committees and funds',
     to: hrefFor('campaign-money') + '?directory=committees',
   };
-  const [a, set] = useAddressState(keys);
+  const legacyConnection =
+    loc.searchParams.get('investigation') === 'connections' && !match.params.id;
+  useEffect(() => {
+    if (!legacyConnection) return;
+    const params = new URLSearchParams(loc.search);
+    params.set('directory', 'committees');
+    navigate(hrefFor('campaign-money') + '?' + params, { replace: true });
+  }, [legacyConnection, loc.search]);
   const person = match.params.id ?? '';
   return (
     <main id="main" className="f-page">
@@ -529,35 +932,43 @@ export function OfficerRecords({ match }: { match: RouteMatch }) {
         <h1 className="f-page-title" tabIndex={-1}>
           {person ? 'Officer appointments' : 'Committee officers'}
         </h1>
-        {!person && (
-          <div className="role-tabs">
-            <button
-              aria-pressed={a.investigation !== 'connections'}
-              onClick={() => set({ investigation: 'officers', rowpage: '1' })}
-            >
-              Appointments
-            </button>
-            <button
-              aria-pressed={a.investigation === 'connections'}
-              onClick={() => set({ investigation: 'connections', rowpage: '1' })}
-            >
-              Officer and vendor connections
-            </button>
-          </div>
-        )}
-        <RecordResults
-          view={!person && a.investigation === 'connections' ? 'connections' : 'officers'}
-          person={person}
-        />
+        {person ? <RecordResults view="officers" person={person} /> : <OfficerDirectory />}
       </div>
     </main>
   );
 }
-export function CommitteeOfficers({ id }: { id: string }) {
+export function CommitteeOfficers({ id, year }: { id: string; year: number }) {
   const here = useLocation();
-  const path = apiPath(['finance', 'role-records'], { view: 'officers', committee: id });
+  const [address, setAddress] = useAddressState({ oy: '' });
+  const path = apiPath(['finance', 'role-records'], {
+    view: 'officers',
+    committee: id,
+    limit: 100,
+  });
   const read = useRead<Result>(path);
   const data = read.dataPath === path ? read.data : null;
+  const held = (data?.findings ?? []).map((f) => {
+    const start = Number(String(f.fields.supported_start || '').slice(0, 4));
+    const end = Number(String(f.fields.supported_end || '').slice(0, 4)) || start;
+    const printedYear = String(f.fields.period || '').match(/\b(?:19|20)\d{2}\b/g) ?? [];
+    const observation =
+      Number(String(f.fields.observation_date || '').slice(0, 4)) ||
+      (printedYear.length === 1 ? Number(printedYear[0]) : 0);
+    const years = start
+      ? Array.from({ length: Math.max(1, end - start + 1) }, (_, i) => start + i)
+      : observation
+        ? [observation]
+        : [];
+    return { f, years, dated: !!start };
+  });
+  const years = [...new Set(held.flatMap((o) => o.years).concat(year))].sort((a, b) => b - a);
+  const requested = Number(address.oy);
+  const active = years.includes(requested)
+    ? requested
+    : held.some((o) => o.years.includes(year))
+      ? year
+      : held.flatMap((o) => o.years).sort((a, b) => b - a)[0] || year;
+  const scoped = held.filter((o) => o.years.includes(active));
   return (
     <section className="committee-officers">
       <h2 className="f-section-title">Officers</h2>
@@ -567,34 +978,81 @@ export function CommitteeOfficers({ id }: { id: string }) {
         </p>
       ) : !data ? (
         <p role="status">Loading officers…</p>
-      ) : !data.findings.length ? (
-        <p>Officer information unavailable for this period</p>
       ) : (
-        <ul>
-          {data.findings.map((f) => (
-            <li key={f.id}>
-              <strong>{f.fields.role}</strong> ·{' '}
-              <Link
-                to={withFrom(
-                  hrefFor('officer', { id: String(f.fields.person_id) }),
-                  here.pathname + here.search,
-                )}
+        <>
+          <div className="acct-controls">
+            <label>
+              Officer year
+              <select
+                value={active}
+                onChange={(e) => setAddress({ oy: e.target.value }, { replace: false })}
               >
-                {f.title}
-              </Link>
-              <p>{f.fields.period}</p>
-              {f.citations[0].source_url && (
-                <a
-                  href={portableSourceUrl(f.citations[0].source_url, f.citations[0].pdf_page)}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {citationAction(f.citations[0], 'View officer record')}
-                </a>
-              )}
-            </li>
-          ))}
-        </ul>
+                {years.map((y) => (
+                  <option key={y}>{y}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {!scoped.length && <p>Officer information unavailable for this period</p>}
+          {[true, false].map((dated) => {
+            const records = scoped.filter((o) => o.dated === dated);
+            if (!records.length) return null;
+            const roles = [...new Set(records.map((o) => o.f.fields.role))];
+            return (
+              <section key={String(dated)}>
+                <h3>
+                  {dated ? 'Serving in ' + active : 'Named on a filing · service dates not given'}
+                </h3>
+                {dated &&
+                  roles
+                    .filter(
+                      (role) =>
+                        new Set(
+                          records
+                            .filter((o) => o.f.fields.role === role)
+                            .map((o) => o.f.fields.person_id),
+                        ).size > 1,
+                    )
+                    .map((role) => (
+                      <p key={String(role)}>
+                        {role} changed during {active}
+                      </p>
+                    ))}
+                <ul>
+                  {records.map(({ f }) => (
+                    <li key={f.id}>
+                      <strong>{f.fields.role}</strong> ·{' '}
+                      {f.fields.identity_confirmed ? (
+                        <Link
+                          to={withFrom(
+                            hrefFor('officer', { id: String(f.fields.person_id) }),
+                            here.pathname + here.search,
+                          )}
+                        >
+                          {f.title}
+                        </Link>
+                      ) : (
+                        <>
+                          {f.title} <small>Identity unconfirmed</small>
+                        </>
+                      )}
+                      <p>{f.fields.period}</p>
+                      {f.citations[0]?.source_url && (
+                        <a
+                          href={citationHref(f.citations[0]) || undefined}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {citationAction(f.citations[0], 'View officer record')}
+                        </a>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </>
       )}
     </section>
   );

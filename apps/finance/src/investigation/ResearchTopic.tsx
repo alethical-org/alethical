@@ -14,7 +14,7 @@ import { BackLink, SourcesAndUpdates } from '../ui/parts';
 import { hrefFor } from '../routes';
 import { KeepFindings, SaveSearch, type FindingChoice } from '../workspace/actions';
 import { DonorLookup } from './DonorLookup';
-import { FollowControl } from '../following/FollowControl';
+import { FollowControl, FollowListAccess } from '../following/FollowControl';
 import { VendorJourney } from './VendorJourney';
 import { CampaignFinanceResearch, PcrResearch } from './AccountResearch';
 import { sections } from './researchSections';
@@ -706,6 +706,7 @@ function RecordTopic({ topic }: { topic: string }) {
                 </div>
               )}
               {topic === 'media-buys' && <FilingMatchNote tab={active} />}
+              {topic === 'donors' && active === 'individuals' && <FollowListAccess />}
               <ResearchRows key={scopeKey} {...rowProps} />
               {(data.has_more || offset > 0) && (
                 <nav className="inv-controls" aria-label="Result pages">
@@ -853,7 +854,19 @@ function ResearchRows({
               )}
             {name}
             {r.profiles?.map((profile) => (
-              <Link key={profile.id} to={withFrom(profile.path, position)}>
+              <Link
+                key={profile.id}
+                to={withFrom(
+                  profile.path +
+                    (new URL(position, window.location.origin).searchParams.has('year')
+                      ? '?' +
+                        new URLSearchParams({
+                          year: new URL(position, window.location.origin).searchParams.get('year')!,
+                        })
+                      : ''),
+                  position,
+                )}
+              >
                 Confirmed records for {profile.name}
               </Link>
             ))}

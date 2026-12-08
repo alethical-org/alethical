@@ -61,6 +61,9 @@ export function GivingHistory({
           a.name.localeCompare(b.name),
       );
   }, [period]);
+  const known = period.flatMap((gift) => (gift.filedAmount === null ? [] : [gift.filedAmount]));
+  const missing = period.length - known.length;
+  const total = known.length ? formatMoney(sumAmounts(known)) : null;
   const max = recipients.reduce((v, r) => Math.max(v, Math.abs(Number(r.total))), 0);
   const list = period.filter((r) => !scope.recipient || r.recipientKey === scope.recipient);
   if (scope.giftSort === 'largest')
@@ -94,6 +97,12 @@ export function GivingHistory({
               ))}
             </select>
           </label>
+          <p>
+            {period.length} {period.length === 1 ? 'gift' : 'gifts'}
+            {total && ' · ' + (missing ? 'Known subtotal ' : 'Total giving ') + total}
+            {missing > 0 &&
+              ' · ' + missing + (missing === 1 ? ' amount missing' : ' amounts missing')}
+          </p>
           <h3>Recipients</h3>
           <ul className="giving-recipients">
             {recipients.map((r) => (

@@ -5668,6 +5668,9 @@ class CampaignFinanceContributionNotice(UUIDPrimaryKeyMixin, TimestampMixin, Bas
 
     __tablename__ = "cf_contribution_notice"
 
+    # Last completely collected or independently accepted source version, for new follows.
+    tracking_copy: Mapped[Optional[dict]] = mapped_column(JSONB)
+
     registration_number: Mapped[str] = mapped_column(String(20), nullable=False)
     filer_kind: Mapped[CampaignFinanceFilerKind] = mapped_column(
         SQLEnum(CampaignFinanceFilerKind, name="cf_filer_kind"),
@@ -7188,6 +7191,67 @@ class WorkspaceWatchSubject(Base):
     )
 
 
+class FinanceTrackingWatch(WorkspaceItem, Base):
+    """A private subscription to a confirmed identity, registration or exact spelling."""
+
+    __tablename__ = "finance_tracking_watch"
+    role: Mapped[str] = mapped_column(Text)
+    subject_kind: Mapped[str] = mapped_column(Text)
+    subject_key: Mapped[str] = mapped_column(Text)
+    label: Mapped[str] = mapped_column(Text)
+    path: Mapped[str] = mapped_column(Text)
+    mentions: Mapped[bool]
+    paused: Mapped[bool]
+    baseline_release_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("cf_release.id"))
+    last_release_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("cf_release.id"))
+    __table_args__ = (UniqueConstraint("owner", "role", "subject_kind", "subject_key"),)
+
+
+class FinanceTrackingActivity(Base):
+    """Retained private evidence. Occurrence distinguishes identical source rows."""
+
+    __tablename__ = "finance_tracking_activity"
+    owner: Mapped[str] = mapped_column(Text, primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    watch_id: Mapped[uuid.UUID]
+    release_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("cf_release.id"))
+    version_key: Mapped[str] = mapped_column(Text)
+    dataset: Mapped[str] = mapped_column(Text)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    occurrence: Mapped[int]
+    kind: Mapped[str] = mapped_column(Text)
+    match: Mapped[str] = mapped_column(Text)
+    active: Mapped[bool]
+    alert: Mapped[bool]
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    first_seen: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    previous_id: Mapped[Optional[uuid.UUID]]
+    record: Mapped[dict] = mapped_column(JSONB)
+    # Track row positions on unchanged copies without rewriting the original citation.
+    last_snapshot_id: Mapped[uuid.UUID]
+    last_row_number: Mapped[int]
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["owner", "watch_id"],
+            ["finance_tracking_watch.owner", "finance_tracking_watch.id"],
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint(
+            "owner",
+            "watch_id",
+            "version_key",
+            "dataset",
+            "fingerprint",
+            "occurrence",
+            "kind",
+            "match",
+            name="uq_finance_tracking_activity_version",
+        ),
+        Index("ix_tracking_activity_watch_current", "owner", "watch_id", "active"),
+        Index("ix_tracking_activity_owner_date", "owner", "observed_at", "id"),
+    )
+
+
 class WorkspaceRequest(Base):
     __tablename__ = "finance_workspace_request"
     owner: Mapped[str] = mapped_column(Text, primary_key=True)
@@ -7232,3 +7296,7 @@ class WorkspaceEvidenceMember(Base):
         ),
         UniqueConstraint("owner", "set_id", "key_hash"),
     )
+
+
+# Keep the complete table registry available to metadata consumers and create_all.
+from alethical.db import approved_spending as _approved_spending  # noqa: E402,F401

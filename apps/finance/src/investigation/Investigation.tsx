@@ -531,7 +531,8 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
         )}
         {!state.q.trim() && (
           <p className="inv-muted">
-            Type a question, a name, a service, a place, an industry, a suite or a signer
+            <Link to="/home">Choose a Dashboard question</Link> ·{' '}
+            <Link to="/search">Search all records</Link>
           </p>
         )}
         {read.loading && <p role="status">Searching records…</p>}

@@ -34,6 +34,20 @@
       "Leadership and company history",
       "2026-10-08",
       "ec2da8ebaa450fc427b89b3c302fae20103446df7611dfc08a9cf78d38a17625"
+    ],
+    "dga-notice-41174-20260811": [
+      "Minnesota Campaign Finance Board",
+      "https://cfb.mn.gov/rptViewer/Main.php?do=viewPDF&year=26&type=notice&period=PrePrimary&se=0&regnum=41174&date=260810_113109#page=1",
+      "24 Hour Notice, page 1",
+      "2026-12-07",
+      "cc42f9b5a24e734884b0e906d670004b95ab6b01c88cd22441786b9df9440441"
+    ],
+    "people-letter-30686-20240514": [
+      "Minnesota Campaign Finance Board",
+      "https://register.cfb.mn.gov/pdf/bdinfo/agendas/2024_06_05_materials.pdf#page=40",
+      "June 5, 2024 Board meeting materials, page 40",
+      "2026-12-07",
+      "f345d13b220ff2d5e0928f89c1a7f72e169ff653df83f082509aab2038922646"
     ]
   },
   "appointments": [
@@ -61,7 +75,9 @@
       "supported_start": "2021-12-01",
       "supported_end": "2022-07-31",
       "jurisdiction": "Minnesota",
-      "source": "rescue"
+      "source": "rescue",
+      "activity_start": "2022-01-01",
+      "activity_end": "2022-06-30"
     },
     {
       "id": "bold-timothy-chair",
@@ -101,6 +117,174 @@
       "supported_end": null,
       "jurisdiction": "Federal",
       "source": "gryder"
+    },
+    {
+      "id": "treasurer-board-19287-2026-C-0",
+      "person_id": "treasurer-board-19287-2026-C-0",
+      "name_as_filed": "Wileman, Jordan",
+      "registration": "19287",
+      "committee": "Lisa Demuth for Governor",
+      "role": "Treasurer",
+      "period": "Listed on the report received July 27, 2026",
+      "supported_start": null,
+      "supported_end": null,
+      "jurisdiction": "Minnesota",
+      "source": "board-19287-2026-C-0",
+      "observation_date": "2026-07-27"
+    },
+    {
+      "id": "treasurer-board-17782-2026-E-0",
+      "person_id": "treasurer-board-17782-2026-E-0",
+      "name_as_filed": "Heintzeman, Keri",
+      "registration": "17782",
+      "committee": "Committee to Elect Josh Heintzeman",
+      "role": "Treasurer",
+      "period": "Listed on the report received October 26, 2026",
+      "supported_start": null,
+      "supported_end": null,
+      "jurisdiction": "Minnesota",
+      "source": "board-17782-2026-E-0",
+      "observation_date": "2026-10-26"
+    },
+    {
+      "id": "treasurer-board-19019-2026-E-0",
+      "person_id": "treasurer-board-19019-2026-E-0",
+      "name_as_filed": "Zollinger, Debbie",
+      "registration": "19019",
+      "committee": "Aaron Repinski for House",
+      "role": "Treasurer",
+      "period": "Listed on the report received October 26, 2026",
+      "supported_start": null,
+      "supported_end": null,
+      "jurisdiction": "Minnesota",
+      "source": "board-19019-2026-E-0",
+      "observation_date": "2026-10-26"
+    },
+    {
+      "id": "treasurer-board-19237-2026-E-0",
+      "person_id": "treasurer-board-19237-2026-E-0",
+      "name_as_filed": "Johnson, Diane",
+      "registration": "19237",
+      "committee": "Leslie Larson for MN",
+      "role": "Treasurer",
+      "period": "Listed on the report received October 25, 2026",
+      "supported_start": null,
+      "supported_end": null,
+      "jurisdiction": "Minnesota",
+      "source": "board-19237-2026-E-0",
+      "observation_date": "2026-10-25"
+    },
+    {
+      "id": "treasurer-board-19205-2026-E-0",
+      "person_id": "treasurer-board-19205-2026-E-0",
+      "name_as_filed": "Johnson, Diane",
+      "registration": "19205",
+      "committee": "Heintzeman (Keri) for Senate",
+      "role": "Treasurer",
+      "period": "Listed on the report received October 26, 2026",
+      "supported_start": null,
+      "supported_end": null,
+      "jurisdiction": "Minnesota",
+      "source": "board-19205-2026-E-0",
+      "observation_date": "2026-10-26"
+    },
+    {
+      "id": "treasurer-board-20010-2026-E-0",
+      "person_id": "treasurer-board-20010-2026-E-0",
+      "name_as_filed": "Nash, Jim",
+      "registration": "20010",
+      "committee": "HRCC",
+      "role": "Treasurer",
+      "period": "Listed on the report received October 24, 2026",
+      "supported_start": null,
+      "supported_end": null,
+      "jurisdiction": "Minnesota",
+      "source": "board-20010-2026-E-0",
+      "observation_date": "2026-10-24"
+    },
+    {
+      "id": "dga-notice-41174-20260811",
+      "person_id": "dga-notice-41174-20260811",
+      "name_as_filed": "Kaitlyn Unger",
+      "registration": "41174",
+      "committee": "DGA Victory Fund",
+      "role": "Treasurer",
+      "period": "Listed on the notice submitted August 11, 2026",
+      "supported_start": null,
+      "supported_end": null,
+      "jurisdiction": "Minnesota",
+      "source": "dga-notice-41174-20260811",
+      "observation_date": "2026-08-11"
+    },
+    {
+      "id": "people-letter-30686-20240514",
+      "person_id": "people-letter-30686-20240514",
+      "name_as_filed": "Kent Eken",
+      "registration": "30686",
+      "committee": "AFSCME PEOPLE Fund",
+      "role": "Deputy treasurer",
+      "period": "Signed as deputy treasurer on a letter dated May 14, 2024",
+      "supported_start": null,
+      "supported_end": null,
+      "jurisdiction": "Minnesota",
+      "source": "people-letter-30686-20240514",
+      "observation_date": "2024-05-14"
+    }
+  ],
+  "confirmed_person_ids": [
+    "thomas-datwyler-rescue-wardlow"
+  ],
+  "document_sources": {
+    "board-19287-2026-C-0": {
+      "document_id": "board-19287-2026-C-0",
+      "pdf_page": 1,
+      "locator": "Report cover, page 1"
+    },
+    "board-17782-2026-E-0": {
+      "document_id": "board-17782-2026-E-0",
+      "pdf_page": 1,
+      "locator": "Report cover, page 1"
+    },
+    "board-19019-2026-E-0": {
+      "document_id": "board-19019-2026-E-0",
+      "pdf_page": 1,
+      "locator": "Report cover, page 1"
+    },
+    "board-19237-2026-E-0": {
+      "document_id": "board-19237-2026-E-0",
+      "pdf_page": 1,
+      "locator": "Report cover, page 1"
+    },
+    "board-19205-2026-E-0": {
+      "document_id": "board-19205-2026-E-0",
+      "pdf_page": 1,
+      "locator": "Report cover, page 1"
+    },
+    "board-20010-2026-E-0": {
+      "document_id": "board-20010-2026-E-0",
+      "pdf_page": 1,
+      "locator": "Report cover, page 1"
+    }
+  },
+  "unavailable_roles": [
+    {
+      "source": "dga-notice-41174-20260811",
+      "registration": "41174",
+      "committee": "DGA Victory Fund",
+      "roles": [
+        "Chair"
+      ],
+      "year": 2026
+    },
+    {
+      "source": "people-letter-30686-20240514",
+      "registration": "30686",
+      "committee": "AFSCME PEOPLE Fund",
+      "roles": [
+        "Chair",
+        "Treasurer"
+      ],
+      "year": 2024
     }
   ]
 }

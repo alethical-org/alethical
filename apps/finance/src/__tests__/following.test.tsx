@@ -1,0 +1,247 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { FollowControl, FollowListAccess } from '../following/FollowControl';
+import { FollowingPage, FollowingSummary } from '../following/FollowingPage';
+import { clearReadCache } from '../api/read';
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const user = vi.hoisted(() => ({
+  userId: 'id-a',
+  accessToken: 'token-a',
+  canUseWorkspace: true,
+  status: 'granted',
+  apiBaseUrl: 'https://api.example.test',
+  retry: vi.fn(),
+}));
+vi.mock('../auth/session', () => ({ useFinanceSession: () => user }));
+let host: HTMLDivElement, root: Root;
+const read = vi.fn();
+const sample = {
+  id: 'watch-a',
+  role: 'vendor',
+  subject_kind: 'spelling',
+  subject_key: 'Same Name Inc',
+  label: 'Same Name Inc',
+  path: '/money/names/Same%20Name%20Inc?role=payee',
+  mentions: false,
+  paused: false,
+  created_at: '2026-08-12',
+  baseline_at: '2026-08-12',
+};
+const page = { total: 0, items: [], page: 1 };
+const data = {
+  watches: { total: 1, items: [sample] },
+  counts: { all: 0, vendors: 0 },
+  sources: { contributions: { checked_at: '2026-12-07T04:00:00Z' } },
+  new: page,
+  history: page,
+};
+const control = (
+  <FollowControl
+    role="vendor"
+    subjectKind="spelling"
+    subjectKey="Same Name Inc"
+    label="Same Name Inc"
+  />
+);
+const button = (name: string) =>
+  Array.from(host.querySelectorAll('button')).find(
+    (b) => b.textContent === name,
+  ) as HTMLButtonElement;
+const json = (data: unknown) => new Response(JSON.stringify({ data }), { status: 200 });
+const settle = () =>
+  act(async () => {
+    await new Promise((done) => setTimeout(done, 8));
+  });
+const render = async (ui: React.ReactNode) => {
+  await act(async () => root.render(ui));
+  await settle();
+};
+beforeEach(() => {
+  Object.assign(user, {
+    userId: 'id-a',
+    accessToken: 'token-a',
+    canUseWorkspace: true,
+    status: 'granted',
+  });
+  clearReadCache();
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  read.mockReset();
+  vi.stubGlobal('fetch', read);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+});
+it('keeps all private content and requests behind the account boundary', async () => {
+  Object.assign(user, { canUseWorkspace: false, status: 'signed-out' });
+  await render(
+    <>
+      <FollowingPage />
+      <FollowingSummary />
+      {control}
+    </>,
+  );
+  expect(host.textContent).toContain('Sign in to see your follows');
+  expect(host.textContent).toContain('Sign in to follow');
+  expect(host.querySelector('a[href="/sign-in?next=%2Ffollowing"]')).toBeTruthy();
+  Object.assign(user, { status: 'no-access' });
+  await render(
+    <>
+      <FollowingPage />
+      {control}
+    </>,
+  );
+  expect(host.textContent).toContain('Following is private to your account');
+  expect(host.textContent).not.toContain('Same Name');
+  expect(host.querySelector('button')).toBeNull();
+  expect(read).not.toHaveBeenCalled();
+});
+it('retains exact scope, announces mutations and restores keyboard focus', async () => {
+  let watch: typeof sample | null = null;
+  let fail = true;
+  read.mockImplementation(async (url: string, opts: RequestInit) => {
+    if (String(url).includes('tracking/subject')) return json({ watch });
+    if (opts.method === 'POST') {
+      expect(JSON.parse(String(opts.body))).toEqual({
+        role: 'vendor',
+        subject_kind: 'spelling',
+        subject_key: 'Same Name Inc',
+      });
+      if (fail) {
+        fail = false;
+        return new Response(null, { status: 503 });
+      }
+      watch = { ...sample };
+      return json(watch);
+    }
+    if (opts.method === 'PATCH') {
+      watch = { ...sample, ...watch, ...JSON.parse(String(opts.body)) };
+      return json(watch);
+    }
+    if (opts.method === 'DELETE') {
+      watch = null;
+      return new Response(null, { status: 204 });
+    }
+    throw Error('Unexpected request ' + url);
+  });
+  await render(control);
+  expect(host.querySelector('input')?.disabled).toBe(true);
+  await act(async () => button('Follow').click());
+  await settle();
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Nothing changed');
+  await act(async () => button('Try again').click());
+  await settle();
+  expect(button('Pause')).toBe(document.activeElement);
+  await act(async () => host.querySelector('input')!.click());
+  await settle();
+  expect(host.querySelector('input')?.checked).toBe(true);
+  await act(async () => button('Pause').click());
+  await settle();
+  expect(button('Resume')).toBeTruthy();
+  await act(async () => button('Unfollow').click());
+  await settle();
+  expect(button('Follow')).toBe(document.activeElement);
+});
+it('reads private activity, keeps the Dashboard bounded and discards prior account data', async () => {
+  read.mockImplementation(async (url: string) =>
+    String(url).includes('tracking/subject') ? json({ watch: null }) : json(data),
+  );
+  await render(<FollowingSummary />);
+  expect(host.textContent).toContain('Your follows · 1');
+  expect(host.textContent).toContain('Tracking this exact name');
+  expect(host.querySelector('a[href="/following"]')).toBeTruthy();
+  expect(read.mock.calls.some(([url]) => String(url).includes('summary=true'))).toBe(true);
+  Object.assign(user, { userId: 'id-b', accessToken: 'token-b' });
+  read.mockImplementation(() => new Promise(() => {}));
+  await render(<FollowingSummary />);
+  expect(host.textContent).not.toContain('Same Name Inc');
+});
+it('opens the allowed original page and retains a filing withdrawal notice for approved spending', async () => {
+  const record = {
+    id: 'new',
+    kind: 'no_longer_reported',
+    dataset: 'party_approved_spending',
+    amount: '12.50',
+    payer: 'The party',
+    payee: 'The vendor',
+    transaction_date: '2026-08-10',
+    first_seen: null,
+    source_url: 'https://cfb.mn.gov/',
+    reasons: [
+      {
+        role: 'vendor',
+        match: 'vendor',
+        path: sample.path,
+        label: sample.label,
+        subject_kind: 'spelling',
+      },
+    ],
+  };
+  read.mockResolvedValue(
+    json({
+      ...data,
+      new: {
+        total: 2,
+        items: [
+          {
+            ...record,
+            original: {
+              document_id: 'board-test',
+              pdf_page: 42,
+              source_version: 'hash',
+              source_url: '/api/v1/finance/investigations/documents/board-test',
+            },
+          },
+          {
+            ...record,
+            id: 'other',
+            original: {
+              source_url: 'https://cfb.mn.gov/reports-and-data/',
+              link_purpose: 'View source directory',
+            },
+          },
+        ],
+      },
+    }),
+  );
+  await render(<FollowingPage />);
+  const anchors = Array.from(host.querySelectorAll('a'));
+  expect(anchors.find((a) => a.textContent === 'Original filing')?.getAttribute('href')).toBe(
+    '/research/documents/board-test?page=42&version=hash',
+  );
+  expect(anchors.find((a) => a.textContent === 'View source directory')?.getAttribute('href')).toBe(
+    'https://cfb.mn.gov/reports-and-data/',
+  );
+  expect(host.querySelectorAll('.fw-tag')[0].textContent).toBe('No longer reported');
+});
+
+it('describes a list’s private account state once without reading individual watches', async () => {
+  Object.assign(user, { canUseWorkspace: false, status: 'signed-out' });
+  const list = (
+    <>
+      <FollowListAccess />
+      {['A', 'B'].map((key) => (
+        <FollowControl
+          key={key}
+          compact
+          role="donor"
+          subjectKind="spelling"
+          subjectKey={key}
+          label={key}
+        />
+      ))}
+    </>
+  );
+  await render(list);
+  expect(Array.from(host.querySelectorAll('a')).map((a) => a.textContent)).toEqual([
+    'Sign in to follow',
+  ]);
+  Object.assign(user, { status: 'no-access' });
+  await render(<section>{list}</section>);
+  expect(host.textContent).toBe('Following is private to your account');
+  expect(read).not.toHaveBeenCalled();
+});

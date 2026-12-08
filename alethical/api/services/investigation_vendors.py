@@ -8,6 +8,7 @@ from sqlalchemy import case, distinct, exists, func, literal, select, true, or_
 from alethical.api.services import (
     committee_finance,
     finance_versions,
+    finance_payment_kinds as kinds,
     identity_confirmations as identities,
 )
 from alethical.db import models as m
@@ -18,9 +19,10 @@ Sort = Literal["amount", "payers", "name", "amount_smallest", "records"]
 AmountFilter = Literal["any", "ge1k", "ge10k", "lt1k"]
 
 
-def source_scope(db, category, version):
+def source_scope(db, category, version, *, house=False):
     committee_finance.pin_to_one_view(db)
-    token = finance_versions.check(db, version, "money", "identity")
+    marks = ("money", "identity", "filing_register") if house else ("money", "identity")
+    token = finance_versions.check(db, version, *marks)
     release = committee_finance.current_release(db)
     key = "independent_payee_name" if category == "independent" else "payee_name"
     printed = identities._PRINTED[key]
@@ -33,7 +35,7 @@ def source_scope(db, category, version):
     return token, release.file_for(printed.dataset), key, printed
 
 
-def _confirmed_rows(db, key, printed, snapshot, year):
+def _confirmed_rows(db, key, printed, snapshot, year, conditions=()):
     """Match the exact row fingerprint. An approved spelling alone proves nothing."""
     model = printed.model
     decision, record = m.IdentityConfirmation, m.IdentityConfirmedRecord
@@ -56,7 +58,11 @@ def _confirmed_rows(db, key, printed, snapshot, year):
             & (record.fingerprint == printed.fingerprint(key)),
         )
         .where(
-            decision.record_kind == key, decision.active, model.snapshot_id == snapshot
+            decision.record_kind == key,
+            decision.active,
+            model.snapshot_id == snapshot,
+            kinds.vendor_expense(model),
+            *conditions,
         )
     )
     if year is not None:
@@ -68,6 +74,38 @@ def _net(model):
     return case(
         (func.count(model.amount) == func.count(), func.sum(model.amount)), else_=None
     )
+
+
+def vendor_filters(model, filer, *, year, service, payer, house):
+    conditions = [kinds.vendor_expense(model)]
+    if service is not None:
+        conditions.append(kinds.service_group(model) == service)
+    if payer is not None:
+        conditions.append(filer == payer)
+    if house:
+        from datetime import date
+
+        registered = m.CampaignFinanceFiler
+        current = m.CampaignFinanceFilingCurrentSnapshot
+        in_office = select(registered.registration_number).where(
+            registered.snapshot_id
+            == select(current.snapshot_id).where(current.id).scalar_subquery(),
+            registered.kind == m.CampaignFinanceFilerKind.candidate_committee,
+            registered.office == "House",
+        )
+        if year is not None:
+            in_office = in_office.where(
+                or_(
+                    registered.registration_date.is_(None),
+                    registered.registration_date <= date(year, 12, 31),
+                ),
+                or_(
+                    registered.termination_date.is_(None),
+                    registered.termination_date >= date(year, 1, 1),
+                ),
+            )
+        conditions.append(filer.in_(in_office))
+    return conditions
 
 
 def ranking(
@@ -85,8 +123,11 @@ def ranking(
     payment_type=None,
     min_amount=None,
     max_amount=None,
+    service=None,
+    payer=None,
+    house=False,
 ):
-    token, source, key, printed = source_scope(db, category, version)
+    token, source, key, printed = source_scope(db, category, version, house=house)
     base = {
         "version": token,
         "state": "unavailable",
@@ -125,7 +166,10 @@ def ranking(
     filer = (
         model.spender_reg_num if category == "independent" else model.committee_reg_num
     )
-    clause = [model.snapshot_id == snapshot, model.year == year]
+    filters = vendor_filters(
+        model, filer, year=year, service=service, payer=payer, house=house
+    )
+    clause = [model.snapshot_id == snapshot, model.year == year, *filters]
     if payment_type:
         clause.append(model.type == payment_type)
     # Source row numbers belong to the one current physical file. A replacement
@@ -155,7 +199,7 @@ def ranking(
     checked = literal(0)
     stmt = select(scoped)
     if active:
-        matched = _confirmed_rows(db, key, printed, snapshot, year)
+        matched = _confirmed_rows(db, key, printed, snapshot, year, clause)
         counts = (
             select(matched.c.vendor_name, func.count().label("n"))
             .group_by(matched.c.vendor_name)
@@ -251,7 +295,7 @@ def compare(db, *, name, year, version):
     if not source:
         return base
     model = printed.model
-    clause = [model.snapshot_id == source.snapshot_id]
+    clause = [model.snapshot_id == source.snapshot_id, kinds.vendor_expense(model)]
     if year is not None:
         clause.append(model.year == year)
     matches = list(
@@ -346,6 +390,7 @@ def unclear(db, category, year, payment_type, offset):
     stmt = select(m.row_number, m.vendor_name, filer, m.amount, m.type).where(
         m.snapshot_id == source.snapshot_id,
         m.year == year,
+        kinds.vendor_expense(m),
         or_(m.vendor_name.is_(None), ~m.vendor_name.op("~")("[[:alnum:]]")),
     )
     if payment_type:
