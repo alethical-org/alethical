@@ -37,7 +37,7 @@
   font-variant-numeric: tabular-nums;
 }
 @media (hover: hover) {
-  .f-app .wk-nav a:not([aria-current]):hover {
+  .f-app .wk-nav a:not([aria-current='page']):hover {
     background: #cde6ee;
     text-decoration: none;
   }
