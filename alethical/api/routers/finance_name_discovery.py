@@ -41,7 +41,9 @@ def _release(db):
         return None
 
 
-def search_data(db, q: str, limit: int, *, only_committees: bool = False):
+def search_data(
+    db, q: str, limit: int, *, only_committees: bool = False, page_only: bool = False
+):
     answer = search.search(
         db,
         _release(db),
@@ -49,6 +51,7 @@ def search_data(db, q: str, limit: int, *, only_committees: bool = False):
         limit=limit,
         name_match=prepare_discovery_match(db, q),
         only_committees=only_committees,
+        page_only=page_only,
     )
     return {
         "current_claim_validated_at": current_claim_validated_at(),
@@ -246,6 +249,9 @@ def record_lookup(
         raise HTTPException(422, "Enter at least 2 characters")
     return {
         "data": lookup(
-            db, typed, search_data(db, typed.lstrip("#") or typed, limit), limit
+            db,
+            typed,
+            search_data(db, typed.lstrip("#") or typed, limit, page_only=True),
+            limit,
         )
     }

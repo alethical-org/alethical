@@ -9,6 +9,7 @@ import pytest
 from dataclasses import replace
 from sqlalchemy import func, select
 
+from alethical.api.services.finance_approved_spending import lookup
 from alethical.db.approved_spending import ApprovedReport
 from alethical.db.session import get_db
 from alethical.pipeline.party_approved_index import Edition, publish, record_catalogue
@@ -174,6 +175,20 @@ def test_only_current_amendment_counts_and_previous_edition_stays_readable(
     )
     finance_db.flush()
     opts = {"year": 2026, "candidate": "19069", "vendor": "Four Lions Media"}
+    # A corroboration must use the same current edition and printed rows,
+    # refusing an incomplete page even when its last row would match.
+    for limit, more in ((1, True), (2, False)):
+        expected = lookup(finance_db, payer="20003", **opts, limit=limit)
+        assert lookup(
+            finance_db, payer="20003", **opts, limit=limit, rows_only=True
+        ) == {
+            "rows": expected["rows"],
+            "has_more": more,
+        }
+    assert lookup(finance_db, year=1995, payer="20003", limit=1, rows_only=True) == {
+        "rows": [],
+        "has_more": False,
+    }
     a = get(finance_api, **opts, limit=1)
     assert a["state"] == "reported" and a["records"] == 2 and a["has_more"]
     assert (a["paid"], a["unpaid"], a["total"]) == ("25.00", "4.00", "29.00")

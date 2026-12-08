@@ -2495,3 +2495,21 @@ were 858 ms for state parties, 812 ms for House spending, 1,902 ms for lobbyists
 and 785 ms for outside groups (3 reloads each, December 7, 2026). Compare using
 the same four amounts and a fresh Dashboard load each time. Time repeat visits
 separately because a warm browser can hide first-visit work.
+
+### Research records on the Dashboard
+
+Time the click from a freshly loaded signed-in Dashboard until a reader can open
+a record, then go Back and repeat the click. On a record page, wait for the
+sourced fact or original filing link. On Following, an account with no follows
+can measure only the settled empty state. Record the viewport, filter, filing
+year, sample size and cache conditions alongside each timing. An API response or
+a visible tab label does not establish when the records became usable.
+
+The Campaign finance overview counts all account types in one query and totals
+payments in one pass per source. The donor pages use indexes on gift categories
+and outgoing refunds. For an all-years ranking, read gifts in filing order before
+grouping people and unresolved names. Search all records can stop collecting
+matching spellings once it has proved another page exists. The detailed name
+search still reports its counts. Both searches check the retained source rows
+against the published file. See [research page and record timings](https://github.com/alethical-org/alethical/issues/3064)
+for the browser results and comparisons.

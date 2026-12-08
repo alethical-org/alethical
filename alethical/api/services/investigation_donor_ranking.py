@@ -105,7 +105,18 @@ def _rows(db, release, scope, *, refunds, refund_filter):
 def ranking(db, release, scope, refund_filter, *, gifts_covered):
     gifts, split = _rows(db, release, scope, refunds=False, refund_filter=refund_filter)
     refunds, _ = _rows(db, release, scope, refunds=True, refund_filter=refund_filter)
-    rows = gifts.union_all(refunds).subquery()
+    ranked_gifts = gifts
+    if not scope.q and scope.year is None:
+        # Most contribution rows qualify. Read them in filing order through the
+        # primary key rather than revisiting scattered pages in employer order.
+        # OFFSET 0 keeps this scan separate from the grouping above it. The
+        # detail lookup below still uses its selective name index.
+        ranked_gifts = select(
+            gifts.order_by(m.CampaignFinanceContributionRow.row_number)
+            .offset(0)
+            .subquery()
+        )
+    rows = ranked_gifts.union_all(refunds).subquery()
     c = rows.c
     gift = ~c.refund
     fields = {}

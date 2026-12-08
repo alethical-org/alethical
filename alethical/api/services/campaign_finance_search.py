@@ -87,7 +87,7 @@ from datetime import date, datetime
 from typing import Optional
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, literal, select, union_all
 from sqlalchemy.orm import Session
 
 from alethical.api.services import lobbying
@@ -335,6 +335,7 @@ def search(
     limit: int,
     name_match=None,
     only_committees: bool = False,
+    page_only: bool = False,
 ) -> SearchAnswer:
     """Search one typed name across the 4 kinds of record, grouped by what each one is.
 
@@ -359,10 +360,14 @@ def search(
         prefer_direct=name_match is not None,
     )
     committee = _committees_group(register)
+    # Record lookup renders the returned rows and only asks whether more exist.
+    counted_up_to = min(limit, COUNTED_UP_TO) if page_only else COUNTED_UP_TO
     if only_committees:
         groups, pair = [committee], None
     else:
-        groups, pair = _all_groups(db, release, typed, limit, name_match, committee)
+        groups, pair = _all_groups(
+            db, release, typed, limit, name_match, committee, counted_up_to
+        )
     return SearchAnswer(
         # The answer as a whole is reported whenever anything could be searched. Each
         # group carries its own state, so a missing release empties 3 groups rather than
@@ -371,7 +376,7 @@ def search(
         query=typed,
         matched_on="name_and_likely_spellings" if name_match else MATCHED_ON,
         min_query_length=MIN_QUERY_LENGTH,
-        counted_up_to=COUNTED_UP_TO,
+        counted_up_to=counted_up_to,
         groups=tuple(groups),
         lobbying_release_id=pair.id if pair else None,
         lobbying_copied_at=pair.copied_at if pair else None,
@@ -386,11 +391,66 @@ def search(
     )
 
 
-def _all_groups(db, release, typed, limit, name_match, committee):
+SUMMARY_KINDS = {
+    GAVE: "donor_name",
+    GOT_PAID: "payee_name",
+    GOT_PAID_INDEPENDENT: "independent_payee_name",
+}
+
+
+def summary_source_counts(db, release):
+    """Return held raw row counts only for payment files with a finished name summary."""
+    files = [
+        (kind, model, release.file_for(dataset).snapshot_id)
+        for kind, _, dataset, model, _ in _NAME_GROUPS
+    ]
+    built = name_summary.complete(
+        db, [(snapshot_id, SUMMARY_KINDS[kind]) for kind, _, snapshot_id in files]
+    )
+    counts = [
+        select(func.count())
+        .select_from(model)
+        .where(model.snapshot_id == snapshot_id)
+        .scalar_subquery()
+        .label(kind)
+        for kind, model, snapshot_id in files
+        if (snapshot_id, SUMMARY_KINDS[kind]) in built
+    ]
+    return dict(db.execute(select(*counts)).mappings().one()) if counts else {}
+
+
+def direct_names_first(stmt, column, typed, name_match, limit):
+    """Take direct names first and only walk spelling matches for unfilled places."""
+    direct_match = name_words_contain(column, typed)
+    direct = (
+        stmt.where(direct_match, name_match(column, typed))
+        .order_by(column)
+        .limit(limit)
+        .cte("direct_names")
+    )
+    direct_count = select(func.count()).select_from(direct).scalar_subquery()
+    indirect = (
+        stmt.where(direct_count < limit, ~direct_match, name_match(column, typed))
+        .order_by(column)
+        .limit(limit - direct_count)
+        .subquery()
+    )
+    return union_all(
+        select(direct, literal(True).label("direct")),
+        select(indirect, literal(False).label("direct")),
+    ).subquery()
+
+
+def _all_groups(db, release, typed, limit, name_match, committee, counted_up_to):
     groups = [
         _people_group(db, typed, limit=limit, name_match=name_match),
         committee,
     ]
+    held = (
+        summary_source_counts(db, release)
+        if release is not None and name_match is not None
+        else {}
+    )
     for kind, role, dataset, model, column in _NAME_GROUPS:
         groups.append(
             _name_group(
@@ -403,6 +463,8 @@ def _all_groups(db, release, typed, limit, name_match, committee):
                 dataset=dataset,
                 model=model,
                 column=column,
+                held=held.get(kind),
+                counted_up_to=counted_up_to,
                 name_match=name_match,
             )
         )
@@ -576,6 +638,8 @@ def _name_group(
     dataset: Dataset,
     model,
     column,
+    held: int | None = None,
+    counted_up_to: int = COUNTED_UP_TO,
     name_match=None,
 ) -> ResultGroup:
     """Distinct printed names in one download, with how many payments carry each.
@@ -611,39 +675,32 @@ def _name_group(
             *((name_words_contain(column, typed).desc(),) if name_match else ()),
             column.asc(),
         )
-        .limit(COUNTED_UP_TO + 1)
+        .limit(counted_up_to + 1)
         .cte("names")
     )
     # Finance discovery evaluates typo eligibility once per exact source
     # spelling, not once per payment carrying it. Complete summary counts are
     # for this same immutable file; the public exact reader retains its path.
-    summary_kind = {
-        GAVE: "donor_name",
-        GOT_PAID: "payee_name",
-        GOT_PAID_INDEPENDENT: "independent_payee_name",
-    }[kind]
-    if name_match is not None and name_summary.complete(
-        db, [(snapshot_id, summary_kind)]
-    ):
-        held = db.scalar(
-            select(func.count())
-            .select_from(model)
-            .where(model.snapshot_id == snapshot_id)
-        )
+    if held is not None:
         if held != release.file_for(dataset).row_count:
             return _empty_group(kind, state=UNAVAILABLE, reason="incomplete_source")
         summary = name_summary.Summary
-        names = (
-            select(summary.name, summary.records.label("payments"))
-            .where(
-                summary.snapshot_id == snapshot_id,
-                summary.record_kind == summary_kind,
-                name_match(summary.name, typed),
-            )
-            .order_by(name_words_contain(summary.name, typed).desc(), summary.name)
-            .limit(COUNTED_UP_TO + 1)
-            .cte("names")
+        stmt = select(summary.name, summary.records.label("payments")).where(
+            summary.snapshot_id == snapshot_id,
+            summary.record_kind == SUMMARY_KINDS[kind],
         )
+        if counted_up_to == limit:
+            candidates = direct_names_first(
+                stmt, summary.name, typed, name_match, counted_up_to + 1
+            )
+            names = select(candidates.c.name, candidates.c.payments).cte("names")
+        else:
+            names = (
+                stmt.where(name_match(summary.name, typed))
+                .order_by(name_words_contain(summary.name, typed).desc(), summary.name)
+                .limit(counted_up_to + 1)
+                .cte("names")
+            )
     counted_names = select(func.count()).select_from(names).scalar_subquery()
     served = db.execute(
         select(names.c.name, names.c.payments, counted_names.label("counted"))
@@ -655,7 +712,7 @@ def _name_group(
     ).all()
     counted = served[0].counted if served else 0
     rows = [(row.name, row.payments) for row in served]
-    capped = counted > COUNTED_UP_TO
+    capped = counted > counted_up_to
     return ResultGroup(
         kind=kind,
         fetched_at=release.copied_at(dataset),
@@ -665,7 +722,7 @@ def _name_group(
             for name, count in rows[:limit]
         ),
         total=None if capped else counted,
-        at_least=COUNTED_UP_TO if capped else None,
+        at_least=counted_up_to if capped else None,
         has_more=len(rows) > limit,
         reason=None,
     )

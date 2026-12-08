@@ -125,6 +125,7 @@ def lookup(
     version=None,
     limit=25,
     offset=0,
+    rows_only=False,
 ):
     committee_finance.pin_to_one_view(db)
     if sort == "filing" and not filing:
@@ -189,12 +190,6 @@ def lookup(
         scope.append(Row.vendor == vendor)
     if q.strip():
         scope.append(Row.vendor.icontains(q.strip(), autoescape=True))
-    aggregate = db.execute(
-        select(
-            func.count(), func.sum(Row.paid), func.sum(Row.unpaid), func.sum(Row.total)
-        ).where(*scope)
-    ).one()
-    count, paid, unpaid, total = aggregate
     current = {r.id: r for r in reports if r.id in ids}
     order = {
         "newest": [Row.reported_date.desc()],
@@ -207,7 +202,7 @@ def lookup(
         .where(*scope)
         .order_by(*order, Row.filing, Row.ordinal)
         .offset(offset)
-        .limit(limit)
+        .limit(limit + 1 if rows_only else limit)
     ):
         report = current[row.filing]
         rows.append(
@@ -226,6 +221,16 @@ def lookup(
                 "source": f"{report.source_url}#page={row.page}",
             }
         )
+    if rows_only:
+        # The corroboration reader needs exact filed rows and a completeness
+        # check, never the reporting screen's totals, groups or related evidence.
+        return {"rows": rows[:limit], "has_more": len(rows) > limit}
+    aggregate = db.execute(
+        select(
+            func.count(), func.sum(Row.paid), func.sum(Row.unpaid), func.sum(Row.total)
+        ).where(*scope)
+    ).one()
+    count, paid, unpaid, total = aggregate
     groups = []
     if candidate or vendor or payer:
         # Account and vendor totals cover all matching rows, regardless of the page selected below.

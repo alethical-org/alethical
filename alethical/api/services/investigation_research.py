@@ -329,11 +329,7 @@ def _donor_category(g):
 def _refunded_to_donor(e):
     # The expenditure records the committee paying a refund. A generic vendor
     # reimbursement or a refund received by a committee is a different event.
-    filed_reason = r"^(refund of contributions?|contribution refund|return of (prior|current) year contributions?)\M"
-    return e.affected_committee_reg_num.is_(None) & (
-        func.lower(func.trim(e.purpose)).op("~")(filed_reason)
-        | func.lower(func.trim(e.type)).op("~")(filed_reason)
-    )
+    return m.donor_refund_condition(e.affected_committee_reg_num, e.purpose, e.type)
 
 
 def _donor_type(stmt, tab, g):
