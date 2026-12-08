@@ -1,7 +1,7 @@
 import { useFinanceSession } from '../auth/session';
 import { Link, navigate, useLocation } from '../router';
 import { FollowControl, PRIVATE_LINE, signInTo } from './FollowControl';
-import { day, useFeed, watchType, type Entry, type Page, type Target } from './data';
+import { day, useFeed, watchType, type Entry, type Page } from './data';
 import { citationHref, citationAction } from '../sourceLinks';
 import { WithArrow } from '../ui/parts';
 import { WorkspaceNav } from '../workspace/WorkspaceNav';
@@ -22,32 +22,11 @@ const aliases: Record<string, string> = {
   parties: 'accounts',
   spellings: 'all',
 };
-const suggestions: (Target & { path: string; type: string })[] = [
-  {
-    role: 'committee',
-    subjectKind: 'registration',
-    subjectKey: '41174',
-    label: 'DGA Victory Fund',
-    path: '/money/committees/41174',
-    type: 'Account · #41174',
-  },
-  {
-    role: 'committee',
-    subjectKind: 'registration',
-    subjectKey: '20003',
-    label: 'MN DFL State Central Committee',
-    path: '/money/committees/20003',
-    type: 'Account · #20003',
-  },
-  {
-    role: 'vendor',
-    subjectKind: 'spelling',
-    subjectKey: 'Four Lions Media',
-    label: 'Four Lions Media',
-    path: '/money/names/Four%20Lions%20Media?role=payee',
-    type: 'Tracking this exact name',
-  },
-];
+const sourceNames: Record<string, string> = {
+  contributions: 'Contributions',
+  expenditures: 'Expenditures',
+  independent_expenditures: 'Independent expenditures',
+};
 const badges: Record<string, string> = {
   history: 'Earlier record',
   new: 'Newly reported',
@@ -254,14 +233,7 @@ function FeedView({ summary }: { summary: boolean }) {
         .sort()
         .at(-1),
     );
-  const delayed = sources.filter((s) => s.check_held);
-  const checked = day(
-    delayed
-      .map((s) => s.checked_at)
-      .filter((c): c is string => !!c)
-      .sort()
-      .at(0),
-  );
+  const delayed = Object.entries(f.sources).filter(([, source]) => source.check_held);
   function section(which: Page, k: string) {
     return (
       <>
@@ -284,20 +256,26 @@ function FeedView({ summary }: { summary: boolean }) {
   }
   return (
     <>
-      {!summary && (
-        <p className="fw-subtitle">
-          Private to you{date ? ' · Last successful check ' + date : ''} · In-app alerts only
-        </p>
-      )}
-      {(read.failed || delayed.length > 0) && (
+      {!summary && date && <p className="fw-subtitle">Last checked {date}</p>}
+      {read.failed && (
         <div className="fw-delay" role="status">
-          {read.failed
-            ? 'Following couldn’t be checked.'
-            : 'The Board’s files could not be checked.'}
-          {checked ? ' Last successful check ' + checked : ''}{' '}
+          Following couldn’t be loaded.{' '}
           <button className="fw-secondary" onClick={read.retry}>
             Try again
           </button>
+        </div>
+      )}
+      {f.watches.total > 0 && delayed.length > 0 && (
+        <div className="fw-delay" role="status">
+          {delayed.map(([key, source]) => {
+            const copied = day(source.checked_at);
+            return (
+              <div key={key}>
+                {sourceNames[key] ?? 'Source'} update delayed
+                {copied && ' · Last available copy ' + copied}
+              </div>
+            );
+          })}
         </div>
       )}
       {!f.watches.total ? (
@@ -305,15 +283,8 @@ function FeedView({ summary }: { summary: boolean }) {
           <span>
             {summary
               ? 'You are not following anyone yet'
-              : 'You are not following anyone yet. Follow a person, committee or vendor from its profile. Records first reported after the next successful check appear here.'}
+              : 'You are not following anyone yet. Follow a person, committee or vendor from its profile.'}
           </span>
-          {!summary &&
-            suggestions.map((s) => (
-              <div key={s.path}>
-                <Link to={s.path}>{s.label}</Link> <span className="fw-detail">{s.type}</span>
-                <FollowControl {...s} compact inFollowing />
-              </div>
-            ))}
         </div>
       ) : (
         <>
@@ -332,11 +303,7 @@ function FeedView({ summary }: { summary: boolean }) {
             <section>
               <h3>Newly reported · {f.new.total}</h3>
               {!f.new.total ? (
-                <p className="fw-detail">
-                  {date
-                    ? 'Nothing yet since the ' + date + ' import'
-                    : 'No newly reported activity'}
-                </p>
+                <p className="fw-detail">No newly reported activity</p>
               ) : (
                 section(f.new, 'fn')
               )}
