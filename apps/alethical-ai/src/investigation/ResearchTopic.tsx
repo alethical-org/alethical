@@ -532,14 +532,22 @@ function RecordTopic({ topic }: { topic: string }) {
     }
   }, [data]);
   // A new sort swaps out the list, menu included, while rows load; put keyboard focus back.
+  // Only the list the reader picked may take focus back: moving on or a failed load cancels it.
   const sortMenu = useRef<HTMLSelectElement>(null);
-  const refocusSort = useRef(false);
+  const refocusSort = useRef<'picked' | string | null>(null);
   useEffect(() => {
-    if (!data || !refocusSort.current) return;
-    refocusSort.current = false;
+    if (refocusSort.current === 'picked') refocusSort.current = path;
+    else if (refocusSort.current !== path) refocusSort.current = null;
+  }, [path]);
+  useEffect(() => {
+    if (read.failed) refocusSort.current = null;
+  }, [read.failed]);
+  useEffect(() => {
+    if (!data || refocusSort.current !== path) return;
+    refocusSort.current = null;
     const focused = document.activeElement;
     if (!focused || focused === document.body) sortMenu.current?.focus();
-  }, [data]);
+  }, [data, path]);
   const visibleYear = topic !== 'lobbying' || ['overview', 'reported-spending'].includes(active);
   const [showFilters, toggleFilters] = useState(false);
   const offset = Number(state.offset) || 0;
@@ -1144,7 +1152,8 @@ function RecordTopic({ topic }: { topic: string }) {
                             ref={sortMenu}
                             value={state.sort}
                             onChange={(e) => {
-                              refocusSort.current = document.activeElement === e.currentTarget;
+                              refocusSort.current =
+                                document.activeElement === e.currentTarget ? 'picked' : null;
                               next({ sort: e.target.value });
                             }}
                           >

@@ -1096,3 +1096,45 @@ it('keeps keyboard focus on Sort by after the new order loads', async () => {
   expect(menu()?.value).toBe('close');
   expect(document.activeElement).toBe(menu());
 });
+
+it('does not pull focus to Sort by when the reader leaves before the picked order loads', async () => {
+  const fetcher = vi.fn(async (input: string) => {
+    const u = new URL(input);
+    if (u.pathname.endsWith('/documented-authors')) return Response.json({ data: { authors: [] } });
+    const sort = u.searchParams.get('sort') ?? '';
+    // The picked order never arrives, as when its load stalls or fails.
+    if (sort) await new Promise<void>(() => {});
+    return Response.json({
+      data: {
+        ...result('bills', 'votes'),
+        scope: { kind: 'research', topic: 'bills', tab: 'votes', q: '', sort },
+        sort_options: [
+          { id: '', label: 'Newest first' },
+          { id: 'close', label: 'Closest vote first' },
+        ],
+      },
+    });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  await act(async () => {
+    navigate('/research/bills?tab=votes');
+    root.render(<ResearchTopic topic="bills" />);
+  });
+  await wait();
+  const menu = () =>
+    [...host.querySelectorAll('select')].find((el) =>
+      [...el.options].some((o) => o.value === 'close'),
+    );
+  menu()!.focus();
+  await act(async () => {
+    menu()!.value = 'close';
+    menu()!.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await wait();
+  expect(menu()).toBeUndefined();
+  // The reader goes Back to the first order, whose rows are already held.
+  await act(async () => navigate('/research/bills?tab=votes'));
+  await wait();
+  expect(menu()?.value).toBe('');
+  expect(document.activeElement).not.toBe(menu());
+});
