@@ -201,6 +201,10 @@
 .acct-grid details {
   margin-top: 5px;
 }
+/* A cell's own toggle sits on the row's first line, level with the other cells. */
+.acct-grid td > .acct-cell-label + details {
+  margin-top: 0;
+}
 .acct-grid summary {
   color: #0b5c72;
   cursor: pointer;

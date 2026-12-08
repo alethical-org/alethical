@@ -399,6 +399,11 @@
 .vj-ranking .inv-table-wrap td[data-label='Rank'] {
   width: 3em;
 }
+/* Source rows opened under "Recipient name unclear" read as rows, not as the bold
+   row heading they sit in. */
+.vj-ranking .inv-table-wrap tbody th details > :not(summary) {
+  font-weight: 400;
+}
 @media (max-width: 767px) {
   .vn-totals {
     grid-template-columns: minmax(0, 1fr);
@@ -458,6 +463,11 @@
   .vj-ranking .inv-table-wrap td[data-label='Rank'] {
     width: auto;
     align-self: baseline;
+    line-height: 44px;
+  }
+  /* A row with no recipient name keeps its toggle and amount on the rank's 44px line. */
+  .vj-ranking .inv-table-wrap tbody th > details > summary,
+  .vj-ranking .inv-table-wrap td[data-label='Net itemized'] {
     line-height: 44px;
   }
   .vj-ranking .inv-table-wrap td[data-label='Rank']::after {
