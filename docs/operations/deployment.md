@@ -535,7 +535,7 @@ team, built from `apps/alethical-ai` with that folder's `vercel.json`. Its prima
 recommended by Vercel, and `www` uses the project's Vercel `CNAME`. Vercel permanently
 redirects `www.alethical.ai`, `alethicalfinance.com`, `www.alethicalfinance.com` and
 `finance.alethical.com` directly to the primary address, keeping the page path and query.
-Keep the old Finance DNS records at Porkbun and the DNS-only `finance` record in
+Keep the redirect domains’ DNS records at Porkbun and the DNS-only `finance` record in
 alethical.com's Cloudflare zone so old links keep working. Vercel also answers at
 `https://alethical-finance.vercel.app`.
 The 6 build settings are public values: `VITE_SUPABASE_URL`,
