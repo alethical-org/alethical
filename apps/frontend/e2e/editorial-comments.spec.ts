@@ -114,7 +114,7 @@ test.describe('editorial comments with a real local database', () => {
       const money = await context.newPage();
       await money.goto('http://127.0.0.1:19261/money');
       await expect(
-        money.getByRole('heading', { name: 'Money in politics', exact: true }),
+        money.getByRole('heading', { name: 'Campaign finance and lobbying', exact: true }),
       ).toBeVisible();
       await expect(money.getByRole('heading', { name: 'Reader comments' })).toHaveCount(0);
     } finally {

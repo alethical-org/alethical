@@ -2,7 +2,7 @@
 
 # How the top bar works (plain English)
 
-**Net:** Most pages carry the same bar: **Media · Money · Search ▾ · About ▾**, then **Sign in**, or
+**Net:** Most pages carry the same bar: **Money · Search ▾ · More ▾**, then **Sign in**, or
 your account control once you are signed in. The bar is drawn from one typed list of pages
 (`apps/frontend/src/navigation/ia.ts`), so a page is in the bar because that list says so, and
 addresses are resolved by one router (`apps/frontend/src/navigation/webRoutes.ts`).
@@ -19,17 +19,22 @@ shared navigation described here. See [services-guide.md](services-guide.md).
 
 ## What is in the bar
 
-- **Money** is a plain link to `/money`, before Search. It uses the same direct-link
-  treatment as Media. Neither direct destination carries a NEW label.
-- **Search ▾** opens a dropdown of 4 live rows, each with a one-line description: **Bills and votes**
-  (`/bills`), **Legislators** (`/legislators`), **Find my candidates** (`/candidates`), and **Find my legislators** (`/find-my-legislator`).
-  The candidate row says **See who is running for office in your area** on desktop; phone rows have no supporting descriptions.
-- **Media** is the first plain link in the bar. It opens `/blog`, listing Articles,
-  Research reports, Debates and recordings, then Guides. Existing article addresses stay valid.
-- **About ▾** opens **About us** (`/about`), **Campaign services** (`/services`), and
-  **Contact us** (`/about/contact`).
-  Each desktop row has its approved picture: people, a briefcase, and an envelope.
-  The About dropdown fits its contents; neither dropdown has a pointer notch.
+- **Money** is the bar's only plain link. It opens `/money` and carries no NEW label.
+- **Search ▾** opens a dropdown of 4 live rows, each with a one-line description:
+  **Find candidates** (`/candidates`, “Find your ballot by address”), **Legislators**
+  (`/legislators`), **Find my legislators** (`/find-my-legislator`) and **Bills and
+  votes** (`/bills`). Phone rows have no supporting descriptions. The approved drawing
+  describes Find candidates as “Search by name or district, or find your ballot by
+  address”; `/candidates` searches by street address only, so the row prints only that
+  half until name and district search ships.
+- **More ▾** opens **Research & reports** (`/blog`), **Upload political mail**
+  (`/mail-upload`), **Campaign services** (`/services`), **About us** (`/about`) and
+  **Contact us** (`/about/contact`). Each desktop row has its approved picture: a book,
+  an upload arrow, a briefcase, people and an envelope. The More dropdown fits its
+  contents; neither dropdown has a pointer notch.
+- **Research & reports** is the editorial collection at `/blog`, listing Articles,
+  Research reports, Debates and recordings, then Guides. Existing article addresses stay
+  valid, and return links on its pages read **Back to Research & reports**.
 - **Sign in** is the account action when you are signed out. Every shared desktop bar
   uses a white outlined button; the drawer has its own full-width green button. Pressing it opens the sign-in
   dialog over the page you are on (`docs/product-onboarding/sign-in-guide.md`); there is no
@@ -100,25 +105,15 @@ panel's pointer-hover treatment and a keyboard-only focus outline.
 
 ## The name of `/money`
 
-**Money in politics** is the destination name for `/money`. Use those exact words
-in the `/money` heading, browser
-title and shared-link title, and every link or empty-state button returning to
-`/money`, including campaign and lobbying pages. A browser title may append the
-site name in the usual format.
+**Campaign finance and lobbying** is the destination name for `/money`. Use those exact
+words in the `/money` heading, browser title and shared-link title, the homepage finance
+task and card, and every link or empty-state button returning to `/money`, including
+campaign and lobbying pages (**Back to Campaign finance and lobbying**). A browser title
+may append the site name in the usual format.
 
-**Money** is the shorter name in the shared website navigation only. The 30 Sep 2026
-decision moves Money from the Search submenu to its own top-level website
-navigation item immediately before Search. Money opens `/money` directly
-on desktop and in the phone drawer; it is not a dropdown and is not a Search child.
-The order is Money, Search, Blog, About. This navigation exception does not rename
-the `/money` page, its browser or shared title, or other return links. The homepage
-button has its own approved wording, described next.
-
-**Follow the money** remains the homepage money card's headline, an invitation rather
-than a second destination name. Both signed-in and signed-out homepage buttons say
-**Search the money records**. This exception applies only to that
-homepage action and does not rename `/money` or its return links. **Campaign money**
-remains the narrower name on legislator and
+**Money** is the shorter name in the shared website navigation only: the bar's first
+item and the drawer's top row. It opens `/money` directly; it is not a dropdown and is
+not a Search child. **Campaign money** remains the narrower name on legislator and
 committee tabs that show campaign records rather than the whole `/money` section.
 
 ## The greyed "ON THE ROADMAP" group
@@ -137,7 +132,7 @@ declared but unshown, so a roadmap pill may only stand in for a menu a reader ca
   place the words "Ask AI" appear, because it names a separate future capability; the shipped
   feature is **Grounded Ask**, and the verb is **Ask** (`docs/design/ui-copy-guide.md`).
 - **No personal group.** Tracking lives behind the account control, so the bar shows the same
-  4 top-level destinations whether or not you are signed in.
+  3 top-level entries whether or not you are signed in.
 
 ## On a phone
 
@@ -150,10 +145,9 @@ close control; closing restores focus to Open menu. This larger closing area
 applies below 768px, without changing the tablet drawer or moving its links.
 The phone bar has the wordmark and menu button; sign-in and account actions are
 reachable inside the drawer. From 768px to 1099px the drawer is a fixed-width panel on
-the right, with the underlying page dimmed. Both layouts scroll internally. Search's and About's
-rows sit under their group headings; Money and Blog each have a direct top-level row.
-Money comes before Search, and Blog follows Search. Both direct rows use the existing
-Blog row's taller touch target, dividing lines and right-pointing arrow. The roadmap pills appear below in a
+the right, with the underlying page dimmed. Both layouts scroll internally. Money has the
+direct top-level row first, with the taller touch target, dividing lines and right-pointing
+arrow. Search's and More's rows follow under their group headings. The roadmap pills appear below in a
 larger touch size, and the account card sits in the drawer's footer and opens the phone sheet.
 The card has a pale background, a border, the account name and email, and an upward arrow.
 Choosing an account destination closes both the account sheet and the surrounding
@@ -180,15 +174,16 @@ A page IS its address, and old addresses keep working:
 - An address that is not a page shows the missing-page screen
   (`docs/product-onboarding/sharing-guide.md`, "What search engines get").
 
-The private `/mail-upload` demo keeps the shared header and footer but adds no menu
-entry. The plain URL opens the upload flow without an invitation or account sign-in. The
-header’s Sign in action remains optional. [Private political mail upload](../operations/political-mail-upload.md)
+`/mail-upload` keeps the shared header and footer and is reached from **More** and
+from the homepage card. The plain URL opens the upload flow without an invitation or
+account sign-in. The header’s Sign in action remains optional. The page is kept out of
+search engines and the sitemap. [Private political mail upload](../operations/political-mail-upload.md)
 owns its access, saved-photo and retry behavior.
 
 ## Look and feel
 
 Open dropdowns stay in front of the page content beneath them. Moving from Search
-or About into its dropdown and between rows keeps the dropdown open and lets each
+or More into its dropdown and between rows keeps the dropdown open and lets each
 row receive the pointer. Page images and buttons must not cover or block the rows.
 In short windows, the dropdown scrolls within the space above the screen's bottom
 edge so every row remains reachable without moving the page behind it.
@@ -196,22 +191,21 @@ edge so every row remains reachable without moving the page behind it.
 The bar follows the site's visual rules in `docs/design/design-principles.md`; exact colours,
 sizes, and spacing live in code (`apps/frontend/src/theme/tokens.ts`), never in a document.
 
-## Navigation design accepted 30 September 2026
+## Navigation design accepted 8 December 2026
 
 Desktop links and the account control sit at the right edge, with the wordmark
-at the left.
-Money, Search, Blog and About keep their
-existing order. The account avatar opens the same popover; signed-out readers use
-the white outlined Sign in action throughout the shared bar. The drawer Sign in
-action remains green regardless of the page underneath. Every wordmark remains a link to Home.
+at the left, in the order Money, Search, More. Signed-in readers keep the same 3 entries;
+tracking stays behind the account control. The account avatar opens the same popover;
+signed-out readers use the white outlined Sign in action throughout the shared bar. The
+drawer Sign in action remains green regardless of the page underneath. Every wordmark
+remains a link to Home.
 
 Search's Bills and votes row says “Read bill summaries, check their status, and see
 how legislators voted”. Find my legislators retains “Enter your street address to
-see who represents you”. About uses sentence case: About us, Campaign services and Contact us.
-Opening Search or About turns only its upward arrow green; the word keeps its resting colour.
+see who represents you”. Find candidates comes first and carries no NEW label. Menu
+labels use sentence case. Opening Search or More turns only its upward arrow green; the
+word keeps its resting colour.
 
-Find my candidates sits immediately before Find my legislators, with “See who is
-running for office in your area” on desktop and a green NEW label on both surfaces.
 The `/candidates` destination is public and accepts a full street address for the
 supported Minnesota election. Official-source results link to public candidate
 profiles. A profile claim requires an existing non-admin account and independent admin review.

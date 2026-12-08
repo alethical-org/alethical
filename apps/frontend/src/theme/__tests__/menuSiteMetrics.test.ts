@@ -8,10 +8,12 @@ import { IA, navDropdownItems } from '../../navigation/ia';
 const SOURCE = readFileSync(join(__dirname, '..', 'primitives.tsx'), 'utf8');
 
 describe('Site Metrics is a private account destination', () => {
-  it('is absent from the public About menu', () => {
+  it('is absent from the public More menu', () => {
     expect(navDropdownItems('about').live.map((item) => item.id)).toEqual([
-      'about-us',
+      'read',
+      'about-mail-upload',
       'about-services',
+      'about-us',
       'about-contact',
     ]);
     expect(IA.some((item) => item.id === 'about-site-metrics')).toBe(false);

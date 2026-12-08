@@ -638,7 +638,9 @@ function DestinationPanel({ breakdown }: { breakdown: TrafficBreakdown }) {
             stackRows && styles.destinationNameStacked,
           ]}
         >
-          {key === 'money' && !breakdown.committeeProfiles ? 'Money in politics' : label}
+          {key === 'money' && !breakdown.committeeProfiles
+            ? 'Campaign finance and lobbying'
+            : label}
         </Text>
         <View
           style={[
@@ -713,8 +715,8 @@ function DestinationPanel({ breakdown }: { breakdown: TrafficBreakdown }) {
           </Text>
           {breakdown.destinationPageViews.money !== undefined && !breakdown.committeeProfiles ? (
             <Text style={styles.panelNote}>
-              Detailed money-page counts are unavailable. Money in politics includes the whole money
-              section.
+              Detailed money-page counts are unavailable. Campaign finance and lobbying includes the
+              whole money section.
             </Text>
           ) : null}
         </>

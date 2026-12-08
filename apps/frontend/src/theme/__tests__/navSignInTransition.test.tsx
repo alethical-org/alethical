@@ -99,7 +99,7 @@ describe('phone menu to Sign in', () => {
     const links = [...document.querySelectorAll<HTMLAnchorElement>('a')];
     const candidate = links.find((node) => node.getAttribute('href') === '/candidates')!;
     const legislator = links.find((node) => node.getAttribute('href') === '/find-my-legislator')!;
-    expect(candidate.textContent).toBe('Find my candidatesNEW');
+    expect(candidate.textContent).toBe('Find candidates');
     expect(
       candidate.compareDocumentPosition(legislator) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();

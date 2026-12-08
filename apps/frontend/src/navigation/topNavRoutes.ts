@@ -9,6 +9,7 @@ type TopNavNavigateArgs =
   | ['MoneyLanding']
   | ['Read']
   | ['AboutUs']
+  | ['MailUpload']
   | ['Services']
   | ['ContactUs']
   | ['Tabs', { screen: 'Tracked' }];
@@ -61,6 +62,9 @@ export function navigateTopNavItem(
     case 'about-us':
       navigation.navigate('AboutUs');
       return true;
+    case 'about-mail-upload':
+      navigation.navigate('MailUpload');
+      return true;
     case 'about-services':
       navigation.navigate('Services');
       return true;
@@ -98,6 +102,7 @@ export const NAV_ITEM_HREFS: Record<string, string> = {
   // capability it can't deliver (grounded-answers rule 2).
   'track-bills': routePath.tracked(),
   'about-us': routePath.aboutUs(),
+  'about-mail-upload': routePath.mailUpload(),
   'about-services': routePath.services(),
   'about-contact': routePath.contactUs(),
 };
