@@ -229,17 +229,19 @@ export function RecordLookup({ dashboard = false }: { dashboard?: boolean }) {
               Showing results for {new URLSearchParams(read.dataPath?.split('?')[1]).get('q')}
             </p>
           )}
-          {current && data.confirmed.length + data.printed.length > 0 && (
-            <p role="status" className="lookup-status">
-              {data.confirmed.length + data.printed.length}
-              {data.more ? '+' : ''}{' '}
-              {data.confirmed.length + data.printed.length === 1 && !data.more
-                ? 'result'
-                : 'results'}{' '}
-              for “{query}”
-            </p>
-          )}
-          {current && <DirectorySaveSearch title="Search all records" terms={query} />}
+          <div className="wk-search-count">
+            {current && data.confirmed.length + data.printed.length > 0 && (
+              <p role="status" className="lookup-status">
+                {data.confirmed.length + data.printed.length}
+                {data.more ? '+' : ''}{' '}
+                {data.confirmed.length + data.printed.length === 1 && !data.more
+                  ? 'result'
+                  : 'results'}{' '}
+                for “{query}”
+              </p>
+            )}
+            {current && <DirectorySaveSearch title="Search all records" terms={query} />}
+          </div>
           {data.confirmed.length > 0 && data.printed.length > 0 && (
             <a
               className="lookup-jump"

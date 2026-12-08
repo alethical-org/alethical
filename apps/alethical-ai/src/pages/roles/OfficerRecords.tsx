@@ -781,11 +781,13 @@ function OfficerDirectory() {
       {!data && !read.failed && <p role="status">Loading records…</p>}
       {data && (
         <>
-          <p role="status">
-            {!current ? (read.failed ? 'Previous results · ' : 'Updating results · ') : ''}
-            {data.total} {data.total === 1 ? 'appointment' : 'appointments'}
-          </p>
-          {current && (state.query || filters.length > 0) && <SaveSearch context={context} />}
+          <div className="wk-search-count">
+            <p role="status">
+              {!current ? (read.failed ? 'Previous results · ' : 'Updating results · ') : ''}
+              {data.total} {data.total === 1 ? 'appointment' : 'appointments'}
+            </p>
+            {current && (state.query || filters.length > 0) && <SaveSearch context={context} />}
+          </div>
           {current && !!data.findings.length && mode.control}
           {groups.map(([key, title]) => {
             const rows = data.findings.filter((f) => f.fields.service_status === key);

@@ -937,14 +937,16 @@ function RegisterGroup({
                 Previous results: {previousScope}
               </p>
             )}
-            {!preview && (
-              <div aria-live="polite" className="f-count-line cm-count">
-                {count}
-              </div>
-            )}
-            {!preview && !read.updating && !retainedFailure && (
-              <DirectorySaveSearch title="Committees and funds" />
-            )}
+            <div className="wk-search-count">
+              {!preview && (
+                <div aria-live="polite" className="f-count-line cm-count">
+                  {count}
+                </div>
+              )}
+              {!preview && !read.updating && !retainedFailure && (
+                <DirectorySaveSearch title="Committees and funds" />
+              )}
+            </div>
             {rows.length === 0 ? (
               <p role="status" className="cm-empty">
                 No matches

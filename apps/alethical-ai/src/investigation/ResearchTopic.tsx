@@ -498,6 +498,12 @@ function RecordTopic({ topic }: { topic: string }) {
     trail: [{ label: 'Dashboard', path: '/home' }],
     position,
   };
+  const hasSearch =
+    Object.entries(state).some(
+      ([key, value]) =>
+        !['tab', 'offset', 'version'].includes(key) &&
+        value !== defaults[key as keyof typeof defaults],
+    ) || !!local.firm;
   const next = (v: Partial<typeof defaults>) =>
     set({ ...v, offset: '', version: '' }, { replace: false });
   const recipients = (data?.recipients ?? []).map((r) => ({
@@ -1114,7 +1120,7 @@ function RecordTopic({ topic }: { topic: string }) {
                             (data.total === 1 ? rowLabel.singular : plural)}
                       </span>
                       {eligibleList && mode.control}
-                      {canUseWorkspace && <SaveSearch context={context} />}
+                      {canUseWorkspace && hasSearch && <SaveSearch context={context} />}
                     </div>
                     {data.sort_options && data.sort_options.length > 1 && (
                       <div className="inv-controls">

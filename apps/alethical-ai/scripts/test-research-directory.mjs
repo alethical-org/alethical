@@ -974,3 +974,81 @@ test('Vendor rankings and verified comparisons keep the source payments reachabl
     );
   }
 });
+
+test('a saved name search keeps its result count, retry target and rerun address', async (t) => {
+  const { page, origin } = await openBrowser(t, { hasTouch: true });
+  await installBrowserAccount(page, origin);
+  const name = 'Bliss, Matt House Committee';
+  const year = 2026;
+  const rows = [{ name, registration: '17881', filings: 2, status: 'Registered' }];
+  await page.route('**/finance/investigations/account-research?**', (route) =>
+    route.fulfill({
+      json: { data: { source_version: 'fixture', rows, total: 1, more: false, year } },
+    }),
+  );
+  let saved, requests;
+  await page.route('**/finance/workspace/**', async (route) => {
+    const url = new URL(route.request().url());
+    const result = (data) => route.fulfill({ json: { data } });
+    if (url.pathname.endsWith('/saved-searches/status')) {
+      return result({
+        saved: !!saved && saved.context.position === url.searchParams.get('position'),
+      });
+    }
+    if (url.pathname.endsWith('/saved-searches') && route.request().method() === 'POST') {
+      requests.push(route.request().postDataJSON());
+      if (requests.length === 1)
+        return route.fulfill({ status: 503, json: { detail: 'Unavailable' } });
+      saved = {
+        id: 'private-a',
+        context: requests.at(-1).context,
+        matter_id: null,
+        saved_at: '2026-12-08T12:00:00Z',
+      };
+      return result(saved);
+    }
+    if (url.pathname.endsWith('/summary'))
+      return result({
+        saved_search_count: saved ? 1 : 0,
+        report_count: 0,
+        following_count: 0,
+        recent_drafts: [],
+        recent_versions: [],
+      });
+    return result({ items: saved ? [saved] : [], next_cursor: null });
+  });
+  for (const width of [390, 820, 1280]) {
+    saved = undefined;
+    requests = [];
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(
+      origin + '/research/campaign-finance?tab=candidate-committees&q=MATT&year=2026',
+    );
+    const count = page.getByText('1 registered account · 2026', { exact: true });
+    const save = page.getByRole('button', { name: 'Save search', exact: true });
+    await save.waitFor();
+    const before = await save.boundingBox(),
+      alongside = await count.boundingBox();
+    assert.ok(alongside.y < before.y + before.height && before.y < alongside.y + alongside.height);
+    if (width === 390) await save.tap();
+    else {
+      await save.focus();
+      await page.keyboard.press('Enter');
+    }
+    const retry = page.getByRole('button', { name: 'Try again', exact: true });
+    await retry.waitFor();
+    assert.deepEqual(await retry.boundingBox(), before);
+    await retry.press('Enter');
+    const done = page.getByRole('button', { name: 'Search saved', exact: true });
+    await done.waitFor();
+    assert.deepEqual(await done.boundingBox(), before);
+    assert.equal(requests[0].request_id, requests[1].request_id);
+    assert.equal(saved.context.scope.displayed_query, 'MATT');
+    await page.goto(origin + '/saved-searches');
+    await page.getByRole('link', { name: 'Run again' }).first().click();
+    await done.waitFor();
+    assert.equal(await page.getByRole('searchbox').inputValue(), 'MATT');
+    assert.equal(new URL(page.url()).searchParams.get('year'), '2026');
+    assert.equal(new URL(page.url()).searchParams.get('tab'), 'candidate-committees');
+  }
+});

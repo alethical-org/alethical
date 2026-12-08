@@ -568,10 +568,13 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                       <h2>
                         {all ? 'All registered accounts' : accounts.find((t) => t[0] === tab)?.[1]}
                       </h2>
-                      <p>
-                        {d.total?.toLocaleString('en-US') ?? 'No'} registered accounts · {year}
-                      </p>
-                      {saveSearch}
+                      <div className="wk-search-count">
+                        <p>
+                          {d.total?.toLocaleString('en-US') ?? 'No'} registered{' '}
+                          {d.total === 1 ? 'account' : 'accounts'} · {year}
+                        </p>
+                        {saveSearch}
+                      </div>
                       {d.rows.some((r) => r.registration) && selection.control}
                       <DataGrid
                         columns={[
@@ -624,8 +627,10 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                   )}
                   {d && tab === 'contributions' && !contributionRows && (
                     <>
-                      <h2>By who gave</h2>
-                      {saveSearch}
+                      <div className="wk-search-count">
+                        <h2>By who gave</h2>
+                        {saveSearch}
+                      </div>
                       <DataGrid
                         columns={['Contributor type', 'Filed records', 'Itemized amount']}
                         rows={keys
@@ -703,14 +708,16 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                           outgoing[kind] ||
                           (tab === 'contributions' ? 'Itemized contributions' : 'Expenditure file')}
                       </h2>
-                      <p>
-                        {d.total == null
-                          ? 'No source held'
-                          : d.total.toLocaleString('en-US') + ' filed records'}
-                        {d.measure?.amount != null ? ' · ' + usd(d.measure.amount) : ''}
-                        {d.measure?.missing ? ' · ' + d.measure.missing + ' amounts missing' : ''}
-                      </p>
-                      {saveSearch}
+                      <div className="wk-search-count">
+                        <p>
+                          {d.total == null
+                            ? 'No source held'
+                            : d.total.toLocaleString('en-US') + ' filed records'}
+                          {d.measure?.amount != null ? ' · ' + usd(d.measure.amount) : ''}
+                          {d.measure?.missing ? ' · ' + d.measure.missing + ' amounts missing' : ''}
+                        </p>
+                        {saveSearch}
+                      </div>
                       {kind !== 'independent' &&
                         d.rows.some((r) => r.key != null) &&
                         selection.control}
@@ -775,7 +782,11 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                       )}
                     </>
                   )}
-                  {selection.bar}
+                  {((isDirectory && d?.rows.some((r) => r.registration)) ||
+                    ((tab === 'expenditures' || contributionRows) &&
+                      kind !== 'independent' &&
+                      d?.rows.some((r) => r.key != null))) &&
+                    selection.bar}
                   {d && (tab !== 'overview' || all) && (
                     <PageButtons offset={offset} more={d.more} onPage={goPage} />
                   )}

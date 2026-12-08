@@ -39,8 +39,21 @@
   flex-wrap: wrap;
   gap: 0.65rem 1rem;
 }
+.wk-search-count {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+.wk-save-search {
+  display: grid;
+  width: min(9rem, 100%);
+  gap: 0.35rem;
+  overflow-wrap: anywhere;
+}
 .wk-save-search button {
-  min-width: 8.5em;
+  width: 100%;
+  white-space: nowrap;
 }
 .wk-save-search button[aria-disabled='true'] {
   cursor: default;

@@ -418,7 +418,6 @@ export function MediaBuys() {
               <ClearAll onClick={() => filter({ doctype: '', pdf: '' })} />
             </div>
           )}
-          <DirectorySaveSearch title="Media buys" />
           <FilingMatchNote tab={view.tab} />
           {read.failed && (
             <div className="mbf-alert">
@@ -428,11 +427,14 @@ export function MediaBuys() {
             </div>
           )}
           <div className="mbf-results" ref={results} tabIndex={-1}>
-            <div role="status" aria-live="polite" className="mbf-status f-num">
-              {(read.loading || read.updating || (read.pending && !!data)) && (
-                <span className="f-spinner" aria-hidden="true" />
-              )}
-              <span>{statusLine}</span>
+            <div className="wk-search-count">
+              <div role="status" aria-live="polite" className="mbf-status f-num">
+                {(read.loading || read.updating || (read.pending && !!data)) && (
+                  <span className="f-spinner" aria-hidden="true" />
+                )}
+                <span>{statusLine}</span>
+              </div>
+              <DirectorySaveSearch title="Media buys" />
             </div>
             {read.loading && <LoadingRows label="Loading results" />}
             {data && data.rows.length === 0 && !read.loading && !read.failed && (

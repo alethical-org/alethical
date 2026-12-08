@@ -104,15 +104,19 @@ export function DonorLookup({
           Donor records couldn’t load <button onClick={result.retry}>Try again</button>
         </p>
       )}
-      {rows && <DirectorySaveSearch title="Donors" />}
-      {rows && rows.length > 0 && (
-        <>
+      {rows && (
+        <div className="wk-search-count">
           {typeof result.data?.total === 'number' && (
             <p role="status">
               {result.data.total.toLocaleString('en-US')} matching{' '}
               {result.data.total === 1 ? 'donor' : 'donors'}
             </p>
           )}
+          <DirectorySaveSearch title="Donors" />
+        </div>
+      )}
+      {rows && rows.length > 0 && (
+        <>
           {rows.some((r) => !r.fields.person_id) && (
             <p>Filed names include only contributions reported under that spelling</p>
           )}

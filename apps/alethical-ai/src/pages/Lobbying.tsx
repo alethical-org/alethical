@@ -331,15 +331,17 @@ function DirectoryGroup({
       >
         {reported && (
           <>
-            {!preview && !empty && total !== null && total > 0 && (
-              <div aria-live="polite" className="lb-count f-num">
-                {rowCount
-                  ? `Showing ${COUNT((shownPage - 1) * PAGE_SIZE + 1)}–${COUNT((shownPage - 1) * PAGE_SIZE + rowCount)} of ${COUNT(total)}${!search ? (tab === 'lobbyists' ? ' registered lobbyists' : ' represented people and organizations') : ''}`
-                  : 'No matches'}
-                {shownQuery ? ` matching “${shownQuery}”` : query ? ' for all names' : ''}
-              </div>
-            )}
-            {!preview && !read.updating && <DirectorySaveSearch title={LABELS[tab]} />}
+            <div className="wk-search-count">
+              {!preview && !empty && total !== null && total > 0 && (
+                <div aria-live="polite" className="lb-count f-num">
+                  {rowCount
+                    ? `Showing ${COUNT((shownPage - 1) * PAGE_SIZE + 1)}–${COUNT((shownPage - 1) * PAGE_SIZE + rowCount)} of ${COUNT(total)}${!search ? (tab === 'lobbyists' ? ' registered lobbyists' : ' represented people and organizations') : ''}`
+                    : 'No matches'}
+                  {shownQuery ? ` matching “${shownQuery}”` : query ? ' for all names' : ''}
+                </div>
+              )}
+              {!preview && !read.updating && <DirectorySaveSearch title={LABELS[tab]} />}
+            </div>
             {preview && shownQuery !== query && (read.failed || read.notFound || read.updating) && (
               <p className="lb-count" role="status">
                 {shownQuery

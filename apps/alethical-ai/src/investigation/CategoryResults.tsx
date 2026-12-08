@@ -92,8 +92,10 @@ export function CategoryResults({
   const link = categoryDirectory(category, q);
   return (
     <section className="inv-card" aria-label="Matching records">
-      <h1 tabIndex={-1}>{heading}</h1>
-      <DirectorySaveSearch title={category} terms={q} />
+      <div className="wk-search-count">
+        <h1 tabIndex={-1}>{heading}</h1>
+        <DirectorySaveSearch title={category} terms={q} />
+      </div>
       {read.loading && <p role="status">Finding matching records…</p>}
       {read.failed && <button onClick={read.retry}>Try matching records again</button>}
       {unavailable && <p>Some records couldn’t be checked</p>}

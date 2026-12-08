@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import './workspace.css';
 import { useResearchSession } from '../auth/session';
 import { useLocation } from '../router';
 import { useWorkspace, useWrite, type InvestigationContext, type SavedSearch } from './api';
