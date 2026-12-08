@@ -1,4 +1,4 @@
-"""Finance access, exact version pins and attachment-only external source routes."""
+"""Alethical.AI access, exact version pins and attachment-only external source routes."""
 
 # ruff: noqa: F401,F811
 from copy import deepcopy

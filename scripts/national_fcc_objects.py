@@ -66,7 +66,7 @@ def page_text(document):
         return None
     payload = encode({"pages": pages})
     if len(payload) > 4 * 1024**2:
-        raise ValueError("Text exceeds the Finance reader limit")
+        raise ValueError("Text exceeds the Alethical.AI reader limit")
     return payload
 
 

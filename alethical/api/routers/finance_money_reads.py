@@ -1,4 +1,4 @@
-"""Read-only money routes, mounted inside the Finance access boundary."""
+"""Read-only money routes, mounted inside the Alethical.AI access boundary."""
 
 from uuid import UUID
 from typing import Literal

@@ -1,6 +1,6 @@
 """Authenticated-boundary reads of published federal/local finance generations.
 
-The parent router applies Finance authentication. No acquisition endpoint exists.
+The parent router applies Alethical.AI authentication. No acquisition endpoint exists.
 Public dictionaries are explicit allowlists; proposals and private review notes
 cannot become checked candidate figures through source capture alone.
 """

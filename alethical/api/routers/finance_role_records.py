@@ -1,4 +1,4 @@
-"""Read role and payment evidence inside the existing signed-in Finance boundary."""
+"""Read role and payment evidence inside the existing signed-in Alethical.AI boundary."""
 
 from typing import Annotated
 from alethical.api.finance_source_routes import FinanceSourceRoute

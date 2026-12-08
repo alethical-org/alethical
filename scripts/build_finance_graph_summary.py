@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Finance money graph's summary for the live release's 3 payment files.
+"""Build the Alethical.AI money graph's summary for the live release's 3 payment files.
 
 Net: a one-time catch-up for files loaded before ``cf_graph_money_summary`` existed
 (migration 0081). Every later publish writes its own summary inside the publish
@@ -20,7 +20,7 @@ or a prune cannot run between reading the live release and writing its summary.
 ``--target production`` needs ``SUPABASE_PROJECT_URL`` and ``SUPABASE_DB_PASSWORD``
 from the gitignored ``.env``. Prints counts and seconds only.
 
-Design: ``docs/architecture/alethical-finance-architecture.md`` (Recorded connections)
+Design: ``docs/architecture/alethical-ai-architecture.md`` (Recorded connections)
 and ``docs/architecture/campaign-finance-system-design.md`` §11.
 """
 
@@ -54,7 +54,7 @@ from alethical.pipeline.campaign_finance import (  # noqa: E402
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Build the Finance money graph's summary for the live release."
+        description="Build the Alethical.AI money graph's summary for the live release."
     )
     parser.add_argument(
         "--target",

@@ -258,7 +258,7 @@ def notify(root, state, thread):
     if path.exists():
         return
     message = (
-        f"Finance recovery event {state['event_id']}: {state['status']}. "
+        f"Alethical.AI recovery event {state['event_id']}: {state['status']}. "
         f"Read {root / 'supervisor-runs' / state['event_id'] / 'state.json'} and retained turn receipts; continue the existing build. "
         "Do not restart Claude or create another recovery writer. This is not final acceptance."
     )

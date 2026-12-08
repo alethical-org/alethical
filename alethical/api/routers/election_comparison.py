@@ -1,4 +1,4 @@
-"""Election evidence reads, mounted inside Finance's access boundary."""
+"""Election evidence reads, mounted inside Alethical.AI's access boundary."""
 
 from alethical.api.finance_access import require_finance_access
 from alethical.api.services.finance_access import FinanceAccount

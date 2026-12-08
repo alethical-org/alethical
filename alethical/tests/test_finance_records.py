@@ -1,4 +1,4 @@
-"""Finance's committee-member and bill-author reads: records, never money."""
+"""Alethical.AI's committee-member and bill-author reads: records, never money."""
 
 # ruff: noqa: F811 -- pytest fixtures arrive as parameters named after the imports
 

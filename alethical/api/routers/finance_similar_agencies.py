@@ -1,4 +1,4 @@
-"""Spelling suggestions on Finance's exact printed-agency page."""
+"""Spelling suggestions on Alethical.AI's exact printed-agency page."""
 
 from alethical.api.finance_source_routes import FinanceSourceRoute
 from fastapi import APIRouter, Depends, Path, Query

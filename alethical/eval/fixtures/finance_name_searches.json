@@ -1,5 +1,5 @@
 {
-  "description": "Searches for the Finance name-matching eval. Each expected record is settled by a person-checked legislator-to-committee link or the lobbyist register. Rebuild with `scripts/finance_name_eval.py harvest-searches`; method in docs/implementation/finance-name-matching-eval.md.",
+  "description": "Searches for the Alethical.AI name-matching eval. Each expected record is settled by a person-checked legislator-to-committee link or the lobbyist register. Rebuild with `scripts/finance_name_eval.py harvest-searches`; method in docs/implementation/finance-name-matching-eval.md.",
   "harvest": {
     "confirmed_links_on_current_register": 209,
     "lobbyists": 1684,

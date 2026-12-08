@@ -1,4 +1,4 @@
-"""Give each Finance identity a short reference, and each decision an optional source.
+"""Give each Alethical.AI identity a short reference, and each decision an optional source.
 
 A reference is the label people use for an identity: ORG-0042 for an
 organization, PER-0042 for a person, numbered by kind in creation order from its

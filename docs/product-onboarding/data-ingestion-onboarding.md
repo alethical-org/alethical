@@ -457,7 +457,7 @@ Overrides: `ALETHICAL_CENSUS_GEOCODER_URL`, `ALETHICAL_CENSUS_BENCHMARK`,
 
 ## Election results and scoped campaign reports
 
-The Finance comparison imports retained official main and local election files into
+The Alethical.AI comparison imports retained official main and local election files into
 versioned result generations. Candidate report catalogues, PDFs and supporting
 identity sources form separate financial collections; they do not replace the
 global campaign-money release. A candidacy/account relationship requires an explicit

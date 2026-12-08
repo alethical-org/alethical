@@ -1,4 +1,4 @@
-"""Published external finance evidence, mounted inside Finance's access boundary."""
+"""Published external finance evidence, mounted inside Alethical.AI's access boundary."""
 
 from alethical.api.finance_source_routes import FinanceSourceRoute
 from alethical.api.finance_access import require_finance_editor

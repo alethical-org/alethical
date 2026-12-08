@@ -1,8 +1,8 @@
-"""Hold the checks Alethical Finance accounts make on original TV station files.
+"""Hold the checks Alethical.AI accounts make on original TV station files.
 
 Each check is keyed by the exact original version it quotes (station, FCC file id,
 content hash), never by an alethical.com public copy, so a copy's approval or
-withdrawal never changes it (docs/architecture/alethical-finance-architecture.md §5).
+withdrawal never changes it (docs/architecture/alethical-ai-architecture.md §5).
 Rows are append-only: a correction is a new row naming the one it replaces, and a
 withdrawal sets its date and reason once. The trigger below refuses every other
 change and every delete, whatever code path asks.
@@ -21,7 +21,7 @@ TABLES = ("finance_tv_fact", "finance_tv_connection")
 
 
 def _common():
-    """The columns every Finance check carries: its exact version, its evidence,
+    """The columns every Alethical.AI check carries: its exact version, its evidence,
     whether a team account made it, and its 1 withdrawal."""
     return [
         sa.Column("id", sa.UUID(), primary_key=True),

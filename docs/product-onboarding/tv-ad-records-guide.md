@@ -64,18 +64,18 @@ Source or target changes clear earlier review attestations. Saving and retry con
 
 ## In Alethical.AI (Media buys)
 
-Every Finance account reads the same station files under Media buys
+Every Alethical.AI account reads the same station files under Media buys
 (`/api/v1/finance/media-buys/...`, `alethical/api/services/finance_media_buys.py`), through
-the readers above in their Finance reading (`originals=True`, off for alethical.com), and
+the readers above in their Alethical.AI reading (`originals=True`, off for alethical.com), and
 checks them (`alethical/api/services/finance_station_checks.py`).
 
 - **Every file is the station's original.** The file page, every list row (recent files,
   folders, agencies, stations, years, connections) and every search result gives the file's
   own title, folder, category, pages and machine-read text. Search reads the original's
-  machine-read text. Finance never uses the public-copy steps: no copy ids or statuses, no
+  machine-read text. Alethical.AI never uses the public-copy steps: no copy ids or statuses, no
   approved copy's title, folder, category or blanked text, and no approved folder label, so a
-  folder is listed once Finance holds a file in it.
-- **Every check on that exact version is shown, published or not**: Finance's own checks
+  folder is listed once Alethical.AI holds a file in it.
+- **Every check on that exact version is shown, published or not**: Alethical.AI's own checks
   and those from every copy of the version except drafts, as facts, dates, agency names,
   connections and a corrected fact's earlier value. They fill the file page and every
   list, count and connection view, so an agency name checked on a file is never marked
@@ -91,21 +91,21 @@ checks them (`alethical/api/services/finance_station_checks.py`).
   fetches checks only for the files it shows: a file page, folder or station its own files,
   recent files the 9 it lists, a connection lookup the files holding a matching check.
 - **No answer carries a link or an alethical.com address**, including the campaign-payments
-  links on agency pages. Each connection carries `target: {kind, id}`, a record a Finance
-  route answers, for the Finance app to build its own link: a related document is
+  links on agency pages. Each connection carries `target: {kind, id}`, a record an Alethical.AI
+  route answers, for the Alethical.AI app to build its own link: a related document is
   `{kind: "file", id: <file key>, version: <content hash>}` (`/files/{key}?version=`), the
   exact version the check named; a committee, candidate, lobbying principal or election
   opens the files connected to it (`/connections?kind=&target=`). A printed issue and a
-  reported campaign expense carry no target, because no Finance route opens either; an
+  reported campaign expense carry no target, because no Alethical.AI route opens either; an
   expense keeps its reported amount, date and source row on the connection.
 
-### Checking an original in Finance
+### Checking an original in Alethical.AI
 
 `GET /api/v1/finance/media-buys/queue` lists the newest held version of each file,
 with exact totals and paging, original name/folder search, a station filter, and
 suggested or newest-first order. Suggested order first uses an exact agency name
 checked on another file, then a standing folder-to-committee check, then the number
-of unchecked machine fact suggestions. A Finance withdrawal removes a copied
+of unchecked machine fact suggestions. An Alethical.AI withdrawal removes a copied
 check from those reasons. Public-copy approval never affects the order.
 
 `GET /api/v1/finance/media-buys/files/{key}/suggestions?version={content hash}`
@@ -115,7 +115,7 @@ the readable original text, and whether that field/value is already checked on
 that version. Repeated values retain all their pages in one suggestion; malformed
 drafts are omitted. Neither reading nor choosing a suggestion saves a check.
 
-Every Finance account records facts, dates and file connections on an exact original
+Every Alethical.AI account records facts, dates and file connections on an exact original
 version, under `/files/{key}/versions/{content hash}/`: `target-preview?kind=&target_id=`
 (with `election_stage`, `money_office`, `money_district` and `role` where a target needs
 them), then `POST facts` or `POST connections`. `POST /facts/{id}/withdraw` and
@@ -129,19 +129,19 @@ only its `id` and `status`.
   its preview, the exact election stage, a printed issue, and a reviewed file identity
   and exact retained expense row. The quotation must appear exactly in the original's
   machine-read text on the page it names, never in a public copy's safe text. An agency
-  address needs the same agency name checked in Finance on the same version; a public
+  address needs the same agency name checked in Alethical.AI on the same version; a public
   copy's check never stands in for it.
-- **Finance's own differences.** A request carries no publication or privacy approval,
-  because Finance has no public pages; one that names either is refused. A related
+- **Alethical.AI's own differences.** A request carries no publication or privacy approval,
+  because Alethical.AI has no public pages; one that names either is refused. A related
   document is another held original version, named `<file key>@<content hash>`. An expense
   is the exact Campaign Finance Board row (`dataset:snapshot-id:row-number`), copied whole
-  into the check; Finance writes no review link, so alethical.com's expense suggestions
+  into the check; Alethical.AI writes no review link, so alethical.com's expense suggestions
   never change, and the connection says when the current release no longer holds that
   row. Folder relationships stay with alethical.com's review.
 - **Keyed by exact version, never by a copy** (`finance_tv_fact`,
   `finance_tv_connection`). Withdrawing or changing an alethical.com public copy never
-  changes a Finance check. A Finance account may withdraw a copied public check from
-  Finance's reads through a separate immutable `finance_tv_copy_withdrawal` record.
+  changes an Alethical.AI check. An Alethical.AI account may withdraw a copied public check from
+  Alethical.AI's reads through a separate immutable `finance_tv_copy_withdrawal` record.
   This neither corrects the public check nor changes its visibility on alethical.com.
 - **Append-only.** A correction is a new fact naming the standing fact it replaces, 1
   correction per fact; the earlier value appears in its history. A withdrawal sets its time
@@ -149,18 +149,18 @@ only its `id` and `status`.
   else changes and nothing is deleted: the database refuses every other update and every
   delete.
 - **No account identity is kept.** Each check records whether a team account made it
-  (`made_by_alethical_team`) and when, and no Finance answer serves that flag; it decides
+  (`made_by_alethical_team`) and when, and no Alethical.AI answer serves that flag; it decides
   only what alethical.com may print
-  ([alethical-finance-architecture.md §5](../architecture/alethical-finance-architecture.md#5-what-alethicalcom-prints-from-work-done-in-finance)).
+  ([alethical-ai-architecture.md §5](../architecture/alethical-ai-architecture.md#5-what-alethicalcom-prints-from-work-done-in-alethicalai)).
 - A refused check answers 422 with the rule it broke as 1 fixed sentence in `detail`,
   such as "Quotation must appear in this original's machine-read text on that page", so a
   person can fix it; the sentence names the rule, never a record's contents. A field of the
   wrong type or holding a NUL character is refused by name, and a page beyond 100 is no
   page. When 2 people correct the same fact at once, the second answers 409 "This fact was
   corrected a moment ago. Reload and check."
-- **A field reaches Finance only when its response model names it**
+- **A field reaches Alethical.AI only when its response model names it**
   (`alethical/api/finance_media_buys_schemas.py`), so a field added to the shared readers
-  stays out of Finance until a model adds it.
+  stays out of Alethical.AI until a model adds it.
 
 Original page images come from `/files/{key}/pages/{page}?version=` and are never cached.
 

@@ -1,8 +1,8 @@
-"""Finance's payments under 1 printed name: alethical.com's rows plus Finance's own facts.
+"""Alethical.AI's payments under 1 printed name: alethical.com's rows plus Alethical.AI's own facts.
 
 The rows, their order, paging, counts and states are alethical.com's own readers
 (``campaign_finance_payments``), unchanged, so the 2 sites never disagree about which
-payments a spelling has. Finance adds what only Finance accounts may see, per row:
+payments a spelling has. Alethical.AI adds what only Alethical.AI accounts may see, per row:
 
 * ``fingerprint``: the server's sha256 of the record kind, file and printed fields,
   the same value identity confirmations store (``identity_confirmations._PRINTED``).
@@ -141,11 +141,11 @@ def read(
         # A published release whose files are gone: our gap, the same state.
         release = None
     if release is None and release_id is not None:
-        # The pinned file is gone, as Finance's other money reads answer.
+        # The pinned file is gone, as Alethical.AI's other money reads answer.
         raise ReleaseChanged()
     if release is None:
         # A fact about our records, never about the name: the same unavailable
-        # state Finance's other money reads give, with no count.
+        # state Alethical.AI's other money reads give, with no count.
         raise NothingPublished()
     if release_id is not None and release.id != release_id:
         raise ReleaseChanged()

@@ -1,6 +1,6 @@
-"""Alethical.AI's endpoints. Every route depends on the Finance access check.
+"""Alethical.AI's endpoints. Every route depends on the Alethical.AI access check.
 
-The router-level dependency means no Finance route can be added that forgets it,
+The router-level dependency means no Alethical.AI route can be added that forgets it,
 and ``default_public_cache`` in ``alethical/api/main.py`` marks every response
 under ``/api/v1/finance/`` private, so 1 account's answer never reaches another.
 """
@@ -143,7 +143,7 @@ def payments_under_name(
     release_id: UUID | None = None,
     db: Session = Depends(get_db),
 ) -> dict:
-    """alethical.com's payments under 1 exact printed name, with Finance's facts per row.
+    """alethical.com's payments under 1 exact printed name, with Alethical.AI's facts per row.
 
     The rows, states and paging are ``/campaign-finance/payments-under-name``'s own.
     Each payment adds its ``fingerprint``, the ``identity`` it is confirmed to (or
@@ -221,7 +221,7 @@ def suggestions(
 ) -> dict:
     """Grouped suggestions for 1 typed query, in 1 request.
 
-    Money groups use Finance's own spelling-tolerant discovery: each official
+    Money groups use Alethical.AI's own spelling-tolerant discovery: each official
     result keeps its identifier and each printed name keeps its source records.
     Bills match literal typed words or an exact number; the complete bill search
     keeps its spelling expansion. ``request_id`` comes back unchanged,

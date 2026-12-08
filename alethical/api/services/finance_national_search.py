@@ -1,4 +1,4 @@
-"""Finance Media buys search over every indexed FCC filing, read from local disk.
+"""Alethical.AI Media buys search over every indexed FCC filing, read from local disk.
 
 The active release names one verified SQLite file in private R2. The API copies it
 to local disk once, checks its SHA-256 and then answers every search there, so the

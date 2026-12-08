@@ -141,7 +141,7 @@ def run(
             by_filer.items(), key=lambda p: (p[0] not in priority, p[0])
         ):
             for segment in sorted({segment_for_year(y) for y in years}, reverse=True):
-                # The Finance catalogue may lag a newly posted amendment. Read the
+                # The Alethical.AI catalogue may lag a newly posted amendment. Read the
                 # actual party register once per segment before trusting a PDF version.
                 checked_at = datetime.now(UTC)
                 try:

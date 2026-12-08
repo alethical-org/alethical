@@ -1,4 +1,4 @@
-"""Source-specific legislative reads used by the Finance screens."""
+"""Source-specific legislative reads used by the Alethical.AI screens."""
 
 # ruff: noqa: F811
 from datetime import UTC, date, datetime

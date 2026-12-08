@@ -1,4 +1,4 @@
-"""Hold Alethical Finance's identity confirmations, their evidence and history.
+"""Hold Alethical.AI's identity confirmations, their evidence and history.
 
 A confirmed person or organization ties records together only through a
 confirmation that names its evidence: a saved source row or official page, the
@@ -7,8 +7,8 @@ record, each record kept as a content fingerprint that at most 1 active
 confirmation may hold; a registration number or held id is confirmed whole.
 Confirmations are append-only apart from their 1-time withdrawal. A merge keeps
 the old identity and its confirmations behind a redirect; a split withdraws each
-confirmation and makes a replacement on the part that takes it (Finance decisions
-D23 and D24; docs/architecture/alethical-finance-architecture.md §4).
+confirmation and makes a replacement on the part that takes it (Alethical.AI decisions
+D23 and D24; docs/architecture/alethical-ai-architecture.md §4).
 """
 
 from alembic import op

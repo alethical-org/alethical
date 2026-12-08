@@ -22,7 +22,7 @@
     ".github/check-paths.json",
     ".githooks/**",
     "apps/frontend/**",
-    "apps/finance/**",
+    "apps/alethical-ai/**",
     "packages/**",
     "api/**",
     "justfile",

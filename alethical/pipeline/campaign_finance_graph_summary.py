@@ -1,4 +1,4 @@
-"""The Finance money graph's groups, added up once for each saved payment file.
+"""The Alethical.AI money graph's groups, added up once for each saved payment file.
 
 ``alethical/api/services/finance_connections.py`` groups payment rows by the
 inputs that form a graph edge's 2 nodes. This module names those inputs for each

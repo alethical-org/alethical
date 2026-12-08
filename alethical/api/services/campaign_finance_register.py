@@ -875,7 +875,7 @@ def name_contains(column, typed: str):
 
 
 def name_words_contain(column, typed: str):
-    """Literal name words in any order, for Finance discovery's direct ranking."""
+    """Literal name words in any order, for Alethical.AI discovery's direct ranking."""
     if any(char in typed for char in "%_\\"):
         return name_contains(column, typed)
     words = re.findall(r"[^\W_]+", typed.casefold())
@@ -1098,7 +1098,7 @@ def committees(
     a single list carrying no type marker (§9.7). A caller must not offer a finer filter.
 
     ``query`` is the screen's "find a committee by name" box. The public default
-    uses ``name_contains``. Finance may pass its discovery predicate; identifiers,
+    uses ``name_contains``. Alethical.AI may pass its discovery predicate; identifiers,
     filters and selected sort still apply to each separate registered committee.
     Only search suggestions set ``prefer_direct``; directory sorts remain absolute.
 

@@ -1,4 +1,4 @@
-"""Expire and cache the server's narrow read access to Finance member files.
+"""Expire and cache the server's narrow read access to Alethical.AI member files.
 
 R2 grants are bearer credentials. Never put the token, client configuration or
 a presigned URL from this client in an HTTP response, log or exception message.
@@ -46,7 +46,7 @@ def store_from_token(token: str, now: int) -> tuple[RawFileStore, int]:
         )
         algorithm = jwt.get_unverified_header(token).get("alg")
     except jwt.PyJWTError:
-        raise ValueError("Invalid Finance file grant") from None
+        raise ValueError("Invalid Alethical.AI file grant") from None
     host = claims.get("aud")
     match = ACCOUNT_HOST.fullmatch(host) if isinstance(host, str) else None
     exp, iat = claims.get("exp"), claims.get("iat")
@@ -70,7 +70,7 @@ def store_from_token(token: str, now: int) -> tuple[RawFileStore, int]:
         or not isinstance(claims.get("bucket"), str)
         or not claims["bucket"]
     ):
-        raise ValueError("Invalid or expired Finance file grant")
+        raise ValueError("Invalid or expired Alethical.AI file grant")
     client = boto3.client(
         "s3",
         region_name="auto",
@@ -104,7 +104,7 @@ def member_file_store(db) -> RawFileStore:
             )
         )
         if not token:
-            raise RuntimeError("Finance file access needs renewal")
+            raise RuntimeError("Alethical.AI file access needs renewal")
         store, exp = store_from_token(token, now)
         _cache[engine] = (min(now + CACHE_SECONDS, exp), store)
         return store

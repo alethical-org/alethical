@@ -1,4 +1,4 @@
-"""Large Finance migrations keep their longer timeout on the single operation."""
+"""Large Alethical.AI migrations keep their longer timeout on the single operation."""
 
 # ruff: noqa: F811
 

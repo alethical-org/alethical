@@ -1,4 +1,4 @@
-"""Finance's Media buys: originals and every check, never public-copy steps or links."""
+"""Alethical.AI's Media buys: originals and every check, never public-copy steps or links."""
 
 # ruff: noqa: F811 -- pytest fixtures arrive as parameters named after the imports
 
@@ -82,7 +82,7 @@ ACCOUNT_KEYS = {
 
 
 def problems(value, path="data") -> list[str]:
-    """Everything §5 and §7 forbid in a Finance answer: a link field, an
+    """Everything §5 and §7 forbid in an Alethical.AI answer: a link field, an
     alethical.com path, a public-copy field or an account identifier."""
     found = []
     if isinstance(value, dict):
@@ -147,7 +147,7 @@ def _connection(db, copy, kind, target_id, snapshot, **extra):
 def held(listed, source):
     """1 original with machine-read text, an approved public copy carrying a
     different title, folder and category, an approved folder label, and only
-    unpublished checks: everything Finance must read past or show."""
+    unpublished checks: everything Alethical.AI must read past or show."""
     db = listed
     document, store = source
     document.year = 2026
@@ -208,7 +208,7 @@ def held(listed, source):
         },
         store=store,
     )
-    # The folder's approved public label, which Finance never prints.
+    # The folder's approved public label, which Alethical.AI never prints.
     listing = fcc_archive.archive_body(db, store, b"<html>Folder listing</html>")
     scan = m.FCCScan(status="complete", stations=["28010"], counts={})
     db.add(scan)
@@ -479,7 +479,7 @@ def test_connections_carry_a_target_finance_can_open_or_none(finance_api, held):
         "version": held["second_version"],
     }
     assert related["label"] == "Second private title"
-    # Nothing in Finance opens a reported expense row or printed issue text; the
+    # Nothing in Alethical.AI opens a reported expense row or printed issue text; the
     # expense's amount and source row stay on the connection.
     assert by_kind["expense"]["target"] is None
     assert by_kind["expense"]["reported_amount"] == "$100"

@@ -1,4 +1,4 @@
-"""Paged, source-linked vote history shared by the public and Finance sites."""
+"""Paged, source-linked vote history shared by the public and Alethical.AI sites."""
 
 from __future__ import annotations
 

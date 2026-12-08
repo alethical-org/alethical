@@ -1,8 +1,8 @@
 // Everything @alethical/shared re-exports must build inside Alethical.AI's Vite
 // app, which has no React Native. This walks the whole import graph behind every
 // subpath the package offers and fails on anything that would pull alethical.com's
-// phone-first framework or its app-only code into Finance
-// (docs/architecture/alethical-finance-architecture.md §2).
+// phone-first framework or its app-only code into Alethical.AI
+// (docs/architecture/alethical-ai-architecture.md §2).
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -23,8 +23,8 @@ const DECLARED = new Set([
   ...Object.keys(MANIFEST.peerDependencies ?? {}),
 ]);
 
-// Finance's own compiler settings, read from the package's tsconfig, decide how an
-// import resolves, so `./supabase` finds the file Finance's build would find.
+// Alethical.AI's own compiler settings, read from the package's tsconfig, decide how an
+// import resolves, so `./supabase` finds the file Alethical.AI's build would find.
 const CONFIG = ts.getParsedCommandLineOfConfigFile(
   join(PACKAGE, 'tsconfig.json'),
   {},
@@ -156,7 +156,7 @@ function importGraphProblems(entry, { appOnlyFolders = APP_ONLY_FOLDERS } = {}) 
     if (PLATFORM_FILE.test(file) || twin.length > 0) {
       report(
         file,
-        "has a platform-specific twin, so alethical.com's build reads a different file than Finance's",
+        "has a platform-specific twin, so alethical.com's build reads a different file than Alethical.AI's",
       );
     }
     const { specifiers, globals, runtimeImports } = readFile(file);
@@ -170,7 +170,7 @@ function importGraphProblems(entry, { appOnlyFolders = APP_ONLY_FOLDERS } = {}) 
       if (specifier.startsWith('.') || specifier.startsWith('/')) {
         const resolved = ts.resolveModuleName(specifier, file, CONFIG, ts.sys).resolvedModule;
         if (!resolved) {
-          report(file, `imports '${specifier}', which Finance's build cannot find`);
+          report(file, `imports '${specifier}', which Alethical.AI's build cannot find`);
         } else if (!parent.has(resolved.resolvedFileName)) {
           parent.set(resolved.resolvedFileName, file);
           queue.push(resolved.resolvedFileName);

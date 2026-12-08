@@ -149,9 +149,9 @@ def counts(
 ) -> dict:
     """Different denominators deliberately remain separate; never sum these.
 
-    ``originals`` is Finance's reading: a file counts as connected when any
+    ``originals`` is Alethical.AI's reading: a file counts as connected when any
     version of it holds a standing connection, from a non-draft copy of it,
-    published or not, or from Finance's own checks."""
+    published or not, or from Alethical.AI's own checks."""
     params = {"station": facility_id, "reader": EXTRACTOR_VERSION}
     row = (
         db.execute(
@@ -265,9 +265,9 @@ def _shown(db, check):
 
 
 def _original_checks(db, files=None):
-    """Facts and file connections on each exact version, in Finance's reading:
+    """Facts and file connections on each exact version, in Alethical.AI's reading:
     from every non-draft copy of it (a check of a copy is a check of its
-    original) and Finance's own checks, in the order they were made.
+    original) and Alethical.AI's own checks, in the order they were made.
 
     Read only for the files this projection covers, or for ``files`` ((station,
     FCC file id) pairs) when the first caller to read checks names them: a read
@@ -340,7 +340,7 @@ def _original_checks(db, files=None):
 
 
 def _copy_check_view(row, withdrawal):
-    """A Finance-only view; never assign to an ORM object the public reader uses."""
+    """An Alethical.AI-only view; never assign to an ORM object the public reader uses."""
     if withdrawal is None:
         return row
     values = {column.key: getattr(row, column.key) for column in row.__table__.columns}
@@ -349,7 +349,7 @@ def _copy_check_view(row, withdrawal):
 
 
 def _finance_facts(rows):
-    """Finance's own facts as the readers see any check. Rows never change, so
+    """Alethical.AI's own facts as the readers see any check. Rows never change, so
     a corrected fact reads as withdrawn when its correction was made, and each
     fact carries its earlier values, ending at 1 that was itself withdrawn."""
     rows = list(rows)
@@ -404,7 +404,7 @@ def _finance_facts(rows):
 
 
 def _finance_connection(row):
-    """A Finance connection as the readers see any file connection."""
+    """An Alethical.AI connection as the readers see any file connection."""
     return SimpleNamespace(
         **{
             column: getattr(row, column)
@@ -431,7 +431,7 @@ def _finance_connection(row):
 def _facts(db, publication_id):
     if not isinstance(publication_id, UUID):
         # A held original (its id is its exact version) has checks only in
-        # Finance's reading.
+        # Alethical.AI's reading.
         if _originals(db):
             return _original_checks(db)["facts"].get(publication_id, [])
         return []
@@ -475,7 +475,7 @@ def _fact_payload(db, fact, version_id):
         "version_id": version_id,
         "checked_at": iso(fact.checked_at),
         "status": "checked",
-        # A Finance fact carries its own history; a copy's fact walks its rows.
+        # An Alethical.AI fact carries its own history; a copy's fact walks its rows.
         "history": fact.history
         if getattr(fact, "finance", False)
         else _fact_history(db, fact),
@@ -542,7 +542,7 @@ def _latest_copies(db, facility_id=None, *, metadata=True):
     """Most recently downloaded source, then newest approved derivative of that body."""
     cache = db.info.get("tv_projection", {})
     if cache.get("originals"):
-        # Finance: every current file as the station filed it, never a copy.
+        # Alethical.AI: every current file as the station filed it, never a copy.
         return sorted(
             (
                 _archive_copy(doc)
@@ -688,9 +688,9 @@ def _agency_names(db, copy):
 
 
 def _file_versions(db, copy):
-    """The copy a list shows for a file, then, in Finance's reading, each older
+    """The copy a list shows for a file, then, in Alethical.AI's reading, each older
     version of the same file that holds a check, newest first: a check on an
-    earlier version stays in Finance's lists, under that version's own row."""
+    earlier version stays in Alethical.AI's lists, under that version's own row."""
     if not _originals(db):
         return [copy]
     cache = db.info["tv_projection"]
@@ -743,7 +743,7 @@ def agency_check_times(db, version, name):
 def _names_by_version(db, copy):
     """Each agency name a file prints, with the version a list shows it under and
     whether it is unchecked there: the shown copy's checked and machine-read
-    names, then, in Finance's reading, a name the shown copy leaves unchecked or
+    names, then, in Alethical.AI's reading, a name the shown copy leaves unchecked or
     lacks but an older version checked, under that version."""
     names = {name: (copy, pending) for name, pending in _agency_names(db, copy).items()}
     for older in _file_versions(db, copy)[1:]:
@@ -971,7 +971,7 @@ def browse(
                         )
                         break
             if match is None:
-                # Finance: a checked fact on an older version, under its own row.
+                # Alethical.AI: a checked fact on an older version, under its own row.
                 for older in _file_versions(db, p)[1:]:
                     fact = next(
                         (
@@ -990,7 +990,7 @@ def browse(
                         )
                         break
             if match is None and name_match:
-                # Finance discovery can find a held machine-read agency spelling;
+                # Alethical.AI discovery can find a held machine-read agency spelling;
                 # it never marks that text checked or rewrites a file's source key.
                 matches = [
                     (
@@ -1543,7 +1543,7 @@ def approved_media(db, key, version, copy_id):
 
 def _folders(db, facility_id=None):
     if _originals(db):
-        # A folder approval is alethical.com's public-copy step; Finance names
+        # A folder approval is alethical.com's public-copy step; Alethical.AI names
         # each folder as its files' station folder does.
         return []
     query = select(m.TVAdFolderApproval).where(
@@ -1878,7 +1878,7 @@ def _lookup_checks(db, p, kind, target, race_context, committees):
 
 def _connected_files(db, kind, target, registrations, *, targets=None):
     """Every file (station, FCC file id) holding a check, on any version, that a
-    connection lookup could match: from copies and Finance's own checks alike."""
+    connection lookup could match: from copies and Alethical.AI's own checks alike."""
     copy = m.TVAdPublication
     copies = (copy.status != "draft", copy.facility_id.in_(STATIONS))
     if kind == "name":
@@ -1937,7 +1937,7 @@ def _connected_files(db, kind, target, registrations, *, targets=None):
 def _profile_connected(db, profile_groups):
     """Read each file once, retaining each group's newest checked exact version."""
     if not _originals(db):
-        raise ValueError("Profile connections require the Finance reading")
+        raise ValueError("Profile connections require the Alethical.AI reading")
     targets = set().union(*(group.targets for group in profile_groups))
     files, groups = [], [[] for _ in profile_groups]
     if targets:
@@ -2025,7 +2025,7 @@ def connected(db, kind, target, *, profile_groups=None):
             db, _connected_files(db, kind, target, [r for r, _ in committees])
         )
     for current in _latest_copies(db, metadata=False):
-        # In Finance's reading a file matches on any version, under the row of
+        # In Alethical.AI's reading a file matches on any version, under the row of
         # the newest version holding a check this lookup names.
         for p in _file_versions(db, current):
             checked, matches, hits = _lookup_checks(

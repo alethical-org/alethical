@@ -1,5 +1,5 @@
 {
-  "description": "Spelling pairs for the Finance name-matching eval. Labels come from the Campaign Finance Board's registration numbers on contribution rows: 2 spellings under 1 number are the same filer, close spellings under different numbers are different filers. Rebuild with `scripts/finance_name_eval.py harvest-pairs`; method in docs/implementation/finance-name-matching-eval.md.",
+  "description": "Spelling pairs for the Alethical.AI name-matching eval. Labels come from the Campaign Finance Board's registration numbers on contribution rows: 2 spellings under 1 number are the same filer, close spellings under different numbers are different filers. Rebuild with `scripts/finance_name_eval.py harvest-pairs`; method in docs/implementation/finance-name-matching-eval.md.",
   "known_failures": {
     "0423d20f5eeb": "missed",
     "07bd11c941d0": "missed",

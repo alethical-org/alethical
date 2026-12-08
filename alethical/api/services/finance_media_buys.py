@@ -19,14 +19,14 @@ from alethical.db import models as m
 
 DATES = {"Invoice date", "Scheduled airing", "Start date", "End date"}
 
-# Connection kinds Finance opens itself, through /connections?kind=&target=.
+# Connection kinds Alethical.AI opens itself, through /connections?kind=&target=.
 OPENS = frozenset({"committee", "candidate", "principal", "election"})
 
 
 def target(c: m.TVAdConnection) -> dict | None:
-    """Where Finance opens a connection's other side: the exact station file
+    """Where Alethical.AI opens a connection's other side: the exact station file
     version the check named, or the files connected to the same record. None when
-    nothing in Finance opens it: a withdrawn check, printed issue text (not a
+    nothing in Alethical.AI opens it: a withdrawn check, printed issue text (not a
     record) or a reported expense, whose id is a private review record; its
     amount, date and source row are already on the connection."""
     if c.status != "checked":
@@ -58,7 +58,7 @@ def _connection(db: Session, c: m.TVAdConnection, version: str, key: str) -> dic
         document = db.get(m.FCCDocument, identity) if all(identity) else None
         item["label"] = document.name if document else None
     if getattr(c, "finance", False) and c.kind == "expense" and c.status == "checked":
-        # A Finance check copied the expense row itself, with no review link.
+        # An Alethical.AI check copied the expense row itself, with no review link.
         item["source_changed"] = not checks.expense_current(db, snapshot)
     return item
 

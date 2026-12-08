@@ -1,4 +1,4 @@
-"""Finance money directories keep exact source spellings and truthful counts."""
+"""Alethical.AI money directories keep exact source spellings and truthful counts."""
 
 # ruff: noqa: F811
 from datetime import date

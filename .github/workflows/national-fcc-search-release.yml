@@ -1,4 +1,4 @@
-name: Publish the Finance national FCC search
+name: Publish the Alethical.AI national FCC search
 on:
   schedule:
     - cron: "41 5,17 * * *"

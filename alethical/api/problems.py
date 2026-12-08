@@ -150,9 +150,9 @@ PRIVATE_API_PREFIXES = (
     "/api/v1/candidates/suggest",
 )
 
-# Public answers inside a private prefix. Finance's landing page is public, so its
+# Public answers inside a private prefix. Alethical.AI's landing page is public, so its
 # record counts are an anonymous read like any /api/v1 page read, cached for the
-# same short window (docs/architecture/alethical-finance-architecture.md §9). Any
+# same short window (docs/architecture/alethical-ai-architecture.md §9). Any
 # site's browser may read them too (`Access-Control-Allow-Origin: *`, no
 # credentials, `alethical/api/main.py`), so an entry here is never fetched with
 # credentials.

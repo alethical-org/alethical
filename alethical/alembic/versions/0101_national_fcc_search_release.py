@@ -1,4 +1,4 @@
-"""Release pointer for the Finance search file covering every indexed FCC filing."""
+"""Release pointer for the Alethical.AI search file covering every indexed FCC filing."""
 
 import sqlalchemy as sa
 from alembic import op

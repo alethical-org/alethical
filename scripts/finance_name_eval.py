@@ -1,10 +1,10 @@
-"""CLI for the Finance name-matching eval.
+"""CLI for the Alethical.AI name-matching eval.
 
 Stages
 ------
   pairs            Grade the committed spelling pairs with the shipped grouping
                    rule. Offline, free, seconds.
-  search           Run the committed searches through Finance search, read-only,
+  search           Run the committed searches through Alethical.AI search, read-only,
                    against the database ALETHICAL_DATABASE_TARGET selects.
   harvest-pairs    Rebuild the pairs fixture from registration numbers on the
                    published contributions (read-only).
@@ -37,14 +37,14 @@ from alethical.db.session import database_url_for_target, load_dotenv_if_present
 from alethical.eval import finance_names as ev
 
 PAIRS_DESCRIPTION = (
-    "Spelling pairs for the Finance name-matching eval. Labels come from the Campaign "
+    "Spelling pairs for the Alethical.AI name-matching eval. Labels come from the Campaign "
     "Finance Board's registration numbers on contribution rows: 2 spellings under 1 "
     "number are the same filer, close spellings under different numbers are different "
     "filers. Rebuild with `scripts/finance_name_eval.py harvest-pairs`; method in "
     "docs/implementation/finance-name-matching-eval.md."
 )
 SEARCHES_DESCRIPTION = (
-    "Searches for the Finance name-matching eval. Each expected record is settled by "
+    "Searches for the Alethical.AI name-matching eval. Each expected record is settled by "
     "a person-checked legislator-to-committee link or the lobbyist register. Rebuild "
     "with `scripts/finance_name_eval.py harvest-searches`; method in "
     "docs/implementation/finance-name-matching-eval.md."
@@ -174,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
         "--limit",
         type=int,
         default=3,
-        help="Finance search shows 3 results per group by default",
+        help="Alethical.AI search shows 3 results per group by default",
     )
     s.add_argument("--show", type=int, default=40)
     s.set_defaults(func=search)

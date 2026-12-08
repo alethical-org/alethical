@@ -181,7 +181,7 @@ Each block retains its existing public-reader state, official source URL, source
 identifiers, payment dates, exact decimal amounts, total rows and `has_more`; only the
 latest 5 rows are embedded. An unavailable block never becomes zero. These rows
 show that registration's activity, not who funded an individual mailer. Only existing
-public campaign-money services are used; protected Finance research is not exposed.
+public campaign-money services are used; protected Alethical.AI research is not exposed.
 At most 3 registrations are read per analysis, each database statement bounded to
 10 seconds. Further alternatives say `not_loaded`.
 

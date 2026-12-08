@@ -22,7 +22,7 @@ def _row_scope(model, snapshot_id, numbers):
 def matching_invoices(db, *, snapshot_id, row_numbers):
     """Return a link only for one distinct checked invoice on the exact row.
 
-    Read checks for candidate files only. Use the same Finance withdrawal,
+    Read checks for candidate files only. Use the same Alethical.AI withdrawal,
     correction and expense-currentness readers as the station-file screen.
     No copied private evidence or reviewer identity leaves this projection.
     """

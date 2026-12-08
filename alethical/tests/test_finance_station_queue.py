@@ -1,4 +1,4 @@
-"""The Finance queue uses originals and suggestions never become checks."""
+"""The Alethical.AI queue uses originals and suggestions never become checks."""
 
 # ruff: noqa: F811 -- pytest fixtures are imported below
 from datetime import timedelta

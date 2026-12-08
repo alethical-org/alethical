@@ -2071,7 +2071,7 @@ def _app_source(
     collection_id=None,
     generation_id=None,
 ):
-    """Build only a typed Finance app address, never a request-controlled origin."""
+    """Build only a typed Alethical.AI app address, never a request-controlled origin."""
     election = context["election_key"]
     if not re.fullmatch(
         r"mn-[0-9]{4}-[0-9]{2}-[0-9]{2}-(general|primary|special)", election

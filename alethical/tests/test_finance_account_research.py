@@ -1,4 +1,4 @@
-"""The Finance account screens operate on distinct source rows and registration numbers."""
+"""The Alethical.AI account screens operate on distinct source rows and registration numbers."""
 
 # ruff: noqa: F811
 from datetime import date

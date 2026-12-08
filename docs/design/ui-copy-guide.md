@@ -190,7 +190,7 @@ shown back to the reader keeps its source wording, state included. Approved on
 
 ### Display dollar amounts without cents
 
-Across Alethical, including Finance, display dollar amounts as whole dollars by
+Across Alethical, including Alethical.AI, display dollar amounts as whole dollars by
 dropping the cents, never rounding. This covers screens, reports, drawings, prose,
 tables, charts, tooltips, cards, payment details, source-evidence summaries and
 accessible equivalents. Both $1,500.00 and $1,500.99 display as $1,500;
@@ -219,7 +219,7 @@ drawing-review or release holds.
 Use the fewest words that preserve the reader's meaning. When a column, row or
 field label already identifies the value, use **Unavailable**, not **Amount not
 available**, **Amount N/A** or **N/A**. Apply this across Alethical, including
-Finance, in tables, cards, charts, source-evidence summaries and accessible
+Alethical.AI, in tables, cards, charts, source-evidence summaries and accessible
 equivalents. Keep the field identity in the accessible context and in standalone
 messages; do not remove words needed to tell the reader what is unavailable.
 

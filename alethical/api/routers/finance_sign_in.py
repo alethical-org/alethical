@@ -77,7 +77,7 @@ async def request_code(payload: CodeRequest, background: BackgroundTasks) -> dic
         raise _unavailable() from None
     challenge = finance_sign_in.new_challenge()
     # Only the hand-off waits for the answer to go, and it takes no time; the
-    # list check, the caps and the email run on Finance's own sending threads.
+    # list check, the caps and the email run on Alethical.AI's own sending threads.
     background.add_task(finance_sign_in.schedule_delivery, email, challenge)
     return {"data": {"status": "accepted", "challenge": challenge}}
 

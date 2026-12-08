@@ -1,4 +1,4 @@
-"""Dated campaign expense reports behind Finance's shared access check."""
+"""Dated campaign expense reports behind Alethical.AI's shared access check."""
 
 from typing import Annotated, Literal
 

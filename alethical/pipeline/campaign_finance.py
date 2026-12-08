@@ -2741,7 +2741,7 @@ def publish(
             )
             db.execute(delete(spec.table).where(spec.table.snapshot_id == snapshot.id))
             copy_rows(db, spec, source)
-        # The Finance graph's groups for these rows, written in this transaction
+        # The Alethical.AI graph's groups for these rows, written in this transaction
         # so the live pointer never names a snapshot with a half-built summary.
         # A reused snapshot keeps its summary; one loaded before the summary
         # existed gets it here.

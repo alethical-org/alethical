@@ -1,4 +1,4 @@
-"""Finance identity browsing stays grounded in exact source rows and saved claims."""
+"""Alethical.AI identity browsing stays grounded in exact source rows and saved claims."""
 
 # ruff: noqa: F811 -- pytest fixtures arrive as parameters named after the imports
 

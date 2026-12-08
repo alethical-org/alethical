@@ -1,4 +1,4 @@
-"""Private Finance spelling suggestions; every spelling keeps its own records."""
+"""Private Alethical.AI spelling suggestions; every spelling keeps its own records."""
 
 from alethical.api.finance_source_routes import FinanceSourceRoute
 from fastapi import APIRouter, Depends, Query
