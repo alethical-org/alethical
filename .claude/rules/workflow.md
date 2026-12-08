@@ -343,23 +343,24 @@ updates and independently inspect the live behaviour before reporting completion
       working on the change writes it; otherwise 1 helper does. Revisit affected rows
       after any later commit.
 
-    - **Every PR must include current `main` before merging.** The merge queue is
-      off. Keep strict up-to-date branch protection, admin enforcement and the 4
-      required GitHub Actions checks: `changes`, `backend`, `frontend` and
-      `description-checks`. Read the remote PR head immediately before arming squash
-      auto-merge, require it to match the reviewed local head, and bind the action to
-      it with `gh pr merge --auto --squash --match-head-commit "$pr_head"`. Never use
-      an admin bypass. Dependabot follows the same protections.
+    - **Every PR merges through GitHub's merge queue.** Keep strict up-to-date
+      branch protection, admin enforcement and the 4 required GitHub Actions checks:
+      `changes`, `backend`, `frontend` and `description-checks`. Read the remote PR
+      head immediately before arming squash auto-merge, require it to match the
+      reviewed local head, and bind the action to it with `gh pr merge --auto
+      --squash --match-head-commit "$pr_head"`; once the PR's own checks pass, that
+      places it in the queue. The queue (rule set 18447273: squash, up to 5 entries
+      tested at once, 1 merged at a time) tests each entry on top of current `main`
+      and every entry ahead of it, and merges it only when that combined commit
+      passes. Never use an admin bypass. Dependabot follows the same protections.
 
-    - **"CI-green" means the tested code includes the current `main`.** Fetch main
-      and verify it is an ancestor of the PR head with `git merge-base --is-ancestor
-      origin/main HEAD`. If main moved, merge it into your own branch, resolve any
-      conflicts, push and wait for new checks on that head. Rerunning an old head
-      without updating its base is not enough. Check identities and ancestry, not
-      commit timestamps or a cached PR summary. GitHub's strict protection must stay
-      on: it blocks a stale merge even if main moves after your local check.
-      Two PRs that pass alone can fail together without a text conflict; the second
-      must include and test the first before it lands. Review still applies.
+    - **"CI-green" means the queue's combined commit passed.** Two PRs that pass
+      alone can fail together without a text conflict; the queue's `merge_group`
+      run is where that is caught, so a PR's own green run is necessary but not
+      sufficient. Do not merge `main` into a waiting PR just to keep up: when main
+      moves, the queue retests the entry and the PR's own checks stay valid. Merge
+      `main` in only to resolve a conflict GitHub reports. Check identities, not
+      commit timestamps or a cached PR summary. Review still applies.
 
     - **Verify against the head SHA, not the PR view, and wait on the required checks by
       name.** `gh pr checks` can lag a force-push and report the previous commit's green.
