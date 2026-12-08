@@ -5693,11 +5693,21 @@ class CampaignFinanceOfficerRun(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     # running, published, or rejected (too many failures to replace the last run).
     status: Mapped[str] = mapped_column(String(20), nullable=False)
-    requested: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    read: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    without_officers: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    failures: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
-    covered_years: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    requested: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    read: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    without_officers: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    failures: Mapped[list] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
+    covered_years: Mapped[list] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
 
     __table_args__ = (Index("ix_cf_officer_run_kind_status", "source_kind", "status"),)
 
