@@ -17,6 +17,7 @@ import hashlib
 import gzip
 import json
 import threading
+import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -1557,14 +1558,16 @@ def test_the_replaced_snapshot_keeps_its_rows_for_one_generation_then_loses_them
 def test_publishing_refuses_a_run_older_than_the_live_snapshot(
     db, board, store
 ) -> None:
-    published = publish_first(db, board, store)
+    publish_first(db, board, store)
     stale = filings.FilingsRun(
         years=[2025],
         segments=[(2024, 2025)],
         fetch_started_at=datetime.now(UTC) - timedelta(days=1),
     )
-    stale.snapshot_id = published.snapshot_id
-    stale.record_set_hash = published.record_set_hash
+    # A different set of figures: the live set itself is already published, which is
+    # not a refusal (see the duplicate-import test).
+    stale.snapshot_id = uuid.uuid4()
+    stale.record_set_hash = "a-different-set"
     with pytest.raises(filings.CampaignFinanceFilingsRefusal, match="older"):
         filings.publish_filings(db, stale, ingestion_run_id=None, notes=None)
 
@@ -1963,6 +1966,53 @@ def test_a_filer_dropped_from_the_register_is_retained_through_2_refreshes(
         ]
         == 1
     )
+
+
+@pytest.mark.parametrize("compared_against_previous", [True, False])
+def test_a_duplicate_import_finishing_late_leaves_the_live_register_alone(
+    db, board, store, compared_against_previous
+) -> None:
+    """2 imports of the same figures share 1 snapshot. When one publishes it while the
+    other is still running, the late one finds its own snapshot already live and writes
+    nothing. Rewriting it would replace the rows readers are using and drop the filers
+    kept from earlier registers, because retention only runs when the live snapshot
+    and the new one differ. It is not an error either: the figures are on the site."""
+    first = publish_first(db, board, store)
+    board.dropped_filers.add("18999")
+    board.amount_overrides[("11880", 2025)] = {"Individuals contributions": "$1.00"}
+    late = refresh(db, board, store)
+    assert late.published and late.retained == ["18999"]
+
+    def rows_of(table):
+        # A row's transaction stamp changes whenever it is deleted and written again.
+        return set(
+            db.execute(
+                text(f"SELECT xmin::text FROM {table} WHERE snapshot_id = :s"),
+                {"s": late.snapshot_id},
+            ).scalars()
+        )
+
+    tables = ("cf_filer", "cf_filing_report", "cf_filing")
+    before = {table: rows_of(table) for table in tables}
+    late.published = False
+    late.unchanged = False
+
+    published_id = filings.publish_filings(
+        db,
+        late,
+        ingestion_run_id=None,
+        notes=None,
+        expected_baseline_snapshot_id=(
+            first.snapshot_id if compared_against_previous else None
+        ),
+    )
+
+    assert {table: rows_of(table) for table in tables} == before
+    kept = _filer_row(db, late.snapshot_id, "18999")
+    assert kept.retained_from_snapshot_id == first.snapshot_id
+    assert published_id == late.snapshot_id
+    assert filings.live_filings_snapshot(db).id == late.snapshot_id
+    assert late.unchanged and not late.published
 
 
 def test_a_retained_filer_takes_its_date_from_the_recent_terminations_list(
