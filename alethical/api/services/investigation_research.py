@@ -110,6 +110,8 @@ class ResearchScope(BaseModel):
     payer: str = Field("", max_length=30)
     subject_kind: str = ""
     subject: str = Field("", max_length=500, pattern="^[^\x00]*$")
+    recipient: str = Field("", max_length=1500, pattern="^[^\x00]*$")
+    gifts_only: bool = False
     client_type: str = Field("", max_length=80)
     industry: str = Field("", max_length=100)
     account_type: str = ""
@@ -158,6 +160,14 @@ def sort_options(s):
     return []
 
 
+def _individual_history(scope):
+    return (scope.topic, scope.tab, scope.subject_kind) == (
+        "donors",
+        "giving-history",
+        "individuals",
+    ) and bool(scope.subject)
+
+
 def check(scope: ResearchScope) -> ResearchScope:
     if scope.sort == "newest" and scope.tab in {
         "payments",
@@ -181,6 +191,18 @@ def check(scope: ResearchScope) -> ResearchScope:
         raise HTTPException(422, "Client filters are available on the Clients tab")
     if scope.client_type and scope.client_type not in lobbying.CLIENT_TYPES:
         raise HTTPException(422, "Choose an available client type")
+    if scope.gifts_only and not (
+        _individual_history(scope) or (scope.topic, tab) == ("donors", "individuals")
+    ):
+        raise HTTPException(422, "The gifts filter is available for individual donors")
+    if scope.recipient and not _individual_history(scope):
+        raise HTTPException(422, "Choose an individual’s filed giving history first")
+    if scope.recipient:
+        kind, separator, value = scope.recipient.partition(":")
+        if not separator or not (
+            (kind in {"reg", "name"} and value) or (kind == "missing" and not value)
+        ):
+            raise HTTPException(422, "Choose a filed recipient")
     if scope.subject or scope.subject_kind:
         allowed = {
             ("donors", "giving-history"): {
@@ -236,6 +258,8 @@ class SourceList:
     gaps: list[str] = field(default_factory=list)
     known_total: int | None = None
     donor_recipient_count: object | None = None
+    donor_gifts: object | None = None
+    giving_years: object | None = None
     expense_release: object = None
     kind: str = "record"
     session_name: str | None = None
@@ -298,7 +322,11 @@ def _money(db, s):
     expenses = s.topic == "vendors" or s.tab == "expenditures"
     slot = release.expenditures if expenses else release.contributions
     version = str(release.id)
-    if s.year and not committee_finance._covers_year(db, release, slot.dataset, s.year):
+    individual_history = _individual_history(s)
+    missing_year = s.year and not committee_finance._covers_year(
+        db, release, slot.dataset, s.year
+    )
+    if missing_year and not individual_history:
         return SourceList(
             None,
             version,
@@ -398,9 +426,33 @@ def _money(db, s):
             stmt = _donor_type(
                 stmt.where(g.contributor == s.subject), s.subject_kind, g
             )
+        giving_years = None
+        if individual_history:
+            giving_years = (
+                stmt.with_only_columns(g.year)
+                .where(g.receipt_type == "Contribution", g.year.is_not(None))
+                .distinct()
+                .order_by(g.year.desc())
+            )
         stmt = _year(_search(stmt, s.q, g.recipient, g.contributor), g.year, s)
+        gifts = (
+            stmt.where(g.receipt_type == "Contribution") if individual_history else None
+        )
+        if s.gifts_only or s.recipient:
+            stmt = gifts
+        if s.recipient:
+            kind, _, lookup = s.recipient.partition(":")
+            if kind == "reg":
+                stmt = stmt.where(g.recipient_reg_num == lookup)
+            else:
+                stmt = stmt.where(func.nullif(g.recipient_reg_num, "").is_(None))
+                stmt = stmt.where(
+                    g.recipient == lookup
+                    if kind == "name"
+                    else func.nullif(g.recipient, "").is_(None)
+                )
         return SourceList(
-            stmt,
+            None if missing_year else stmt,
             version,
             BOARD,
             slot.source_url,
@@ -408,6 +460,13 @@ def _money(db, s):
             order=("row_order",),
             kind="contribution",
             source_id=str(slot.snapshot_id),
+            donor_gifts=gifts,
+            giving_years=giving_years,
+            gaps=[
+                f"The published {slot.dataset.value} file has no records for {s.year}"
+            ]
+            if missing_year
+            else [],
         )
     if s.topic == "donors" and s.tab == "overview":
         measured, retained_rows = db.execute(
@@ -479,6 +538,8 @@ def _money(db, s):
     )
     stmt = select(*cols).where(g.snapshot_id == slot.snapshot_id)
     stmt = _donor_type(stmt, s.tab, g)
+    if s.gifts_only:
+        stmt = stmt.where(g.receipt_type == "Contribution")
     search_fields = [g.recipient if recipient else entity]
     if s.tab == "individuals":
         search_fields.append(g.contrib_employer_name)
@@ -1219,7 +1280,14 @@ def _record(s, src, row):
         # A filtered aggregate is not interchangeable with the same name or year in a different query.
         unused = {
             name
-            for name in ("client_type", "industry", "session", "chamber")
+            for name in (
+                "recipient",
+                "gifts_only",
+                "client_type",
+                "industry",
+                "session",
+                "chamber",
+            )
             if not getattr(s, name)
         }
         if not s.subject:
@@ -1260,6 +1328,7 @@ def _record(s, src, row):
                 "subject_kind": s.tab,
                 "subject": row["_filed_name"],
                 "version": version,
+                **({"gifts_only": "true"} if s.tab == "individuals" else {}),
                 **({"year": s.year} if s.year else {}),
             }
         )
@@ -1375,7 +1444,9 @@ def _page_shape(s, version, findings, total, gaps, offset, state="ready"):
         tabs=tabs(s.topic),
         active_tab=s.tab,
         sort_options=sort_options(s),
-        scope=s.model_dump(),
+        scope=s.model_dump(
+            exclude={key for key in ("recipient", "gifts_only") if not getattr(s, key)}
+        ),
         findings=findings,
         total=total,
         source_version=version,
@@ -1570,6 +1641,52 @@ def _ordered(query, rel, src):
     return query
 
 
+def _donor_recipients(db, gifts):
+    """One registered recipient across spellings; separate literal names when unregistered."""
+    rows = gifts.subquery()
+    registration = func.nullif(rows.c.registration, "")
+    filed = func.nullif(rows.c.recipient, "")
+    unregistered_name = case((registration.is_(None), filed))
+    amount = _safe_sum(rows.c.amount)
+    name = func.min(filed)
+    grouped = (
+        select(
+            registration.label("registration"),
+            name.label("name"),
+            func.count().label("count"),
+            amount.label("amount"),
+            (func.count() - func.count(rows.c.amount)).label("missing"),
+        )
+        .group_by(registration, unregistered_name)
+        .order_by(
+            amount.desc().nulls_last(),
+            name.asc().nulls_last(),
+            registration.asc().nulls_last(),
+        )
+    )
+    result = []
+    for row in db.execute(grouped).mappings():
+        reg, label = row["registration"], row["name"]
+        key = (
+            "reg:" + reg
+            if reg is not None
+            else "name:" + label
+            if label is not None
+            else "missing:"
+        )
+        result.append(
+            {
+                "key": key,
+                "name": label or "Recipient not reported",
+                "registration": reg,
+                "count": row["count"],
+                "amount": _scalar(row["amount"]),
+                "missing": row["missing"],
+            }
+        )
+    return result
+
+
 def read(db, scope, *, limit=25, offset=0, version=None, ids=None, freeze=False):
     try:
         s = check(ResearchScope.model_validate(scope))
@@ -1585,7 +1702,7 @@ def read(db, scope, *, limit=25, offset=0, version=None, ids=None, freeze=False)
             raise HTTPException(
                 409, "Open an available source before saving these records"
             )
-        return _page_shape(
+        page = _page_shape(
             s,
             None,
             [],
@@ -1594,6 +1711,9 @@ def read(db, scope, *, limit=25, offset=0, version=None, ids=None, freeze=False)
             offset,
             "unavailable",
         )
+        if src is not None and src.giving_years is not None:
+            page["giving_years"] = list(db.scalars(src.giving_years))
+        return page
     _pin(src.version, version)
     # The recipient count is not a sort key. Rank donor names using records
     # and amounts, then count distinct recipients for just the visible names.
@@ -1716,6 +1836,9 @@ def read(db, scope, *, limit=25, offset=0, version=None, ids=None, freeze=False)
     if wanted is not None and wanted != {r["id"] for r in found}:
         raise HTTPException(422, "A selected record is outside this list")
     page = _page_shape(s, src.version, found, total, src.gaps, offset)
+    if not freeze and wanted is None and src.donor_gifts is not None:
+        page["recipients"] = _donor_recipients(db, src.donor_gifts)
+        page["giving_years"] = list(db.scalars(src.giving_years))
     if not freeze and (s.topic, s.tab) == ("lobbying", "clients-and-organizations"):
         page["client_filters"] = lobbying.classification_options()
     if s.session:

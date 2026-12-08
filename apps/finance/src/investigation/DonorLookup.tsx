@@ -9,6 +9,7 @@ import { formatMoney } from '../ui/money';
 type Donor = {
   id: string;
   title: string;
+  path?: string;
   fields: { itemized_amount: string | null; records: number };
   profiles?: { id: string; name: string; path: string }[];
 };
@@ -26,12 +27,13 @@ export function DonorLookup({
   change: (q: string) => void;
 }) {
   const [draft, type, apply] = useLiveSearch(query, from, change);
-  const params = new URLSearchParams({ tab: 'individuals', q: query });
+  const params = new URLSearchParams({ tab: 'individuals', q: query, gifts_only: 'true' });
   if (year) params.set('year', year);
   const more = '/research/donors?' + params;
   const path = query.trim()
     ? apiPath(['finance', 'research', 'donors'], {
         tab: 'individuals',
+        gifts_only: true,
         q: query,
         year,
         limit: 10,
@@ -115,12 +117,15 @@ export function DonorLookup({
               <li key={row.id} className="inv-record">
                 <Link
                   to={withFrom(
-                    '/money/names?' +
-                      new URLSearchParams({
-                        q: row.title,
-                        role: 'donor',
-                        ...(year ? { year } : {}),
-                      }),
+                    row.path ??
+                      '/research/donors?' +
+                        new URLSearchParams({
+                          subject: row.title,
+                          subject_kind: 'individuals',
+                          tab: 'giving-history',
+                          gifts_only: 'true',
+                          ...(year ? { year } : {}),
+                        }),
                     from,
                   )}
                 >

@@ -452,3 +452,64 @@ it('uses the client filters within Research and retains the exact source on the 
   expect(new URLSearchParams(location.search).get('industry')).toBe('Trucking');
   expect(host.querySelector('a[href="https://www.mntrucking.org/about-the-mta"]')).toBeTruthy();
 });
+
+it('opens a ranked donor’s full recipient chart and filters gift pages by registration', async () => {
+  const recipients = [
+    {
+      key: 'reg:100',
+      name: 'Example Fund',
+      registration: '100',
+      count: 100,
+      amount: '10500',
+      missing: 0,
+    },
+    {
+      key: 'reg:101',
+      name: 'Example Fund',
+      registration: '101',
+      count: 25,
+      amount: '355',
+      missing: 0,
+    },
+  ];
+  const seen: URL[] = [];
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input);
+    seen.push(url);
+    return Response.json({
+      data: {
+        ...result('donors', 'giving-history'),
+        recipients,
+        giving_years: [2026, 2025],
+        total: url.searchParams.has('recipient') ? 25 : 125,
+      },
+    });
+  });
+  await act(async () => {
+    navigate(
+      '/research/donors?tab=giving-history&subject_kind=individuals&subject=Example&gifts_only=true',
+    );
+    root.render(<ResearchTopic topic="donors" />);
+  });
+  await wait();
+  expect(host.textContent).toContain('125 gifts · Total giving $10,855');
+  expect(host.querySelectorAll('.giving-recipients li')).toHaveLength(2);
+  const second = host.querySelectorAll<HTMLButtonElement>('.giving-recipients button')[1];
+  await act(async () => second.click());
+  await wait();
+  expect(seen.at(-1)?.searchParams.get('recipient')).toBe('reg:101');
+  expect(document.activeElement?.id).toBe('donor-contributions');
+  expect(host.querySelector('.inv-topic-results-bar')?.textContent).toContain('25 contributions');
+  const next = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Next')!;
+  await act(async () => next.click());
+  await wait();
+  for (const key of ['offset', 'limit']) expect(seen.at(-1)?.searchParams.get(key)).toBe('10');
+  expect(seen.at(-1)?.searchParams.get('recipient')).toBe('reg:101');
+  const clear = [...host.querySelectorAll('button')].find((b) =>
+    b.textContent?.startsWith('Clear recipient filter'),
+  )!;
+  await act(async () => clear.click());
+  await wait();
+  expect(seen.at(-1)?.searchParams.has('recipient')).toBe(false);
+  expect(seen.at(-1)?.searchParams.get('subject')).toBe('Example');
+});
