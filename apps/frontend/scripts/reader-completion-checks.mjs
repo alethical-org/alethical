@@ -245,8 +245,10 @@ export async function runReaderChecks(options) {
       await expect(page).toHaveURL(/\/blog\/research\/[^/?]+(?:\?[^#]*)?$/);
       activeCheck = 'research-article-has-title';
       await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      // An earlier screen can stay mounted but hidden; the reader sees this one.
       const returnLink = page
         .getByRole('link', { name: 'Back to Research reports', exact: true })
+        .filter({ visible: true })
         .first();
       activeCheck = 'research-article-has-return-link';
       await expect(returnLink).toBeVisible();
