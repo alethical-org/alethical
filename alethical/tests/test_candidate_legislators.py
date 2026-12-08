@@ -113,6 +113,19 @@ def test_matching_name_alone_does_not_attach_another_source_identity(subject, fi
     assert links.confirmed_legislator(db, profile, today=TODAY) is None
 
 
+def test_house_member_saved_under_the_old_address_keeps_its_reviewed_link(subject):
+    db, profile, period, evidence = subject
+    evidence["member_source_url"] = "https://www.house.mn.gov/members/profile/15498"
+    period.profile_url = (
+        "https://www.house.leg.state.mn.us/members/members.asp?id=15498"
+    )
+    assert links.confirmed_legislator(db, profile, today=TODAY) is not None
+    period.profile_url = (
+        "https://www.house.leg.state.mn.us/members/members.asp?id=15499"
+    )
+    assert links.confirmed_legislator(db, profile, today=TODAY) is None
+
+
 def test_missing_current_service_is_unknown_not_former(subject):
     db, profile, period, _ = subject
     period.is_current = False
