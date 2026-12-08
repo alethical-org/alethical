@@ -2909,8 +2909,9 @@ def publish_filings(
     )
     # 2 runs that read the same figures share 1 snapshot. If the other one published it
     # while this one ran, the figures are already live and rewriting them would replace
-    # the rows readers are using, and drop the filers kept from earlier registers,
-    # because retention below only runs when the live snapshot and this one differ.
+    # the rows readers are using, and drop the filers kept from earlier registers and
+    # the filing dates filled in since, because both are only carried forward below
+    # when the live snapshot and this one differ.
     if current is not None and current.id == run.snapshot_id:
         run.unchanged = True
         db.commit()

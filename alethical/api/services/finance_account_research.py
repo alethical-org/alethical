@@ -263,9 +263,10 @@ def _accounts(db, filings, release, year, kind, subtype, q, limit, offset):
 # moves the ids and starts a fresh entry. The API runs 1 process, so every reader
 # after the first, and the first after a warm start, skips the 170,000-row count.
 # The date is in the key because account presence in the current year depends on
-# today's date. The one change made to a live register in place is an operator
-# restoring a dropped committee-year (restore_lost_filer_years), so a saved answer
-# also expires after 30 minutes and that change shows within half an hour.
+# today's date. Operators also change a live register in place, by restoring a
+# dropped committee-year (restore_lost_filer_years) or filling in report filing dates
+# (scripts/backfill_campaign_finance_filed_dates.py), so a saved answer also expires
+# after 30 minutes and those changes show within half an hour.
 OVERVIEW_SAVED_SECONDS = 30 * 60
 _overview_saved: dict[tuple, tuple] = {}
 _overview_lock = threading.Lock()

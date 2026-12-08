@@ -905,8 +905,9 @@ the same as passing them against the set that is live when it publishes. Four: *
 totals run whose set is already live writes nothing**. 2 runs that read the same
 figures share 1 snapshot, so when one publishes it while the other is still running,
 the late one finds it live inside the lock and finishes as unchanged. Rewriting it would
-replace the rows readers are using and drop the committees kept from earlier registers,
-which are only carried forward when the live set and the new one differ. The payments
+replace the rows readers are using and drop what is only carried forward when the live
+set and the new one differ: the committees kept from earlier registers and the report
+filing dates filled in since. The payments
 loader already keeps the rows of a set it finds loaded.
 
 ### H2 — What each committee itself reported, and the filer directory
