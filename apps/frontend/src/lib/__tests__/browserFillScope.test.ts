@@ -11,7 +11,6 @@ const EXPECTED_CONSUMERS = [
   'components/auth/CodeField.tsx',
   'components/auth/EmailField.tsx',
   'components/auth/PasswordField.tsx',
-  'components/home/HomeCandidateFinder.tsx',
   'components/home/HomeLegislatorFinder.tsx',
   'screens/redesign/ContactUsScreen.tsx',
 ] as const;

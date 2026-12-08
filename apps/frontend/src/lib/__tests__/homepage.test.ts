@@ -6,34 +6,82 @@ import { describe, expect, it } from 'vitest';
 
 import {
   HOME_BILL_GROUP_CONTINUATIONS,
+  HOME_FEATURED_READING,
+  HOME_FINANCE_TASK,
+  HOME_MAIL_BODY,
   HOME_PUBLIC_INTRO,
-  HOME_PUBLIC_MONEY_BODY,
-  HOME_PUBLIC_MONEY_CTA,
-  HOME_PUBLIC_BILLS_BODY,
   HOME_PUBLIC_SERVICES_BODY,
-  MONEY_PROMO_BODY,
-  MONEY_PROMO_CTA,
+  HOME_TASKS,
 } from '../homepage';
+import {
+  PUBLISHED_RESEARCH,
+  piecePath,
+  pieceReadingMinutes,
+  publishedSets,
+  setReadingMinutes,
+} from '../research';
 
-describe('signed-out copy is separate from signed-in Home', () => {
-  it('keeps the introduction broad and puts the plain-language promise in bills', () => {
+describe('signed-out Home copy', () => {
+  it('keeps the broad introduction', () => {
     expect(HOME_PUBLIC_INTRO).toBe(
       'We turn scattered public records into clear information you can use. Understand what’s happening, check the evidence, and get practical support to act on what you learn.',
-    );
-    expect(HOME_PUBLIC_INTRO).not.toContain('plain-language');
-    expect(HOME_PUBLIC_BILLS_BODY).toBe(
-      'Bill summaries and progress, legislator profiles and votes',
     );
     expect(HOME_PUBLIC_SERVICES_BODY).toContain('Political intelligence');
   });
 
-  it('keeps the approved public wording shared across home layouts', () => {
-    expect(HOME_PUBLIC_MONEY_BODY).toBe(MONEY_PROMO_BODY);
-    expect(HOME_PUBLIC_MONEY_CTA).toBe('Search the money records');
-    expect(MONEY_PROMO_BODY).toBe(
-      'Explore records of campaign donations, political spending, and lobbying. Browse campaign money by legislator, committee, or race.',
+  it('prints the 3 tasks in the approved order and wording', () => {
+    expect(HOME_TASKS.map((task) => [task.title, task.cta, task.href])).toEqual([
+      ['Find candidates', 'Search candidates', '/candidates'],
+      ['Campaign finance and lobbying', 'Explore records', '/money'],
+      ['Explore bills', 'Search bills', '/bills'],
+    ]);
+    expect(HOME_TASKS[1].body).toBe(
+      'See who gives to Minnesota campaigns, who gets paid, and who spends money on lobbying',
     );
-    expect(MONEY_PROMO_CTA).toBe('Search the money records');
+    expect(HOME_TASKS[2].body).toBe(
+      'Read bill summaries, check their status, and see how legislators voted',
+    );
+    expect(HOME_FINANCE_TASK).toBe(HOME_TASKS[1]);
+    expect(HOME_MAIL_BODY).toBe(
+      'See who paid for your mailer and what public records show about them',
+    );
+  });
+
+  it('promises only the candidate search /candidates answers today', () => {
+    // Name and district search is the undesigned candidate finder (Step 2).
+    expect(HOME_TASKS[0].body).toBe('Find your ballot by address');
+    expect(HOME_TASKS[0].body).not.toMatch(/name|district/i);
+  });
+});
+
+describe('featured reading matches the pieces it names', () => {
+  const dateLabel = (iso: string) =>
+    new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+
+  it.each([0, 1])('prints piece %i’s own address, minutes and date', (index) => {
+    const item = HOME_FEATURED_READING[index];
+    const piece = PUBLISHED_RESEARCH.find((entry) => entry.title === item.title)!;
+    expect(piece).toBeDefined();
+    expect(item.href).toBe(piecePath(piece));
+    expect(item.route.params.slug).toBe(piece.slug);
+    expect(item.meta).toEqual([
+      `${pieceReadingMinutes(piece)} min ·`,
+      `Published ${dateLabel(piece.publishedOn)}`,
+    ]);
+  });
+
+  it('prints the guide set’s own address, count and minutes', () => {
+    const item = HOME_FEATURED_READING[2];
+    const set = publishedSets().find((group) => group.name === item.title)!;
+    expect(set).toBeDefined();
+    expect(item.href).toBe(`/blog/sets/${set.slug}`);
+    expect(item.route.params.slug).toBe(set.slug);
+    expect(item.meta).toEqual([`${set.pieces.length} guides ·`, `${setReadingMinutes(set)} min`]);
   });
 });
 
@@ -74,7 +122,7 @@ describe('the example answer names the law in the record’s own words', () => {
   it('starts the privacy promise on the second summary line', () => {
     expect(cardSource()).toContain(
       String.raw`ban addictive features,{'\n'}and default
-        their accounts to the strictest privacy`,
+        their accounts to the strictest privacy settings`,
     );
   });
 });

@@ -1472,7 +1472,7 @@ describe('first-response page tags', () => {
       const { body, status } = await serve({ path });
       expect(status).toBe(200);
       // The tab carries the page's own name, because the page shows no title.
-      expect(body).toContain(`<title>${READ_PAGE_NAME} | Alethical</title>`);
+      expect(body).toContain(`<title>${READ_PAGE_NAME.replace('&', '&amp;')} | Alethical</title>`);
       expect(body).toContain('<link rel="canonical" href="https://www.alethical.com/blog"');
     }
   });
@@ -1492,7 +1492,7 @@ describe('first-response page tags', () => {
     const { body, status } = await serve({ path: '/blog' });
 
     expect(status).toBe(200);
-    expect(body).toContain(`<h1>${READ_PAGE_NAME}</h1>`);
+    expect(body).toContain(`<h1>${READ_PAGE_NAME.replace('&', '&amp;')}</h1>`);
     expect(body).toContain(
       'Articles, research, debates and guides that help you understand Minnesota government',
     );

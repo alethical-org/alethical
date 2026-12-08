@@ -59,11 +59,12 @@ Research and Guide are 2 traits, not 2 mutually exclusive kinds. §2.7 explains 
 
 Approved on 27 Aug 2026, except where a different date is given.
 
-### Media first release
+### Research & reports section name
 
-The public section is named **Media**. Its stable index remains `/blog`; existing
-article, topic, guide, report, event and collection addresses stay valid. The shared
-menu order is Media, Money, Search, About, then the account action.
+The public section is named **Research & reports**. Its stable index remains `/blog`;
+existing article, topic, guide, report, event and collection addresses stay valid. It is
+the first row of the shared **More** menu (`docs/product-onboarding/site-navigation-guide.md`),
+and return links to it read **Back to Research & reports**.
 
 The index presents **Articles, Research reports, Debates and recordings, Guides** in
 that order, in both visible and accessible reading order. Articles replaces the
@@ -487,7 +488,7 @@ any change to a posted piece with the Alethical team.
 
 ### 2.15 The section is Blog and its permanent addresses start with `/blog`
 
-The section name in this historical decision is superseded by [Media first release](#media-first-release). Its permanent `/blog` addresses remain in force.
+The section name in this historical decision is superseded by [Research & reports section name](#research--reports-section-name). Its permanent `/blog` addresses remain in force.
 
 Approved on 30 Sep 2026: Blog is the permanent section name in navigation,
 addresses and all related references, replacing Read.

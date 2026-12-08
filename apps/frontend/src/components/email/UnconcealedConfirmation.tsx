@@ -227,7 +227,7 @@ export function UnconcealedConfirmation({
         {phase === 'success' ? (
           <View style={styles.actions}>
             <EmailButton
-              label="Back to Money in politics"
+              label="Back to Campaign finance and lobbying"
               onPress={onBack}
               kind="green"
               fullWidth

@@ -6,8 +6,10 @@ import ts from 'typescript';
 const SRC = join(__dirname, '..', '..');
 
 const legacyTextArrowLimits: Record<string, number> = {
-  // October22 homepage handoff explicitly preserves the Services CTA's typed arrow.
+  // The final December homepage design draws a typed arrow in its outline buttons
+  // (Explore our services) and its green task buttons (task panel, finance card).
   'components/home/HomeFeatureCards.tsx': 1,
+  'components/home/HomeTasks.tsx': 2,
   'components/read/SetBox.tsx': 1, // Approved Open group page action.
   'screens/redesign/ReadScreen.tsx': 1, // Approved collection link arrow.
   'components/billDetail/CitationCard.tsx': 1,

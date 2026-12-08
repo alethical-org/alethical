@@ -84,7 +84,7 @@ describe('the nav row that names the page being viewed', () => {
     expect(currentNavItemId('/money#lanes')).toBe('search-campaign-money');
   });
 
-  it('marks the Money in politics row on /money, and never the Search menu', () => {
+  it('marks the Campaign finance and lobbying row on /money, and never the Search menu', () => {
     // A dropdown trigger opens a panel and is not a page, so it can never be
     // named here: this returns row ids only, and 'search' is not one.
     expect(currentNavItemId('/money')).toBe('search-campaign-money');

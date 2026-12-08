@@ -2,7 +2,7 @@
 
 <!-- describes: apps/frontend/src/components/campaignMoney/MoneyDetailsBundle.ts, apps/frontend/src/components/campaignMoney/MoneyDetailsOnDemand.tsx, apps/frontend/src/hooks/useCampaignMoneyYearStates.ts, apps/frontend/src/lib/committeeMoneyPreferences.ts, apps/frontend/src/lib/campaignMoneyDetailsPageCopy.ts, apps/frontend/src/lib/campaignMoneyPreferences.ts, apps/frontend/src/lib/groupedOutsideSpendingCopy.ts, apps/frontend/src/lib/committeeOutsideSpending.ts, apps/frontend/src/components/campaignMoney/CommitteeNoticesCard.tsx, apps/frontend/src/components/campaignMoney/DisclosureStatementPanel.tsx, apps/frontend/src/lib/committeeNotices.ts, apps/frontend/src/lib/disclosureStatementCopy.ts, apps/frontend/src/components/campaignMoney/UnlinkedStatementsCard.tsx, alethical/api/services/committee_notices.py -->
 
-# How the Money in politics section works
+# How the Campaign finance and lobbying section works
 
 <!-- describes: apps/frontend/src/lib/moneyLandingSources.ts, apps/frontend/src/screens/redesign/ShortPostsScreen.tsx, apps/frontend/src/components/read/TopicPieceCard.tsx, apps/frontend/src/components/shortPosts/ShortPostArticle.tsx, apps/frontend/src/components/shortPosts/ShortPostChart.tsx, apps/frontend/src/lib/shortPostSelection.ts, apps/frontend/src/lib/shortPosts.ts, apps/frontend/src/lib/researchIndex.ts, apps/frontend/src/lib/researchIndexValidation.ts, apps/frontend/scripts/generate-editorial-articles.mjs, apps/frontend/src/lib/researchPieces/organizationsBothParties.ts, apps/frontend/src/lib/researchPieces/lobbyistGiving.ts -->
 
@@ -47,9 +47,10 @@ The landing and pure record-chooser directories do not gain Share buttons.
 [How sharing works](sharing-guide.md) owns the contextual window headings and
 non-repeating prepared messages.
 
-- Choose **Money** before Search in the shared top
+- Choose **Money**, the first item in the shared top
   menu, on a computer or in the phone menu. It opens `/money` directly.
-- Choose **Search the money records** on the homepage card headed **Follow the money**.
+- Choose the homepage task or card headed **Campaign finance and lobbying**; its button
+  says **Explore records**.
 - Open `/money` directly.
 - Type a name into the box on `/money` and press Enter or the Search button, which opens
   the results page at `/money/search?q=…`.
@@ -111,7 +112,7 @@ Campaign money tabs keep their separate wording, as defined in
 
 Top to bottom:
 
-1. **Money in politics**, followed by “Search Minnesota’s published campaign
+1. **Campaign finance and lobbying**, followed by “Search Minnesota’s published campaign
    money and lobbying records”.
 2. **A working search box.** Its placeholder is “Search a name”. Enter or Search opens
    `/money/search?q=…`; typing alone does not add browser-history entries. The note
@@ -484,7 +485,7 @@ block the landing and the search carry.
 The whole register of everyone allowed to raise or spend money in Minnesota state politics,
 ordered by the name as filed, A to Z. The address forwarded to `/money` until this shipped.
 
-Above the title, **Back to Money in politics** has a left-pointing arrow and links to `/money`.
+Above the title, **Back to Campaign finance and lobbying** has a left-pointing arrow and links to `/money`.
 The arrow and label are one link, matching the return link on an individual committee’s page.
 
 The line above the rows says which of them this page holds: "Showing 551–600 of 1,603
@@ -1463,7 +1464,7 @@ download, and **they are never added to the ordinary
 payments-out figures anywhere**: 491 of them coincide with a payment in the expenditures file,
 and whether that is one payment filed twice or two that coincide is not established.
 
-The page opens with a back arrow labelled **Back to Money in politics**, linked to `/money`. The bare
+The page opens with a back arrow labelled **Back to Campaign finance and lobbying**, linked to `/money`. The bare
 address is now the complete directory of names in the outside-spending records, rather than an
 overview with shortcuts to other lists. Its browsing state lives in the address:
 `browse=groups|committees`, `year`, `q` and `page`. Missing values mean groups, all years, no

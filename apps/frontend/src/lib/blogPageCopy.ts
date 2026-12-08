@@ -21,7 +21,7 @@ import { IA } from '../navigation/ia';
  * Read off the bar's own item because that is Design's whole reason for hiding
  * the title: 2 copies of the word could disagree, and this one cannot.
  */
-export const READ_PAGE_NAME = IA.find((item) => item.id === 'read')?.label ?? 'Media';
+export const READ_PAGE_NAME = IA.find((item) => item.id === 'read')?.label ?? 'Research & reports';
 
 /**
  * The page's descriptive title, for the 2 places its name has to survive out of

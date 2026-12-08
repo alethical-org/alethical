@@ -249,7 +249,7 @@ export async function runReaderChecks(options) {
     await check('money-lane-opens-legislator-money-tab', async () => {
       await page.goto(`${base}/money`);
       await expect(
-        page.getByRole('heading', { name: 'Money in politics', exact: true }),
+        page.getByRole('heading', { name: 'Campaign finance and lobbying', exact: true }),
       ).toBeVisible();
       await page
         .locator('[data-testid="money-lanes"] a')

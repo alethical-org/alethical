@@ -6,9 +6,9 @@
 
 Anyone can use `/candidates` without signing in. Its first response includes the
 existing lookup instructions and privacy explanation, and its address appears in
-the public pages sitemap. It does not publish a catalogue of saved candidate profiles. **Find my candidates** in Search
-opens the empty form. The homepage form carries an address through temporary memory;
-it never puts the address in a link or saved browser storage.
+the public pages sitemap. It does not publish a catalogue of saved candidate profiles. **Find candidates** in Search
+and the homepage task of the same name open the empty form. The address is never put in a
+link or saved browser storage.
 
 The full street address identifies the official street range, including house number,
 odd/even side, street direction, city, ZIP and any source-defined unit boundaries.
@@ -56,7 +56,7 @@ reader must choose 1; a choice is recomputed from the typed address before any
 ballot is read.
 
 A failed official match says **Couldn’t match that address to election records**,
-on `/candidates` and the homepage candidate search. A mapped street address can
+on `/candidates`. A mapped street address can
 still lack a matching election street range; this message does not assert that
 the reader mistyped it. Missing-input and outside-Minnesota messages remain distinct.
 2 letters just before a Minnesota ZIP that also end a street, **CT** (Court) and
@@ -126,8 +126,8 @@ stack, each full width. The decorative Minnesota outline sits below the source l
 centred, 40px below it: 200 × 220 on computer and tablet, 160 × 176 on phones.
 
 The submit button says **Find** on entry and in **Change address**, matching
-`/find-my-legislator`; the page heading supplies the search context. The homepage
-link keeps **Find my candidates**. Candidate profiles use **Back to <destination name>**
+`/find-my-legislator`; the page heading supplies the search context. The menu row and
+homepage task say **Find candidates**; the page keeps the name **Find my candidates**. Candidate profiles use **Back to <destination name>**
 for a known safe earlier Alethical page, or **Back to Find my candidates** at
 `/candidates` on a direct visit. Keep 1 stable finder name with or without results.
 The visible and accessible words, copied address and click name the same page,
@@ -316,7 +316,7 @@ still clears candidate search memory. The shared recovery behavior is defined in
 ### Use my location
 
 Entry offers **Use my location** beside **Find** (white, bordered, 200px wide on
-computer and tablet, full width on phones). **Change address** and the homepage do not
+computer and tablet, full width on phones). **Change address** does not
 offer it. The browser asks permission only after the tap. While it waits, the button
 reads **Locating…** with a spinner in the same box and a polite announcement; the
 typed text stays, and **Find** keeps working. Typing or a manual **Find** ends the
