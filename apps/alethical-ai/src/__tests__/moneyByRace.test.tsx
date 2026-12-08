@@ -708,16 +708,16 @@ describe('Money by race page', () => {
 });
 
 describe('Money by race page, return link', () => {
-  it('falls back to Campaign money when opened with no usable earlier page', async () => {
+  it('falls back to Campaign finance when opened with no usable earlier page', async () => {
     await render('/money/races/house-1a?from=%2F%2Fexample.test', answers());
     const back = container.querySelector<HTMLAnchorElement>('.f-back');
-    expect(back?.textContent).toBe('Back to Campaign money');
+    expect(back?.textContent).toBe('Back to Campaign finance');
     expect(back?.getAttribute('href')).toBe('/money');
   });
 
   it('keeps the named fallback when the race cannot be read', async () => {
     await render('/money/races/house-1a', () => new Response('down', { status: 500 }));
-    expect(container.querySelector('.f-back')?.textContent).toBe('Back to Campaign money');
+    expect(container.querySelector('.f-back')?.textContent).toBe('Back to Campaign finance');
   });
 
   it('returns to the earlier page when the address names one', async () => {

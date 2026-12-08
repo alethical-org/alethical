@@ -922,10 +922,10 @@ describe('Payments under this name', () => {
     expect(getComputedStyle(empty).whiteSpace).toBe('pre-wrap');
   });
 
-  it('returns to Campaign money when opened directly', async () => {
+  it('returns to Campaign finance when opened directly', async () => {
     await render('/money/names/Example%20Media%20LLC', payee);
     const back = container.querySelector<HTMLAnchorElement>('.f-back')!;
-    expect(back.textContent).toBe('Back to Campaign money');
+    expect(back.textContent).toBe('Back to Campaign finance');
     expect(back.getAttribute('href')).toBe('/money');
   });
 

@@ -429,10 +429,10 @@ it('keeps the last valid range when a bound is not an amount or the range is rev
   expect(field('Maximum amount ($)').value).toBe('');
 });
 
-it('returns to Campaign money when opened directly', async () => {
+it('returns to Campaign finance when opened directly', async () => {
   await render('/money/recipients');
   const back = container.querySelector<HTMLAnchorElement>('.f-back')!;
-  expect(back.textContent).toBe('Back to Campaign money');
+  expect(back.textContent).toBe('Back to Campaign finance');
   expect(back.getAttribute('href')).toBe('/money');
 });
 

@@ -18,6 +18,12 @@ The full design also covers role- and office-specific directories, dated officer
 
 The [research and tracking release](https://github.com/alethical-org/alethical/issues/3056) covers the approved research drawings still missing from the live app. The Dashboard starts with research areas, followed by record lookup and the four preset questions. Following activity appears on the Following page. Following, Saved searches and My reports are reachable from each account menu. Record lookup uses confirmed identities, registered accounts and separately sourced filed names. Only the donor profile needs a recipient chart. The chart and gift list use the same confirmed records and filing year.
 
+A followed profile or list row has 2 controls. The checkmark and underlined **Following** form 1 link to Following. **Unfollow** ends the follow. Back restores the originating page, filters, scroll and link focus. Within Your follows, each row offers Unfollow or Untrack. After Follow, focus moves to Unfollow. After Unfollow on a profile, focus returns to Follow. When a row disappears from Your follows, focus moves to a remaining name or the empty list heading.
+
+Committee profiles say “Follow new filings for this committee” and match by registration number. Confirmed person and organization profiles say “Follow new filings that name this person” or “Follow new filings that name this organization”. Exact-payee and filed-spelling watches retain their own scope and labels. Vendor mentions remain a separate choice.
+
+An active committee header shows its registration number and any filed registration date. Show “Terminated” with the filed termination date when supplied, and preserve exceptional or unknown status. Under Campaign finance, “Totals from the filing” shows the empty message for zero filings, a static filing name for 1 filing, and a picker for several. Each filing retains its period, version and reported amounts.
+
 Verify these paths against the deployed app:
 
 - Dashboard to all nine research areas. Return from filings, candidate records and account profiles with the original filters intact.

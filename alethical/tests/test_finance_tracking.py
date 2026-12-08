@@ -88,7 +88,9 @@ def test_private_activity_from_publication_keeps_duplicate_rows_and_dates(
     assert len(activity(api)) == 2
     assert api("GET", "/tracking", who="B").json()["data"]["total"] == 0
     assert (
-        api("PATCH", "/tracking/" + donor["id"], {"paused": True}, who="B").status_code
+        api(
+            "PATCH", "/tracking/" + donor["id"], {"mentions": True}, who="B"
+        ).status_code
         == 404
     )
     assert (
@@ -122,16 +124,18 @@ def test_private_activity_from_publication_keeps_duplicate_rows_and_dates(
     board.set_rows(Dataset.expenditures, [payment, *EXPENDITURES, payment])
     publish(db, board)
     assert len(activity(api, alerts_only="true")) == 3
-    assert api("PATCH", "/tracking/" + vendor["id"], {"paused": True}).json()["data"][
-        "paused"
-    ]
+    for stale_change in (
+        {"paused": True},
+        {"paused": False},
+        {"paused": True, "mentions": True},
+    ):
+        assert (
+            api("PATCH", "/tracking/" + vendor["id"], stale_change).status_code == 422
+        )
     board.set_rows(Dataset.expenditures, [payment, *EXPENDITURES, payment, payment])
     publish(db, board)
-    assert len(activity(api, alerts_only="true")) == 3
+    assert len(activity(api, alerts_only="true")) == 4
     assert len(activity(api, watch_id=vendor["id"])) == 4
-    assert not api("PATCH", "/tracking/" + vendor["id"], {"paused": False}).json()[
-        "data"
-    ]["paused"]
     assert api("DELETE", "/tracking/" + vendor["id"]).status_code == 204
     assert activity(api, watch_id=vendor["id"]) == []
 

@@ -44,14 +44,7 @@ class Create(Input):
 
 
 class Update(Input):
-    paused: bool | None = None
-    mentions: bool | None = None
-
-    @model_validator(mode="after")
-    def changes(self):
-        if self.paused is None and self.mentions is None:
-            raise ValueError("Choose a tracking change")
-        return self
+    mentions: bool
 
 
 class Proof(Input):
@@ -228,7 +221,7 @@ def create(db, owner, body):
 def update(db, owner, ident, body):
     _lock(db, owner)
     watch = owned(db, Watch, owner, ident, lock=True)
-    if body.mentions is not None and watch.mentions != body.mentions:
+    if watch.mentions != body.mentions:
         if watch.role != "vendor":
             raise HTTPException(422, "Description mentions are available for vendors")
         watch.mentions = body.mentions
@@ -237,8 +230,6 @@ def update(db, owner, ident, body):
             if release is None:
                 raise HTTPException(503, "The published filing baseline is unavailable")
             reconcile(db, watch, release, baseline=True, mentions_only=True)
-    if body.paused is not None:
-        watch.paused = body.paused
     db.commit()
     return info(watch, db)
 

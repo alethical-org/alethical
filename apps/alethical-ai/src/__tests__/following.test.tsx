@@ -149,6 +149,7 @@ it('shows only the empty-state guidance when no one is followed', async () => {
   }
   expect(host.textContent).toContain('Last checked Nov 16, 2026');
   expect(button('Follow')).toBeUndefined();
+  expect(host.querySelector('.fw-page h3')).toBeNull();
   expect(button('Try again')).toBeUndefined();
 });
 
@@ -204,17 +205,47 @@ it('retains exact scope, announces mutations and restores keyboard focus', async
   expect(host.querySelector('[role="alert"]')?.textContent).toContain('Nothing changed');
   await act(async () => button('Try again').click());
   await settle();
-  expect(button('Pause')).toBe(document.activeElement);
+  expect(button('Unfollow')).toBe(document.activeElement);
+  expect(button('Pause')).toBeUndefined();
+  const following = host.querySelector<HTMLAnchorElement>('a.fw-state')!;
+  expect(following.textContent).toBe('Following');
+  expect(new URL(following.href).pathname).toBe('/following');
+  expect(following.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
   await act(async () => host.querySelector('input')!.click());
   await settle();
   expect(host.querySelector('input')?.checked).toBe(true);
-  await act(async () => button('Pause').click());
-  await settle();
-  expect(button('Resume')).toBeTruthy();
   await act(async () => button('Unfollow').click());
   await settle();
   expect(button('Follow')).toBe(document.activeElement);
 });
+it.each([
+  [{ role: 'donor', subjectKind: 'identity' }, 'Follow new filings that name this person'],
+  [{ role: 'treasurer', subjectKind: 'officer' }, 'Follow new filings that name this person'],
+  [
+    { role: 'donor', subjectKind: 'identity', organization: true },
+    'Follow new filings that name this organization',
+  ],
+  [
+    { role: 'committee', subjectKind: 'registration', committee: true },
+    'Follow new filings for this committee',
+  ],
+] as const)('describes the subject before and after following it', async (target, copy) => {
+  let watched = false;
+  read.mockImplementation(async (url: string, opts: RequestInit) => {
+    if (opts.method === 'POST') {
+      watched = true;
+      return json(sample);
+    }
+    return json({ watch: watched ? sample : null });
+  });
+  await render(<FollowControl {...target} subjectKey="example" label="Example" />);
+  expect(host.querySelector('p')?.textContent).toBe(copy);
+  await act(async () => button('Follow').click());
+  await settle();
+  expect(host.querySelector('p')?.textContent).toBe(copy);
+  expect(host.querySelector('a.fw-state')?.textContent).toBe('Following');
+});
+
 it('reads full private activity and discards prior account data', async () => {
   read.mockImplementation(async (url: string) =>
     String(url).includes('tracking/subject') ? json({ watch: null }) : json(data),
@@ -229,6 +260,28 @@ it('reads full private activity and discards prior account data', async () => {
   await render(<FollowingPage />);
   expect(host.textContent).not.toContain('Same Name Inc');
 });
+it('moves focus to the next name or empty list heading after unfollowing', async () => {
+  let watches = [sample, { ...sample, id: 'watch-b', label: 'Next vendor' }];
+  read.mockImplementation(async (url: string, opts: RequestInit) => {
+    if (opts.method === 'DELETE') {
+      watches = watches.filter((w) => !url.endsWith('/' + w.id));
+      return new Response(null, { status: 204 });
+    }
+    return json({
+      ...data,
+      watches: { total: watches.length, items: watches },
+    });
+  });
+  await render(<FollowingPage />);
+  expect(host.querySelector('.fw-watches a.fw-state')).toBeNull();
+  await act(async () => button('Unfollow').click());
+  await settle();
+  expect(document.activeElement?.textContent).toBe('Next vendor');
+  await act(async () => button('Unfollow').click());
+  await settle();
+  expect(document.activeElement).toBe(host.querySelector('.fw-page h3'));
+});
+
 it('opens the allowed original page and retains a filing withdrawal notice for approved spending', async () => {
   const record = {
     id: 'new',
@@ -327,7 +380,10 @@ it.each([503, 404])(
       return json({
         ...data,
         sources: {
-          contributions: { checked_at: '2026-11-17T01:16:00Z', check_held: true },
+          contributions: {
+            checked_at: '2026-11-17T01:16:00Z',
+            check_held: true,
+          },
           expenditures: { checked_at: null, check_held: true },
           independent_expenditures: { checked_at: '2026-12-08T08:00:00Z', check_held: false },
         },
@@ -359,7 +415,7 @@ it.each([
     await render(<SectionFollowing role={role} />);
     expect(host.querySelector('.acct-following p')?.textContent).toBe(label);
     const link = host.querySelector<HTMLAnchorElement>('a')!;
-    expect(link.textContent).toBe('See activity in Following');
+    expect(link.textContent).toBe('Following');
     expect(new URL(link.href).searchParams.get('ff')).toBe(group);
   },
 );

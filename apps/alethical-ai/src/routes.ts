@@ -207,7 +207,7 @@ export const ROUTES: readonly RouteDefinition[] = [
   {
     name: 'campaign-money',
     pattern: '/money',
-    title: 'Campaign money',
+    title: 'Campaign finance',
     section: 'money',
   },
   {

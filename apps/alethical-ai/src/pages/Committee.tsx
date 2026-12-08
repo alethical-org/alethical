@@ -105,21 +105,21 @@ const ABOUT = [
 /** The registration's own status beside its number (Rounds 30 to 32): a
  * retained filer the current register no longer lists, a terminated one, an
  * open one, or a status the register does not give us. */
-export function registrationStatus(register: CommitteeFinance['register']): string {
+export function registrationStatus(register: CommitteeFinance['register']): string | null {
   if (register.state !== 'reported') return 'Registration status not held';
+  if (register.termination_date !== undefined && register.termination_date !== null) {
+    const day = formatDay(register.termination_date);
+    return day ? `Terminated ${day}` : 'Terminated';
+  }
   if (register.retained) {
     const copied = formatDay(register.copied_on ?? null);
     return copied
       ? `No longer listed in the current register · Last listed in the register copied ${copied}`
       : 'No longer listed in the current register';
   }
-  if (register.termination_date !== undefined && register.termination_date !== null) {
-    const day = formatDay(register.termination_date);
-    return day ? `Terminated ${day}` : 'Terminated';
-  }
   if (register.termination_date === undefined) return 'Registration status not held';
-  const registered = formatDay(register.registration_date ?? null);
-  return registered ? `Registered ${registered}` : 'Open registration';
+  const day = formatDay(register.registration_date ?? null);
+  return day ? `Registered ${day}` : null;
 }
 
 /** A Sources and updates group punctuated as 1 group (eug-31): when any line has
@@ -174,7 +174,9 @@ export function Committee({ match }: { match: RouteMatch }) {
   const here = location.pathname + location.search;
   const back =
     returnTarget(location.search) ??
-    (isBuilt('campaign-money') ? { to: hrefFor('campaign-money'), name: 'Campaign money' } : null);
+    (isBuilt('campaign-money')
+      ? { to: hrefFor('campaign-money'), name: 'Campaign finance' }
+      : null);
   const registration = registrationNumberFromSlug(match.params.id) ?? match.params.id;
   const id = encodeURIComponent(registration);
   const years = useMemo(() => campaignMoneyHistoryYears(), []);
@@ -607,7 +609,7 @@ export function Committee({ match }: { match: RouteMatch }) {
         <div className="cmt-eyebrow">
           {kind && <span className="cmt-kind">{kind}</span>}
           <span className="cmt-reg">Registration number {registration}</span>
-          <span className="cmt-reg-status">{status}</span>
+          {status && <span className="cmt-reg-status">{status}</span>}
         </div>
         <h1 tabIndex={-1} className="f-page-title cmt-title">
           {name}
@@ -615,6 +617,10 @@ export function Committee({ match }: { match: RouteMatch }) {
         <FollowControl
           role="committee"
           subjectKind="registration"
+          committee={
+            registerKind === 'candidate_committee' ||
+            ['PC', 'IEC', 'BC'].includes(record.entity_sub_type ?? '')
+          }
           subjectKey={registration}
           label={name}
         />
@@ -629,7 +635,7 @@ export function Committee({ match }: { match: RouteMatch }) {
           )
         }
         tabs={[
-          { value: 'money', label: 'Campaign money' },
+          { value: 'money', label: 'Campaign finance' },
           ...(registration === '30686' ? [{ value: 'fund', label: 'Connections' }] : []),
           ...(registerKind === 'candidate_committee' || registerKind === 'party_unit'
             ? [{ value: 'pcr', label: 'PCR history' }]
@@ -719,7 +725,7 @@ export function Committee({ match }: { match: RouteMatch }) {
             <section aria-labelledby="cmt-money-h">
               <div className="cmt-money-head">
                 <h2 id="cmt-money-h" className="f-section-title">
-                  Campaign money
+                  Campaign finance
                 </h2>
                 <div role="group" aria-label="Year" className="f-labeled-chips cmt-years">
                   <span className="f-labeled-chips-label" aria-hidden="true">

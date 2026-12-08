@@ -649,7 +649,7 @@ describe('Organization profile', () => {
 
   it('keeps its earlier search and gives direct visits a named vendor directory', async () => {
     await render(`/organizations/${ORG}?from=%2Fmoney`, answering(EMPTY));
-    expect(text()).toContain('Back to Campaign money');
+    expect(text()).toContain('Back to Campaign finance');
     act(() => root.unmount());
     root = createRoot(container);
     await render(`/organizations/${ORG}`, answering(EMPTY));

@@ -113,7 +113,7 @@ export function Figures({
   const held = data?.reports ?? [];
   const options = held.map((row) => ({
     value: String(row.record_number),
-    label: reportFigureLabel(row) ?? '',
+    label: reportFigureLabel(row) ?? `Report ${row.record_number}`,
   }));
   const chosen =
     held.find((row) => String(row.record_number) === report) ??
@@ -122,19 +122,19 @@ export function Figures({
     null;
   const shown = chosen?.figures_state === 'reported' ? reportFigures(chosen) : null;
   const period = chosen ? periodLine(chosen.cut_off_date, chosen.period_start) : null;
-  const menu = options.every((option) => option.label) ? options : [];
   return (
     <section aria-labelledby="cmt-official-h" className="f-card cmt-card cmt-official">
       <div className="cmt-official-head">
         <h3 id="cmt-official-h" className="cmt-mono-label">
-          OFFICIAL REPORT FIGURES
+          Totals from the filing
         </h3>
-        {chosen && menu.length > 0 && (
+        {options.length === 1 && <span>{options[0].label}</span>}
+        {chosen && options.length > 1 && (
           <div className="cmt-report">
             <Dropdown
               name="Report"
               value={String(chosen.record_number)}
-              options={menu}
+              options={options}
               onChange={onReport}
             />
           </div>

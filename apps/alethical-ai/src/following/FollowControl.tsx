@@ -3,31 +3,37 @@ import { apiPath } from '../api/read';
 import { useResearchSession } from '../auth/session';
 import { Link, useLocation } from '../router';
 import { useWorkspace, useWrite } from '../workspace/api';
-import { day, type Target, type Watch } from './data';
+import { withFrom } from '../returnContext';
+import type { Target, Watch } from './data';
 import './following.css';
 
 type Props = Target & {
   compact?: boolean;
   watch?: Watch;
   inFollowing?: boolean;
+  organization?: boolean;
+  committee?: boolean;
+  onUnfollow?: () => void;
 };
-type Action = 'follow' | 'pause' | 'stop' | 'mentions';
+type Action = 'follow' | 'stop' | 'mentions';
 export const PRIVATE_LINE = 'Following is private to your account';
 export function signInTo(path: string) {
   return '/sign-in?next=' + encodeURIComponent(path);
 }
-function scope(p: Target) {
+function scope(p: Props) {
   if (p.role === 'vendor')
     return p.subjectKind === 'spelling'
       ? 'Payments and party-approved spending reported under this exact payee name'
       : 'Payments and party-approved spending reported for this vendor and its confirmed names';
   if (p.subjectKind === 'spelling')
-    return (
-      'Watches the exact filed spelling “' +
-      p.label +
-      '” only. It stays separate from any person or organization until evidence shows who this is.'
-    );
-  return 'Follows new records in Board filings for this ID. A same-name person or account is never included.';
+    return `Watches the exact filed spelling “${p.label}” only. It stays separate from any person or organization until evidence shows who this is.`;
+  if (p.subjectKind === 'registration')
+    return p.committee
+      ? 'Follow new filings for this committee'
+      : 'Follows new records in Board filings for this ID. A same-name person or account is never included.';
+  return p.organization
+    ? 'Follow new filings that name this organization'
+    : 'Follow new filings that name this person';
 }
 /** The containing list describes account access once for all of its compact controls. */
 export function FollowListAccess() {
@@ -71,6 +77,7 @@ export function FollowControl(p: Props) {
   );
 }
 function PrivateControl(p: Props) {
+  const location = useLocation();
   const info = useWorkspace<{ watch: Watch | null }>(
     p.watch
       ? null
@@ -86,8 +93,8 @@ function PrivateControl(p: Props) {
     [msg, setMsg] = useState(''),
     [failed, setFailed] = useState(false);
   const initial = useRef<HTMLButtonElement>(null),
-    pause = useRef<HTMLButtonElement>(null);
-  const focus = useRef<'first' | 'pause' | null>(null);
+    stop = useRef<HTMLButtonElement>(null);
+  const focus = useRef<'first' | 'stop' | null>(null);
   const id = useId();
   const saved = p.watch ?? info.data?.watch;
   // Successful rereads receive state changes made by other controls in the same account.
@@ -98,7 +105,7 @@ function PrivateControl(p: Props) {
   const spelling = p.subjectKind === 'spelling' && p.role !== 'vendor';
   useEffect(() => {
     if (!focus.current || write.busy) return;
-    const button = focus.current === 'pause' ? pause.current : initial.current;
+    const button = focus.current === 'stop' ? stop.current : initial.current;
     if (button) {
       button.focus({ preventScroll: true });
       focus.current = null;
@@ -120,35 +127,26 @@ function PrivateControl(p: Props) {
           }
         : kind === 'stop'
           ? undefined
-          : kind === 'pause'
-            ? { paused: !watch?.paused }
-            : { mentions: !watch?.mentions },
+          : { mentions: !watch?.mentions },
     );
     if (!result) {
       setFailed(true);
       return;
     }
     setLocal(result === true ? null : result);
-    if (kind === 'follow') focus.current = 'pause';
-    if (kind === 'stop' && p.inFollowing)
-      requestAnimationFrame(() =>
-        document.querySelector<HTMLElement>('.fw-page h1')?.focus({ preventScroll: true }),
-      );
-    else if (kind === 'stop') focus.current = 'first';
+    if (kind === 'follow') focus.current = 'stop';
+    if (kind === 'stop') {
+      if (p.inFollowing) p.onUnfollow?.();
+      else focus.current = 'first';
+    }
     setMsg(
       kind === 'follow'
         ? (spelling ? 'Tracking ' : 'Following ') + p.label
         : kind === 'stop'
           ? (spelling ? 'Stopped tracking ' : 'Unfollowed ') + p.label
-          : kind === 'pause'
-            ? (watch?.paused ? 'Resumed ' : 'Paused ') +
-              p.label +
-              (watch?.paused
-                ? '. Records that arrived while paused stay in history, without alerts.'
-                : '. New records go to history without alerts.')
-            : watch?.mentions
-              ? 'Description mentions turned off'
-              : 'Description mentions turned on',
+          : watch?.mentions
+            ? 'Description mentions turned off'
+            : 'Description mentions turned on',
     );
   }
   if (saved === undefined && local === undefined && !p.watch) {
@@ -179,35 +177,57 @@ function PrivateControl(p: Props) {
           aria-describedby={p.compact ? undefined : id}
           onClick={() => void change('follow')}
         >
+          {write.busy && action === 'follow' ? (
+            <span className="fw-spinner" aria-hidden="true" />
+          ) : (
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M12 5v14M5 12h14"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              />
+            </svg>
+          )}
           {text('follow', spelling ? 'Track this filed spelling' : 'Follow')}
         </button>
       ) : (
-        <>
-          <span className={'fw-state' + (watch.paused ? ' fw-paused' : '')}>
-            {watch.paused
-              ? 'Paused'
-              : (spelling ? 'Tracking' : 'Following') +
-                (watch.baseline_at ? ' since the ' + day(watch.baseline_at) + ' import' : '')}
-          </span>
-          <div className="fw-actions">
-            <button
-              ref={pause}
-              className="fw-secondary"
-              aria-disabled={write.busy}
-              onClick={() => void change('pause')}
+        <div className="fw-actions">
+          {!p.inFollowing && (
+            <Link
+              className="fw-state"
+              data-return-key={`following:${p.role}:${p.subjectKind}:${p.subjectKey}`}
+              to={withFrom('/following', location.pathname + location.search + location.hash)}
             >
-              {text('pause', watch.paused ? 'Resume' : 'Pause')}
-            </button>
-            <button
-              className="fw-secondary"
-              aria-disabled={write.busy}
-              onClick={() => void change('stop')}
-            >
-              {text('stop', spelling ? 'Untrack' : 'Unfollow')}
-            </button>
-            {!p.inFollowing && <Link to="/following">See activity in Following</Link>}
-          </div>
-        </>
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="9" strokeWidth="2" />
+                <path
+                  d="M8 12.5 11 15.5 16 9.5"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span>{spelling ? 'Tracking' : 'Following'}</span>
+            </Link>
+          )}
+          <button
+            ref={stop}
+            className={'fw-secondary fw-stop' + (spelling ? ' fw-spelling' : '')}
+            aria-disabled={write.busy}
+            aria-busy={write.busy && action === 'stop'}
+            onClick={() => void change('stop')}
+          >
+            {text('stop', spelling ? 'Untrack' : 'Unfollow')}
+          </button>
+        </div>
       )}
       {!p.compact && <p id={id}>{scope(p)}</p>}
       {p.role === 'vendor' && (!p.compact || watch) && (
@@ -242,11 +262,7 @@ function PrivateControl(p: Props) {
               : 'follow'
             : action === 'stop'
               ? 'stop following'
-              : action === 'mentions'
-                ? 'change mentions for'
-                : watch?.paused
-                  ? 'resume'
-                  : 'pause'}{' '}
+              : 'change mentions for'}{' '}
           {p.label}. Nothing changed.{' '}
           <button className="fw-secondary" onClick={() => action && void change(action)}>
             Try again

@@ -838,7 +838,7 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
     <main id="main" className="f-page f-record-page">
       <div className="f-content">
         <ResearchAreaHeader
-          fallback={{ to: hrefFor('campaign-money'), name: 'Campaign money' }}
+          fallback={{ to: hrefFor('campaign-money'), name: 'Campaign finance' }}
           topic="elections"
           active="money-by-race"
           query={() => location.searchParams.get('q') || ''}

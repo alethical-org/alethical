@@ -598,7 +598,7 @@ export function PaymentsUnderName({ match }: { match: RouteMatch }) {
   const back = similarBack(location.search) ??
     returnTarget(location.search) ?? {
       to: hrefFor('campaign-money'),
-      name: 'Campaign money',
+      name: 'Campaign finance',
     };
   const band = useBand();
   // The printed spelling exactly as the address carries it: " Schmidt, Steven" and

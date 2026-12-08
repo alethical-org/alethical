@@ -153,7 +153,7 @@ describe('the access answer', () => {
     await act(async () => supabase.emit('TOKEN_REFRESHED', session('token-2')));
     await act(async () => {});
     expect(accessChecks(fetcher)).toBe(2);
-    expect(container.querySelector('h1')?.textContent).toBe('Campaign money');
+    expect(container.querySelector('h1')?.textContent).toBe('Campaign finance');
     expect(text()).not.toContain('Checking access');
   });
 
