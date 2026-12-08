@@ -1015,3 +1015,43 @@ it('keeps earlier name matches labelled and inactive when a new search fails', a
   expect(host.querySelector('[inert]')?.textContent).toContain('First candidate');
   expect(host.querySelector('[role="alert"]')?.textContent).toContain('Try again');
 });
+
+it("lists a committee's referred bills as one wrapping list, behind a count when there are more than 3", async () => {
+  const scope = { ...result('bills', 'committees'), total: 2, has_more: false };
+  const committee = (title: string, bills: string[]) => ({
+    ...scope.findings[0],
+    id: title,
+    title,
+    fields: { chamber: 'House', members: 14, bills_referred: bills.length },
+    referred_bills: bills,
+  });
+  const many = ['2025-HF1063', '2025-HF1101', '2025-HF1132', '2025-SF0042', '2025-SF0907'];
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      data: {
+        ...scope,
+        tabs: [{ id: 'committees', label: 'Committees' }],
+        findings: [committee('Agriculture', many), committee('Rules', ['2025-HF0005'])],
+      },
+    }),
+  );
+  await act(async () => {
+    navigate('/research/bills?tab=committees');
+    root.render(<ResearchTopic topic="bills" />);
+  });
+  await wait();
+  const rows = Array.from(host.querySelectorAll('tbody tr'));
+  const disclosure = rows[0].querySelector('details.inv-referred-bills');
+  expect(disclosure?.querySelector('summary')?.textContent).toBe('5 bills');
+  const list = disclosure?.querySelector(':scope > ul.inv-referred-bill-list');
+  expect(Array.from(list?.querySelectorAll('li > a') ?? []).map((a) => a.textContent)).toEqual([
+    'HF 1063',
+    'HF 1101',
+    'HF 1132',
+    'SF 42',
+    'SF 907',
+  ]);
+  expect(host.querySelector('table')?.classList.contains('inv-research-committees')).toBe(true);
+  expect(rows[1].querySelector('details')).toBeNull();
+  expect(rows[1].querySelector('ul.inv-referred-bill-list > li > a')?.textContent).toBe('HF 5');
+});

@@ -1525,22 +1525,23 @@ function ResearchRows({
     if (tab === 'committees' && k === 'bills_referred') {
       if (!r.referred_bills?.length) return 'None held';
       const links = r.referred_bills.map((key) => (
-        <div key={key}>
+        <li key={key}>
           <Link to={withFrom(hrefFor('bill', { id: key }), position)}>
             {key
               .match(/(?:^|-)(HF|SF)0*(\d+)$/)
               ?.slice(1)
               .join(' ') ?? key}
           </Link>
-        </div>
+        </li>
       ));
+      const list = <ul className="inv-referred-bill-list">{links}</ul>;
       return links.length > 3 ? (
-        <details>
+        <details className="inv-referred-bills">
           <summary>{links.length} bills</summary>
-          {links}
+          {list}
         </details>
       ) : (
-        links
+        list
       );
     }
     if (k === 'races_with_votes') return electionResultsLabel(r.fields);
@@ -1859,7 +1860,15 @@ function ResearchRows({
     );
   return (
     <div className="inv-table-wrap" role="region" aria-label="Research results" tabIndex={0}>
-      <table className={tab === 'individuals' ? 'inv-research-individuals' : undefined}>
+      <table
+        className={
+          tab === 'individuals'
+            ? 'inv-research-individuals'
+            : tab === 'committees'
+              ? 'inv-research-committees'
+              : undefined
+        }
+      >
         <thead>
           <tr>
             {canUseWorkspace && (
