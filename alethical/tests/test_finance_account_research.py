@@ -356,3 +356,33 @@ def test_purchase_filter_matches_filed_classification_and_missing_amounts(
     ]
     assert metrics["purchases"] == {"records": 3, "missing": 1, "amount": "4.5000"}
     assert metrics["all-expenses"] == {"records": 9, "missing": 1, "amount": "18.0000"}
+
+
+def test_overview_reuses_saved_totals_for_the_same_published_release(
+    finance_db, finance_api, board, expenses
+):
+    from alethical.api.services import finance_account_research as accounts
+    from alethical.tests.test_money_read_costs import Statements
+
+    year = date.today().year
+    first = page(finance_api, "account-research", tab="overview", year=year)
+    with Statements() as reads:
+        again = page(finance_api, "account-research", tab="overview", year=year)
+    assert again == first
+    # The 3 file totals and the register count are not read a second time.
+    assert not reads.touching("cf_contribution_row")
+    assert not reads.touching("FROM cf_filer LEFT OUTER JOIN")
+
+    # A saved answer is never handed out to be changed by its caller.
+    again["metrics"]["contributions"]["records"] = -1
+    assert page(finance_api, "account-research", tab="overview", year=year) == first
+
+    # Another year is counted on its own.
+    with Statements() as reads:
+        page(finance_api, "account-research", tab="overview", year=2001)
+    assert reads.touching("cf_contribution_row")
+
+    accounts.clear_saved_overviews()
+    with Statements() as reads:
+        assert page(finance_api, "account-research", tab="overview", year=year) == first
+    assert reads.touching("cf_contribution_row")
