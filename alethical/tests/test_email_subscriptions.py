@@ -332,12 +332,13 @@ def test_subscription_migration_round_trip_preserves_accounts(client):
     # This pytest process owns its disposable server. No shared database is used.
     for target in ("0063_cf_statement_report_period", "head"):
         direction = "downgrade" if target != "head" else "upgrade"
-        subprocess.run(
+        result = subprocess.run(
             [sys.executable, "-m", "alembic", "-c", "alembic.ini", direction, target],
-            check=True,
             capture_output=True,
+            text=True,
             env=os.environ.copy(),
         )
+        assert result.returncode == 0, f"alembic {direction} {target}:\n{result.stderr}"
     assert "email_subscription" in inspect(get_engine()).get_table_names()
     with get_session_factory()() as db:
         assert db.get(UserAccount, account_id).primary_email == "ada@example.com"
