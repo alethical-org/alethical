@@ -136,6 +136,73 @@ def test_a_run_with_many_unreachable_reads_is_not_published():
     assert not result.publishable()
 
 
+class FakeReply:
+    def __init__(self, body):
+        self.body = body
+        self.status_code = 200
+        self.content_hash = "abc"
+        self.completed_at = datetime.now(UTC)
+
+    def json(self):
+        if isinstance(self.body, str):
+            raise ValueError("not JSON")
+        return self.body
+
+
+def test_registration_pages_record_a_broken_reply_and_wait_between_requests(
+    monkeypatch,
+):
+    filers = [
+        m.CampaignFinanceFiler(
+            registration_number=r, kind=Kind.candidate_committee, name=f"C {r}"
+        )
+        for r in (1, 2, 3)
+    ]
+    replies = iter(
+        [
+            FakeReply("<html>Down for maintenance</html>"),
+            FakeReply({"tabcontent": "<p>No contacts</p>"}),
+            FakeReply({"tabcontent": contact("Treasurer", "Pat Doe")}),
+        ]
+    )
+    pauses = []
+    monkeypatch.setattr(officers, "current_filers", lambda db: filers)
+    monkeypatch.setattr(officers.filings, "post_form", lambda *a: next(replies))
+    monkeypatch.setattr(officers.time, "sleep", pauses.append)
+    result = officers.read_registration_pages(
+        None, http=object(), spacing_seconds=0.25, today=date(2026, 12, 8)
+    )
+    assert pauses == [0.25, 0.25]
+    assert (result.requested, result.read, result.without_officers) == (3, 2, 1)
+    assert [f["class"] for f in result.failures] == ["unreachable"]
+    assert [(x.role, x.name_as_filed) for x in result.listings] == [
+        ("Treasurer", "Pat Doe")
+    ]
+
+
+def test_a_limited_sample_is_never_published(monkeypatch):
+    sample = officers.RunResult(officers.REGISTRATION_PAGE, datetime.now(UTC))
+    published = []
+
+    class FakeSession:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def get_bind(self):
+            return type("B", (), {"url": type("U", (), {"host": "local"})()})()
+
+    monkeypatch.setattr(
+        "alethical.db.session.get_session_factory", lambda: lambda: FakeSession()
+    )
+    monkeypatch.setattr(officers, "read_registration_pages", lambda *a, **k: sample)
+    monkeypatch.setattr(officers, "publish", lambda db, r: published.append(r))
+    assert officers.main(["registration-pages", "--limit", "5"]) == 1
+    assert published == []
+
+
 NOW = datetime(2026, 12, 8, 15, tzinfo=UTC)
 
 

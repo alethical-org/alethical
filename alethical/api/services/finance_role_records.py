@@ -288,7 +288,9 @@ def _build_listings(db, runs, notices):
                 "retrieved_at": n.fetched_at.date().isoformat()
                 if n.fetched_at
                 else None,
-                "source_version": "sha256:" + (n.document_hash or ""),
+                "source_version": "sha256:" + n.document_hash
+                if n.document_hash
+                else None,
                 "original_url": _notice_url(n),
                 "pdf_page": 1,
             },

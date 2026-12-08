@@ -297,6 +297,10 @@ def read_registration_pages(
     filers = current_filers(db)[:limit]
     segment = filings.segment_for_year(today.year)
     for index, filer in enumerate(filers):
+        if index and spacing_seconds:  # every request waits, whatever the last one did
+            time.sleep(spacing_seconds)
+        if index and index % 100 == 0:
+            log(f"{index} of {len(filers)} committee pages read")
         result.requested += 1
         reg = filer.registration_number
         try:
@@ -314,7 +318,10 @@ def read_registration_pages(
                 }
             )
             continue
-        payload = response.json()
+        try:
+            payload = response.json()
+        except ValueError:  # a maintenance page or other non-JSON reply
+            payload = None
         content = payload.get("tabcontent") if isinstance(payload, dict) else None
         if response.status_code != 200 or not isinstance(content, str):
             result.failures.append(
@@ -329,9 +336,8 @@ def read_registration_pages(
         result.read += 1
         if not officers:
             result.without_officers += 1
-            continue
         url = registration_page_url(filer.kind, reg, today.year, base_url)
-        for role, name in officers:
+        for role, name in officers or ():
             result.listings.append(
                 Listing(
                     registration_number=reg,
@@ -346,10 +352,6 @@ def read_registration_pages(
                     fetched_at=response.completed_at,
                 )
             )
-        if index % 100 == 99:
-            log(f"{index + 1} of {len(filers)} committee pages read")
-        if spacing_seconds:
-            time.sleep(spacing_seconds)
     return result
 
 
@@ -547,6 +549,13 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(summary(result), flush=True)
         if args.dry_run:
             return 0
+        if args.limit is not None:
+            # A published run replaces the whole served list, so a partial read
+            # would drop every committee it skipped.
+            print(
+                "--limit reads a sample only; rerun without it to publish", flush=True
+            )
+            return 1
         run = publish(db, result)
         print(f"run {run.id}: {run.status}", flush=True)
         return 0 if run.status == "published" else 1
