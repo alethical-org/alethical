@@ -100,6 +100,50 @@ it('keeps all private content and requests behind the account boundary', async (
   expect(host.querySelector('button')).toBeNull();
   expect(read).not.toHaveBeenCalled();
 });
+it('shows only the empty-state guidance when no one is followed', async () => {
+  read.mockImplementation(async () =>
+    json({
+      ...data,
+      watches: page,
+      sources: {
+        contributions: { checked_at: '2026-11-17T01:16:00Z', check_held: true },
+      },
+    }),
+  );
+  await render(<FollowingPage />);
+  expect(host.textContent).toContain('Follow a person, committee or vendor from its profile.');
+  for (const copy of [
+    'Private to you',
+    'In-app alerts only',
+    'next successful check',
+    'DGA Victory Fund',
+    'Four Lions Media',
+    'Last successful check',
+  ]) {
+    expect(host.textContent).not.toContain(copy);
+  }
+  expect(host.textContent).toContain('Last checked Nov 16, 2026');
+  expect(button('Follow')).toBeUndefined();
+  expect(button('Try again')).toBeUndefined();
+});
+
+it('dates each delayed file separately without offering a feed retry', async () => {
+  read.mockImplementation(async () =>
+    json({
+      ...data,
+      sources: {
+        contributions: { checked_at: '2026-11-17T01:16:00Z', check_held: true },
+        expenditures: { checked_at: '2026-12-08T08:00:00Z' },
+      },
+    }),
+  );
+  await render(<FollowingSummary />);
+  expect(host.textContent).toContain('Contributions update delayed');
+  expect(host.textContent).toContain('Last available copy Nov 16, 2026');
+  expect(button('Try again')).toBeUndefined();
+  expect(host.textContent).toContain('Same Name Inc');
+});
+
 it('retains exact scope, announces mutations and restores keyboard focus', async () => {
   let watch: typeof sample | null = null;
   let fail = true;
