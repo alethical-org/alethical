@@ -67,8 +67,8 @@ count. Search and pagination change only the signup list.
 
 Team accounts are excluded before counting, searching and pagination. Below the main
 list, they appear once each under **Admins**, **Other team members**, or **Testing
-accounts**, in that order. The Admins group requires the same active, verified
-identity and configured access used to read private pages. The exclusion list covers
+accounts**, in that order. The Admins group includes people whose active, verified
+identity grants them access to private admin pages. The exclusion list covers
 the 9 approved administrator emails and these 5 other team emails:
 
 - `elopinyoga@gmail.com`
