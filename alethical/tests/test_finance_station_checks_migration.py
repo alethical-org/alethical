@@ -1,4 +1,4 @@
-"""Finance's station-file check tables migrate both ways, lock out browser roles,
+"""Alethical.AI's station-file check tables migrate both ways, lock out browser roles,
 and refuse every change but 1 withdrawal, and every delete."""
 
 import os

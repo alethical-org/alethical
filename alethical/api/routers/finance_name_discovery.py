@@ -1,4 +1,4 @@
-"""Private Finance name discovery; public exact-name reads keep their contract."""
+"""Private Alethical.AI name discovery; public exact-name reads keep their contract."""
 
 from typing import Literal
 

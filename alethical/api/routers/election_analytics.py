@@ -1,4 +1,4 @@
-"""Election analytics retain Finance's authentication and private response policy."""
+"""Election analytics retain Alethical.AI's authentication and private response policy."""
 
 from datetime import date
 from typing import Literal

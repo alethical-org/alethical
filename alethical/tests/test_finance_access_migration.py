@@ -1,4 +1,4 @@
-"""The additive Finance access-list migration can roll back on an isolated local DB."""
+"""The additive Alethical.AI access-list migration can roll back on an isolated local DB."""
 
 import os
 from pathlib import Path

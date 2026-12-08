@@ -249,7 +249,7 @@ class FinanceSignInCode(Base):
     """1 emailed Alethical.AI sign-in code, kept only as a salted hash.
 
     Sent only to an active access-list address; it expires and works once
-    (docs/architecture/alethical-finance-architecture.md §3). It is proved only
+    (docs/architecture/alethical-ai-architecture.md §3). It is proved only
     with a challenge bound to it (FinanceSignInChallenge).
     """
 
@@ -321,7 +321,7 @@ class IdentityEntity(Base):
 
     It ties records together only through ``IdentityConfirmation`` rows that name
     their evidence. ``merged`` keeps the id and its confirmations, redirecting to
-    ``merged_into_id``; ``split`` keeps it as a list of what replaced it (Finance
+    ``merged_into_id``; ``split`` keeps it as a list of what replaced it (Alethical.AI
     decisions D23, D24). ``made_by_alethical_team`` decides only what alethical.com
     may print.
     """
@@ -372,7 +372,7 @@ class IdentityConfirmation(Base):
     or the registration number, principal id or held id. A printed name's
     confirmation covers only the records it lists in ``IdentityConfirmedRecord``;
     an identifier's covers the identifier, and at most 1 is active per identifier.
-    ``basis`` and ``withdrawal_reason`` are readable by every Finance account.
+    ``basis`` and ``withdrawal_reason`` are readable by every Alethical.AI account.
     """
 
     __tablename__ = "identity_confirmation"
@@ -433,7 +433,7 @@ class IdentityConfirmation(Base):
     evidence_quote: Mapped[str] = mapped_column(Text, nullable=False)
     basis: Mapped[str] = mapped_column(Text, nullable=False)
     # Where the reviewer found the evidence, in their own words, kept apart from the
-    # basis. Optional, and read by every Finance account like the basis.
+    # basis. Optional, and read by every Alethical.AI account like the basis.
     source: Mapped[Optional[str]] = mapped_column(Text)
     replaces_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         ForeignKey("identity_confirmation.id")
@@ -3291,7 +3291,7 @@ class CampaignFinanceIndependentExpenditureRow(Base):
 class CampaignFinanceGraphMoneySummary(Base):
     """The money graph's groups for 1 saved payment file, added up once at publish.
 
-    Finance's connections graph (``alethical/api/services/finance_connections.py``)
+    Alethical.AI's connections graph (``alethical/api/services/finance_connections.py``)
     groups every payment row by the printed names and numbers that form its 2
     nodes. Grouping the 1.07 million rows of the 3 live files on every request
     read 469 MB against a 256 MB buffer pool and spilled to temp files, so the
@@ -6705,8 +6705,8 @@ class TVAdConnection(UUIDPrimaryKeyMixin, Base):
 class _FinanceTVCheck(UUIDPrimaryKeyMixin):
     """What every check an Alethical.AI account makes on an original station
     file carries: the exact version it quotes, its evidence, whether a team account
-    made it, and its 1 withdrawal (docs/architecture/alethical-finance-architecture.md
-    §5). No account identity is kept, and no Finance answer serves
+    made it, and its 1 withdrawal (docs/architecture/alethical-ai-architecture.md
+    §5). No account identity is kept, and no Alethical.AI answer serves
     ``made_by_alethical_team``: it decides only what alethical.com may print.
 
     Append-only: the database refuses every change but the 1 withdrawal, and every
@@ -6746,7 +6746,7 @@ def _finance_check_args(table: str, kind: str) -> tuple:
 
 
 class FinanceTVFact(_FinanceTVCheck, Base):
-    """A fact or date a Finance account checked on an exact original version,
+    """A fact or date an Alethical.AI account checked on an exact original version,
     quoted from that version's machine-read text. A correction is a new row naming
     the 1 it replaces in ``supersedes_id``."""
 
@@ -6766,7 +6766,7 @@ class FinanceTVFact(_FinanceTVCheck, Base):
 
 
 class FinanceTVConnection(_FinanceTVCheck, Base):
-    """A connection a Finance account checked on an exact original version."""
+    """A connection an Alethical.AI account checked on an exact original version."""
 
     __tablename__ = "finance_tv_connection"
     kind: Mapped[str] = mapped_column(String(20), nullable=False)
@@ -6784,10 +6784,10 @@ class FinanceTVConnection(_FinanceTVCheck, Base):
 
 
 class FinanceTVCopyWithdrawal(UUIDPrimaryKeyMixin, Base):
-    """An immutable Finance-only withdrawal of a public-copy check.
+    """An immutable Alethical.AI-only withdrawal of a public-copy check.
 
     The source check remains untouched, including on the public site. Exactly 1
-    check is named, and each check can be withdrawn in Finance only once.
+    check is named, and each check can be withdrawn in Alethical.AI only once.
     """
 
     __tablename__ = "finance_tv_copy_withdrawal"
@@ -7078,7 +7078,7 @@ class NationalFCCOriginal(Base):
 
 
 class NationalFCCSearchRelease(Base):
-    """One verified Finance search file for every indexed FCC filing; 1 is active."""
+    """One verified Alethical.AI search file for every indexed FCC filing; 1 is active."""
 
     __tablename__ = "national_fcc_search_release"
     release_id: Mapped[str] = mapped_column(Text, primary_key=True)

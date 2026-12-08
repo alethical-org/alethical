@@ -440,7 +440,7 @@ jobs:
       - name: Test frontend
         run: pnpm run test
 
-      # Alethical.AI is its own React web app (apps/finance), so it is
+      # Alethical.AI is its own React web app (apps/alethical-ai), so it is
       # type checked, tested and built on its own. It takes alethical.com's display
       # modules only through packages/shared, whose test fails if anything it
       # re-exports reaches React Native or alethical.com's app-only code. The
@@ -449,13 +449,13 @@ jobs:
       - name: Check the Alethical.AI app
         working-directory: ${{ github.workspace }}
         run: |
-          node_modules/.bin/prettier --config apps/frontend/.prettierrc.json --check "apps/finance/src/**/*.{ts,tsx,css}" "apps/finance/*.{ts,json,html}" "apps/finance/scripts/*.mjs" "packages/shared/**/*.{ts,mjs,json}"
+          node_modules/.bin/prettier --config apps/frontend/.prettierrc.json --check "apps/alethical-ai/src/**/*.{ts,tsx,css}" "apps/alethical-ai/*.{ts,json,html}" "apps/alethical-ai/scripts/*.mjs" "packages/shared/**/*.{ts,mjs,json}"
           pnpm --dir packages/shared run typecheck
           pnpm --dir packages/shared test
-          pnpm --dir apps/finance run typecheck
-          pnpm --dir apps/finance test
-          pnpm --dir apps/finance run build
-          pnpm --dir apps/finance run check:built-links
+          pnpm --dir apps/alethical-ai run typecheck
+          pnpm --dir apps/alethical-ai test
+          pnpm --dir apps/alethical-ai run build
+          pnpm --dir apps/alethical-ai run check:built-links
 
   frontend-browser-reader:
     needs: select
@@ -679,11 +679,11 @@ jobs:
           fi
 
       - name: Check the Research directory against its approved layout and card states
-        working-directory: apps/finance
+        working-directory: apps/alethical-ai
         run: node --test scripts/test-research-directory.mjs
 
-      - name: Verify a Finance member can save the displayed original PDF
-        working-directory: apps/finance
+      - name: Verify an Alethical.AI member can save the displayed original PDF
+        working-directory: apps/alethical-ai
         run: pnpm run check:original-pdf
 
       - name: Run the browser specs against the built site

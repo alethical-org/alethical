@@ -1,5 +1,5 @@
 """The signed-in advertising list preserves the filer, target and independent source."""
-# ruff: noqa: F811 -- named fixtures belong to the shared Finance database harness
+# ruff: noqa: F811 -- named fixtures belong to the shared Alethical.AI database harness
 
 from datetime import date
 from decimal import Decimal

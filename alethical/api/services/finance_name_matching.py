@@ -1,4 +1,4 @@
-"""Finance browsing matches, never identity claims or rewrites of source names.
+"""Alethical.AI browsing matches, never identity claims or rewrites of source names.
 
 Full-name spelling groups allow a small typing difference, or a middle name that
 is missing or printed as its initial. Discovery can find a word within a longer
@@ -416,7 +416,7 @@ def _word_contains(column, word):
 
 
 def discovery_match(column, typed: str):
-    """SQL predicate for Finance-only discovery, with literal numbers preserved.
+    """SQL predicate for Alethical.AI-only discovery, with literal numbers preserved.
 
     Each typed word must be present (in any order), resemble a whole long word,
     match without its accents, or match a nickname or formal name as a whole word.
@@ -482,7 +482,7 @@ def direct_order(column, typed: str):
 
 
 def configure_discovery(db):
-    """Compatibility hook for Finance readers; no similarity setting is needed."""
+    """Compatibility hook for Alethical.AI readers; no similarity setting is needed."""
     return None
 
 

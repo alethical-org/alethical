@@ -1,4 +1,4 @@
-"""Finance-only grouped money reads, preserving each source row and exact spelling."""
+"""Alethical.AI-only grouped money reads, preserving each source row and exact spelling."""
 
 from __future__ import annotations
 
@@ -602,7 +602,7 @@ def committee_payments(
     include_private_invoices=False,
 ):
     # Reuse the complete existing read/formatter, including statement attachments,
-    # missing-release states and source paging. Only Finance gets these extra fields.
+    # missing-release states and source paging. Only Alethical.AI gets these extra fields.
     from fastapi import Response
     from alethical.api.routers.public import committee_payments as read_payments
 

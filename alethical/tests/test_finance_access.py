@@ -1,4 +1,4 @@
-"""Alethical.AI's access list and the check every Finance endpoint uses."""
+"""Alethical.AI's access list and the check every Alethical.AI endpoint uses."""
 
 from __future__ import annotations
 

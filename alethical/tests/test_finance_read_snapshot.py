@@ -1,6 +1,6 @@
-"""Finance's real access check leaves each money request free to pin its reads.
+"""Alethical.AI's real access check leaves each money request free to pin its reads.
 
-The usual Finance fixtures reuse a connection with setup queries already in its
+The usual Alethical.AI fixtures reuse a connection with setup queries already in its
 transaction. These tests commit setup, then let the real ``get_db`` dependency
 open and close a fresh request session, as production does.
 """

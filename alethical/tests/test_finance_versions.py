@@ -1,4 +1,4 @@
-"""A Finance list names the source state it read, and refuses a page from a changed one."""
+"""An Alethical.AI list names the source state it read, and refuses a page from a changed one."""
 
 # ruff: noqa: F811
 from datetime import UTC, date, datetime, timedelta

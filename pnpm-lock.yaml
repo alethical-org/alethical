@@ -80,7 +80,7 @@ importers:
         specifier: 17.4.1
         version: 17.4.1
 
-  apps/finance:
+  apps/alethical-ai:
     dependencies:
       '@alethical/shared':
         specifier: workspace:*

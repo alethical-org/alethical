@@ -1,9 +1,9 @@
 """Alethical.AI's sign-in by emailed code, sent by Alethical itself.
 
-Finance has no sign-up (Finance access decisions, issue 2741), and whether an
+Alethical.AI has no sign-up (Alethical.AI access decisions, issue 2741), and whether an
 address is on its access list names a client, so no answer may reveal it. The
 request route checks only the address's form and answers every address the same
-way, with a new random challenge. After that answer has gone, Finance's own 2
+way, with a new random challenge. After that answer has gone, Alethical.AI's own 2
 sending threads check the list and the sending caps, make the code and send the
 email. Codes go only to active list entries, through Alethical's own email
 sender, and are kept only as salted hashes with an expiry.
@@ -15,7 +15,7 @@ its own count of wrong tries, so nobody else's requests or wrong tries can use
 up a visitor's code. A proved code is exchanged
 for a 1-time Supabase sign-in token: the Supabase account is created or found
 only then, with the server's secret key, and the browser turns the token into
-its session. Every Finance request checks the list again
+its session. Every Alethical.AI request checks the list again
 (``alethical/api/finance_access.py``).
 """
 
@@ -54,8 +54,8 @@ CODE_LIFETIME = timedelta(minutes=10)
 MAX_WRONG_TRIES = 5
 RESEND_URL = "https://api.resend.com/emails"
 
-# Sending caps. Finance's codes share Resend's free plan (100 emails a day) with
-# Contact us, comment alerts and alethical.com's sign-in emails, so Finance takes
+# Sending caps. Alethical.AI's codes share Resend's free plan (100 emails a day) with
+# Contact us, comment alerts and alethical.com's sign-in emails, so Alethical.AI takes
 # at most 40 of them. Each cap is checked after the answer has gone, so a code
 # held back by a cap is answered like any other request.
 # Shorter than the sign-in screen's 60-second resend wait, so a resend the
@@ -67,7 +67,7 @@ FINANCE_CODES_PER_DAY = 40
 # A request a cap holds back proves the address's newest live code instead, up
 # to this many challenges a code, so 1 code allows at most 50 wrong tries.
 MAX_CHALLENGES_PER_CODE = 10
-# The Finance-wide cap is reported to Sentry at most this often per process.
+# The Alethical.AI-wide cap is reported to Sentry at most this often per process.
 DAILY_CAP_REPORT_EVERY_SECONDS = 3600.0
 # Code rows stay this long so the caps can count them, then go.
 KEEP_CODE_ROWS = timedelta(days=2)
@@ -76,7 +76,7 @@ SENDING_THREADS = 2
 # Each Supabase call waits at most 1.5 s to connect and 3 s for each send and
 # read. Both bodies are small (1 write, 1 read), so the 2 calls take at most
 # 2 x (1.5 + 3) = 9 s, inside the browser's 10-second limit
-# (REQUEST_TIMEOUT_MS in apps/finance/src/api/client.ts).
+# (REQUEST_TIMEOUT_MS in apps/alethical-ai/src/api/client.ts).
 SUPABASE_TIMEOUT = httpx.Timeout(3.0, connect=1.5)
 # Slow enough that a copied hash cannot be tried against all 10^8 codes before it
 # expires; about 50 ms per check.
@@ -99,7 +99,7 @@ class CodeNotAccepted(ValueError):
 
 
 class FinanceDailyCodeCapReached(RuntimeError):
-    """Finance sent its daily allowance of codes; more wait for the next day."""
+    """Alethical.AI sent its daily allowance of codes; more wait for the next day."""
 
 
 _daily_cap_reported_at: float | None = None
@@ -135,7 +135,7 @@ def _settings() -> _Settings:
         and settings.secret_key
         and settings.resend_key
     ):
-        raise SignInCodeUnavailable("Finance code sign-in is not configured")
+        raise SignInCodeUnavailable("Alethical.AI code sign-in is not configured")
     return settings
 
 
@@ -179,7 +179,7 @@ def _session() -> Session:
 
 
 def _hand_off(work: Callable[..., None], *args: object) -> Future:
-    """Run work on Finance's sending threads; tests replace this to run it inline."""
+    """Run work on Alethical.AI's sending threads; tests replace this to run it inline."""
     return _SENDING.submit(work, *args)
 
 
@@ -202,11 +202,15 @@ def deliver_code(email: str, challenge_hash: str) -> None:
         code_id, code = created
         allowed = _allowlist()
         if allowed is not None and email not in allowed:
-            logger.info("Finance sign-in code held back by ALETHICAL_EMAIL_ALLOWLIST")
+            logger.info(
+                "Alethical.AI sign-in code held back by ALETHICAL_EMAIL_ALLOWLIST"
+            )
             return
         _send(settings, email, code, code_id)
     except Exception as exc:  # noqa: BLE001 -- nothing may reach the caller
-        logger.warning("Finance sign-in code not delivered: %s", type(exc).__name__)
+        logger.warning(
+            "Alethical.AI sign-in code not delivered: %s", type(exc).__name__
+        )
 
 
 def _cap_reached(db: Session, email: str) -> str | None:
@@ -222,7 +226,7 @@ def _cap_reached(db: Session, email: str) -> str | None:
         ).where(made > func.now() - timedelta(days=1))
     ).one()
     if everyone >= FINANCE_CODES_PER_DAY:
-        return "Finance-wide daily"
+        return "Alethical.AI-wide daily"
     if recent:
         return "50-second spacing"
     if hour >= CODES_PER_ADDRESS_PER_HOUR:
@@ -233,13 +237,13 @@ def _cap_reached(db: Session, email: str) -> str | None:
 
 
 def _report_cap(cap: str) -> None:
-    """Log which cap held a code back; the Finance-wide one also goes to Sentry."""
+    """Log which cap held a code back; the Alethical.AI-wide one also goes to Sentry."""
     global _daily_cap_reported_at
-    if cap != "Finance-wide daily":
-        logger.info("Finance sign-in code held back by the %s cap", cap)
+    if cap != "Alethical.AI-wide daily":
+        logger.info("Alethical.AI sign-in code held back by the %s cap", cap)
         return
     logger.warning(
-        "Finance sign-in code held back by the Finance-wide daily cap of %s codes",
+        "Alethical.AI sign-in code held back by the Alethical.AI-wide daily cap of %s codes",
         FINANCE_CODES_PER_DAY,
     )
     with _daily_cap_report_lock:
@@ -273,7 +277,7 @@ def _bind_to_newest_code(db: Session, email: str, challenge_hash: str) -> None:
         select(func.count()).where(FinanceSignInChallenge.code_id == newest)
     )
     if bound >= MAX_CHALLENGES_PER_CODE:
-        logger.info("Finance sign-in challenge not bound: its code has enough")
+        logger.info("Alethical.AI sign-in challenge not bound: its code has enough")
         return
     db.add(FinanceSignInChallenge(code_id=newest, challenge_hash=challenge_hash))
 
@@ -340,11 +344,11 @@ def _send(settings: _Settings, email: str, code: str, code_id: str) -> None:
             timeout=httpx.Timeout(8.0, connect=3.0),
         )
     except httpx.HTTPError as exc:
-        logger.warning("Finance sign-in code email failed: %s", type(exc).__name__)
+        logger.warning("Alethical.AI sign-in code email failed: %s", type(exc).__name__)
         return
     if response.status_code >= 400:
         logger.warning(
-            "Finance sign-in code email refused with HTTP %s", response.status_code
+            "Alethical.AI sign-in code email refused with HTTP %s", response.status_code
         )
 
 

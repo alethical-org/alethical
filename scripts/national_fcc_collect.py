@@ -4,7 +4,7 @@
 The work list and every outcome live in private R2, so a run can stop at any time
 and the next run continues where it left off. A run downloads public PDFs at a
 paced, adaptive rate, verifies each one, stores identical bytes once under their
-SHA-256 and appends compact outcome files. No command changes Finance data.
+SHA-256 and appends compact outcome files. No command changes Alethical.AI data.
 
 Outcomes per attempt:
 
@@ -1273,7 +1273,7 @@ def cmd_status(args):
 
 
 def cmd_export(args):
-    """Settled outcomes for every filing, for building the Finance index."""
+    """Settled outcomes for every filing, for building the Alethical.AI index."""
     census = open_census(args)
     census.load(census.manifest())
     with gzip.open(args.out, "wb") as out:

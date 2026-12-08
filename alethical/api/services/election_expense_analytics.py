@@ -3006,7 +3006,7 @@ def _csv_payment_locations(payment):
     ]
 
 
-# Canonical Finance address: docs/architecture/alethical-finance-architecture.md.
+# Canonical Alethical.AI address: docs/architecture/alethical-ai-architecture.md.
 # Exported links must work away from the API and must never trust request Host.
 _FINANCE_PUBLIC_ORIGIN = "https://alethical.ai"
 

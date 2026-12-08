@@ -1,4 +1,4 @@
-"""Dated, reviewed candidate finance comparisons inside Finance access."""
+"""Dated, reviewed candidate finance comparisons inside Alethical.AI access."""
 
 from typing import Literal
 

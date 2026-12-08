@@ -1,4 +1,4 @@
-"""Filed classifications and exact-source drilldowns on the signed-in Finance routes."""
+"""Filed classifications and exact-source drilldowns on the signed-in Alethical.AI routes."""
 
 # ruff: noqa: F811
 from datetime import date

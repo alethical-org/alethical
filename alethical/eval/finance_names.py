@@ -1,4 +1,4 @@
-"""Finance name-matching eval: does a name land on the right record?
+"""Alethical.AI name-matching eval: does a name land on the right record?
 
 Two parts, both graded by code and both run through the shipped functions:
 
@@ -6,7 +6,7 @@ Two parts, both graded by code and both run through the shipped functions:
   they belong to the same registered filer. `groups_with` from
   `finance_similar_names` decides, exactly as the page does. Offline; no database.
 * **Search** (`run_searches`). Each case is what a person types and the record that
-  must appear among the results Finance search shows (`finance_suggestions.money`).
+  must appear among the results Alethical.AI search shows (`finance_suggestions.money`).
   Runs read-only against a database.
 
 **Where the answer key comes from.** Pair labels come from the Campaign Finance
@@ -82,7 +82,7 @@ class PairCase:
 class SearchCase:
     id: str
     typed: str
-    surface: str  # "money": Finance search (finance_suggestions.money)
+    surface: str  # "money": Alethical.AI search (finance_suggestions.money)
     group: str  # the result group the record must appear in
     key_field: str
     expect: str

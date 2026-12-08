@@ -1,24 +1,24 @@
-# Finance name-matching eval
+# Alethical.AI name-matching eval
 
 <!-- describes: alethical/eval/finance_names.py, scripts/finance_name_eval.py, alethical/eval/fixtures/finance_name_pairs.json, alethical/eval/fixtures/finance_name_searches.json -->
 
 Net: this measures whether a name in Alethical.AI lands on the right record.
 It checks 2 things: whether 2 printed spellings of one filer are grouped together on
 a name page, and whether typing a person's name puts their record among the 3
-results Finance search shows. The answers come from the Campaign Finance Board's own
+results Alethical.AI search shows. The answers come from the Campaign Finance Board's own
 registration numbers and from person-checked links, never from a judgement about
 names.
 
 ## What it measures, and why these 2 steps
 
-Finance shows a client money under names. 2 matching steps decide what they see:
+Alethical.AI shows a client money under names. 2 matching steps decide what they see:
 
 - **Spelling groups.** A name page lists payments under the spelling the client
   opened and under "strongly likely" variants (`groups_with` in
   `alethical/api/services/finance_similar_names.py`, which applies
   `strong_spelling` in `finance_name_matching.py`). A missed variant hides
   payments. A wrong group shows another filer's payments under the heading.
-- **Search.** Finance search (`finance_suggestions.money`, behind the search box)
+- **Search.** Alethical.AI search (`finance_suggestions.money`, behind the search box)
   must put the record a person typed for among the 3 results it shows per group.
 
 Both steps are fixed rules, so 1 run per case gives the whole answer. The eval
@@ -83,7 +83,7 @@ Offline and free. Prints the rates, misses by pattern and every failure.
 ALETHICAL_DATABASE_TARGET=production PYTHONPATH=. uv run python scripts/finance_name_eval.py search --run-dir /tmp/finance-name-eval
 ```
 
-Runs every search through Finance search against production. Every transaction is
+Runs every search through Alethical.AI search against production. Every transaction is
 `READ ONLY` (`read_only_engine`), so a run cannot write. `--limit` sets how many
 results count; the default, 3, is what the search box shows.
 
@@ -179,5 +179,5 @@ before, 1.34 s and 3.27 s after.
   [issue 2908](https://github.com/alethical-org/alethical/issues/2908).
 - **Identity confirmations.** People confirm identities record by record with
   quoted evidence; nothing there is automatic to score.
-- **People and candidate pages** outside Finance search, and statewide candidates,
+- **People and candidate pages** outside Alethical.AI search, and statewide candidates,
   who have no person-checked committee link yet.

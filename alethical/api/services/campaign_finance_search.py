@@ -5,7 +5,7 @@ sitting legislator, a registered committee, a name on a received-payment record,
 name on a spending record. Grouped by that, because the results lead to different places
 and only identified records have a page of their own.
 
-**The public default matches exactly what was typed.** Finance passes its own
+**The public default matches exactly what was typed.** Alethical.AI passes its own
 name predicate for discovery, keeping each result and identifier separate. The
 remaining description applies to the default public reader. Case-insensitive containment of the reader's string, nothing else:
 no closest spelling, no similarity score, no "did you mean". This is not caution, it is
@@ -678,7 +678,7 @@ def _name_group(
         .limit(counted_up_to + 1)
         .cte("names")
     )
-    # Finance discovery evaluates typo eligibility once per exact source
+    # Alethical.AI discovery evaluates typo eligibility once per exact source
     # spelling, not once per payment carrying it. Complete summary counts are
     # for this same immutable file; the public exact reader retains its path.
     if held is not None:

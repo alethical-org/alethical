@@ -1,6 +1,6 @@
-"""Bounded whole-word typo matching for Finance discovery only.
+"""Bounded whole-word typo matching for Alethical.AI discovery only.
 
-No source data or identities change. Apply before deploying the Finance discovery
+No source data or identities change. Apply before deploying the Alethical.AI discovery
 reader; on rollback deploy the previous reader before dropping this function.
 
 Revision ID: 0088_finance_word_spelling

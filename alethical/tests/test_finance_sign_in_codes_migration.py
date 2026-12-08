@@ -1,4 +1,4 @@
-"""The additive Finance sign-in codes migration can roll back on an isolated local DB."""
+"""The additive Alethical.AI sign-in codes migration can roll back on an isolated local DB."""
 
 import os
 from pathlib import Path

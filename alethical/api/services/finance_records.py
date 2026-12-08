@@ -1,4 +1,4 @@
-"""Records Finance reads about legislators: committee members and bill authors.
+"""Records Alethical.AI reads about legislators: committee members and bill authors.
 
 Records only, never money. Each legislator carries whether anyone has confirmed
 which campaign committees are theirs and, where confirmed, those committees;

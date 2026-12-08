@@ -1,4 +1,4 @@
-"""The Finance name-matching eval: its labels, its scoring and its regression floor.
+"""The Alethical.AI name-matching eval: its labels, its scoring and its regression floor.
 
 No database and no network. The committed pairs are graded with the shipped
 grouping rule on every run, so a change that newly separates or joins a labelled

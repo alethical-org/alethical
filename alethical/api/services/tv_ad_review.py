@@ -724,7 +724,7 @@ PRINTED_ISSUE = "Issue must be the exact printed text, not an inferred identity 
 
 def printed_issue(target, quote):
     """A printed issue is the exact text its quotation prints, never an inferred
-    identity or a URL; shared by alethical.com's review and Finance's checks."""
+    identity or a URL; shared by alethical.com's review and Alethical.AI's checks."""
     if target.casefold() not in quote.casefold() or re.search(
         r"https?://|www\.", target, re.I
     ):

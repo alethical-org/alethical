@@ -1,4 +1,4 @@
-"""Held role sources, exact subjects and dated rosters in the Finance app."""
+"""Held role sources, exact subjects and dated rosters in the Alethical.AI app."""
 
 from datetime import date
 from collections import Counter

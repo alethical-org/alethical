@@ -56,7 +56,7 @@ function visitModules(modules) {
 for (const workspace of [
   '',
   'apps/frontend',
-  'apps/finance',
+  'apps/alethical-ai',
   ...readdirSync(resolve(root, 'packages')).map((name) => `packages/${name}`),
 ]) {
   visitModules(resolve(root, workspace, 'node_modules'));

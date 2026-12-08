@@ -1,17 +1,17 @@
 """Alethical.AI's own checks on original TV station files.
 
-Every Finance account records facts, dates and connections on the exact original
+Every Alethical.AI account records facts, dates and connections on the exact original
 version a station filed, validated by the rules alethical.com's review uses
 (``alethical/api/services/tv_ad_review.py``), with 1 difference: the evidence is
 the original's own machine-read text, so a quotation must appear exactly in that
 version's text on the page it names. Checks are keyed by that version (station,
 FCC file id, content hash), never by an alethical.com public copy, so nothing done
-to a copy changes them (docs/architecture/alethical-finance-architecture.md §5).
+to a copy changes them (docs/architecture/alethical-ai-architecture.md §5).
 
 Append-only: a correction is a new row naming the 1 it replaces, and a withdrawal
 sets its date and reason once; the database refuses any other change. Each row
 records whether a team account made it, and nothing else about the account; no
-Finance answer serves that flag. Functions flush but never commit.
+Alethical.AI answer serves that flag. Functions flush but never commit.
 
 Every refusal is a ``ValueError`` whose message is a fixed sentence naming the
 rule a check broke, never a record's contents, so the route serves it as the
@@ -35,8 +35,8 @@ from alethical.pipeline import fcc_expense_links
 from alethical.pipeline.campaign_finance_reader import source_copy_date
 from alethical.pipeline.fcc_document_text import EXTRACTOR_VERSION
 
-# What a Finance check request may carry. alethical.com's publication and privacy
-# approvals are absent: Finance has no public pages, so a request naming one is
+# What an Alethical.AI check request may carry. alethical.com's publication and privacy
+# approvals are absent: Alethical.AI has no public pages, so a request naming one is
 # refused rather than silently read as published.
 FACT_KEYS = frozenset(
     {
@@ -113,7 +113,7 @@ def _only(data, allowed):
     if not isinstance(data, dict):
         raise ValueError("A check is a set of named fields")
     if set(data) - allowed:
-        raise ValueError("Finance checks take only their own fields")
+        raise ValueError("Alethical.AI checks take only their own fields")
     for name, value in data.items():
         if value is None or name == "page":
             continue
@@ -142,7 +142,7 @@ def _identity(document):
 def _quote(db, document, page, quote):
     """The quotation, exactly as it appears in the original's machine-read text
     on the named page: the evidence alethical.com takes from an approved copy's
-    safe text, Finance takes from the original itself."""
+    safe text, Alethical.AI takes from the original itself."""
     if (
         isinstance(page, bool)
         or not isinstance(page, int)
@@ -249,7 +249,7 @@ def add_fact(
 
 def _target(db, kind, target_id, data, document, *, quote=None):
     """The record a connection names, validated by alethical.com's rules, as
-    Finance keeps it: never an alethical.com address. ``quote`` is absent when
+    Alethical.AI keeps it: never an alethical.com address. ``quote`` is absent when
     previewing, before the quotation is chosen."""
     if kind not in KINDS:
         raise ValueError("Unsupported connection kind")
@@ -453,7 +453,7 @@ def add_connection(
 
 
 def withdraw(db: Session, model, check_id: UUID, reason: str):
-    """Withdraw any shown check once; public-copy checks change only in Finance.
+    """Withdraw any shown check once; public-copy checks change only in Alethical.AI.
 
     Lock the original check to serialize competing withdrawals, then append a
     separate record for a copy check. Never mutate a public-site row.
@@ -503,7 +503,7 @@ def _withdraw_copy(db, model, check_id, reason):
 
 
 def expense_current(db: Session, snapshot: dict) -> bool:
-    """Whether the expense row a Finance check copied is still the current
+    """Whether the expense row an Alethical.AI check copied is still the current
     published release's row, by the same test alethical.com's links use."""
     try:
         evidence = SimpleNamespace(

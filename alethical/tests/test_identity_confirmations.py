@@ -1,4 +1,4 @@
-"""Finance identity confirmations: record-by-record names, evidence, merges, splits."""
+"""Alethical.AI identity confirmations: record-by-record names, evidence, merges, splits."""
 
 # ruff: noqa: F811 -- pytest fixtures arrive as parameters named after the imports
 
@@ -31,7 +31,7 @@ DONOR = "Example, Jordan A"
 EMPLOYER = "Example Health Association"
 VENDOR = "Example Media LLC"
 # The printed fields each kind of record is fingerprinted by, beside the kind and
-# the file (docs/architecture/alethical-finance-architecture.md §4).
+# the file (docs/architecture/alethical-ai-architecture.md §4).
 FINGERPRINTED = {
     "donor_name": {
         "contributor",

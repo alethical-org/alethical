@@ -2,8 +2,8 @@
 
 An identity ties records together only through a confirmation that names its
 evidence: a saved source row or an official page, words quoted from it, and the
-reviewer's basis. Equal names or numbers are never enough on their own (Finance
-decisions D23 and D24; docs/architecture/alethical-finance-architecture.md §4).
+reviewer's basis. Equal names or numbers are never enough on their own (Alethical.AI
+decisions D23 and D24; docs/architecture/alethical-ai-architecture.md §4).
 
 A printed name (a donor, an employer, a payee) is confirmed record by record. Each
 record is kept as a content fingerprint of its printed fields and matched against the
@@ -16,7 +16,7 @@ Confirmations are append-only: the 1 change ever made to one is its withdrawal. 
 merge moves nothing; the merged identity keeps its confirmations and redirects to the
 identity standing today. A split withdraws each confirmation it moves and makes a
 replacement on the part that takes it. ``made_by_alethical_team`` is recorded on every
-identity, confirmation and event and never served to Finance; it decides only what
+identity, confirmation and event and never served to Alethical.AI; it decides only what
 alethical.com may print.
 """
 
@@ -845,7 +845,7 @@ def _matches(
 
 
 def _payloads(db: Session, confirmations: list[Confirmation]) -> tuple[list, list]:
-    """Each confirmation as Finance shows it, and each printed name's k of n."""
+    """Each confirmation as Alethical.AI shows it, and each printed name's k of n."""
     ids = [confirmation.id for confirmation in confirmations]
     replaced_by = dict(
         db.execute(
@@ -951,7 +951,7 @@ def _payloads(db: Session, confirmations: list[Confirmation]) -> tuple[list, lis
 
 
 def read(db: Session, entity_id: UUID) -> dict:
-    """1 identity as Finance shows it; who made each change is never included.
+    """1 identity as Alethical.AI shows it; who made each change is never included.
 
     Its confirmations are its own and those of every identity merged into it.
     """

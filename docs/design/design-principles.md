@@ -148,9 +148,9 @@ Character summary. **Exact values live in `tokens.ts`** — read it for hex, sca
   and equal-width digits during the build, without another approval. Preserve the intended
   size and weight unless a separate approved change requires otherwise. Existing screens
   outside the task's scope do not need a separate migration to complete that handoff.
-  **Alethical.AI exception.** Finance uses Inter for titles, body, controls and
+  **Alethical.AI exception.** Alethical.AI uses Inter for titles, body, controls and
   numbers, including return links, with equal-width digits for numeric values. Keep its
-  approved text-only label and wordmark faces. This Finance-specific choice takes
+  approved text-only label and wordmark faces. This Alethical.AI-specific choice takes
   precedence over this guide's Libre Franklin requirements; the public civic site
   keeps Libre Franklin. It does not authorize a frontend build or a font migration.
 - **Selected content tabs use one green underline everywhere.** Every horizontal content-tab
@@ -723,7 +723,7 @@ The generic "make it striking" instinct pulls the wrong way for a civic-records 
 - **Amounts and missing values:** apply [whole-dollar display](ui-copy-guide.md#display-dollar-amounts-without-cents)
   and [short unavailable labels](ui-copy-guide.md#short-labels-for-unavailable-values)
   in the brief, saved Design rules, all drawings and build notes. These are product-wide
-  rules, including Finance and evidence panels; inspect generated values before review.
+  rules, including Alethical.AI and evidence panels; inspect generated values before review.
 - **Structural option:** the same intent can be pushed to a claude.ai/design _design-system project_
   (via the `DesignSync` tool) so Claude Design generates against our real tokens + primitives rather
   than a prose description. Prose brief is the lightweight path; the synced system is the durable one.
@@ -740,12 +740,12 @@ The generic "make it striking" instinct pulls the wrong way for a civic-records 
   new user-approved Design decisions through [current Design direction](https://github.com/euglopi/tool-settings/blob/main/shared/guides/design-takeover.md#keep-approved-choices-current-at-every-review),
   update their owning rules, and audit the rendered work against them before acceptance.
 
-### Finance visual decisions
+### Alethical.AI visual decisions
 
-These choices govern the Finance prototype, its reviews and authorized implementation.
+These choices govern the Alethical.AI prototype, its reviews and authorized implementation.
 They do not restyle the public civic site or authorize a build. Preserve the user's
 approved layout, spacing and visual taste while checking data and copy independently.
-The Finance typeface is owned by the **Type** rule in §2. Copy punctuation is owned by
+The Alethical.AI typeface is owned by the **Type** rule in §2. Copy punctuation is owned by
 [UI copy](ui-copy-guide.md); do not infer sentences from wrapped screen lines.
 
 | Element | Approved treatment and review check |

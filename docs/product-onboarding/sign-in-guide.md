@@ -255,7 +255,7 @@ Sign out ends only the ordinary session on this browser or device.
 
 The two sites share an account and the Google, email and password, account creation, and recovery flows described above. Alethical.AI displays its own sign-in page, with its own logo, dark background, white form card and buttons. After signing in, readers return to their requested Alethical.AI page. Each site stores its session on its own domain.
 
-Any active, confirmed account can research and save its own work. The API requires an editor grant for shared record changes and private source files. Investor codes and their old sessions grant no access. See [Alethical.AI architecture and access decisions](../architecture/alethical-finance-architecture.md#3-access).
+Any active, confirmed account can research and save its own work. The API requires an editor grant for shared record changes and private source files. Investor codes and their old sessions grant no access. See [Alethical.AI architecture and access decisions](../architecture/alethical-ai-architecture.md#3-access).
 
 ## Signup attribution
 

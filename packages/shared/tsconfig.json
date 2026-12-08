@@ -1,6 +1,6 @@
 {
-  // Alethical.AI's compiler settings (apps/finance/tsconfig.json) without its
-  // Vite client types, so every subpath here type-checks the way Finance's build
+  // Alethical.AI's compiler settings (apps/alethical-ai/tsconfig.json) without its
+  // Vite client types, so every subpath here type-checks the way Alethical.AI's build
   // will check it, and nothing passes only because Vite declares a global.
   "compilerOptions": {
     "target": "ES2022",

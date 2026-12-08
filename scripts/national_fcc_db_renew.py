@@ -1,6 +1,6 @@
-"""Verify and renew the Finance member-file grant without exposing its token.
+"""Verify and renew the Alethical.AI member-file grant without exposing its token.
 
-The signer runs in GitHub Actions. The Finance API only holds the child grant.
+The signer runs in GitHub Actions. The Alethical.AI API only holds the child grant.
 The command defaults to a read-only probe. --apply stores the verified grant.
 """
 
@@ -64,7 +64,7 @@ def verify(store, original_key, text_key, research_key, search_key=None):
         body = result["Body"]
         try:
             if len(body.read(2)) != 1:
-                raise ValueError("Finance file probe returned unexpected bytes")
+                raise ValueError("Alethical.AI file probe returned unexpected bytes")
         finally:
             body.close()
     # Read-only boundary probes. A missing object is not evidence of denial.
@@ -80,10 +80,12 @@ def verify(store, original_key, text_key, research_key, search_key=None):
         except ClientError as exc:
             if exc.response["ResponseMetadata"]["HTTPStatusCode"] == 403:
                 continue
-            raise RuntimeError("Could not confirm the Finance grant boundary") from None
+            raise RuntimeError(
+                "Could not confirm the Alethical.AI grant boundary"
+            ) from None
         if "Body" in response:
             response["Body"].close()
-        raise RuntimeError("Finance grant exceeded its read boundary")
+        raise RuntimeError("Alethical.AI grant exceeded its read boundary")
 
 
 def save(db, token, exp):
@@ -177,7 +179,7 @@ def main():
         print("No active national FCC snapshot. No file access renewed.")
         return
     print(
-        f"Finance file access verified; grant expires {datetime.fromtimestamp(exp, timezone.utc).isoformat()}"
+        f"Alethical.AI file access verified; grant expires {datetime.fromtimestamp(exp, timezone.utc).isoformat()}"
     )
 
 
@@ -188,5 +190,5 @@ if __name__ == "__main__":
         # Provider exceptions can contain request details, and this process signs
         # credentials. Report fixed status only in the workflow's public log.
         raise SystemExit(
-            f"Finance grant renewal failed ({type(exc).__name__}). Prior grant retained."
+            f"Alethical.AI grant renewal failed ({type(exc).__name__}). Prior grant retained."
         ) from None

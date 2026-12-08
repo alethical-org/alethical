@@ -1,6 +1,6 @@
-"""1 short token naming the exact source state a Finance list read.
+"""1 short token naming the exact source state an Alethical.AI list read.
 
-A Finance list is paged, so its pages are separate requests. Sources change between
+An Alethical.AI list is paged, so its pages are separate requests. Sources change between
 them: a campaign-money release publishes, an identity is confirmed or merged, a
 station file is checked, a roster refreshes. Joining pages read from different states
 can repeat or skip a record and mix 2 sets of figures. Each list therefore answers
