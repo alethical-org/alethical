@@ -32,7 +32,7 @@ Cursor = Annotated[str | None, Query(max_length=512)]
 
 def library_owner(owner: Owner, db: DB):
     searches.move_older_saves(db, owner)
-    # The endpoint starts its own read or repeatable-read write transaction.
+    # Keep completed conversions when the read returns.
     db.commit()
     return owner
 
@@ -83,7 +83,7 @@ def search_status(
 
 
 @router.post("/saved-searches")
-def create_search(body: schemas.SaveSearch, owner: LibraryOwner, db: DB):
+def create_search(body: schemas.SaveSearch, owner: Owner, db: DB):
     return {
         "data": workspace.mutate(
             db,
@@ -155,7 +155,7 @@ def investigations(owner: Owner, db: DB, limit: Limit = 30, cursor: Cursor = Non
 
 
 @router.post("/investigations")
-def save_investigation(body: schemas.SaveInvestigation, owner: LibraryOwner, db: DB):
+def save_investigation(body: schemas.SaveInvestigation, owner: Owner, db: DB):
     return {
         "data": workspace.mutate(
             db,

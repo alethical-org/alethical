@@ -190,6 +190,7 @@ def search_info(item):
 
 
 def save_search(db, owner, body):
+    workspace_saved_searches.move_older_saves(db, owner)
     matter_exists(db, owner, body.matter_id)
     item = workspace_saved_searches.find_or_create(
         db, owner, body.context.model_dump(mode="json"), body.matter_id
@@ -211,6 +212,7 @@ def investigation_info(item):
 
 
 def save_investigation(db, owner, body):
+    workspace_saved_searches.move_older_saves(db, owner)
     item = Investigation(
         owner=owner,
         context=body.context.model_dump(mode="json"),
