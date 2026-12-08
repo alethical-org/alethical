@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import uuid
 from datetime import date, datetime, timezone
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from alethical.api.auth import get_auth_service
@@ -946,6 +948,69 @@ def test_archive_search_candidate_filter_preserves_casefold_and_literals(
         row["key"] == reader.file_key(document.facility_id, document.file_id)
         for row in answer["rows"]
     )
+
+
+def test_archive_search_reads_only_pages_that_can_match(db, source):
+    """A name whose letters leave a short unaffected run ("ep" in Stephenson)
+    must not read every page holding that run: the text search would take
+    longer than the page waits."""
+    document, _ = source
+    db.add(
+        m.FCCExtraction(
+            content_hash=document.content_hash,
+            version=EXTRACTOR_VERSION,
+            document_kind="unknown",
+            status="readable",
+            facts=[],
+            errors=[],
+        )
+    )
+    db.flush()
+    texts = ["Zack Stephenson for House", "sleep deep", "Straße ep"]
+    db.add_all(
+        m.FCCPage(
+            content_hash=document.content_hash,
+            version=EXTRACTOR_VERSION,
+            page=page,
+            text=text,
+            status="readable",
+            method="native",
+        )
+        for page, text in enumerate(texts, start=1)
+    )
+    db.flush()
+    read = []
+
+    def pages(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().startswith("SELECT fcc_page.content_hash"):
+            read.append(cursor.rowcount)
+
+    bind = db.connection()
+    event.listen(bind, "after_cursor_execute", pages)
+    try:
+        answer = reader.browse(db, q="Zack Stephenson", include_archive=True)
+    finally:
+        event.remove(bind, "after_cursor_execute", pages)
+    assert [row["match_label"] for row in answer["rows"]] == [
+        "Matched the file text, page 1"
+    ]
+    # The whole name's page, and the 1 page holding a casefold-expanding
+    # character; never "sleep deep", which only shares "ep".
+    assert sum(read) == 2
+
+
+def test_casefold_expansion_pattern_is_complete_and_matches_its_index():
+    expected = "".join(
+        chr(code)
+        for code in range(0x80, 0x110000)
+        if not 0xD800 <= code <= 0xDFFF
+        and any(ord(part) < 128 for part in chr(code).casefold())
+    )
+    assert m.FCC_CASEFOLD_EXPANSION_PATTERN == f"[{expected}]"
+    migration = importlib.import_module(
+        "alethical.alembic.versions.0114_fcc_page_casefold_index"
+    )
+    assert migration.PATTERN == m.FCC_CASEFOLD_EXPANSION_PATTERN
 
 
 def test_default_year_is_resolved_in_first_browse_response(db, source):
