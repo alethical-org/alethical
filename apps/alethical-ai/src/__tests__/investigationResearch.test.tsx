@@ -659,6 +659,18 @@ it('ranks giving separately from refunds and shows incomplete filed amounts', as
   expect(table?.textContent).toContain('Filed-name records');
 });
 
+it('omits report actions on independent spending even when an old URL carries selection mode', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ data: accountResult(0) }));
+  await act(async () => {
+    navigate('/research/campaign-finance?tab=expenditures&kind=independent&select=1');
+    root.render(<ResearchTopic topic="campaign-finance" />);
+  });
+  await wait();
+  expect(host.textContent).toContain('Filed record 0');
+  expect(host.querySelector('input[data-report-choice]')).toBeNull();
+  expect(host.querySelector('[aria-label="Report actions"]')).toBeNull();
+});
+
 it('searches individual receipts with the year and restores the giver groups after deleting the query', async () => {
   const seen: URL[] = [];
   vi.stubGlobal('fetch', async (input: string) => {
