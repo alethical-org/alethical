@@ -144,8 +144,21 @@ export function useScreenFocus(page: string) {
     if (current.preserve) return;
     window.scrollTo(0, current.scroll);
     const previous = cameByHistory() ? savedReturnControl() : null;
-    if (previous) {
+    const focusHeading = () =>
+      document
+        .querySelector<HTMLElement>('main h1, .lp-hero h1, main[tabindex="-1"]')
+        ?.focus({ preventScroll: true });
+    if (previous || window.scrollY < current.scroll) {
       const restore = () => {
+        // A loading list can be too short for the saved position. Restore it
+        // when its rows appear, even when resizing removed the original link.
+        if (
+          window.scrollY < current.scroll &&
+          document.documentElement.scrollHeight - window.innerHeight >= current.scroll
+        ) {
+          window.scrollTo(0, current.scroll);
+        }
+        if (!previous) return window.scrollY >= current.scroll;
         const element = [...document.querySelectorAll<HTMLAnchorElement>('main a[href]')].find(
           (a) =>
             previous.key
@@ -162,6 +175,7 @@ export function useScreenFocus(page: string) {
         return true;
       };
       if (restore()) return;
+      focusHeading();
       const observer = new MutationObserver(() => {
         if (restore()) stop();
       });
@@ -169,20 +183,25 @@ export function useScreenFocus(page: string) {
         observer.disconnect();
         window.removeEventListener('pointerdown', stop);
         window.removeEventListener('keydown', stop);
+        window.removeEventListener('wheel', stop);
         window.clearTimeout(timer);
       };
       const timer = window.setTimeout(stop, 8000);
       window.addEventListener('pointerdown', stop, { once: true });
       window.addEventListener('keydown', stop, { once: true });
+      window.addEventListener('wheel', stop, { once: true, passive: true });
       observer.observe(document.querySelector('main') ?? document.body, {
         subtree: true,
         childList: true,
       });
-      return stop;
+      return () => {
+        stop();
+        // If React remounts this ready screen while its data is pending,
+        // the next effect still needs to finish the same return request.
+        current.pending = true;
+      };
     }
-    document
-      .querySelector<HTMLElement>('main h1, .lp-hero h1, main[tabindex="-1"]')
-      ?.focus({ preventScroll: true });
+    focusHeading();
   }, [screen]);
 }
 

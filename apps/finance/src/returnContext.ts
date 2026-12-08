@@ -1,4 +1,4 @@
-import { isBuilt, matchRoute, safeReturnPath } from './routes';
+import { isBuilt, matchRoute, withoutAuthFields } from './routes';
 import { topicBySlug } from './investigation/researchTopics';
 
 /**
@@ -14,18 +14,19 @@ export function safeFrom(value: string | null | undefined): string | null {
   if (!value) return null;
   // A copied address may itself contain an earlier page. Apply the same
   // private-return rules at each level before retaining filters or fragments.
-  let earlier: string | null = trimmed(value);
-  const bounded = earlier;
-  while (earlier !== null) {
+  let earlier: string | null = value;
+  for (let level = 0; earlier !== null && level <= MAX_DEPTH; level++) {
     if (!earlier.startsWith('/') || earlier.startsWith('//') || /[\\\t\r\n]/.test(earlier))
       return null;
-    const url = new URL(earlier, 'https://alethical.ai');
+    const url: URL = new URL(earlier, 'https://alethical.ai');
     const match = matchRoute(url.pathname);
     if (!match || match.route.signedOut || !isBuilt(match.route.name)) return null;
-    if (safeReturnPath(earlier, true) !== url.pathname + url.search + url.hash) return null;
+    const address = url.pathname + url.search + url.hash;
+    if (withoutAuthFields(url) !== address || url.searchParams.getAll('from').length > 1)
+      return null;
     earlier = url.searchParams.get('from');
   }
-  return bounded;
+  return earlier === null ? value : null;
 }
 
 /** Keep section anchors out of query parsing, including nested return addresses. */

@@ -709,9 +709,9 @@ The generic "make it striking" instinct pulls the wrong way for a civic-records 
 
 ## 5. Using this with a design tool
 
-- **Browser account:** use the Chrome profile signed in as `alethicaldev@gmail.com`
-  for Alethical drawing work. Verify the profile before sending, reuse the existing
-  project tab, and keep its existing Design account unless an account change is requested.
+- **Browser account:** use the visible Design chat in the Dev Team (Alethical) Chrome
+  window signed in as `alethicaldev@gmail.com`. Verify the window before sending.
+  Open any needed tab in that window and keep the drawing beside the conversation.
 - **At preview time (generation):** paste §1–§4 into the design tool prompt as the standing brief,
   then describe the specific page. This gives the design tool the editorial direction it otherwise
   averages away. Keep prompts definitive (state the design, don't ask it to decide scope).

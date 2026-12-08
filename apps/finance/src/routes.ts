@@ -483,6 +483,11 @@ export function safeReturnPath(value: string | null | undefined, screens: boolea
   const match = matchRoute(url.pathname);
   if (url.origin !== origin || !match || match.route.signedOut || !isBuilt(match.route.name))
     return home;
+  return withoutAuthFields(url);
+}
+
+/** Strip sign-in parameters while retaining reader filters and section IDs. */
+export function withoutAuthFields(url: URL): string {
   // Section IDs can travel through sign-in. Provider callbacks use parameter
   // fragments instead, which must never enter a query string or return store.
   const section = /^#[a-zA-Z][a-zA-Z0-9_-]*$/.test(url.hash) ? url.hash : '';

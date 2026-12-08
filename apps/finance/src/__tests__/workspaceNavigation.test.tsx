@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FollowingPage } from '../following/FollowingPage';
@@ -80,7 +80,13 @@ function App() {
 }
 function visit(address: string) {
   history.replaceState(null, '', address);
-  act(() => root.render(<App />));
+  act(() =>
+    root.render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    ),
+  );
 }
 const back = () => host.querySelector<HTMLAnchorElement>('main .f-back');
 const rail = () => host.querySelector('main nav[aria-label="Your workspace"]');
@@ -125,6 +131,11 @@ describe('workspace navigation', () => {
     ['https%3A%2F%2Fexample.org', 'Dashboard'],
     ['%2Fsign-in', 'Dashboard'],
     ['%2Fmade-up', 'Dashboard'],
+    [encodeURIComponent('/saved-searches?access_token=private'), 'Dashboard'],
+    [
+      encodeURIComponent('/reports?from=' + encodeURIComponent('/home#access_token=private')),
+      'Dashboard',
+    ],
     ['%2Fresearch%2Fvendors%3Fyear%3D2024', 'Vendors'],
   ])('validates copied return addresses (%s)', (from, expected) => {
     visit('/following?from=' + from);
@@ -161,6 +172,34 @@ describe('workspace navigation', () => {
     expect(back()?.textContent).toBe('Back to Donors');
     await pop(() => back()!.click());
     expect(location.pathname + location.search).toBe('/research/donors?year=2024');
+  });
+  it('restores position after an expired list grows and its original sidebar is gone', async () => {
+    width = 768;
+    let position = 430,
+      available = 1000;
+    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => position);
+    const height = vi
+      .spyOn(document.documentElement, 'scrollHeight', 'get')
+      .mockImplementation(() => window.innerHeight + available);
+    scroll.mockImplementation((_x, y) => {
+      position = Math.min(y, available);
+    });
+    try {
+      visit('/saved-searches');
+      act(() => rail()!.querySelector<HTMLAnchorElement>('a[href^="/reports"]')!.click());
+      resize(390);
+      available = 0;
+      await pop(() => back()!.click());
+      expect(position).toBe(0);
+      available = 1000;
+      await act(async () => {
+        host.querySelector('main')!.append(document.createElement('section'));
+      });
+      expect(position).toBe(430);
+    } finally {
+      height.mockRestore();
+      vi.restoreAllMocks();
+    }
   });
   it('keeps the private sidebar and its summary request behind workspace access', () => {
     session.canUseWorkspace = false;
