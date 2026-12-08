@@ -504,10 +504,12 @@ an unavailable source is not a no-match result.
   Status menus, 20 a page. The Session menu lists the sessions the server holds, the
   current one first; with 1 session held it shows 1 option.
 - **Legislation research, Votes tab (`/research/bills?tab=votes`)**: recorded roll calls,
-  newest first, same-day roll calls in bill order. Sort by also offers Bill number: House
-  before Senate, each number in numeric order (HF 999 before HF 1014), the same bill's roll
-  calls newest first. A non-default choice stays in the address (`sort=num`) and returns
-  to the first page.
+  newest first, same-day roll calls in bill order. Sort by also offers Bill number and
+  Closest vote first. Bill number puts House before Senate, each number in numeric order
+  (HF 999 before HF 1014), the same bill's roll calls newest first. Closest vote first puts
+  the smallest gap between recorded yes and no first (ties, then 1 apart), newest first
+  within a gap; a roll call recorded as 0 yes and 0 no has no counts and comes last. A non-default choice stays in the address
+  (`sort=num`, `sort=close`) and returns to the first page.
 - **Legislation research, Committees tab (`/research/bills?tab=committees`)**: each
   committee with its Chamber, Members, Bills referred and View source. Up to 3 referred
   bills show as bill-number links; more show as an "N bills" toggle on the row's first
