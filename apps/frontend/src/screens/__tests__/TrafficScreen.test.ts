@@ -135,8 +135,7 @@ describe('private Site Metrics page', () => {
     expect(SOURCE).toContain('What people explore');
     expect(SOURCE).toContain('Readers');
     expect(SOURCE).toContain('No search words, addresses, or districts');
-    expect(SOURCE).toContain('Find My Legislator lookups with results');
-    expect(SOURCE).toContain('Official source links clicked');
+    expect(SOURCE).toContain('leadershipActionRows(records, range)');
     expect(SOURCE).toContain('aria-level={2}');
     expect(SOURCE).toContain('aria-level={3}');
     expect(SOURCE).toContain('<PanelTitle>Where people go</PanelTitle>');
@@ -145,12 +144,10 @@ describe('private Site Metrics page', () => {
     expect(SOURCE).toContain('<PanelTitle>Readers</PanelTitle>');
   });
 
-  it('shows 1 current user-account total outside the selected activity range', () => {
-    expect(SOURCE).toContain('label="Total user accounts"');
-    expect(SOURCE).toContain('accounts.totals.currentAccountsCreated');
-    expect(SOURCE).toContain('the activity range does not apply');
-    expect(SOURCE).not.toContain('label="Accounts created"');
-    expect(SOURCE).not.toContain('label="Current accounts"');
+  it('shows the previous period beside the current counts and leaves signup totals on Users', () => {
+    expect(SOURCE).toContain('Previous\\n${range} days');
+    expect(SOURCE).not.toContain('Total user accounts');
+    expect(SOURCE).not.toContain('getAccountSignupTotalsFromApi');
   });
 
   it('keeps the 7 and 30 day activity choices in the address', () => {

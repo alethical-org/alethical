@@ -65,6 +65,8 @@ def test_current_account_sql_excludes_ineligible_and_linked_team_accounts(
                         email_confirmed_at timestamptz, banned_until timestamptz,
                         deleted_at timestamptz, is_anonymous boolean DEFAULT false)""",
                     "CREATE TABLE auth.identities (user_id uuid, provider text)",
+                    """CREATE TABLE public.account_signup_origin (
+                        subject uuid PRIMARY KEY, platform text, method text)""",
                     """CREATE TABLE public.user_account (
                         id uuid PRIMARY KEY, primary_email text, is_active boolean)""",
                     """CREATE TABLE public.auth_identity (
@@ -126,6 +128,11 @@ def test_current_account_sql_excludes_ineligible_and_linked_team_accounts(
                     ),
                     {"id": reader_id, "linked": linked_id},
                 )
+                conn.execute(
+                    text("""INSERT INTO public.account_signup_origin VALUES
+                        (:first, 'alethical.ai', 'google'), (:later, 'alethical.com', 'email')"""),
+                    {"first": reader_id, "later": linked_id},
+                )
                 db = Session(bind=conn)
                 assert administrator_access(
                     "Bearer fake-signed-token", VerifiedToken(), db
@@ -140,6 +147,14 @@ def test_current_account_sql_excludes_ineligible_and_linked_team_accounts(
                     str(team_id),
                 }
                 reader = next(row for row in readers if row.id == str(reader_id))
+                assert reader.signup_method == "google"
+                assert reader.signup_platform == "alethical.ai"
+                pending = next(row for row in readers if row.id == str(pending_id))
+                assert pending.signup_method is None and pending.signup_platform is None
+                assert {row.id: row.team_group for row in inventory.excluded} == {
+                    str(admin_id): "admin",
+                    str(team_id): "member",
+                }
                 assert reader.created_at == now - timedelta(days=8)
                 assert reader.sign_in_methods == ("email", "google")
 

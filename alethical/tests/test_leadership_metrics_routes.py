@@ -49,7 +49,7 @@ def test_private_sources_fail_independently(client, monkeypatch):
     assert "private@example" not in response.text
 
 
-@pytest.mark.parametrize("version", [1, 2])
+@pytest.mark.parametrize("version", [1, 2, 3])
 def test_current_legislator_count_is_opt_in_for_older_browser_bundles(
     client, monkeypatch, version
 ):
@@ -65,7 +65,10 @@ def test_current_legislator_count_is_opt_in_for_older_browser_bundles(
     assert response.status_code == 200
     corpus = response.json()["operations"]["corpus"]
     assert corpus["legislators"] == 206
-    assert ("current_legislators" in corpus) is (version == 2)
+    assert ("current_legislators" in corpus) is (version >= 2)
+    if version == 3:
+        assert set(response.json()) == {"asOf", "operations", "errors"}
+        assert response.json()["errors"] == {"operations": None}
 
 
 def test_private_signup_failure_never_becomes_zero(client, monkeypatch):

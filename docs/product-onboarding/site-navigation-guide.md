@@ -41,9 +41,8 @@ shared navigation described here. See [services-guide.md](services-guide.md).
   `/email-preferences`, and **Sign out**. Password actions appear when email/password
   sign-in is enabled; an account whose sign-in methods are not yet known says **Password**.
   Approved administrators see an **Admin** group between Email preferences and Sign out,
-  with **User Accounts** (`/admin/users`), **Site Metrics** (`/admin/site-metrics`),
-  **Operations** (`/admin/operations`), **Profile claim requests** (`/admin/candidate-claims`), and **Review TV ad records** (`/admin/political-ads`), in that order. These navigation labels
-  do not authorize changes to report-page copy.
+  with **Users** (`/admin/users`), **Site Metrics** (`/admin/site-metrics`),
+  **Data status** (`/admin/operations`), and **Profile claim requests** (`/admin/candidate-claims`), in that order.
   Desktop and phone use this same order. The signed-in profile supplies
   the menu hint; older responses use a separate access check. Every private read
   still requires a fresh permission check.
@@ -117,8 +116,7 @@ button has its own approved wording, described next.
 
 **Follow the money** remains the homepage money card's headline, an invitation rather
 than a second destination name. Both signed-in and signed-out homepage buttons say
-**Search the money records**. The TV ad records build extends the approved homepage
-action wording to signed-in readers. This exception applies only to that
+**Search the money records**. This exception applies only to that
 homepage action and does not rename `/money` or its return links. **Campaign money**
 remains the narrower name on legislator and
 committee tabs that show campaign records rather than the whole `/money` section.
@@ -177,16 +175,10 @@ A page IS its address, and old addresses keep working:
 - `/tracked` is a real page: signed in, your tracked bills; signed out, a card inviting you to
   sign in, never a bounce to Home.
 - `/site-metrics` temporarily forwards (307) to `/admin/site-metrics`. Both addresses require administrator access.
-- `/admin/metrics` opens Site Metrics at `/admin/site-metrics`; Operations is at `/admin/operations`.
+- `/admin/metrics` opens Site Metrics at `/admin/site-metrics`; Data status is at `/admin/operations`.
 - `/admin` opens `/admin/users`, the private account list for approved administrators.
 - An address that is not a page shows the missing-page screen
   (`docs/product-onboarding/sharing-guide.md`, "What search engines get").
-
-The `/money/ads` reader routes, `/money/ads/guide` and `/admin/political-ads` require
-current administrator access. Direct visits by other readers show not found. The
-ordinary top bar gains no TV destination; administrators enter through `/money`,
-related records or **Review TV ad records** in the account menu.
-[tv-ad-records-guide.md](tv-ad-records-guide.md) owns these private routes.
 
 The private `/mail-upload` demo keeps the shared header and footer but adds no menu
 entry. The plain URL opens the upload flow without an invitation or account sign-in. The

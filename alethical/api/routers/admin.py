@@ -122,6 +122,7 @@ def admin_users(search: AccountSearch, db: Session = Depends(get_db)) -> dict:
     return {
         **search_reader_accounts(inventory.included, **search.model_dump()),
         "excluded_accounts": [
-            {"id": account.id, "email": account.email} for account in inventory.excluded
+            {"id": account.id, "email": account.email, "group": account.team_group}
+            for account in inventory.excluded
         ],
     }

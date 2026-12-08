@@ -547,7 +547,9 @@ considering a production change.
 
 ## Administrator-only TV records delivery
 
-[Issue 2595](https://github.com/alethical-org/alethical/issues/2595) adds private reader routes under `/money/ads` and review tools at `/admin/political-ads`. The archive remains the original source, not a publication approval. [tv-ad-records-guide.md](../product-onboarding/tv-ad-records-guide.md) explains the reader and review behavior.
+Alethical.AI Media buys is the current TV records interface. The following release history describes the retired alethical.com interface.
+
+[Issue 2595](https://github.com/alethical-org/alethical/issues/2595) added private reader routes under `/money/ads` and review tools at `/admin/political-ads`. The archive remains the original source, not a publication approval. [tv-ad-records-guide.md](../product-onboarding/tv-ad-records-guide.md) explains the reader and review behavior.
 
 Eugene clarified on 13 October 2026 that administrator builds must be fully usable with access to the collected records. Publication approval does not gate private administrator browsing. The earlier restriction came from Design wording, not a user decision. Administrators can browse folders, stations and years, search original labels and machine-read text, and open source pages and saved versions. Machine-read agency names appear with Not checked labels. Access does not create publication approvals or checked facts and connections. Public access remains on hold.
 

@@ -10,9 +10,12 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from alethical.api.services.account_classification import (
+    configured_subjects,
     excluded_provider_subjects,
     is_team_or_test,
+    is_testing_email,
 )
+from alethical.api.services.admin_access import ADMIN_EMAILS, configured_admin_subjects
 
 
 @dataclass(frozen=True)
@@ -22,6 +25,9 @@ class ReaderAccount:
     created_at: datetime
     confirmed_at: datetime | None
     sign_in_methods: tuple[str, ...]
+    signup_method: str | None = None
+    signup_platform: str | None = None
+    team_group: str | None = None
 
 
 @dataclass(frozen=True)
@@ -37,7 +43,8 @@ def load_account_inventory(db: Session) -> AccountInventory:
         db.execute(
             text("""
         SELECT u.id::text AS subject, u.email, u.created_at,
-               u.email_confirmed_at AS confirmed_at,
+               u.email_confirmed_at AS confirmed_at, origin.method AS signup_method,
+               origin.platform AS signup_platform,
                a.user_id, p.is_active, p.primary_email AS local_email,
                ARRAY(SELECT linked.email FROM public.auth_identity linked
                      WHERE linked.provider = 'supabase'
@@ -48,6 +55,7 @@ def load_account_inventory(db: Session) -> AccountInventory:
                ARRAY(SELECT DISTINCT i.provider FROM auth.identities i
                      WHERE i.user_id = u.id ORDER BY i.provider) AS providers
         FROM auth.users u
+        LEFT JOIN public.account_signup_origin origin ON origin.subject = u.id
         LEFT JOIN public.auth_identity a
           ON a.provider = 'supabase' AND a.provider_subject = u.id::text
         LEFT JOIN public.user_account p ON p.id = a.user_id
@@ -59,6 +67,8 @@ def load_account_inventory(db: Session) -> AccountInventory:
         .all()
     )
     subjects = excluded_provider_subjects()
+    admin_subjects = configured_admin_subjects()
+    test_subjects = configured_subjects("ALETHICAL_TEST_ACCOUNT_IDS")
     groups: dict[str, list] = {}
     excluded_groups: set[str] = set()
     inactive_groups: set[str] = set()
@@ -87,10 +97,48 @@ def load_account_inventory(db: Session) -> AccountInventory:
         members.sort(key=lambda row: (row["created_at"], row["subject"]))
         confirmed = [row for row in members if row["confirmed_at"] is not None]
         display = confirmed[0] if confirmed else members[0]
-        destination = excluded if key in excluded_groups else included
+        team_group = None
+        if key in excluded_groups:
+            admin_identity = next(
+                (
+                    row
+                    for row in confirmed
+                    if row["subject"] in admin_subjects
+                    and (row["email"] or "").lower() in ADMIN_EMAILS
+                ),
+                None,
+            )
+            if admin_identity is not None:
+                display = admin_identity
+                team_group = "admin"
+            elif any(
+                test_subjects.intersection((row["subject"], *row["linked_subjects"]))
+                or any(
+                    is_testing_email(email)
+                    for email in (
+                        row["email"],
+                        row["local_email"],
+                        *row["linked_emails"],
+                    )
+                )
+                for row in members
+            ):
+                team_group = "test"
+            else:
+                team_group = "member"
+        destination = excluded if team_group else included
+        earliest = [
+            row for row in members if row["created_at"] == members[0]["created_at"]
+        ]
+        # Tied creation timestamps cannot establish which joined identity came first.
+        methods = {row["signup_method"] for row in earliest}
+        platforms = {row["signup_platform"] for row in earliest}
         destination.append(
             ReaderAccount(
                 id=key,
+                signup_method=methods.pop() if len(methods) == 1 else None,
+                signup_platform=platforms.pop() if len(platforms) == 1 else None,
+                team_group=team_group,
                 email=display["email"],
                 created_at=members[0]["created_at"],
                 confirmed_at=min(row["confirmed_at"] for row in confirmed)
@@ -136,6 +184,12 @@ def search_reader_accounts(
             now - timedelta(days=30) <= value <= now for value in confirmations
         ),
     }
+    for days in (7, 30, 90):
+        start = now - timedelta(days=days)
+        summary[f"verified_signups_{days}d"] = sum(
+            account.confirmed_at is not None and start <= account.created_at <= now
+            for account in accounts
+        )
     query = query.strip().casefold()
     filtered = [
         a
@@ -156,6 +210,8 @@ def search_reader_accounts(
                 "created_at": a.created_at.isoformat(),
                 "confirmed_at": a.confirmed_at.isoformat() if a.confirmed_at else None,
                 "sign_in_methods": list(a.sign_in_methods),
+                "signup_method": a.signup_method,
+                "signup_platform": a.signup_platform,
             }
             for a in filtered[offset : offset + limit]
         ],

@@ -39,9 +39,9 @@ describe('private account requests', () => {
             summary: {
               confirmed_accounts: 0,
               pending_accounts: 0,
-              confirmed_today: 0,
-              confirmed_7d: 0,
-              confirmed_30d: 0,
+              verified_signups_90d: 0,
+              verified_signups_7d: 0,
+              verified_signups_30d: 0,
             },
             page: { offset: 0, limit: 25, total: 0, has_more: false },
             as_of: '2026-09-07T12:00:00Z',

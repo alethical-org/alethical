@@ -59,7 +59,7 @@ describe('privacy copy', () => {
     expect(source).toContain('first signed-in use');
     expect(source).toContain('bill or committee follows');
     expect(source).toContain('including accounts awaiting email confirmation');
-    expect(source).toContain('totals can decrease');
+    expect(source).toContain('Removing an account lowers the total');
     expect(source).not.toContain('New bill-watch totals come from the existing watch records');
   });
 
@@ -95,7 +95,7 @@ describe('privacy copy', () => {
     expect(guide).toContain('5 fixed action names');
     expect(guide).toContain('optional UUID v4');
     expect(guide).toContain('not an exact deletion deadline');
-    expect(guide).toContain('Total user accounts on the private `/admin/site-metrics` page');
+    expect(guide).toContain('[Users page](admin-users-guide.md) shows account totals');
     expect(guide).toContain('Accounts first used counts first signed-in use, not sign-ups.');
     expect(guide).toContain('14 known team mailboxes');
     expect(guide).toContain('9 exact administrator mailboxes');

@@ -2,16 +2,13 @@
 
 # How private account visibility works
 
-The `/admin/users` page lets approved administrators see current reader accounts.
-It shows each email address, signup time, confirmation time or pending status, and
-the available sign-in methods. It cannot change an account or send an alert.
+The **Users** page lists each current account from alethical.com and alethical.ai once. Later sign-ins do not create another entry.
 
 ## Opening `/admin/users`
 
 Sign in, open the account menu, and choose **Users** under **Admin**. This works in the
 desktop menu and the phone account sheet. The Admin group follows the password row and
-comes before Sign out. **Metrics** follows Users in that group and opens `/admin/metrics`,
-whose title remains **Admin metrics**. Opening `/admin` also leads to `/admin/users`.
+comes before Sign out. Opening `/admin` also leads to `/admin/users`.
 An administrator may open `/admin/users` directly or reload it.
 
 These 9 email addresses are approved for administrator access:
@@ -50,38 +47,28 @@ but the next private request uses the changed permission.
 
 ## Finding an account
 
-The newest signups appear first, 25 per page. **Previous** and **Next** move through
-the results. Search accepts a complete email or part of an email and ignores
-capitalization. Press **Search** or Enter to apply it.
+**Signups** lists verified and unverified accounts, newest first, 25 per page. Each row
+shows the email address, whether it is verified (Yes or No), the original signup
+method (Email or Google), signup date and time (CT), and the original platform.
+**Not recorded** means the original method or platform is unknown.
 
-**Status** selects all, confirmed, or pending accounts. **Signup date** selects
-any date or accounts created in the last 7 or 30 days. These filters apply together.
-The 2 filter groups share a row where they fit, with 40 pixels between them and
-32 pixels above and below the row. On narrower screens, Signup date wraps below
-Status and the choices wrap within each group.
-**Clear filters** returns to the complete included list. **Refresh** reads current
-records again while keeping the selected filters. On desktop it is vertically
-centered beside the introductory description; on phones it sits below the description
-at the right edge. A 48-pixel gap separates this row from the summary cards.
-The email field accepts up to 254 characters
-and stays beside Search on desktop and phone. The Search button and email field
-share the same height. Below the main account results, 1 source line combines
-when the records were read, what the counts cover, and when today begins.
-The update time ends in **CT**. The line wraps on smaller screens.
+Type or delete part of an email to search. Search ignores capitalization. **Search**
+and Enter apply the typed text immediately. Clearing the field restores the full list.
+Use **Previous** and **Next** when the results span several pages. **Refresh** reads
+the current records and keeps the search. The time beside it shows the last
+successful update in Central Time.
 
-The summary shows confirmed current accounts, first confirmations today, and first
-confirmations in the last 7 and 30 days. The pending total appears beside Status.
-Summary figures always cover every included current account, regardless of search
-or filters. Today starts at midnight in Minnesota. All displayed dates use
-Minnesota time. The 7- and 30-day figures are rolling periods.
+The summary gives the total number of included accounts and how many have an
+unverified email. Each rolling period (7, 30, or 90 days) counts currently verified
+accounts created within that period. A later verification can change a period’s
+count. Search and pagination change only the signup list.
 
-## Excluded accounts
+## Team accounts
 
-Team and test accounts are removed before search, totals, sorting, and pagination.
-Their email addresses appear in a separate **Excluded accounts** section below
-the main list. This section stays visible even when the main list is empty, and
-its contents do not change with search, status, signup-date filters, or pagination.
-There is no control to include them in the totals or main results. Exclusion covers
+Team accounts are excluded before counting, searching and pagination. Below the main
+list, they appear once each under **Admins**, **Other team members**, or **Testing
+accounts**, in that order. The Admins group includes people whose active, verified
+identity grants them access to private admin pages. The exclusion list covers
 the 9 approved administrator emails and these 5 other team emails:
 
 - `elopinyoga@gmail.com`
@@ -95,8 +82,9 @@ Configured team/test account identifiers are excluded too.
 Same-mailbox aliases are excluded too: plus suffixes for known team addresses and
 Gmail's dot and `googlemail.com` variants. Reserved fixture domains `example.com`,
 `example.org`, `example.net`, and `test.invalid` are excluded. Other test accounts
-must have their stable identifier added to the server's test exclusion setting;
-words such as “test” inside an ordinary reader's email do not prove a test account.
+can be identified by a known signup-test alias or their stable identifier in the
+server's test exclusion setting. Other team aliases appear under **Other team members**.
+A reader’s email can contain “test” and still belong to an ordinary reader.
 
 If any identity belongs to the team, its entire linked Alethical account is
 excluded from the main results and totals. These exclusion rules never grant
@@ -104,15 +92,14 @@ administrator access.
 
 ## What the dates and totals mean
 
-Supabase's current sign-in records supply signup and email-confirmation dates.
-Alethical's first database visit is not substituted for signup. Multiple sign-in
-identities already linked to 1 Alethical account appear once, with the earliest
-signup, earliest confirmation, and combined sign-in methods. Different independent
-accounts are not merged merely because their email addresses look alike.
+The signup date is the earliest creation time from the current account’s Supabase
+records. For identities linked to one account, the original method and site come
+from that earliest identity. An account is verified once a linked record has a
+confirmed email. Different accounts with similar addresses stay separate.
 
-Deleted, anonymous, banned, and deactivated accounts are omitted. These are current
-account figures, not a history of every account ever created. Deletion can reduce
-the figures. This feature stores no new account history or individual activity.
+Deleted, anonymous, banned and deactivated accounts are omitted. Closing an account
+can reduce a total. Neither a later sign-in nor adding a sign-in method replaces
+the original signup site or method.
 
 ## Loading, access, and errors
 

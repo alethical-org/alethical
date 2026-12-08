@@ -2259,8 +2259,6 @@ async function contentFor(
         noStore: true,
       };
     }
-    case "tvAdRecords":
-    case "adminPoliticalAds":
     case "notFound":
       throw new UnknownAddress(`unknown address ${path}`);
   }
@@ -2303,7 +2301,7 @@ async function pageShell(): Promise<string> {
 
 const EMAIL_LINK_BOOTSTRAP = `<meta name="referrer" content="no-referrer" />
 <meta name="robots" content="noindex,nofollow" />
-<script id="alethical-email-link-bootstrap">(function(){var keys=['token_hash','token','type','code','code_verifier','access_token','refresh_token','provider_token','provider_refresh_token','error','error_code','error_description','error_uri','expires_in','expires_at','token_type','state','pending','redirect_to','auth_action'];var search=new URLSearchParams(window.location.search);var rawHash=window.location.hash.replace(/^#/,'');var hash=new URLSearchParams(rawHash);var question=rawHash.indexOf('?');var unusualHash=question===-1?null:new URLSearchParams(rawHash.slice(question+1));var read=function(name){return hash.get(name)};window.__alethicalEmailLink=Object.freeze({tokenHash:read('token_hash'),type:read('type'),pendingReference:read('pending')});var hashHasProtectedValue=keys.some(function(name){return hash.has(name)||(unusualHash&&unusualHash.has(name))});keys.forEach(function(name){search.delete(name);hash.delete(name)});var cleanHash=hashHasProtectedValue?(question!==-1?'':(hash.toString()?'#'+hash.toString():'')):window.location.hash;var clean=window.location.pathname+(search.toString()?'?'+search.toString():'')+cleanHash;window.history.replaceState(null,'',clean)})();</script>`;
+<script id="alethical-email-link-bootstrap">(function(){var keys=['token_hash','token','type','code','code_verifier','access_token','refresh_token','provider_token','provider_refresh_token','error','error_code','error_description','error_uri','expires_in','expires_at','token_type','state','pending','redirect_to','auth_action','signup'];var search=new URLSearchParams(window.location.search);var rawHash=window.location.hash.replace(/^#/,'');var hash=new URLSearchParams(rawHash);var question=rawHash.indexOf('?');var unusualHash=question===-1?null:new URLSearchParams(rawHash.slice(question+1));var read=function(name){return hash.get(name)};window.__alethicalEmailLink=Object.freeze({tokenHash:read('token_hash'),type:read('type'),pendingReference:read('pending'),signupLink:read('signup')==='link'});var hashHasProtectedValue=keys.some(function(name){return hash.has(name)||(unusualHash&&unusualHash.has(name))});keys.forEach(function(name){search.delete(name);hash.delete(name)});var cleanHash=hashHasProtectedValue?(question!==-1?'':(hash.toString()?'#'+hash.toString():'')):window.location.hash;var clean=window.location.pathname+(search.toString()?'?'+search.toString():'')+cleanHash;window.history.replaceState(null,'',clean)})();</script>`;
 
 const FORGOT_PASSWORD_BOOTSTRAP = `<meta name="robots" content="noindex,nofollow" />
 <script id="alethical-forgot-password-bootstrap">(function(){try{window.sessionStorage.setItem('alethical.openSignIn','forgot')}catch(_error){}window.location.replace('/#auth_screen=forgot')})();</script>`;
@@ -2393,8 +2391,6 @@ export default async function handler(
   const isAdminPage = [
     "candidateClaim",
     "candidateManage",
-    "tvAdRecords",
-    "adminPoliticalAds",
     "adminCandidateClaims",
     "adminUsers",
     "adminSiteMetrics",

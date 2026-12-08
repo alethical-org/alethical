@@ -4,11 +4,8 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg';
 
 import { finePointerHovered } from '../components/campaignMoney/finePointerHover';
-import {
-  getAccountSignupTotalsFromApi,
-  getSiteMetricRecordTotalsFromApi,
-} from '../data/siteMetricsApi';
-import { type AccountSignupTotals } from '../lib/accountSignupMetrics';
+import { getSiteMetricRecordTotalsFromApi } from '../data/siteMetricsApi';
+import { leadershipActionRows, leadershipDate } from '../lib/leadershipMetrics';
 import { GreenLinkArrow, linkArrowRow } from '../components/LinkArrow';
 import { useResponsive } from '../hooks/useResponsive';
 import { useAdminAccess } from '../hooks/useAdminAccess';
@@ -22,7 +19,6 @@ import {
   isUptimeTotals,
   type PerformanceTotals,
   type SearchTotals,
-  type SiteMetricActions,
   type SiteMetricRecordTotals,
   type TrafficBreakdown,
   type TrafficTotals,
@@ -151,38 +147,6 @@ function useRecordTotals(accessToken: string, onAccessIssue: (issue: AccessIssue
     };
   }, [accessToken, onAccessIssue]);
 
-  return state;
-}
-
-function useAccountSignupTotals(accessToken: string, onAccessIssue: (issue: AccessIssue) => void) {
-  const [state, setState] = useState<SourceState<AccountSignupTotals>>({ kind: 'loading' });
-  useEffect(() => {
-    let active = true;
-    const load = async () => {
-      try {
-        const totals = await getAccountSignupTotalsFromApi(accessToken);
-        if (active) setState({ kind: 'ready', totals, stale: false });
-      } catch (error) {
-        const issue = accessIssueForSiteMetrics(error);
-        if (issue) {
-          if (active) onAccessIssue(issue);
-          return;
-        }
-        if (active)
-          setState((current) =>
-            current.kind === 'ready'
-              ? { ...current, stale: true }
-              : { kind: 'unavailable', checkedAt: Date.now() },
-          );
-      }
-    };
-    void load();
-    const timer = setInterval(() => void load(), REFRESH_MS);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, [accessToken, onAccessIssue]);
   return state;
 }
 
@@ -858,158 +822,83 @@ function ExplorePanel({ breakdown }: { breakdown: TrafficBreakdown }) {
 }
 
 function ActionsPanel({
-  actions,
   records,
-  accounts,
   range,
 }: {
-  actions: SiteMetricActions;
   records: SiteMetricRecordTotals;
-  accounts: SourceState<AccountSignupTotals>;
   range: ActivityRange;
 }) {
   const { isMobile } = useResponsive();
-  const rows = [
-    ['Bill searches with results', actions.billSearchesWithResults],
-    ['Money searches with results', actions.moneySearchesWithResults],
-    ['Legislator searches with results', actions.legislatorSearchesWithResults],
-    ['Find My Legislator lookups with results', actions.findMyLegislatorWithResults],
-    ['Official source links clicked', actions.officialSourceLinksOpened],
-    ['New bill watches', actions.newBillWatches],
-    ['New committee follows', actions.newCommitteeWatches],
-  ] as const;
-  const historyKey = (label: string): keyof NonNullable<SiteMetricRecordTotals['history']> =>
-    (
-      ({
-        'Bill searches with results': 'billSearchesWithResults',
-        'Money searches with results': 'moneySearchesWithResults',
-        'Legislator searches with results': 'legislatorSearchesWithResults',
-        'Find My Legislator lookups with results': 'findMyLegislatorWithResults',
-        'Official source links clicked': 'officialSourceLinksOpened',
-        'New bill watches': 'newBillWatches',
-        'New committee follows': 'newCommitteeWatches',
-      }) as const
-    )[label as (typeof rows)[number][0]];
-  const isNewHistory = (key: string) =>
-    ['moneySearchesWithResults', 'newBillWatches', 'newCommitteeWatches'].includes(key);
-  const countValue = (label: string, value: number | undefined) => {
-    if (value === undefined) return 'Not available';
-    const key = historyKey(label);
-    if (
-      isNewHistory(key) &&
-      records.history &&
-      !records.history[key].recordingStartedAt &&
-      value === 0
-    )
-      return 'Not recorded yet';
-    return formatNumber(value);
-  };
-  const coverageNote = (label: string) => {
-    const key = historyKey(label);
-    const history = key && records.history?.[key];
-    if (
-      !history?.recordingStartedAt ||
-      (range === 7 ? history.current7dComplete : history.current30dComplete)
-    )
-      return undefined;
-    return 'Partial range';
-  };
+  const period = range === 7 ? records.periods7d : records.periods30d;
   return (
     <Panel>
       <PanelTitle>What people do</PanelTitle>
-      <View style={[styles.plainRows, isMobile && styles.plainRowsMobile]}>
-        {rows.map(([label, value], index) => (
-          <MetricRow
-            key={label}
-            testID={`site-metrics-action-row-${index}`}
-            label={label}
-            value={countValue(label, value)}
-            note={coverageNote(label)}
-            compactMobile
-            mobileValueSize={19}
-          />
-        ))}
-        <MetricRow
-          testID="site-metrics-total-user-accounts"
-          label="Total user accounts"
-          value={
-            accounts.kind === 'ready'
-              ? formatNumber(accounts.totals.currentAccountsCreated)
-              : accounts.kind === 'loading'
-                ? 'Loading'
-                : 'Not available'
-          }
-          compactMobile
-          mobileValueSize={19}
-          last
-        />
+      <View
+        role="table"
+        aria-label="Recorded activity"
+        style={[styles.plainRows, isMobile && styles.plainRowsMobile]}
+      >
+        <View role="row" style={styles.metricRowLine}>
+          <Text role="columnheader" style={[styles.tableLabel, styles.actionName]}>
+            Action
+          </Text>
+          <Text role="columnheader" style={styles.tableLabel}>
+            {`Last\n${range} days`}
+          </Text>
+          <Text role="columnheader" style={styles.tableLabel}>
+            {`Previous\n${range} days`}
+          </Text>
+        </View>
+        {leadershipActionRows(records, range).map(
+          ({ label, since, current, previous, partial }, index) => {
+            const testID = `site-metrics-action-row-${index}`;
+            return (
+              <View
+                key={label}
+                role="row"
+                testID={testID}
+                style={[
+                  styles.metricRow,
+                  isMobile && styles.metricRowCompactMobile,
+                  styles.actionLine,
+                ]}
+              >
+                <View role="rowheader" style={styles.actionName}>
+                  <Text style={styles.metricRowLabel}>{label}</Text>
+                  {since && <Text style={styles.actionNote}>Since {formatDate(since)}</Text>}
+                </View>
+                <View role="cell" style={styles.actionCell}>
+                  <Text testID={`${testID}-value`} style={styles.actionNumber}>
+                    {current}
+                  </Text>
+                  {partial ? (
+                    <Text testID={`${testID}-note`} style={styles.metricValueNote}>
+                      Partial range
+                    </Text>
+                  ) : null}
+                </View>
+                <Text role="cell" style={[styles.actionCell, styles.actionNumber]}>
+                  {previous}
+                </Text>
+              </View>
+            );
+          },
+        )}
       </View>
       <Text style={styles.panelNote}>
-        No search words, addresses, or districts are included in these analytics.
+        Accounts first used counts each account’s first signed-in activity
       </Text>
-      <Text style={styles.panelNote}>
-        Total user accounts is a current count, so the activity range does not apply. It includes
-        unconfirmed sign-ups and excludes closed, team, and test accounts.
-      </Text>
+      {period ? (
+        <Text style={styles.panelNote}>
+          Last {range} days: {leadershipDate(period.startsAt)} to {leadershipDate(period.endsAt)}.
+          Previous {range} days: {leadershipDate(period.previousStartsAt)} to{' '}
+          {leadershipDate(period.previousEndsAt)}.
+        </Text>
+      ) : null}
       <Text style={styles.panelNote}>
         Search totals count each query and filter choice once per search-page visit, when matching
-        results are shown.
+        results are shown. No search words, addresses, or districts are included.
       </Text>
-      {accounts.kind === 'ready' && accounts.stale ? (
-        <Text style={styles.panelNote}>The user account total is waiting for a newer reading.</Text>
-      ) : null}
-      {accounts.kind === 'ready' ? (
-        <Text style={styles.source}>
-          User accounts counted by Supabase · Through {formatDate(accounts.totals.asOf)}
-        </Text>
-      ) : null}
-    </Panel>
-  );
-}
-
-function AccountOnlyPanel({
-  accounts,
-  loading,
-  unavailableText,
-}: {
-  accounts: SourceState<AccountSignupTotals>;
-  loading: boolean;
-  unavailableText: string;
-}) {
-  const { isMobile } = useResponsive();
-  const value =
-    accounts.kind === 'ready'
-      ? formatNumber(accounts.totals.currentAccountsCreated)
-      : accounts.kind === 'loading'
-        ? 'Loading'
-        : 'Not available';
-  return (
-    <Panel busy={loading}>
-      <PanelTitle>What people do</PanelTitle>
-      <View style={[styles.plainRows, isMobile && styles.plainRowsMobile]}>
-        <MetricRow
-          testID="site-metrics-total-user-accounts"
-          label="Total user accounts"
-          value={value}
-          compactMobile
-          last
-        />
-      </View>
-      <Text style={styles.panelNote} accessibilityLiveRegion="polite">
-        {loading ? 'Loading recorded activity.' : unavailableText}
-      </Text>
-      <Text style={styles.panelNote}>
-        Total user accounts is a current count, so the activity range does not apply. It includes
-        unconfirmed sign-ups and excludes closed, team, and test accounts.
-      </Text>
-      {accounts.kind === 'ready' ? (
-        <Text style={styles.source}>
-          User accounts counted by Supabase · Through {formatDate(accounts.totals.asOf)}
-        </Text>
-      ) : null}
-      {accounts.kind === 'ready' && accounts.stale ? (
-        <Text style={styles.panelNote}>The user account total is waiting for a newer reading.</Text>
-      ) : null}
     </Panel>
   );
 }
@@ -1444,10 +1333,6 @@ function CollectionDates({
           </Text>{' '}
           Collected since September 8, 2026. Earlier activity is not included.
         </Text>
-        <Text style={styles.panelNote}>
-          <Text style={styles.collectionLabel}>Total user accounts:</Text> Uses current account
-          records, so no collection start date applies.
-        </Text>
         <Text testID="site-metrics-collection-availability" style={styles.panelNote}>
           <Text style={styles.collectionLabel}>Availability checks:</Text> Homepage:{' '}
           {monitorStart(monitorDates?.website)}; data service: {monitorStart(monitorDates?.api)}.
@@ -1468,7 +1353,6 @@ function PrivateTrafficScreen({ accessToken }: { accessToken: string }) {
   const onAccessIssue = useCallback((issue: AccessIssue) => setAccessIssue(issue), []);
   const traffic = useTrafficSource('/api/traffic', isTrafficTotals, accessToken, onAccessIssue);
   const records = useRecordTotals(accessToken, onAccessIssue);
-  const accounts = useAccountSignupTotals(accessToken, onAccessIssue);
   const google = useTrafficSource(
     '/api/traffic-google?window=30',
     isSearchTotals,
@@ -1511,13 +1395,7 @@ function PrivateTrafficScreen({ accessToken }: { accessToken: string }) {
         ? traffic.totals.trafficBreakdown7d
         : traffic.totals.trafficBreakdown30d
       : null;
-  const actions =
-    records.kind === 'ready'
-      ? range === 7
-        ? records.totals.actions7d
-        : records.totals.actions30d
-      : null;
-  const loading = [traffic, records, accounts, google, bing, uptime, performance].some(
+  const loading = [traffic, records, google, bing, uptime, performance].some(
     (state) => state.kind === 'loading',
   );
 
@@ -1660,17 +1538,12 @@ function PrivateTrafficScreen({ accessToken }: { accessToken: string }) {
               )}
             </View>
             <View style={!isMobile ? styles.actionsCell : undefined}>
-              {actions ? (
-                <ActionsPanel
-                  actions={actions}
-                  records={(records as Extract<typeof records, { kind: 'ready' }>).totals}
-                  accounts={accounts}
-                  range={range}
-                />
+              {records.kind === 'ready' ? (
+                <ActionsPanel records={records.totals} range={range} />
               ) : (
-                <AccountOnlyPanel
-                  accounts={accounts}
-                  loading={records.kind === 'loading' || accounts.kind === 'loading'}
+                <ActivityStatusPanel
+                  title="What people do"
+                  loading={records.kind === 'loading'}
                   unavailableText="Recorded actions are temporarily unavailable."
                 />
               )}
@@ -2046,6 +1919,19 @@ const styles = StyleSheet.create({
     paddingTop: 15,
     paddingBottom: 17,
   },
+  actionLine: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  actionName: { flex: 1.8, minWidth: 0, textAlign: 'left' },
+  actionCell: { flex: 1, minWidth: 0 },
+  actionNumber: {
+    fontFamily: theme.typography.ui,
+    fontSize: 15,
+    lineHeight: 20,
+    fontVariant: ['tabular-nums'],
+    fontWeight: '700',
+    color: theme.colors.text.primary,
+    textAlign: 'right',
+  },
+  actionNote: { fontSize: 12, lineHeight: 16, color: theme.colors.text.secondary },
   plainRows: { marginTop: 12, paddingHorizontal: 14 },
   plainRowsMobile: { paddingHorizontal: 12, gap: 14 },
   availabilityRows: { marginTop: 12 },

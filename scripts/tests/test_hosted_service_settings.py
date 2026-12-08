@@ -59,20 +59,28 @@ class HostedSettingsTest(unittest.TestCase):
         )
         magic_link_template = settings.MAGIC_LINK_TEMPLATE.read_text(encoding="utf-8")
         self.assertTrue(
-            settings._is_confirmation_compat_template(confirmation_template)
+            settings._is_signup_or_code_template(
+                confirmation_template, legacy_confirmation=True
+            )
         )
-        self.assertTrue(settings._is_code_only_template(magic_link_template))
+        self.assertTrue(
+            settings._is_signup_or_code_template(
+                magic_link_template, legacy_confirmation=False
+            )
+        )
         self.assertEqual(
             settings._codes(
                 self.rows[("Supabase sign-in", "Email confirmation template")].intended
             )[0],
-            "Your Alethical code",
+            "Your Alethical account",
         )
         self.assertTrue(all(row.automation for row in self.rows.values()))
 
-    def test_magic_link_template_requires_a_code_and_forbids_links(self) -> None:
+    def test_magic_link_template_supports_signup_links_and_legacy_codes(self) -> None:
         template = settings.MAGIC_LINK_TEMPLATE.read_text(encoding="utf-8")
-        self.assertTrue(settings._is_code_only_template(template))
+        self.assertTrue(
+            settings._is_signup_or_code_template(template, legacy_confirmation=False)
+        )
         for invalid in (
             template.replace("{{ .Token }}", "12345678"),
             template + '<a href="https://wrong.example">Open</a>',
@@ -80,13 +88,21 @@ class HostedSettingsTest(unittest.TestCase):
             template + "{{ .TokenHash}}",
             template + "{{.RedirectTo }}",
             template + "{{ .SiteURL }}",
+            template + "{{ .Token }}",
+            template.replace("{{ else }}", "{{ .Token }}{{ else }}"),
         ):
             with self.subTest(invalid=invalid[-40:]):
-                self.assertFalse(settings._is_code_only_template(invalid))
+                self.assertFalse(
+                    settings._is_signup_or_code_template(
+                        invalid, legacy_confirmation=False
+                    )
+                )
 
     def test_confirmation_template_requires_code_and_exact_safe_link(self) -> None:
         template = settings.EMAIL_CONFIRMATION_TEMPLATE.read_text(encoding="utf-8")
-        self.assertTrue(settings._is_confirmation_compat_template(template))
+        self.assertTrue(
+            settings._is_signup_or_code_template(template, legacy_confirmation=True)
+        )
         for invalid in (
             template.replace("{{ .Token }}", "12345678"),
             template.replace("&amp;type=email", "&amp;type=magiclink"),
@@ -95,7 +111,11 @@ class HostedSettingsTest(unittest.TestCase):
             template + "{{ .ConfirmationURL }}",
         ):
             with self.subTest(invalid=invalid[-40:]):
-                self.assertFalse(settings._is_confirmation_compat_template(invalid))
+                self.assertFalse(
+                    settings._is_signup_or_code_template(
+                        invalid, legacy_confirmation=True
+                    )
+                )
 
     def test_workflow_reads_both_tracked_email_bodies(self) -> None:
         workflow = (
@@ -677,9 +697,9 @@ class HostedSettingsTest(unittest.TestCase):
                         "password_hibp_enabled": False,
                         "security_update_password_require_reauthentication": False,
                         "security_captcha_enabled": False,
-                        "mailer_subjects_confirmation": "Your Alethical code",
+                        "mailer_subjects_confirmation": "Your Alethical account",
                         "mailer_templates_confirmation_content": confirmation_template,
-                        "mailer_subjects_magic_link": "Your Alethical code",
+                        "mailer_subjects_magic_link": "Your Alethical account",
                         "mailer_templates_magic_link_content": magic_link_template,
                         "mailer_templates_recovery_content": (
                             '<a href="{{ .RedirectTo }}&amp;token_hash={{ .TokenHash }}'
@@ -952,9 +972,9 @@ class HostedSettingsTest(unittest.TestCase):
         )
         magic_link_template = settings.MAGIC_LINK_TEMPLATE.read_text(encoding="utf-8")
         expected = {
-            "mailer_subjects_confirmation": "Your Alethical code",
+            "mailer_subjects_confirmation": "Your Alethical account",
             "mailer_templates_confirmation_content": confirmation_template,
-            "mailer_subjects_magic_link": "Your Alethical code",
+            "mailer_subjects_magic_link": "Your Alethical account",
             "mailer_templates_magic_link_content": magic_link_template,
         }
         cases = (

@@ -1576,14 +1576,6 @@ export function AdminCandidateClaimsScreen({
               ) : null}
               <View style={{ gap: 12, marginTop: 10 }}>
                 <Text
-                  style={[
-                    candidateText.strong,
-                    { fontSize: 13, lineHeight: 19, letterSpacing: 2.6, color: '#0f7a45' },
-                  ]}
-                >
-                  ADMIN
-                </Text>
-                <Text
                   accessibilityRole="header"
                   aria-level={1}
                   style={[

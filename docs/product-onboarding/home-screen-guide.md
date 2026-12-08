@@ -127,7 +127,7 @@ bill-activity and legislator-finder sections described here.
   does.
 - A reader tracking nothing retains the existing bill search and link to bill
   activity already on Home. This signed-out update does not remove that target.
-- The signed-in money body and **Search the money records** action match the signed-out card. Approved administrators instead see **Explore records of campaign donations, political spending, lobbying, and TV ads. Browse campaign money by legislator, committee, or race.** The action still opens `/money`; TV access follows [tv-ad-records-guide.md](tv-ad-records-guide.md).
+- The signed-in money body and **Search the money records** action match the signed-out card. The action opens `/money`.
 - The signed-in Search Bills and Search Legislators pair remains in place.
 - The money card sits below the signed-in greeting and tracked card, inside the
   same hero background, with 120px above it and 120px below.

@@ -43,17 +43,42 @@ def canonical_account_email(email: str | None) -> str:
     return f"{local}@{domain}"
 
 
-def excluded_provider_subjects() -> set[str]:
+TEST_DOMAINS = frozenset({"example.com", "example.org", "example.net", "test.invalid"})
+TEAM_MAILBOXES = frozenset(canonical_account_email(value) for value in TEAM_EMAILS)
+# Tags from the signup verification runs. A personal team alias can also use '+'.
+SIGNUP_TEST_TAGS = frozenset(
+    {
+        "1734-20260821-0140a",
+        "1734-live-b-20260822",
+        "1734-live-c-20260822",
+        "alethical-ai-signup-20261207152257",
+    }
+)
+
+
+def configured_subjects(setting: str) -> set[str]:
     return {
         value.strip()
-        for name in (
-            "TRAFFIC_EXCLUDED_ACCOUNT_IDS",
-            "ALETHICAL_TEST_ACCOUNT_IDS",
-            "ALETHICAL_ADMIN_ACCOUNT_IDS",
-        )
-        for value in os.environ.get(name, "").split(",")
+        for value in os.environ.get(setting, "").split(",")
         if value.strip()
     }
+
+
+def is_testing_email(email: str | None) -> bool:
+    address = canonical_account_email(email)
+    return address.rpartition("@")[2] in TEST_DOMAINS or (
+        address in TEAM_MAILBOXES
+        and (email or "").lower().partition("@")[0].partition("+")[2]
+        in SIGNUP_TEST_TAGS
+    )
+
+
+def excluded_provider_subjects() -> set[str]:
+    return (
+        configured_subjects("TRAFFIC_EXCLUDED_ACCOUNT_IDS")
+        | configured_subjects("ALETHICAL_TEST_ACCOUNT_IDS")
+        | configured_subjects("ALETHICAL_ADMIN_ACCOUNT_IDS")
+    )
 
 
 def is_team_or_test(
@@ -66,9 +91,8 @@ def is_team_or_test(
     address = canonical_account_email(email)
     return bool(
         provider_subject in subjects
-        or address in {canonical_account_email(value) for value in TEAM_EMAILS}
-        or address.rpartition("@")[2]
-        in {"example.com", "example.org", "example.net", "test.invalid"}
+        or address in TEAM_MAILBOXES
+        or address.rpartition("@")[2] in TEST_DOMAINS
     )
 
 

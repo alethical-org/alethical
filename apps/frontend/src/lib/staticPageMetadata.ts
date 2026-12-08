@@ -149,9 +149,10 @@ export const STATIC_PAGE_METADATA: Record<string, PageMetadata> = {
   // Signed-in surface: a search engine would only ever see the signed-out card,
   // so it is left out of the sitemap and unlisted.
   '/admin/operations': pageMetadata({
-    title: titleFor('Admin metrics'),
-    socialTitle: 'Admin metrics',
-    description: 'Private aggregate measurements for approved administrators.',
+    title: titleFor('Data status'),
+    socialTitle: 'Data status',
+    description:
+      'Record counts, source updates, recorded failures and bill summary cost estimates.',
     canonicalPath: '/admin/operations',
     noindex: true,
   }),

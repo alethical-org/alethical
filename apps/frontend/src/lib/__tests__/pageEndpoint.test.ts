@@ -743,7 +743,7 @@ it.each(['/admin', '/admin/users', '/admin/metrics', '/admin/site-metrics', '/ad
     expect(headers.get('Referrer-Policy')).toBe('no-referrer');
     expect(body).toContain(
       path === '/admin/operations'
-        ? 'Admin metrics | Alethical'
+        ? 'Data status | Alethical'
         : path === '/admin/metrics' || path === '/admin/site-metrics'
           ? 'Site Metrics | Alethical'
           : 'Users | Alethical',
@@ -1738,10 +1738,19 @@ describe('first-response page tags', () => {
     }
   });
 
-  it('serves the normal missing-page response for the retired Traffic address', async () => {
+  it.each([
+    '/traffic',
+    '/admin/political-ads',
+    '/money/ads',
+    '/money/ads/guide',
+    '/money/ads/files/old',
+    '/money/ads/folders/old',
+    '/money/ads/agencies/old',
+    '/money/ads/stations/old',
+  ])('serves the normal missing-page response for retired address %s', async (path) => {
     stubNetwork(() => ({ status: 500 }));
 
-    const { body, headers, status } = await serve({ path: '/traffic' });
+    const { body, headers, status } = await serve({ path });
 
     expect(status).toBe(404);
     expect(headers.get('Location')).toBeUndefined();

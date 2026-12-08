@@ -103,7 +103,7 @@ describe('honest history display', () => {
     });
     expect(
       leadershipActionRows(value, 7).find((row) => row.label === 'Bill searches with results'),
-    ).toMatchObject({ current: '12 · Partial range', previous: 'Unavailable' });
+    ).toMatchObject({ current: '12', partial: true, previous: 'Unavailable' });
     expect(
       leadershipActionRows(value, 30).find((row) => row.label === 'Bill searches with results'),
     ).toMatchObject({ current: '12', previous: '12' });

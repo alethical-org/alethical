@@ -18,18 +18,16 @@ logger = logging.getLogger(__name__)
 
 @router.get("/admin/site-metrics", dependencies=[Depends(require_admin)])
 def private_site_metrics(
-    version: int = Query(default=1, ge=1, le=2), db: Session = Depends(get_db)
+    version: int = Query(default=1, ge=1, le=3), db: Session = Depends(get_db)
 ) -> JSONResponse:
     # Import only when called, avoiding router registration cycles.
     from alethical.api.routers.site_metrics import site_metric_data
 
     now = datetime.now(timezone.utc)
     result: dict = {"asOf": now.isoformat(), "errors": {}}
-    sources = {
-        "operations": leadership_metrics,
-        "activity": site_metric_data,
-        "accounts": aggregate_account_signups,
-    }
+    sources = {"operations": leadership_metrics}
+    if version < 3:
+        sources.update(activity=site_metric_data, accounts=aggregate_account_signups)
     for name, source in sources.items():
         try:
             # A failed SELECT must not poison another source's transaction.

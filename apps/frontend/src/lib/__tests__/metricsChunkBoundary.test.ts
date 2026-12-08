@@ -22,11 +22,7 @@ describe('metrics first-load boundary', () => {
     // A nested async root would make validators shared with the screen chunk
     // and Metro would promote them back into the eager common bundle.
     expect(feature).not.toMatch(/await\s+import\(/);
-    for (const name of [
-      'getAccountSignupTotalsFromApi',
-      'getSiteMetricRecordTotalsFromApi',
-      'getLeadershipMetricsFromApi',
-    ]) {
+    for (const name of ['getSiteMetricRecordTotalsFromApi', 'getDataStatusFromApi']) {
       expect(shared).not.toContain(name);
       expect(feature).toContain('function ' + name);
     }

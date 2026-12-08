@@ -513,7 +513,7 @@ describe('email-code account access', () => {
   });
 
   it('cancels proof and returns from Choose password with its origin kept', async () => {
-    for (const purpose of ['create', 'recover'] as const) {
+    for (const purpose of ['recover'] as const) {
       for (const origin of ['choices', 'email', 'direct'] as const) {
         const cancel = vi.fn(async () => undefined);
         const { root, mount } = await mountPurpose(purpose, origin, {
@@ -523,16 +523,11 @@ describe('email-code account access', () => {
         await press('Continue');
         enter('CODE', '123456');
         await press('Continue');
-        const passwordBack =
-          purpose === 'create'
-            ? 'Cancel and go back to creating your account'
-            : 'Cancel and go back to recovering your account';
+        const passwordBack = 'Cancel and go back to recovering your account';
         await press(passwordBack);
 
         expect(cancel).toHaveBeenCalledWith(purpose);
-        expect(mount.querySelector('h1')?.textContent).toBe(
-          purpose === 'create' ? 'Create your Alethical account' : 'Recover your account',
-        );
+        expect(mount.querySelector('h1')?.textContent).toBe('Recover your account');
         if (origin === 'email') {
           expect(
             mount.querySelector('button[aria-label="Back to signing in with email"]'),
@@ -543,7 +538,7 @@ describe('email-code account access', () => {
     }
   });
 
-  it('moves from Create to code entry without claiming delivery', async () => {
+  it('moves from Create to its confirmation link without claiming delivery', async () => {
     const request = vi.fn(async () => ({ ok: true }) as SignInDialogActionResult);
     const cancel = vi.fn(async () => undefined);
     const { root, mount } = mountDialog(
@@ -553,11 +548,12 @@ describe('email-code account access', () => {
     await press('Continue');
 
     expect(request).toHaveBeenCalledWith('jordan@example.com', 'create');
-    expect(mount.querySelector('h1')?.textContent).toBe('Enter your code');
+    expect(mount.querySelector('h1')?.textContent).toBe('Confirm your email');
     expect(mount.textContent?.toLowerCase()).not.toMatch(/sent|arriv|on the way/);
-    expect(mount.textContent).toContain('Enter the newest code');
+    expect(mount.textContent).toContain('Open the confirmation link');
+    expect(mount.textContent).not.toContain('CODE');
     expect(mount.textContent).toContain('Use another email');
-    expect(mount.textContent).toContain('No code? Check spam or contact us');
+    expect(mount.textContent).toContain('Check spam or contact us');
 
     await press('Use another email');
     expect(cancel).toHaveBeenCalledWith('create');
@@ -602,7 +598,7 @@ describe('email-code account access', () => {
     const code = enter('CODE', '12345678');
     await press('Send a new code');
 
-    expect(request).toHaveBeenCalledWith('jordan@example.com', 'create');
+    expect(request).toHaveBeenCalledWith('jordan@example.com', 'recover');
     expect(code.value).toBe('');
     expect(document.activeElement).toBe(code);
     act(() => root.unmount());
@@ -621,7 +617,7 @@ describe('email-code account access', () => {
     await press('Continue');
 
     expect(mount.textContent).toContain(
-      'Couldn’t request a code. Check your connection and try again.',
+      'Couldn’t complete that request. Check your connection and try again.',
     );
     expect(mount.textContent).not.toContain('Email or password is incorrect');
     act(() => root.unmount());
