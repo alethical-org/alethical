@@ -56,6 +56,76 @@ def citation(key):
     }
 
 
+def officer_profile(person):
+    appointments = catalog()["appointments"]
+    first = next((row for row in appointments if row["person_id"] == person), None)
+    if first is None:
+        return None
+    name = first["name_as_filed"]
+    profile = {"name": name}
+    evidence = catalog().get("person_evidence", {}).get(person)
+    if evidence and confirmed_person(person):
+        profile.update(
+            identity_source=citation(evidence["source"]),
+            giving=evidence["giving"],
+            same_name=[
+                {
+                    "committee": row["committee"],
+                    "role": row["role"],
+                    "period": row["period"],
+                    "source": citation(row["source"]),
+                }
+                for row in appointments
+                if row["person_id"] != person
+                and row["name_as_filed"].casefold() == name.casefold()
+            ],
+        )
+    return profile
+
+
+def documented_account(registration):
+    row = catalog()["documented_accounts"].get(registration)
+    if row is None:
+        return None
+    evidence = {**citation(row["source"]), "locator": row["locator"], "pdf_page": 1}
+    return {
+        "registration": registration,
+        "name": row["name"],
+        "type": row["type"],
+        "jurisdiction": row["jurisdiction"],
+        "year": row["year"],
+        "citation": evidence,
+    }
+
+
+def fund_connection(registration):
+    row = catalog()["fund_connections"].get(registration)
+    if not row:
+        return None
+    appointment = next(
+        a for a in catalog()["appointments"] if a["id"] == row["appointment"]
+    )
+    return {
+        **{
+            k: row[k]
+            for k in ("registration", "fund", "principal_id", "principal", "heading")
+        },
+        "signer": appointment["name_as_filed"],
+        "printed_role": appointment["role"] + ", " + appointment["committee"],
+        "other_role": appointment["other_role_as_signed"],
+        "date": appointment["observation_date"],
+        "citation": citation(appointment["source"]),
+        "council_records": [
+            {
+                "label": item["label"],
+                "detail": item["detail"],
+                "citation": citation(item["source"]),
+            }
+            for item in row["council_records"]
+        ],
+    }
+
+
 def finding(key, kind, title, fields, citations, qualifications=()):
     return {
         "id": key,
@@ -144,6 +214,7 @@ def officers(s):
                         "payment_date": "2026-08-07",
                         "purpose": "Compliance consulting",
                         "relationship": "Company leadership",
+                        "company_role": "CEO",
                     },
                     [
                         citation(k)
@@ -367,8 +438,21 @@ def read(db, s, version=None, ids=None, offset=0, limit=25):
         raise HTTPException(422, "A selected finding is outside this scope")
     return {
         **(
+            {
+                "documented_account": documented_account(s.committee),
+                "fund_connection": fund_connection(s.committee),
+            }
+            if s.view == "officers" and s.committee
+            else {}
+        ),
+        **(
             {"unavailable_officers": unavailable_officers(s)}
             if s.view == "officers"
+            else {}
+        ),
+        **(
+            {"person_profile": officer_profile(s.person)}
+            if s.view == "officers" and s.person
             else {}
         ),
         "scope": s.model_dump(mode="json"),

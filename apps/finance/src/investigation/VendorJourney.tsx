@@ -59,6 +59,7 @@ type Settings = {
   q?: string;
 };
 type Cites = {
+  retrieved_at?: string | null;
   locator: string;
   source_url: string | null;
   approved_copy_url?: string | null;
@@ -192,7 +193,7 @@ function VendorRows({
                               {r.payee}
                             </Link>
                           ) : (
-                            'Payee name unavailable'
+                            'Payee not listed'
                           )}
                         </b>
                         <strong>{shownMoney(r.amount)}</strong>
@@ -428,30 +429,31 @@ function VendorRelationships({ name, year }: { name: string; year?: number }) {
             <div key={group}>
               <dt>{group}</dt>
               <dd>
-                {rows.length && (group === 'Leadership' || group === 'Officer roles')
-                  ? rows.map((f) => (
-                      <div key={f.id}>
-                        <b>{f.fields.officer}</b>
-                        <p>
-                          {group === 'Leadership'
-                            ? f.qualifications[0]
-                            : f.fields.role + ' · ' + f.title}
-                        </p>
-                        {f.citations.map((c, i) => (
-                          <p key={i}>
-                            <a
-                              href={
-                                publicCopyHref(c.approved_copy_url, c.pdf_page) ??
-                                c.source_url ??
-                                undefined
-                              }
-                            >
-                              {c.source} · {c.locator}
-                            </a>
-                          </p>
-                        ))}
-                      </div>
-                    ))
+                {rows.length && group === 'Leadership'
+                  ? rows
+                      .filter((f) => f.fields.relationship === 'Company leadership')
+                      .map((f) => (
+                        <div key={f.id}>
+                          <b>{f.fields.officer}</b>
+                          <p>{f.fields.company_role}</p>
+                          {f.citations
+                            .filter((c) => c.source === f.fields.company)
+                            .map((c, i) => (
+                              <p key={i}>
+                                <a
+                                  href={
+                                    publicCopyHref(c.approved_copy_url, c.pdf_page) ??
+                                    c.source_url ??
+                                    undefined
+                                  }
+                                >
+                                  {c.source} · {c.locator}
+                                </a>
+                                {c.retrieved_at && <> · As of {formatDay(c.retrieved_at)}</>}
+                              </p>
+                            ))}
+                        </div>
+                      ))
                   : 'No supporting record held'}
               </dd>
             </div>

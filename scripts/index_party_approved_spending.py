@@ -17,11 +17,12 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from requests import RequestException
-from sqlalchemy import create_engine, delete, select
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from alethical.db.approved_spending import ApprovedCatalogue, ApprovedReport  # noqa: E402
+from alethical.api.services.finance_tracking_approved import rollback_batch  # noqa: E402
+from alethical.db.approved_spending import ApprovedReport  # noqa: E402
 from alethical.db import models as m  # noqa: E402
 from alethical.db.session import database_url_for_target, NO_PREPARED_STATEMENTS  # noqa: E402
 from alethical.pipeline.campaign_finance_filings import (
@@ -304,28 +305,19 @@ def main():
     )
     with Session(engine) as db:
         if args.rollback_batch:
-            b = args.rollback_batch
-            ids = list(
-                db.scalars(
-                    select(ApprovedReport.id).where(ApprovedReport.batch_id == b)
-                )
-            )
-            checks = list(
-                db.execute(
-                    select(ApprovedCatalogue.payer, ApprovedCatalogue.year).where(
-                        ApprovedCatalogue.batch_id == b
-                    )
-                )
-            )
-            print(
-                f"Batch {b}: {len(ids)} report editions and {len(checks)} catalogue reads"
-            )
+            result = rollback_batch(db, args.rollback_batch, apply=args.apply)
             if args.apply:
-                db.execute(delete(ApprovedReport).where(ApprovedReport.batch_id == b))
-                db.execute(
-                    delete(ApprovedCatalogue).where(ApprovedCatalogue.batch_id == b)
-                )
                 db.commit()
+            print(
+                json.dumps(
+                    {
+                        "batch": str(args.rollback_batch),
+                        "applied": args.apply,
+                        **result,
+                    },
+                    indent=2,
+                )
+            )
             return 0
         result = run(
             db,

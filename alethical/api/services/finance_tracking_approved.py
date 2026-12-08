@@ -1,11 +1,13 @@
 """Track authoritative Schedule B2B rows separately from ordinary expense records."""
 
-from collections import Counter
+from collections import Counter, defaultdict
+from datetime import UTC, datetime
 from hashlib import sha256
 import json
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, delete, tuple_, or_, cast, Text
+from sqlalchemy.dialects.postgresql import ARRAY
 
 from alethical.api.services import (
     finance_tracking_accounts as accounts,
@@ -13,7 +15,11 @@ from alethical.api.services import (
 )
 from alethical.api.services.finance_approved_spending import current_reports
 from alethical.db import models as m
-from alethical.db.approved_spending import ApprovedReport as Report, ApprovedRow as Row
+from alethical.db.approved_spending import (
+    ApprovedCatalogue,
+    ApprovedReport as Report,
+    ApprovedRow as Row,
+)
 from alethical.pipeline.party_approved_index import effective_catalogue
 
 DATASET = "party_approved_spending"
@@ -29,13 +35,19 @@ def lock(db, shared=False):
     db.execute(text(statement), {"key": LOCK})
 
 
-def _reports(db, payer, year):
-    held = db.scalars(
-        select(Report)
-        .where(Report.payer == payer, Report.year == year)
-        .order_by(Report.indexed_at.desc(), Report.id.desc())
-    ).all()
-    return current_reports(effective_catalogue(db, year=year, payer=payer), held)
+def _reports(db, payer, year, *, excluding_batch=None, selected_batches=None):
+    query = select(Report).where(Report.payer == payer, Report.year == year)
+    if excluding_batch is not None:
+        query = query.where(Report.batch_id != excluding_batch)
+    held = db.scalars(query.order_by(Report.indexed_at.desc(), Report.id.desc())).all()
+    editions = effective_catalogue(
+        db,
+        year=year,
+        payer=payer,
+        excluding_batch=excluding_batch,
+        selected_batches=selected_batches,
+    )
+    return current_reports(editions, held)
 
 
 def _names(db, watch):
@@ -67,7 +79,20 @@ def _reason(watch, payer, row, vendors):
     return None
 
 
-def _sync(db, watch, payer, year, ids, status, observed, *, baseline=False):
+def _sync(
+    db,
+    watch,
+    payer,
+    year,
+    ids,
+    status,
+    observed,
+    *,
+    baseline=False,
+    batch=None,
+    catalogue_batch=None,
+    restore=False,
+):
     from alethical.api.services.finance_tracking import Activity
 
     if watch.role not in {"committee", "vendor", "treasurer"}:
@@ -120,18 +145,22 @@ def _sync(db, watch, payer, year, ids, status, observed, *, baseline=False):
         count = counts[fingerprint]
         if old.pop((fingerprint, count), None):
             continue
+        replay_query = select(Activity).where(
+            Activity.owner == watch.owner,
+            Activity.watch_id == watch.id,
+            Activity.dataset == DATASET,
+            Activity.fingerprint == fingerprint,
+            Activity.occurrence == count,
+            Activity.kind.in_(["new", "history"]),
+        )
+        if restore:
+            # A surviving earlier filing can be the first source for a repeated row.
+            # Keep its original notification and observation date.
+            replay_query = replay_query.join(Report, Report.id == Activity.version_key)
+        else:
+            replay_query = replay_query.where(Activity.version_key == report.id)
         replay = db.scalar(
-            select(Activity)
-            .where(
-                Activity.owner == watch.owner,
-                Activity.watch_id == watch.id,
-                Activity.dataset == DATASET,
-                Activity.version_key == report.id,
-                Activity.fingerprint == fingerprint,
-                Activity.occurrence == count,
-                Activity.kind.in_(["new", "history"]),
-            )
-            .limit(1)
+            replay_query.order_by(Activity.observed_at.desc(), Activity.id).limit(1)
         )
         if replay:
             replay.active = True
@@ -139,6 +168,10 @@ def _sync(db, watch, payer, year, ids, status, observed, *, baseline=False):
         record = {
             **money,
             "watch_role": watch.role,
+            "tracking_batch": str(batch) if batch else None,
+            "tracking_catalogue_batch": str(catalogue_batch)
+            if catalogue_batch
+            else None,
             "event_key": f"{DATASET}:{fingerprint}:{count}",
             "dataset": DATASET,
             "source_version": report.doc_hash,
@@ -164,18 +197,39 @@ def _sync(db, watch, payer, year, ids, status, observed, *, baseline=False):
                 match=reason,
                 active=True,
                 alert=not baseline and not watch.paused,
-                observed_at=observed,
+                observed_at=report.indexed_at if restore else observed,
                 first_seen=None if baseline else observed,
                 record=record,
                 last_snapshot_id=UUID(report.doc_hash[:32]),
                 last_row_number=row.ordinal,
             )
         )
-    if baseline or status["missing"] or status["overlapping"] or not ids:
+    if (
+        (baseline and not restore)
+        or status["missing"]
+        or status["overlapping"]
+        or not ids
+        or not old
+    ):
         return
-    successor = sha256(json.dumps(sorted(ids)).encode()).hexdigest()
+    periods = db.execute(
+        select(Report.id, Report.period_start, Report.period_end).where(
+            Report.id.in_(ids)
+        )
+    ).all()
     for held in old.values():
+        day = held.record["transaction_date"]
+        covering = sorted(
+            r.id
+            for r in periods
+            if r.period_start.isoformat() <= day <= r.period_end.isoformat()
+        )
+        if not covering:
+            continue
+        successor = sha256(json.dumps(covering).encode()).hexdigest()
         held.active = False
+        if restore:
+            continue
         prior_version = db.scalar(
             select(Activity.id)
             .where(
@@ -207,7 +261,14 @@ def _sync(db, watch, payer, year, ids, status, observed, *, baseline=False):
                 observed_at=observed,
                 first_seen=held.first_seen,
                 previous_id=held.id,
-                record={**held.record, "absent_from_editions": ids},
+                record={
+                    **held.record,
+                    "absent_from_editions": covering,
+                    "tracking_batch": str(batch) if batch else None,
+                    "tracking_catalogue_batch": str(catalogue_batch)
+                    if catalogue_batch
+                    else None,
+                },
                 last_snapshot_id=held.last_snapshot_id,
                 last_row_number=held.last_row_number,
             )
@@ -222,12 +283,24 @@ def seed(db, watch):
             Report.payer, Report.year
         )
     ):
-        ids, status = _reports(db, payer, year)
-        _sync(db, watch, payer, year, ids, status, when, baseline=True)
+        selected = {}
+        ids, status = _reports(db, payer, year, selected_batches=selected)
+        _sync(
+            db,
+            watch,
+            payer,
+            year,
+            ids,
+            status,
+            when,
+            baseline=True,
+            catalogue_batch=selected.get(payer),
+        )
 
 
 def published(db, report):
-    ids, status = _reports(db, report.payer, report.year)
+    selected = {}
+    ids, status = _reports(db, report.payer, report.year, selected_batches=selected)
     if report.id not in ids:
         return
     first = not db.scalar(
@@ -253,6 +326,8 @@ def published(db, report):
             status,
             report.indexed_at,
             baseline=first,
+            batch=report.batch_id,
+            catalogue_batch=selected.get(report.payer),
         )
 
 
@@ -297,7 +372,7 @@ def subject(db, role, key):
     return None
 
 
-def catalogue_changed(db, payer, year, checked_at, previous_ids):
+def catalogue_changed(db, payer, year, checked_at, previous_ids, batch):
     ids, status = _reports(db, payer, year)
     if not ids or set(ids) == set(previous_ids):
         return
@@ -307,5 +382,114 @@ def catalogue_changed(db, payer, year, checked_at, previous_ids):
         )
     ):
         _sync(
-            db, watch, payer, year, ids, status, checked_at, baseline=not previous_ids
+            db,
+            watch,
+            payer,
+            year,
+            ids,
+            status,
+            checked_at,
+            baseline=not previous_ids,
+            batch=batch,
+            catalogue_batch=batch,
         )
+
+
+def rollback_batch(db, batch, *, apply=False):
+    """Plan or undo only this batch. Caller owns the transaction and its commit."""
+    lock(db, shared=not apply)
+    Activity, Watch = m.FinanceTrackingActivity, m.FinanceTrackingWatch
+    editions = db.execute(
+        select(Report.id, Report.payer, Report.year).where(Report.batch_id == batch)
+    ).all()
+    by_scope = defaultdict(list)
+    for edition in editions:
+        by_scope[edition.payer, edition.year].append(edition.id)
+    checks = db.execute(
+        select(ApprovedCatalogue.payer, ApprovedCatalogue.year).where(
+            ApprovedCatalogue.batch_id == batch
+        )
+    ).all()
+    scopes = {(r.payer, r.year) for r in [*editions, *checks]}
+    result = {
+        "report_editions": len(editions),
+        "payment_rows": db.scalar(
+            select(func.count())
+            .select_from(Row)
+            .join(Report, Row.filing == Report.id)
+            .where(Report.batch_id == batch)
+        ),
+        "catalogue_reads": len(checks),
+        "following_entries": 0,
+        "following_alerts": 0,
+        "payer_years": len(scopes),
+    }
+    relevant = Watch.role.in_(["vendor", "committee", "treasurer"])
+    has_watches = bool(scopes and db.scalar(select(Watch.id).where(relevant).limit(1)))
+    recheck = []
+    for payer, year in sorted(scopes) if has_watches else []:
+        ids = by_scope[payer, year]
+        survivors, _ = _reports(db, payer, year, excluding_batch=batch)
+        scope = (
+            Activity.dataset == DATASET,
+            Activity.record["paying_party_registration"].astext == payer,
+            Activity.record["filing_year"].astext == str(year),
+        )
+        # Direct evidence, source editions that established a removal, or the
+        # catalogue change that introduced an event can each be rolled back.
+        ruled_out = or_(
+            Activity.version_key.in_(ids),
+            Activity.record["absent_from_editions"].has_any(cast(ids, ARRAY(Text))),
+            Activity.record["tracking_batch"].astext == str(batch),
+            (Activity.record["tracking_catalogue_batch"].astext == str(batch))
+            & Activity.version_key.not_in(survivors),
+        )
+        affected = select(Activity.owner, Activity.id).where(*scope, ruled_out)
+        # A withdrawal points to its own watch's previous evidence. Never leave
+        # it linking to a removed observation; no public or private rows escape.
+        predicate = or_(
+            ruled_out, tuple_(Activity.owner, Activity.previous_id).in_(affected)
+        )
+        total, alerts = db.execute(
+            select(func.count(), func.count().filter(Activity.alert)).where(
+                *scope, predicate
+            )
+        ).one()
+        result["following_entries"] += total
+        result["following_alerts"] += alerts
+        if apply:
+            current, _ = _reports(db, payer, year)
+            if total or set(current) != set(survivors):
+                recheck.append((payer, year))
+        if apply and total:
+            db.execute(
+                delete(Activity)
+                .where(*scope, predicate)
+                .execution_options(synchronize_session=False)
+            )
+    if not apply or not scopes:
+        return result
+    db.execute(delete(Report).where(Report.batch_id == batch))
+    db.execute(delete(ApprovedCatalogue).where(ApprovedCatalogue.batch_id == batch))
+    # The same global lock is held by publishers and watch changes. Reconnect
+    # surviving rows to their earlier observations without issuing fresh alerts.
+    observed = datetime.now(UTC)
+    watches = list(db.scalars(select(Watch).where(relevant))) if recheck else []
+    for payer, year in recheck:
+        selected = {}
+        surviving, status = _reports(db, payer, year, selected_batches=selected)
+        for watch in watches:
+            _sync(
+                db,
+                watch,
+                payer,
+                year,
+                surviving,
+                status,
+                observed,
+                baseline=True,
+                restore=True,
+                catalogue_batch=selected.get(payer),
+            )
+    db.flush()
+    return result

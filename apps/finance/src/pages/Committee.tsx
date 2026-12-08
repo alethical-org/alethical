@@ -31,10 +31,12 @@ import { hrefFor, isBuilt, type RouteMatch } from '../routes';
 import { useAddressState } from '../ui/addressState';
 import { Dropdown, Empty, EvidencePanel, Refused, Tabs, type Evidence } from '../ui/controls';
 import { BackLink, SourcesAndUpdates, WithArrow } from '../ui/parts';
+import { DocumentedCommittee } from './committee/DocumentedCommittee';
 import { ProJobsFilingLink } from './roles/ChamberPrograms';
 import { filingEndpoint, OriginalFilingRows } from './committee/OriginalFilingRows';
 import { FilingMoneyFlow } from './committee/FilingMoneyFlow';
 import { CommitteeOfficers, CommitteeTransfers } from './roles/OfficerRecords';
+import { UnionFundConnection } from './roles/UnionFundConnection';
 import { IndependentCard, RelatedCard } from './committee/Aside';
 import { FollowControl } from '../following/FollowControl';
 import { CommitteeAdvertising } from '../investigation/Advertising';
@@ -184,7 +186,8 @@ export function Committee({ match }: { match: RouteMatch }) {
     sort: 'total',
     report: '',
   });
-  const special = ['pcr', 'advertising', 'approved', 'inkind'].includes(address.tab);
+  const fundTab = registration === '30686' && address.tab === 'fund';
+  const special = fundTab || ['pcr', 'advertising', 'approved', 'inkind'].includes(address.tab);
   const requestedYear = Number(address.year);
   const year =
     special && Number.isInteger(requestedYear) && requestedYear >= 2004 && requestedYear <= years[0]
@@ -444,15 +447,17 @@ export function Committee({ match }: { match: RouteMatch }) {
       <main id="main" className="f-page">
         <div className="f-content">
           {back && <BackLink to={back.to} name={back.name} />}
-          <section className="f-card cmt-gone">
-            <h1 tabIndex={-1} className="cmt-gone-title">
-              This record is no longer available
-            </h1>
-            <p>
-              The registration this address pointed to is not in the current copy of the Board’s
-              register. Earlier copies are kept; this page does not stand in for another record.
-            </p>
-          </section>
+          <DocumentedCommittee registration={registration}>
+            <section className="f-card cmt-gone">
+              <h1 tabIndex={-1} className="cmt-gone-title">
+                This record is no longer available
+              </h1>
+              <p>
+                The registration this address pointed to is not in the current copy of the Board’s
+                register. Earlier copies are kept; this page does not stand in for another record.
+              </p>
+            </section>
+          </DocumentedCommittee>
         </div>
       </main>
     );
@@ -480,7 +485,10 @@ export function Committee({ match }: { match: RouteMatch }) {
   }
 
   const name =
-    record.register.name ?? record.committee_name ?? `Registration number ${registration}`;
+    (address.tab === 'pcr' ? record.pcr_account_name : null) ??
+    record.register.name ??
+    record.committee_name ??
+    `Registration number ${registration}`;
   const kind = committeeEyebrow(registerKind, record.entity_sub_type);
   const ballot = isBallotQuestionFiler(record.entity_sub_type);
 
@@ -622,6 +630,7 @@ export function Committee({ match }: { match: RouteMatch }) {
         }
         tabs={[
           { value: 'money', label: 'Campaign money' },
+          ...(registration === '30686' ? [{ value: 'fund', label: 'Connections' }] : []),
           ...(registerKind === 'candidate_committee' || registerKind === 'party_unit'
             ? [{ value: 'pcr', label: 'PCR history' }]
             : []),
@@ -646,19 +655,22 @@ export function Committee({ match }: { match: RouteMatch }) {
       <main id="main" className="f-page cmt-page">
         <div className="f-content">
           {header}
-          <div className="acct-controls">
-            <label>
-              Year
-              <select
-                value={year}
-                onChange={(e) => setAddress({ year: e.target.value }, { replace: false })}
-              >
-                {Array.from({ length: years[0] - 2003 }, (_, i) => years[0] - i).map((y) => (
-                  <option key={y}>{y}</option>
-                ))}
-              </select>
-            </label>
-          </div>
+          {!fundTab && (
+            <div className="acct-controls">
+              <label>
+                Year
+                <select
+                  value={year}
+                  onChange={(e) => setAddress({ year: e.target.value }, { replace: false })}
+                >
+                  {Array.from({ length: years[0] - 2003 }, (_, i) => years[0] - i).map((y) => (
+                    <option key={y}>{y}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
+          {fundTab && <UnionFundConnection on="fund" />}
           {address.tab === 'pcr' && <PcrRecords tab="history" reg={registration} year={year} />}
           {address.tab === 'approved' && <ApprovedPurchases payer={registration} year={year} />}
           {address.tab === 'inkind' && <ApprovedPurchases candidate={registration} year={year} />}

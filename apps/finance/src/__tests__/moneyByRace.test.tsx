@@ -266,7 +266,11 @@ describe('Money by race helpers', () => {
           direction: 'Against',
           amount: '500.0000',
         }),
-        row({ spender: 'Alpha Fund', spender_registration_number: null, amount: null }),
+        row({
+          spender: 'Alpha Fund',
+          spender_registration_number: null,
+          amount: null,
+        }),
       ],
       ['18558', '19469'],
     );
@@ -352,9 +356,12 @@ describe('Money by race page', () => {
       }),
     );
     const text = container.textContent ?? '';
-    expect(container.querySelector('h1')?.textContent).toBe('Money by race');
+    expect(container.querySelector('h1')?.textContent).toBe('Elections');
+    expect(container.querySelector('[role=tab][aria-selected=true]')?.textContent).toBe(
+      'Money by race',
+    );
     expect(requests).toContain(`${API}/api/v1/campaign-finance/races?year=2026&office=House`);
-    expect(container.querySelector('h2')?.textContent).toBe(
+    expect([...container.querySelectorAll('h2')].map((heading) => heading.textContent)).toContain(
       'State\u00a0Representative\u00a0· District\u00a01A\u00a0·\u00a02026',
     );
     // The caveat joins the end note, so it ends with a period there.
@@ -754,7 +761,12 @@ describe('Money by race page, Media buys card', () => {
           exact_name_count: 0,
           files: [ROW],
           total: 1,
-          groups: [{ label: 'General election', files: [{ ...ROW, role: 'General election' }] }],
+          groups: [
+            {
+              label: 'General election',
+              files: [{ ...ROW, role: 'General election' }],
+            },
+          ],
         }),
       ),
     );
@@ -777,7 +789,13 @@ describe('Money by race page, Media buys card', () => {
     await render(
       '/money/races/house-1a?year=2026',
       withConnections(() =>
-        json({ agency_key: null, exact_name_count: 0, files: [], total: 0, groups: [] }),
+        json({
+          agency_key: null,
+          exact_name_count: 0,
+          files: [],
+          total: 0,
+          groups: [],
+        }),
       ),
     );
     expect(text()).toContain(

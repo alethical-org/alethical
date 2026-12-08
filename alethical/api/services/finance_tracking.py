@@ -266,6 +266,15 @@ def watches(db, owner, role, limit, offset):
     return {"items": [info(w, db) for w in rows], "total": total}
 
 
+def public_record(record):
+    """Batch reconciliation identifiers are internal provenance."""
+    return {
+        k: v
+        for k, v in record.items()
+        if k not in {"tracking_batch", "tracking_catalogue_batch"}
+    }
+
+
 def activity(db, owner, role, watch_id, alerts_only, limit, offset):
     stmt = (
         select(Activity)
@@ -287,7 +296,7 @@ def activity(db, owner, role, watch_id, alerts_only, limit, offset):
     prior_ids = {r.previous_id for r in rows if r.previous_id}
     prior_rows = (
         {
-            r.id: r.record
+            r.id: public_record(r.record)
             for r in db.scalars(
                 select(Activity).where(
                     Activity.owner == owner, Activity.id.in_(prior_ids)
@@ -299,7 +308,7 @@ def activity(db, owner, role, watch_id, alerts_only, limit, offset):
     )
     items = [
         {
-            **r.record,
+            **public_record(r.record),
             "id": r.id,
             "watch_id": r.watch_id,
             "role": r.record["watch_role"],

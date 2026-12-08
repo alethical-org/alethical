@@ -1,3 +1,4 @@
+import { hrefFor } from '../routes';
 import { useAccountSelection } from './AccountSelection';
 import { apiPath, useRead } from '../api/read';
 import {
@@ -147,13 +148,28 @@ export function PcrRecords({
             <>
               <div className="acct-metrics">
                 {newest && (
-                  <RecordLink to={'/research/pcr?tab=trends&year=' + newest.year}>
+                  <RecordLink
+                    to={hrefFor(
+                      'research-topic',
+                      { topic: 'pcr' },
+                      { tab: 'trends', year: String(newest.year) },
+                    )}
+                  >
                     <span>Refunds to contributors · {newest.year}</span>
                     <strong>{usd(newest.amount)}</strong>
                     <span>{newest.count?.toLocaleString('en-US')} refunds</span>
                   </RecordLink>
                 )}
-                <RecordLink to={'/research/pcr?tab=candidate-committees&year=' + d.agreements_year}>
+                <RecordLink
+                  to={hrefFor(
+                    'research-topic',
+                    { topic: 'pcr' },
+                    {
+                      tab: 'candidate-committees',
+                      year: String(d.agreements_year),
+                    },
+                  )}
+                >
                   <span>Participating candidate committees · {d.agreements_year}</span>
                   <strong>{d.participating?.toLocaleString('en-US') ?? 'Not held'}</strong>
                 </RecordLink>
@@ -215,7 +231,7 @@ export function PcrRecords({
                 <RecordLink
                   to={
                     r.name
-                      ? '/money/names/' + encodeURIComponent(r.name) + '?role=contributor'
+                      ? hrefFor('payments-under-name', { query: r.name }, { role: 'contributor' })
                       : null
                   }
                 >

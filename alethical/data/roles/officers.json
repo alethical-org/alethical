@@ -48,6 +48,20 @@
       "June 5, 2024 Board meeting materials, page 40",
       "2026-12-07",
       "f345d13b220ff2d5e0928f89c1a7f72e169ff653df83f082509aab2038922646"
+    ],
+    "council5-constitution": [
+      "Minnesota Council Number 5, approved constitution",
+      "https://afscmemn.org/system/files/2025-09/council_5_constitution_approved_march_2_by_iu_0.pdf#page=1",
+      "Articles I and II, page 1; approval dated March 2, 2018",
+      "2026-12-07",
+      "62e4504cb889423770bdf8d6f239fbc0dd6ecb03c784f2038d64b50412016b68"
+    ],
+    "council5-annual-2025": [
+      "AFSCME Council 5 annual report",
+      "https://afscmemn.org/system/files/2025-10/2025_annual_report_final.pdf#page=9",
+      "2025 annual report, page 9, member storytellers",
+      "2026-12-07",
+      "a86b5726519fcc10b2539839f49269396316b8b47f2531913aa86079a5c64050"
     ]
   },
   "appointments": [
@@ -224,6 +238,7 @@
       "committee": "AFSCME PEOPLE Fund",
       "role": "Deputy treasurer",
       "period": "Signed as deputy treasurer on a letter dated May 14, 2024",
+      "other_role_as_signed": "Political action director, AFSCME Council 5-AFL-CIO",
       "supported_start": null,
       "supported_end": null,
       "jurisdiction": "Minnesota",
@@ -231,6 +246,12 @@
       "observation_date": "2024-05-14"
     }
   ],
+  "person_evidence": {
+    "thomas-datwyler-rescue-wardlow": {
+      "source": "rescue",
+      "giving": "No contributions are linked to this person"
+    }
+  },
   "confirmed_person_ids": [
     "thomas-datwyler-rescue-wardlow"
   ],
@@ -286,5 +307,29 @@
       ],
       "year": 2024
     }
-  ]
+  ],
+  "documented_accounts": {
+    "41301": {
+      "name": "Rescue Minnesota",
+      "type": "Independent expenditure political committee",
+      "jurisdiction": "Minnesota",
+      "year": 2022,
+      "source": "rescue",
+      "locator": "Board conciliation agreement, heading and findings 1, 3\u20134"
+    }
+  },
+  "fund_connections": {
+    "30686": {
+      "registration": "30686",
+      "fund": "AFSCME PEOPLE Fund",
+      "principal_id": "900",
+      "principal": "AFSCME Council 5",
+      "heading": "AFSCME PEOPLE Fund - 30686",
+      "appointment": "people-letter-30686-20240514",
+      "council_records": [
+        {"label": "National union", "detail": "The council’s constitution, approved March 2, 2018, identifies AFSCME International as its chartering union and calls for affiliation with the Minnesota AFL-CIO", "source": "council5-constitution"},
+        {"label": "Local unions", "detail": "Council 5 identifies Local 4001 and Hennepin County Local 34 with the council in its 2025 annual report. This is a dated example, not a complete list of locals.", "source": "council5-annual-2025"}
+      ]
+    }
+  }
 }

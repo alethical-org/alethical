@@ -54,6 +54,13 @@ def supplements():
     return rows, spans, listed
 
 
+def documented_account_name(registration: str | None) -> str | None:
+    """Full committee name corroborated by the agreement and annual refund reports."""
+    if registration not in DEMUTH.values():
+        return None
+    return supplements()[2].get(registration, {}).get("name")
+
+
 def _active(year, spans):
     return {
         reg: next(
@@ -110,7 +117,9 @@ def _rows(db, year, summaries, roster, reg=None):
         signed = listed.get(ident, {}) if year == 2026 else {}
         return {
             "registration": ident,
-            "name": roster.get(ident, (name, None))[0] or name,
+            "name": documented_account_name(ident)
+            or roster.get(ident, (name, None))[0]
+            or name,
             "kind": kind,
             "year": year,
             "participation": "Participating"
@@ -145,7 +154,11 @@ def _rows(db, year, summaries, roster, reg=None):
             options = registry[name.casefold()]
             if len(options) == 1:
                 ident = next(iter(options))
-        if not ident and kind == "candidate" and "demuth" in name.casefold():
+        if (
+            not ident
+            and kind == "candidate"
+            and " ".join(name.casefold().split()) == "demuth, lisa"
+        ):
             ident = DEMUTH.get((year, r.office_sought, str(r.refunded_amount)))
         extra = supp.get(ident)
         if reg and ident != reg:

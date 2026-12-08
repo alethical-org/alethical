@@ -837,3 +837,212 @@ def test_treasurer_activity_uses_confirmed_identity_and_source_supported_days(
         "1628_Conciliation_Agreement.pdf" in events[0]["officer_evidence"]["source_url"]
     )
     assert events[0]["matched_role"] == "treasurer"
+
+
+def test_party_batch_rollback_restores_prior_follow_state_and_clean_replay(
+    subscribed, db, api
+):
+    from dataclasses import replace
+    from sqlalchemy import text
+    from sqlalchemy.exc import OperationalError
+    from sqlalchemy.orm import Session
+    from alethical.db.session import get_engine
+    from datetime import UTC
+    from uuid import uuid4
+    from alethical.db.approved_spending import (
+        ApprovedCatalogue,
+        ApprovedReport,
+        ApprovedRow,
+    )
+    from alethical.tests import test_party_approved_spending as party
+    from scripts import index_party_approved_spending as cli
+
+    original, changed, separate = uuid4(), uuid4(), uuid4()
+    initial = party.parse()
+    revised = party.parse(
+        [party.COVER, party.HEAD.replace("Direct mail", "Revised purpose"), party.TAIL]
+    )
+
+    def index(batch, edition, parsed):
+        party.record_catalogue(
+            db,
+            payer=edition.payer,
+            year=2026,
+            batch=batch,
+            checked_at=datetime.now(UTC),
+            editions=[edition],
+        )
+        report_id, created = party.publish(db, edition, parsed, batch)
+        db.commit()
+        return report_id, created
+
+    def rows(who):
+        return api("GET", "/tracking/activity", who=who).json()["data"]["items"]
+
+    try:
+        index(original, party.ORIGINAL, initial)
+        for who in ["A", "B"]:
+            assert (
+                api(
+                    "POST",
+                    "/tracking",
+                    {
+                        "role": "vendor",
+                        "subject_kind": "spelling",
+                        "subject_key": "Four Lions Media",
+                    },
+                    who=who,
+                ).status_code
+                == 200
+            )
+        # Another active payer using the same vendor and amounts must survive intact.
+        index(
+            separate,
+            replace(party.ORIGINAL, payer="20006"),
+            replace(initial, payer="20006", payer_name="Separate payer"),
+        )
+        before = {who: rows(who) for who in ["A", "B"]}
+        assert all(len(existing) == 4 for existing in before.values())
+        index(changed, party.AMENDED, revised)
+        for who in before:
+            assert {r["kind"] for r in rows(who) if r["alert"]} == {
+                "new",
+                "no_longer_reported",
+            }
+        plan = cli.rollback_batch(db, changed, apply=False)
+        assert (
+            plan["report_editions"] == 1
+            and plan["payment_rows"] == 3
+            and plan["catalogue_reads"] == 1
+        )
+        assert plan["following_entries"] == 4 and plan["following_alerts"] == 4
+        assert all(len(rows(who)) == 6 for who in before)
+        applied = cli.rollback_batch(db, changed, apply=True)
+        # A second connection cannot insert even an identical edition in the
+        # gap between source rollback and restoring private history.
+        with Session(get_engine()) as concurrent:
+            concurrent.execute(text("SET LOCAL lock_timeout = '100ms'"))
+            with pytest.raises(OperationalError) as blocked:
+                party.publish(concurrent, party.ORIGINAL, initial, uuid4())
+            assert blocked.value.orig.sqlstate == "55P03"
+            concurrent.rollback()
+            db.commit()
+            assert (
+                party.publish(concurrent, party.ORIGINAL, initial, uuid4())[1] is False
+            )
+            concurrent.commit()
+        assert applied == plan
+        assert all(rows(who) == past for who, past in before.items())
+        assert not cli.rollback_batch(db, changed, apply=True)["following_entries"]
+        db.commit()
+        assert index(changed, party.AMENDED, revised)[1]
+        assert not index(changed, party.AMENDED, revised)[1]
+        for who in before:
+            history = rows(who)
+            assert len(history) == 6 and sum(x["alert"] for x in history) == 2
+            assert all("tracking_batch" not in x for x in history)
+    finally:
+        db.rollback()
+        db.execute(delete(ApprovedRow))
+        db.execute(delete(ApprovedReport))
+        db.execute(delete(ApprovedCatalogue))
+        db.commit()
+
+
+def test_rollback_catalogue_only_and_superseded_batch_keeps_other_editions(
+    subscribed, db, api
+):
+    from dataclasses import replace
+    from datetime import UTC
+    from uuid import uuid4
+    from alethical.db.approved_spending import (
+        ApprovedCatalogue,
+        ApprovedReport,
+        ApprovedRow,
+    )
+    from alethical.tests import test_party_approved_spending as party
+    from scripts.index_party_approved_spending import rollback_batch
+
+    original, amended = party.ORIGINAL, party.AMENDED
+    baseline, preread, changed, newer = (uuid4() for _ in range(4))
+
+    def check(batch, edition):
+        party.record_catalogue(
+            db,
+            payer=edition.payer,
+            year=edition.year,
+            batch=batch,
+            checked_at=datetime.now(UTC),
+            editions=[edition],
+        )
+
+    def items():
+        return activity(api)
+
+    try:
+        check(baseline, original)
+        party.publish(db, original, party.parse(), baseline)
+        # A different batch retains an edition before the register designates it current.
+        rev = party.parse(
+            [
+                party.COVER,
+                party.HEAD.replace("Direct mail", "Updated purpose"),
+                party.TAIL,
+            ]
+        )
+        party.publish(db, amended, rev, preread)
+        db.commit()
+        subscribed("vendor", "Four Lions Media")
+        initial = items()
+        check(changed, amended)
+        db.commit()
+        assert {r["kind"] for r in items() if r["alert"]} == {
+            "new",
+            "no_longer_reported",
+        }
+        plan = rollback_batch(db, changed)
+        assert (
+            plan["report_editions"] == 0
+            and plan["catalogue_reads"] == 1
+            and plan["following_alerts"] == 2
+        )
+        rollback_batch(db, changed, apply=True)
+        db.commit()
+        assert items() == initial
+        assert db.scalar(
+            select(ApprovedReport.id).where(ApprovedReport.batch_id == preread)
+        )
+        # The selected edition is restored by replaying that same catalogue alone.
+        check(changed, amended)
+        db.commit()
+        second = replace(amended, amendment=2)
+        check(newer, second)
+        final = party.parse(
+            [
+                party.COVER,
+                party.HEAD.replace("Direct mail", "Updated purpose")
+                + "\n10/12/2026    Later purpose         20.00       0.00       20.00",
+                party.TAIL.replace("30.00", "50.00").replace("34.00", "54.00"),
+            ]
+        )
+        party.publish(db, second, final, newer)
+        db.commit()
+        before = items()
+        independent = next(r for r in before if r["purpose"] == "Later purpose")
+        assert independent["alert"]
+        # Removing an intermediate source never retracts a later independently published alert.
+        rollback_batch(db, preread, apply=True)
+        db.commit()
+        after = items()
+        assert next(r for r in after if r["purpose"] == "Later purpose") == independent
+        surviving = next(
+            r for r in after if r["purpose"] == "Updated purpose" and r["active"]
+        )
+        assert not surviving["alert"] and surviving["amendment"] == 2
+        assert all("tracking_catalogue_batch" not in r for r in after)
+    finally:
+        db.rollback()
+        db.execute(delete(ApprovedRow))
+        db.execute(delete(ApprovedReport))
+        db.execute(delete(ApprovedCatalogue))
+        db.commit()

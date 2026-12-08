@@ -76,7 +76,7 @@ const LegacyVendors = lazyScreen(() =>
   })),
 );
 const Lobbying = lazyScreen(() =>
-  import('./pages/Lobbying').then((module) => ({ default: module.Lobbying })),
+  import('./pages/Lobbying').then((module) => ({ default: module.LobbyingEntry })),
 );
 const Lobbyist = lazyScreen(() =>
   import('./pages/Lobbyist').then((module) => ({ default: module.Lobbyist })),

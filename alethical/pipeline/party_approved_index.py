@@ -116,6 +116,9 @@ def publish(db, edition: Edition, source: Parsed, batch_id: UUID):
         raise UnreadableSchedule(
             "Original report differs from the catalogue's filer, amendment or coverage"
         )
+    from alethical.api.services import finance_tracking_approved
+
+    finance_tracking_approved.lock(db)
     identifier = file_id(edition, source)
     extras = source.non_itemized or (None, None, None)
     created = db.scalar(
@@ -165,9 +168,6 @@ def publish(db, edition: Edition, source: Parsed, batch_id: UUID):
             ],
         )
     if created:
-        from alethical.api.services import finance_tracking_approved
-
-        finance_tracking_approved.lock(db)
         finance_tracking_approved.published(db, db.get_one(ApprovedReport, identifier))
     return identifier, bool(created)
 
@@ -218,11 +218,13 @@ def record_catalogue(
         )
     )
     finance_tracking_approved.catalogue_changed(
-        db, payer, year, checked_at, previous_ids
+        db, payer, year, checked_at, previous_ids, batch
     )
 
 
-def effective_catalogue(db, *, year, payer):
+def effective_catalogue(
+    db, *, year, payer, excluding_batch=None, selected_batches=None
+):
     """Use the newer successful Board catalogue for each payer and year."""
     base = [Edition(*r) for r in db.execute(catalogue(db, year=year, payer=payer))]
     c = ApprovedCatalogue
@@ -234,6 +236,8 @@ def effective_catalogue(db, *, year, payer):
     )
     if payer:
         checks = checks.where(c.payer == payer)
+    if excluding_batch is not None:
+        checks = checks.where(c.batch_id != excluding_batch)
     current = db.scalars(checks).all()
     if not current:
         return base
@@ -260,6 +264,8 @@ def effective_catalogue(db, *, year, payer):
         for c in current
         if not stamps.get(c.payer) or c.checked_at >= stamps[c.payer]
     }
+    if selected_batches is not None:
+        selected_batches.update({key: row.batch_id for key, row in newer.items()})
     return [e for e in base if e.payer not in newer] + [
         Edition(
             c.payer,

@@ -15,9 +15,10 @@ import { centralDateLabel } from '@alethical/shared/moneyLanding';
 import { formatMoney } from '../ui/money';
 
 import { apiPath, useRead, type Read } from '../api/read';
-import { Link, useLocation } from '../router';
+import { Link, navigate, useLocation } from '../router';
 import { useLiveSearch } from '../search/useLiveSearch';
-import { withFrom } from '../returnContext';
+import { DatedActivity } from './lobbying/DatedActivity';
+import { returnTarget, withFrom } from '../returnContext';
 import { hrefFor, isBuilt, type RouteMatch } from '../routes';
 import { useAddressState } from '../ui/addressState';
 import { ClearAll, Dropdown, Empty, LoadingRows, Refused, Tabs, Updating } from '../ui/controls';
@@ -81,10 +82,14 @@ export function listPath(
   page: number,
   year = '',
   sort = '',
+  clientType = '',
+  industry = '',
 ): string {
   const order = sortFromParam(tab, sort);
   return apiPath(['finance', 'lobbying', tab], {
     q: query || null,
+    client_type: tab === 'principals' && clientType ? clientType : null,
+    industry: tab === 'principals' && industry ? industry : null,
     sort: tab === 'lobbyists' ? order : order === 'name' ? null : order,
     year: year || null,
     limit: PAGE_SIZE,
@@ -110,6 +115,7 @@ export function principalsNote(_copiedAt: string | null, _latestYear: number | n
 }
 
 export type PrincipalDirectoryRow = LobbyingPrincipalsPage['principals'][number] & {
+  classification?: { type: string; industry: string | null; basis: string; source: string } | null;
   spending_year?: number | null;
   total_spent?: string | null;
   spending_state?: 'reported' | 'not_reported' | 'ambiguous';
@@ -117,6 +123,7 @@ export type PrincipalDirectoryRow = LobbyingPrincipalsPage['principals'][number]
 type PrincipalsPage = Omit<LobbyingPrincipalsPage, 'principals'> & {
   year?: number | null;
   years?: number[];
+  classification_options?: { types: string[]; industries: string[] };
   principals: PrincipalDirectoryRow[];
 };
 type Page = LobbyingLobbyistsPage | PrincipalsPage;
@@ -195,10 +202,12 @@ function DirectoryGroup({
   preview,
   search,
   latestYear,
+  classFiltered,
   onChange,
   viewAllHref,
 }: {
   tab: DirectoryTab;
+  classFiltered: boolean;
   read: Read<Page>;
   choices: Choices;
   query: string;
@@ -337,7 +346,9 @@ function DirectoryGroup({
               </p>
             )}
             {empty ? (
-              search ? (
+              classFiltered ? (
+                <p role="status">No clients have a sourced match for these filters</p>
+              ) : search ? (
                 <p className="lb-empty-group" role="status">
                   No matches
                 </p>
@@ -439,6 +450,23 @@ function DirectoryGroup({
                               ) : (
                                 <span>{row.name}</span>
                               )}
+                              {row.classification ? (
+                                <small className="lb-client-class">
+                                  {row.classification.type}
+                                  {row.classification.industry
+                                    ? ' · ' + row.classification.industry
+                                    : ''}{' '}
+                                  ·{' '}
+                                  <a
+                                    href={row.classification.source}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    title={row.classification.basis}
+                                  >
+                                    Classification source
+                                  </a>
+                                </small>
+                              ) : null}
                             </span>
                             <span role="cell" className="lb-second f-num">
                               <span className="lb-phone-only">State entity ID{'\u00a0'}</span>
@@ -520,6 +548,10 @@ export function Lobbying(_props: { match: RouteMatch }) {
   const here = location.pathname + location.search;
   const [address, setAddress] = useAddressState({
     tab: 'lobbyists',
+    ctype: '',
+    ind: '',
+    role: '',
+    firm: '',
     q: '',
     page: '1',
     year: '',
@@ -539,6 +571,7 @@ export function Lobbying(_props: { match: RouteMatch }) {
     principalsSearchPage: '1',
   });
   const tab = tabFromParam(address.tab);
+  const dated = tab === 'lobbyists' && ['activity', 'firms'].includes(address.role);
   const query = address.q.trim().slice(0, MAX_QUERY).trimEnd();
   const search = query !== '';
   const expanded =
@@ -575,7 +608,7 @@ export function Lobbying(_props: { match: RouteMatch }) {
     acceptData: (data: Page) => data.state !== 'unavailable',
   };
   const lobbyists = useRead<Page>(
-    search || tab === 'lobbyists'
+    !dated && (search || tab === 'lobbyists')
       ? listPath(
           'lobbyists',
           query,
@@ -587,13 +620,15 @@ export function Lobbying(_props: { match: RouteMatch }) {
     readOptions,
   );
   const principals = useRead<Page>(
-    search || tab === 'principals'
+    !dated && (search || tab === 'principals')
       ? listPath(
           'principals',
           query,
           principalChoices.page,
           principalChoices.year,
           principalChoices.sort,
+          address.ctype,
+          address.ind,
         )
       : null,
     readOptions,
@@ -645,6 +680,8 @@ export function Lobbying(_props: { match: RouteMatch }) {
     setAddress(
       {
         tab: next,
+        role: '',
+        firm: '',
         year: kept.year,
         sort: kept.sort === SORTS[next][0].value ? '' : kept.sort,
         page: String(kept.page),
@@ -707,11 +744,16 @@ export function Lobbying(_props: { match: RouteMatch }) {
   const allResultsParams = new URLSearchParams(location.search);
   allResultsParams.delete('view');
   const allResultsHref = location.pathname + (allResultsParams.size ? `?${allResultsParams}` : '');
+  const back = returnTarget(location.search);
+  const classification = isPrincipals(principals.data)
+    ? principals.data.classification_options
+    : null;
   const groups: DirectoryTab[] =
     search && !expanded ? ['lobbyists', 'principals'] : [expanded ?? tab];
   return (
     <main id="main" className="f-page">
       <div className="f-content">
+        {back && <BackLink to={back.to} name={back.name} />}
         <header>
           <h1 tabIndex={-1} className="f-page-title">
             Lobbying
@@ -789,8 +831,96 @@ export function Lobbying(_props: { match: RouteMatch }) {
               />
             </div>
           )}
-          {bothEmpty ? (
-            <Empty title={`No matches for “${query}”`} next={NO_MATCH_HINT} />
+          {(tab === 'principals' || search) && !dated && (
+            <div className="lb-extra-filters" role="group" aria-label="Lobbying client filters">
+              <label>
+                Client type
+                <select
+                  aria-label="Client type"
+                  className="f-field"
+                  value={address.ctype}
+                  onChange={(e) =>
+                    setAddress(
+                      { ctype: e.target.value, page: '1', principalsSearchPage: '1' },
+                      { replace: false },
+                    )
+                  }
+                >
+                  <option value="">Any client type</option>
+                  {(classification?.types || []).map((t) => (
+                    <option key={t}>{t}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Industry
+                <select
+                  aria-label="Industry"
+                  className="f-field"
+                  value={address.ind}
+                  onChange={(e) =>
+                    setAddress(
+                      { ind: e.target.value, page: '1', principalsSearchPage: '1' },
+                      { replace: false },
+                    )
+                  }
+                >
+                  <option value="">Any industry</option>
+                  {(classification?.industries || []).map((t) => (
+                    <option key={t}>{t}</option>
+                  ))}
+                </select>
+              </label>
+              {(address.ctype || address.ind) && (
+                <button
+                  className="f-btn f-btn-secondary"
+                  onClick={() =>
+                    setAddress({ ctype: '', ind: '', page: '1', principalsSearchPage: '1' })
+                  }
+                >
+                  Clear client filters
+                </button>
+              )}
+              <p>
+                Client type and industry are shown where an organization or public filing identifies
+                them
+              </p>
+            </div>
+          )}
+          {(expanded ?? tab) === 'lobbyists' && (
+            <div className="lb-extra-filters">
+              <label>
+                Browse lobbyists
+                <select
+                  aria-label="Browse lobbyists"
+                  className="f-field"
+                  value={dated ? address.role : ''}
+                  onChange={(e) =>
+                    setAddress(
+                      { tab: 'lobbyists', view: '', role: e.target.value, firm: '', page: '1' },
+                      { replace: false },
+                    )
+                  }
+                >
+                  <option value="">Registered lobbyists</option>
+                  <option value="activity">Lobbyist activity</option>
+                  <option value="firms">Lobbying firms</option>
+                </select>
+              </label>
+            </div>
+          )}
+          {dated ? (
+            <DatedActivity
+              key={address.role + address.firm}
+              query={query}
+              firms={address.role === 'firms'}
+              firm={address.firm}
+            />
+          ) : bothEmpty ? (
+            <Empty
+              title={`No registered lobbyists or clients match “${query}”`}
+              next={NO_MATCH_HINT}
+            />
           ) : (
             groups.map((kind) => (
               <DirectoryGroup
@@ -802,6 +932,7 @@ export function Lobbying(_props: { match: RouteMatch }) {
                 here={here}
                 preview={search && !expanded}
                 search={search}
+                classFiltered={Boolean(address.ctype || address.ind) && kind === 'principals'}
                 latestYear={summary.data?.latest_reported_year ?? null}
                 onChange={(next) => changeGroup(kind, next)}
                 viewAllHref={(() => {
@@ -813,13 +944,16 @@ export function Lobbying(_props: { match: RouteMatch }) {
             ))
           )}
         </div>
+        {!dated && search && !expanded && !address.ctype && !address.ind && (
+          <DatedActivity query={query} compact />
+        )}
         <section aria-labelledby="lb-about" className="lb-about">
           <h2 id="lb-about">About these records</h2>
           <ul>
             {(search || tab === 'lobbyists') && (
               <li>
-                Lobbyists and their clients reflect the registration-list copy date, not the
-                selected contribution year. Past client relationships are not shown.
+                Registered clients reflect the registration-list copy date. The contribution year
+                applies to donations only.
               </li>
             )}
             {(search || tab === 'principals') && (
@@ -875,4 +1009,38 @@ export function Lobbying(_props: { match: RouteMatch }) {
       </SourcesAndUpdates>
     </main>
   );
+}
+
+/** The original directory also supports spending-year and paging combinations that
+ * have their own reading model. Keep those addresses intact. Its simple links now
+ * open the same roles and source filters in the research area's selected tab. */
+export function LobbyingEntry({ match }: { match: RouteMatch }) {
+  const location = useLocation();
+  const p = location.searchParams;
+  const simple = [...p.keys()].every((key) =>
+    ['tab', 'q', 'role', 'firm', 'ctype', 'ind', 'from'].includes(key),
+  );
+  const client = p.get('tab') === 'principals';
+  const role = p.get('role');
+  const target = simple
+    ? withFrom(
+        hrefFor(
+          'research-topic',
+          { topic: 'lobbying' },
+          {
+            tab: client ? 'clients-and-organizations' : 'lobbyists',
+            q: p.get('q'),
+            mode: !client && (role === 'activity' || role === 'firms') ? role : null,
+            firm: !client && role === 'firms' ? p.get('firm') : null,
+            client_type: client ? p.get('ctype') : null,
+            industry: client ? p.get('ind') : null,
+          },
+        ),
+        p.get('from'),
+      )
+    : null;
+  useEffect(() => {
+    if (target) navigate(target, { replace: true });
+  }, [target]);
+  return target ? null : <Lobbying match={match} />;
 }

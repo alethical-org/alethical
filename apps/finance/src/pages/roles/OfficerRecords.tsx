@@ -13,6 +13,7 @@ import { formatDay, formatMoney } from '../../ui/money';
 import { WorkspaceSelect } from '../../workspace/WorkspaceSelect';
 import { KeepFindings, SaveSearch } from '../../workspace/actions';
 import type { Citation, Finding } from '../../workspace/api';
+import { UnionFundConnection } from './UnionFundConnection';
 import './roles.css';
 
 const funds: Record<string, string> = {
@@ -28,6 +29,12 @@ interface Result {
   findings: Finding[];
   gaps: string[];
   total: number;
+  person_profile?: {
+    name: string;
+    identity_source?: Citation;
+    giving?: string;
+    same_name?: { committee: string; role: string; period: string; source: Citation }[];
+  };
   unavailable_officers?: {
     committee: string;
     registration: string;
@@ -329,6 +336,21 @@ export function RecordResults({
   );
   return (
     <section className="role-records" aria-label={question}>
+      {person && (
+        <h1 className="f-page-title" tabIndex={-1}>
+          {data?.person_profile?.name ?? 'Officer appointments'}
+        </h1>
+      )}
+      {data?.person_profile?.identity_source && (
+        <p>
+          Identity confirmed by the Board’s{' '}
+          <a href={citationHref(data.person_profile.identity_source) || undefined}>
+            {data.person_profile.identity_source.locator}
+          </a>
+        </p>
+      )}
+      {person === 'people-letter-30686-20240514' && <UnionFundConnection on="signature" />}
+      {person && <h2>Appointments</h2>}
       {filterHost ? createPortal(controls, filterHost) : controls}
       {r.failed && (
         <p role="alert">
@@ -506,6 +528,28 @@ export function RecordResults({
                 );
               })}
             </ul>
+          )}
+          {data.person_profile?.giving && (
+            <section>
+              <h2>Giving</h2>
+              <p>{data.person_profile.giving}</p>
+            </section>
+          )}
+          {!!data.person_profile?.same_name?.length && (
+            <section>
+              <h2>Same name, kept apart</h2>
+              <p>These filings name {data.person_profile.name}. Identity unconfirmed</p>
+              <ul>
+                {data.person_profile.same_name.map((row) => (
+                  <li key={row.committee + row.period}>
+                    {row.committee} · {row.role}
+                    <br />
+                    {row.period} ·{' '}
+                    <a href={citationHref(row.source) || undefined}>{row.source.locator}</a>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
           {data.total > 25 && (
             <nav aria-label="Record pages" className="role-pager">
@@ -929,9 +973,11 @@ export function OfficerRecords({ match }: { match: RouteMatch }) {
     <main id="main" className="f-page">
       <div className="f-content">
         <BackLink name={b.name} to={b.to} />
-        <h1 className="f-page-title" tabIndex={-1}>
-          {person ? 'Officer appointments' : 'Committee officers'}
-        </h1>
+        {!person && (
+          <h1 className="f-page-title" tabIndex={-1}>
+            Committee officers
+          </h1>
+        )}
         {person ? <RecordResults view="officers" person={person} /> : <OfficerDirectory />}
       </div>
     </main>

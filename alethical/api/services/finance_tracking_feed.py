@@ -132,13 +132,13 @@ def feed(db, owner, group, summary, history_page, new_page, follows_page):
                     db.get(Activity, (owner, a.previous_id)) if a.previous_id else None
                 )
                 out[key] = {
-                    **a.record,
+                    **tracking.public_record(a.record),
                     "id": str(a.id),
                     "kind": a.kind,
                     "observed_at": a.observed_at,
                     "first_seen": a.first_seen,
                     "reasons": [],
-                    "previous": prior.record if prior else None,
+                    "previous": tracking.public_record(prior.record) if prior else None,
                 }
             out[key]["reasons"].append(
                 {

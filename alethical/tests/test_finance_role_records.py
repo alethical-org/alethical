@@ -37,6 +37,23 @@ def test_directory_disambiguates_similar_people_and_keeps_dated_and_unknown_appo
     ]
 
 
+def test_confirmed_person_has_identity_evidence_and_separates_other_filings():
+    confirmed = roles.read(
+        None, roles.RoleScope(person="thomas-datwyler-rescue-wardlow")
+    )
+    profile = confirmed["person_profile"]
+    assert profile["name"] == "Thomas Datwyler"
+    assert "findings 2–4" in profile["identity_source"]["locator"]
+    assert {row["committee"] for row in profile["same_name"]} == {
+        "Bold North Conservatives PAC",
+        "Scott Gryder for Congress",
+    }
+    assert len(confirmed["findings"]) == 2
+    assert roles.officer_profile("thomas-datwyler-gryder") == {
+        "name": "Thomas Datwyler"
+    }
+
+
 def test_company_leadership_does_not_establish_dated_ownership():
     s = roles.RoleScope(view="connections")
     assert roles.read(None, s)["findings"] == []
@@ -50,6 +67,29 @@ def test_company_leadership_does_not_establish_dated_ownership():
         == 0
     )
     assert roles.read(None, other.model_copy(update={"during": True}))["total"] == 0
+
+
+def test_council_and_fund_are_separate_records_connected_by_one_dated_signature():
+    data = roles.read(None, roles.RoleScope(committee="30686"))
+    letter = data["fund_connection"]
+    assert (letter["registration"], letter["principal_id"]) == ("30686", "900")
+    assert letter["date"] == "2024-05-14" and letter["signer"] == "Kent Eken"
+    assert letter["printed_role"] == "Deputy treasurer, AFSCME PEOPLE Fund"
+    assert letter["other_role"] == "Political action director, AFSCME Council 5-AFL-CIO"
+    assert letter["citation"]["source_url"].endswith("2024_06_05_materials.pdf#page=40")
+    officer = data["findings"][0]["fields"]
+    assert officer["other_role_as_signed"] == letter["other_role"]
+    assert not officer["identity_confirmed"]
+    assert not officer["supported_start"] and not officer["supported_end"]
+    charter, locals_ = letter["council_records"]
+    assert (
+        "March 2, 2018" in charter["detail"]
+        and "Article" in charter["citation"]["locator"]
+    )
+    assert "Local 4001" in locals_["detail"] and locals_["citation"][
+        "source_url"
+    ].endswith("#page=9")
+    assert roles.read(None, roles.RoleScope(committee="900"))["fund_connection"] is None
 
 
 def test_caucus_uses_whole_roster_even_with_no_verifiable_financial_accounts(

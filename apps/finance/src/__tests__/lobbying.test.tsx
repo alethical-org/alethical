@@ -894,7 +894,7 @@ describe('Lobbying directory', () => {
           ),
       ),
     );
-    expect(text()).toContain('No matches for “zzzz”');
+    expect(text()).toContain('No registered lobbyists or clients match “zzzz”');
     expect(text()).toContain(
       'Names appear as filed and spellings can vary. Try a shorter part of the name.',
     );
@@ -1963,4 +1963,101 @@ describe('Principal record', () => {
     expect(recordNumber('012')).toBeNull();
     expect(recordNumber('abc')).toBeNull();
   });
+});
+
+it('scopes each lobbying-client filter before paging and opens the source and the same filtered return', async () => {
+  await render(
+    '/lobbying?tab=principals',
+    (match) => <Lobbying match={match} />,
+    (input) => {
+      const u = new URL(input);
+      if (u.pathname.endsWith('/lobbying/principals'))
+        return json({
+          ...principalsPage(),
+          total: 1,
+          has_more: false,
+          classification_options: { types: ['Association', 'Union'], industries: ['Trucking'] },
+          principals: [
+            {
+              ...principalsPage().principals[0],
+              entity_id: 545,
+              name: 'MN Trucking Assn',
+              classification: {
+                type: 'Association',
+                industry: 'Trucking',
+                basis: 'The association represents the trucking industry',
+                source: 'https://www.mntrucking.org/about-the-mta',
+              },
+            },
+          ],
+        });
+      return directoryAnswer(
+        () => json(lobbyistsPage()),
+        () => json(principalsPage()),
+      )(input);
+    },
+  );
+  for (const [label, value] of [
+    ['Client type', 'Association'],
+    ['Industry', 'Trucking'],
+  ]) {
+    const select = container.querySelector<HTMLSelectElement>(
+      'select[aria-label="' + label + '"]',
+    )!;
+    await act(async () => {
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await settle();
+  }
+  const query = new URL(requests.filter((u) => u.includes('finance/lobbying/principals?')).at(-1)!);
+  expect(query.searchParams.get('client_type')).toBe('Association');
+  expect(query.searchParams.get('industry')).toBe('Trucking');
+  const row = container.querySelector<HTMLAnchorElement>('a.lb-name-link')!;
+  expect(new URL(row.href).pathname).toBe('/lobbying/principals/545');
+  expect(new URL(row.href).searchParams.get('from')).toContain('ind=Trucking');
+  expect(
+    container.querySelector('a[href="https://www.mntrucking.org/about-the-mta"]'),
+  ).toBeTruthy();
+});
+
+it('opens a dated lobbying firm without treating the agenda as proof of testimony', async () => {
+  const entry = '/lobbying?role=firms&firm=Taft+Advisors';
+  await render(
+    entry,
+    (match) => <Lobbying match={match} />,
+    (input) => {
+      if (new URL(input).pathname.endsWith('/lobbying/activity'))
+        return json({
+          rows: [
+            {
+              date: '2025-03-10',
+              registration: '1772',
+              lobbyist: 'Jeremy Estenson',
+              client: 'Minnesota Trucking Association',
+              entity_id: '545',
+              firm: 'Taft Advisors',
+              activity: 'Listed on the House agenda for HF 1242',
+              note: 'The minutes name different witnesses',
+              sources: [
+                {
+                  url: 'https://www.house.mn.gov/',
+                  page: 1,
+                  label: 'House agenda',
+                  locator: 'Witness list',
+                },
+              ],
+            },
+          ],
+        });
+      return directoryAnswer(
+        () => json(lobbyistsPage()),
+        () => json(principalsPage()),
+      )(input);
+    },
+  );
+  expect(text()).toContain('Listed on the House agenda for HF 1242');
+  const person = container.querySelector<HTMLAnchorElement>('a[href*="/lobbying/lobbyists/1772"]')!;
+  expect(new URL(person.href).searchParams.get('from')).toBe(entry);
+  expect(container.querySelector('a[href="https://www.house.mn.gov/#page=1"]')).toBeTruthy();
 });

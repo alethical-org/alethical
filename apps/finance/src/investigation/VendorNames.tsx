@@ -1,10 +1,10 @@
 import { apiPath, useRead } from '../api/read';
 import { Link, useLocation } from '../router';
-import { returnTarget, withFrom } from '../returnContext';
+import { withFrom } from '../returnContext';
 import { hrefFor } from '../routes';
 import { useLiveSearch } from '../search/useLiveSearch';
 import { useAddressState } from '../ui/addressState';
-import { BackLink } from '../ui/parts';
+import { ResearchAreaHeader } from './ResearchAreaHeader';
 import { formatMoney } from '../ui/money';
 import { SaveSearch } from '../workspace/actions';
 import { useFinanceSession } from '../auth/session';
@@ -43,8 +43,13 @@ export function VendorNames() {
   return (
     <main id="main" className="f-page inv-main">
       <div className="inv-content">
-        <BackLink {...(returnTarget(loc.search) ?? { name: 'Dashboard', to: '/home' })} />
-        <h1 tabIndex={-1}>Compare vendor names</h1>
+        <ResearchAreaHeader
+          fallback={{ to: hrefFor('home'), name: 'Dashboard' }}
+          topic="vendors"
+          active="compare-vendor-names"
+          query={() => typed.trim()}
+        />
+        <h2 className="f-section-title">Compare vendor names</h2>
         <form
           className="inv-controls"
           role="search"
@@ -146,7 +151,11 @@ export function VendorNames() {
               <SaveSearch
                 context={{
                   question: 'Compare vendor names · ' + d.name,
-                  scope: { kind: 'vendor_names', term: d.name, year: state.year || null },
+                  scope: {
+                    kind: 'vendor_names',
+                    term: d.name,
+                    year: state.year || null,
+                  },
                   position: pos,
                   trail: [{ label: 'Compare vendor names', path: pos }],
                 }}

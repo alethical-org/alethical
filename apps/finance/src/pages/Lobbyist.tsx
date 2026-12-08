@@ -1,4 +1,5 @@
 import { RegistrationHistory } from './lobbying/RegistrationHistory';
+import { DatedActivity } from './lobbying/DatedActivity';
 import { ChamberPosition } from './roles/ChamberPrograms';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -504,6 +505,8 @@ export function Lobbyist({ match }: { match: RouteMatch }) {
             </header>
             {reg === '5013' ? (
               <ChamberPosition here={here} signer />
+            ) : reg === '1772' ? (
+              <DatedActivity registration={reg} />
             ) : (
               <section className="lbl-section">
                 <h2 className="f-section-title">Activity</h2>

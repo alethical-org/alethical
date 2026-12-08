@@ -120,7 +120,7 @@ function AdvertisingRows({
                     {r.payee}
                   </Link>
                 ) : (
-                  'Payee unavailable'
+                  'Payee not listed'
                 )}
               </b>
               <strong>{money(r.amount)}</strong>

@@ -247,16 +247,23 @@ export function Tabs<T extends string>({
   tabs,
   onChange,
   preventFocusScroll = false,
+  manualActivation = false,
 }: {
   label: string;
   value: T;
   tabs: ReadonlyArray<Tab<T>>;
   onChange: (value: T) => void;
   preventFocusScroll?: boolean;
+  manualActivation?: boolean;
 }) {
   const row = useRef<HTMLDivElement>(null);
   function onKey(event: KeyboardEvent<HTMLDivElement>) {
-    const at = tabs.findIndex((tab) => tab.value === value);
+    const buttons = Array.from(
+      row.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]') || [],
+    );
+    const focused = buttons.indexOf(event.target as HTMLButtonElement);
+    const at =
+      manualActivation && focused >= 0 ? focused : tabs.findIndex((tab) => tab.value === value);
     let next = -1;
     if (event.key === 'ArrowRight') next = (at + 1) % tabs.length;
     else if (event.key === 'ArrowLeft') next = (at - 1 + tabs.length) % tabs.length;
@@ -264,7 +271,7 @@ export function Tabs<T extends string>({
     else if (event.key === 'End') next = tabs.length - 1;
     if (next < 0) return;
     event.preventDefault();
-    onChange(tabs[next].value);
+    if (!manualActivation) onChange(tabs[next].value);
     row.current
       ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
       [next]?.focus({ preventScroll: preventFocusScroll });

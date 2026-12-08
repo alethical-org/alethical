@@ -167,6 +167,8 @@ def principals(
     q: str = Query("", max_length=200, pattern=r"^[^\x00]*$"),
     year: int | None = Query(None, ge=2009, le=2100),
     sort: Literal["name", "spending_desc", "spending_asc"] = "name",
+    client_type: str = Query("", max_length=50, pattern=r"^[^\x00]*$"),
+    industry: str = Query("", max_length=100, pattern=r"^[^\x00]*$"),
     db: Session = Depends(get_db),
 ):
     committee_finance.pin_to_one_view(db)
@@ -180,7 +182,26 @@ def principals(
             query=q,
             year=year,
             sort=sort,
+            client_type=client_type,
+            industry=industry,
+            include_classifications=True,
             name_match=indexed_discovery_match,
+        )
+    }
+
+
+@router.get("/lobbying/activity")
+def dated_lobbying_activity(
+    q: str = Query("", max_length=200),
+    firm: str = Query("", max_length=150),
+    registration: str = Query("", max_length=20),
+    firms: bool = False,
+):
+    from alethical.api.services import lobbying_activity
+
+    return {
+        "data": lobbying_activity.read(
+            query=q, firm=firm, registration=registration, firms=firms
         )
     }
 

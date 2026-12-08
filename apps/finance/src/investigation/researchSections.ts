@@ -1,3 +1,5 @@
+import { hrefFor } from '../routes';
+
 type Section = { value: string; label: string; path?: string };
 export const sections: Record<string, readonly Section[]> = {
   elections: [
@@ -7,7 +9,7 @@ export const sections: Record<string, readonly Section[]> = {
     {
       value: 'money-by-race',
       label: 'Money by race',
-      path: '/money/races/house',
+      path: hrefFor('money-by-race', { id: 'house' }),
     },
     { value: 'districts', label: 'Districts' },
     { value: 'historical-elections', label: 'Elections' },
@@ -18,7 +20,7 @@ export const sections: Record<string, readonly Section[]> = {
     {
       value: 'legislators',
       label: 'Legislators',
-      path: '/legislators?service=current',
+      path: hrefFor('legislators', {}, { service: 'current' }),
     },
     { value: 'committees', label: 'Committees' },
     { value: 'votes', label: 'Votes' },
@@ -38,7 +40,7 @@ export const sections: Record<string, readonly Section[]> = {
     {
       value: 'compare-vendor-names',
       label: 'Compare vendor names',
-      path: '/money/vendor-names',
+      path: hrefFor('vendor-names'),
     },
   ],
   donors: [
@@ -47,7 +49,7 @@ export const sections: Record<string, readonly Section[]> = {
     {
       value: 'donors-by-employer',
       label: 'Donors by employer',
-      path: '/money/employers',
+      path: hrefFor('employers'),
     },
   ],
 };

@@ -1,3 +1,5 @@
+import { useAreaSearch } from './ResearchAreaHeader';
+import { hrefFor } from '../routes';
 import { useAccountSelection } from './AccountSelection';
 import { useLocation } from '../router';
 import { returnTarget } from '../returnContext';
@@ -93,17 +95,19 @@ type AR = {
 };
 const currentYear = new Date().getFullYear();
 function link(tab: string, year: number, kind = '', view = '') {
-  const p = new URLSearchParams({ tab, year: String(year) });
-  if (kind) p.set('kind', kind);
-  if (view) p.set('view', view);
-  return '/research/campaign-finance?' + p;
+  return hrefFor(
+    'research-topic',
+    { topic: 'campaign-finance' },
+    { tab, year: String(year), kind, view },
+  );
 }
 const roleLink = (name?: string, role = 'payee', year?: number) =>
   name
-    ? '/money/names/' +
-      encodeURIComponent(name) +
-      '?' +
-      new URLSearchParams({ role, ...(year ? { year: String(year) } : {}) })
+    ? hrefFor(
+        'payments-under-name',
+        { query: name },
+        { role, year: year ? String(year) : undefined },
+      )
     : undefined;
 
 function AccountResearch({ pcr }: { pcr: boolean }) {
@@ -173,7 +177,10 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
   );
   const goPage = (n: number, version?: string) =>
     set(
-      { offset: n ? String(n) : '', version: n ? version || d?.source_version || '' : '' },
+      {
+        offset: n ? String(n) : '',
+        version: n ? version || d?.source_version || '' : '',
+      },
       { replace: false },
     );
   const clear = {
@@ -189,7 +196,9 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
     filer: '',
     sort: '',
   };
-  const changeTab = (t: string) => set({ ...clear, tab: t }, { replace: false });
+  const areaSearch = useAreaSearch(a.q, tab);
+  const changeTab = (t: string) =>
+    set({ ...clear, q: areaSearch.query(), tab: t }, { replace: false });
   const category = (k: string) => set({ ...clear, tab, kind: k }, { replace: false });
   const keys = Object.keys(incoming);
   const summaryLink = (id: string) =>
@@ -199,7 +208,7 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
         ? link('contributions', year, 'all')
         : link('expenditures', year, id);
   return (
-    <main id="main" className="f-page inv-research-topic">
+    <main id="main" className="f-page inv-research-topic" onInputCapture={areaSearch.capture}>
       <div className="inv-content">
         <BackLink to={back?.to ?? '/research'} name={back?.name ?? 'Research'} />
         <header className="inv-topic-heading">
@@ -211,6 +220,7 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
           </p>
         </header>
         <Tabs
+          manualActivation
           label={pcr ? 'PCR program' : 'Campaign finance'}
           value={tab}
           tabs={tabs.map(([value, label]) => ({ value, label }))}
@@ -422,7 +432,9 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                               'campaign-finance:committees-and-pacs:' + r.registration,
                               r.name || r.registration!,
                             )}
-                            <RecordLink to={committeePage(r.registration!, year)}>
+                            <RecordLink
+                              to={r.registration ? committeePage(r.registration, year) : undefined}
+                            >
                               {r.name}
                             </RecordLink>
                           </>,
@@ -443,7 +455,9 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                               ]
                             : []),
                           r.status,
-                          <RecordLink to={committeePage(r.registration!, year)}>
+                          <RecordLink
+                            to={r.registration ? committeePage(r.registration, year) : undefined}
+                          >
                             {r.filings}
                           </RecordLink>,
                         ],
@@ -465,7 +479,14 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                               <RecordLink
                                 to={
                                   k === 'individuals'
-                                    ? '/research/donors?tab=individuals&year=' + year
+                                    ? hrefFor(
+                                        'research-topic',
+                                        { topic: 'donors' },
+                                        {
+                                          tab: 'individuals',
+                                          year: String(year),
+                                        },
+                                      )
                                     : link(tab, year, k)
                                 }
                               >

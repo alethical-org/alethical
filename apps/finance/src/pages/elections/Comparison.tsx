@@ -1,3 +1,4 @@
+import { ResearchAreaHeader } from '../../investigation/ResearchAreaHeader';
 import { ELECTION_DIRECTORY } from '../../sourceLinks';
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { useRead, type Read } from '../../api/read';
@@ -7,7 +8,7 @@ import { hrefFor } from '../../routes';
 import { useLiveSearch } from '../../search/useLiveSearch';
 import { useAddressState } from '../../ui/addressState';
 import { Caret, Refused, Updating } from '../../ui/controls';
-import { BackLink, LoadingLine } from '../../ui/parts';
+import { LoadingLine } from '../../ui/parts';
 import { formatMoney } from '../../ui/money';
 import { useBand } from '../../ui/band';
 import { useView, ViewSwitch } from '../../ui/view';
@@ -307,16 +308,17 @@ export function ElectionComparison() {
   return (
     <main id="main" className="f-page ec-page">
       <div className="f-content">
-        <div className="mr-back">
-          <BackLink
-            to={funderBack ?? back.to}
-            name={funderBack ? 'Funders and election outcomes' : back.name}
-          />
-        </div>
+        <ResearchAreaHeader
+          fallback={back}
+          topic="elections"
+          active="money-by-race"
+          query={() => location.searchParams.get('q') || ''}
+          backOverride={
+            funderBack ? { to: funderBack, name: 'Funders and election outcomes' } : undefined
+          }
+        />
         <header className="mr-header">
-          <h1 tabIndex={-1} className="f-page-title">
-            Money by race
-          </h1>
+          <h2 className="f-section-title">Money by race</h2>
           <p className="mr-dek">Compare reported votes with campaign money for the same race</p>
           <Link to={yearHref} className="ec-link">
             View campaign money by year →

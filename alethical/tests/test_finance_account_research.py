@@ -12,6 +12,7 @@ from alethical.tests.test_campaign_finance_landing_reads import (
     _filer,
     _filings_snapshot,
 )
+from alethical.tests.test_legislator_refunds_block import _summary
 from alethical.tests.test_finance_vendor_research import expenses, page  # noqa: F401
 
 
@@ -126,6 +127,8 @@ def test_refund_sources_keep_accounts_and_program_years_separate(
         data = page(finance_api, "pcr-accounts", tab="history", year=2025, reg=reg)
         row = next(r for r in data["rows"] if r["year"] == 2025)
         assert (row["count"], row["amount"]) == expected
+        if reg == "18334":
+            assert row["name"] == "Lisa Demuth for House of Representatives"
         assert row["revenue_source"].startswith(pcr.REVENUE[2025] + "#page=")
     overview = page(finance_api, "pcr-accounts", tab="overview")
     totals = {
@@ -177,3 +180,23 @@ def test_reported_gifts_require_dated_participation(finance_db, finance_api, boa
     )
     assert [r["key"] for r in answer["rows"]] == [241]
     assert answer["source_version"] == str(board.id)
+
+
+def test_refund_match_requires_exact_candidate_name(finance_db):
+    summary = _summary(
+        finance_db,
+        2025,
+        rows=[
+            ("Demuth, Lisa", "House", "13A", 9, "975.00", None),
+            ("Demuth, Lisa Marie", "House", "13A", 9, "975.00", None),
+        ],
+    )
+    rows = pcr._rows(
+        finance_db,
+        2025,
+        [summary],
+        {"18334": ("Lisa Demuth for House of Representatives", "candidate_committee")},
+    )
+    board_rows = {r["printed"]: r["registration"] for r in rows if r["printed"]}
+    assert board_rows["Demuth, Lisa"] == "18334"
+    assert board_rows["Demuth, Lisa Marie"] is None

@@ -77,6 +77,8 @@ it.each(Object.entries(sets).filter(([topic]) => !['campaign-finance', 'pcr'].in
   async (topic, [tab, label]) => {
     const fetcher = vi.fn(async (input: string) => {
       const u = new URL(input);
+      if (u.pathname.endsWith('/documented-authors'))
+        return Response.json({ data: { authors: [] } });
       expect(u.pathname).toBe('/api/v1/finance/research/' + topic);
       return new Response(
         JSON.stringify({
@@ -91,7 +93,7 @@ it.each(Object.entries(sets).filter(([topic]) => !['campaign-finance', 'pcr'].in
       root.render(<ResearchTopic topic={topic} />);
     });
     await wait();
-    expect(host.textContent).toContain(label);
+    expect(host.textContent).toContain(tab === 'authors' ? 'Every author' : label);
     expect(host.textContent).toContain('Filed record 0');
     const evidence = host.querySelector(
       '[aria-expanded][aria-label^="View source"]',
@@ -155,7 +157,9 @@ it('opens a filed expense, selects it across pages of the same source and return
       const u = new URL(input);
       seen.push(u);
       return new Response(
-        JSON.stringify({ data: accountResult(Number(u.searchParams.get('offset')) || 0) }),
+        JSON.stringify({
+          data: accountResult(Number(u.searchParams.get('offset')) || 0),
+        }),
       );
     }),
   );
@@ -330,4 +334,121 @@ it('keeps an exact donor and source copy in the recipient link back to the givin
   expect(url.pathname).toBe('/money/committees/19020');
   expect(url.searchParams.get('from')).toBe(entry);
   expect([...host.querySelectorAll('a')].some((a) => a.textContent === donor)).toBe(false);
+});
+
+it('keeps a just-typed bill search across sections and clears the prior year, author and page', async () => {
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('/documented-authors'))
+      return Response.json({
+        data: { authors: [{ id: 'jane', name: 'Jane Author' }] },
+      });
+    return Response.json({
+      data: result('bills', url.searchParams.get('tab') || 'overview'),
+    });
+  });
+  await act(async () => {
+    navigate(
+      '/research/bills?tab=authors&year=2025&subject=jane&subject_kind=legislator&offset=25',
+    );
+    root.render(<ResearchTopic topic="bills" />);
+  });
+  await wait();
+  const option = [...host.querySelectorAll('select')].find((el) =>
+    el.textContent?.includes('Every author'),
+  )!;
+  expect(option.value).toBe('jane');
+  const input = host.querySelector('input[type=search]') as HTMLInputElement;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'HF 5');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    (
+      [...host.querySelectorAll('[role=tab]')].find(
+        (el) => el.textContent === 'Legislators',
+      ) as HTMLElement
+    ).click();
+  });
+  expect(window.location.pathname).toBe('/legislators');
+  const address = new URLSearchParams(window.location.search);
+  expect(address.get('q')).toBe('HF 5');
+  expect(address.get('service')).toBe('current');
+  expect(address.has('subject')).toBe(false);
+  expect(address.has('year')).toBe(false);
+  expect(address.has('offset')).toBe(false);
+  expect(address.get('from')).toContain('subject=jane');
+});
+
+it('switches Bills from All bills to every author and a specific documented author', async () => {
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('/documented-authors'))
+      return Response.json({
+        data: { authors: [{ id: 'jane', name: 'Jane Author' }] },
+      });
+    return Response.json({
+      data: result('bills', url.searchParams.get('tab') || 'bills'),
+    });
+  });
+  await act(async () => {
+    navigate('/research/bills?tab=bills&q=HF+5');
+    root.render(<ResearchTopic topic="bills" />);
+  });
+  await wait();
+  const picker = () =>
+    [...host.querySelectorAll('select')].find((el) => el.textContent?.includes('Every author'))!;
+  expect(picker().value).toBe('all');
+  for (const value of ['any', 'jane', 'all']) {
+    await act(async () => {
+      picker().value = value;
+      picker().dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await wait();
+    const qs = new URLSearchParams(location.search);
+    expect(qs.get('tab')).toBe(value === 'all' ? 'bills' : 'authors');
+    expect(qs.get('subject')).toBe(value === 'jane' ? 'jane' : null);
+    expect(qs.get('q')).toBe('HF 5');
+  }
+});
+
+it('uses the client filters within Research and retains the exact source on the matching row', async () => {
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input);
+    const data = result('lobbying', 'clients-and-organizations');
+    return Response.json({
+      data: {
+        ...data,
+        client_filters: { types: ['Association'], industries: ['Trucking'] },
+        findings: [
+          {
+            ...data.findings[0],
+            title: 'MN Trucking Assn',
+            client_classification: {
+              type: 'Association',
+              industry: 'Trucking',
+              source: 'https://www.mntrucking.org/about-the-mta',
+              basis: 'Membership association',
+            },
+          },
+        ],
+      },
+    });
+  });
+  await act(async () => {
+    navigate('/research/lobbying?tab=clients-and-organizations');
+    root.render(<ResearchTopic topic="lobbying" />);
+  });
+  await wait();
+  for (const choice of ['Association', 'Trucking']) {
+    const select = [...host.querySelectorAll('select')].find((el) =>
+      [...el.options].some((o) => o.value === choice),
+    )!;
+    await act(async () => {
+      select.value = choice;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await wait();
+  }
+  expect(location.pathname).toBe('/research/lobbying');
+  expect(new URLSearchParams(location.search).get('industry')).toBe('Trucking');
+  expect(host.querySelector('a[href="https://www.mntrucking.org/about-the-mta"]')).toBeTruthy();
 });

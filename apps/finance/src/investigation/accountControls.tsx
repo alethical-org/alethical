@@ -1,3 +1,4 @@
+import { hrefFor } from '../routes';
 import type { ReactNode } from 'react';
 import { Link, useLocation } from '../router';
 import { withFrom } from '../returnContext';
@@ -6,10 +7,7 @@ import { formatDay } from '../ui/money';
 import './accountResearch.css';
 
 export const committeePage = (id: string, year?: number, tab?: string) => {
-  const args = new URLSearchParams();
-  if (year) args.set('year', String(year));
-  if (tab) args.set('tab', tab);
-  return '/money/committees/' + encodeURIComponent(id) + (args.size ? '?' + args : '');
+  return hrefFor('committee', { id }, { year: year ? String(year) : undefined, tab });
 };
 export function usd(value: string | number | null | undefined, exact = false) {
   if (value === null || value === undefined || value === '') return 'Not held';

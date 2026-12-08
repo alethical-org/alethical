@@ -1,3 +1,4 @@
+import { ResearchAreaHeader } from '../investigation/ResearchAreaHeader';
 import { RECORDS_CHANGED, useVersionedRead } from '../api/versionedRead';
 import { useRef, type FormEvent } from 'react';
 import { currentChamber, legislatorDistrictLine } from '@alethical/shared/legislatorProfile';
@@ -187,7 +188,13 @@ export function peopleLink(row: PersonDirectoryRow) {
     { id: row.kind === 'legislator' ? (row.slug ?? row.id) : row.id },
   );
 }
-export function People(_props: { match: RouteMatch }) {
+export function People({
+  match,
+  embeddedCandidates = false,
+}: {
+  match?: RouteMatch;
+  embeddedCandidates?: boolean;
+}) {
   const location = useLocation(),
     here = location.pathname + location.search;
   const band = useBand();
@@ -208,7 +215,7 @@ export function People(_props: { match: RouteMatch }) {
     page: '1',
   });
   const directoryType =
-    location.pathname === '/candidates'
+    embeddedCandidates || match?.route.name === 'candidates' || location.pathname === '/candidates'
       ? 'candidates'
       : location.pathname === '/legislators'
         ? 'legislators'
@@ -298,16 +305,31 @@ export function People(_props: { match: RouteMatch }) {
         : '';
   const filterOptions = data?.type === type ? data : undefined;
   const electionYear = state.scope === 'past' ? 'past' : state.year;
+  const Container = embeddedCandidates ? 'section' : 'main';
   return (
-    <main id="main" className="f-page">
+    <Container
+      id={embeddedCandidates ? undefined : 'main'}
+      className={embeddedCandidates ? 'pp-embedded' : 'f-page'}
+    >
       <div className="f-content">
-        <h1 tabIndex={-1} className="f-page-title">
-          {directoryType === 'legislators'
-            ? 'Legislators'
-            : directoryType === 'candidates'
-              ? 'Candidates'
-              : 'People'}
-        </h1>
+        {directoryType && !embeddedCandidates ? (
+          <>
+            <ResearchAreaHeader
+              topic={directoryType === 'legislators' ? 'bills' : 'elections'}
+              active={directoryType === 'legislators' ? 'legislators' : 'races-and-candidates'}
+              query={() => typed.trim()}
+            />
+            <h2 className="f-section-title">
+              {directoryType === 'legislators' ? 'Legislators' : 'Candidates'}
+            </h2>
+          </>
+        ) : embeddedCandidates ? (
+          <h2 className="f-section-title">Candidates</h2>
+        ) : (
+          <h1 tabIndex={-1} className="f-page-title">
+            {directoryType ? 'Candidates' : 'People'}
+          </h1>
+        )}
         {!directoryType && (
           <p className="pp-lead">
             Candidate and legislative service records stay distinct, with confirmed links to the
@@ -378,7 +400,10 @@ export function People(_props: { match: RouteMatch }) {
                 value={state.office_level}
                 options={[
                   { value: '', label: 'All offices' },
-                  ...filterOptions.office_levels.map((value) => ({ value, label: value })),
+                  ...filterOptions.office_levels.map((value) => ({
+                    value,
+                    label: value,
+                  })),
                 ]}
                 onChange={(office_level) =>
                   setState({
@@ -403,7 +428,12 @@ export function People(_props: { match: RouteMatch }) {
                     })),
                   ]}
                   onChange={(office_group) =>
-                    setState({ office_group, office_choice: '', place: '', page: '1' })
+                    setState({
+                      office_group,
+                      office_choice: '',
+                      place: '',
+                      page: '1',
+                    })
                   }
                 />
               )}
@@ -430,7 +460,10 @@ export function People(_props: { match: RouteMatch }) {
                 value={party}
                 options={[
                   { value: '', label: 'All parties' },
-                  ...(filterOptions?.parties ?? []).map((value) => ({ value, label: value })),
+                  ...(filterOptions?.parties ?? []).map((value) => ({
+                    value,
+                    label: value,
+                  })),
                 ]}
                 onChange={(party) => setState({ party, page: '1' })}
               />
@@ -441,7 +474,10 @@ export function People(_props: { match: RouteMatch }) {
                 value={office}
                 options={[
                   { value: '', label: 'All offices' },
-                  ...(filterOptions?.offices ?? []).map((value) => ({ value, label: value })),
+                  ...(filterOptions?.offices ?? []).map((value) => ({
+                    value,
+                    label: value,
+                  })),
                 ]}
                 onChange={(office) => setState({ office, page: '1' })}
               />
@@ -457,7 +493,12 @@ export function People(_props: { match: RouteMatch }) {
                   ),
                 ]}
                 onChange={(office_choice) =>
-                  setState({ office_choice, office: '', place: '', page: '1' })
+                  setState({
+                    office_choice,
+                    office: '',
+                    place: '',
+                    page: '1',
+                  })
                 }
               />
             )}
@@ -469,7 +510,10 @@ export function People(_props: { match: RouteMatch }) {
                   value={state.place}
                   options={[
                     { value: '', label: 'All places' },
-                    ...(filterOptions?.places ?? []).map((value) => ({ value, label: value })),
+                    ...(filterOptions?.places ?? []).map((value) => ({
+                      value,
+                      label: value,
+                    })),
                   ]}
                   onChange={(place) => setState({ place, page: '1' })}
                 />
@@ -481,7 +525,10 @@ export function People(_props: { match: RouteMatch }) {
                 options={[
                   { value: '', label: 'All years' },
                   { value: 'past', label: 'Past candidates' },
-                  ...(data?.years ?? []).map((y) => ({ value: String(y), label: String(y) })),
+                  ...(data?.years ?? []).map((y) => ({
+                    value: String(y),
+                    label: String(y),
+                  })),
                 ]}
                 onChange={(value) =>
                   setState(
@@ -642,10 +689,13 @@ export function People(_props: { match: RouteMatch }) {
       </div>
       <SourcesAndUpdates
         groups={[
-          { source: 'Minnesota Secretary of State', items: ['Candidate records'] },
+          {
+            source: 'Minnesota Secretary of State',
+            items: ['Candidate records'],
+          },
           { source: 'Minnesota Legislature', items: ['Service records'] },
         ]}
       />
-    </main>
+    </Container>
   );
 }

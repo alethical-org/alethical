@@ -135,6 +135,8 @@ def test_election_candidate_search_reaches_the_original_return(finance_db, publi
     )
     r = data["findings"][0]
     assert "José" in r["fields"]["candidate_names"]
+    assert any("José" in name for name in r["candidate_names"])
+    assert "/money/races/house?election=" in r["path"] and "&race=" in r["path"]
     assert r["citations"][0]["source_url"].endswith("returns.txt")
 
 
@@ -728,3 +730,64 @@ def test_individual_donor_page_counts_recipients_only_after_paging(finance_db, b
             for item in batch
         ]
         assert streamed == all_records
+
+
+def test_by_author_keeps_the_bill_and_only_confirmed_campaign_accounts(finance_db):
+    from alethical.tests.test_finance_people import service_member
+    from alethical.tests.test_finance_legislative_reads import _bill
+    from alethical.tests.test_legislator_campaign_committee_link import a_link
+
+    member = service_member(finance_db, "finance-author-confirmed-link")
+    bill = _bill(finance_db)
+    finance_db.add_all(
+        [
+            m.Sponsorship(
+                bill_id=bill.id,
+                legislator_id=member.id,
+                role=m.SponsorshipRole.chief_author,
+            ),
+            a_link(member, "98551"),
+            a_link(member, "98552", m.CommitteeLinkReviewDecision.rejected),
+        ]
+    )
+    finance_db.commit()
+    data = research.read(
+        finance_db, {"topic": "bills", "tab": "authors", "q": member.full_name}
+    )
+    result = next(
+        row
+        for row in data["findings"]
+        if row.get("author_path") == "/legislators/" + member.slug
+    )
+    assert result["path"] == "/bills/" + bill.bill_key
+    assert [account["path"] for account in result["campaign_accounts"]] == [
+        "/money/committees/98551"
+    ]
+
+    menu = research.documented_bill_authors(finance_db)
+    assert {"id": member.slug, "name": member.full_name} in menu
+    by_author = research.read(
+        finance_db,
+        {
+            "topic": "bills",
+            "tab": "authors",
+            "subject_kind": "legislator",
+            "subject": member.slug,
+        },
+    )
+    assert {r["author_path"] for r in by_author["findings"]} == {
+        "/legislators/" + member.slug
+    }
+    by_name = research.read(
+        finance_db, {"topic": "bills", "tab": "bills", "q": member.full_name}
+    )
+    assert any(r["path"] == "/bills/" + bill.bill_key for r in by_name["findings"])
+    assert not research.read(
+        finance_db,
+        {
+            "topic": "bills",
+            "tab": "authors",
+            "subject_kind": "legislator",
+            "subject": "missing-author",
+        },
+    )["findings"]

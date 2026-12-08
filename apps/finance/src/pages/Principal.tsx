@@ -1,5 +1,6 @@
 import { RegistrationHistory } from './lobbying/RegistrationHistory';
 import { ChamberPosition, ChamberPrograms } from './roles/ChamberPrograms';
+import { UnionFundConnection } from './roles/UnionFundConnection';
 import {
   lobbyingPrincipalCopy as COPY,
   LOBBYING_RECORD_LOADING,
@@ -268,8 +269,9 @@ export function Principal({ match }: { match: RouteMatch }) {
             <div className="lb-state">
               {/* The page's heading, so focus and heading navigation land on it. */}
               <h1 tabIndex={-1} className="f-page-title lb-gone-title">
-                {notFoundLine(match.params.id)}
+                {id === '900' ? 'AFSCME Council 5' : notFoundLine(match.params.id)}
               </h1>
+              {id === '900' && <p>Annual lobbying reports are unavailable</p>}
             </div>
           )
         )}
@@ -279,6 +281,9 @@ export function Principal({ match }: { match: RouteMatch }) {
               {FAILED}
             </Refused>
           </div>
+        )}
+        {!shown && id === '900' && (missing || unavailable || read.failed) && (
+          <UnionFundConnection on="council" />
         )}
         {shown && (
           <>
@@ -293,6 +298,7 @@ export function Principal({ match }: { match: RouteMatch }) {
               <p className="lb-gloss">{COPY.gloss}</p>
             </header>
             {identity && <IdentityBox identity={identity} from={here} />}
+            {id === '900' && <UnionFundConnection on="council" />}
 
             {id === '444' && (
               <>
@@ -361,6 +367,12 @@ export function Principal({ match }: { match: RouteMatch }) {
                 )}
                 <RegistrationHistory key={id} principal id={String(shown.entity_id)} from={here} />
               </section>
+              {id === '900' && (
+                <section className="lbl-section">
+                  <h2 className="f-section-title">Dated bill positions</h2>
+                  <p>No dated bill position is held here for this council</p>
+                </section>
+              )}
             </div>
             <div className="mb-buys-after">
               <MediaBuysCard

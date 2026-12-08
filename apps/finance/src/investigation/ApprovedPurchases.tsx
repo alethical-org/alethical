@@ -1,3 +1,4 @@
+import { hrefFor } from '../routes';
 import { apiPath, useRead } from '../api/read';
 import { useAddressState } from '../ui/addressState';
 import {
@@ -51,7 +52,11 @@ type A = {
     source_url: string;
     filing: string;
     amendment: number;
-    reported_non_itemized: { paid: string; unpaid: string; total: string } | null;
+    reported_non_itemized: {
+      paid: string;
+      unpaid: string;
+      total: string;
+    } | null;
   };
   other_editions?: { filing: string; amendment: number }[];
   paid: string | null;
@@ -178,12 +183,15 @@ export function ApprovedPurchases({
                       {g.candidate_name}
                     </RecordLink>,
                     <RecordLink
-                      to={
-                        '/research/vendors?tab=payments&vendor=' +
-                        encodeURIComponent(g.vendor) +
-                        '&year=' +
-                        data.year
-                      }
+                      to={hrefFor(
+                        'research-topic',
+                        { topic: 'vendors' },
+                        {
+                          tab: 'payments',
+                          vendor: g.vendor,
+                          year: String(data.year),
+                        },
+                      )}
                     >
                       {g.vendor}
                     </RecordLink>,
@@ -216,7 +224,14 @@ export function ApprovedPurchases({
               {data.other_editions.map((e) => (
                 <button
                   key={e.filing}
-                  onClick={() => set({ afil: e.filing, apage: '', aversion: '', asort: 'filing' })}
+                  onClick={() =>
+                    set({
+                      afil: e.filing,
+                      apage: '',
+                      aversion: '',
+                      asort: 'filing',
+                    })
+                  }
                 >
                   {e.amendment ? 'Amendment ' + e.amendment : 'Original filing'}
                 </button>
@@ -245,12 +260,15 @@ export function ApprovedPurchases({
                   </RecordLink>,
                   <>
                     <RecordLink
-                      to={
-                        '/research/vendors?tab=payments&vendor=' +
-                        encodeURIComponent(r.vendor) +
-                        '&year=' +
-                        data.year
-                      }
+                      to={hrefFor(
+                        'research-topic',
+                        { topic: 'vendors' },
+                        {
+                          tab: 'payments',
+                          vendor: r.vendor,
+                          year: String(data.year),
+                        },
+                      )}
                     >
                       {r.vendor}
                     </RecordLink>

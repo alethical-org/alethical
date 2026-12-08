@@ -966,3 +966,52 @@ a.lbl-committee-name {
     padding: 11px 0;
   }
 }
+
+.lb-extra-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 20px;
+  margin: 16px 0;
+  grid-column: 1/-1;
+}
+.lb-extra-filters label {
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.lb-extra-filters select {
+  min-height: 44px;
+  max-width: 100%;
+  min-width: 168px;
+}
+.lb-extra-filters p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.lb-client-class {
+  display: block;
+  grid-column: 2;
+  font-weight: 400;
+}
+.lb-client-class a,
+.lb-dated a {
+  color: var(--f-link, #09556a);
+  text-decoration: underline;
+}
+.lb-client-class a:hover,
+.lb-dated a:hover {
+  text-decoration-thickness: 2px;
+}
+.lb-dated {
+  list-style: none;
+  padding: 0;
+}
+.lb-dated > li {
+  border-top: 1px solid #d4dbdf;
+  padding: 16px 0;
+}
+.lb-dated h3 {
+  margin-top: 0;
+}

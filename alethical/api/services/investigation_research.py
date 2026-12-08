@@ -110,6 +110,8 @@ class ResearchScope(BaseModel):
     payer: str = Field("", max_length=30)
     subject_kind: str = ""
     subject: str = Field("", max_length=500, pattern="^[^\x00]*$")
+    client_type: str = Field("", max_length=80)
+    industry: str = Field("", max_length=100)
     account_type: str = ""
     sort: str = ""
     doctype: str = "all"
@@ -172,6 +174,13 @@ def check(scope: ResearchScope) -> ResearchScope:
         scope.chamber and (scope.topic, tab) != ("bills", "bills")
     ):
         raise HTTPException(422, "This legislative filter is unavailable here")
+    if (scope.client_type or scope.industry) and (scope.topic, tab) != (
+        "lobbying",
+        "clients-and-organizations",
+    ):
+        raise HTTPException(422, "Client filters are available on the Clients tab")
+    if scope.client_type and scope.client_type not in lobbying.CLIENT_TYPES:
+        raise HTTPException(422, "Choose an available client type")
     if scope.subject or scope.subject_kind:
         allowed = {
             ("donors", "giving-history"): {
@@ -182,6 +191,7 @@ def check(scope: ResearchScope) -> ResearchScope:
             },
             ("lobbying", "registrations"): {"client"},
             ("bills", "votes"): {"legislator"},
+            ("bills", "authors"): {"legislator"},
         }.get((scope.topic, tab), set())
         if not scope.subject or scope.subject_kind not in allowed:
             raise HTTPException(422, "This record filter is unavailable here")
@@ -625,21 +635,41 @@ def _lobby(db, s):
             lobbyist.registration_number.cast(String),
         )
     elif s.tab == "clients-and-organizations":
+        names = lobbying._principal_names(pair)
+        represented = (
+            select(
+                a.entity_id.label("id"),
+                func.count(func.distinct(a.registration_number)).label("members"),
+            )
+            .where(a.snapshot_id == pair.lobbyist_snapshot_id, a.entity_id.is_not(None))
+            .group_by(a.entity_id)
+            .subquery()
+        )
         stmt = select(
             *_columns(
-                a.entity_id,
-                func.min(a.principal_name),
-                registered_lobbyists=func.count(func.distinct(a.registration_number)),
-                client_id=a.entity_id,
+                names.c.entity_id,
+                names.c.name,
+                registered_lobbyists=func.coalesce(represented.c.members, 0),
+                client_id=names.c.entity_id,
                 _spending=select(e.entity_id)
                 .where(
                     e.snapshot_id == pair.expenditure_snapshot_id,
-                    e.entity_id == cast(a.entity_id, String),
+                    e.entity_id == names.c.entity_id,
                 )
                 .exists(),
             )
-        ).where(a.snapshot_id == pair.lobbyist_snapshot_id, a.entity_id.is_not(None))
-        stmt = _search(stmt, s.q, a.principal_name).group_by(a.entity_id)
+        ).outerjoin(represented, cast(represented.c.id, String) == names.c.entity_id)
+        stmt = stmt.where(
+            *lobbying.client_filters(names.c.entity_id, s.client_type, s.industry)
+        )
+        if s.q:
+            stmt = stmt.where(
+                or_(
+                    names.c.name.icontains(s.q, autoescape=True),
+                    names.c.entity_id.icontains(s.q, autoescape=True),
+                    names.c.entity_id.in_(lobbying.matching_client_descriptions(s.q)),
+                )
+            )
     else:
         stmt = (
             select(
@@ -838,6 +868,7 @@ def _elections(db, s):
             .limit(1)
             .scalar_subquery()
         )
+        fields["_race_id"] = race.id
         fields["_locator"] = func.concat(
             "Race ",
             race.id,
@@ -853,6 +884,12 @@ def _elections(db, s):
             )
         else:
             fields["candidate_names"] = names
+            fields["_candidate_labels"] = (
+                select(func.jsonb_agg(cast(candidates.c.value, JSONB)["name"].astext))
+                .select_from(candidates)
+                .correlate(race)
+                .scalar_subquery()
+            )
         stmt = (
             select(
                 *_columns(func.concat_ws(":", snap.id, race.id), race.label, **fields)
@@ -862,6 +899,27 @@ def _elections(db, s):
         )
         stmt = _search(stmt, s.q, race.label, names, race.payload["district"].astext)
     return SourceList(stmt, _version(held_rows), SOS, SOS_SITE)
+
+
+def documented_bill_authors(db):
+    """Only authors of held Minnesota bills appear in the author picker."""
+    person, author, bill, session = (
+        m.Legislator,
+        m.Sponsorship,
+        m.Bill,
+        m.LegislativeSession,
+    )
+    rows = db.execute(
+        select(person.slug, person.full_name)
+        .join_from(author, person, person.id == author.legislator_id)
+        .join(bill, bill.id == author.bill_id)
+        .join(session, session.id == bill.session_id)
+        .join(m.Jurisdiction, m.Jurisdiction.id == session.jurisdiction_id)
+        .where(m.Jurisdiction.slug == "minnesota")
+        .distinct()
+        .order_by(person.full_name, person.slug)
+    )
+    return [{"id": slug, "name": name} for slug, name in rows]
 
 
 def _bills(db, s):
@@ -878,6 +936,7 @@ def _bills(db, s):
         "overview": (v, committee, m.CommitteeMembership, m.Chamber),
         "votes": (v, person) if s.subject else (v,),
         "authors": (author, person),
+        "bills": (author, person) if s.q else (),
         "committees": (committee,),
     }.get(s.tab, ())
     # Read the guard values together so a browse or refresh costs one round trip.
@@ -995,13 +1054,20 @@ def _bills(db, s):
             _retrieved=b.updated_at,
         )
         if s.tab == "authors":
-            fields.update(author_role=author.role, bill_title=label)
+            fields.update(
+                author_role=author.role,
+                bill_title=label,
+                _legislator=person.id,
+                _author_slug=person.slug,
+            )
             stmt = (
                 select(*_columns(author.id, person.full_name, **fields))
                 .join_from(author, b, b.id == author.bill_id)
                 .join(person, person.id == author.legislator_id)
             )
             stmt = _search(stmt, query, person.full_name, b.bill_key, label)
+            if s.subject:
+                stmt = stmt.where(person.slug == s.subject)
         elif s.tab == "votes":
             fields.update(
                 motion=v.motion_text,
@@ -1037,7 +1103,23 @@ def _bills(db, s):
         else:
             fields.update(latest_action=b.latest_action_at, status=b.current_status)
             stmt = select(*_columns(b.id, label, **fields))
-            stmt = _search(stmt, query, b.bill_key, label)
+            if query:
+                named_author = (
+                    select(author.id)
+                    .join(person, person.id == author.legislator_id)
+                    .where(
+                        author.bill_id == b.id,
+                        person.full_name.icontains(query, autoescape=True),
+                    )
+                    .exists()
+                )
+                stmt = stmt.where(
+                    or_(
+                        b.bill_key.icontains(query, autoescape=True),
+                        label.icontains(query, autoescape=True),
+                        named_author,
+                    )
+                )
         if reference:
             stmt = stmt.where(
                 func.upper(b.file_type) == reference[1].upper(),
@@ -1135,7 +1217,11 @@ def _record(s, src, row):
         "clients-and-organizations",
     }:
         # A filtered aggregate is not interchangeable with the same name or year in a different query.
-        unused = {name for name in ("session", "chamber") if not getattr(s, name)}
+        unused = {
+            name
+            for name in ("client_type", "industry", "session", "chamber")
+            if not getattr(s, name)
+        }
         if not s.subject:
             unused.update(("subject", "subject_kind"))
         scoped = s.model_dump_json(exclude=unused)
@@ -1188,6 +1274,10 @@ def _record(s, src, row):
                 "version": version,
                 **({"year": s.year} if s.year else {}),
             }
+        )
+    elif s.topic == "elections" and row.get("_race_id") is not None:
+        path = "/money/races/house?" + urlencode(
+            {"election": row["election"], "race": row["_race_id"]}
         )
     elif src.kind == "contribution" and row.get("registration"):
         path = "/money/committees/" + quote(str(row["registration"]), safe="")
@@ -1251,6 +1341,14 @@ def _record(s, src, row):
         qualifications=qualifications,
         export_rows=exports,
     )
+    if s.topic == "elections" and s.tab == "races-and-candidates":
+        result["candidate_names"] = [
+            name for name in row.get("_candidate_labels") or [] if name
+        ]
+    if s.topic == "lobbying" and s.tab == "clients-and-organizations":
+        classification = lobbying.client_classifications().get(str(row["client_id"]))
+        if classification:
+            result["client_classification"] = classification
     if path:
         result["path"] = path
     return result
@@ -1567,6 +1665,29 @@ def read(db, scope, *, limit=25, offset=0, version=None, ids=None, freeze=False)
         else:
             total = db.scalar(count_query)
     found = [_record(s, src, r) for r in rows]
+    if not freeze and s.topic == "bills" and s.tab == "authors" and rows:
+        links = m.LegislatorCampaignCommittee
+        registers = {}
+        for leader, reg, label in db.execute(
+            select(
+                links.legislator_id,
+                links.registration_number,
+                links.committee_name_as_reviewed,
+            )
+            .where(
+                links.legislator_id.in_({r["_legislator"] for r in rows}),
+                links.decision == m.CommitteeLinkReviewDecision.confirmed,
+            )
+            .order_by(links.committee_name_as_reviewed, links.registration_number)
+        ):
+            registers.setdefault(leader, []).append(
+                {"name": label, "path": "/money/committees/" + quote(reg, safe="")}
+            )
+        for record, original in zip(found, rows, strict=True):
+            record["author_path"] = "/legislators/" + quote(
+                original["_author_slug"], safe=""
+            )
+            record["campaign_accounts"] = registers.get(original["_legislator"], [])
     if not freeze and s.topic == "donors" and s.tab == "individuals" and rows:
         # A confirmation covers specific contributions. The printed-name aggregate
         # retains its own scope even when one or more donors have confirmed rows.
@@ -1595,6 +1716,8 @@ def read(db, scope, *, limit=25, offset=0, version=None, ids=None, freeze=False)
     if wanted is not None and wanted != {r["id"] for r in found}:
         raise HTTPException(422, "A selected record is outside this list")
     page = _page_shape(s, src.version, found, total, src.gaps, offset)
+    if not freeze and (s.topic, s.tab) == ("lobbying", "clients-and-organizations"):
+        page["client_filters"] = lobbying.classification_options()
     if s.session:
         page["session_name"] = src.session_name
     return page

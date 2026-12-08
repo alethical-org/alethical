@@ -218,12 +218,23 @@ def identity_scope(db, watch, kind, approved_aliases):
 def mention_terms(names):
     # A text mention may omit a corporate suffix. This never broadens a direct payee match.
     values = set(names)
+    suffixes = {
+        "inc",
+        "inc.",
+        "incorporated",
+        "llc",
+        "l.l.c.",
+        "ltd",
+        "ltd.",
+        "corp",
+        "corp.",
+    }
     for name in names:
-        short = re.sub(
-            r"(?i),?\s+(?:inc\.?|incorporated|llc|l\.l\.c\.|ltd\.?|corp\.?)$", "", name
-        )
-        if short and short != name and len(short.split()) >= 2:
-            values.add(short)
+        parts = name.rsplit(None, 1)
+        if len(parts) == 2 and parts[1].casefold() in suffixes:
+            short = parts[0].removesuffix(",")
+            if len(short.split()) >= 2:
+                values.add(short)
     return sorted(values, key=lambda s: (-len(s), s))
 
 

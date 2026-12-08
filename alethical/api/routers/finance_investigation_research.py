@@ -14,6 +14,11 @@ router = APIRouter(
 )
 
 
+@router.get("/bills/documented-authors")
+def documented_authors(db: Session = Depends(get_db)):
+    return {"data": {"authors": research.documented_bill_authors(db)}}
+
+
 @router.get("/{topic}")
 def research_topic(
     topic: str,
@@ -28,6 +33,8 @@ def research_topic(
     subject_kind: str = "",
     subject: str = Query("", max_length=500),
     account_type: str = "",
+    client_type: str = Query("", max_length=80),
+    industry: str = Query("", max_length=100),
     doctype: str = "all",
     sort: str = "",
     pdf_only: bool = False,
@@ -48,6 +55,8 @@ def research_topic(
         subject_kind=subject_kind,
         subject=subject,
         account_type=account_type,
+        client_type=client_type,
+        industry=industry,
         doctype=doctype,
         sort=sort,
         pdf_only=pdf_only,

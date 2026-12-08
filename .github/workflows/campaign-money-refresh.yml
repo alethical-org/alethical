@@ -136,6 +136,7 @@ jobs:
         shell: bash
         run: |
           flags=()
+          if [ "${{ github.event_name }}" = "schedule" ]; then flags+=(--party-approved); fi
           if [ "${{ inputs.clear_pending_only }}" = "true" ]; then flags+=(--clear-pending-only); fi
           if [ "${{ inputs.force_totals }}" = "true" ]; then flags+=(--force-totals); fi
           if [ "${{ inputs.prove_alerting }}" = "true" ]; then flags+=(--prove-alerting); fi

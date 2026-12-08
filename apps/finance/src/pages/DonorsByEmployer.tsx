@@ -1,3 +1,4 @@
+import { ResearchAreaHeader } from '../investigation/ResearchAreaHeader';
 import { useLiveSearch } from '../search/useLiveSearch';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 
@@ -13,12 +14,12 @@ import {
 import { apiGet, apiPath, useRead } from '../api/read';
 import { useFinanceSession } from '../auth/session';
 import { Link, navigate, useLocation } from '../router';
-import { returnTarget, withFrom } from '../returnContext';
+import { withFrom } from '../returnContext';
 import { hrefFor, isBuilt, type RouteMatch } from '../routes';
 import { useAddressState } from '../ui/addressState';
 import { useBand } from '../ui/band';
 import { Refused, Updating } from '../ui/controls';
-import { BackLink, Chevron, SourcesAndUpdates, WithArrow } from '../ui/parts';
+import { Chevron, SourcesAndUpdates, WithArrow } from '../ui/parts';
 import { useRevealFocus } from '../ui/revealFocus';
 import { tabOfKind } from './committee/data';
 import { useIdentityRecords, type IdentityRecords, type ReceivedRow } from './payments/data';
@@ -319,10 +320,6 @@ export function DonorsByEmployer({ match }: { match: RouteMatch }) {
   const location = useLocation();
   const here = location.pathname + location.search;
   const from = location.searchParams.get('from');
-  const back = returnTarget(location.search) ?? {
-    to: hrefFor('search'),
-    name: 'Search results',
-  };
   const band = useBand();
   const single = band !== 'computer';
   const chosen =
@@ -385,11 +382,14 @@ export function DonorsByEmployer({ match }: { match: RouteMatch }) {
   return (
     <main id="main" className="f-page de-page">
       <div className="f-content">
-        {back && <BackLink to={back.to} name={back.name} />}
+        <ResearchAreaHeader
+          fallback={{ to: hrefFor('search'), name: 'Search results' }}
+          topic="donors"
+          active="donors-by-employer"
+          query={() => draft.trim()}
+        />
         <header className="de-header">
-          <h1 tabIndex={-1} className="f-page-title">
-            Donors by employer
-          </h1>
+          <h2 className="f-section-title">Donors by employer</h2>
           <p className="de-lead">
             Where people who name an employer give. Each spelling is its own entry, and each donor’s
             payments are their own, never the employer’s money.

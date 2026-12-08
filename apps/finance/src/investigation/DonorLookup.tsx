@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { ResearchFilterPanel } from './ResearchFilterPanel';
 import { apiPath, useRead } from '../api/read';
 import { FollowControl, FollowListAccess } from '../following/FollowControl';
 import { Link, navigate } from '../router';
@@ -26,7 +26,6 @@ export function DonorLookup({
   change: (q: string) => void;
 }) {
   const [draft, type, apply] = useLiveSearch(query, from, change);
-  const [showFilters, setFilters] = useState(false);
   const params = new URLSearchParams({ tab: 'individuals', q: query });
   if (year) params.set('year', year);
   const more = '/research/donors?' + params;
@@ -40,6 +39,12 @@ export function DonorLookup({
     : null;
   const result = useRead<Donors>(path, { sharePending: true });
   const rows = result.dataPath === path ? result.data?.findings : undefined;
+  function setYear(value: string) {
+    const p = new URLSearchParams(window.location.search);
+    if (value) p.set('year', value);
+    else p.delete('year');
+    navigate('/research/donors' + (p.size ? '?' + p : ''), { replace: true, preserveFocus: true });
+  }
   return (
     <section aria-label="Find a donor">
       <form
@@ -62,37 +67,27 @@ export function DonorLookup({
             onChange={(e) => type(e.target.value)}
           />
         </label>
-        <button
-          type="button"
-          className="f-btn f-btn-secondary"
-          aria-expanded={showFilters}
-          onClick={() => setFilters(!showFilters)}
-        >
-          Filters
-        </button>
+        <ResearchFilterPanel clear={() => setYear('')}>
+          <label>
+            Filing year{' '}
+            <input
+              key={year}
+              type="number"
+              min="1900"
+              max="2100"
+              defaultValue={year}
+              onChange={(e) => {
+                const value = e.currentTarget.value;
+                if (
+                  (!value && !e.currentTarget.validity.badInput) ||
+                  (/^\d{4}$/.test(value) && e.currentTarget.checkValidity())
+                )
+                  setYear(value);
+              }}
+            />
+          </label>
+        </ResearchFilterPanel>
       </form>
-      {showFilters && (
-        <label>
-          Filing year{' '}
-          <input
-            type="number"
-            min="1900"
-            max="2100"
-            defaultValue={year}
-            onBlur={(e) => {
-              const val = e.target.value;
-              if (val && (!/^\d{4}$/.test(val) || !e.target.checkValidity())) return;
-              const p = new URLSearchParams(window.location.search);
-              if (val) p.set('year', val);
-              else p.delete('year');
-              navigate('/research/donors?' + p, {
-                replace: true,
-                preserveFocus: true,
-              });
-            }}
-          />
-        </label>
-      )}
       {draft && (
         <button
           type="button"
