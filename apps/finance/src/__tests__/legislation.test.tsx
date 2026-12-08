@@ -1195,7 +1195,15 @@ describe('Roll call', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].textContent).toBe('Dana ExampleDistrict 96DFLAbsent');
     expect(rows[0].querySelector('a')?.getAttribute('href')).toContain('/legislators/dana?');
-    expect(container.querySelector('.f-chip[aria-pressed="true"]')?.textContent).toBe('Absent');
+    expect(container.querySelector<HTMLSelectElement>('.rf-fields select')?.value).toBe('absent');
+    const parties = container.querySelectorAll<HTMLSelectElement>('.rf-fields select')[1];
+    expect([...parties.options].map((o) => o.value)).toEqual(['', 'DFL', 'R']);
+    await act(async () => {
+      parties.value = 'R';
+      parties.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(container.querySelectorAll('.rc-row:not(.rc-row-head)')).toHaveLength(0);
+    expect(new URLSearchParams(window.location.search).get('party')).toBe('R');
   });
 
   it('keeps missing record values explicit and a known unlinked name plain', async () => {
@@ -1344,7 +1352,7 @@ describe('Roll call', () => {
     expect(container.querySelector('h1')?.textContent).toBe(VOTE.motion_text);
     expect(requests.some((url) => url.endsWith('/votes'))).toBe(false);
     expect(window.location.search).toBe('?bill=94-2025-SF334&recorded=yes');
-    expect(container.querySelector('.f-chip[aria-pressed="true"]')?.textContent).toBe('Yes');
+    expect(container.querySelector<HTMLSelectElement>('.rf-fields select')?.value).toBe('yes');
   });
 
   it('shows the unavailable state for a roll call the server does not hold', async () => {

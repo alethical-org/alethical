@@ -24,6 +24,12 @@
 > **Build-truth pin for the rules added 14 Aug 2026:** code and the rendered production site were
 > checked at commit [`67db903a`](https://github.com/alethical-org/alethical/commit/67db903a9300340c8b8a35cc53a8db55b4435a05).
 
+## Research navigation and copy
+
+Give each research area one clear path to each core task. Use a separate tab when readers approach the records with a different question. Put narrower choices with the records they affect. State the geographic scope once where it applies. Keep official names, source wording and distinctions that change what a reader can conclude.
+
+When peer groups can grow, make each group discoverable before the first long list. Use tabs when readers switch between peers and links when seeing both groups serves the task. Design and review with long, uneven and empty lists on phone, tablet and desktop. Compare each changed label with its neighbors and cut words that add no meaning.
+
 ## 1. What Alethical should feel like
 
 Alethical shows people the public record of their own government. The design has one job: make

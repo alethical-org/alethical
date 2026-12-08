@@ -2863,6 +2863,9 @@ def publish(
     # immediately after this commit cannot strand public pages or verification.
     from alethical.pipeline.campaign_finance_refresh import record_payment_publication
 
+    from alethical.api.services import finance_tracking
+
+    finance_tracking.published(db, release, current)
     changed_files = [
         dataset.value
         for dataset in RELEASE_SNAPSHOT_COLUMN
@@ -2942,6 +2945,9 @@ def rollback_release(db: Session, release_id: uuid.UUID) -> None:
     )
     from alethical.pipeline.campaign_finance_refresh import record_payment_publication
 
+    from alethical.api.services import finance_tracking
+
+    finance_tracking.published(db, target, current, restoring=True)
     record_payment_publication(db, target, [])
     db.commit()
 

@@ -4,6 +4,7 @@
 export type BlockState = 'reported' | 'not_reported' | 'unavailable';
 
 export interface CommitteeFinance {
+  pcr_account_name?: string | null;
   registration_number: string;
   committee_name: string | null;
   entity_type: string | null;

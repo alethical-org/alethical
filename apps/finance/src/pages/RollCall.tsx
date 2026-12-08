@@ -5,7 +5,8 @@ import { returnTarget, withFrom } from '../returnContext';
 import { Link, useLocation } from '../router';
 import { hrefFor, isBuilt, type RouteMatch } from '../routes';
 import { useAddressState } from '../ui/addressState';
-import { Chips, Refused, type Option } from '../ui/controls';
+import { Refused, type Option } from '../ui/controls';
+import { ResearchFilterPanel } from '../investigation/ResearchFilterPanel';
 import { nameDiscoveryRank } from '../ui/nameDiscovery';
 import { BackLink, LoadingLine, SourcesAndUpdates, WithArrow } from '../ui/parts';
 import {
@@ -75,10 +76,19 @@ export function recordedFilters(records: VoteRecord[]): Option<string>[] {
   ];
 }
 
-export function matchingMembers(records: VoteRecord[], recorded: string, query: string) {
+export function matchingMembers(
+  records: VoteRecord[],
+  recorded: string,
+  query: string,
+  party = '',
+) {
   const q = query.trim().toLowerCase();
   return records
-    .filter((record) => recorded === 'all' || record.vote_value === recorded)
+    .filter(
+      (record) =>
+        (recorded === 'all' || record.vote_value === recorded) &&
+        (!party || record.party === party),
+    )
     .map((record, index) => {
       const district = record.district?.trim().toLowerCase();
       const rank =
@@ -111,7 +121,7 @@ export function RollCall({ match }: { match: RouteMatch }) {
   const id = match.params.id ?? '';
   const location = useLocation();
   const here = location.pathname + location.search;
-  const [address, setAddress] = useAddressState({ recorded: 'all', q: '' });
+  const [address, setAddress] = useAddressState({ recorded: 'all', party: '', q: '' });
   const read = useRead<RollCallRecord>(isVoteId(id) ? votePath(id) : null);
   const vote: ServedVote | null = read.data;
   const billId = read.data?.bill_id ?? '';
@@ -168,7 +178,11 @@ export function RollCall({ match }: { match: RouteMatch }) {
   const recorded = filters.some((item) => item.value === address.recorded)
     ? address.recorded
     : 'all';
-  const members = matchingMembers(records, recorded, address.q);
+  const parties = [
+    ...new Set(records.flatMap((member) => (member.party ? [member.party] : []))),
+  ].sort();
+  const party = parties.includes(address.party) ? address.party : '';
+  const members = matchingMembers(records, recorded, address.q, party);
   const code = billCode(null, null, billId);
   const chamber = chamberName(vote.chamber);
   const date = dayLabel(vote.occurred_at);
@@ -262,24 +276,47 @@ export function RollCall({ match }: { match: RouteMatch }) {
             <h2 id="members-heading" className="f-section-title">
               Members
             </h2>
-            <Chips
-              label="Recorded as"
-              value={recorded}
-              options={filters}
-              onChange={(value) => setAddress({ recorded: value })}
-            />
           </div>
-          <label className="rc-search">
-            <span className="f-visually-hidden">Search members</span>
-            <input
-              type="search"
-              className="f-field rc-search-field"
-              value={address.q}
-              onChange={(event) => setAddress({ q: event.target.value })}
-              placeholder="Search members"
-              autoComplete="off"
-            />
-          </label>
+          <div className="inv-controls">
+            <label className="rc-search">
+              <span className="f-visually-hidden">Search members</span>
+              <input
+                type="search"
+                className="f-field rc-search-field"
+                value={address.q}
+                onChange={(event) => setAddress({ q: event.target.value })}
+                placeholder="Search members"
+                autoComplete="off"
+              />
+            </label>
+            <ResearchFilterPanel clear={() => setAddress({ recorded: 'all', party: '' })}>
+              <label>
+                Recorded as
+                <select value={recorded} onChange={(e) => setAddress({ recorded: e.target.value })}>
+                  {filters.map((f) => (
+                    <option key={f.value} value={f.value}>
+                      {f.value === 'all' ? 'Any' : f.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Party as recorded
+                <select value={party} onChange={(e) => setAddress({ party: e.target.value })}>
+                  <option value="">Any party</option>
+                  {parties.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </ResearchFilterPanel>
+          </div>
+          <p>
+            {members.length.toLocaleString('en-US')} of {records.length.toLocaleString('en-US')}{' '}
+            members
+          </p>
           {members.length === 0 ? (
             <div className="f-empty-box rc-none">No recorded member matches that</div>
           ) : (

@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { apiPath, useRead } from '../api/read';
 import { Link, useLocation } from '../router';
-import { withFrom } from '../returnContext';
-import { hrefFor } from '../routes';
+import { vendorView } from './vendorLinks';
 import { useLiveSearch } from '../search/useLiveSearch';
 import { useAddressState } from '../ui/addressState';
 import { formatMoney } from '../ui/money';
@@ -28,6 +27,10 @@ interface Ranking {
 export function VendorRanking() {
   const [state, set] = useAddressState({
     rankYear: '',
+    year: '',
+    service: '',
+    payer: '',
+    house: '',
     category: 'expenditures',
     rankQ: '',
     rankSort: 'amount',
@@ -47,7 +50,10 @@ export function VendorRanking() {
   const offset = Number(state.rankOffset) || 0;
   const r = useRead<Ranking>(
     apiPath(['finance', 'investigations', 'vendor-ranking'], {
-      year: state.rankYear,
+      year: state.rankYear || state.year,
+      service: state.service,
+      payer: state.payer,
+      house: state.house,
       category: state.category,
       q: state.rankQ,
       sort: state.rankSort,
@@ -98,7 +104,7 @@ export function VendorRanking() {
         <label>
           Filing year
           <select
-            value={state.rankYear || d?.year || ''}
+            value={state.rankYear || state.year || d?.year || ''}
             onChange={(e) => change({ rankYear: e.target.value })}
           >
             {(d?.years ?? []).map((y) => (
@@ -153,7 +159,10 @@ export function VendorRanking() {
       {r.loading && <p role="status">Loading payees…</p>}
       {r.failed && (
         <p role="alert">
-          Couldn’t load payees <button onClick={r.retry}>Try again</button>
+          Couldn’t load payees{' '}
+          <button onClick={() => (r.changed ? change({}) : r.retry())}>
+            {r.changed ? 'Reload current filings' : 'Try again'}
+          </button>
         </p>
       )}
       {d?.state === 'unavailable' && <p>No source file held for this period</p>}
@@ -189,19 +198,15 @@ export function VendorRanking() {
                       <th scope="row">
                         {row.name ? (
                           <Link
-                            to={withFrom(
-                              hrefFor(
-                                'payments-under-name',
-                                { query: row.name },
-                                {
-                                  role: 'payee',
-                                  year: String(d.year),
-                                  section:
-                                    state.category === 'independent'
-                                      ? 'outside-payments'
-                                      : 'campaign-payments',
-                                },
-                              ),
+                            to={vendorView(
+                              {
+                                vendor: row.name,
+                                year: d.year ?? undefined,
+                                category: state.category,
+                                payer: state.payer,
+                                service: state.service,
+                                house: state.house,
+                              },
                               pos,
                             )}
                           >
@@ -237,7 +242,10 @@ export function VendorRanking() {
             {offset > 0 && (
               <button
                 onClick={() =>
-                  set({ rankOffset: String(Math.max(0, offset - 25)), rankVersion: d.version })
+                  set({
+                    rankOffset: String(Math.max(0, offset - 25)),
+                    rankVersion: d.version,
+                  })
                 }
               >
                 Previous
@@ -245,7 +253,12 @@ export function VendorRanking() {
             )}
             {d.has_more && (
               <button
-                onClick={() => set({ rankOffset: String(offset + 25), rankVersion: d.version })}
+                onClick={() =>
+                  set({
+                    rankOffset: String(offset + 25),
+                    rankVersion: d.version,
+                  })
+                }
               >
                 Next
               </button>

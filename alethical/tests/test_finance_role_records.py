@@ -37,6 +37,23 @@ def test_directory_disambiguates_similar_people_and_keeps_dated_and_unknown_appo
     ]
 
 
+def test_confirmed_person_has_identity_evidence_and_separates_other_filings():
+    confirmed = roles.read(
+        None, roles.RoleScope(person="thomas-datwyler-rescue-wardlow")
+    )
+    profile = confirmed["person_profile"]
+    assert profile["name"] == "Thomas Datwyler"
+    assert "findings 2–4" in profile["identity_source"]["locator"]
+    assert {row["committee"] for row in profile["same_name"]} == {
+        "Bold North Conservatives PAC",
+        "Scott Gryder for Congress",
+    }
+    assert len(confirmed["findings"]) == 2
+    assert roles.officer_profile("thomas-datwyler-gryder") == {
+        "name": "Thomas Datwyler"
+    }
+
+
 def test_company_leadership_does_not_establish_dated_ownership():
     s = roles.RoleScope(view="connections")
     assert roles.read(None, s)["findings"] == []
@@ -50,6 +67,29 @@ def test_company_leadership_does_not_establish_dated_ownership():
         == 0
     )
     assert roles.read(None, other.model_copy(update={"during": True}))["total"] == 0
+
+
+def test_council_and_fund_are_separate_records_connected_by_one_dated_signature():
+    data = roles.read(None, roles.RoleScope(committee="30686"))
+    letter = data["fund_connection"]
+    assert (letter["registration"], letter["principal_id"]) == ("30686", "900")
+    assert letter["date"] == "2024-05-14" and letter["signer"] == "Kent Eken"
+    assert letter["printed_role"] == "Deputy treasurer, AFSCME PEOPLE Fund"
+    assert letter["other_role"] == "Political action director, AFSCME Council 5-AFL-CIO"
+    assert letter["citation"]["source_url"].endswith("2024_06_05_materials.pdf#page=40")
+    officer = data["findings"][0]["fields"]
+    assert officer["other_role_as_signed"] == letter["other_role"]
+    assert not officer["identity_confirmed"]
+    assert not officer["supported_start"] and not officer["supported_end"]
+    charter, locals_ = letter["council_records"]
+    assert (
+        "March 2, 2018" in charter["detail"]
+        and "Article" in charter["citation"]["locator"]
+    )
+    assert "Local 4001" in locals_["detail"] and locals_["citation"][
+        "source_url"
+    ].endswith("#page=9")
+    assert roles.read(None, roles.RoleScope(committee="900"))["fund_connection"] is None
 
 
 def test_caucus_uses_whole_roster_even_with_no_verifiable_financial_accounts(
@@ -129,3 +169,68 @@ def test_caucus_matches_unique_sides_and_keeps_one_sided_records_out(monkeypatch
         == "Filing coverage through cutoff unavailable"
     )
     assert r["stats"]["covered_members"] == len(names) - 2
+
+
+def test_as_filed_officers_have_own_sources_and_no_inferred_identity_or_term():
+    from alethical.api.services import finance_tracking_accounts as accounts
+
+    filed = roles.read(None, roles.RoleScope(q="Johnson, Diane", year=2022))
+    assert {r["fields"]["registration"] for r in filed["findings"]} == {
+        "19205",
+        "19237",
+    }
+    assert len({r["fields"]["person_id"] for r in filed["findings"]}) == 2
+    for row in filed["findings"]:
+        assert row["fields"]["service_status"] == "listed"
+        assert row["fields"]["identity_confirmed"] is False
+        assert row["fields"]["observation_date"].startswith("2026-10-")
+        assert row["citations"][0]["pdf_page"] == 1
+        assert row["citations"][0]["document_id"].startswith(
+            "board-" + row["fields"]["registration"]
+        )
+        assert not accounts.terms(row["fields"]["person_id"])
+
+    ek = roles.read(None, roles.RoleScope(role="Deputy treasurer"))
+    assert ek["total"] == 1
+    assert ek["findings"][0]["title"] == "Kent Eken"
+    assert ek["findings"][0]["fields"]["observation_date"] == "2024-05-14"
+    assert ek["findings"][0]["citations"][0]["source_url"].endswith("#page=40")
+    assert not roles.read(
+        None, roles.RoleScope(role="Deputy treasurer", jurisdiction="Federal")
+    )["total"]
+    dga = roles.read(None, roles.RoleScope(committee="41174"))["findings"][0]
+    assert (
+        dga["title"] == "Kaitlyn Unger" and dga["fields"]["service_status"] == "listed"
+    )
+    confirmed = roles.read(
+        None, roles.RoleScope(person="thomas-datwyler-rescue-wardlow")
+    )["findings"]
+    assert len(confirmed) == 2 and all(
+        r["fields"]["identity_confirmed"] for r in confirmed
+    )
+
+
+def test_unavailable_posts_name_only_the_role_and_period_missing_from_a_specific_filing():
+    role = roles.RoleScope(q="DGA", role="Chair")
+    data = roles.read(None, role)
+    assert not data["findings"]
+    assert [
+        (g["committee"], g["roles"], g["year"]) for g in data["unavailable_officers"]
+    ] == [("DGA Victory Fund", ["Chair"], 2026)]
+    assert data["unavailable_officers"][0]["citation"]["source_url"].endswith("#page=1")
+    assert (
+        roles.read(None, role.model_copy(update={"year": 2022}))["unavailable_officers"]
+        == []
+    )
+    assert (
+        roles.read(None, role.model_copy(update={"person": "not-a-person"}))[
+            "unavailable_officers"
+        ]
+        == []
+    )
+    assert (
+        roles.read(None, role.model_copy(update={"role": "Treasurer"}))[
+            "unavailable_officers"
+        ]
+        == []
+    )

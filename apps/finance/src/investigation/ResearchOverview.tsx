@@ -4,10 +4,15 @@ import { withFrom } from '../returnContext';
 import { formatDay, formatMoney } from '../ui/money';
 
 type Scalar = string | number | boolean | null;
-type SummaryRow = { title: string; fields: Record<string, Scalar> };
+type SummaryRow = {
+  title: string;
+  path?: string;
+  fields: Record<string, Scalar>;
+};
 type Metric = {
   label: string;
   value: string;
+  href?: string;
   breakdown?: { label: string; value: string; href?: string }[];
 };
 type Summary = { title: string; metrics: Metric[] };
@@ -51,8 +56,14 @@ export function researchOverview(
                 : undefined,
           })),
         },
-        { label: 'Recorded roll calls', value: count(fields.recorded_roll_calls) },
-        { label: 'Committees with rosters', value: count(fields.committees_with_roster) },
+        {
+          label: 'Recorded roll calls',
+          value: count(fields.recorded_roll_calls),
+        },
+        {
+          label: 'Committees with rosters',
+          value: count(fields.committees_with_roster),
+        },
       ],
     };
   }
@@ -65,8 +76,14 @@ export function researchOverview(
       return {
         title: 'Reported contributions',
         metrics: [
-          { label: 'Contribution records', value: count(rows[0].fields.records) },
-          { label: 'Itemized amount', value: amount(rows[0].fields.itemized_amount) },
+          {
+            label: 'Contribution records',
+            value: count(rows[0].fields.records),
+          },
+          {
+            label: 'Itemized amount',
+            value: amount(rows[0].fields.itemized_amount),
+          },
         ],
       };
     }
@@ -82,7 +99,11 @@ export function researchOverview(
               },
             ]
           : []),
-        ...rows.map((r) => ({ label: words(r.title), value: count(r.fields[key]) })),
+        ...rows.map((r) => ({
+          label: words(r.title),
+          value: count(r.fields[key]),
+          href: r.path,
+        })),
       ],
     };
   }
@@ -94,8 +115,14 @@ export function researchOverview(
     return {
       title: `Reporting year ${latest.title}`,
       metrics: [
-        { label: 'Reporting organizations', value: count(latest.fields.reporting_organizations) },
-        { label: 'Reported spending', value: amount(latest.fields.reported_spending) },
+        {
+          label: 'Reporting organizations',
+          value: count(latest.fields.reporting_organizations),
+        },
+        {
+          label: 'Reported spending',
+          value: amount(latest.fields.reported_spending),
+        },
       ],
     };
   }
@@ -144,10 +171,16 @@ export function ResearchOverview({ summary, from }: { summary: Summary; from: st
   return (
     <section className="inv-topic-overview" aria-labelledby="topic-period-heading">
       <h2 id="topic-period-heading">{summary.title}</h2>
-      <dl style={{ '--research-columns': Math.min(summary.metrics.length, 5) } as CSSProperties}>
+      <dl
+        style={
+          {
+            '--research-columns': Math.min(summary.metrics.length, 5),
+          } as CSSProperties
+        }
+      >
         {summary.metrics.map((m) => (
           <div key={m.label}>
-            <dt>{m.label}</dt>
+            <dt>{m.href ? <Link to={withFrom(m.href, from)}>{m.label}</Link> : m.label}</dt>
             <dd>{m.value}</dd>
             {m.breakdown && (
               <dd className="inv-topic-metric-detail">

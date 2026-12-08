@@ -5,15 +5,23 @@ import { useBand } from '../ui/band';
 import { apiPath, useRead } from '../api/read';
 import { useFinanceSession } from '../auth/session';
 import { publicCopyHref, citationAction } from '../sourceLinks';
-import { Link, useLocation } from '../router';
+import { Link, navigate, useLocation } from '../router';
 import { returnTarget, withFrom } from '../returnContext';
 import { useLiveSearch } from '../search/useLiveSearch';
 import { useAddressState } from '../ui/addressState';
 import { formatMoney, formatDay } from '../ui/money';
-import { Arrow, BackLink, SourcesAndUpdates } from '../ui/parts';
+import { BackLink, SourcesAndUpdates } from '../ui/parts';
 import { hrefFor } from '../routes';
 import { KeepFindings, SaveSearch, type FindingChoice } from '../workspace/actions';
-import { VendorRanking } from './VendorRanking';
+import { People } from '../pages/People';
+import { LobbyingMatches } from './LobbyingMatches';
+import { DatedActivity } from '../pages/lobbying/DatedActivity';
+import { DonorLookup } from './DonorLookup';
+import { FollowControl, FollowListAccess } from '../following/FollowControl';
+import { VendorJourney } from './VendorJourney';
+import { CampaignFinanceResearch, PcrResearch } from './AccountResearch';
+import { ResearchAreaHeader, useAreaSearch } from './ResearchAreaHeader';
+import { sections } from './researchSections';
 import { topicBySlug } from './researchTopics';
 import './investigation.css';
 import './researchTopic.css';
@@ -43,8 +51,19 @@ type RecordRow = {
   fields: Record<string, string | number | boolean | null>;
   citations: Citation[];
   qualifications: string[];
+  author_path?: string;
+  candidate_names?: string[];
+  campaign_accounts?: { name: string; path: string }[];
+  client_classification?: {
+    type: string;
+    industry: string | null;
+    source: string;
+    basis: string;
+  };
+  profiles?: { id: string; name: string; path: string }[];
 };
 type Result = {
+  client_filters?: { types: string[]; industries: string[] };
   sort_options?: { id: string; label: string }[];
   state: string;
   title: string;
@@ -69,6 +88,8 @@ const defaults = {
   subject: '',
   subject_kind: '',
   account_type: '',
+  client_type: '',
+  industry: '',
   doctype: 'all',
   pdf_only: '',
   sort: '',
@@ -77,6 +98,9 @@ const defaults = {
 };
 const fields: Record<string, string> = {
   amount: 'Reported amount',
+  author_role: 'Role',
+  bill_title: 'Bill',
+  campaign_account: 'Campaign account',
   itemized_amount: 'Itemized amount',
   payee_as_filed: 'Payee as filed',
   payer_registration: 'Payer registration',
@@ -87,12 +111,21 @@ const fields: Record<string, string> = {
   with_pdf: 'With a filing PDF',
   committees_with_roster: 'Committees with rosters',
 };
-type RowLabel = { singular: string; plural?: string; heading?: string; search?: string };
+type RowLabel = {
+  singular: string;
+  plural?: string;
+  heading?: string;
+  search?: string;
+};
 const overviewLabels: Record<string, RowLabel> = {
   'campaign-finance': { singular: 'account type', search: 'Account type' },
   donors: { singular: 'contributor type', search: 'Contributor type' },
   lobbying: { singular: 'reporting year', search: 'Organization name' },
-  pcr: { singular: 'annual summary', plural: 'annual summaries', search: 'Year or summary type' },
+  pcr: {
+    singular: 'annual summary',
+    plural: 'annual summaries',
+    search: 'Year or summary type',
+  },
   elections: { singular: 'election', search: 'Election ID or date' },
   bills: { singular: 'session', search: 'Session name' },
 };
@@ -112,7 +145,10 @@ const tabLabels: Record<string, RowLabel> = {
     heading: 'Payer and payee',
     search: 'Payer, payee or purpose',
   },
-  filings: { singular: 'filing', search: 'Report, committee or registration number' },
+  filings: {
+    singular: 'filing',
+    search: 'Report, committee or registration number',
+  },
   individuals: { singular: 'individual donor name', heading: 'Name as filed' },
   organizations: { singular: 'organization name', heading: 'Name as filed' },
   recipients: { singular: 'recipient', search: 'Recipient name' },
@@ -122,14 +158,21 @@ const tabLabels: Record<string, RowLabel> = {
     search: 'Contributor or recipient',
   },
   lobbyists: { singular: 'lobbyist' },
-  'clients-and-organizations': { singular: 'client organization', heading: 'Client organization' },
+  'clients-and-organizations': {
+    singular: 'client organization',
+    heading: 'Client organization',
+  },
   'reported-spending': {
     singular: 'spending report',
     heading: 'Reporting organization',
     search: 'Organization name',
   },
   registrations: { singular: 'registration', heading: 'Lobbyist' },
-  payments: { singular: 'payment', heading: 'Payer and payee', search: 'Payer, payee or purpose' },
+  payments: {
+    singular: 'payment',
+    heading: 'Payer and payee',
+    search: 'Payer, payee or purpose',
+  },
   'paying-committees': { singular: 'paying committee' },
   'participating-committees': { singular: 'participating committee' },
   'reported-contributions': {
@@ -147,20 +190,37 @@ const tabLabels: Record<string, RowLabel> = {
     plural: 'annual summaries',
     search: 'Year or summary type',
   },
-  'races-and-candidates': { singular: 'race', search: 'Race, candidate or district' },
+  'races-and-candidates': {
+    singular: 'race',
+    search: 'Race, candidate or district',
+  },
   results: { singular: 'race', search: 'Race, candidate or district' },
   districts: { singular: 'district' },
-  'historical-elections': { singular: 'election', search: 'Election ID or date' },
+  'historical-elections': {
+    singular: 'election',
+    search: 'Election ID or date',
+  },
   bills: { singular: 'bill', search: 'Bill number or title' },
-  authors: { singular: 'authorship', heading: 'Author', search: 'Author, bill number or title' },
+  authors: {
+    singular: 'authorship',
+    heading: 'Author',
+    search: 'Author, bill number or title',
+  },
   committees: { singular: 'committee', search: 'Committee name or code' },
-  votes: { singular: 'vote', heading: 'Bill', search: 'Bill number, title or motion' },
+  votes: {
+    singular: 'vote',
+    heading: 'Bill',
+    search: 'Bill number, title or motion',
+  },
   'all-filings': {
     singular: 'filing',
     search: 'Filename, folder, station, provider or FCC file ID',
   },
   advertisers: { singular: 'advertiser folder', heading: 'Advertiser folder' },
-  'stations-and-providers': { singular: 'station or provider', plural: 'stations and providers' },
+  'stations-and-providers': {
+    singular: 'station or provider',
+    plural: 'stations and providers',
+  },
 };
 const counts = new Set([
   'registrations',
@@ -228,32 +288,21 @@ function researchSourceGroups(items: RecordRow[]) {
       );
     }
   }
-  return Array.from(bySource, ([source, dates]) => ({ source, items: [...dates] }));
+  return Array.from(bySource, ([source, dates]) => ({
+    source,
+    items: [...dates],
+  }));
 }
-const expertise: Record<string, [string, string][]> = {
-  'campaign-finance': [
-    ['Committees and funds', '/money?directory=committees'],
-    ['Explore money connections', '/money/connections'],
-  ],
-  donors: [['Donors by employer', '/money/employers']],
-  lobbying: [
-    ['Registered lobbyists', '/lobbying?tab=lobbyists'],
-    ['Lobbying clients', '/lobbying?tab=principals'],
-  ],
-  vendors: [['Compare vendor names', '/money/vendor-names']],
-  elections: [
-    ['Candidates', '/candidates'],
-    ['Money by race', '/money/races/house'],
-    ['Race watch', '/elections/race-watch'],
-    ['Campaign finance', '/research/campaign-finance'],
-  ],
-  bills: [['Legislators', '/legislators?service=current']],
-  'media-buys': [['FCC filings and original PDFs', '/media-buys']],
-};
 const label = (name: string) =>
   fields[name] ?? name.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
 function value(key: string, v: RecordRow['fields'][string]) {
   if (v === null || v === '') return 'Not given';
+  if (key === 'author_role')
+    return v === 'co_author'
+      ? 'Co-author'
+      : v === 'co_chief_author'
+        ? 'Co-chief author'
+        : label(String(v));
   if (key === 'account_type' || key === 'stage' || key === 'session_type') return label(String(v));
   if (key === 'summary_type')
     return v === 'candidate'
@@ -307,6 +356,24 @@ function rowName(topic: string, tab: string, row: RecordRow) {
 }
 
 export function ResearchTopic({ topic }: { topic: string }) {
+  const location = useLocation();
+  const tab = location.searchParams.get('tab');
+  const external = sections[topic]?.find((section) => section.value === tab)?.path;
+  useEffect(() => {
+    if (!external) return;
+    const params = new URLSearchParams(location.search);
+    params.delete('tab');
+    const dest = new URL(external, window.location.origin);
+    for (const [key, value] of params) dest.searchParams.set(key, value);
+    navigate(dest.pathname + dest.search, { replace: true });
+  }, [external, location.search]);
+  if (external) return null;
+  if (topic === 'campaign-finance' && tab !== 'filings') return <CampaignFinanceResearch />;
+  if (topic === 'pcr') return <PcrResearch />;
+  return <RecordTopic topic={topic} />;
+}
+
+function RecordTopic({ topic }: { topic: string }) {
   const [state, set] = useAddressState(defaults);
   const location = useLocation(),
     position = location.pathname + location.search;
@@ -314,12 +381,24 @@ export function ResearchTopic({ topic }: { topic: string }) {
   const [draft, update, apply] = useLiveSearch(state.q, position, (q) =>
     set({ q, offset: '', version: '' }),
   );
-  const delegated = topic === 'vendors' && (!state.tab || state.tab === 'who-received-the-money');
+  const areaSearch = useAreaSearch(state.q || location.searchParams.get('name') || '', state.tab);
+  const [local, setLocal] = useAddressState({ mode: '', firm: '' });
+  const candidates =
+    topic === 'elections' && state.tab === 'races-and-candidates' && local.mode === 'candidates';
+  const dated =
+    topic === 'lobbying' && state.tab === 'lobbyists' && ['activity', 'firms'].includes(local.mode);
+  const delegated = topic === 'vendors';
+  const authorMode = topic === 'bills' && ['bills', 'authors'].includes(state.tab);
+  const authors = useRead<{ authors: { id: string; name: string }[] }>(
+    authorMode ? apiPath(['finance', 'research', 'bills', 'documented-authors']) : null,
+    { sharePending: true },
+  );
   const path = apiPath(['finance', 'research', topic], {
     ...state,
+    ...(delegated ? { tab: 'who-received-the-money', q: '', payer: '', year: '', sort: '' } : {}),
     navigation_only: delegated || undefined,
   });
-  const read = useRead<Result>(path, {
+  const read = useRead<Result>(candidates || dated ? null : path, {
     sharePending: true,
     keepPrevious: true,
   });
@@ -331,7 +410,9 @@ export function ResearchTopic({ topic }: { topic: string }) {
       name: 'Research',
       to: '/research',
     };
-  const active = data?.active_tab ?? (state.tab || held?.active_tab || ''),
+  const active = delegated
+      ? state.tab || 'overview'
+      : (data?.active_tab ?? (state.tab || held?.active_tab || 'overview')),
     tab = held?.tabs.find((t) => t.id === active)?.label;
   const rowLabel = (active === 'overview' ? overviewLabels[topic] : tabLabels[active]) ?? {
     singular: 'record',
@@ -408,6 +489,7 @@ export function ResearchTopic({ topic }: { topic: string }) {
   }
   const rowProps = {
     items: data?.findings ?? [],
+    year: state.year,
     tab: active,
     topic,
     heading: rowLabel.heading ?? label(rowLabel.singular),
@@ -417,284 +499,452 @@ export function ResearchTopic({ topic }: { topic: string }) {
     pick,
   };
   return (
-    <main id="main" className="f-page inv-main inv-research-topic">
+    <main
+      id="main"
+      className="f-page inv-main inv-research-topic"
+      onInputCapture={areaSearch.capture}
+    >
       <div className="inv-content f-content">
-        <BackLink {...back} />
-        <header className="inv-topic-heading">
-          <h1 tabIndex={-1}>{title}</h1>
-          {topicBySlug[topic] && <p>{topicBySlug[topic].description}</p>}
-        </header>
-        {held && (
-          <Tabs
-            label={title + ' sections'}
-            value={active}
-            tabs={held.tabs.map((t) => ({ value: t.id, label: t.label }))}
-            onChange={(tab) => {
-              toggleFilters(false);
-              next({
-                tab,
-                chamber: tab === 'bills' ? state.chamber : '',
-                q: '',
-                year: '',
-                payer: '',
-                subject: '',
-                subject_kind: '',
-                account_type: '',
-                doctype: 'all',
-                pdf_only: '',
-                sort: '',
-              });
-            }}
+        {sections[topic] ? (
+          <ResearchAreaHeader
+            topic={topic}
+            active={active}
+            query={areaSearch.query}
+            onChange={() => toggleFilters(false)}
           />
+        ) : (
+          <>
+            <BackLink {...back} />
+            <header className="inv-topic-heading">
+              <h1 tabIndex={-1}>{title}</h1>
+              {topicBySlug[topic] && <p>{topicBySlug[topic].description}</p>}
+            </header>
+            {held && (
+              <Tabs
+                manualActivation
+                label={title + ' sections'}
+                value={active}
+                tabs={held.tabs.map((t) => ({ value: t.id, label: t.label }))}
+                onChange={(tab) => {
+                  toggleFilters(false);
+                  navigate(
+                    withFrom(
+                      hrefFor('research-topic', { topic }, { tab, q: areaSearch.query() }),
+                      location.searchParams.get('from'),
+                    ),
+                  );
+                }}
+              />
+            )}
+          </>
+        )}
+        {topic === 'donors' && !sections.donors.some((s) => s.value === active) && tab && (
+          <h2>{tab}</h2>
         )}
         {defaultLegislationOverview && data?.state === 'ready' && !overview && (
           <p role="status">
             {data.total === 0 ? 'No sessions found' : 'Session figures are unavailable'}
           </p>
         )}
+        {topic === 'donors' && active === 'overview' && (
+          <DonorLookup
+            from={position}
+            year={state.year}
+            query={location.searchParams.get('name') ?? state.q}
+            change={(name) => {
+              const p = new URLSearchParams(location.search);
+              p.delete('q');
+              if (name) p.set('name', name);
+              else p.delete('name');
+              navigate(location.pathname + (p.size ? '?' + p : ''), {
+                replace: true,
+                preserveFocus: true,
+              });
+            }}
+          />
+        )}
         {overview && <ResearchOverview summary={overview} from={position} />}
-        {vendorRanking && <VendorRanking />}
-        <RecordContainer
-          className={overviewRecords ? 'inv-overview-evidence' : undefined}
-          open={(overviewRecords && Boolean(state.q || state.year || selected.size)) || undefined}
-        >
-          {overviewRecords && <summary>Browse {plural} and sources</summary>}
-          {!vendorRanking && !defaultLegislationOverview && (
-            <>
-              <form
-                className="inv-controls inv-topic-search"
-                role="search"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  apply();
-                }}
-              >
-                <label>
-                  {topic === 'lobbying' && active === 'overview'
-                    ? 'Search by organization'
-                    : 'Search ' + plural}
-                  <input
-                    type="search"
-                    enterKeyHint="search"
-                    placeholder={rowLabel.search}
-                    maxLength={200}
-                    value={draft}
-                    onChange={(e) => update(e.target.value)}
-                  />
-                </label>
-                <button type="submit" className="f-btn f-btn-secondary">
-                  Search
-                </button>
-                {visibleYear && (
-                  <button
-                    type="button"
-                    aria-expanded={showFilters}
-                    className="f-btn f-btn-secondary"
-                    onClick={() => toggleFilters(!showFilters)}
+        {delegated && <VendorJourney tab={active} />}
+        {topic === 'elections' && active === 'races-and-candidates' && (
+          <label className="inv-controls">
+            Show
+            <select
+              aria-label="Races or candidates"
+              value={candidates ? 'candidates' : ''}
+              onChange={(e) => setLocal({ mode: e.target.value }, { replace: false })}
+            >
+              <option value="">Races</option>
+              <option value="candidates">Candidates</option>
+            </select>
+          </label>
+        )}
+        {candidates && <People embeddedCandidates />}
+        {topic === 'lobbying' && active === 'lobbyists' && (
+          <label className="inv-controls">
+            Browse lobbyists
+            <select
+              aria-label="Browse lobbyists"
+              value={local.mode}
+              onChange={(e) => setLocal({ mode: e.target.value, firm: '' }, { replace: false })}
+            >
+              <option value="">Registered lobbyists</option>
+              <option value="activity">Lobbyist activity</option>
+              <option value="firms">Lobbying firms</option>
+            </select>
+          </label>
+        )}
+        {!candidates && (
+          <>
+            <RecordContainer
+              className={overviewRecords ? 'inv-overview-evidence' : undefined}
+              open={
+                (overviewRecords && Boolean(state.q || state.year || selected.size)) || undefined
+              }
+            >
+              {overviewRecords && <summary>Browse {plural} and sources</summary>}
+              {!vendorRanking && !defaultLegislationOverview && (
+                <>
+                  <form
+                    className="inv-controls inv-topic-search"
+                    role="search"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      apply();
+                    }}
                   >
-                    Filters
-                  </button>
-                )}
-              </form>
-              {showFilters && (
-                <ResearchFilters
-                  key={[
-                    topic,
-                    active,
-                    state.year,
-                    state.account_type,
-                    state.payer,
-                    state.doctype,
-                    state.pdf_only,
-                  ].join(':')}
-                  state={state}
-                  topic={topic}
-                  tab={active}
-                  update={next}
-                  defaultYear={data?.scope.year}
+                    <label>
+                      {topic === 'lobbying' && active === 'overview'
+                        ? 'Search by organization'
+                        : authorMode
+                          ? 'Search by bill number, title or author'
+                          : topic === 'lobbying' && active === 'lobbyists'
+                            ? 'Search lobbyists, firms and clients'
+                            : topic === 'lobbying' && active === 'clients-and-organizations'
+                              ? 'Search clients by name, registration or industry'
+                              : 'Search ' + plural}
+                      <input
+                        type="search"
+                        enterKeyHint="search"
+                        placeholder={authorMode ? 'Bill number, title or author' : rowLabel.search}
+                        maxLength={200}
+                        value={draft}
+                        onChange={(e) => update(e.target.value)}
+                      />
+                    </label>
+                    <button type="submit" className="f-btn f-btn-secondary">
+                      Search
+                    </button>
+                    {authorMode && (
+                      <label>
+                        By author
+                        <select
+                          aria-label="By author"
+                          value={active === 'authors' ? state.subject || 'any' : 'all'}
+                          onChange={(e) => {
+                            const author = e.target.value;
+                            next({
+                              tab: author === 'all' ? 'bills' : 'authors',
+                              q: areaSearch.query(),
+                              chamber: '',
+                              subject: ['all', 'any'].includes(author) ? '' : author,
+                              subject_kind: ['all', 'any'].includes(author) ? '' : 'legislator',
+                            });
+                          }}
+                        >
+                          <option value="all">All bills</option>
+                          <option value="any">Every author</option>
+                          {authors.data?.authors?.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    {authors.failed && authorMode && (
+                      <button
+                        type="button"
+                        className="f-btn f-btn-secondary"
+                        onClick={authors.retry}
+                      >
+                        Retry author names
+                      </button>
+                    )}
+                    {topic === 'lobbying' && active === 'clients-and-organizations' && (
+                      <>
+                        <label>
+                          Client type
+                          <select
+                            aria-label="Client type"
+                            value={state.client_type}
+                            onChange={(e) => next({ client_type: e.target.value })}
+                          >
+                            <option value="">Any client type</option>
+                            {(held?.client_filters?.types || []).map((t) => (
+                              <option key={t}>{t}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          Industry
+                          <select
+                            aria-label="Industry"
+                            value={state.industry}
+                            onChange={(e) => next({ industry: e.target.value })}
+                          >
+                            <option value="">Any industry</option>
+                            {(held?.client_filters?.industries || []).map((t) => (
+                              <option key={t}>{t}</option>
+                            ))}
+                          </select>
+                        </label>
+                        {(state.client_type || state.industry) && (
+                          <button
+                            type="button"
+                            className="f-btn f-btn-secondary"
+                            onClick={() => next({ client_type: '', industry: '' })}
+                          >
+                            Clear client filters
+                          </button>
+                        )}
+                      </>
+                    )}
+                    {visibleYear && (
+                      <button
+                        type="button"
+                        aria-expanded={showFilters}
+                        className="f-btn f-btn-secondary"
+                        onClick={() => toggleFilters(!showFilters)}
+                      >
+                        Filters
+                      </button>
+                    )}
+                  </form>
+                  {showFilters && (
+                    <ResearchFilters
+                      key={[
+                        topic,
+                        active,
+                        state.year,
+                        state.account_type,
+                        state.payer,
+                        state.doctype,
+                        state.pdf_only,
+                      ].join(':')}
+                      state={state}
+                      topic={topic}
+                      tab={active}
+                      update={next}
+                      defaultYear={data?.scope.year}
+                    />
+                  )}
+                  {(state.subject ||
+                    state.session ||
+                    state.chamber ||
+                    state.year ||
+                    state.payer ||
+                    state.account_type ||
+                    state.doctype === 'orders' ||
+                    state.pdf_only) && (
+                    <div className="inv-controls">
+                      <span>
+                        {[
+                          state.year,
+                          state.session && (data?.session_name || 'Selected session'),
+                          state.chamber && label(state.chamber),
+                          state.subject &&
+                            (state.subject_kind === 'client'
+                              ? 'Client #' + state.subject
+                              : state.subject_kind === 'legislator'
+                                ? authors.data?.authors.find((a) => a.id === state.subject)?.name ||
+                                  'Selected legislator'
+                                : 'As filed · ' + state.subject),
+                          state.payer && 'Payer ' + state.payer,
+                          state.account_type.replaceAll('_', ' '),
+                          state.doctype === 'orders' && 'Orders and contracts',
+                          state.pdf_only && 'Has filing PDF',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                      <button
+                        className="f-btn f-btn-secondary"
+                        onClick={() =>
+                          next({
+                            year: '',
+                            session: '',
+                            chamber: '',
+                            payer: '',
+                            subject: '',
+                            subject_kind: '',
+                            account_type: '',
+                            doctype: 'all',
+                            pdf_only: '',
+                          })
+                        }
+                      >
+                        Clear all
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+              {topic === 'lobbying' && active === 'lobbyists' && (
+                <DatedActivity
+                  key={local.mode + local.firm}
+                  firms={local.mode === 'firms'}
+                  firm={local.firm}
+                  query={state.q}
+                  compact={!dated}
                 />
               )}
-              {(state.subject ||
-                state.session ||
-                state.chamber ||
-                state.year ||
-                state.payer ||
-                state.account_type ||
-                state.doctype === 'orders' ||
-                state.pdf_only) && (
-                <div className="inv-controls">
-                  <span>
-                    {[
-                      state.year,
-                      state.session && (data?.session_name || 'Selected session'),
-                      state.chamber && label(state.chamber),
-                      state.subject &&
-                        (state.subject_kind === 'client'
-                          ? 'Client #'
-                          : state.subject_kind === 'legislator'
-                            ? 'Legislator '
-                            : 'As filed · ') + state.subject,
-                      state.payer && 'Payer ' + state.payer,
-                      state.account_type.replaceAll('_', ' '),
-                      state.doctype === 'orders' && 'Orders and contracts',
-                      state.pdf_only && 'Has filing PDF',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
+              {topic === 'lobbying' && active === 'clients-and-organizations' && (
+                <p>
+                  Client type and industry are shown where an organization or public filing
+                  identifies them
+                </p>
+              )}
+              {read.loading && !dated && <p role="status">Loading records…</p>}
+              {held && !actual && (
+                <section aria-live="polite">
+                  <p>
+                    {read.failed ? 'Previous results' : 'Updating results…'}
+                    {typeof held.scope.q === 'string' && held.scope.q
+                      ? ' · ' + held.scope.q
+                      : ''} · {held.tabs.find((t) => t.id === held.active_tab)?.label}
+                    {held.scope.subject ? ' · ' + String(held.scope.subject) : ''}
+                    {held.scope.year ? ' · ' + String(held.scope.year) : ''}
+                    {held.scope.payer ? ' · ' + String(held.scope.payer) : ''}
+                    {held.scope.account_type ? ' · ' + String(held.scope.account_type) : ''}
+                    {held.scope.doctype === 'orders' ? ' · Orders and contracts' : ''}
+                    {held.scope.pdf_only ? ' · Has filing PDF' : ''}
+                  </p>
+                  {held.findings.length > 0 && (
+                    <ul>
+                      {held.findings.map((r) => (
+                        <li key={r.id}>{rowName(topic, held.active_tab, r)}</li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )}
+              {read.failed && (
+                <div role="alert">
+                  <p>{read.changed ? 'The source changed' : 'Couldn’t load the records'}</p>
                   <button
-                    className="f-btn f-btn-secondary"
-                    onClick={() =>
-                      next({
-                        year: '',
-                        session: '',
-                        chamber: '',
-                        payer: '',
-                        subject: '',
-                        subject_kind: '',
-                        account_type: '',
-                        doctype: 'all',
-                        pdf_only: '',
-                      })
-                    }
+                    className="f-btn"
+                    onClick={() => (read.changed ? next({}) : read.retry())}
                   >
-                    Clear all
+                    Try again
                   </button>
                 </div>
               )}
-            </>
-          )}
-          {read.loading && <p role="status">Loading records…</p>}
-          {held && !actual && (
-            <section aria-live="polite">
-              <p>
-                {read.failed ? 'Previous results' : 'Updating results…'}
-                {typeof held.scope.q === 'string' && held.scope.q
-                  ? ' · ' + held.scope.q
-                  : ''} · {held.tabs.find((t) => t.id === held.active_tab)?.label}
-                {held.scope.subject ? ' · ' + String(held.scope.subject) : ''}
-                {held.scope.year ? ' · ' + String(held.scope.year) : ''}
-                {held.scope.payer ? ' · ' + String(held.scope.payer) : ''}
-                {held.scope.account_type ? ' · ' + String(held.scope.account_type) : ''}
-                {held.scope.doctype === 'orders' ? ' · Orders and contracts' : ''}
-                {held.scope.pdf_only ? ' · Has filing PDF' : ''}
-              </p>
-              {held.findings.length > 0 && (
-                <ul>
-                  {held.findings.map((r) => (
-                    <li key={r.id}>{rowName(topic, held.active_tab, r)}</li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
-          {read.failed && (
-            <div role="alert">
-              <p>{read.changed ? 'The source changed' : 'Couldn’t load the records'}</p>
-              <button className="f-btn" onClick={() => (read.changed ? next({}) : read.retry())}>
-                Try again
-              </button>
-            </div>
-          )}
-          {data?.gaps.map((g) => (
-            <p className="inv-muted" key={g}>
-              {g}
-            </p>
-          ))}
-          {data?.state === 'ready' && !vendorRanking && !defaultLegislationOverview && (
-            <>
-              <div className="inv-topic-results-bar">
-                <span role="status">
-                  {data.total === 0
-                    ? 'No matching ' + plural
-                    : data.total?.toLocaleString('en-US') +
-                      ' ' +
-                      (data.total === 1 ? rowLabel.singular : plural)}
-                </span>
-                {canUseWorkspace && <SaveSearch context={context} />}
-              </div>
-              {data.sort_options && data.sort_options.length > 1 && (
-                <div className="inv-controls">
-                  <label>
-                    Sort by
-                    <select value={state.sort} onChange={(e) => next({ sort: e.target.value })}>
-                      {data.sort_options.map((o) => (
-                        <option key={o.id} value={o.id}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-              )}
-              {topic === 'media-buys' && <FilingMatchNote tab={active} />}
-              <ResearchRows key={scopeKey} {...rowProps} />
-              {(data.has_more || offset > 0) && (
-                <nav className="inv-controls" aria-label="Result pages">
-                  {offset > 0 && (
-                    <button
-                      className="f-btn f-btn-secondary"
-                      onClick={() =>
-                        set(
-                          {
-                            offset: String(Math.max(0, offset - 25)),
-                            version: data.source_version ?? '',
-                          },
-                          { replace: false },
-                        )
-                      }
-                    >
-                      Previous
-                    </button>
-                  )}
-                  {data.has_more && (
-                    <button
-                      className="f-btn f-btn-secondary"
-                      onClick={() =>
-                        set(
-                          {
-                            offset: String(offset + 25),
-                            version: data.source_version ?? '',
-                          },
-                          { replace: false },
-                        )
-                      }
-                    >
-                      Next
-                    </button>
-                  )}
-                </nav>
-              )}
-              {canUseWorkspace && data.source_version && !!data.total && (
-                <aside
-                  ref={barRef}
-                  className="discovery-selection inv-topic-selection"
-                  data-selected={persistentBar || undefined}
-                  aria-label="Report actions"
-                >
-                  {selected.size > 0 && <p>{selected.size.toLocaleString('en-US')} selected</p>}
-                  <KeepFindings
-                    context={context}
-                    sourceVersion={data.source_version}
-                    findings={[...selected.values()]}
-                    allFilteredCount={data.total}
-                  />
-                </aside>
-              )}
-            </>
-          )}
-        </RecordContainer>
-        {(topic !== 'vendors' || vendorRanking) && expertise[topic] && (
-          <nav className="inv-topic-ways" aria-labelledby="topic-ways-heading">
-            <h2 id="topic-ways-heading">Other ways in</h2>
-            <div>
-              {expertise[topic].map(([name, url]) => (
-                <Link key={url} to={withFrom(url, position)}>
-                  {name} <Arrow />
-                </Link>
+              {data?.gaps.map((g) => (
+                <p className="inv-muted" key={g}>
+                  {g}
+                </p>
               ))}
-            </div>
-          </nav>
+              {data?.state === 'ready' && !vendorRanking && !defaultLegislationOverview && (
+                <>
+                  <div className="inv-topic-results-bar">
+                    <span role="status">
+                      {data.total === 0
+                        ? active === 'clients-and-organizations' &&
+                          (state.client_type || state.industry)
+                          ? 'No clients have a sourced match for these filters'
+                          : 'No matching ' + plural
+                        : data.total?.toLocaleString('en-US') +
+                          ' ' +
+                          (data.total === 1 ? rowLabel.singular : plural)}
+                    </span>
+                    {canUseWorkspace && <SaveSearch context={context} />}
+                  </div>
+                  {data.sort_options && data.sort_options.length > 1 && (
+                    <div className="inv-controls">
+                      <label>
+                        Sort by
+                        <select value={state.sort} onChange={(e) => next({ sort: e.target.value })}>
+                          {data.sort_options.map((o) => (
+                            <option key={o.id} value={o.id}>
+                              {o.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  )}
+                  {topic === 'media-buys' && <FilingMatchNote tab={active} />}
+                  {topic === 'donors' && active === 'individuals' && <FollowListAccess />}
+                  <ResearchRows key={scopeKey} {...rowProps} />
+                  {(data.has_more || offset > 0) && (
+                    <nav className="inv-controls" aria-label="Result pages">
+                      {offset > 0 && (
+                        <button
+                          className="f-btn f-btn-secondary"
+                          onClick={() =>
+                            set(
+                              {
+                                offset: String(Math.max(0, offset - 25)),
+                                version: data.source_version ?? '',
+                              },
+                              { replace: false },
+                            )
+                          }
+                        >
+                          Previous
+                        </button>
+                      )}
+                      {data.has_more && (
+                        <button
+                          className="f-btn f-btn-secondary"
+                          onClick={() =>
+                            set(
+                              {
+                                offset: String(offset + 25),
+                                version: data.source_version ?? '',
+                              },
+                              { replace: false },
+                            )
+                          }
+                        >
+                          Next
+                        </button>
+                      )}
+                    </nav>
+                  )}
+                  {canUseWorkspace && data.source_version && !!data.total && (
+                    <aside
+                      ref={barRef}
+                      className="discovery-selection inv-topic-selection"
+                      data-selected={persistentBar || undefined}
+                      aria-label="Report actions"
+                    >
+                      {selected.size > 0 && <p>{selected.size.toLocaleString('en-US')} selected</p>}
+                      <KeepFindings
+                        context={context}
+                        sourceVersion={data.source_version}
+                        findings={[...selected.values()]}
+                        allFilteredCount={data.total}
+                      />
+                    </aside>
+                  )}
+                </>
+              )}
+              {topic === 'lobbying' &&
+                !dated &&
+                ['lobbyists', 'clients-and-organizations'].includes(active) &&
+                state.q &&
+                !state.client_type &&
+                !state.industry && (
+                  <>
+                    <LobbyingMatches tab={active} query={state.q} />
+                    {active === 'clients-and-organizations' && (
+                      <DatedActivity query={state.q} compact />
+                    )}
+                  </>
+                )}
+            </RecordContainer>
+          </>
         )}
         {active === 'all-filings' && data?.filing_about && (
           <FilingGuide about={data.filing_about} />
@@ -719,6 +969,7 @@ export function ResearchTopic({ topic }: { topic: string }) {
 
 function ResearchRows({
   items,
+  year,
   tab,
   heading,
   topic,
@@ -728,6 +979,7 @@ function ResearchRows({
   pick,
 }: {
   items: RecordRow[];
+  year: string;
   tab: string;
   heading: string;
   topic: string;
@@ -765,12 +1017,15 @@ function ResearchRows({
   };
   const keys = Object.keys(items[0].fields).filter((k) => !['payer', 'payee_as_filed'].includes(k));
   const common = preferred[tab]?.filter((k) => keys.includes(k)) ?? [];
-  const columns = (common.length ? common : keys).slice(0, 4);
+  const columns =
+    tab === 'authors' && keys.includes('author_role')
+      ? ['author_role', 'bill_title', 'campaign_account']
+      : (common.length ? common : keys).slice(0, 4);
   function identity(r: RecordRow) {
     const title = rowName(topic, tab, r);
     const name =
       r.path && !['all-filings', 'giving-history', 'contributions'].includes(tab) ? (
-        <Link to={withFrom(r.path, position)}>{title}</Link>
+        <Link to={withFrom(r.author_path ?? r.path, position)}>{title}</Link>
       ) : (
         title
       );
@@ -786,6 +1041,42 @@ function ResearchRows({
                 </span>
               )}
             {name}
+            {r.client_classification && (
+              <small className="inv-filing-context">
+                {[r.client_classification.type, r.client_classification.industry]
+                  .filter(Boolean)
+                  .join(' · ')}{' '}
+                ·{' '}
+                <a
+                  href={r.client_classification.source}
+                  title={r.client_classification.basis}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Classification source
+                </a>
+              </small>
+            )}
+            {r.profiles?.map((profile) => (
+              <Link
+                key={profile.id}
+                to={withFrom(
+                  profile.path + (year ? '?' + new URLSearchParams({ year }) : ''),
+                  position,
+                )}
+              >
+                Confirmed records for {profile.name}
+              </Link>
+            ))}
+            {topic === 'donors' && tab === 'individuals' && r.path && (
+              <FollowControl
+                compact
+                role="donor"
+                subjectKind="spelling"
+                subjectKey={r.title}
+                label={r.title}
+              />
+            )}
             {tab === 'all-filings' && r.fields.folder && (
               <span className="inv-filing-context">{r.fields.folder}</span>
             )}
@@ -817,6 +1108,56 @@ function ResearchRows({
     );
   }
   function fact(r: RecordRow, k: string) {
+    if (tab === 'races-and-candidates' && k === 'candidate_names' && r.candidate_names?.length) {
+      return r.candidate_names.map((name, index) => (
+        <Fragment key={index}>
+          {index > 0 && ', '}
+          <Link
+            to={withFrom(
+              hrefFor(
+                'research-topic',
+                { topic: 'elections' },
+                {
+                  tab,
+                  mode: 'candidates',
+                  q: name,
+                  year: String(r.fields.election_date || '').slice(0, 4),
+                },
+              ),
+              position,
+            )}
+          >
+            {name}
+          </Link>
+        </Fragment>
+      ));
+    }
+    if (tab === 'authors' && k === 'campaign_account')
+      return r.campaign_accounts?.length ? (
+        <span className="inv-author-accounts">
+          {r.campaign_accounts.map((account) => (
+            <Link key={account.path} to={withFrom(account.path, position)}>
+              {account.name}
+            </Link>
+          ))}
+        </span>
+      ) : (
+        'No campaign account linked'
+      );
+    if (tab === 'authors' && k === 'bill_title' && r.path) {
+      const number = String(r.fields.bill || '').match(/(HF|SF)([0-9]+)$/);
+      return (
+        <Link to={withFrom(r.path, position)}>
+          {number && (
+            <span className="inv-record-bill-number">
+              {number[1]} {number[2]}
+            </span>
+          )}
+          {String(r.fields[k])}
+        </Link>
+      );
+    }
+
     if (tab === 'all-filings' && k === 'station' && r.fields.service)
       return (
         <>

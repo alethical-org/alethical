@@ -63,6 +63,7 @@ def directory(
     limit: int = 50,
     offset: int = 0,
     now: datetime | None = None,
+    rows_only: bool = False,
 ) -> dict:
     now = now or read_time()
     today = now.astimezone(ZoneInfo("America/Chicago")).date()
@@ -403,6 +404,8 @@ def directory(
             item["confirmed_record_count"] = record_counts[row.id]
             item["record_notes"] = record_notes[row.id]
         result.append(item)
+    if rows_only:
+        return {"rows": result, "total": total}
     years = list(
         db.scalars(
             select(cast(extract("year", candidate.election_date), Integer))

@@ -286,6 +286,7 @@ def test_finance_discovery_routes_require_access(finance_api):
         "committees?q=danchik",
         "lobbying/lobbyists?q=danchik",
         "lobbying/principals?q=health",
+        "lobbying/activity?firms=true",
     ]:
         assert finance_api.get("/api/v1/finance/" + path).status_code == 401
 
@@ -429,3 +430,317 @@ def test_committee_search_preserves_a_register_whose_rows_are_unavailable(
     assert group["state"] == "unavailable"
     assert group["total"] is None
     assert group["reason"] == "rows_replaced"
+
+
+def test_record_lookup_keeps_proven_officer_roles_together(finance_api, finance_db):
+    result = get(finance_api, "finance/record-lookup", q="Datwyler")
+    confirmed = result["confirmed"]
+    assert len(confirmed) == 1
+    assert confirmed[0]["name"] == "Thomas Datwyler"
+    assert {r["detail"].split(" · ")[0] for r in confirmed[0]["roles"]} == {
+        "Rescue Minnesota",
+        "Doug Wardlow for Attorney General",
+    }
+    assert all(
+        r["source"].endswith("1628_Conciliation_Agreement.pdf")
+        for r in confirmed[0]["roles"]
+    )
+    assert len(result["printed"]) == 3
+
+
+def test_record_lookup_opens_exact_party_registration(finance_api, finance_db):
+    snapshot = _register(finance_db, filer_count=1)
+    _filer(
+        finance_db,
+        snapshot,
+        "32108",
+        name="District Party",
+        kind=m.CampaignFinanceFilerKind.party_unit,
+    )
+    result = get(finance_api, "finance/record-lookup", q="#32108")
+    (row,) = result["confirmed"]
+    assert (row["registration"], row["type"], row["path"]) == (
+        "32108",
+        "Party unit",
+        "/money/committees/32108",
+    )
+
+
+def test_record_lookup_reaches_registration_only_clients_and_outside_payees(finance_db):
+    from urllib.parse import parse_qs, urlsplit
+    from alethical.api.services.finance_record_lookup import lookup
+
+    groups = [
+        {
+            "results": [
+                {
+                    "kind": "principal",
+                    "entity_id": 314,
+                    "name": "Union",
+                    "linkable": False,
+                },
+                {
+                    "kind": "payment_name",
+                    "role": "independent_vendor",
+                    "name": "Union print",
+                },
+            ],
+            "state": "reported",
+            "has_more": False,
+        }
+    ]
+    found = lookup(finance_db, "Union", {"groups": groups}, 10)
+    client = urlsplit(found["confirmed"][0]["path"])
+    assert client.path == "/research/lobbying"
+    assert parse_qs(client.query) == {
+        "tab": ["registrations"],
+        "subject_kind": ["client"],
+        "subject": ["314"],
+    }
+    outside = urlsplit(found["printed"][0]["path"])
+    assert outside.path == "/money/names" and parse_qs(outside.query) == {
+        "q": ["Union print"],
+        "role": ["payee"],
+    }
+
+
+def test_city_classification_uses_a_held_registration_and_census_identifier():
+    from alethical.api.services.lobbying import client_classifications
+
+    labels = client_classifications()
+    assert (
+        labels["2082"]["type"] == "Public body" and "2717000" in labels["2082"]["basis"]
+    )
+    assert labels["2082"]["industry"] is None
+    assert labels["2082"]["source"].startswith("https://tigerweb.geo.census.gov/")
+
+
+def test_lobbying_client_filters_have_sources_and_keep_unclassified_clients(
+    finance_api, finance_db
+):
+    active, _, _ = _pair(finance_db)
+    for position, client, name in [
+        (100, 545, "MN Trucking Assn"),
+        (101, 552, "MN Nurses Assn"),
+        (102, 999901, "Unclassified Trucking Association"),
+    ]:
+        finance_db.add(
+            m.LobbyistAssociation(
+                snapshot_id=active.id,
+                registration_number="141",
+                position=position,
+                entity_id=client,
+                principal_name=name,
+            )
+        )
+    active.association_count += 3
+    finance_db.commit()
+
+    def clients(**args):
+        return get(finance_api, "finance/lobbying/principals", **args)
+
+    area = get(
+        finance_api,
+        "finance/research/lobbying",
+        tab="clients-and-organizations",
+        client_type="Association",
+        industry="Trucking",
+    )
+    assert area["total"] == 1
+    assert area["findings"][0]["fields"]["client_id"] == "545"
+    assert (
+        area["findings"][0]["client_classification"]["source"]
+        == "https://www.mntrucking.org/about-the-mta"
+    )
+    assert "Trucking" in area["client_filters"]["industries"]
+    selected = clients(client_type="Association", industry="Trucking")
+    assert selected["total"] == 1
+    assert selected["principals"][0]["entity_id"] == 545
+    assert (
+        selected["principals"][0]["classification"]["source"]
+        == "https://www.mntrucking.org/about-the-mta"
+    )
+    assert clients(client_type="Union", industry="Trucking")["total"] == 0
+    assert (
+        clients(
+            client_type="Other or unclassified", q="Unclassified Trucking Association"
+        )["principals"][0]["classification"]
+        is None
+    )
+    assert (
+        clients(q="Health care", industry="Health care")["principals"][0]["entity_id"]
+        == 552
+    )
+
+
+def test_lobbying_activity_keeps_agenda_firm_and_testimony_distinct(finance_api):
+    public = get(
+        finance_api, "finance/lobbying/activity", firms=True, firm="Taft Advisors"
+    )
+    assert public["total"] == 1
+    row = public["rows"][0]
+    assert (row["registration"], row["entity_id"], row["date"]) == (
+        "1772",
+        "545",
+        "2025-03-10",
+    )
+    assert "listed" in row["activity"].lower() and "testified" in row["note"]
+    assert {s["page"] for s in row["sources"]} == {1, 115}
+    assert all(
+        s["url"].startswith("https://") and "#" not in s["url"] for s in row["sources"]
+    )
+    assert (
+        get(finance_api, "finance/lobbying/activity", q="Cook")["rows"][0]["firm"]
+        is None
+    )
+    assert (
+        get(finance_api, "finance/lobbying/activity", registration="999999")["total"]
+        == 0
+    )
+
+
+def test_lookup_finds_documented_account_absent_from_register_by_number_and_name(
+    finance_api, finance_db
+):
+    _register(finance_db, filer_count=0)
+    for query in ["#41301", "Rescue Minnesota"]:
+        result = get(finance_api, "finance/record-lookup", q=query)
+        row = result["confirmed"][0]
+        assert (row["name"], row["registration"], row["type"], row["path"]) == (
+            "Rescue Minnesota",
+            "41301",
+            "Independent expenditure political committee",
+            "/money/committees/41301",
+        )
+        assert "1628_Conciliation_Agreement.pdf" in row["roles"][0]["source"]
+    answer = get(
+        finance_api, "finance/role-records", view="officers", committee="41301"
+    )
+    assert answer["documented_account"]["year"] == 2022
+    assert answer["documented_account"]["citation"]["locator"].startswith(
+        "Board conciliation agreement"
+    )
+    assert (
+        answer["findings"][0]["fields"]["period"]
+        == "June 2022 · exact service dates unconfirmed"
+    )
+    assert not get(
+        finance_api, "finance/role-records", view="officers", committee="00000"
+    )["documented_account"]
+
+
+def test_lookup_promotes_the_one_documented_chamber_organization_without_merging_funds_or_payees(
+    finance_db,
+):
+    from alethical.api.services.finance_record_lookup import lookup
+
+    matches = [
+        {
+            "kind": "committee",
+            "name": f"Chamber fund {i}",
+            "filer_kind": "political_committee_or_fund",
+            "registration_number": str(40000 + i),
+        }
+        for i in range(9)
+    ]
+    matches += [
+        {
+            "kind": "principal",
+            "entity_id": 444,
+            "name": "MN Chamber of Commerce",
+            "linkable": True,
+            "latest_reported_year": 2025,
+        },
+        {"kind": "payment_name", "name": "MN Chamber of Commerce", "role": "vendor"},
+    ]
+    money = {"groups": [{"state": "reported", "has_more": True, "results": matches}]}
+    for q in ["Chamber", "MN Chamber of Commerce", "Minnesota Chamber of Commerce"]:
+        result = lookup(finance_db, q, money, 8)
+        org = result["confirmed"][0]
+        assert (org["name"], org["path"]) == (
+            "Minnesota Chamber of Commerce",
+            "/lobbying/principals/444",
+        )
+        roles = {r["role"]: r for r in org["roles"]}
+        assert "MN Chamber of Commerce" in roles["Lobbying entity"]["detail"]
+        assert "board-41047-2022-D-0?page=4" in roles["Donor"]["source"]
+        assert (
+            "2022" in roles["Donor"]["detail"]
+            and "Pro Jobs Majority" in roles["Donor"]["detail"]
+        )
+        assert "HF 5" in roles["Bill position"]["detail"] and roles["Bill position"][
+            "source"
+        ].startswith("https://www.house.mn.gov/")
+        assert sum(r["path"] == org["path"] for r in result["confirmed"]) == 1
+        assert (
+            len(
+                [
+                    r
+                    for r in result["confirmed"]
+                    if r["path"].startswith("/money/committees/")
+                ]
+            )
+            == 9
+        )
+        assert any(
+            r["name"] == "MN Chamber of Commerce"
+            and r["type"] == "Identity unconfirmed"
+            for r in result["printed"]
+        )
+    assert all(
+        r["path"] != "/lobbying/principals/444"
+        for r in lookup(finance_db, "Minnesota Twins", {"groups": []}, 8)["confirmed"]
+    )
+
+
+def test_record_lookup_keeps_the_two_documented_demuth_accounts_and_register_names(
+    finance_api, finance_db
+):
+    snap = _register(finance_db, filer_count=2)
+    cases = (
+        (
+            "18334",
+            "Lisa Demuth for House of Representatives",
+            "Demuth, Lisa House Committee",
+        ),
+        ("19287", "Lisa Demuth for Governor", "Demuth, Lisa Governor Committee"),
+    )
+    for number, _, filed in cases:
+        _filer(finance_db, snap, number, name=filed)
+    for number, title, filed in cases:
+        for query in (title, "#" + number, number):
+            row = get(finance_api, "finance/record-lookup", q=query)["confirmed"][0]
+            assert (row["name"], row["registration"], row["path"]) == (
+                title,
+                number,
+                "/money/committees/" + number,
+            )
+            assert {r["role"]: r["detail"] for r in row["roles"]} == {
+                "Public subsidy agreement": title,
+                "Board register": filed,
+            }
+            assert all(number in r["source"] for r in row["roles"])
+    both = get(finance_api, "finance/record-lookup", q="Lisa Demuth")["confirmed"]
+    assert {(r["name"], r["registration"]) for r in both[:2]} == {
+        (name, reg) for reg, name, _ in cases
+    }
+
+
+def test_changed_source_keeps_other_chamber_results(finance_db, monkeypatch):
+    from fastapi import HTTPException
+    from alethical.api.services import finance_record_lookup
+
+    def changed():
+        raise HTTPException(503, "Source changed")
+
+    monkeypatch.setattr(finance_record_lookup, "_chamber_records", changed)
+    group = {
+        "state": "reported",
+        "has_more": False,
+        "results": [
+            {"kind": "principal", "entity_id": 444, "name": "MN Chamber of Commerce"}
+        ],
+    }
+    answer = finance_record_lookup.lookup(finance_db, "Chamber", {"groups": [group]}, 8)
+    assert answer["partial"]
+    assert [r["role"] for r in answer["confirmed"][0]["roles"]] == ["Lobbying entity"]

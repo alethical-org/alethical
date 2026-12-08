@@ -145,7 +145,7 @@ describe('the Finance shell', () => {
     expect(container.querySelector('header.f-nav')?.textContent).not.toContain('Finance');
     expect(container.querySelector('header [role="search"]')).toBeNull();
     expect(container.querySelectorAll('main [role="search"]')).toHaveLength(1);
-    expect(container.querySelector('h1')?.textContent).toBe('What are you investigating?');
+    expect(container.querySelector('h1')?.textContent).toBe('Dashboard');
     expect(document.title).toBe('Dashboard · Alethical.AI');
   });
 
@@ -155,18 +155,58 @@ describe('the Finance shell', () => {
       text: a.textContent ?? '',
       href: a.getAttribute('href') ?? '',
     }));
-    expect(links.find((link) => link.text === 'Candidates')?.href).toBe('/candidates?from=%2Fhome');
-    expect(links.find((link) => link.text === 'Legislators')?.href).toBe(
-      '/legislators?service=current&from=%2Fhome',
-    );
-    // Entered only from their context (rule eug-44), never from Home.
-    expect(container.textContent).not.toContain('Confirm identities');
-    expect(container.textContent).not.toContain('Check TV station files');
-    expect(container.textContent).not.toContain('Donors by employer');
-    expect(links.find((link) => link.text === 'Compare vendor names')?.href).toBe(
-      '/money/vendor-names?from=%2Fhome',
-    );
+    const cards = [
+      ...container.querySelectorAll<HTMLAnchorElement>('.inv-research-region .inv-card'),
+    ];
+    expect(cards.map((card) => card.querySelector('strong')?.textContent)).toEqual([
+      'Campaign finance',
+      'Chairs and Treasurers',
+      'Donors',
+      'Lobbying',
+      'Vendors',
+      'PCR program',
+      'Elections',
+      'Legislation',
+      'Media buys',
+    ]);
+    for (const card of cards) expect(new URL(card.href).searchParams.get('from')).toBe('/home');
+    expect(cards[1].pathname).toBe('/money/officers');
+    expect(cards[4].pathname).toBe('/research/vendors');
+    for (const text of [
+      'Confirm identities',
+      'Check TV station files',
+      'Donors by employer',
+      'Compare vendor names',
+    ]) {
+      expect(links.some((link) => link.text === text)).toBe(false);
+    }
     expect(links.some((link) => link.href.startsWith('/money/connections'))).toBe(false);
+  });
+
+  it('preserves all four guided questions after name lookup and before private Following', async () => {
+    await renderAt('/home', fakeSupabase(SIGNED_IN));
+    const headings = [...container.querySelectorAll('main h2')].map((h) => h.textContent);
+    expect(headings).toEqual([
+      'Minnesota',
+      'United States',
+      'Search all records',
+      'Explore Minnesota campaign money',
+      'Following',
+    ]);
+    const labels = [
+      'Who gave the most to Minnesota’s DFL and Republican state parties in 2026?',
+      'What did Minnesota House campaigns spend the most on in 2026?',
+      'Which registered lobbyists gave the most to Minnesota candidates in 2026?',
+      'Which outside groups spent the most to support or oppose Minnesota candidates in 2026?',
+    ];
+    const links = [...container.querySelectorAll<HTMLAnchorElement>('.inv-examples a')];
+    expect(links.map((a) => a.textContent)).toEqual(labels);
+    for (const [i, a] of links.entries()) {
+      const url = new URL(a.href);
+      expect(url.pathname).toBe('/investigate');
+      expect(url.searchParams.get('q')).toBe(labels[i]);
+      expect(url.searchParams.get('from')).toBe('/home');
+    }
   });
 
   it('lists only the record families whose pages are built', async () => {

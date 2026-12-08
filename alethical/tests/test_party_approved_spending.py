@@ -1,0 +1,296 @@
+"""A party's B2B rows keep their beneficiary, source edition and printed totals."""
+
+# ruff: noqa: F811
+from datetime import UTC, date, datetime, timedelta
+from hashlib import sha256
+from uuid import uuid4
+
+import pytest
+from dataclasses import replace
+from sqlalchemy import func, select
+
+from alethical.db.approved_spending import ApprovedReport
+from alethical.db.session import get_db
+from alethical.pipeline.party_approved_index import Edition, publish, record_catalogue
+from alethical.pipeline.party_approved_spending import (
+    UnreadableSchedule,
+    parse_pages,
+    parse_pdf,
+)
+from alethical.tests.finance_fixtures import finance_api, finance_db  # noqa: F401
+
+URL = "/api/v1/finance/investigations/approved-spending"
+DAY = date(2026, 10, 19)
+ORIGINAL = Edition("20003", 2026, "E", False, 0, DAY)
+AMENDED = Edition("20003", 2026, "E", False, 1, DAY)
+COVER = """Period Covered: 01/01/2026 through 10/19/2026
+Registration Number: 20003
+Committee Name: State Party"""
+HEAD = """Schedule B2B - CAN Approved Expenditures for Candidate Committees
+Affected Committee: Example House Committee (Registered Id: 19069)
+Vendor: Four Lions Media
+Date  Purpose of expenditure         Paid        Unpaid       Total
+10/11/2026    Direct mail         12.50       2.00       14.50"""
+TAIL = """10/11/2026    Direct mail         12.50       2.00       14.50
+Affected Committee: Other House Committee (Registered Id: 19444)
+Vendor: Printer
+10/19/2026    Printing        5.00   0.00    5.00
+Total of itemized   30.00   4.00    34.00
+Total of non-itemized 0.00 0.00 0.00
+Totals  30.00 4.00 34.00
+Schedule B3A - IE Independent Expenditures
+10/19/2026   Digital Ads   777.00   0.00   777.00"""
+
+
+def parse(pages=None, *, cover=COVER):
+    pages = [cover, HEAD, TAIL] if pages is None else pages
+    return parse_pages(
+        pages,
+        digest=sha256("\n".join(pages).encode()).hexdigest(),
+        payer="20003",
+        year=2026,
+    )
+
+
+def get(api, **params):
+    api.app.dependency_overrides[get_db]().connection()
+    r = api.get(URL, params=params)
+    assert r.status_code == 200, r.text
+    return r.json()["data"]
+
+
+def test_reader_carries_context_and_keeps_repeated_filed_rows():
+    d = parse()
+    assert [
+        (r.page, r.candidate, r.vendor, str(r.paid), str(r.unpaid)) for r in d.rows
+    ] == [
+        (2, "19069", "Four Lions Media", "12.50", "2.00"),
+        (3, "19069", "Four Lions Media", "12.50", "2.00"),
+        (3, "19444", "Printer", "5.00", "0.00"),
+    ]
+    assert d.non_itemized == (0, 0, 0)
+
+
+@pytest.mark.parametrize(
+    "pages",
+    [
+        [
+            COVER,
+            HEAD,
+            TAIL.replace(
+                "Total of itemized   30.00   4.00    34.00",
+                "Total of itemized 31.00 4.00 35.00",
+            ),
+        ],
+        [COVER, HEAD.replace("Registered Id: 19069", "Missing Id"), TAIL],
+        [COVER.replace("20003", "20006"), HEAD, TAIL],
+        [COVER, HEAD.replace("10/11/2026", "11/11/2026"), TAIL],
+        [COVER, HEAD.replace("10/11/2026", "13/44/2026"), TAIL],
+        [COVER, HEAD.replace("Vendor: Four Lions Media", "Vendor:"), TAIL],
+        [COVER, "", HEAD, TAIL],
+        [COVER, HEAD, TAIL.replace("12.50       2.00       14.50", "12.50 2.00 13.50")],
+        [COVER + "\n7B Sch. B2B - CAN 50.00 0.00 50.00"],
+    ],
+)
+def test_unresolved_or_incomplete_documents_are_never_published_as_zero(pages):
+    with pytest.raises(UnreadableSchedule):
+        parse(pages)
+
+
+def test_explicit_zero_summary_with_no_schedule_is_a_real_checked_zero():
+    d = parse([COVER + "\n7B     Sch. B2B - CAN        0.00        0.00          0.00"])
+    assert not d.schedule and not d.rows
+
+
+def test_unreadable_pdf_is_unavailable():
+    with pytest.raises(UnreadableSchedule):
+        parse_pdf(b"%PDF-123 broken", payer="20003", year=2026)
+
+
+def test_support_is_separate_from_approved_rows_and_receipt_requires_source_match(
+    finance_db, finance_api
+):
+    support = """Schedule B2A - CAN Contributions to Candidates
+Affected Committee: Example House Committee (Registered Id: 19069)
+10/19/2026   Consulting Services    0.00   500.00    500.00
+Total of itemized   0.00 500.00 500.00"""
+    d = parse([COVER, support, HEAD, TAIL])
+    assert d.support_state == "checked" and len(d.support_rows) == 1
+    ident, _ = publish(finance_db, AMENDED, d, uuid4())
+    finance_db.flush()
+    looked_up = get(finance_api, filing=ident, candidate="19069")
+    assert looked_up["records"] == 2 and looked_up["paid"] == "25.00"
+    (other,) = looked_up["related_support"]
+    assert (
+        other["candidate_receipts"] == []
+    )  # Same names and period, different filed records.
+    (row,) = other["direct_contributions"]
+    assert row["purpose"] == "Consulting Services" and row["in_kind"] == "500.00"
+    assert row["page"] == 2 and row["source"].endswith("#page=2")
+    damaged = parse(
+        [COVER, support.replace("0.00 500.00 500.00", "0.00 400.00 400.00"), HEAD, TAIL]
+    )
+    assert (
+        len(damaged.rows) == 3
+        and damaged.support_state == "unavailable"
+        and not damaged.support_rows
+    )
+
+
+def test_only_current_amendment_counts_and_previous_edition_stays_readable(
+    finance_db, finance_api
+):
+    batch = uuid4()
+    old = parse([COVER, HEAD.replace("Four Lions Media", "Former payee"), TAIL])
+    old_id, _ = publish(finance_db, ORIGINAL, old, batch)
+    d = parse()
+    new_id, created = publish(finance_db, AMENDED, d, batch)
+    assert created and publish(finance_db, AMENDED, d, uuid4()) == (new_id, False)
+    assert publish(finance_db, AMENDED, replace(d, digest="1" * 64), uuid4()) == (
+        new_id,
+        False,
+    )
+    with pytest.raises(UnreadableSchedule):
+        publish(
+            finance_db,
+            ORIGINAL,
+            parse(
+                [
+                    COVER
+                    + "\n✔ Amendment   This report amends a previously filed report",
+                    HEAD,
+                    TAIL,
+                ]
+            ),
+            batch,
+        )
+    record_catalogue(
+        finance_db,
+        payer="20003",
+        year=2026,
+        checked_at=datetime.now(UTC),
+        editions=[AMENDED],
+        batch=batch,
+    )
+    finance_db.flush()
+    opts = {"year": 2026, "candidate": "19069", "vendor": "Four Lions Media"}
+    a = get(finance_api, **opts, limit=1)
+    assert a["state"] == "reported" and a["records"] == 2 and a["has_more"]
+    assert (a["paid"], a["unpaid"], a["total"]) == ("25.00", "4.00", "29.00")
+    (r,) = a["rows"]
+    assert (
+        r["filing"] == new_id
+        and r["amendment"] == 1
+        and r["source"].endswith("#page=2")
+    )
+    assert (
+        get(finance_api, **opts, limit=1, offset=1, version=a["version"])["rows"][0][
+            "page"
+        ]
+        == 3
+    )
+    old_lookup = get(finance_api, filing=old_id, vendor="Former payee")
+    assert old_lookup["records"] == 2
+    assert [r["filing"] for r in old_lookup["other_editions"]] == [new_id]
+    assert get(finance_api, payer="20003", candidate="19069")["filing"] is None
+    assert get(finance_api, payer="20003", candidate="19069")["year"] == 2026
+    assert finance_api.get(URL, params={"sort": "filing"}).status_code == 422
+    sorted_rows = get(finance_api, filing=new_id, sort="filing")["rows"]
+    assert [r["ordinal"] for r in sorted_rows] == [1, 2, 3]
+    assert get(finance_api, filing=new_id, sort="amount")["rows"][0]["total"] == "14.50"
+    assert (
+        finance_api.get(URL, params={**opts, "version": "0000000000000000"}).status_code
+        == 409
+    )
+    assert finance_db.scalar(select(func.count()).select_from(ApprovedReport)) == 2
+
+
+def test_missing_newer_edition_and_overlapping_predecessor_never_double_count(
+    finance_db, finance_api
+):
+    batch = uuid4()
+    spring = Edition("20003", 2026, "C", False, 0, date(2026, 7, 20))
+    early = parse(
+        [
+            COVER.replace("10/19/2026", "07/20/2026")
+            + "\n7B Sch. B2B - CAN   0.00 0.00 0.00"
+        ]
+    )
+    publish(finance_db, spring, early, batch)
+    publish(finance_db, ORIGINAL, parse(), batch)
+    record_catalogue(
+        finance_db,
+        payer="20003",
+        year=2026,
+        checked_at=datetime.now(UTC),
+        editions=[spring, AMENDED],
+        batch=batch,
+    )
+    finance_db.flush()
+    missing = get(finance_api, year=2026, payer="20003")
+    assert missing["state"] == "unavailable" and missing["paid"] is None
+    assert missing["coverage"]["missing"] == 1
+    publish(finance_db, AMENDED, parse(), batch)
+    finance_db.flush()
+    ready = get(finance_api, year=2026, payer="20003")
+    assert ready["records"] == 3 and ready["coverage"]["superseded"] == 1
+    assert ready["paid"] == "30.00"
+
+
+def test_resuming_same_batch_observes_a_new_unknown_amendment(finance_db, finance_api):
+    batch = uuid4()
+    now = datetime.now(UTC)
+    publish(finance_db, AMENDED, parse(), batch)
+    for t, edition in [
+        (now, AMENDED),
+        (now + timedelta(seconds=3), replace(AMENDED, amendment=None)),
+        (now + timedelta(seconds=1), AMENDED),
+    ]:
+        record_catalogue(
+            finance_db,
+            payer="20003",
+            year=2026,
+            checked_at=t,
+            editions=[edition],
+            batch=batch,
+        )
+    finance_db.flush()
+    missing = get(finance_api, year=2026, payer="20003")
+    assert (
+        missing["state"] == "unavailable"
+        and missing["paid"] is None
+        and missing["coverage"]["missing"] == 1
+    )
+
+
+def test_index_discovers_a_new_party_and_only_requests_listed_amendments(
+    finance_db, monkeypatch
+):
+    from types import SimpleNamespace
+    from alethical.pipeline.campaign_finance_filings import (
+        CatalogueReport,
+        DirectoryFiler,
+    )
+    from alethical.db import models as m
+    from scripts import index_party_approved_spending as cli
+
+    party = DirectoryFiler(
+        "20003", m.CampaignFinanceFilerKind.party_unit, "State Party"
+    )
+    report = CatalogueReport(
+        "20003", 2026, "E", "Pre-general", DAY, False, 3, 2, None, (3, 0)
+    )
+    monkeypatch.setattr(cli, "fetch_directory", lambda *_: (None, [party], []))
+    monkeypatch.setattr(cli, "fetch_catalogue", lambda *_: (None, [report], []))
+    amendments = []
+
+    def fetch(_http, **form):
+        amendments.append(form["amendment_index"])
+        return SimpleNamespace(body=b"original"), cli.DocumentOutcome.served, ""
+
+    monkeypatch.setattr(cli, "fetch_document", fetch)
+    monkeypatch.setattr(cli, "parse_pdf", lambda *_args, **_kwargs: parse())
+    result = cli.run(
+        finance_db, year=2026, history=True, apply=True, read_http=object()
+    )
+    assert result["published"] == 2 and sorted(amendments) == [0, 3]

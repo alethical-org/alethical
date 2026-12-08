@@ -1,3 +1,4 @@
+import { ResearchAreaHeader } from '../investigation/ResearchAreaHeader';
 import { RACE_COMPARISON_NOTE, RACE_DONOR_EXPLANATION } from '@alethical/shared/moneyByRace';
 import {
   useCallback,
@@ -26,12 +27,12 @@ import { paymentCopyLines } from '@alethical/shared/paymentCopyDates';
 import { apiGet, apiPath, useRead } from '../api/read';
 import { useFinanceSession } from '../auth/session';
 import { Link, navigate, useLocation } from '../router';
-import { returnTarget, withFrom } from '../returnContext';
+import { withFrom } from '../returnContext';
 import { hrefFor, isBuilt, type RouteMatch } from '../routes';
 import { useAddressState } from '../ui/addressState';
 import { useBand } from '../ui/band';
 import { Refused, Updating } from '../ui/controls';
-import { BackLink, LoadingLine, SourcesAndUpdates, type SourceGroup } from '../ui/parts';
+import { LoadingLine, SourcesAndUpdates, type SourceGroup } from '../ui/parts';
 import { SplitBarList, useView, ViewSwitch, type SplitBarRow } from '../ui/view';
 import { DATE_MISSING, sumAmounts } from './committee/data';
 import { MediaBuysCard, raceTarget } from './media/MediaBuysCard';
@@ -122,7 +123,12 @@ export interface OutsideRow {
 export interface OutsidePage {
   state: 'reported' | 'not_reported' | 'unavailable' | string;
   rows: OutsideRow[];
-  page: { number: number; size: number; has_more: boolean; total_rows: number | null };
+  page: {
+    number: number;
+    size: number;
+    has_more: boolean;
+    total_rows: number | null;
+  };
   release_id: string | null;
   fetched_at: string | null;
 }
@@ -703,10 +709,6 @@ export function MoneyByRace({ match }: { match: RouteMatch }) {
 function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
   const location = useLocation();
   const here = location.pathname + location.search;
-  // With no usable earlier page, the drawing's named parent: Campaign money.
-  const back =
-    returnTarget(location.search) ??
-    (isBuilt('campaign-money') ? { to: hrefFor('campaign-money'), name: 'Campaign money' } : null);
   const band = useBand();
   const anchor = (match.params.id ?? '').toLowerCase();
   const years = useMemo(() => campaignMoneyHistoryYears(), []);
@@ -750,7 +752,13 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
     ? electionLine(
         (
           (read.data?.contests ?? []).find((item) => item.anchor === contest.anchor) as
-            { election?: { stage?: string | null; date?: string | null } | null } | undefined
+            | {
+                election?: {
+                  stage?: string | null;
+                  date?: string | null;
+                } | null;
+              }
+            | undefined
         )?.election,
       )
     : null;
@@ -780,7 +788,9 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
   );
 
   function openContest(id: string) {
-    navigate(hrefFor('money-by-race', { id }) + window.location.search, { replace: true });
+    navigate(hrefFor('money-by-race', { id }) + window.location.search, {
+      replace: true,
+    });
   }
 
   const loaded = page !== null && !unavailable;
@@ -806,7 +816,10 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
     value: item.anchor,
     label: seatPart(item),
   }));
-  const yearOptions = years.map((item) => ({ value: String(item), label: String(item) }));
+  const yearOptions = years.map((item) => ({
+    value: String(item),
+    label: String(item),
+  }));
 
   const committeeHref = (registration: string, query: Record<string, string>) =>
     isBuilt('committee') ? withFrom(hrefFor('committee', { id: registration }, query), here) : null;
@@ -824,19 +837,35 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
   return (
     <main id="main" className="f-page">
       <div className="f-content">
-        {back && (
-          <div className="mr-back">
-            <BackLink to={back.to} name={back.name} />
-          </div>
-        )}
+        <ResearchAreaHeader
+          fallback={{ to: hrefFor('campaign-money'), name: 'Campaign money' }}
+          topic="elections"
+          active="money-by-race"
+          query={() => location.searchParams.get('q') || ''}
+        />
         <header className="mr-header">
-          <h1 tabIndex={-1} className="f-page-title">
-            Money by race
-          </h1>
+          <h2 className="f-section-title">Money by race</h2>
           <p className="mr-dek">
             One office, district and year. Candidate committees’ own filings sit apart from what
             outside groups reported spending about the race.
           </p>
+          <nav aria-label="Race research" className="inv-links">
+            <a href="#mr-os-heading">Spending by outside groups</a>
+            <Link
+              to={withFrom(
+                hrefFor(
+                  'race-watch',
+                  {},
+                  {
+                    race: [office, district, year].filter(Boolean).join(' · '),
+                  },
+                ),
+                location.pathname + location.search,
+              )}
+            >
+              Compare filings
+            </Link>
+          </nav>
           <Link
             className="ec-link"
             to={`${location.pathname}?${new URLSearchParams({ election: 'mn-2026-11-03-general', ...Object.fromEntries(['year', 'office', 'district', 'osView', 'from', 'fromq'].flatMap((key) => (location.searchParams.has(key) ? [[key, location.searchParams.get(key)!]] : []))) })}`}

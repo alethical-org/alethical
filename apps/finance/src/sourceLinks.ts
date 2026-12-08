@@ -34,3 +34,25 @@ export function citationAction(
   if (c.link_purpose === 'Open public copy') return c.link_purpose;
   return c.link_purpose === 'View source directory' ? c.link_purpose : fallback;
 }
+
+export function citationHref(citation: {
+  document_id?: string | null;
+  pdf_page?: number | null;
+  source_version?: string | null;
+  source_url?: string | null;
+  approved_copy_url?: string | null;
+}) {
+  if (citation.document_id)
+    return hrefFor(
+      'source-document',
+      { id: citation.document_id },
+      {
+        page: String(citation.pdf_page || 1),
+        version: citation.source_version || '',
+      },
+    );
+  return (
+    publicCopyHref(citation.approved_copy_url, citation.pdf_page) ||
+    (citation.source_url ? portableSourceUrl(citation.source_url, citation.pdf_page) : null)
+  );
+}

@@ -9,7 +9,7 @@
 .inv-topic-heading {
   margin-top: 8px;
 }
-.inv-research-topic .inv-topic-heading h1 {
+:is(.inv-area-nav, .inv-research-topic) .inv-topic-heading h1 {
   margin: 0;
   font-size: 32px;
   font-weight: 600;
@@ -23,10 +23,10 @@
   font-size: 15px;
   line-height: 1.5;
 }
-.inv-research-topic .f-tabs {
+:is(.inv-area-nav, .inv-research-topic) .f-tabs {
   margin: 20px 0 22px;
 }
-.inv-research-topic .f-tab {
+:is(.inv-area-nav, .inv-research-topic) .f-tab {
   padding-inline: 14px;
 }
 .inv-topic-search {
@@ -83,13 +83,13 @@
   .inv-topic-heading {
     margin-top: 4px;
   }
-  .inv-research-topic .inv-topic-heading h1 {
+  :is(.inv-area-nav, .inv-research-topic) .inv-topic-heading h1 {
     font-size: 28px;
   }
-  .inv-research-topic .f-tabs {
+  :is(.inv-area-nav, .inv-research-topic) .f-tabs {
     column-gap: 0;
   }
-  .inv-research-topic .f-tab {
+  :is(.inv-area-nav, .inv-research-topic) .f-tab {
     padding-inline: 10px;
   }
   .inv-topic-search label {
@@ -186,7 +186,7 @@
   width: 20px;
   height: 20px;
 }
-.inv-research-topic .f-tab {
+:is(.inv-area-nav, .inv-research-topic) .f-tab {
   border-radius: 0;
 }
 .inv-topic-overview {
@@ -303,4 +303,10 @@
 }
 .inv-topic-metric-detail li a {
   text-decoration: none;
+}
+
+.inv-author-accounts {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
 }

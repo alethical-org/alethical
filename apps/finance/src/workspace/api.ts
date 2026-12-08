@@ -232,7 +232,7 @@ export async function writeWorkspace<T>(
   return (await response.json()).data as T;
 }
 
-export function useWrite() {
+export function useWrite({ requestId = true }: { requestId?: boolean } = {}) {
   const { apiBaseUrl, accessToken, canUseWorkspace, retry: recheckAccess } = useFinanceSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -269,7 +269,7 @@ export function useWrite() {
         owner,
         path,
         method,
-        body ? { ...body, request_id: operation.current.id } : undefined,
+        body && requestId ? { ...body, request_id: operation.current.id } : body,
         controller.signal,
       );
       if (scope.current !== owner || active.current !== controller) return;

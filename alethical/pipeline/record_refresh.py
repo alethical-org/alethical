@@ -81,9 +81,10 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
                 "--target",
                 "{target}",
                 "--collect-only",
+                "--party-approved",
             ),
             "https://cfb.mn.gov/",
-            "Refresh supported totals and payment files",
+            "Refresh supported totals, payment files and party-approved purchases",
             lane="campaign",
             priority=7,
         ),
@@ -857,6 +858,11 @@ def finish_job(
         if code == 0:
             row.last_succeeded_at = now
         row.failures = 0
+        row.next_due_at = max(now, claim.started_at + claim.job.interval)
+    elif code == 77 and claim.job.name == "campaign-money":
+        # Purchase schedules failed after the core collection finished. Preserve a
+        # failed attempt and finding without re-downloading all payment files early.
+        row.failures += 1
         row.next_due_at = max(now, claim.started_at + claim.job.interval)
     else:
         row.failures += 1

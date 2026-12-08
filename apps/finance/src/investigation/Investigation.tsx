@@ -5,7 +5,6 @@ import { publicCopyHref, citationAction, portableSourceUrl } from '../sourceLink
 import { Link, useLocation } from '../router';
 import { withFrom, returnTarget } from '../returnContext';
 import { hrefFor } from '../routes';
-import { useLiveSearch } from '../search/useLiveSearch';
 import { readDraft, saveDraft } from '../ui/drafts';
 import { BackLink } from '../ui/parts';
 import { formatDay, formatMoney } from '../ui/money';
@@ -284,23 +283,6 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
   const location = useLocation();
   const position = location.pathname + location.search;
   const { canUseWorkspace, email } = useFinanceSession();
-  const [typed, type, apply] = useLiveSearch(state.q, position, (q) =>
-    set({
-      q,
-      kind: '',
-      cat: '',
-      offset: '',
-      payer: '',
-      version: '',
-      savedInvestigation: '',
-      rankGroup: '',
-      rankKey: '',
-      rankMeasure: '',
-      rankBack: '',
-      rankVersion: '',
-      rankOffset: '',
-    }),
-  );
   const answer = path ? read.data : null;
   const direct =
     answer?.scope?.kind === 'document' ||
@@ -452,28 +434,6 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
       {canUseWorkspace && <WorkspaceNav />}
       <div className="inv-content">
         <BackLink {...back} />
-        <label className="inv-question-label" htmlFor="investigate-q">
-          What are you investigating?
-        </label>
-        <form
-          className="f-home-search"
-          role="search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            apply();
-          }}
-        >
-          <input
-            id="investigate-q"
-            type="search"
-            className="f-field f-home-field"
-            value={typed}
-            onChange={(e) => type(e.target.value)}
-          />
-          <button className="f-btn" type="submit">
-            Search
-          </button>
-        </form>
         {state.savedInvestigation && saved.loading && (
           <p role="status">Reopening your saved investigation…</p>
         )}
@@ -569,9 +529,10 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
             </Link>
           </section>
         )}
-        {!typed.trim() && !state.q.trim() && (
+        {!state.q.trim() && (
           <p className="inv-muted">
-            Type a question, a name, a service, a place, an industry, a suite or a signer
+            <Link to="/home">Choose a Dashboard question</Link> ·{' '}
+            <Link to="/search">Search all records</Link>
           </p>
         )}
         {read.loading && <p role="status">Searching records…</p>}

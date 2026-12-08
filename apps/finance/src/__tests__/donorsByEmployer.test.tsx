@@ -223,7 +223,10 @@ function setWidth(width: number) {
 describe('Donors by employer', () => {
   it('holds only the search box at the start, and reads nothing', async () => {
     await render('/money/employers', answer());
-    expect(container.querySelector('h1')?.textContent).toBe('Donors by employer');
+    expect(container.querySelector('h1')?.textContent).toBe('Donors');
+    expect(container.querySelector('[role=tab][aria-selected=true]')?.textContent).toBe(
+      'Donors by employer',
+    );
     expect(container.textContent).toContain('Employer name as printed');
     expect(requests).toHaveLength(0);
   });
@@ -701,7 +704,9 @@ it('keeps a dot-only typed name in the lookup instead of following a parent path
   await render('/money/employers/Example', answer(), true);
   const input = await typeLive('..');
   expect(input.value).toBe('..');
-  expect(container.querySelector('h1')?.textContent).toContain('Donors by employer');
+  expect(container.querySelector('[role=tab][aria-selected=true]')?.textContent).toBe(
+    'Donors by employer',
+  );
   expect(location.pathname).toBe('/money/employers');
   expect(new URLSearchParams(location.search).get('name')).toBe('..');
   await typeLive('..Health');

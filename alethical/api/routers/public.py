@@ -40,6 +40,7 @@ from alethical.api.serializers import (
     tracking_payload,
 )
 from alethical.api.services import finance_versions, legislator_votes as vote_history
+from alethical.api.services.finance_pcr_accounts import documented_account_name
 from alethical.api.services.legislative_freshness import legislative_copy_date
 from alethical.api.services.legislative_sessions import (
     current_legislature_scope,
@@ -3573,6 +3574,7 @@ def committee_finance_for_year(
         data={
             "registration_number": finance.committee.registration_number,
             "committee_name": finance.committee.name,
+            "pcr_account_name": documented_account_name(registration_number),
             "entity_type": finance.committee.entity_type,
             "entity_sub_type": finance.committee.entity_sub_type,
             "year": finance.year,

@@ -18,6 +18,9 @@ summary, through the ``gh`` command already signed in; the workflow passes the f
 laptop run does not. Nothing here ever publishes over a failed check: a quarantine
 leaves the previous set live and keeps the bytes.
 
+If only the bounded party purchase stage failed, exit 77 reports its finding for
+the following daily turn without repeating the full payment-file downloads.
+
 A dry run writes nothing: not to the database (so it takes no lease), not to the file
 store, and not to GitHub (no issue, whatever flags are set).
 
@@ -116,6 +119,11 @@ def main() -> int:
         help="Publish complete checked sources and clear pages, leaving PDF checks for bounded turns",
     )
     parser.add_argument(
+        "--party-approved",
+        action="store_true",
+        help="Also rotate through a bounded set of official party purchase schedules",
+    )
+    parser.add_argument(
         "--recheck-limit",
         type=int,
         default=None,
@@ -134,6 +142,10 @@ def main() -> int:
         help="Maximum Board document requests, including retries, per bounded check turn",
     )
     args = parser.parse_args()
+    if args.party_approved and (
+        args.clear_pending_only or args.recheck_limit is not None or args.prove_alerting
+    ):
+        parser.error("--party-approved requires a campaign collection run")
     modes = sum(
         (args.clear_pending_only, args.collect_only, args.recheck_limit is not None)
     )
@@ -186,6 +198,7 @@ def main() -> int:
             ),
         )
     )
+    party = None
     with lease_scope as lease:
         if lease is not None and not lease.held:
             if args.clear_pending_only:
@@ -260,9 +273,39 @@ def main() -> int:
                     lease=lease,
                     log=log,
                 )
+                if args.party_approved and args.dry_run:
+                    record_stage("party approved purchases", "dry_run")
+                elif args.party_approved:
+                    from alethical.pipeline.party_approved_refresh import (
+                        PartyTurn,
+                        refresh_party_approved,
+                    )
+
+                    try:
+                        party = refresh_party_approved(session, lease=lease)
+                    except Exception as exc:
+                        session.rollback()
+                        party = PartyTurn(
+                            failures=[
+                                f"Party schedule collection stopped ({type(exc).__name__})"
+                            ]
+                        )
+                    record_stage(
+                        "party approved purchases",
+                        party.status(),
+                        details=party.details(),
+                        counts=party.counts(),
+                        failed_checks=["party report unavailable"]
+                        if party.failures
+                        else [],
+                    )
     summary = report.summary()
+    if party is not None:
+        summary += "\nParty-approved purchases: " + str(party.counts())
+        summary += "\n" + "\n".join(party.details())
     print(summary, flush=True)
-    if not report.ok and args.alert_issue:
+    ok = report.ok and not (party is not None and party.failures)
+    if not ok and args.alert_issue:
         file_refresh_alert(summary, run_url, dry_run=args.dry_run)
     # What each stage did, for .github/workflows/collection-failure-review.yml (#2350).
     if args.clear_pending_only:
@@ -275,7 +318,9 @@ def main() -> int:
         )
     else:
         record_refresh_report(report)
-    return 0 if report.ok else 1
+    if not report.ok:
+        return 1
+    return 0 if ok else 77
 
 
 if __name__ == "__main__":

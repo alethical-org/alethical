@@ -125,3 +125,73 @@
     max-width: 100%;
   }
 }
+.officer-search,
+.officer-chips {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
+}
+.officer-search .role-search {
+  flex: 1 1 15rem;
+  max-width: 26.25rem;
+}
+.officer-filter {
+  position: relative;
+}
+.officer-filter-panel {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  inset-inline-end: 0;
+  z-index: 3;
+  width: min(17rem, calc(100vw - 2rem));
+  display: grid;
+  padding: 1rem;
+  border: 1px solid #b6c1c6;
+  border-radius: 0.5rem;
+  background: white;
+  box-shadow: 0 0.35rem 1.4rem #14212b24;
+}
+.officer-filter-panel .wk-select {
+  width: 100%;
+}
+.officer-group {
+  display: grid;
+  gap: 0.55rem;
+}
+.officer-group h2 {
+  font-size: 1rem;
+  color: #45535b;
+}
+.officer-unconfirmed {
+  display: inline-block;
+  border-radius: 0.25rem;
+  padding: 0.2rem 0.45rem;
+  background: #fbf1e2;
+  color: #784600;
+}
+.officer-group .role-line {
+  align-items: flex-start;
+}
+.officer-group .role-line > input {
+  margin-block-start: 0.24rem;
+}
+.officer-group .role-line > div {
+  gap: 0.3rem;
+}
+.officer-directory a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+@media (max-width: 480px) {
+  .officer-filter-panel {
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+  }
+  .officer-filter {
+    position: static;
+  }
+  .officer-search {
+    position: relative;
+  }
+}

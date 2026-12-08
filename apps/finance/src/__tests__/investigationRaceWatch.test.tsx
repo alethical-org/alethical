@@ -123,3 +123,41 @@ it('explicitly loads demo data, saves only scope, and reopens with the chosen ea
     host.remove();
   }
 });
+it('keeps the Senate race and year when importing the first file and returning to the race', async () => {
+  const origin = '/money/races/senate?district=12&year=2024';
+  const race = 'State Senate · 12 · 2024';
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify({ data: {} }))),
+  );
+  vi.stubGlobal('crypto', { subtle: { digest: async () => new Uint8Array([1]).buffer } });
+  try {
+    await act(async () => {
+      navigate('/elections/race-watch?' + new URLSearchParams({ race, from: origin }));
+      root.render(<RaceWatch />);
+    });
+    const input = host.querySelector<HTMLInputElement>('input[type=file]')!;
+    Object.defineProperty(input, 'files', {
+      value: [
+        {
+          name: 'party.csv',
+          size: exampleCsv.length,
+          arrayBuffer: async () => new TextEncoder().encode(exampleCsv).buffer,
+        },
+      ],
+    });
+    await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
+    expect(host.querySelector('h2')?.textContent).toBe(race);
+    expect(
+      [...host.querySelectorAll('a')]
+        .find((a) => a.textContent === 'Research money by race')
+        ?.getAttribute('href'),
+    ).toBe(origin);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});

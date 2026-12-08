@@ -1,0 +1,7 @@
+{
+  "444": {"type":"Association","industry":null,"source":"https://mnchamber.com/our-members","basis":"The Minnesota Chamber of Commerce describes its membership organization as representing businesses across industries"},
+  "545": {"type":"Association","industry":"Trucking","source":"https://www.mntrucking.org/about-the-mta","basis":"Minnesota Trucking Association describes the trucking industry it represents"},
+  "552": {"type":"Union","industry":"Health care","source":"https://mnnurses.org/join/","basis":"Minnesota Nurses Association identifies itself as a labor union representing nurses and other health care professionals"},
+  "660": {"type":"Company","industry":"Energy services","source":"https://www.sec.gov/Archives/edgar/data/72903/000007290326000009/xcelex2101q42025.htm","basis":"Xcel Energy’s 2025 subsidiary list identifies Xcel Energy Services Inc. as the service company for its energy system"},
+  "2256": {"type":"Public body","industry":null,"source":"https://www.minneapolismn.gov/government/charter-and-code-of-ordinances/government-structure/","basis":"The City of Minneapolis describes its city government and public offices"}
+}

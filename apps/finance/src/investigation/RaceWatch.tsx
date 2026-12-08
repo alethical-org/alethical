@@ -2,7 +2,7 @@ import { useBand } from '../ui/band';
 import { Fragment, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from '../router';
 import { returnTarget, withFrom } from '../returnContext';
-import { hrefFor } from '../routes';
+import { hrefFor, matchRoute } from '../routes';
 import { useAddressState } from '../ui/addressState';
 import { BackLink } from '../ui/parts';
 import { formatDay } from '../ui/money';
@@ -70,6 +70,11 @@ export function RaceWatch() {
     () => (records && valid ? raceSnapshot(records, cut.before, cut.after) : null),
     [records, valid, cut.before, cut.after],
   );
+  const origin = returnTarget(loc.search);
+  const raceOrigin =
+    origin && matchRoute(origin.to.split(/[?#]/, 1)[0])?.route.name === 'money-by-race'
+      ? origin.to
+      : null;
   const params = new URLSearchParams({
     before: cut.before,
     after: cut.after,
@@ -79,7 +84,7 @@ export function RaceWatch() {
         ? { file: cut.file, ...(cut.race.trim() ? { race } : {}) }
         : {}),
   });
-  const position = path + '?' + params;
+  const position = withFrom(path + '?' + params, raceOrigin);
   const context: InvestigationContext = {
     question: race + ' · ' + formatDay(cut.before) + ' to ' + formatDay(cut.after),
     scope: {
@@ -91,7 +96,8 @@ export function RaceWatch() {
     position,
     trail: [{ label: 'Race watch', path }],
   };
-  const sourceLink = withFrom(hrefFor('money-by-race', { id: 'house' }), loc.pathname + loc.search);
+  const sourceLink =
+    raceOrigin ?? withFrom(hrefFor('money-by-race', { id: 'house' }), loc.pathname + loc.search);
   const ownerKey = (session.accessToken ?? '') + position;
   const renderKey = useRef(ownerKey);
   renderKey.current = ownerKey;
@@ -156,7 +162,9 @@ export function RaceWatch() {
       set({
         file: digest,
         example: '',
-        ...(cut.file === digest ? {} : { before: dates[0], after: dates[1], race: '' }),
+        ...(cut.file === digest
+          ? {}
+          : { before: dates[0], after: dates[1], race: !cut.file && raceOrigin ? cut.race : '' }),
       });
     } catch (cause) {
       if (order === seq.current && renderKey.current === ownerKey)
@@ -177,12 +185,12 @@ export function RaceWatch() {
         {session.canUseWorkspace && <WorkspaceNav counts={summary.data ?? undefined} />}
         <div className="inv-content">
           <BackLink
-            {...(returnTarget(loc.search) ?? {
+            {...(origin ?? {
               name: 'Elections',
               to: '/research/elections',
             })}
           />
-          <h1 tabIndex={-1}>Race watch</h1>
+          <h1 tabIndex={-1}>Compare filings</h1>
           <p>Compare independent spending at two filing cutoffs</p>
           {records && (
             <section className="inv-card">

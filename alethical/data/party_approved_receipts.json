@@ -1,0 +1,236 @@
+[
+  {
+    "payer": "20003",
+    "candidate": "19069",
+    "year": 2026,
+    "report_type": "E",
+    "amendment": 1,
+    "period_start": "2026-01-01",
+    "period_end": "2026-10-19",
+    "schedule_signature": "02291b9926fdfff02abe742e7af690ba2617279ef11bc1691b6554fae362e964",
+    "receipt": {
+      "reported_by": "19069",
+      "received_from": "20003",
+      "amendment": 2,
+      "period": "2026 pre-general",
+      "page": 29,
+      "source": "https://cfb.mn.gov/rptViewer/Main.php?do=viewPDF&year=26&type=pcc&period=E&se=0&regnum=19069&amend=2#page=29",
+      "records": [
+        {
+          "date": "2026-10-07",
+          "purpose": "Billboard",
+          "cash": "0.00",
+          "in_kind": "2175.00"
+        },
+        {
+          "date": "2026-10-09",
+          "purpose": "Mailer - Print, Mailhouse, Postage",
+          "cash": "0.00",
+          "in_kind": "3419.73"
+        },
+        {
+          "date": "2026-10-14",
+          "purpose": "Mailer - Print, Mailhouse, Postage",
+          "cash": "0.00",
+          "in_kind": "4928.38"
+        },
+        {
+          "date": "2026-10-14",
+          "purpose": "Mailer - Print, Mailhouse, Postage",
+          "cash": "0.00",
+          "in_kind": "6655.34"
+        },
+        {
+          "date": "2026-10-14",
+          "purpose": "Mailer - Print, Mailhouse, Postage",
+          "cash": "0.00",
+          "in_kind": "7147.35"
+        },
+        {
+          "date": "2026-10-14",
+          "purpose": "Mailer - Print, Mailhouse, Postage",
+          "cash": "0.00",
+          "in_kind": "9230.85"
+        },
+        {
+          "date": "2026-10-15",
+          "purpose": "Mailer - Print, Mailhouse, Postage",
+          "cash": "0.00",
+          "in_kind": "6148.56"
+        },
+        {
+          "date": "2026-10-19",
+          "purpose": "Advertising General",
+          "cash": "0.00",
+          "in_kind": "6836.14"
+        },
+        {
+          "date": "2026-10-19",
+          "purpose": "Walk Lit - Printing and Production",
+          "cash": "0.00",
+          "in_kind": "1781.35"
+        },
+        {
+          "date": "2026-10-19",
+          "purpose": "Walk Lit - Printing and Production",
+          "cash": "0.00",
+          "in_kind": "3025.02"
+        },
+        {
+          "date": "2026-10-19",
+          "purpose": "Mailer - Print, Mailhouse, Postage",
+          "cash": "0.00",
+          "in_kind": "6148.56"
+        },
+        {
+          "date": "2026-10-19",
+          "purpose": "Mailer - Print, Mailhouse, Postage",
+          "cash": "0.00",
+          "in_kind": "7233.59"
+        },
+        {
+          "date": "2026-10-19",
+          "purpose": "Mailer - Print, Mailhouse, Postage",
+          "cash": "0.00",
+          "in_kind": "8725.05"
+        },
+        {
+          "date": "2026-10-19",
+          "purpose": "Mailer - Print, Mailhouse, Postage",
+          "cash": "0.00",
+          "in_kind": "23937.24"
+        },
+        {
+          "date": "2026-10-19",
+          "purpose": "Advertising General",
+          "cash": "0.00",
+          "in_kind": "6836.14"
+        }
+      ],
+      "document_sha256": "7414133fe2d01ea5b0752415f50f1dd9815ebe4a160db6ea4baf60157761a8b4",
+      "cash": "0.00",
+      "in_kind": "104228.30",
+      "total": "104228.30"
+    }
+  },
+  {
+    "payer": "20006",
+    "candidate": "19069",
+    "year": 2026,
+    "report_type": "E",
+    "amendment": 0,
+    "period_start": "2026-01-01",
+    "period_end": "2026-10-19",
+    "schedule_signature": "b238f1e466d57fccac88ee2fefd9e04b61a3d327ffdd69637a5c4923db55dbb5",
+    "receipt": {
+      "reported_by": "19069",
+      "received_from": "20006",
+      "amendment": 2,
+      "period": "2026 pre-general",
+      "page": 29,
+      "source": "https://cfb.mn.gov/rptViewer/Main.php?do=viewPDF&year=26&type=pcc&period=E&se=0&regnum=19069&amend=2#page=29",
+      "records": [
+        {
+          "date": "2026-08-04",
+          "purpose": "Digital Advertising",
+          "cash": "0.00",
+          "in_kind": "15000.00"
+        },
+        {
+          "date": "2026-08-10",
+          "purpose": "Consulting services",
+          "cash": "0.00",
+          "in_kind": "500.00"
+        },
+        {
+          "date": "2026-09-17",
+          "purpose": "Production Costs",
+          "cash": "0.00",
+          "in_kind": "11500.00"
+        },
+        {
+          "date": "2026-09-23",
+          "purpose": "Digital Advertising",
+          "cash": "0.00",
+          "in_kind": "37185.00"
+        },
+        {
+          "date": "2026-09-23",
+          "purpose": "Digital Advertising",
+          "cash": "0.00",
+          "in_kind": "43851.67"
+        },
+        {
+          "date": "2026-10-13",
+          "purpose": "Digital Advertising",
+          "cash": "0.00",
+          "in_kind": "15200.00"
+        },
+        {
+          "date": "2026-10-19",
+          "purpose": "Digital Advertising",
+          "cash": "0.00",
+          "in_kind": "4000.00"
+        },
+        {
+          "date": "2026-10-19",
+          "purpose": "Digital Advertising",
+          "cash": "0.00",
+          "in_kind": "33373.33"
+        }
+      ],
+      "document_sha256": "7414133fe2d01ea5b0752415f50f1dd9815ebe4a160db6ea4baf60157761a8b4",
+      "cash": "0.00",
+      "in_kind": "160610.00",
+      "total": "160610.00"
+    }
+  },
+  {
+    "payer": "20008",
+    "candidate": "19287",
+    "year": 2026,
+    "report_type": "E",
+    "amendment": 0,
+    "period_start": "2026-01-01",
+    "period_end": "2026-10-19",
+    "schedule_signature": "fe8e5e7420f1b146b6ee664d282ee2bf3b086cd6348dd3f6a9340a003e3b65b5",
+    "receipt": {
+      "reported_by": "19287",
+      "received_from": "20008",
+      "amendment": 0,
+      "period": "2026 pre-general",
+      "page": 216,
+      "source": "https://cfb.mn.gov/rptViewer/Main.php?do=viewPDF&year=26&type=pcc&period=E&se=0&regnum=19287&amend=0#page=216",
+      "records": [
+        {
+          "date": "2026-09-22",
+          "purpose": "In-Kind of Coordinated TV Ads",
+          "cash": "0.00",
+          "in_kind": "488760.00"
+        },
+        {
+          "date": "2026-09-29",
+          "purpose": "In-Kind of TV Ads",
+          "cash": "0.00",
+          "in_kind": "501760.00"
+        },
+        {
+          "date": "2026-10-06",
+          "purpose": "In-Kind of TV Ads",
+          "cash": "0.00",
+          "in_kind": "76000.00"
+        },
+        {
+          "date": "2026-10-13",
+          "purpose": "In-Kind of TV Ads",
+          "cash": "0.00",
+          "in_kind": "400000.00"
+        }
+      ],
+      "document_sha256": "dd709c483c6c010af2a708f9d2c04477f494c0746ede1aedda1bb2dcd039af65",
+      "cash": "0.00",
+      "in_kind": "1466520.00",
+      "total": "1466520.00"
+    }
+  }
+]

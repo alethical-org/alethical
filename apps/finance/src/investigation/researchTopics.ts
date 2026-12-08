@@ -7,6 +7,11 @@ export const topics: Topic[] = [
     url: '/research/campaign-finance',
   },
   {
+    name: 'Chairs and Treasurers',
+    description: 'Who served on which committees and when',
+    url: '/money/officers',
+  },
+  {
     name: 'Donors',
     description: 'Reported contributors, recipients and giving history',
     url: '/research/donors',

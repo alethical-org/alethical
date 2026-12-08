@@ -512,6 +512,7 @@ class CatalogueReport:
     effective_amendment_index: Optional[int]
     amendment_count: Optional[int]
     termination_date: Optional[date]
+    amendment_indexes: tuple[int, ...] = ()
 
 
 def _is_empty_php_array(value: Any) -> bool:
@@ -642,6 +643,7 @@ def parse_catalogue_payload(
                 effective_amendment_index=max(amendments) if amendments else None,
                 amendment_count=len(amendments) if amendments else None,
                 termination_date=_timestamp_date(raw.get("TerminationDate")),
+                amendment_indexes=tuple(sorted(set(amendments), reverse=True)),
             )
         )
     return reports, errors

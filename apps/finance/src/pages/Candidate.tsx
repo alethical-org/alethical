@@ -14,6 +14,7 @@ import { hrefFor, isBuilt, type RouteMatch } from '../routes';
 import { Refused } from '../ui/controls';
 import { Arrow, BackLink, LoadingLine, WithArrow } from '../ui/parts';
 import { MediaBuysCard } from './media/MediaBuysCard';
+import { CandidateAdvertising } from '../investigation/Advertising';
 import './people.css';
 
 /** The fields of the public site's candidate profile (`GET /candidates/{id}`,
@@ -33,7 +34,12 @@ interface ElectionResult {
 
 export interface CandidateRecord {
   candidate: { id: string; name: string; party?: string | null };
-  election: { id: string; label?: string; date: string; type: 'general' | 'primary' | 'special' };
+  election: {
+    id: string;
+    label?: string;
+    date: string;
+    type: 'general' | 'primary' | 'special';
+  };
   office: string;
   votingArea: string;
   source: CandidateSource;
@@ -158,8 +164,14 @@ export function CandidateProfile({ match }: { match: RouteMatch }) {
             .join(' · '),
         },
         { label: 'Office', value: seat[0] || record.office },
-        { label: 'District', value: seat.slice(1).join(', ') || record.votingArea },
-        { label: 'Party', value: record.candidate.party || 'Party not recorded' },
+        {
+          label: 'District',
+          value: seat.slice(1).join(', ') || record.votingArea,
+        },
+        {
+          label: 'Party',
+          value: record.candidate.party || 'Party not recorded',
+        },
       ]
     : [];
   const sourceUrl = record?.result?.source?.url ?? record?.source.url ?? null;
@@ -229,6 +241,11 @@ export function CandidateProfile({ match }: { match: RouteMatch }) {
                   years={years}
                   accounts={accounts}
                   from={here}
+                />
+                <CandidateAdvertising
+                  candidateId={record.candidate.id}
+                  accounts={accounts}
+                  year={Number(year) || undefined}
                 />
                 <MediaBuysCard
                   kind="candidate"

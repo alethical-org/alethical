@@ -29,13 +29,19 @@ import { cameByHistory, useLocation } from '../router';
 import { returnTarget } from '../returnContext';
 import { hrefFor, isBuilt, type RouteMatch } from '../routes';
 import { useAddressState } from '../ui/addressState';
-import { Dropdown, Empty, EvidencePanel, Refused, type Evidence } from '../ui/controls';
+import { Dropdown, Empty, EvidencePanel, Refused, Tabs, type Evidence } from '../ui/controls';
 import { BackLink, SourcesAndUpdates, WithArrow } from '../ui/parts';
+import { DocumentedCommittee } from './committee/DocumentedCommittee';
 import { ProJobsFilingLink } from './roles/ChamberPrograms';
 import { filingEndpoint, OriginalFilingRows } from './committee/OriginalFilingRows';
 import { FilingMoneyFlow } from './committee/FilingMoneyFlow';
 import { CommitteeOfficers, CommitteeTransfers } from './roles/OfficerRecords';
+import { UnionFundConnection } from './roles/UnionFundConnection';
 import { IndependentCard, RelatedCard } from './committee/Aside';
+import { FollowControl } from '../following/FollowControl';
+import { CommitteeAdvertising } from '../investigation/Advertising';
+import { ApprovedPurchases } from '../investigation/ApprovedPurchases';
+import { PcrRecords } from '../investigation/PcrRecords';
 import { MediaBuysCard } from './media/MediaBuysCard';
 import { ScrollingTabs, Spinner } from './committee/bits';
 import {
@@ -166,7 +172,6 @@ function evidenceFor(
 export function Committee({ match }: { match: RouteMatch }) {
   const location = useLocation();
   const here = location.pathname + location.search;
-  // With no usable earlier page, the drawing's named parent: Campaign money.
   const back =
     returnTarget(location.search) ??
     (isBuilt('campaign-money') ? { to: hrefFor('campaign-money'), name: 'Campaign money' } : null);
@@ -181,7 +186,13 @@ export function Committee({ match }: { match: RouteMatch }) {
     sort: 'total',
     report: '',
   });
-  const year = chosenYear(address.year, years);
+  const fundTab = registration === '30686' && address.tab === 'fund';
+  const special = fundTab || ['pcr', 'advertising', 'approved', 'inkind'].includes(address.tab);
+  const requestedYear = Number(address.year);
+  const year =
+    special && Number.isInteger(requestedYear) && requestedYear >= 2004 && requestedYear <= years[0]
+      ? requestedYear
+      : chosenYear(address.year, years);
   // The name filter is `name` in every link into this page (Committee drawing);
   // older links carried `q`, which still opens the same filter.
   const nameFilter = address.name || address.q;
@@ -196,7 +207,7 @@ export function Committee({ match }: { match: RouteMatch }) {
   // --- Reads -------------------------------------------------------------------------
   const finance = useRead<CommitteeFinance>(
     apiPath(['committees', id, 'finance'], {
-      year,
+      year: Math.max(year, 2015),
       include_confirmation: 'false',
     }),
     { keepPrevious: true },
@@ -213,25 +224,29 @@ export function Committee({ match }: { match: RouteMatch }) {
     finance.data && finance.data.registration_number === registration ? finance.data : null;
   const current = record && record.year === year && !finance.updating ? record : null;
   const reports = useRead<ReportFigures>(
-    apiPath(['finance', 'committees', id, 'report-figures'], { year }),
+    special ? null : apiPath(['finance', 'committees', id, 'report-figures'], { year }),
     { acceptData: (data) => data.state !== 'unavailable' },
   );
   const confirmation = useRead<CommitteeConfirmationAnswer>(
-    apiPath(['committees', id, 'confirmation']),
+    special ? null : apiPath(['committees', id, 'confirmation']),
   );
-  const notices = useRead<unknown>(apiPath(['committees', id, 'notices'], { year }));
+  const notices = useRead<unknown>(
+    special ? null : apiPath(['committees', id, 'notices'], { year }),
+  );
   const unlinked = useRead<unknown>(
-    apiPath(['committees', id, 'disclosure-statements'], { year }),
+    special ? null : apiPath(['committees', id, 'disclosure-statements'], { year }),
     {
       keepPrevious: true,
     },
   );
   const received = useYearPayments<ReceivedPayment>(
-    apiPath(['committees', id, 'payments'], {
-      direction: 'received',
-      year,
-      sort: 'date',
-    }),
+    special
+      ? null
+      : apiPath(['committees', id, 'payments'], {
+          direction: 'received',
+          year,
+          sort: 'date',
+        }),
   );
   const made = useYearPayments<MadePayment>(
     isExp
@@ -243,27 +258,33 @@ export function Committee({ match }: { match: RouteMatch }) {
       : null,
   );
   const independent = useRead<PaymentPage<IndependentPayment>>(
-    apiPath(['committees', id, 'payments'], {
-      direction: 'independent_by',
-      year,
-      sort: 'date',
-      limit: 250,
-    }),
+    special
+      ? null
+      : apiPath(['committees', id, 'payments'], {
+          direction: 'independent_by',
+          year,
+          sort: 'date',
+          limit: 250,
+        }),
   );
   const independentEver = useRead<PaymentPage<IndependentPayment>>(
-    apiPath(['committees', id, 'payments'], {
-      direction: 'independent_by',
-      limit: 1,
-    }),
+    special
+      ? null
+      : apiPath(['committees', id, 'payments'], {
+          direction: 'independent_by',
+          limit: 1,
+        }),
   );
   // The summary counts every held row without downloading every outgoing payment
   // on a visit to an incoming tab. One group is the smallest allowed page.
   const outgoing = useRead<OutgoingCounts>(
-    apiPath(['finance', 'committees', id, 'payment-groups'], {
-      direction: 'made',
-      year,
-      limit: 1,
-    }),
+    special
+      ? null
+      : apiPath(['finance', 'committees', id, 'payment-groups'], {
+          direction: 'made',
+          year,
+          limit: 1,
+        }),
   );
 
   // --- In-page state ------------------------------------------------------------------
@@ -426,15 +447,17 @@ export function Committee({ match }: { match: RouteMatch }) {
       <main id="main" className="f-page">
         <div className="f-content">
           {back && <BackLink to={back.to} name={back.name} />}
-          <section className="f-card cmt-gone">
-            <h1 tabIndex={-1} className="cmt-gone-title">
-              This record is no longer available
-            </h1>
-            <p>
-              The registration this address pointed to is not in the current copy of the Board’s
-              register. Earlier copies are kept; this page does not stand in for another record.
-            </p>
-          </section>
+          <DocumentedCommittee registration={registration}>
+            <section className="f-card cmt-gone">
+              <h1 tabIndex={-1} className="cmt-gone-title">
+                This record is no longer available
+              </h1>
+              <p>
+                The registration this address pointed to is not in the current copy of the Board’s
+                register. Earlier copies are kept; this page does not stand in for another record.
+              </p>
+            </section>
+          </DocumentedCommittee>
         </div>
       </main>
     );
@@ -462,7 +485,10 @@ export function Committee({ match }: { match: RouteMatch }) {
   }
 
   const name =
-    record.register.name ?? record.committee_name ?? `Registration number ${registration}`;
+    (address.tab === 'pcr' ? record.pcr_account_name : null) ??
+    record.register.name ??
+    record.committee_name ??
+    `Registration number ${registration}`;
   const kind = committeeEyebrow(registerKind, record.entity_sub_type);
   const ballot = isBallotQuestionFiler(record.entity_sub_type);
 
@@ -574,21 +600,90 @@ export function Committee({ match }: { match: RouteMatch }) {
     </a>,
   );
 
+  const header = (
+    <>
+      {back && <BackLink to={back.to} name={back.name} />}
+      <header className="cmt-header">
+        <div className="cmt-eyebrow">
+          {kind && <span className="cmt-kind">{kind}</span>}
+          <span className="cmt-reg">Registration number {registration}</span>
+          <span className="cmt-reg-status">{status}</span>
+        </div>
+        <h1 tabIndex={-1} className="f-page-title cmt-title">
+          {name}
+        </h1>
+        <FollowControl
+          role="committee"
+          subjectKind="registration"
+          subjectKey={registration}
+          label={name}
+        />
+      </header>
+      <Tabs
+        label="Account records"
+        value={special ? address.tab : 'money'}
+        onChange={(t) =>
+          setAddress(
+            { tab: t === 'money' ? 'individuals' : t, name: '', q: '' },
+            { replace: false },
+          )
+        }
+        tabs={[
+          { value: 'money', label: 'Campaign money' },
+          ...(registration === '30686' ? [{ value: 'fund', label: 'Connections' }] : []),
+          ...(registerKind === 'candidate_committee' || registerKind === 'party_unit'
+            ? [{ value: 'pcr', label: 'PCR history' }]
+            : []),
+          ...(registerKind === 'party_unit'
+            ? [
+                {
+                  value: 'approved',
+                  label: 'Approved spending for candidates',
+                },
+              ]
+            : []),
+          ...(registerKind === 'candidate_committee'
+            ? [{ value: 'inkind', label: 'In-kind support received' }]
+            : []),
+          { value: 'advertising', label: 'Advertising' },
+        ]}
+      />
+    </>
+  );
+  if (special)
+    return (
+      <main id="main" className="f-page cmt-page">
+        <div className="f-content">
+          {header}
+          {!fundTab && (
+            <div className="acct-controls">
+              <label>
+                Year
+                <select
+                  value={year}
+                  onChange={(e) => setAddress({ year: e.target.value }, { replace: false })}
+                >
+                  {Array.from({ length: years[0] - 2003 }, (_, i) => years[0] - i).map((y) => (
+                    <option key={y}>{y}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
+          {fundTab && <UnionFundConnection on="fund" />}
+          {address.tab === 'pcr' && <PcrRecords tab="history" reg={registration} year={year} />}
+          {address.tab === 'approved' && <ApprovedPurchases payer={registration} year={year} />}
+          {address.tab === 'inkind' && <ApprovedPurchases candidate={registration} year={year} />}
+          {address.tab === 'advertising' && (
+            <CommitteeAdvertising registration={registration} year={year} />
+          )}
+        </div>
+      </main>
+    );
   return (
     <main id="main" className="f-page cmt-page">
       <div className="f-content">
-        {back && <BackLink to={back.to} name={back.name} />}
-        <header className="cmt-header">
-          <div className="cmt-eyebrow">
-            {kind && <span className="cmt-kind">{kind}</span>}
-            <span className="cmt-reg">Registration number {registration}</span>
-            <span className="cmt-reg-status">{status}</span>
-          </div>
-          <h1 tabIndex={-1} className="f-page-title cmt-title">
-            {name}
-          </h1>
-        </header>
-
+        {header}
         {registration === '41047' && (
           <nav aria-label="September 2022 filing" className="f-chips">
             <button
@@ -618,7 +713,7 @@ export function Committee({ match }: { match: RouteMatch }) {
           <OriginalFilingRows view="receipts" here={here} />
         )}
         {showFilingFlow && <FilingMoneyFlow here={here} showExpenditure />}
-        <CommitteeOfficers id={registration} />
+        <CommitteeOfficers id={registration} year={year} />
         <div className="cmt-layout">
           <div className="cmt-main">
             <section aria-labelledby="cmt-money-h">

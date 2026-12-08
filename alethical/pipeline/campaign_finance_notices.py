@@ -1039,6 +1039,9 @@ def collect_notices(
             {n.filing_year for n in listed}
             | ({now.year} if now.year in NOTICE_WINDOWS else set())
         )
+        from alethical.api.services import finance_tracking_notices
+
+        finance_tracking_notices.completed(db, as_of=now)
         db.add(
             schema.CampaignFinanceNoticeListCopy(
                 fetched_at=now,
@@ -1104,6 +1107,9 @@ def record_notice_amendment(
     kept = keep_pdf(store, NOTICE_OBJECT_PREFIX, body)
     if kept.document_hash == row.document_hash:
         row.amendment_index = amendment_index
+        from alethical.api.services import finance_tracking_notices
+
+        finance_tracking_notices.completed(db, amended=row, as_of=now)
         notice_commit(db)
         return False
     earlier = (row.contributor_name, row.contribution_date, row.amount)
@@ -1130,6 +1136,9 @@ def record_notice_amendment(
     row.compressed_hash = kept.compressed_hash
     row.byte_size = kept.byte_size
     row.fetched_at = now
+    from alethical.api.services import finance_tracking_notices
+
+    finance_tracking_notices.completed(db, amended=row, as_of=now)
     notice_commit(db)
     return True
 

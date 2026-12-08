@@ -220,6 +220,34 @@
       "sha256": "3c949eacbbd7f415ceecf8370b8f12cbf4a957afc526f7ad9235c345f3ee6638",
       "retrieved_at": "2026-12-06T04:26:40+00:00",
       "retained": false
+    },
+    "kstp-agreement-511377": {
+      "title": "KSTP agreement 511377",
+      "official_url": "https://files.fcc.gov/download/807caffb-0b25-4150-89ab-f81e138e994d.pdf",
+      "sha256": "7d41342caf04f198adb591a19f1832c13df656ed80f189388a2a7aee439f4194",
+      "retrieved_at": "2026-12-07T22:23:06+00:00",
+      "retained": false
+    },
+    "kstp-invoice-511377-1": {
+      "title": "KSTP invoice 511377-1",
+      "official_url": "https://files.fcc.gov/download/bec0e363-c029-4884-8ecb-bbd9e408d09f.pdf",
+      "sha256": "8dc0bf36b48604384cbbfcfd326ed780ca089daa1f901e99b09e64cbf0efc673",
+      "retrieved_at": "2026-12-07T22:23:06+00:00",
+      "retained": false
+    },
+    "board-19287-2026-E-0": {
+      "title": "Lisa Demuth for Governor, 2026 pre-general report",
+      "official_url": "https://cfb.mn.gov/rptViewer/Main.php?do=viewPDF&searchType=Candidate&downloadpdf=true&year=26&type=pcc&period=E&se=0&regnum=19287&amend=0&disc=&date=&show=0",
+      "sha256": "dd709c483c6c010af2a708f9d2c04477f494c0746ede1aedda1bb2dcd039af65",
+      "retrieved_at": "2026-12-07T22:23:06+00:00",
+      "retained": false
+    },
+    "board-20008-2026-E-0": {
+      "title": "Republican Party of Minnesota, 2026 pre-general report",
+      "official_url": "https://cfb.mn.gov/rptViewer/Main.php?do=viewPDF&year=26&type=ptu&period=E&se=0&regnum=20008&amend=0",
+      "sha256": "d71940b87f7bbdc1670ab8fe636a233a5b7a8986ace7a21184eea966c6629823",
+      "retrieved_at": "2026-12-07T22:36:15.315142+00:00",
+      "retained": false
     }
   },
   "board_rows": [
@@ -376,6 +404,82 @@
       },
       "vendor_city": "Arlington ",
       "vendor_state": "VA"
+    },
+    {
+      "registration": "19287",
+      "committee_name": "Demuth, Lisa Gov Committee",
+      "vendor": "Republican Party of Minn",
+      "vendor_city": "Edina",
+      "vendor_state": "MN",
+      "year": 2026,
+      "date": "2026-09-22",
+      "amount": "488760.0000",
+      "unpaid": ".0000",
+      "in_kind": "Yes",
+      "type": "Campaign Expenditure",
+      "purpose": "Advertising - general: TV Ad Buy - Strategic Media",
+      "citation": {
+        "document_id": "board-19287-2026-E-0",
+        "pdf_page": 225,
+        "locator": "Schedule B1 - CE, Republican Party of Minn, 2026-09-22, in-kind TV ad buy, Strategic Media Services"
+      }
+    },
+    {
+      "registration": "19287",
+      "committee_name": "Demuth, Lisa Gov Committee",
+      "vendor": "Republican Party of Minn",
+      "vendor_city": "Edina",
+      "vendor_state": "MN",
+      "year": 2026,
+      "date": "2026-09-29",
+      "amount": "501760.0000",
+      "unpaid": ".0000",
+      "in_kind": "Yes",
+      "type": "Campaign Expenditure",
+      "purpose": "Advertising - general: TV Ad Buy - Strategic Media",
+      "citation": {
+        "document_id": "board-19287-2026-E-0",
+        "pdf_page": 225,
+        "locator": "Schedule B1 - CE, Republican Party of Minn, 2026-09-29, in-kind TV ad buy, Strategic Media Services"
+      }
+    },
+    {
+      "registration": "19287",
+      "committee_name": "Demuth, Lisa Gov Committee",
+      "vendor": "Republican Party of Minn",
+      "vendor_city": "Edina",
+      "vendor_state": "MN",
+      "year": 2026,
+      "date": "2026-10-06",
+      "amount": "76000.0000",
+      "unpaid": ".0000",
+      "in_kind": "Yes",
+      "type": "Campaign Expenditure",
+      "purpose": "Advertising - general: TV Ad Buy - Strategic Media",
+      "citation": {
+        "document_id": "board-19287-2026-E-0",
+        "pdf_page": 225,
+        "locator": "Schedule B1 - CE, Republican Party of Minn, 2026-10-06, in-kind TV ad buy, Strategic Media Services"
+      }
+    },
+    {
+      "registration": "19287",
+      "committee_name": "Demuth, Lisa Gov Committee",
+      "vendor": "Republican Party of Minn",
+      "vendor_city": "Edina",
+      "vendor_state": "MN",
+      "year": 2026,
+      "date": "2026-10-13",
+      "amount": "400000.0000",
+      "unpaid": ".0000",
+      "in_kind": "Yes",
+      "type": "Campaign Expenditure",
+      "purpose": "Advertising - general: TV Ad Buy - Strategic Media",
+      "citation": {
+        "document_id": "board-19287-2026-E-0",
+        "pdf_page": 225,
+        "locator": "Schedule B1 - CE, Republican Party of Minn, 2026-10-13, in-kind TV ad buy, Strategic Media Services"
+      }
     }
   ],
   "findings": {
@@ -947,6 +1051,139 @@
         }
       ],
       "qualifications": []
+    },
+    "kstp-agreement-511377": {
+      "kind": "station_order",
+      "title": "KSTP agreement 511377",
+      "fields": {
+        "order_number": "511377",
+        "station": "KSTP",
+        "market": "Minneapolis/St Paul",
+        "advertiser": "Lisa Demuth for Governor Committee",
+        "agency": "Strategic Media Services",
+        "election_as_filed": "Primary, August 11, 2026",
+        "flight_start": "2026-08-19",
+        "flight_end": "2026-08-20"
+      },
+      "citations": [
+        {
+          "document_id": "kstp-agreement-511377",
+          "pdf_page": 3,
+          "locator": "Candidate Advertisement Agreement Form, authorized committee, agency and election"
+        },
+        {
+          "document_id": "kstp-agreement-511377",
+          "pdf_page": 4,
+          "locator": "Contract number, station, market and run dates"
+        }
+      ],
+      "qualifications": []
+    },
+    "kstp-invoice-511377-1": {
+      "kind": "station_invoice",
+      "title": "KSTP invoice 511377-1",
+      "fields": {
+        "order_number": "511377",
+        "invoice_number": "511377-1",
+        "property": "KSTP_KSAX",
+        "advertiser": "Lisa Demuth for Governor Committee",
+        "bill_to": "Strategic Media Services",
+        "invoice_date": "2026-08-30",
+        "flight_start": "2026-08-19",
+        "flight_end": "2026-08-20",
+        "currency": "USD",
+        "gross_billed": "4975.00",
+        "listed_commission": "746.25",
+        "net_amount_due": "4228.75",
+        "spots_in_station_log": 12
+      },
+      "citations": [
+        {
+          "document_id": "kstp-invoice-511377-1",
+          "pdf_page": 1,
+          "locator": "Invoice header, advertiser, billing agency and flight dates"
+        },
+        {
+          "document_id": "kstp-invoice-511377-1",
+          "pdf_page": 2,
+          "locator": "Gross Total, Agency Commission and Net Amount Due"
+        }
+      ],
+      "qualifications": [
+        "The invoice lists 12 spot times from the station’s program log. No independent airing record or proof of payment is held for these spots."
+      ]
+    },
+    "demuth-governor-strategic-pre-general": {
+      "kind": "campaign_expenditure_total",
+      "title": "Strategic Media Services Inc expenses through October 19, 2026",
+      "fields": {
+        "payer": "Lisa Demuth for Governor",
+        "payer_registration": "19287",
+        "payee_as_filed": "Strategic Media Services Inc",
+        "period_start": "2026-01-01",
+        "period_end": "2026-10-19",
+        "row_count": 15,
+        "paid": "2190700.00",
+        "unpaid": "0.00",
+        "in_kind": "0.00",
+        "currency": "USD"
+      },
+      "citations": [
+        {
+          "document_id": "board-19287-2026-E-0",
+          "pdf_page": 1,
+          "locator": "Committee registration, office and reporting period"
+        },
+        {
+          "document_id": "board-19287-2026-E-0",
+          "pdf_page": 226,
+          "locator": "Schedule B1-CE, 15 Strategic Media Services Inc expenses and vendor total"
+        }
+      ],
+      "qualifications": [
+        "The September 8 expense of $527,000 covers TV & Digital Ads. The filing gives one amount for both."
+      ]
+    },
+    "demuth-party-tv-in-kind-sep29": {
+      "kind": "in_kind_contribution",
+      "title": "Republican Party of Minn in-kind TV ads on September 29, 2026",
+      "fields": {
+        "contributor_as_filed": "Republican Party of Minn",
+        "contributor_registration": "20008",
+        "recipient": "Lisa Demuth for Governor",
+        "recipient_registration": "19287",
+        "date": "2026-09-29",
+        "currency": "USD",
+        "in_kind": "501760.00",
+        "cash": "0.00",
+        "paid": "0.00",
+        "receipt_description": "In-Kind of TV Ads",
+        "expenditure_purpose": "Advertising - general: TV Ad Buy - Strategic Media Services Inc",
+        "party_vendor_as_filed": "Strategic Media Services, Inc.",
+        "party_reported_paid": "501760.00",
+        "party_reported_unpaid": "0.00"
+      },
+      "citations": [
+        {
+          "document_id": "board-19287-2026-E-0",
+          "pdf_page": 216,
+          "locator": "Republican Party of Minn, September 29 receipt, Cash and In kind"
+        },
+        {
+          "document_id": "board-19287-2026-E-0",
+          "pdf_page": 225,
+          "locator": "Republican Party of Minn, September 29 expense, Paid, Unpaid and In Kind"
+        },
+        {
+          "document_id": "board-20008-2026-E-0",
+          "pdf_page": 32,
+          "locator": "Schedule B2B-CAN, approved expenditures for candidates, Demuth governor committee 19287, Strategic Media Services, Inc., September 29"
+        }
+      ],
+      "qualifications": [
+        "The same in-kind contribution appears on the receipt and expenditure schedules. The expense description names Strategic Media Services.",
+        "The party separately reports paying Strategic Media Services, Inc. for placed media benefiting committee 19287. Neither report names a station or invoice for this amount."
+      ]
     }
   },
   "cases": {
@@ -1107,6 +1344,49 @@
       ],
       "gaps": [],
       "relations": []
+    },
+    "kstp-511377": {
+      "title": "KSTP contract 511377 and the Demuth governor campaign",
+      "scope": {
+        "year": 2026,
+        "payer": "19287"
+      },
+      "finding_ids": [
+        "kstp-invoice-511377-1",
+        "kstp-agreement-511377",
+        "demuth-governor-strategic-pre-general",
+        "demuth-party-tv-in-kind-sep29"
+      ],
+      "gaps": [
+        "The station documents identify the campaign and agency. None identifies which campaign expense covered this buy or how much of any expense went to KSTP."
+      ],
+      "relations": [
+        {
+          "subject": "kstp-invoice-511377-1",
+          "relation": "bills_against_order",
+          "object": "kstp-agreement-511377",
+          "basis": [
+            "Both documents identify contract 511377, the Lisa Demuth for Governor Committee and Strategic Media Services."
+          ]
+        }
+      ]
+    }
+  },
+  "advertising_candidacies": {
+    "dc7047b6bc44675d0d5186830236a63cde0624459fbe17313fbab44f26e24d00": {
+      "election_id": "8334",
+      "election_date": "2026-11-03",
+      "candidate_name": "Lisa Demuth and Ryan Wilson",
+      "ticket_office": "Governor & Lt Governor",
+      "registration": "19287",
+      "name": "Lisa Demuth for Governor",
+      "committee_candidate": "Demuth, Lisa",
+      "committee_office": "Governor",
+      "citation": {
+        "document_id": "board-19287-2026-E-0",
+        "pdf_page": 1,
+        "locator": "Principal Campaign Committee cover, candidate Demuth, Lisa, office Governor and registration number 19287"
+      }
     }
   }
 }

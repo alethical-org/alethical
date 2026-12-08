@@ -7,6 +7,10 @@ payment rows remain as filed. Explicit projections keep contact fields out.
 
 from __future__ import annotations
 
+import json
+from functools import lru_cache
+from pathlib import Path
+
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -209,6 +213,78 @@ def _principal_names(pair: PublishedPair):
     )
 
 
+@lru_cache(maxsize=1)
+def client_classifications():
+    """Source-linked client descriptions, independent of spending and representation."""
+    root = Path(__file__).resolve().parents[2] / "data"
+    classes = json.loads((root / "lobbying_client_classes.json").read_text())
+    # Only exact Board registrations naming a city whose legal status appears in the Census roster.
+    municipalities = json.loads((root / "lobbying_municipal_clients.json").read_text())
+    for key, filed, geoid in municipalities["accounts"]:
+        classes.setdefault(
+            key,
+            {
+                "type": "Public body",
+                "industry": None,
+                "source": municipalities["source"],
+                "basis": f"The Board lists {filed}. The US Census lists the incorporated Minnesota city under geographic ID {geoid}",
+            },
+        )
+    return classes
+
+
+CLIENT_TYPES = (
+    "Association",
+    "Company",
+    "Union",
+    "Public body",
+    "Individual",
+    "Other or unclassified",
+)
+
+
+def classification_options():
+    return {
+        "types": CLIENT_TYPES,
+        "industries": sorted(
+            {r["industry"] for r in client_classifications().values() if r["industry"]}
+        ),
+    }
+
+
+def matching_client_descriptions(query):
+    term = query.strip().casefold()
+    return [
+        key
+        for key, r in client_classifications().items()
+        if any(term in (r[k] or "").casefold() for k in ("type", "industry"))
+    ]
+
+
+def client_filters(entity_id, client_type, industry):
+    classes = client_classifications()
+    filters = []
+    if client_type == "Other or unclassified":
+        filters.append(
+            ~entity_id.in_(
+                [
+                    k
+                    for k, r in classes.items()
+                    if r["type"] and r["type"] != client_type
+                ]
+            )
+        )
+    elif client_type:
+        filters.append(
+            entity_id.in_([k for k, r in classes.items() if r["type"] == client_type])
+        )
+    if industry:
+        filters.append(
+            entity_id.in_([k for k, r in classes.items() if r["industry"] == industry])
+        )
+    return filters
+
+
 def principals_page(
     db: Session,
     pair: PublishedPair | None,
@@ -218,10 +294,16 @@ def principals_page(
     query: str = "",
     year: int | None = None,
     sort: str = "name",
+    include_classifications: bool = False,
+    client_type: str = "",
+    industry: str = "",
     name_match=None,
     prefer_direct: bool = False,
 ) -> dict:
+    classes = client_classifications() if include_classifications else {}
+    options = classification_options() if include_classifications else {}
     base = {
+        **({"classification_options": options} if include_classifications else {}),
         **_stamp(pair),
         "limit": limit,
         "offset": offset,
@@ -284,6 +366,12 @@ def principals_page(
         if query.strip()
         else ()
     )
+    if include_classifications and query.strip():
+        described = matching_client_descriptions(query)
+        if described:
+            where = (or_(*where, names.c.entity_id.in_(described)),)
+    if client_type or industry:
+        where += tuple(client_filters(names.c.entity_id, client_type, industry))
     total = db.scalar(select(func.count()).select_from(names).where(*where))
     rows = db.execute(
         select(
@@ -327,6 +415,11 @@ def principals_page(
         "principals": [
             {
                 "entity_id": int(row.entity_id),
+                **(
+                    {"classification": classes.get(str(row.entity_id))}
+                    if include_classifications
+                    else {}
+                ),
                 "name": row.name,
                 "registered_names": sorted(
                     name

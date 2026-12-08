@@ -1,0 +1,66 @@
+.rf-wrap {
+  position: relative;
+  min-width: 0;
+}
+.rf-wrap[data-open] {
+  z-index: 60;
+}
+.rf-trigger,
+.rf-actions button {
+  min-height: 44px;
+  border: 1px solid var(--border, #bbc6cc);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink, #141b22);
+  cursor: pointer;
+  padding: 0 1rem;
+  font: inherit;
+  font-weight: 600;
+}
+.rf-trigger:hover,
+.rf-actions button:hover {
+  background: #eef2f5;
+}
+.rf-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  box-sizing: border-box;
+  background: #fff;
+  color: #141b22;
+  border: 1px solid var(--border, #bbc6cc);
+  border-radius: 10px;
+  padding: 1rem;
+  box-shadow: 0 8px 28px #141b2229;
+}
+.rf-panel[hidden] {
+  display: none;
+}
+.rf-panel h3 {
+  margin: 0 0 0.75rem;
+}
+.rf-fields,
+.rf-fields label {
+  display: grid;
+  gap: 0.4rem;
+}
+.rf-fields {
+  gap: 0.8rem;
+}
+.rf-fields select,
+.rf-fields .f-dropdown-button {
+  min-height: 44px;
+  width: 100%;
+}
+.rf-fields .mbf-toggle {
+  display: flex;
+}
+.rf-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  margin-top: 1rem;
+}
+.rf-wrap :is(a, button, select):focus-visible {
+  outline: 2px solid var(--focus, #715acd);
+  outline-offset: 2px;
+}

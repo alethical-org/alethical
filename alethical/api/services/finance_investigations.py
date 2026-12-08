@@ -36,8 +36,20 @@ SERVICE_QUESTION = re.compile(
     r"^(?:who (?:paid|spent)|payments|spending) (?:on|for) ", re.I
 )
 DOCUMENT_TERMS = {
+    "kstp-511377": (
+        "kstp 511377",
+        "kstp 511377-1",
+        "kstp agreement 511377",
+        "kstp contract 511377",
+        "kstp order 511377",
+        "kstp invoice 511377-1",
+        "511377-1",
+    ),
     "kstp-airtime": (
         "kstp",
+        "kstp airtime",
+        "kstp order 510114",
+        "kstp invoice 510114-1",
         "kstp-tv",
         "what did kstp charge for airtime",
         "can i verify the commission on this buy",
@@ -73,6 +85,15 @@ class Scope(BaseModel):
     payer: str | None = Field(default=None, max_length=20, pattern=r"^[^\x00]+$")
 
 
+def _document_scope(term: str, year: int | None, payer: str | None) -> Scope | None:
+    fixed = documents.case_scope(term)
+    if (year is not None and "year" in fixed and year != fixed["year"]) or (
+        payer is not None and "payer" in fixed and payer != fixed["payer"]
+    ):
+        return None
+    return Scope(kind="document", term=term, **fixed)
+
+
 def interpret(
     q: str, year: int | None = None, payer: str | None = None
 ) -> Scope | None:
@@ -82,7 +103,7 @@ def interpret(
     key = " ".join(term.casefold().split())
     for case_key, aliases in DOCUMENT_TERMS.items():
         if key in aliases:
-            return Scope(kind="document", term=case_key)
+            return _document_scope(case_key, year, payer)
     term = " ".join(term.split())
     service = SERVICE_QUESTION.match(term)
     prefix = service or PAYEE_QUESTION.match(term)
@@ -124,6 +145,11 @@ def _scope(scope: dict) -> Scope:
 def _case(
     db: Session, scope: Scope, version: str | None, ids: Sequence[str] | None = None
 ) -> dict:
+    pinned_scope = _document_scope(scope.term, scope.year, scope.payer)
+    if pinned_scope is None:
+        raise HTTPException(
+            422, "This filing is outside the selected year or committee"
+        )
     board_snapshot_id = None
     if scope.term == "kstp-airtime":
         release = committee_finance.current_release(db)
@@ -146,7 +172,7 @@ def _case(
     return {
         **data,
         "findings": findings,
-        "scope": scope.model_dump(),
+        "scope": pinned_scope.model_dump(),
         "total": len(data["findings"]),
         "state": "reported",
     }

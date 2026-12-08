@@ -1,3 +1,4 @@
+import { FollowControl } from '../following/FollowControl';
 import { ChamberPosition, ChamberPrograms } from './roles/ChamberPrograms';
 import { MediaBuysCard } from './media/MediaBuysCard';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -378,6 +379,28 @@ function Profile({
             </div>
           )}
         </header>
+        {(giveConfirmations.length > 0 || committees.length > 0) && (
+          <section aria-label="Follow giving">
+            <h2>Giving</h2>
+            <FollowControl
+              role="donor"
+              subjectKind="identity"
+              subjectKey={identity.id}
+              label={identity.name}
+            />
+          </section>
+        )}
+        {recdConfirmations.length > 0 && (
+          <section aria-label="Follow vendor payments">
+            <h2>Vendor payments</h2>
+            <FollowControl
+              role="vendor"
+              subjectKind="identity"
+              subjectKey={identity.id}
+              label={identity.name}
+            />
+          </section>
+        )}
         <div className="org-sections">
           {principals.some((p) => p.record_key === '444') && (
             <>

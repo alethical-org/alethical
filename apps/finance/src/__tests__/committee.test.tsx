@@ -579,7 +579,11 @@ describe('Committee page', () => {
     expect(text()).toContain(
       'Period Jan 1, 2026 to Jul 20, 2026. Figures are as filed in the selected report.',
     );
-    const tabs = [...container.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent);
+    const tabs = [
+      ...container.querySelectorAll(
+        '[aria-label="Contribution kinds and expenditures"] [role="tab"]',
+      ),
+    ].map((tab) => tab.textContent);
     // The outgoing counts are known before opening either tab, without a full
     // outgoing payment read. The miscellaneous receipt belongs to no tab.
     const paths = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
@@ -730,7 +734,13 @@ describe('Committee page', () => {
     expect(text()).toContain('No official report figures are held for 2026.');
     expect(text()).toContain('None held for 2026');
     expect(text()).not.toContain('$0');
-    expect([...container.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual([
+    expect(
+      [
+        ...container.querySelectorAll(
+          '[aria-label="Contribution kinds and expenditures"] [role="tab"]',
+        ),
+      ].map((tab) => tab.textContent),
+    ).toEqual([
       'Individuals0',
       'Lobbyists0',
       'Committees and funds0',
@@ -755,7 +765,13 @@ describe('Committee page', () => {
         '/finance/committees/90001/payments?direction=made': { status: 500 },
       }),
     );
-    expect([...container.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual([
+    expect(
+      [
+        ...container.querySelectorAll(
+          '[aria-label="Contribution kinds and expenditures"] [role="tab"]',
+        ),
+      ].map((tab) => tab.textContent),
+    ).toEqual([
       'Individuals',
       'Lobbyists',
       'Committees and funds',
@@ -777,7 +793,11 @@ describe('Committee page', () => {
         },
       }),
     );
-    const tabs = [...container.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent);
+    const tabs = [
+      ...container.querySelectorAll(
+        '[aria-label="Contribution kinds and expenditures"] [role="tab"]',
+      ),
+    ].map((tab) => tab.textContent);
     expect(tabs).toContain('Expenditures');
     expect(tabs).toContain('Contributions made0');
   });
@@ -1402,7 +1422,11 @@ describe('Contributions made and report availability', () => {
     expect(table.textContent).not.toContain('Example Recipient');
     expect(table.textContent).not.toContain('Candidate-looking name');
     expect(text()).toContain('Total itemized expenditures $200');
-    const tabs = [...container.querySelectorAll('[role="tab"]')].map((node) => node.textContent);
+    const tabs = [
+      ...container.querySelectorAll(
+        '[aria-label="Contribution kinds and expenditures"] [role="tab"]',
+      ),
+    ].map((node) => node.textContent);
     expect(tabs).toContain('Expenditures1');
     expect(tabs).toContain('Contributions made2');
   });
@@ -1524,4 +1548,144 @@ describe('Committee matching station invoices', () => {
         .sort(),
     ).toEqual(['7', '8']);
   });
+});
+
+it('opens the documented Rescue Minnesota account on exact Dashboard Enter without a register row', async () => {
+  const source = 'https://cfb.mn.gov/pdf/bdactions/1628_Conciliation_Agreement.pdf';
+  const id = 'thomas-datwyler-rescue-wardlow';
+  const cite = {
+    source_url: source,
+    source: 'Minnesota Campaign Finance Board',
+    locator: 'Board agreement, findings 1 and 3',
+    pdf_page: 1,
+  };
+  await render('/home?q=%2341301', {
+    '/finance/record-lookup': {
+      status: 200,
+      body: {
+        confirmed: [
+          {
+            name: 'Rescue Minnesota',
+            type: 'Independent expenditure political committee',
+            registration: '41301',
+            path: '/money/committees/41301',
+            roles: [],
+          },
+        ],
+        printed: [],
+        partial: false,
+        more: false,
+      },
+    },
+    '/committees/41301/finance': { status: 404 },
+    '/finance/role-records': {
+      status: 200,
+      body: {
+        documented_account: {
+          registration: '41301',
+          name: 'Rescue Minnesota',
+          type: 'Independent expenditure political committee',
+          jurisdiction: 'Minnesota',
+          year: 2022,
+          citation: cite,
+        },
+        findings: [
+          {
+            id: 'appointment:rescue',
+            kind: 'appointment',
+            title: 'Thomas Datwyler',
+            fields: {
+              person_id: id,
+              role: 'Treasurer',
+              identity_confirmed: true,
+              supported_start: '2022-06-01',
+              supported_end: '2022-06-30',
+              period: 'June 2022 · exact service dates unconfirmed',
+            },
+            citations: [cite],
+            qualifications: [],
+          },
+        ],
+        scope: {},
+        gaps: [],
+        total: 1,
+        source_version: 'checked',
+      },
+    },
+  });
+  const field = container.querySelector('input[role="combobox"]') as HTMLInputElement;
+  expect(field.value).toBe('#41301');
+  await act(async () =>
+    field.form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+  );
+  await vi.waitFor(() =>
+    expect(container.querySelector('h1')?.textContent).toBe('Rescue Minnesota'),
+  );
+  expect(window.location.pathname).toBe('/money/committees/41301');
+  expect(text()).toContain('Independent expenditure political committee');
+  expect(text()).toContain('Registration #41301');
+  expect(text()).toContain('Serving in 2022');
+  expect(text()).toContain('June 2022 · exact service dates unconfirmed');
+  expect(container.querySelector('a[href^="/money/officers/' + id + '"]')).toBeTruthy();
+  expect(container.querySelector('a[href="' + source + '"]')).toBeTruthy();
+  expect(text()).not.toContain('$0');
+});
+
+it('keeps the council and fund separate when following the dated signature in both directions', async () => {
+  const source = 'https://register.cfb.mn.gov/pdf/bdinfo/agendas/2024_06_05_materials.pdf#page=40';
+  const finance = {
+    ...FINANCE,
+    registration_number: '30686',
+    committee_name: 'AFSCME Council 5 PEOPLE Fund',
+    register: {
+      ...FINANCE.register,
+      kind: 'political_committee_or_fund',
+      name: 'AFSCME Council 5 PEOPLE Fund',
+    },
+  };
+  const letter = {
+    registration: '30686',
+    principal_id: '900',
+    principal: 'AFSCME Council 5',
+    fund: 'AFSCME PEOPLE Fund',
+    printed_role: 'Deputy treasurer, AFSCME PEOPLE Fund',
+    other_role: 'Political action director, AFSCME Council 5-AFL-CIO',
+    date: '2024-05-14',
+    heading: 'AFSCME PEOPLE Fund - 30686',
+    signer: 'Kent Eken',
+    citation: { source_url: source, locator: 'Page 40' },
+    council_records: [],
+  };
+  await render('/money/committees/30686?tab=fund', {
+    '/committees/30686/finance': { status: 200, body: finance },
+    '/finance/role-records': {
+      status: 200,
+      body: { fund_connection: letter, findings: [], total: 0 },
+    },
+    '/lobbying/principals/900': { status: 404 },
+  });
+  await vi.waitFor(() => expect(text()).toContain('Kent Eken signed in 2 roles'));
+  expect(text()).toContain(letter.printed_role);
+  expect(text()).toContain(letter.other_role);
+  expect(text()).toContain(
+    'fund ownership, membership and the start and end of both roles unknown',
+  );
+  expect(container.querySelector('a[href="' + source + '"]')).toBeTruthy();
+  const toCouncil = container.querySelector<HTMLAnchorElement>(
+    'a[href^="/lobbying/principals/900"]',
+  )!;
+  await act(async () => toCouncil.click());
+  await vi.waitFor(() =>
+    expect(container.querySelector('h1')?.textContent).toBe('AFSCME Council 5'),
+  );
+  expect(text()).toContain('Parent, locals and funds');
+  expect(text()).toContain('Annual lobbying reports are unavailable');
+  const toFund = container.querySelector<HTMLAnchorElement>(
+    'a[href^="/money/committees/30686?tab=fund"]',
+  )!;
+  await act(async () => toFund.click());
+  await vi.waitFor(() =>
+    expect(container.querySelector('h1')?.textContent).toBe('AFSCME Council 5 PEOPLE Fund'),
+  );
+  expect(text()).not.toContain('Annual lobbying reports are unavailable');
 });

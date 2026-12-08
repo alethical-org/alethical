@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, select, or_
 
-from alethical.api.services import committee_finance
+from alethical.api.services import committee_finance, investigation_documents
 from alethical.api.services.finance_workspace_evidence import bounded_findings, digest
 from alethical.db.models import CampaignFinanceExpenditureRow as Payment
 
@@ -22,7 +22,7 @@ class RoleScope(BaseModel):
     q: str = Field("", max_length=200, pattern=r"^[^\x00]*$")
     person: str = Field("", max_length=200)
     committee: str = Field("", max_length=30)
-    role: Literal["", "Chair", "Treasurer"] = ""
+    role: Literal["", "Chair", "Treasurer", "Deputy treasurer"] = ""
     jurisdiction: Literal["", "Minnesota", "Federal"] = ""
     relation: Literal["owned", "other"] = "owned"
     during: bool = True
@@ -38,7 +38,13 @@ def catalog():
     )
 
 
+def confirmed_person(key):
+    return key in catalog()["confirmed_person_ids"]
+
+
 def citation(key):
+    if ref := catalog()["document_sources"].get(key):
+        return investigation_documents._citation(ref).model_dump()
     source, url, locator, retrieved, sha = catalog()["sources"][key]
     return {
         "source": source,
@@ -47,6 +53,76 @@ def citation(key):
         "retrieved_at": retrieved,
         "source_version": "sha256:" + sha,
         "original_url": url,
+    }
+
+
+def officer_profile(person):
+    appointments = catalog()["appointments"]
+    first = next((row for row in appointments if row["person_id"] == person), None)
+    if first is None:
+        return None
+    name = first["name_as_filed"]
+    profile = {"name": name}
+    evidence = catalog().get("person_evidence", {}).get(person)
+    if evidence and confirmed_person(person):
+        profile.update(
+            identity_source=citation(evidence["source"]),
+            giving=evidence["giving"],
+            same_name=[
+                {
+                    "committee": row["committee"],
+                    "role": row["role"],
+                    "period": row["period"],
+                    "source": citation(row["source"]),
+                }
+                for row in appointments
+                if row["person_id"] != person
+                and row["name_as_filed"].casefold() == name.casefold()
+            ],
+        )
+    return profile
+
+
+def documented_account(registration):
+    row = catalog()["documented_accounts"].get(registration)
+    if row is None:
+        return None
+    evidence = {**citation(row["source"]), "locator": row["locator"], "pdf_page": 1}
+    return {
+        "registration": registration,
+        "name": row["name"],
+        "type": row["type"],
+        "jurisdiction": row["jurisdiction"],
+        "year": row["year"],
+        "citation": evidence,
+    }
+
+
+def fund_connection(registration):
+    row = catalog()["fund_connections"].get(registration)
+    if not row:
+        return None
+    appointment = next(
+        a for a in catalog()["appointments"] if a["id"] == row["appointment"]
+    )
+    return {
+        **{
+            k: row[k]
+            for k in ("registration", "fund", "principal_id", "principal", "heading")
+        },
+        "signer": appointment["name_as_filed"],
+        "printed_role": appointment["role"] + ", " + appointment["committee"],
+        "other_role": appointment["other_role_as_signed"],
+        "date": appointment["observation_date"],
+        "citation": citation(appointment["source"]),
+        "council_records": [
+            {
+                "label": item["label"],
+                "detail": item["detail"],
+                "citation": citation(item["source"]),
+            }
+            for item in row["council_records"]
+        ],
     }
 
 
@@ -88,13 +164,21 @@ def appointed(s, row):
     if (
         row["supported_start"]
         and s.year
-        and not (row["supported_start"][:4] <= str(s.year) <= row["supported_end"][:4])
+        and not (
+            row["supported_start"][:4]
+            <= str(s.year)
+            <= (row["supported_end"] or "9999")[:4]
+        )
     ):
         return False
     return not (
         row["supported_start"]
         and s.cutoff
-        and not (row["supported_start"] <= s.cutoff.isoformat() <= row["supported_end"])
+        and not (
+            row["supported_start"]
+            <= s.cutoff.isoformat()
+            <= (row["supported_end"] or "9999")
+        )
     )
 
 
@@ -130,6 +214,7 @@ def officers(s):
                         "payment_date": "2026-08-07",
                         "purpose": "Compliance consulting",
                         "relationship": "Company leadership",
+                        "company_role": "CEO",
                     },
                     [
                         citation(k)
@@ -154,8 +239,26 @@ def officers(s):
                 fields = {
                     key: value
                     for key, value in row.items()
-                    if key not in ("id", "source", "supported_start", "supported_end")
+                    if key
+                    not in (
+                        "id",
+                        "source",
+                        "supported_start",
+                        "supported_end",
+                        "activity_start",
+                        "activity_end",
+                    )
                 }
+                fields["supported_start"] = row["supported_start"]
+                fields["supported_end"] = row["supported_end"]
+                fields["identity_confirmed"] = confirmed_person(row["person_id"])
+                fields["service_status"] = (
+                    "former"
+                    if row["supported_end"]
+                    else "current"
+                    if row["supported_start"]
+                    else "listed"
+                )
                 unknown = bool(s.year or s.cutoff) and not row["supported_start"]
                 fields["date_basis"] = (
                     "Service dates unconfirmed" if unknown else row["period"]
@@ -170,7 +273,38 @@ def officers(s):
                     )
                 )
         gaps = [] if result else ["Officer information unavailable for this period"]
-    return result, gaps, digest(source)
+    versions = {
+        key: citation(key)["source_version"] for key in source["document_sources"]
+    }
+    return result, gaps, digest([source, versions])
+
+
+def unavailable_officers(scope):
+    if scope.view != "officers" or scope.person or scope.jurisdiction == "Federal":
+        return []
+    missing = []
+    for row in catalog()["unavailable_roles"]:
+        roles = [r for r in row["roles"] if not scope.role or scope.role == r]
+        words = scope.q.lstrip("#").casefold().split()
+        label = " ".join([row["committee"], row["registration"], *roles]).casefold()
+        if (
+            not roles
+            or (scope.committee and row["registration"] != scope.committee)
+            or (scope.year and row["year"] != scope.year)
+            or (scope.cutoff and scope.cutoff.year != row["year"])
+            or any(w not in label for w in words)
+        ):
+            continue
+        missing.append(
+            {
+                "committee": row["committee"],
+                "registration": row["registration"],
+                "roles": roles,
+                "year": row["year"],
+                "citation": citation(row["source"]),
+            }
+        )
+    return missing
 
 
 def transfers(db, s, ids, offset, limit):
@@ -303,6 +437,24 @@ def read(db, s, version=None, ids=None, offset=0, limit=25):
     if ids is not None and set(ids) != {f["id"] for f in findings}:
         raise HTTPException(422, "A selected finding is outside this scope")
     return {
+        **(
+            {
+                "documented_account": documented_account(s.committee),
+                "fund_connection": fund_connection(s.committee),
+            }
+            if s.view == "officers" and s.committee
+            else {}
+        ),
+        **(
+            {"unavailable_officers": unavailable_officers(s)}
+            if s.view == "officers"
+            else {}
+        ),
+        **(
+            {"person_profile": officer_profile(s.person)}
+            if s.view == "officers" and s.person
+            else {}
+        ),
         "scope": s.model_dump(mode="json"),
         "source_version": stamp,
         "findings": findings,

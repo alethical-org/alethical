@@ -112,3 +112,48 @@ cooldowns across process restarts, failed and interrupted dispatch recovery,
 stale completion rejection, active collection lanes, disabled defaults, no broad
 token fallback and no false source-success dates. No live workflow is dispatched
 by these tests.
+
+## Party-approved candidate purchases
+
+The daily `campaign-money` collector runs `--party-approved` after its regular
+source work under the same campaign writer lease. The legacy scheduled campaign
+workflow uses the same stage when the shared campaign family is off. Manual
+collection can include it explicitly. Dry runs write nothing, and saved-page
+clearing and payment rechecks do not collect purchase schedules.
+
+Each turn checks up to 3 payer-years. Up to 2 slots go to current or prior-year
+filers whose reports were already indexed. Last year's indexed filers also enter
+the new year's rotation. The remaining slot takes an older indexed payer-year or
+a party unit with a positive approved-expenditure figure in the current shared
+filing snapshot. Spare slots move between groups. The oldest attempted payer-year
+in each group goes first, including after failures. The filing snapshot supplies
+leads. Only the Board's effective original and a checked Schedule B2B establish a
+purchase. Other party units and years can remain uncovered.
+
+For each selected payer-year, the collector reads the Board's full report register,
+including regular and special reports. It fetches at most 2 missing current
+editions per payer-year, rotates missing report periods and skips already indexed
+editions. A new amendment takes precedence as soon as the register identifies it.
+An unavailable or unreadable replacement stays missing. Its predecessor remains
+available by its original citation. A change under the same amendment number can
+be checked with an explicit, separately scoped `index_party_approved_spending.py
+--recheck` run.
+
+The existing Board host throttle covers every request and retry. The turn stops
+at 12 requests, 90 seconds or 8 MiB of decoded response bodies (the final
+16 KiB read can cross that limit). The source-work limits include all selected
+payer-years. The stage logs actual body bytes, request and publication counts,
+payer-years, missing periods and the batch ID for each attempted payer-year.
+A party-only source failure returns exit 77 and retains the failed-stage finding
+for the next daily turn. It does not trigger an early repeat of the full campaign
+payment downloads. An independent failure collecting those payments or totals
+retains the existing campaign backoff.
+A known missing edition stays recorded until a later check resolves it. Ordinary
+work beyond the per-turn allowance waits for the next daily turn.
+
+A read of the 2026 pre-general reports for party units 20003, 20006 and 20008
+returned 3 registers and 3 PDFs in 6 requests, 1,104,825 decoded bytes and
+3.26 seconds on December 7, 2026. A disposable-database rehearsal indexed their
+246 rows in 8.0 seconds. Its unchanged replay took 1.4 seconds and fetched no
+PDFs. These timings are measurements of those reports, not a guarantee for other
+filings. Rollback uses the recorded batch ID and the indexer's rollback preview.

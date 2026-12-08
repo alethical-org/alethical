@@ -1,0 +1,21 @@
+{
+  "vendor_aliases": [],
+  "changes": [],
+  "notice_donors": [],
+  "shortened_mentions": [
+    {
+      "filed_vendor_name": "Strategic Media Services Inc",
+      "term": "Strategic Media",
+      "document_url": "https://cfb.mn.gov/rptViewer/Main.php?do=viewPDF&searchType=Candidate&downloadpdf=true&year=26&type=pcc&period=E&se=0&regnum=19287&amend=0&disc=&date=&show=0#page=225",
+      "locator": "Page 225, Schedule B1-CE, Republican Party of Minn, September 22 through October 13, 2026",
+      "basis": "The bulk descriptions end at “Strategic Media”. The original prints “Strategic Media Services Inc” in each description and lists Republican Party of Minn as the payee.",
+      "source_rows": {
+        "September 22, $488,760.00": "747ba6e1524bec9766eccab2da22a36551b667361321a7098545d250d9b93107",
+        "September 29, $501,760.00": "ed3fe1c40290cf03e3ec86d26afed6fe87d5a5d04572947cb2bf5de0949b0234",
+        "October 6, $76,000.00": "07bdacd797b5cdd4828e4e42d30f670afcbcaf1e720ddb493ef1e9c1ffdda0a6",
+        "October 13, $400,000.00": "086bb1daa17ff13c97b6a18a6f2fe28c04e0ffa6b700397308e02af94486339c"
+      },
+      "document_sha256": "dd709c483c6c010af2a708f9d2c04477f494c0746ede1aedda1bb2dcd039af65"
+    }
+  ]
+}

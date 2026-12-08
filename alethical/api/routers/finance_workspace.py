@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from alethical.api import finance_workspace_schemas as schemas
 from alethical.api.finance_access import require_finance_access
+from alethical.api.services import finance_tracking as tracking
 from alethical.api.services import finance_workspace as workspace
 from alethical.api.services.finance_access import FinanceAccount
 from alethical.db.session import get_db
@@ -406,3 +407,70 @@ def report_output(
             "Content-Disposition": f'attachment; filename="Alethical-report-{ident}.{suffix}"',
         },
     )
+
+
+@router.get("/tracking")
+def tracked_records(
+    owner: Owner,
+    db: DB,
+    role: tracking.Role | None = None,
+    limit: Limit = 30,
+    offset: Annotated[int, Query(ge=0, le=2147483647)] = 0,
+):
+    return {"data": tracking.watches(db, owner, role, limit, offset)}
+
+
+@router.get("/tracking/subject")
+def tracking_subject(
+    owner: Owner, db: DB, role: tracking.Role, subject_kind: str, subject_key: str
+):
+    from alethical.api.services.finance_tracking_feed import find_watch
+
+    return {"data": {"watch": find_watch(db, owner, role, subject_kind, subject_key)}}
+
+
+@router.get("/tracking/feed")
+def tracking_feed(
+    owner: Owner,
+    db: DB,
+    group: str = "all",
+    summary: bool = False,
+    history_page: Annotated[int, Query(ge=1, le=1000000)] = 1,
+    new_page: Annotated[int, Query(ge=1, le=1000000)] = 1,
+    follows_page: Annotated[int, Query(ge=1, le=1000000)] = 1,
+):
+    from alethical.api.services.finance_tracking_feed import feed
+
+    return {
+        "data": feed(db, owner, group, summary, history_page, new_page, follows_page)
+    }
+
+
+@router.post("/tracking")
+def start_tracking(body: tracking.Create, owner: Owner, db: DB):
+    return {"data": tracking.create(db, owner, body)}
+
+
+@router.get("/tracking/activity")
+def tracking_activity(
+    owner: Owner,
+    db: DB,
+    role: tracking.Role | None = None,
+    watch_id: UUID | None = None,
+    alerts_only: bool = False,
+    limit: Limit = 30,
+    offset: Annotated[int, Query(ge=0, le=2147483647)] = 0,
+):
+    return {
+        "data": tracking.activity(db, owner, role, watch_id, alerts_only, limit, offset)
+    }
+
+
+@router.patch("/tracking/{ident}")
+def change_tracking(ident: UUID, body: tracking.Update, owner: Owner, db: DB):
+    return {"data": tracking.update(db, owner, ident, body)}
+
+
+@router.delete("/tracking/{ident}", status_code=204)
+def stop_tracking(ident: UUID, owner: Owner, db: DB):
+    tracking.remove(db, owner, ident)

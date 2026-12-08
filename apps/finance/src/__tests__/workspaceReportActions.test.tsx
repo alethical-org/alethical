@@ -239,16 +239,9 @@ describe('private report actions', () => {
     expect(legends.at(-1)).toBe('Output (optional)');
     const destination = host.querySelector('form fieldset')!;
     const labels = [...destination.querySelectorAll('label')];
-    expect(labels.map((l) => l.textContent?.trim())).toEqual([
-      'New report',
-      'Add to draft: Printing June',
-      'Title',
-    ]);
-    const title = labels.at(-1)!.querySelector('input')!;
-    expect(title.value).toBe(ctx.question);
-    await act(async () => labels[1].querySelector('input')!.click());
+    expect(labels.map((l) => l.textContent?.trim())).toEqual(['Add to draft: Printing June']);
+    expect(labels[0].querySelector('input')!.checked).toBe(true);
     expect(destination.querySelector('input[type=text],input:not([type])')).toBeNull();
-    await act(async () => labels[0].querySelector('input')!.click());
     await flush();
     const other = [...host.querySelectorAll('fieldset')].find(
       (el) => el.querySelector('legend')?.textContent === 'Set aside, not in the reopened save',
@@ -270,11 +263,11 @@ describe('private report actions', () => {
   it('waits for intent, then saves exactly the current source rows and stays on the answer', async () => {
     const requests: Record<string, unknown>[] = [];
     fetcher.mockImplementation(async (_url, init) => {
-      if (init.method === 'POST') {
+      if (init.method === 'PUT') {
         requests.push(JSON.parse(init.body));
         return json(report);
       }
-      return json({ items: [], next_cursor: null });
+      return json({ items: [report], next_cursor: null });
     });
     await act(async () =>
       root.render(
@@ -288,11 +281,11 @@ describe('private report actions', () => {
     );
     expect(fetcher).not.toHaveBeenCalled();
     await click('Add to My Reports (1)');
-    expect(host.querySelector('select')).toBeNull();
+    expect(host.querySelector('select')?.value).toBe(report.id);
     expect(host.querySelector('[type="radio"]')).toBeNull();
     await click('Add 1 finding');
     expect(requests).toHaveLength(1);
-    expect(requests[0].groups).toEqual([
+    expect(requests[0].add_groups).toEqual([
       {
         context: ctx,
         source_version: 'release-2',
@@ -306,7 +299,7 @@ describe('private report actions', () => {
     await click('Close');
     await click('Add all filtered results (310)');
     await click('Add 310 findings');
-    expect(requests[1].groups).toEqual([
+    expect(requests[1].add_groups).toEqual([
       { context: ctx, source_version: 'release-2', mode: 'all_filtered' },
     ]);
   });
@@ -328,7 +321,7 @@ describe('private report actions', () => {
   it('freezes a large filtered scope before adding its complete set to a draft', async () => {
     const sent: [string, Record<string, unknown>][] = [];
     fetcher.mockImplementation(async (url, init) => {
-      if (init.method === 'POST') {
+      if (['POST', 'PUT'].includes(init.method)) {
         const payload = JSON.parse(init.body);
         sent.push([String(url), payload]);
         if (String(url).endsWith('/evidence-sets'))
@@ -340,7 +333,7 @@ describe('private report actions', () => {
           });
         return json({ ...report, finding_count: 5000 });
       }
-      return json({ items: [], next_cursor: null });
+      return json({ items: [report], next_cursor: null });
     });
     await act(async () =>
       root.render(
@@ -360,7 +353,7 @@ describe('private report actions', () => {
       context: ctx,
       source_version: 'release-2',
     });
-    expect(sent[1][1].groups).toEqual([
+    expect(sent[1][1].add_groups).toEqual([
       {
         context: ctx,
         source_version: 'release-2',
@@ -378,7 +371,7 @@ describe('private report actions', () => {
       scope: { kind: 'purpose', term: 'transportation' },
     };
     fetcher.mockImplementation(async (_url, init) =>
-      json(init.method === 'POST' ? report : { items: [], next_cursor: null }),
+      json(['POST', 'PUT'].includes(init.method) ? report : { items: [report], next_cursor: null }),
     );
     await act(async () =>
       root.render(
@@ -400,11 +393,11 @@ describe('private report actions', () => {
     expect(host.querySelectorAll('fieldset')).toHaveLength(1);
     await act(async () => item.click());
     await click('Add 1 finding');
-    const request = fetcher.mock.calls.find(([, args]) => args.method === 'POST')!;
+    const request = fetcher.mock.calls.find(([, args]) => args.method === 'PUT')!;
     expect(JSON.parse(request[1].body)).toMatchObject({
-      title: ctx.question,
+      expected_revision: report.revision,
       contexts: [ctx],
-      groups: [{ context: ctx, mode: 'selected', ids: ['old'] }],
+      add_groups: [{ context: ctx, mode: 'selected', ids: ['old'] }],
     });
   });
   it('withholds private actions and reads on a shared session', async () => {
@@ -427,12 +420,15 @@ describe('private report actions', () => {
     });
     await act(async () => root.render(<WorkspacePage page="reports" />));
     await flush();
-    const entry = host.querySelector('li a');
+    const entry = host.querySelector('.wk-entry-list a[href^="/reports/first"]');
     expect(entry?.getAttribute('href')).toContain('/reports/first');
     expect(entry?.textContent).toContain('Printing June');
     expect(entry?.textContent).toContain('1 finding');
     expect(entry?.textContent).toContain('Draft');
     const nav = host.querySelector('nav[aria-label="Your workspace"]');
+    expect(
+      [...nav!.querySelectorAll<HTMLAnchorElement>('a')].map((a) => new URL(a.href).pathname),
+    ).toEqual(['/following', '/saved-searches', '/reports']);
     expect(nav?.querySelector('a[href^="/saved-searches"]')?.textContent).toContain('2');
   });
   it('shows the saved question once and keeps the source link visible beside a collapsed citation', async () => {
