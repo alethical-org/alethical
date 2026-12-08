@@ -842,6 +842,55 @@ def test_resumable_investigations_and_earlier_race_follows(api):
     assert api("GET", "/summary").json()["data"]["saved_search_count"] == 1
 
 
+def test_preupgrade_private_rows_move_once_on_access_with_original_evidence(
+    api, client
+):
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+    from alethical.db.models import WorkspaceInvestigation, WorkspaceSavedSearch
+
+    answer = client.get(
+        "/api/v1/finance/investigations",
+        params={"q": "What did KSTP charge for airtime?"},
+        headers={"Authorization": "Bearer A"},
+    ).json()["data"]
+    invoice = next(f for f in answer["findings"] if "invoice" in f["title"].lower())
+    ctx = {**context(), "scope": answer["scope"]}
+    # Start with a saved search in this reader's actual private workspace.
+    original = post(api, "/saved-searches", {"context": ctx})
+    with Session(get_engine()) as db:
+        search = db.scalars(
+            select(WorkspaceSavedSearch).where(
+                WorkspaceSavedSearch.id == original["id"]
+            )
+        ).one()
+        search.scope_key = None
+        older = WorkspaceInvestigation(
+            owner=search.owner,
+            context=ctx,
+            picks=[{"id": invoice["id"], "title": invoice["title"]}],
+            scroll_y=5,
+            source_version=answer["source_version"],
+        )
+        db.add(older)
+        db.commit()
+        legacy_id = str(older.id)
+    assert api("GET", "/summary", who="B").json()["data"]["report_count"] == 0
+    assert (
+        api("GET", "/reports?status=draft").json()["data"]["items"][0]["finding_count"]
+        == 1
+    )
+    migrated = api("GET", "/investigations/" + legacy_id).json()["data"]
+    assert migrated["saved_search_id"] == original["id"]
+    report = api("GET", "/reports/" + migrated["report_id"]).json()["data"]
+    assert report["findings"][0]["fields"] == invoice["fields"]
+    assert report["findings"][0]["citations"] == invoice["citations"]
+    assert report["updated_at"] == migrated["saved_at"]
+    assert api("DELETE", "/saved-searches/" + original["id"]).status_code == 204
+    again = api("GET", "/summary").json()["data"]
+    assert (again["saved_search_count"], again["report_count"]) == (0, 1)
+
+
 def test_saved_search_equivalence_and_owner_status(api):
     from urllib.parse import urlencode
 

@@ -61,12 +61,13 @@ function Save({
   const [added, setAdded] = useState(false);
   const saved = added || status.data?.saved === true;
   return (
-    <div className="wk-inline" aria-live="polite">
+    <div className="wk-inline wk-save-search" aria-live="polite">
       <button
         type="button"
         className="f-btn f-btn-secondary"
-        disabled={busy || saved}
+        aria-disabled={busy || saved}
         onClick={async () => {
+          if (busy || saved) return;
           const result = await write<SavedSearch>('saved-searches', 'POST', {
             context,
             ...(matterId ? { matter_id: matterId } : {}),

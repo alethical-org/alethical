@@ -53,14 +53,10 @@
   font-weight: 600;
 }
 .rank-save {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 20px;
   margin-top: 14px;
   padding-top: 12px;
   border-top: 1px solid var(--hairline);
 }
-.rank-save small,
 .rank-group small {
   display: block;
   margin-top: 4px;
@@ -218,9 +214,6 @@
   }
 }
 @media (max-width: 767px) {
-  .rank-save {
-    grid-template-columns: 1fr;
-  }
   .rank-group {
     padding: 14px;
   }

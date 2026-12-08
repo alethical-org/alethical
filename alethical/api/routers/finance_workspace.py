@@ -12,6 +12,7 @@ from alethical.api import finance_workspace_schemas as schemas
 from alethical.api.finance_access import require_finance_access
 from alethical.api.services import finance_tracking as tracking
 from alethical.api.services import finance_workspace as workspace
+from alethical.api.services import workspace_saved_searches as searches
 from alethical.api.services.finance_access import FinanceAccount
 from alethical.db.session import get_db
 
@@ -29,13 +30,25 @@ Limit = Annotated[int, Query(ge=1, le=100)]
 Cursor = Annotated[str | None, Query(max_length=512)]
 
 
+def library_owner(owner: Owner, db: DB):
+    searches.move_older_saves(db, owner)
+    # The endpoint starts its own read or repeatable-read write transaction.
+    db.commit()
+    return owner
+
+
+LibraryOwner = Annotated[str, Depends(library_owner)]
+
+
 @router.get("/summary")
-def home(owner: Owner, db: DB):
+def home(owner: LibraryOwner, db: DB):
     return {"data": workspace.home(db, owner)}
 
 
 @router.get("/saved-searches")
-def saved_searches(owner: Owner, db: DB, limit: Limit = 30, cursor: Cursor = None):
+def saved_searches(
+    owner: LibraryOwner, db: DB, limit: Limit = 30, cursor: Cursor = None
+):
     return {
         "data": workspace.page(
             db,
@@ -52,13 +65,15 @@ def saved_searches(owner: Owner, db: DB, limit: Limit = 30, cursor: Cursor = Non
 @router.get("/saved-searches/status")
 def search_status(
     position: Annotated[str, Query(max_length=4096)],
-    owner: Owner,
+    owner: LibraryOwner,
     db: DB,
     matter_id: UUID | None = None,
 ):
-    from alethical.api.services.workspace_saved_searches import search_key
-
-    key = search_key({"position": position}, matter_id)
+    try:
+        position = schemas.local_path(position)
+    except ValueError:
+        return {"data": {"saved": False}}
+    key = searches.search_key({"position": position}, matter_id)
     ident = db.scalar(
         select(workspace.Search.id).where(
             workspace.Search.owner == owner, workspace.Search.scope_key == key
@@ -68,7 +83,7 @@ def search_status(
 
 
 @router.post("/saved-searches")
-def create_search(body: schemas.SaveSearch, owner: Owner, db: DB):
+def create_search(body: schemas.SaveSearch, owner: LibraryOwner, db: DB):
     return {
         "data": workspace.mutate(
             db,
@@ -140,7 +155,7 @@ def investigations(owner: Owner, db: DB, limit: Limit = 30, cursor: Cursor = Non
 
 
 @router.post("/investigations")
-def save_investigation(body: schemas.SaveInvestigation, owner: Owner, db: DB):
+def save_investigation(body: schemas.SaveInvestigation, owner: LibraryOwner, db: DB):
     return {
         "data": workspace.mutate(
             db,
@@ -153,7 +168,7 @@ def save_investigation(body: schemas.SaveInvestigation, owner: Owner, db: DB):
 
 
 @router.get("/investigations/{ident}")
-def investigation(ident: UUID, owner: Owner, db: DB):
+def investigation(ident: UUID, owner: LibraryOwner, db: DB):
     return {
         "data": workspace.investigation_info(
             workspace.owned(db, workspace.Investigation, owner, ident)
@@ -181,7 +196,7 @@ def assemble_report(body: schemas.AssembleReport, owner: Owner, db: DB):
 
 @router.get("/reports")
 def reports(
-    owner: Owner,
+    owner: LibraryOwner,
     db: DB,
     limit: Limit = 30,
     cursor: Cursor = None,

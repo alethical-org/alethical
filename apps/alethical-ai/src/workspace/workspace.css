@@ -39,6 +39,12 @@
   flex-wrap: wrap;
   gap: 0.65rem 1rem;
 }
+.wk-save-search button {
+  min-width: 8.5em;
+}
+.wk-save-search button[aria-disabled='true'] {
+  cursor: default;
+}
 .wk-head,
 .wk-row {
   justify-content: space-between;

@@ -8,7 +8,11 @@ from sqlalchemy.dialects.postgresql import insert
 
 from alethical.api import finance_workspace_schemas as schemas
 from alethical.api.services import finance_workspace_evidence as evidence
-from alethical.db.models import WorkspaceReport, WorkspaceSavedSearch
+from alethical.db.models import (
+    WorkspaceInvestigation,
+    WorkspaceReport,
+    WorkspaceSavedSearch,
+)
 
 _DISPLAY_PARAMS = {
     "from",
@@ -36,6 +40,43 @@ def rerun_position(position):
 
 def search_key(context, matter_id=None):
     return evidence.digest([rerun_position(context["position"]), matter_id])
+
+
+def move_older_saves(db, owner):
+    """Catch saves made before the upgrade or by a server still on the prior release."""
+    searches = db.scalars(
+        select(WorkspaceSavedSearch)
+        .where(
+            WorkspaceSavedSearch.owner == owner,
+            WorkspaceSavedSearch.scope_key.is_(None),
+        )
+        .order_by(WorkspaceSavedSearch.created_at, WorkspaceSavedSearch.id)
+        .with_for_update()
+    ).all()
+    for row in searches:
+        key = search_key(row.context, row.matter_id)
+        existing = db.scalar(
+            select(WorkspaceSavedSearch.id).where(
+                WorkspaceSavedSearch.owner == owner,
+                WorkspaceSavedSearch.scope_key == key,
+            )
+        )
+        # A reader could previously save equivalent searches independently. Keep
+        # their IDs, created dates and remove actions without making another copy.
+        row.scope_key = evidence.digest([key, row.id]) if existing else key
+        db.flush()
+    old = db.scalars(
+        select(WorkspaceInvestigation)
+        .where(
+            WorkspaceInvestigation.owner == owner,
+            WorkspaceInvestigation.saved_search_id.is_(None),
+        )
+        .order_by(WorkspaceInvestigation.created_at, WorkspaceInvestigation.id)
+        .with_for_update()
+    ).all()
+    for item in old:
+        convert(db, item)
+    return bool(searches or old)
 
 
 def find_or_create(db, owner, context, matter_id=None, created_at=None):
