@@ -10,15 +10,15 @@ import { IA } from '../navigation/ia';
  */
 
 /**
- * The page's own name, taken from the label the top bar already draws for it
+ * The page's own name, taken from the label its More menu row draws for it
  * rather than typed again here.
  *
- * The page shows no visible title: the bar and the address both say the word
- * already, and a third visible instance is what the naming rule forbids (Design,
+ * The page shows no visible title: the menu row and the address both say the
+ * word already, and a third visible instance is what the naming rule forbids (Design,
  * 27 Aug 2026). So this is the name a screen reader reads off the visually
  * hidden `h1` and the name the browser tab carries, and nothing draws it in ink.
  *
- * Read off the bar's own item because that is Design's whole reason for hiding
+ * Read off the menu's own item because that is Design's whole reason for hiding
  * the title: 2 copies of the word could disagree, and this one cannot.
  */
 export const READ_PAGE_NAME = IA.find((item) => item.id === 'read')?.label ?? 'Research & reports';
