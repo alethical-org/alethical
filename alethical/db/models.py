@@ -4487,7 +4487,7 @@ class FCCExtraction(Base):
 # Every non-ASCII character whose casefold holds an ASCII character (ß -> ss,
 # ﬁ -> fi, the Kelvin sign -> k), as a regular-expression class. Station-file
 # name search reads the few pages holding one from ix_fcc_page_casefold_expansion,
-# whose predicate is this exact pattern (migration 0114 copies it).
+# whose predicate is this exact pattern (migration 0115 copies it).
 FCC_CASEFOLD_EXPANSION_PATTERN = (
     "[\u00df\u0130\u0149\u017f\u01f0\u1e96\u1e97\u1e98\u1e99\u1e9a\u1e9e"
     "\u212a\ufb00\ufb01\ufb02\ufb03\ufb04\ufb05\ufb06]"

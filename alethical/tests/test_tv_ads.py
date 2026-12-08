@@ -1008,7 +1008,7 @@ def test_casefold_expansion_pattern_is_complete_and_matches_its_index():
     )
     assert m.FCC_CASEFOLD_EXPANSION_PATTERN == f"[{expected}]"
     migration = importlib.import_module(
-        "alethical.alembic.versions.0114_fcc_page_casefold_index"
+        "alethical.alembic.versions.0115_fcc_page_casefold_index"
     )
     assert migration.PATTERN == m.FCC_CASEFOLD_EXPANSION_PATTERN
 

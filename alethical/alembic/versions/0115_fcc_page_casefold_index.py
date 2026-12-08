@@ -2,8 +2,8 @@
 
 from alethical.alembic.index_build import drop_index, ensure_index
 
-revision = "0114_fcc_page_casefold_index"
-down_revision = "0113_workspace_saved_searches"
+revision = "0115_fcc_page_casefold_index"
+down_revision = "0114_committee_officer_listings"
 branch_labels = None
 depends_on = None
 
