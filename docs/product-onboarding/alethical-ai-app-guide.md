@@ -674,6 +674,21 @@ one names its exact saved version and page.
   "No TV station files have a checked connection to {name}"; a failed read says "We
   couldn’t load these TV station files" with Try again. The card is absent while the TV
   station file page is off.
+- **Not-checked name matches in the Media buys card**: Legislator, Candidate and Person
+  profiles search the held originals of the 3 stations for the record's own name, and a
+  Campaign Finance Board candidate committee for the person it is named for ("Putnam,
+  Aric Senate Committee" searches "Aric Putnam"). The matches follow every checked group
+  under "Not checked: station files that print “{name}”" and "A printed name does not
+  show who bought an ad, or that it aired or was paid for". Each row says why it matched
+  (the station folder it was filed in, the file name, or the page and the printed
+  words) and opens that exact version at that page. The card shows 12 at a time with
+  "Showing {n} of {total} matching files" and Show more. These rows are search results,
+  never checked connections: they count toward no checked total and name no buyer. With
+  no match: "No held station file prints “{name}”"; a failed search says "Couldn’t search
+  TV station files for “{name}”" with Try again; an account that cannot read originals
+  sees "Your account can’t search the original station files" and no search is sent.
+  The search is the same one Media buys uses for held originals, so a name printed only
+  in an unreadable page, or spelled differently, is not found.
 
 Campaign money's Sort by control reads the whole register in name order or numeric
 registration-number order; a choice resets the page and remains in the address.

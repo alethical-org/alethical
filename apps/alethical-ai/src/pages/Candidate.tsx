@@ -254,6 +254,7 @@ export function CandidateProfile({ match }: { match: RouteMatch }) {
                   kind="candidate"
                   target={match.params.id}
                   name={record.candidate.name}
+                  searchName={record.candidate.name}
                 />
 
                 <section aria-labelledby="result-heading" className="lg2-section">

@@ -464,6 +464,8 @@ describe('Candidate profile, Media buys card', () => {
     expect(titles).toEqual([
       'Files with a checked connection to Acomb, Patty House Committee',
       'TV station files that name this candidate',
+      // Unchecked name matches always follow the checked groups.
+      'Not checked: station files that print “Patty Acomb”',
     ]);
     const groups = [...(card()?.querySelectorAll('.mb-buys-group') ?? [])];
     expect(groups[0].textContent).toContain('Advertiser, as printed');
