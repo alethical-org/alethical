@@ -672,8 +672,9 @@ one names its exact saved version and page.
 - **Not-checked name matches in the Media buys card**: Legislator, Candidate and Person
   profiles search the held originals of the 3 stations for the record's own name, and a
   Campaign Finance Board candidate committee for the person it is named for ("Putnam,
-  Aric Senate Committee" searches "Aric Putnam"). The matches follow every checked group
-  under "Not checked: station files that print “{name}”" and "A printed name does not
+  Aric Senate Committee" searches "Aric Putnam"). A candidate record for a ticket ("Lisa
+  Demuth and Ryan Wilson") searches each person on its own, with a section for each. The
+  matches follow every checked group under "Not checked: station files that print “{name}”" and "A printed name does not
   show who bought an ad, or that it aired or was paid for". Each row says why it matched
   (the station folder it was filed in, the file name, or the page and the printed
   words) and opens that exact version at that page. The card shows 12 at a time with

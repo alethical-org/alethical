@@ -1560,6 +1560,38 @@ describe('Media buys card', () => {
       expect(text()).not.toContain('Show more');
     });
 
+    it('searches each person on a ticket, never the joined phrase', async () => {
+      const { MediaBuysCard, ticketPersonNames } = await import('../pages/media/MediaBuysCard');
+      vi.spyOn(routes, 'isBuilt').mockReturnValue(true);
+      const fetcher = answer((url) =>
+        url.searchParams.get('q') === 'Lisa Demuth'
+          ? json({ total: 1, rows: [LEAD] })
+          : json({ total: 0, rows: [] }),
+      );
+      await render('/candidates/x', () => (
+        <MediaBuysCard
+          kind="candidate"
+          target="x"
+          name="Lisa Demuth and Ryan Wilson"
+          searchName={ticketPersonNames('Lisa Demuth and Ryan Wilson')}
+        />
+      ));
+      const headings = [...container.querySelectorAll('.mb-buys-card h3')].map(
+        (h) => h.textContent,
+      );
+      expect(headings).toEqual([
+        'Not checked: station files that print “Lisa Demuth”',
+        'Not checked: station files that print “Ryan Wilson”',
+      ]);
+      expect(text()).toContain('No held station file prints “Ryan Wilson”');
+      const asked = fetcher.mock.calls
+        .map(([url]) => new URL(String(url)))
+        .filter((url) => url.pathname.endsWith('/finance/media-buys/browse'))
+        .map((url) => url.searchParams.get('q'));
+      expect(asked).not.toContain('Lisa Demuth and Ryan Wilson');
+      expect(ticketPersonNames('Patty Acomb')).toEqual(['Patty Acomb']);
+    });
+
     it('says when no held file prints the name', async () => {
       const { MediaBuysCard } = await import('../pages/media/MediaBuysCard');
       vi.spyOn(routes, 'isBuilt').mockReturnValue(true);
