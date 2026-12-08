@@ -503,6 +503,11 @@ an unavailable source is not a no-match result.
 - **Legislation (`/bills`)**: bills searched by words or number, with Session, Chamber and
   Status menus, 20 a page. The Session menu lists the sessions the server holds, the
   current one first; with 1 session held it shows 1 option.
+- **Legislation research, Votes tab (`/research/bills?tab=votes`)**: recorded roll calls,
+  newest first, same-day roll calls in bill order. Sort by also offers Bill number: House
+  before Senate, each number in numeric order (HF 999 before HF 1014), the same bill's roll
+  calls newest first. A non-default choice stays in the address (`sort=num`) and returns
+  to the first page.
 - **Bill (`/bills/:id`)**: the plain-language title, Summary (with passages from the bill
   text), Actions (each with its date and chamber), Votes, Bill Text and Versions, chief
   author and co-authors, companion bill, the committee, official page, and each author's
