@@ -408,7 +408,10 @@ function Related({ record, from }: { record: LegislatorRecord; from: string }) {
 export function LegislatorProfile({ match }: { match: RouteMatch }) {
   const location = useLocation();
   const here = location.pathname + location.search;
-  const back = returnTarget(location.search);
+  const back = returnTarget(location.search) ?? {
+    to: hrefFor('legislators'),
+    name: 'Minnesota legislators',
+  };
   const id = match.params.id;
   const read = useRead<LegislatorRecord>(
     `legislators/${encodeURIComponent(id)}?include=current_service,committees,service_history,campaign_committees,stats`,
@@ -435,9 +438,9 @@ export function LegislatorProfile({ match }: { match: RouteMatch }) {
   const line = record ? serviceLine(record) : null;
 
   return (
-    <main id="main" className="f-page">
+    <main id="main" className="f-page f-record-page">
       <div className="f-content">
-        {back && <BackLink to={back.to} name={back.name} />}
+        <BackLink to={back.to} name={back.name} />
         {read.loading && <LoadingLine>Loading…</LoadingLine>}
         {read.failed && (
           <Refused onRetry={read.retry} retrying={read.pending}>

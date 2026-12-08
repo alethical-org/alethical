@@ -35,7 +35,7 @@ def source_scope(db, category, version, *, house=False):
     return token, release.file_for(printed.dataset), key, printed
 
 
-def _confirmed_rows(db, key, printed, snapshot, year, conditions=()):
+def _confirmed_rows(db, key, printed, snapshot, year, conditions=(), *, detail=()):
     """Match the exact row fingerprint. An approved spelling alone proves nothing."""
     model = printed.model
     decision, record = m.IdentityConfirmation, m.IdentityConfirmedRecord
@@ -49,6 +49,7 @@ def _confirmed_rows(db, key, printed, snapshot, year, conditions=()):
             decision.basis,
             decision.evidence_locator,
             decision.evidence_url,
+            *detail,
         )
         .select_from(decision)
         .join(record, (record.confirmation_id == decision.id) & record.active)
@@ -281,7 +282,7 @@ def ranking(
     }
 
 
-def compare(db, *, name, year, version):
+def compare(db, *, name, year, version, payment_entity=None, payment_offset=0):
     token, source, key, printed = source_scope(db, "expenditures", version)
     base = {
         "version": token,
@@ -291,11 +292,27 @@ def compare(db, *, name, year, version):
         "matches": [],
         "alternatives": [],
         "verified": [],
+        "by_year": [],
     }
     if not source:
         return base
     model = printed.model
     clause = [model.snapshot_id == source.snapshot_id, kinds.vendor_expense(model)]
+    # A year with no match is different from a filed zero or a missing amount.
+    # Group the exact indexed spelling once. Keep undated rows in all-year totals.
+    years = db.execute(
+        select(model.year, func.count().label("records"), _net(model).label("amount"))
+        .where(*clause, model.vendor_name == name)
+        .group_by(model.year)
+        .order_by(model.year.desc().nulls_last())
+    ).all()
+    selected = [group for group in years if year is None or group.year == year]
+    count = sum(group.records for group in selected)
+    net = (
+        sum(group.amount for group in selected)
+        if selected and all(group.amount is not None for group in selected)
+        else None
+    )
     if year is not None:
         clause.append(model.year == year)
     matches = list(
@@ -307,14 +324,20 @@ def compare(db, *, name, year, version):
             .limit(31)
         )
     )
-    exact = db.execute(
-        select(func.count(), _net(model)).where(*clause, model.vendor_name == name)
-    ).one()
     result = {
         **base,
         "state": "reported",
-        "records": exact[0],
-        "amount": str(exact[1]) if exact[1] is not None else None,
+        "records": count,
+        "snapshot": str(source.snapshot_id),
+        "amount": str(net) if net is not None else None,
+        "by_year": [
+            {
+                "year": g.year,
+                "records": g.records,
+                "amount": str(g.amount) if g.amount is not None else None,
+            }
+            for g in years
+        ],
         "source": source.source_url,
         "alternatives": [
             {
@@ -326,9 +349,32 @@ def compare(db, *, name, year, version):
             if spelling != name
         ][:30],
     }
-    if not exact[0]:
+    if not count:
         return result
-    matched = _confirmed_rows(db, key, printed, source.snapshot_id, year)
+    confirmation = m.IdentityConfirmation
+    # A match can cite an older Board copy than the payment is displayed in.
+    evidence_url = (
+        select(m.CampaignFinanceSnapshot.source_url)
+        .where(m.CampaignFinanceSnapshot.id == confirmation.evidence_snapshot_id)
+        .correlate(confirmation)
+        .scalar_subquery()
+        .label("board_evidence_url")
+    )
+    matched = _confirmed_rows(
+        db,
+        key,
+        printed,
+        source.snapshot_id,
+        year,
+        detail=(
+            model.committee_name,
+            model.committee_reg_num,
+            model.transaction_date,
+            confirmation.evidence_snapshot_id,
+            confirmation.evidence_quote,
+            evidence_url,
+        ),
+    )
     # _today follows explicit merges. Find confirmed payments by standing identity,
     # then group by the actual decision that explains each component of its total.
     entity_ids = db.scalars(
@@ -343,7 +389,8 @@ def compare(db, *, name, year, version):
         .where(m.IdentityConfirmation.active, m.IdentityConfirmation.record_kind == key)
     ).all()
     standing = {i: identities._today(db, i) for i in ids}
-    for target in wanted:
+    for target in sorted(wanted):
+        offset = payment_offset if payment_entity == target else 0
         members = [i for i, v in standing.items() if v.id == target]
         rows = db.execute(
             select(matched)
@@ -354,8 +401,22 @@ def compare(db, *, name, year, version):
         net = Decimal(0)
         incomplete = False
         total = 0
+        payments = []
         for row in rows:
             total += 1
+            if offset < total <= offset + 25:
+                payments.append(
+                    {
+                        "row_number": row["row_number"],
+                        "name": row["vendor_name"],
+                        "payer": row["committee_name"],
+                        "registration": row["committee_reg_num"],
+                        "date": row["transaction_date"],
+                        "amount": str(row["amount"])
+                        if row["amount"] is not None
+                        else None,
+                    }
+                )
             if row["amount"] is None:
                 incomplete = True
             else:
@@ -366,16 +427,25 @@ def compare(db, *, name, year, version):
                     "name": row["vendor_name"],
                     "basis": row["basis"],
                     "locator": row["evidence_locator"],
-                    "source": row["evidence_url"],
+                    "source": row["evidence_url"] or row["board_evidence_url"],
+                    "source_version": str(row["evidence_snapshot_id"])
+                    if row["evidence_snapshot_id"]
+                    else None,
+                    "quote": row["evidence_quote"],
                     "row_numbers": [],
                 }
             evidence[ident]["row_numbers"].append(row["row_number"])
         result["verified"].append(
             {
+                "id": str(target),
+                "finding_id": f"vendor-combined:{target}:{year or 'all'}",
                 "name": standing[members[0]].name,
                 "records": total,
                 "amount": None if incomplete else str(net),
                 "evidence": list(evidence.values()),
+                "payments": payments,
+                "payment_offset": offset,
+                "has_more": offset + 25 < total,
             }
         )
     return result

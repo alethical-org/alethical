@@ -310,3 +310,15 @@
   justify-items: start;
   gap: 8px;
 }
+
+.inv-donor-figure {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.inv-donor-lookup .inv-topic-search {
+  max-width: 900px;
+}
+.inv-donor-lookup .inv-topic-search > label {
+  max-width: none;
+}

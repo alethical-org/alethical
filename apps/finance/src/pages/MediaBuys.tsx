@@ -169,7 +169,7 @@ export function MediaBuys() {
   const { canEdit } = useFinanceSession();
   const location = useLocation();
   const here = location.pathname + location.search;
-  const back = returnTarget(location.search);
+  const back = returnTarget(location.search) ?? { to: hrefFor('home'), name: 'Dashboard' };
   const address = mediaBuysAddress(location.search);
   const view = readView(address);
   const [, setAddress] = useAddressState({
@@ -310,7 +310,7 @@ export function MediaBuys() {
   return (
     <main id="main" className="f-page mb-page mbf-page">
       <div className="f-content">
-        {back && <BackLink to={back.to} name={back.name} />}
+        <BackLink to={back.to} name={back.name} />
         <header className="mb-head">
           <div className="mb-head-row">
             <h1 tabIndex={-1} className="f-page-title">

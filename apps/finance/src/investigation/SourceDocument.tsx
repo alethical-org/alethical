@@ -10,8 +10,8 @@ export function SourceDocument({ id, publicCopy = false }: { id: string; publicC
   const { apiBaseUrl, accessToken } = useFinanceSession();
   const location = useLocation();
   const back = returnTarget(location.search) ?? {
-    to: publicCopy ? '/media-buys' : '/research',
-    name: publicCopy ? 'Media buys' : 'Research',
+    to: publicCopy ? '/media-buys' : '/home',
+    name: publicCopy ? 'Media buys' : 'Dashboard',
   };
   const page = Math.max(1, Number(location.searchParams.get('page')) || 1);
   const [result, setResult] = useState<{

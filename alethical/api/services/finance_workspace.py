@@ -20,6 +20,7 @@ from alethical.api.services import committee_finance
 from alethical.api.services import finance_workspace_evidence as evidence
 from alethical.api.services.finance_workspace_subjects import observation
 from alethical.db.models import (
+    FinanceTrackingWatch,
     WorkspaceInvestigation as Investigation,
     WorkspaceMatter as Matter,
     WorkspaceReport as Report,
@@ -282,26 +283,32 @@ def summary(item):
 
 
 def home(db, owner):
-    search_count, report_count, investigation_count, followed_count = db.execute(
-        select(
-            select(func.count())
-            .select_from(Search)
-            .where(Search.owner == owner, is_followed_race().is_not(True))
-            .scalar_subquery(),
-            select(func.count())
-            .select_from(Report)
-            .where(Report.owner == owner)
-            .scalar_subquery(),
-            select(func.count())
-            .select_from(Investigation)
-            .where(Investigation.owner == owner)
-            .scalar_subquery(),
-            select(func.count())
-            .select_from(Search)
-            .where(Search.owner == owner, is_followed_race())
-            .scalar_subquery(),
-        )
-    ).one()
+    search_count, report_count, investigation_count, followed_count, tracking_count = (
+        db.execute(
+            select(
+                select(func.count())
+                .select_from(Search)
+                .where(Search.owner == owner, is_followed_race().is_not(True))
+                .scalar_subquery(),
+                select(func.count())
+                .select_from(Report)
+                .where(Report.owner == owner)
+                .scalar_subquery(),
+                select(func.count())
+                .select_from(Investigation)
+                .where(Investigation.owner == owner)
+                .scalar_subquery(),
+                select(func.count())
+                .select_from(Search)
+                .where(Search.owner == owner, is_followed_race())
+                .scalar_subquery(),
+                select(func.count())
+                .select_from(FinanceTrackingWatch)
+                .where(FinanceTrackingWatch.owner == owner)
+                .scalar_subquery(),
+            )
+        ).one()
+    )
 
     def recent(where):
         return [
@@ -315,6 +322,7 @@ def home(db, owner):
         ]
 
     return {
+        "following_count": tracking_count,
         "saved_search_count": search_count,
         "report_count": report_count + investigation_count + followed_count,
         "recent_drafts": recent(Report.status == "draft"),

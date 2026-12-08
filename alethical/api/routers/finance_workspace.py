@@ -414,10 +414,11 @@ def tracked_records(
     owner: Owner,
     db: DB,
     role: tracking.Role | None = None,
+    group: Literal["accounts", "donors", "vendors", "orgs", "treasurers"] | None = None,
     limit: Limit = 30,
     offset: Annotated[int, Query(ge=0, le=2147483647)] = 0,
 ):
-    return {"data": tracking.watches(db, owner, role, limit, offset)}
+    return {"data": tracking.watches(db, owner, role, limit, offset, group)}
 
 
 @router.get("/tracking/subject")

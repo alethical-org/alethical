@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from sqlalchemy import case, func, select, and_
+from sqlalchemy import func, select, and_
 
 from alethical.api.services import finance_tracking as tracking
 
@@ -28,13 +28,7 @@ def feed(db, owner, group, summary, history_page, new_page, follows_page):
         "parties": "accounts",
         "spellings": "all",
     }.get(group, group)
-    group_key = case(
-        (Watch.role == "vendor", "vendors"),
-        (Watch.role == "treasurer", "treasurers"),
-        (Watch.subject_kind == "registration", "accounts"),
-        (Watch.path.startswith("/organizations/"), "orgs"),
-        else_="donors",
-    )
+    group_key = tracking.group_key()
     keys = ("donors", "treasurers", "accounts", "orgs", "vendors")
     group = group if group in keys else "all"
     rows = (

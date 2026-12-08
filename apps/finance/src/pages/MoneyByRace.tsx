@@ -32,7 +32,7 @@ import { hrefFor, isBuilt, type RouteMatch } from '../routes';
 import { useAddressState } from '../ui/addressState';
 import { useBand } from '../ui/band';
 import { Refused, Updating } from '../ui/controls';
-import { LoadingLine, SourcesAndUpdates, type SourceGroup } from '../ui/parts';
+import { LoadingLine, SourcesAndUpdates, type SourceGroup, WithArrow } from '../ui/parts';
 import { SplitBarList, useView, ViewSwitch, type SplitBarRow } from '../ui/view';
 import { DATE_MISSING, sumAmounts } from './committee/data';
 import { MediaBuysCard, raceTarget } from './media/MediaBuysCard';
@@ -835,7 +835,7 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
       : null;
 
   return (
-    <main id="main" className="f-page">
+    <main id="main" className="f-page f-record-page">
       <div className="f-content">
         <ResearchAreaHeader
           fallback={{ to: hrefFor('campaign-money'), name: 'Campaign money' }}
@@ -870,7 +870,9 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
             className="ec-link"
             to={`${location.pathname}?${new URLSearchParams({ election: 'mn-2026-11-03-general', ...Object.fromEntries(['year', 'office', 'district', 'osView', 'from', 'fromq'].flatMap((key) => (location.searchParams.has(key) ? [[key, location.searchParams.get(key)!]] : []))) })}`}
           >
-            Compare election results →
+            <span className="f-dest">
+              <WithArrow>Compare election results</WithArrow>
+            </span>
           </Link>
         </header>
 

@@ -163,7 +163,10 @@ export function accountFigures(answer: ReportFigures | null | undefined): Accoun
 export function CommitteeMembers({ match }: { match: RouteMatch }) {
   const location = useLocation();
   const here = location.pathname + location.search;
-  const back = returnTarget(location.search);
+  const back = returnTarget(location.search) ?? {
+    to: hrefFor('legislators'),
+    name: 'Minnesota legislators',
+  };
   const years = campaignMoneyHistoryYears().slice(0, YEAR_CHOICES).map(String);
   const [choice, setChoice] = useAddressState({ year: years[0] });
   const year = years.includes(choice.year) ? choice.year : years[0];
@@ -196,9 +199,9 @@ export function CommitteeMembers({ match }: { match: RouteMatch }) {
 
   if (read.notFound) {
     return (
-      <main id="main" className="f-page">
+      <main id="main" className="f-page f-record-page">
         <div className="f-content">
-          {back && <BackLink to={back.to} name={back.name} />}
+          <BackLink to={back.to} name={back.name} />
           <h1 tabIndex={-1} className="f-page-title cmm-gone">
             This record is no longer available
           </h1>
@@ -221,9 +224,9 @@ export function CommitteeMembers({ match }: { match: RouteMatch }) {
   ];
 
   return (
-    <main id="main" className="f-page">
+    <main id="main" className="f-page f-record-page">
       <div className="f-content">
-        {back && <BackLink to={back.to} name={back.name} />}
+        <BackLink to={back.to} name={back.name} />
         <header className="cmm-head">
           <span className="f-label">Legislative committee</span>
           <h1 tabIndex={-1} className="f-page-title cmm-title">

@@ -496,7 +496,10 @@ function Profile({
 export function Organization({ match }: { match: RouteMatch }) {
   const location = useLocation();
   const here = location.pathname + location.search;
-  const back = returnTarget(location.search);
+  const back = returnTarget(location.search) ?? {
+    to: hrefFor('research-topic', { topic: 'vendors' }),
+    name: 'Vendors',
+  };
   const from = location.searchParams.get('from');
   const id = match.params.id;
   const valid = UUID_PATTERN.test(id);
@@ -526,12 +529,12 @@ export function Organization({ match }: { match: RouteMatch }) {
     content = <SplitChoice identity={organization} from={from} />;
   else if (organization && organization.status !== 'merged') {
     return (
-      <main id="main" className="f-page">
+      <main id="main" className="f-page f-record-page">
         <Profile
           key={organization.id}
           identity={organization}
           here={here}
-          top={back && <BackLink to={back.to} name={back.name} />}
+          top={<BackLink to={back.to} name={back.name} />}
         />
       </main>
     );
@@ -544,9 +547,9 @@ export function Organization({ match }: { match: RouteMatch }) {
   else content = <LoadingLine>Loading…</LoadingLine>;
 
   return (
-    <main id="main" className="f-page">
+    <main id="main" className="f-page f-record-page">
       <div className="f-content">
-        {back && <BackLink to={back.to} name={back.name} />}
+        <BackLink to={back.to} name={back.name} />
         {content}
       </div>
     </main>

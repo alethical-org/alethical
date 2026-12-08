@@ -664,7 +664,7 @@ describe('the record family order', () => {
 
   it('groups browsing on Home and gives Research one entrance in the header', async () => {
     await render('/home', fakeSupabase(session('token-1')).client, answering(200));
-    expect(labels('.f-nav-families .f-nav-link')).toEqual(['Dashboard', 'Research']);
+    expect(labels('.f-nav-families .f-nav-link')).toEqual(['Dashboard']);
     expect(labels('.inv-research-region a strong')).toEqual([
       'Campaign finance',
       'Chairs and Treasurers',
@@ -691,7 +691,6 @@ describe('the record family order', () => {
     await act(async () => menu.click());
     expect(labels('.f-nav-phone-menu a.f-nav-phone-link')).toEqual([
       'Dashboard',
-      'Research',
       'Following',
       'Saved searches',
       'My Reports',

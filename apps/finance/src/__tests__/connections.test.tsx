@@ -419,7 +419,7 @@ describe('Money connections page', () => {
     expect(button('Show ')).toBeUndefined();
     // Opened with no earlier page: the drawn fallback to Home, named by its heading.
     const back = container.querySelector<HTMLAnchorElement>('.f-back');
-    expect(back?.textContent).toBe('Back to Research public records');
+    expect(back?.textContent).toBe('Back to Dashboard');
     expect(back?.getAttribute('href')).toBe('/home');
   });
 

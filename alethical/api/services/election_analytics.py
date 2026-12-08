@@ -291,7 +291,14 @@ def _page(rows, limit, offset):
 
 
 def _bulk_accounts(
-    db, election_key, races, *, proof_cache=None, store=None, verify_originals=True
+    db,
+    election_key,
+    races,
+    *,
+    proof_cache=None,
+    store=None,
+    verify_originals=True,
+    page_only=False,
 ):
     """Same latest-per-account/identity/evidence rules as applicable_accounts.
 
@@ -303,16 +310,13 @@ def _bulk_accounts(
     whose mandatory scoped original proof runs after report selection and before
     any figures. Such accounts/stamps explicitly carry no original-proof claim.
     """
-    decisions = list(
-        db.scalars(
-            select(m.ElectionCampaignAccountDecision)
-            .where(
-                m.ElectionCampaignAccountDecision.election_key == election_key,
-                m.ElectionCampaignAccountDecision.authority == "mn_cfb",
-            )
-            .order_by(m.ElectionCampaignAccountDecision.id.desc())
-        )
+    decision = m.ElectionCampaignAccountDecision
+    query = select(decision).where(
+        decision.election_key == election_key, decision.authority == "mn_cfb"
     )
+    if page_only:
+        query = query.where(decision.race_id.in_([race.id for race in races]))
+    decisions = list(db.scalars(query.order_by(decision.id.desc())))
     hashes, documents, collection_ids = set(), set(), set()
     for decision in decisions:
         for item in decision.evidence:

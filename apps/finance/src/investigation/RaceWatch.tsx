@@ -191,12 +191,21 @@ export function RaceWatch() {
             })}
           />
           <h1 tabIndex={-1}>Compare filings</h1>
-          <p>Compare independent spending at two filing cutoffs</p>
+          {(records || cut.race) && <p className="race-watch-subtitle">{race}</p>}
+          {!records && cut.race && !cut.file && (
+            <p role="status" className="race-watch-empty">
+              No filing versions are loaded for this race. A filing CSV can still be compared below.
+            </p>
+          )}
           {records && (
             <section className="inv-card">
-              <h2>{race}</h2>
+              <h2>
+                {isExample
+                  ? 'Compare independent spending at two filing cutoffs'
+                  : 'Compare filings at two cutoffs'}
+              </h2>
               <p>{isExample ? 'Fictional example records' : source}</p>
-              <div className="inv-controls">
+              <div className="inv-controls race-cutoffs">
                 {currentFile && (
                   <label>
                     Race and jurisdiction (optional)

@@ -188,12 +188,13 @@ def scope_line(context, report):
             value = value.replace("_", " ").replace("-", " ")
         parts.append(f"{label}: {value}")
 
-    if kind in {"payee", "purpose", "vendor_names"}:
+    if kind in {"payee", "purpose", "vendor_names", "vendor_combined"}:
         add(
             {
                 "payee": "Payee as filed",
                 "purpose": "Filed purpose",
                 "vendor_names": "Vendor name",
+                "vendor_combined": "Vendor as filed",
             }[kind],
             "term",
         )

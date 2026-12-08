@@ -32,6 +32,9 @@
   --refused: #8f2a20;
   --record-label-title-gap: 14px;
   --record-title-detail-gap: 8px;
+  --select-arrow-inset: 14px;
+  --select-text-clearance: 40px;
+  --select-label-gap: 8px;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   min-height: 100vh;
   background: var(--ground);
@@ -53,6 +56,40 @@
 .f-app :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+/* A wrapped workspace select already draws one arrow above its native input. */
+.f-app select:not([multiple], [size], .wk-select > select) {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M6 9 L12 15 L18 9' stroke='%234A5661' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-size: 14px 14px;
+  background-position: right var(--select-arrow-inset) center;
+  padding-inline: 12px var(--select-text-clearance);
+  text-overflow: ellipsis;
+  max-width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+}
+.f-app label:has(> select:not([multiple], [size]), > .wk-select) {
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--select-label-gap);
+  min-width: 0;
+}
+@media (hover: hover) {
+  .f-app select:not([multiple], [size], .wk-select > select):enabled:hover {
+    border-color: var(--secondary);
+  }
+}
+@media (forced-colors: active) {
+  .f-app select:not([multiple], [size], .wk-select > select) {
+    appearance: auto;
+    background-image: none;
+  }
+  .f-app select:not([multiple], [size], .wk-select > select):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
 }
 /* A page heading takes focus only when the screen changes, so screen readers
  * land on it; Tab never reaches it (tabIndex -1), so it keeps no ring (Design
@@ -137,10 +174,45 @@
   padding: 20px;
   box-sizing: border-box;
 }
+/* The drawing caps the content at 1240px for records and 1120px for compact
+ * directories. Our page boxes include their two 24px desktop gutters. */
+.f-page.f-record-page,
+.f-page.pp-page {
+  max-width: 1288px;
+}
+.f-page.f-record-page {
+  --pad-top: 16px;
+  padding-bottom: 48px;
+}
+.f-page.pp-page {
+  --pad-top: 32px;
+}
+.f-page.f-directory-page {
+  --pad-top: 12px;
+  max-width: 1168px;
+  padding-bottom: 48px;
+}
+.officer-page .f-content > .f-page-title {
+  margin: 2px 0 0;
+  font-size: 32px;
+  line-height: 1.15;
+}
+.f-record-page .pn-title {
+  font-size: 28px;
+}
 @media (max-width: 1099px) {
   .f-page {
     --pad-top: 28px;
     padding: var(--pad-top) 20px 56px;
+  }
+  .f-page.f-record-page {
+    --pad-top: 12px;
+  }
+  .f-page.pp-page {
+    --pad-top: 24px;
+  }
+  .f-page.f-directory-page:not(.officer-page) {
+    padding-inline: 24px;
   }
 }
 @media (max-width: 767px) {
@@ -150,6 +222,23 @@
   }
   .f-card {
     padding: 16px;
+  }
+  .f-page.f-record-page,
+  .f-page.f-directory-page {
+    --pad-top: 8px;
+  }
+  .f-page.f-directory-page:not(.officer-page) {
+    padding-inline: 16px;
+  }
+  .f-page.pp-page {
+    --pad-top: 20px;
+  }
+  .officer-page .f-content > .f-page-title,
+  :is(.f-directory-page, .f-record-page) .inv-area-nav .inv-topic-heading h1 {
+    font-size: 26px;
+  }
+  .f-record-page .pn-title {
+    font-size: 24px;
   }
 }
 
@@ -211,6 +300,12 @@
   .f-back {
     font-size: 15px;
   }
+}
+
+/* Keep the drawn space before the profile without enlarging the return target. */
+.f-record-page:not(.mb-record) > .f-content > .f-back,
+.f-record-page .inv-area-nav > .f-back {
+  margin-bottom: 22px;
 }
 
 /* ---------- Buttons ---------- */
@@ -1353,7 +1448,7 @@
 }
 .f-dropdown-button {
   min-height: 40px;
-  padding: 0 12px 0 14px;
+  padding: 0 var(--select-arrow-inset) 0 14px;
   border-radius: 6px;
   border: 1px solid var(--border);
   background: #fff;
@@ -1377,6 +1472,10 @@
 .f-dropdown-name {
   color: var(--secondary);
   font-weight: 500;
+}
+.f-dropdown-button > svg {
+  flex: none;
+  margin-inline-start: auto;
 }
 .f-caret-up {
   transform: rotate(180deg);

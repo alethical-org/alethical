@@ -189,3 +189,236 @@
     min-height: 44px;
   }
 }
+
+/* Public name and registration lookup, on Dashboard and on the results page. */
+.lookup-page.f-page {
+  --pad-top: 32px;
+  max-width: none;
+}
+.record-lookup {
+  min-width: 0;
+}
+.lookup-home {
+  max-width: 760px;
+  --lookup-height: 48px;
+}
+.lookup-results {
+  max-width: 900px;
+  --lookup-height: 52px;
+}
+.lookup-results h1,
+.lookup-home h2 {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.lookup-results h1 {
+  font-size: 32px;
+}
+.lookup-home h2,
+.lookup-results h2 {
+  font-size: 17px;
+}
+.lookup-form {
+  margin-top: 12px;
+  display: flex;
+  gap: 10px;
+}
+.lookup-home .lookup-form {
+  margin-top: 8px;
+}
+.lookup-field {
+  position: relative;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.lookup-field .f-field {
+  width: 100%;
+  height: var(--lookup-height);
+  box-sizing: border-box;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 17px;
+}
+.lookup-home .f-field {
+  font-size: 16px;
+}
+.lookup-form .f-btn {
+  min-height: var(--lookup-height);
+  padding: 0 22px;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.lookup-options {
+  position: absolute;
+  top: calc(100% + 4px);
+  inset-inline: 0;
+  z-index: var(--z-dropdown, 10);
+  max-height: min(45dvh, 30rem);
+  overflow: auto;
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid rgb(20 27 34 / 16%);
+  border-radius: 8px;
+  box-shadow: 0 18px 40px rgb(11 31 42 / 18%);
+}
+.lookup-options > li {
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 6px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 15px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.lookup-options > li small {
+  color: var(--secondary);
+  font-size: 13px;
+}
+.lookup-options > li[aria-selected='true'] {
+  background: var(--tint);
+}
+@media (hover: hover) {
+  .lookup-options > li:hover {
+    background: var(--tint);
+  }
+}
+.record-lookup button.lookup-clear {
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--link);
+  cursor: pointer;
+  min-height: 40px;
+  margin: 6px 0 0 -6px;
+  padding: 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.lookup-status {
+  margin: 20px 0 0;
+  color: var(--secondary);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lookup-jump {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.lookup-matches,
+.lookup-printed,
+.lookup-roles {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lookup-matches {
+  display: grid;
+  gap: 12px;
+}
+.lookup-matches > li.sr-family {
+  overflow: visible;
+  padding: 16px 18px;
+}
+.lookup-match-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 14px;
+}
+.lookup-match-head .sr-name {
+  font-size: 18px;
+  font-weight: 700;
+}
+.lookup-match-head > span {
+  color: var(--secondary);
+  font-size: 14px;
+  font-weight: 600;
+}
+.lookup-roles {
+  display: grid;
+  gap: 8px;
+}
+.lookup-roles > li {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 2px 12px;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.lookup-citation {
+  display: block;
+  width: fit-content;
+  font-size: 13px;
+  font-weight: 600;
+}
+.lookup-results h2 {
+  margin: 24px 0 0;
+  font-weight: 600;
+}
+.lookup-description {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--secondary);
+}
+.lookup-printed {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+}
+.lookup-printed > li {
+  padding: 12px 16px;
+}
+.lookup-printed > li + li {
+  border-top: 1px solid var(--hairline);
+}
+.lookup-printed .sr-name {
+  font-size: 16px;
+}
+.lookup-printed .lookup-roles {
+  margin-top: 2px;
+}
+@media (max-width: 1099px) {
+  .lookup-page.f-page {
+    --pad-top: 20px;
+  }
+}
+@media (max-width: 767px) {
+  .lookup-page.f-page {
+    --pad-top: 16px;
+  }
+  .lookup-form {
+    flex-direction: column;
+  }
+  .lookup-results h1 {
+    font-size: 26px;
+  }
+  .lookup-roles > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (hover: hover) {
+  .record-lookup button.lookup-clear:hover {
+    background: var(--tint);
+  }
+}
+
+@media (max-width: 767px) {
+  .lookup-page:has(.wk-shell) {
+    padding-top: 28px;
+  }
+}

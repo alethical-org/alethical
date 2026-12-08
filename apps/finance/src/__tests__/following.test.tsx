@@ -181,32 +181,34 @@ it('opens the allowed original page and retains a filing withdrawal notice for a
       },
     ],
   };
-  read.mockResolvedValue(
-    json({
-      ...data,
-      new: {
-        total: 2,
-        items: [
-          {
-            ...record,
-            original: {
-              document_id: 'board-test',
-              pdf_page: 42,
-              source_version: 'hash',
-              source_url: '/api/v1/finance/investigations/documents/board-test',
-            },
+  read.mockImplementation(async (url: string) =>
+    url.endsWith('/summary')
+      ? json({ following_count: 1, saved_search_count: 0, report_count: 0 })
+      : json({
+          ...data,
+          new: {
+            total: 2,
+            items: [
+              {
+                ...record,
+                original: {
+                  document_id: 'board-test',
+                  pdf_page: 42,
+                  source_version: 'hash',
+                  source_url: '/api/v1/finance/investigations/documents/board-test',
+                },
+              },
+              {
+                ...record,
+                id: 'other',
+                original: {
+                  source_url: 'https://cfb.mn.gov/reports-and-data/',
+                  link_purpose: 'View source directory',
+                },
+              },
+            ],
           },
-          {
-            ...record,
-            id: 'other',
-            original: {
-              source_url: 'https://cfb.mn.gov/reports-and-data/',
-              link_purpose: 'View source directory',
-            },
-          },
-        ],
-      },
-    }),
+        }),
   );
   await render(<FollowingPage />);
   const anchors = Array.from(host.querySelectorAll('a'));

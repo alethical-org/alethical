@@ -5,6 +5,7 @@ import { vendorView } from './vendorLinks';
 import { useLiveSearch } from '../search/useLiveSearch';
 import { useAddressState } from '../ui/addressState';
 import { formatMoney } from '../ui/money';
+import { ResearchFilterPanel } from './ResearchFilterPanel';
 
 interface Row {
   name: string | null;
@@ -69,7 +70,7 @@ export function VendorRanking() {
   );
   const d = r.data;
   return (
-    <section aria-label="Vendor ranking">
+    <section className="vj-ranking" aria-label="Vendor ranking">
       {state.legacy === 'confirmed' && state.verified === 'true' && (
         <p>
           This link shows only payees with checked identity records{' '}
@@ -91,7 +92,8 @@ export function VendorRanking() {
         </p>
       )}
       <form
-        className="inv-controls"
+        role="search"
+        className="vj-search inv-controls"
         onSubmit={(e) => {
           e.preventDefault();
           apply();
@@ -101,40 +103,55 @@ export function VendorRanking() {
           Search filed names
           <input type="search" value={typed} onChange={(e) => type(e.target.value)} />
         </label>
-        <label>
-          Filing year
-          <select
-            value={state.rankYear || state.year || d?.year || ''}
-            onChange={(e) => change({ rankYear: e.target.value })}
-          >
-            {(d?.years ?? []).map((y) => (
-              <option key={y}>{y}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Payment category
-          <select value={state.category} onChange={(e) => change({ category: e.target.value })}>
-            <option value="expenditures">Campaign expenditures</option>
-            <option value="independent">Independent expenditures</option>
-          </select>
-        </label>
-        <label>
-          Sort by
-          <select value={state.rankSort} onChange={(e) => change({ rankSort: e.target.value })}>
-            <option value="amount">Net itemized dollars</option>
-            <option value="payers">Most paying committees</option>
-            {state.rankSort === 'amount_smallest' && (
-              <option value="amount_smallest">Smallest total first</option>
-            )}
-            {state.rankSort === 'records' && <option value="records">Most records</option>}
-            <option value="name">Name</option>
-          </select>
-        </label>
-      </form>
-      <details>
-        <summary>More filters</summary>
-        <div className="inv-controls">
+        <ResearchFilterPanel
+          clear={() =>
+            change({
+              rankYear: '',
+              year: '',
+              category: 'expenditures',
+              rankSort: 'amount',
+              net: 'any',
+              verified: '',
+              service: '',
+              payer: '',
+              house: '',
+              paymentType: '',
+              min: '',
+              max: '',
+            })
+          }
+        >
+          <label>
+            Filing year
+            <select
+              value={state.rankYear || state.year || d?.year || ''}
+              onChange={(e) => change({ rankYear: e.target.value })}
+            >
+              {(d?.years ?? []).map((y) => (
+                <option key={y}>{y}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Payment category
+            <select value={state.category} onChange={(e) => change({ category: e.target.value })}>
+              <option value="expenditures">Campaign expenditures</option>
+              <option value="independent">Independent expenditures</option>
+            </select>
+          </label>
+          <label>
+            Sort by
+            <select value={state.rankSort} onChange={(e) => change({ rankSort: e.target.value })}>
+              <option value="amount">Net itemized dollars</option>
+              <option value="payers">Most paying committees</option>
+              {state.rankSort === 'amount_smallest' && (
+                <option value="amount_smallest">Smallest total first</option>
+              )}
+              {state.rankSort === 'records' && <option value="records">Most records</option>}
+              <option value="name">Name</option>
+            </select>
+          </label>
+
           <label>
             Net amount
             <select value={state.net} onChange={(e) => change({ net: e.target.value })}>
@@ -154,8 +171,11 @@ export function VendorRanking() {
               With checked identity records
             </span>
           </label>
-        </div>
-      </details>
+        </ResearchFilterPanel>
+        <button className="f-btn" type="submit">
+          Search
+        </button>
+      </form>
       {r.loading && <p role="status">Loading payees…</p>}
       {r.failed && (
         <p role="alert">
@@ -183,55 +203,74 @@ export function VendorRanking() {
               <table>
                 <thead>
                   <tr>
-                    {['Recipient', 'Identity', 'Net itemized', 'Distinct payers', 'Share'].map(
-                      (c) => (
-                        <th key={c} scope="col">
-                          {c}
-                        </th>
-                      ),
-                    )}
+                    {[
+                      'Rank',
+                      'Recipient',
+                      'Net itemized',
+                      'Payments',
+                      'Paying committees',
+                      'Identity',
+                      'Share',
+                    ].map((c) => (
+                      <th key={c} scope="col">
+                        {c}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {d.rows.map((row) => (
-                    <tr key={JSON.stringify(row.name)}>
-                      <th scope="row">
-                        {row.name ? (
-                          <Link
-                            to={vendorView(
-                              {
-                                vendor: row.name,
-                                year: d.year ?? undefined,
-                                category: state.category,
-                                payer: state.payer,
-                                service: state.service,
-                                house: state.house,
-                              },
-                              pos,
-                            )}
-                          >
-                            {row.name}
-                          </Link>
-                        ) : (
-                          <UnclearNames
-                            category={state.category}
-                            year={d.year}
-                            paymentType={state.paymentType}
-                          />
-                        )}
-                      </th>
-                      <td>
-                        {row.checked
-                          ? row.checked === row.records
-                            ? 'Checked'
-                            : 'Partly checked'
-                          : 'As filed'}
-                      </td>
-                      <td>{formatMoney(row.amount) ?? 'Incomplete'}</td>
-                      <td>{row.payers}</td>
-                      <td>{row.share === null ? 'Unavailable' : row.share + '%'}</td>
-                    </tr>
-                  ))}
+                  {d.rows.map((row, i) => {
+                    const scope = {
+                      vendor: row.name || undefined,
+                      year: d.year ?? undefined,
+                      category: state.category,
+                      payer: state.payer,
+                      service: state.service,
+                      house: state.house,
+                      paymentType: state.paymentType,
+                    };
+                    const shown = formatMoney(row.amount) ?? 'Incomplete';
+                    const label = row.checked
+                      ? row.checked === row.records
+                        ? 'Checked'
+                        : 'Partly checked'
+                      : 'As filed';
+                    return (
+                      <tr key={JSON.stringify(row.name)}>
+                        <td data-label="Rank">{offset + i + 1}</td>
+                        <th scope="row">
+                          {row.name ? (
+                            <Link to={vendorView(scope, pos)}>{row.name}</Link>
+                          ) : (
+                            <UnclearNames
+                              category={state.category}
+                              year={d.year}
+                              paymentType={state.paymentType}
+                            />
+                          )}
+                        </th>
+                        <td data-label="Net itemized">
+                          {row.name ? (
+                            <Link
+                              className="vj-payment-total"
+                              aria-label={'View payments to ' + row.name + ' · ' + shown}
+                              to={vendorView({ ...scope, tab: 'payments', view: 'rows' }, pos)}
+                            >
+                              {shown}
+                            </Link>
+                          ) : (
+                            shown
+                          )}
+                        </td>
+                        <td data-label="Payments">{row.records}</td>
+                        <td data-label="Paying committees">{row.payers}</td>
+                        <td data-label="Identity">{label}</td>
+                        <td data-label="Share">
+                          {row.share === null ? 'Unavailable' : row.share + '%'}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

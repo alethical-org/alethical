@@ -32,7 +32,7 @@
 }
 .mr-field {
   display: grid;
-  gap: 6px;
+  gap: var(--select-label-gap);
   position: relative;
   min-width: 0;
 }
@@ -46,7 +46,7 @@
 .mr-field-button {
   height: 44px;
   width: 100%;
-  padding: 0 12px 0 14px;
+  padding: 0 var(--select-arrow-inset) 0 14px;
   border-radius: 6px;
   border: 1px solid var(--border);
   background: #fff;

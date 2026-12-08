@@ -49,6 +49,7 @@ export function scopeText(context: InvestigationContext, report?: ReportDetail) 
   if (s.kind === 'payee') add('Payee as filed', s.term);
   if (s.kind === 'purpose') add('Filed purpose', s.term);
   if (s.kind === 'vendor_names') add('Vendor name', s.term);
+  if (s.kind === 'vendor_combined') add('Vendor as filed', s.term);
   if (s.kind === 'filing_flow') {
     const source = report?.findings.find(
       (finding) =>

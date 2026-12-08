@@ -1,11 +1,12 @@
+import { ResearchFilterPanel } from '../investigation/ResearchFilterPanel';
 import { ResearchAreaHeader } from '../investigation/ResearchAreaHeader';
 import { RECORDS_CHANGED, useVersionedRead } from '../api/versionedRead';
-import { useRef, type FormEvent } from 'react';
+import { useEffect, useRef, type FormEvent } from 'react';
 import { currentChamber, legislatorDistrictLine } from '@alethical/shared/legislatorProfile';
 import { apiPath } from '../api/read';
-import { Link, useLocation } from '../router';
+import { Link, navigate, useLocation } from '../router';
 import { useLiveSearch } from '../search/useLiveSearch';
-import { withFrom } from '../returnContext';
+import { safeFrom, withFrom } from '../returnContext';
 import { hrefFor, type RouteMatch } from '../routes';
 import { useAddressState } from '../ui/addressState';
 import { useBand } from '../ui/band';
@@ -16,6 +17,38 @@ import { candidateSeat, seatParts } from './seat';
 import { dayLabel } from './legislationRecords';
 import './people.css';
 export { candidateSeat };
+
+/** The candidate directory now lives alongside the races it describes. */
+export function PeopleEntry({ match }: { match: RouteMatch }) {
+  const location = useLocation();
+  const query = location.searchParams;
+  const target =
+    match.route.name === 'candidates'
+      ? hrefFor(
+          'research-topic',
+          { topic: 'elections' },
+          {
+            ...Object.fromEntries(query),
+            tab: 'races-and-candidates',
+            mode: 'candidates',
+            year: query.get('year') || (query.get('scope') === 'past' ? null : '2026'),
+            office_level: query.get('office_level') || query.get('fam'),
+            office_group: query.get('office_group') || query.get('sub'),
+            from: safeFrom(query.get('from')),
+          },
+        ) + location.hash
+      : null;
+  useEffect(() => {
+    if (target) navigate(target, { replace: true });
+  }, [target]);
+  return target ? (
+    <main id="main">
+      <p role="status">Opening candidates…</p>
+    </main>
+  ) : (
+    <People match={match} />
+  );
+}
 export const PAGE_SIZE = 10;
 export interface PersonDirectoryRow {
   kind: 'person' | 'candidate' | 'legislator';
@@ -232,7 +265,12 @@ export function People({
   const sort = type === 'candidates' && state.sort === 'election_year' ? 'election_year' : 'name';
   // Only values the server accepts reach it, so a hand-edited address reads as
   // the unfiltered view rather than as a failure on our side.
-  const service = SERVICE.some((s) => s.value === state.service) ? state.service : '';
+  const service =
+    directoryType === 'legislators' && !location.searchParams.has('service')
+      ? 'current'
+      : SERVICE.some((s) => s.value === state.service)
+        ? state.service
+        : '';
   const scope = state.scope === 'past' ? 'past' : 'all';
   const year =
     /^\d{4}$/.test(state.year) && Number(state.year) >= 1900 && Number(state.year) <= 2200
@@ -288,7 +326,7 @@ export function People({
     state.office_group !== '' ||
     state.office_choice !== '' ||
     state.place !== '' ||
-    service !== '' ||
+    (directoryType !== 'legislators' && service !== '') ||
     party !== '' ||
     office !== '' ||
     chamber !== '' ||
@@ -309,7 +347,13 @@ export function People({
   return (
     <Container
       id={embeddedCandidates ? undefined : 'main'}
-      className={embeddedCandidates ? 'pp-embedded' : 'f-page'}
+      className={
+        embeddedCandidates
+          ? 'pp-embedded'
+          : directoryType
+            ? 'f-page f-directory-page'
+            : 'f-page pp-page'
+      }
     >
       <div className="f-content">
         {directoryType && !embeddedCandidates ? (
@@ -336,6 +380,70 @@ export function People({
             same person
           </p>
         )}
+        {(directoryType === 'legislators' ||
+          (directoryType === 'candidates' && filterOptions?.office_levels)) && (
+          <div className="pp-controls">
+            {' '}
+            {directoryType === 'legislators' && (
+              <Chips
+                label="Service"
+                value={service}
+                options={[
+                  { value: 'current', label: 'Current' },
+                  { value: 'former', label: 'Former' },
+                  { value: '', label: 'All' },
+                ]}
+                onChange={(service) => setState({ service: service || 'all', page: '1' })}
+              />
+            )}
+            {directoryType === 'candidates' && filterOptions?.office_levels && (
+              <>
+                <Chips
+                  label="Office group"
+                  value={state.office_level}
+                  options={[
+                    { value: '', label: 'All offices' },
+                    ...filterOptions.office_levels.map((value) => ({
+                      value,
+                      label: value,
+                    })),
+                  ]}
+                  onChange={(office_level) =>
+                    setState({
+                      office_level,
+                      office_group: '',
+                      office_choice: '',
+                      place: '',
+                      office: '',
+                      page: '1',
+                    })
+                  }
+                />
+                {state.office_level === 'Local' && (
+                  <Chips
+                    label="Local offices"
+                    value={state.office_group}
+                    options={[
+                      { value: '', label: 'All local' },
+                      ...(filterOptions.office_groups ?? []).map((value) => ({
+                        value,
+                        label: value,
+                      })),
+                    ]}
+                    onChange={(office_group) =>
+                      setState({
+                        office_group,
+                        office_choice: '',
+                        place: '',
+                        page: '1',
+                      })
+                    }
+                  />
+                )}
+              </>
+            )}
+          </div>
+        )}
         <form role="search" className="pp-search" onSubmit={submit}>
           <label className="pp-search-label" htmlFor="people-name">
             {type === 'candidates'
@@ -358,215 +466,15 @@ export function People({
             }
             autoComplete="off"
           />
-          <button className="f-btn pp-submit">Search</button>
-        </form>
-        <div className="pp-controls">
-          {!directoryType && (
-            <Chips
-              label="Record type"
-              value={type}
-              options={TYPES}
-              onChange={(type) =>
-                setState({
-                  type,
-                  service: '',
-                  party: '',
-                  office: '',
-                  chamber: '',
-                  scope: 'all',
-                  year: '',
-                  sort: 'name',
-                  page: '1',
-                })
-              }
-            />
-          )}
-          {directoryType === 'legislators' && (
-            <Chips
-              label="Service"
-              value={service}
-              options={[
-                { value: 'current', label: 'Current' },
-                { value: 'former', label: 'Former' },
-                { value: '', label: 'All' },
-              ]}
-              onChange={(service) => setState({ service, page: '1' })}
-            />
-          )}
-          {directoryType === 'candidates' && filterOptions?.office_levels && (
-            <>
+          <ResearchFilterPanel>
+            {!directoryType && (
               <Chips
-                label="Office group"
-                value={state.office_level}
-                options={[
-                  { value: '', label: 'All offices' },
-                  ...filterOptions.office_levels.map((value) => ({
-                    value,
-                    label: value,
-                  })),
-                ]}
-                onChange={(office_level) =>
+                label="Record type"
+                value={type}
+                options={TYPES}
+                onChange={(type) =>
                   setState({
-                    office_level,
-                    office_group: '',
-                    office_choice: '',
-                    place: '',
-                    office: '',
-                    page: '1',
-                  })
-                }
-              />
-              {state.office_level === 'Local' && (
-                <Chips
-                  label="Local offices"
-                  value={state.office_group}
-                  options={[
-                    { value: '', label: 'All local' },
-                    ...(filterOptions.office_groups ?? []).map((value) => ({
-                      value,
-                      label: value,
-                    })),
-                  ]}
-                  onChange={(office_group) =>
-                    setState({
-                      office_group,
-                      office_choice: '',
-                      place: '',
-                      page: '1',
-                    })
-                  }
-                />
-              )}
-            </>
-          )}
-          <div className="pp-control-row">
-            {type === 'legislators' && (
-              <Dropdown
-                name="Chamber"
-                value={chamber}
-                options={[
-                  { value: '', label: 'All chambers' },
-                  ...(filterOptions?.chambers ?? []).map((value) => ({
-                    value,
-                    label: value === 'house' ? 'House' : value === 'senate' ? 'Senate' : value,
-                  })),
-                ]}
-                onChange={(chamber) => setState({ chamber, page: '1' })}
-              />
-            )}
-            {type !== 'all' && (
-              <Dropdown
-                name={type === 'candidates' ? 'Party (as filed)' : 'Party (Legislature record)'}
-                value={party}
-                options={[
-                  { value: '', label: 'All parties' },
-                  ...(filterOptions?.parties ?? []).map((value) => ({
-                    value,
-                    label: value,
-                  })),
-                ]}
-                onChange={(party) => setState({ party, page: '1' })}
-              />
-            )}
-            {!directoryType && type === 'candidates' && (
-              <Dropdown
-                name="Office"
-                value={office}
-                options={[
-                  { value: '', label: 'All offices' },
-                  ...(filterOptions?.offices ?? []).map((value) => ({
-                    value,
-                    label: value,
-                  })),
-                ]}
-                onChange={(office) => setState({ office, page: '1' })}
-              />
-            )}
-            {directoryType === 'candidates' && (state.office_level || office) && (
-              <Dropdown
-                name="Office"
-                value={state.office_choice || office}
-                options={[
-                  { value: '', label: 'All offices in this group' },
-                  ...(filterOptions?.office_choices ?? filterOptions?.offices ?? []).map(
-                    (value) => ({ value, label: value }),
-                  ),
-                ]}
-                onChange={(office_choice) =>
-                  setState({
-                    office_choice,
-                    office: '',
-                    place: '',
-                    page: '1',
-                  })
-                }
-              />
-            )}
-            {type === 'candidates' &&
-              state.office_choice &&
-              (filterOptions?.places?.length ?? 0) > 1 && (
-                <Dropdown
-                  name="Place"
-                  value={state.place}
-                  options={[
-                    { value: '', label: 'All places' },
-                    ...(filterOptions?.places ?? []).map((value) => ({
-                      value,
-                      label: value,
-                    })),
-                  ]}
-                  onChange={(place) => setState({ place, page: '1' })}
-                />
-              )}
-            {type === 'candidates' && (
-              <Dropdown
-                name="Election year"
-                value={electionYear}
-                options={[
-                  { value: '', label: 'All years' },
-                  { value: 'past', label: 'Past candidates' },
-                  ...(data?.years ?? []).map((y) => ({
-                    value: String(y),
-                    label: String(y),
-                  })),
-                ]}
-                onChange={(value) =>
-                  setState(
-                    value === 'past'
-                      ? { scope: 'past', year: '', page: '1' }
-                      : { scope: 'all', year: value, page: '1' },
-                  )
-                }
-              />
-            )}
-            {!directoryType && type === 'legislators' && (
-              <Dropdown
-                name="Service"
-                value={service}
-                options={SERVICE}
-                onChange={(service) => setState({ service, page: '1' })}
-              />
-            )}
-            <Dropdown
-              name="Sort by"
-              value={sort}
-              options={[
-                { value: 'name', label: 'Name A–Z' },
-                ...(type === 'candidates'
-                  ? [{ value: 'election_year', label: 'Election year' }]
-                  : []),
-              ]}
-              onChange={(sort) => setState({ sort, page: '1' })}
-            />
-            {filtered && (
-              <ClearAll
-                onClick={() =>
-                  setState({
-                    type: directoryType ? type : 'all',
-                    office_level: '',
-                    office_group: '',
-                    office_choice: '',
-                    place: '',
+                    type,
                     service: '',
                     party: '',
                     office: '',
@@ -579,8 +487,150 @@ export function People({
                 }
               />
             )}
-          </div>
-        </div>
+            <>
+              {type === 'legislators' && (
+                <Dropdown
+                  name="Chamber"
+                  value={chamber}
+                  options={[
+                    { value: '', label: 'All chambers' },
+                    ...(filterOptions?.chambers ?? []).map((value) => ({
+                      value,
+                      label: value === 'house' ? 'House' : value === 'senate' ? 'Senate' : value,
+                    })),
+                  ]}
+                  onChange={(chamber) => setState({ chamber, page: '1' })}
+                />
+              )}
+              {type !== 'all' && (
+                <Dropdown
+                  name={type === 'candidates' ? 'Party (as filed)' : 'Party (Legislature record)'}
+                  value={party}
+                  options={[
+                    { value: '', label: 'All parties' },
+                    ...(filterOptions?.parties ?? []).map((value) => ({
+                      value,
+                      label: value,
+                    })),
+                  ]}
+                  onChange={(party) => setState({ party, page: '1' })}
+                />
+              )}
+              {!directoryType && type === 'candidates' && (
+                <Dropdown
+                  name="Office"
+                  value={office}
+                  options={[
+                    { value: '', label: 'All offices' },
+                    ...(filterOptions?.offices ?? []).map((value) => ({
+                      value,
+                      label: value,
+                    })),
+                  ]}
+                  onChange={(office) => setState({ office, page: '1' })}
+                />
+              )}
+              {directoryType === 'candidates' && (state.office_level || office) && (
+                <Dropdown
+                  name="Office"
+                  value={state.office_choice || office}
+                  options={[
+                    { value: '', label: 'All offices in this group' },
+                    ...(filterOptions?.office_choices ?? filterOptions?.offices ?? []).map(
+                      (value) => ({ value, label: value }),
+                    ),
+                  ]}
+                  onChange={(office_choice) =>
+                    setState({
+                      office_choice,
+                      office: '',
+                      place: '',
+                      page: '1',
+                    })
+                  }
+                />
+              )}
+              {type === 'candidates' &&
+                state.office_choice &&
+                (filterOptions?.places?.length ?? 0) > 1 && (
+                  <Dropdown
+                    name="Place"
+                    value={state.place}
+                    options={[
+                      { value: '', label: 'All places' },
+                      ...(filterOptions?.places ?? []).map((value) => ({
+                        value,
+                        label: value,
+                      })),
+                    ]}
+                    onChange={(place) => setState({ place, page: '1' })}
+                  />
+                )}
+              {type === 'candidates' && (
+                <Dropdown
+                  name="Election year"
+                  value={electionYear}
+                  options={[
+                    { value: '', label: 'All years' },
+                    { value: 'past', label: 'Past candidates' },
+                    ...(data?.years ?? []).map((y) => ({
+                      value: String(y),
+                      label: String(y),
+                    })),
+                  ]}
+                  onChange={(value) =>
+                    setState(
+                      value === 'past'
+                        ? { scope: 'past', year: '', page: '1' }
+                        : { scope: 'all', year: value, page: '1' },
+                    )
+                  }
+                />
+              )}
+              {!directoryType && type === 'legislators' && (
+                <Dropdown
+                  name="Service"
+                  value={service}
+                  options={SERVICE}
+                  onChange={(service) => setState({ service, page: '1' })}
+                />
+              )}
+              <Dropdown
+                name="Sort by"
+                value={sort}
+                options={[
+                  { value: 'name', label: 'Name A–Z' },
+                  ...(type === 'candidates'
+                    ? [{ value: 'election_year', label: 'Election year' }]
+                    : []),
+                ]}
+                onChange={(sort) => setState({ sort, page: '1' })}
+              />
+              {filtered && (
+                <ClearAll
+                  onClick={() =>
+                    setState({
+                      type: directoryType ? type : 'all',
+                      office_level: '',
+                      office_group: '',
+                      office_choice: '',
+                      place: '',
+                      service: '',
+                      party: '',
+                      office: '',
+                      chamber: '',
+                      scope: 'all',
+                      year: '',
+                      sort: 'name',
+                      page: '1',
+                    })
+                  }
+                />
+              )}
+            </>
+          </ResearchFilterPanel>
+          <button className="f-btn pp-submit">Search</button>
+        </form>
         <section ref={list} tabIndex={-1} className="pp-results" aria-label="Results">
           {read.loading && <LoadingRows />}
           {read.updating && <Updating />}

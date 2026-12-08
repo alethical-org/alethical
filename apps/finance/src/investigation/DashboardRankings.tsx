@@ -347,7 +347,7 @@ export function DashboardRankings({
     offset + pageSize < (recordView || !totals.length ? answer.total : Math.max(...totals));
   return (
     <div className="dashboard-rankings">
-      <header className="inv-card discovery-summary">
+      <header className="rank-header">
         <h1 tabIndex={-1}>{key && answer?.title ? answer.title : question}</h1>
         {mobileParties && party && (
           <Tabs

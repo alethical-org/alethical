@@ -39,11 +39,6 @@ const Investigation = lazyScreen(() =>
     default: m.Investigation,
   })),
 );
-const ResearchDirectory = lazyScreen(() =>
-  import('./investigation/ResearchDirectory').then((m) => ({
-    default: m.ResearchDirectory,
-  })),
-);
 const SourceDocument = lazyScreen(() =>
   import('./investigation/SourceDocument').then((m) => ({
     default: m.SourceDocument,
@@ -128,7 +123,7 @@ const PrintedAgency = lazyScreen(() =>
   })),
 );
 const People = lazyScreen(() =>
-  import('./pages/People').then((module) => ({ default: module.People })),
+  import('./pages/People').then((module) => ({ default: module.PeopleEntry })),
 );
 const Person = lazyScreen(() =>
   import('./pages/Person').then((module) => ({ default: module.Person })),
@@ -163,7 +158,7 @@ const CommitteeMembers = lazyScreen(() =>
 );
 const Legislation = lazyScreen(() =>
   import('./pages/Legislation').then((module) => ({
-    default: module.Legislation,
+    default: module.LegislationEntry,
   })),
 );
 const Bill = lazyScreen(() => import('./pages/Bill').then((module) => ({ default: module.Bill })));
@@ -184,7 +179,7 @@ const SCREENS: Partial<Record<RouteName, (match: RouteMatch) => ReactNode>> = {
   'race-watch': () => <RaceWatch />,
   'vendor-names': () => <VendorNames />,
   'research-topic': (match) => <ResearchTopic topic={match.params.topic} />,
-  research: () => <ResearchDirectory />,
+  research: () => <FinanceHome />,
   'public-copy': (match) => <SourceDocument id={match.params.id} publicCopy />,
   'source-document': (match) => <SourceDocument id={match.params.id} />,
   reports: (match) => <WorkspacePage page="reports" id={match.params.id} />,
@@ -260,6 +255,8 @@ export function App() {
         next ? '/sign-in?' + new URLSearchParams({ next: safeReturnPath(next, true) }) : '/sign-in',
         { replace: true },
       );
+    } else if (location.pathname === '/research' && status === 'granted') {
+      navigate('/home' + location.search + location.hash, { replace: true });
     } else if (!signedOutRoute && status === 'signed-out') {
       const next = safeReturnPath(location.pathname + location.search + window.location.hash, true);
       navigate(`/sign-in?next=${encodeURIComponent(next)}`, {

@@ -77,6 +77,7 @@ export function returnTarget(search: string): { to: string; name: string } | nul
     (match?.route.name === 'candidate' && prior.get('adOpen') === 'yes')
   )
     return { to: earlier, name: 'Advertising' };
+  if (match?.route.name === 'research') return { to: '/home', name: 'Dashboard' };
   if (match?.route.name === 'research-topic' && match.params.topic === 'vendors') {
     const vendor = prior.get('vendor');
     if (prior.has('verify')) return { to: earlier, name: 'Verify media buy' };

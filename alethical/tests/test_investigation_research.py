@@ -690,7 +690,7 @@ def test_individual_donor_page_counts_recipients_only_after_paging(finance_db, b
 
     def capture(_conn, _cursor, sql, *_):
         if "recipient_registrations" in sql:
-            captured.append(sql.lower())
+            captured.append((sql.lower(), _))
 
     bind = finance_db.get_bind()
     event.listen(bind, "before_cursor_execute", capture)
@@ -701,7 +701,12 @@ def test_individual_donor_page_counts_recipients_only_after_paging(finance_db, b
     assert page["total"] == whole["total"]
     assert page["findings"] == whole["findings"][1:3]
     assert len(captured) == 1
-    assert captured[0].index("limit") < captured[0].index("count(distinct")
+    recipient_sql, parameters = captured[0]
+    assert "count(distinct" in recipient_sql and "where" in recipient_sql
+    # The distinct recipient scan is limited to the donor groups on this page.
+    assert " in (" in recipient_sql or "is null" in recipient_sql
+    visible = [row["title"] for row in page["findings"] if row.get("path")]
+    assert all(name in str(parameters) for name in visible)
     version = whole["source_version"]
     for sort in ["", "name"]:
         current = scope | {"sort": sort}
@@ -950,3 +955,107 @@ def test_exact_donor_chart_covers_every_filtered_gift_and_keeps_recipient_identi
                 "recipient": "reg:123",
             },
         )
+
+
+def test_donor_overview_refund_is_an_outgoing_payment_and_matches_its_drilldown(
+    finance_db, board
+):
+    from alethical.tests.test_identity_confirmations import gift
+    from sqlalchemy import func, select
+
+    gave = board.contributions_snapshot_id
+    finance_db.add_all(
+        [
+            gift(gave, 80, contrib_type="Individual", amount=Decimal("7.50")),
+            gift(gave, 81, contrib_type="Individual", amount=None),
+            gift(gave, 82, contrib_type="Lobbyist", amount=Decimal("2.50")),
+            gift(
+                gave,
+                83,
+                contrib_type="Individual",
+                receipt_type="Contribution Refund",
+                amount=Decimal("100"),
+            ),
+        ]
+    )
+    for n, purpose, reg in [
+        (90, "Refund of contribution", None),
+        (91, "Refund: postage", None),
+        (92, "Refund of contribution", "12345"),
+    ]:
+        finance_db.add(
+            m.CampaignFinanceExpenditureRow(
+                snapshot_id=board.expenditures_snapshot_id,
+                row_number=n,
+                year=2026,
+                type="General Expenditure",
+                purpose=purpose,
+                affected_committee_reg_num=reg,
+                vendor_name="Person as filed",
+                committee_name="Test account",
+                amount=Decimal("5.40"),
+            )
+        )
+    finance_db.flush()
+    for ident, model in [
+        (gave, m.CampaignFinanceContributionRow),
+        (board.expenditures_snapshot_id, m.CampaignFinanceExpenditureRow),
+    ]:
+        finance_db.get(m.CampaignFinanceSnapshot, ident).row_count = finance_db.scalar(
+            select(func.count()).select_from(model).where(model.snapshot_id == ident)
+        )
+    finance_db.flush()
+    scope = {"topic": "donors", "year": 2026}
+    result = research.read(finance_db, scope | {"tab": "overview"})
+    cards = {r["key"]: r for r in result["donor_categories"]}
+    assert Decimal(cards["individual"]["amount"]) == Decimal("7.50")
+    assert cards["individual"]["records"] == 2 and cards["individual"]["missing"] == 1
+    assert Decimal(cards["lobbyist"]["amount"]) == Decimal("2.50")
+    assert Decimal(cards["refund"]["amount"]) == Decimal("5.40")
+    detail = research.read(
+        finance_db,
+        scope
+        | {
+            "tab": "giving-history",
+            "subject_kind": "donor_category",
+            "subject": "refund",
+        },
+    )
+    assert cards["refund"]["records"] == detail["total"] == 1
+    unbounded = research.read(
+        finance_db,
+        {
+            "topic": "donors",
+            "tab": "giving-history",
+            "subject_kind": "donor_category",
+            "subject": "refund",
+        },
+    )
+    assert unbounded["total"] == 1
+    for query, keys in [("Person as filed", {"refund"}), ("Test account", set())]:
+        filtered = research.read(finance_db, scope | {"tab": "overview", "q": query})
+        assert {card["key"] for card in filtered["donor_categories"]} == keys
+        drill = research.read(
+            finance_db,
+            scope
+            | {
+                "tab": "giving-history",
+                "subject_kind": "donor_category",
+                "subject": "refund",
+                "q": query,
+            },
+        )
+        assert drill["total"] == len(keys)
+    assert detail["findings"][0]["fields"]["payer"] == "Test account"
+    assert (
+        detail["findings"][0]["citations"][0]["source_url"]
+        != research.read(
+            finance_db,
+            scope
+            | {
+                "tab": "giving-history",
+                "subject_kind": "donor_category",
+                "subject": "individual",
+            },
+        )["findings"][0]["citations"][0]["source_url"]
+    )

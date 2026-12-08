@@ -53,7 +53,7 @@ export function ResearchAreaHeader({
   const area = topicBySlug[topic];
   const back = backOverride ??
     returnTarget(location.search) ??
-    fallback ?? { to: hrefFor('research'), name: 'Research' };
+    fallback ?? { to: hrefFor('home'), name: 'Dashboard' };
   return (
     <div className="inv-area-nav">
       <BackLink {...back} />

@@ -1689,3 +1689,45 @@ it('keeps the council and fund separate when following the dated signature in bo
   );
   expect(text()).not.toContain('Annual lobbying reports are unavailable');
 });
+
+it('opens and dismisses public name suggestions on the full results page, with printed names kept apart', async () => {
+  const match = {
+    name: 'Minnesota Chamber of Commerce',
+    type: 'Organization',
+    path: '/lobbying/principals/444',
+    roles: [],
+  };
+  await render('/search?q=Chamber', {
+    '/finance/record-lookup': {
+      status: 200,
+      body: {
+        confirmed: [match],
+        printed: [
+          {
+            ...match,
+            type: 'Printed payee',
+            name: 'The Chamber',
+            path: '/money/names/The%20Chamber?role=payee',
+          },
+        ],
+        partial: false,
+        more: false,
+      },
+    },
+  });
+  const field = container.querySelector<HTMLInputElement>('main [role="combobox"]');
+  expect(field).toBeTruthy();
+  await act(async () => field!.focus());
+  expect(container.querySelectorAll('[role="option"]')).toHaveLength(2);
+  await act(async () =>
+    field!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })),
+  );
+  expect(container.querySelector('[role="option"][aria-selected="true"]')?.textContent).toContain(
+    match.name,
+  );
+  await act(async () =>
+    field!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+  );
+  expect(container.querySelector('[role="listbox"]')).toBeNull();
+  expect(container.querySelector('#unconfirmed')?.textContent).toBe('Identity unconfirmed · 1');
+});

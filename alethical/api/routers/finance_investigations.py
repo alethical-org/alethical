@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 from typing import Literal
+from uuid import UUID
 from alethical.api.finance_source_routes import FinanceSourceRoute
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -119,9 +120,20 @@ def vendor_names(
     q: str = Query(min_length=1, max_length=200, pattern=r"^[^\x00]+$"),
     year: int | None = Query(None, ge=1900, le=2200),
     version: str | None = Query(None, pattern=r"^[0-9a-f]{16}$"),
+    payment_entity: UUID | None = None,
+    payment_offset: int = Query(0, ge=0, le=2147483647),
     db: Session = Depends(get_db),
 ):
-    return {"data": vendors.compare(db, name=q.strip(), year=year, version=version)}
+    return {
+        "data": vendors.compare(
+            db,
+            name=q.strip(),
+            year=year,
+            version=version,
+            payment_entity=payment_entity,
+            payment_offset=payment_offset,
+        )
+    }
 
 
 @router.get("/investigations/unclear-payees")
@@ -145,6 +157,7 @@ def vendor_services(
 @router.get("/investigations/vendor-payments")
 def vendor_payments(
     year: int | None = Query(None, ge=1900, le=2200),
+    all_years: bool = False,
     group: Literal["payers", "records"] = "records",
     category: vendors.Category = "expenditures",
     service: kinds.Service | None = None,
@@ -162,11 +175,14 @@ def vendor_payments(
     offset: int = Query(0, ge=0, le=2147483647),
     db: Session = Depends(get_db),
 ):
+    if all_years and (year is not None or not vendor):
+        raise HTTPException(422, "Choose one filed vendor name for all filing years")
     return {
         "data": research.read(
             db,
             view="vendors",
             year=year,
+            all_years=all_years,
             group=group,
             category=category,
             service=service,

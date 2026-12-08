@@ -144,7 +144,10 @@ function NotFound() {
 export function CandidateProfile({ match }: { match: RouteMatch }) {
   const location = useLocation();
   const here = location.pathname + location.search;
-  const back = returnTarget(location.search);
+  const back = returnTarget(location.search) ?? {
+    to: hrefFor('research-topic', { topic: 'elections' }, { tab: 'races-and-candidates' }),
+    name: 'Races and candidates',
+  };
   const read = useRecordRead<CandidateRecord>(`candidates/${encodeURIComponent(match.params.id)}`);
   const record = read.data;
   const legislatorId = record?.legislator?.slug ?? null;
@@ -181,9 +184,9 @@ export function CandidateProfile({ match }: { match: RouteMatch }) {
     Boolean(leg && isBuilt('legislator')) || (people.length > 0 && isBuilt('person'));
 
   return (
-    <main id="main" className="f-page">
+    <main id="main" className="f-page f-record-page">
       <div className="f-content">
-        {back && <BackLink to={back.to} name={back.name} />}
+        <BackLink to={back.to} name={back.name} />
         {read.loading && <LoadingLine>Loading…</LoadingLine>}
         {read.failed && (
           <Refused onRetry={read.retry} retrying={read.pending}>

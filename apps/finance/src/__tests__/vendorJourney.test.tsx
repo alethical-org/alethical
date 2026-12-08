@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { VendorJourney } from '../investigation/VendorJourney';
+import { VendorNames } from '../investigation/VendorNames';
 import { VerifyMediaBuy } from '../investigation/Advertising';
 import { ResearchTopic } from '../investigation/ResearchTopic';
 import { clearReadCache } from '../api/read';
@@ -50,6 +51,68 @@ const controls = {
     { key: 'printing', label: 'Printing' },
   ],
 };
+it('shows the filing period, payments and sources behind each confirmed vendor total', async () => {
+  const urls = watch((url) =>
+    url.pathname.endsWith('/vendor-services')
+      ? { years: [2026, 2025] }
+      : {
+          state: 'reported',
+          name: 'ABC',
+          records: 1,
+          amount: '123.4500',
+          version: 'af49ca064203bb26',
+          snapshot: 'file-A',
+          source: 'https://cfb.mn.gov/download',
+          alternatives: [],
+          by_year: [{ year: 2026, records: 1, amount: '123.4500' }],
+          verified: [
+            {
+              id: 'd18c1915-32bf-4876-a224-6317ea1f464b',
+              finding_id: 'vendor-combined:1:all',
+              name: 'ABC Company',
+              records: 1,
+              amount: '123.4500',
+              evidence: [{ name: 'ABC', basis: 'Filed address', row_numbers: [42] }],
+              payment_offset: 0,
+              has_more: false,
+              payments: [
+                {
+                  row_number: 42,
+                  name: 'ABC',
+                  payer: 'Committee A',
+                  registration: '40201',
+                  date: '2026-03-09',
+                  amount: '123.4500',
+                },
+              ],
+            },
+          ],
+        },
+  );
+  await act(async () => {
+    navigate('/money/vendor-names?q=ABC');
+    root.render(<VendorNames />);
+  });
+  await flush();
+  const table = host.querySelector('table')!;
+  expect(table?.textContent).toContain('Committee A');
+  expect(table.querySelector('a')?.getAttribute('href')).toContain('40201');
+  expect(table.textContent).toContain('42');
+  expect(table.textContent).toContain('2026');
+  expect(host.querySelector('a[href*="all_years=true"]')?.textContent).toBe('View payment rows');
+  const combined = host.querySelector('input[type=checkbox]') as HTMLInputElement;
+  await act(async () => combined.click());
+  expect(host.textContent).toContain('Add to My Reports (2)');
+  const period = host.querySelector('select')!;
+  await act(async () => {
+    period.value = '2025';
+    period.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await flush();
+  expect(urls.some((url) => url.includes('/vendor-names?') && url.includes('year=2025'))).toBe(
+    true,
+  );
+});
 it('keeps the ranking closed until the reader chooses a question or searches', async () => {
   const urls = watch(() => controls);
   await act(async () => {
@@ -135,7 +198,7 @@ it('opens payments at the real route, preserves source, payer drilldown and cros
   );
   await flush();
   expect((host.querySelector('input[type=checkbox]') as HTMLInputElement).checked).toBe(true);
-  expect(host.querySelector('a[href="/research"]')).toBeTruthy();
+  expect(host.querySelector('a[href="/home"]')).toBeTruthy();
   expect(urls.some((p) => p.includes('version=v1'))).toBe(true);
 });
 it('keeps reported spend, invoice, station log and receipt distinct', async () => {

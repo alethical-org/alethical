@@ -3,6 +3,7 @@ import { Link, navigate, useLocation } from '../router';
 import { FollowControl, PRIVATE_LINE, signInTo } from './FollowControl';
 import { day, useFeed, watchType, type Entry, type Page, type Target } from './data';
 import { citationHref, citationAction } from '../sourceLinks';
+import { WithArrow } from '../ui/parts';
 import { WorkspaceNav } from '../workspace/WorkspaceNav';
 import '../workspace/workspace.css';
 import './following.css';
@@ -283,9 +284,11 @@ function FeedView({ summary }: { summary: boolean }) {
   }
   return (
     <>
-      <p className="fw-subtitle">
-        Private to you{date ? ' · Last successful check ' + date : ''} · In-app alerts only
-      </p>
+      {!summary && (
+        <p className="fw-subtitle">
+          Private to you{date ? ' · Last successful check ' + date : ''} · In-app alerts only
+        </p>
+      )}
       {(read.failed || delayed.length > 0) && (
         <div className="fw-delay" role="status">
           {read.failed
@@ -298,10 +301,11 @@ function FeedView({ summary }: { summary: boolean }) {
         </div>
       )}
       {!f.watches.total ? (
-        <div className="fw-empty">
+        <div className={summary ? 'fw-first-summary' : 'fw-empty'}>
           <span>
-            You are not following anyone yet. Follow a person, committee or vendor from its profile;
-            records first reported after the next successful check appear here.
+            {summary
+              ? 'You are not following anyone yet'
+              : 'You are not following anyone yet. Follow a person, committee or vendor from its profile. Records first reported after the next successful check appear here.'}
           </span>
           {!summary &&
             suggestions.map((s) => (
@@ -388,11 +392,6 @@ function FeedView({ summary }: { summary: boolean }) {
           </div>
         </>
       )}
-      {summary && (
-        <Link className="fw-all" to="/following">
-          See activity in Following
-        </Link>
-      )}
     </>
   );
 }
@@ -402,6 +401,11 @@ function Following({ summary }: { summary: boolean }) {
   return (
     <section className={'fw-page' + (summary ? ' fw-summary' : '')} aria-label="Following">
       <H tabIndex={-1}>Following</H>
+      {summary && s.canUseWorkspace && (
+        <Link className="fw-all" to="/following">
+          <WithArrow>See activity in Following</WithArrow>
+        </Link>
+      )}
       {s.status === 'loading' || s.status === 'checking' ? (
         <p role="status">Checking account access…</p>
       ) : s.canUseWorkspace ? (
@@ -424,7 +428,7 @@ export function FollowingSummary() {
 export function FollowingPage() {
   const { canUseWorkspace } = useFinanceSession();
   return (
-    <main id="main" className="f-page wk-page">
+    <main id="main" className="f-page wk-page following-page">
       <div className={'f-content' + (canUseWorkspace ? ' wk-shell' : '')}>
         {canUseWorkspace && <WorkspaceNav active="following" />}
         <Following summary={false} />

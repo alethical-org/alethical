@@ -80,41 +80,9 @@ See [How sign-in works](sign-in-guide.md#alethicalai-sign-in) for account behavi
   hourly sign-in refresh, re-checks quietly and keeps the page; a failed re-check keeps the
   last answer, and a refusal replaces the page at once. Every request gives up after 10
   seconds and offers Try again.
-- **Dashboard** opens with an investigation question and examples. The Minnesota directories sit below the search area. Research groups the full set of record families by jurisdiction. Follow a result to its source and return to the same investigation. See the [investigation and reporting guide](../implementation/investigation-workspace.md).
-- **Navigation** opens Dashboard and Research. Dashboard gives access to Saved searches and My Reports. Account also opens My Reports, which holds saved investigations, report drafts and dated reports. Existing client and watchlist bookmarks open previously saved work. Account access controls which actions a reader can use. Sign-out clears the browser’s private answers and saved positions.
-- **Search suggestions** on Dashboard: from 2 typed characters, 1
-  request per pause in typing to `GET /api/v1/finance/suggestions`; new typing cancels the
-  older request immediately and its answer cannot replace the new query. This field reuses
-  up to 20 successful queries for 60 seconds while mounted for the same account; nothing
-  is saved to browser storage. Account changes, sign-out and access refusal clear them.
-  Earlier suggestions stay visible with the searching or failure notice while an update
-  waits or fails. Up to 3 rows each under People, Organizations,
-  Committees, Bills and Payments under a name, each opening its page; a match whose page is
-  not built yet is left out. "Searching…", "No matching suggestions" with "Try another name or
-  bill number", and "Suggestions couldn’t load" are the panel's other states, each announced
-  to screen readers. A server response below its minimum says "Type at least 3 characters".
-  A partial failure keeps valid current rows with "Some suggestions couldn’t load" and
-  Try again; unavailable sources are never cached as a successful empty answer.
-  Arrow keys move through the rows and View all results, Enter opens the
-  chosen row, Escape closes the panel; pressing Search opens `/search` with the typed words.
-  Bill suggestions match the typed letters in the held title, short title or description,
-  without spelling correction: `danc` can find “dance”, but `danch` cannot. Bill-number
-  lookups remain exact. Name suggestions retain direct matches followed by likely
-  spellings, names matching the typed words without accents, common nicknames or the
-  formal name behind one ("Zack Stephenson" finds "Stephenson, Zachary"), and names
-  missing a typed middle initial ("Mark W. Koran" finds "Koran, Mark"). The full results page retains its broader bill search.
-- **Home (`/home`)**: "Research public records" with the search field, and a quiet
-  "Explore money connections" link after the record-family cards, before Sources and updates.
-  It keeps the same lower placement on computer, tablet and phone, with a 44px target,
-  visible hover, keyboard focus and pressed feedback; under "Browse records", entrances into each built directory in this order (Legislators,
-  Candidates, Lobbyists, Committees and funds, Party units, Vendors and payees, Lobbying
-  organizations), each shown once its page is built; a card per built record family in the
-  header's order (Campaign money, Media buys, Lobbying, People, Legislation); and "Sources
-  and updates" naming each family's source with its copy or update date, read from the
-  landing counts, below the first screen. Its sources keep their own order: the Campaign
-  Finance and Public Disclosure Board (Campaign money, Lobbying), the Secretary of State
-  (People), the Legislature (Legislation), then the TV stations (Media buys). Confirm identities, Check TV station files and
-  Donors by employer are not entered from Home.
+- **Dashboard** groups research areas by jurisdiction, followed by Search all records, 4 preset questions and a short Following summary.
+- **Navigation** opens Dashboard. Its sidebar, Account menu and phone menu give access to Following, Saved searches and My Reports. Previous Research directory bookmarks open Dashboard. Existing client and watchlist bookmarks still open saved work.
+- **Search all records** finds people, organizations and registered accounts. An exact registration number opens its account. Confirmed results list supported roles and sources. Names printed on filings stay separate when their identity is unconfirmed. Arrow keys move through suggestions, Enter opens the selection and Escape closes the list.
 - **Not listed:** "This account doesn’t have access to Alethical.AI", the signed-in
   address, Switch account and Contact us (an email to ask@alethical.com). The page never
   says why, because the server never says. An account refused after having access in this

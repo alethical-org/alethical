@@ -377,7 +377,7 @@ export function Person({ match }: { match: RouteMatch }) {
   const served = useRead<ServedCounts>(record ? 'finance/landing/counts' : null);
   const legislatureDate = served.data ? copyDate(served.data, 'current_legislature_bills') : null;
   return (
-    <main id="main" className="f-page">
+    <main id="main" className="f-page f-record-page">
       <div className="f-content">
         {back && <BackLink to={back.to} name={back.name} />}
         {loading && !available && !split && <LoadingLine>Loading…</LoadingLine>}

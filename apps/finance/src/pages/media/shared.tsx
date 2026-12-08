@@ -165,7 +165,7 @@ export function MediaPage({
   const location = useLocation();
   const back = returnTarget(location.search) ?? fallback;
   return (
-    <main id="main" className="f-page mb-page mb-record">
+    <main id="main" className="f-page f-record-page mb-page mb-record">
       <div className="f-content">
         <BackLink to={back.to} name={back.name} />
         {children}

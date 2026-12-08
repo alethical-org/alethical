@@ -57,6 +57,8 @@ type Settings = {
   year?: number;
   house?: string;
   q?: string;
+  payment_type?: string;
+  all_years?: string;
 };
 type Cites = {
   retrieved_at?: string | null;
@@ -155,12 +157,14 @@ function VendorRows({
           {d.state === 'unavailable' ? (
             <p>No expenditure file held for this year</p>
           ) : d.state === 'not_reported' ? (
-            <p>No matching filed payments for {d.year}</p>
+            <p>
+              No matching filed payments {d.year ? 'for ' + d.year : 'in all held filing years'}
+            </p>
           ) : (
             <>
               <p className="vj-amount">
                 <strong>{shownMoney(d.amount)}</strong> · {d.records?.toLocaleString()} filed
-                payments in {d.year}
+                payments {d.year ? 'in ' + d.year : 'in all held filing years'}
               </p>
               <ul className="vj-rows">
                 {d.rows.map((r, i) =>
@@ -592,6 +596,9 @@ export function VendorJourney({ tab }: { tab: string }) {
     house: '',
     verify: '',
     legacy: '',
+    view: '',
+    all_years: '',
+    paymentType: '',
   });
   const set = (patch: Partial<typeof s>) =>
     setAddress({ ...patch, vp: '', vversion: '', pg: '', pversion: '' });
@@ -602,16 +609,20 @@ export function VendorJourney({ tab }: { tab: string }) {
     }),
     { sharePending: true },
   );
-  const year = Number(s.rankYear || s.year) || controls.data?.years[0],
+  const exactRows = tab === 'payments' && s.view === 'rows' && Boolean(s.vendor);
+  const allYears = exactRows && s.all_years === 'true' && !s.year && !s.rankYear;
+  const year = allYears ? undefined : Number(s.rankYear || s.year) || controls.data?.years[0],
     settings = {
       year,
       category: s.category,
       service: s.service || undefined,
       payer: s.payer || undefined,
       house: s.house || undefined,
+      payment_type: s.paymentType || undefined,
+      all_years: allYears ? 'true' : undefined,
     };
   if (s.verify) return <VerifyMediaBuy caseKey={s.verify} vendor={s.vendor} year={year} />;
-  if (s.vendor && !(tab === 'payments' && s.payer))
+  if (s.vendor && !exactRows && !(tab === 'payments' && s.payer))
     return (
       <VendorProfile
         key={JSON.stringify([s.vendor, settings])}
@@ -635,7 +646,7 @@ export function VendorJourney({ tab }: { tab: string }) {
   const list =
     tab === 'payments' || tab === 'paying-committees' || tab === 'vendor-spending-by-committee';
   return (
-    <div className="vj">
+    <div className={list ? 'vj' : 'vj vj-overview'}>
       <form
         className="vj-search inv-controls"
         role="search"
@@ -661,42 +672,53 @@ export function VendorJourney({ tab }: { tab: string }) {
           <div>
             <label>
               Filing year
-              <select value={year ?? ''} onChange={(e) => set({ year: e.target.value })}>
+              <select
+                value={year ?? ''}
+                onChange={(e) =>
+                  set({
+                    year: e.target.value,
+                    rankYear: '',
+                    all_years: exactRows && !e.target.value ? 'true' : '',
+                  })
+                }
+              >
+                {exactRows && <option value="">All filing years</option>}
                 {controls.data?.years.map((y) => (
                   <option key={y}>{y}</option>
                 ))}
               </select>
             </label>
-            {list && (
-              <label>
-                Service
-                <select value={s.service} onChange={(e) => set({ service: e.target.value })}>
-                  <option value="">All services</option>
-                  {controls.data?.services.map((x) => (
-                    <option key={x.key} value={x.key}>
-                      {x.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
+            <label>
+              Service
+              <select value={s.service} onChange={(e) => set({ service: e.target.value })}>
+                <option value="">All services</option>
+                {controls.data?.services.map((x) => (
+                  <option key={x.key} value={x.key}>
+                    {x.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
         </ResearchFilterPanel>
         <button className="f-btn">Search</button>
       </form>
+      {!list && s.q && <VendorSearchNames q={s.q} settings={settings} />}
       {!list && (
         <div className="vj-services" role="group" aria-label="Filter questions by vendor service">
           <h2>Filter questions by vendor service</h2>
-          {[{ key: '', label: 'All services' }, ...(controls.data?.services ?? [])].map((x) => (
-            <button
-              type="button"
-              key={x.key}
-              aria-pressed={s.service === x.key}
-              onClick={() => set({ service: x.key })}
-            >
-              {x.label}
-            </button>
-          ))}
+          {(controls.data?.services ?? [])
+            .filter((x) => x.key === 'advertising' || x.key === 'printing')
+            .map((x) => (
+              <button
+                type="button"
+                key={x.key}
+                aria-pressed={s.service === x.key}
+                onClick={() => set({ service: s.service === x.key ? '' : x.key })}
+              >
+                {x.label}
+              </button>
+            ))}
         </div>
       )}
       {controls.failed && (
@@ -708,13 +730,18 @@ export function VendorJourney({ tab }: { tab: string }) {
         <VendorRows
           key={JSON.stringify([settings, s.q, s.vendor, tab])}
           group={tab === 'payments' ? 'records' : 'payers'}
-          heading={tab === 'payments' ? 'Payments' : 'Paying committees'}
+          heading={
+            tab === 'payments'
+              ? exactRows
+                ? 'Payments to ' + s.vendor
+                : 'Payments'
+              : 'Paying committees'
+          }
           settings={{ ...settings, q: s.q, vendor: s.vendor || undefined }}
         />
       ) : (
         <>
-          {s.q && <VendorSearchNames q={s.q} settings={settings} />}
-          <section className="inv-card vj-panel">
+          <section className="vj-suggested">
             <h2>{service ? service + ' questions' : 'Suggested questions'}</h2>
             <ul className="vj-questions">
               {(!s.service || s.service === 'advertising') && (

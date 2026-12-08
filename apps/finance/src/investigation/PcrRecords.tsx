@@ -1,4 +1,5 @@
 import { hrefFor } from '../routes';
+import { SourcesAndUpdates } from '../ui/parts';
 import { useAccountSelection } from './AccountSelection';
 import { apiPath, useRead } from '../api/read';
 import {
@@ -16,6 +17,7 @@ type Row = {
   year: number;
   key?: number;
   report_key?: string;
+  row_count?: number;
   registration: string | null;
   name?: string;
   printed?: string;
@@ -41,6 +43,8 @@ type Data = {
   rows: Row[];
   more: boolean;
   total: number | null;
+  party_refunds?: { year: number; rows: number; amount: string };
+  coverage?: Record<string, { year: number; source: string | null }[]>;
   agreements_source?: string;
   agreements_year?: number;
   participating?: number;
@@ -139,44 +143,160 @@ export function PcrRecords({
     );
   let body;
   if (d) {
-    if (tab === 'overview' || tab === 'trends' || tab === 'sources-and-coverage') {
-      const state = d.rows.filter((r) => r.kind === 'statewide');
-      const newest = state[0];
+    if (tab === 'sources-and-coverage' && d.coverage) {
+      const coverage = d.coverage;
+      const rows = [
+        [
+          'participation',
+          'PCR participation list',
+          'Which committees are listed as participating in a program year',
+        ],
+        ['contributions', 'Contribution file', 'Contributions reported by committees'],
+        [
+          'party',
+          'Party refund reports',
+          'Contributions refunded and refunds to contributors for each party unit',
+        ],
+        [
+          'candidate',
+          'Candidate refund reports (Board)',
+          'Contributions refunded, where printed, and refunds to contributors for each candidate account, by printed name',
+        ],
+        [
+          'revenue',
+          'Annual refund reports (Department of Revenue)',
+          'Each committee by name and number, with requests and amount refunded',
+        ],
+        ['claims', 'Individual refund claims', 'Not a public dataset'],
+        ['limits', 'Refund limits by year', 'Limits and matching rules for each program year'],
+      ];
+      body = (
+        <>
+          <p>What each PCR record can and cannot show</p>
+          <DataGrid
+            columns={['Record', 'Years held', 'What it establishes']}
+            rows={rows.map(([key, name, meaning]) => ({
+              key,
+              cells: [
+                name,
+                coverage[key]?.length
+                  ? coverage[key].map((r, i) => (
+                      <span key={r.year}>
+                        {i > 0 && ', '}
+                        {r.source ? <FiledSource url={r.source}>{r.year}</FiledSource> : r.year}
+                      </span>
+                    ))
+                  : 'Not held',
+                meaning,
+              ],
+            }))}
+          />
+          <section className="inv-topic-about">
+            <h2>About these records</h2>
+            <p>Years held are the years Alethical.AI holds, not the years the program ran</p>
+          </section>
+        </>
+      );
+    } else if (tab === 'overview' || tab === 'trends' || tab === 'sources-and-coverage') {
+      const party = d.party_refunds;
+      const partyYear = party?.year ?? d.rows.find((r) => r.kind === 'party_unit')?.year ?? year;
+      const years = d.years?.filter(Number.isFinite);
       body = (
         <>
           {tab === 'overview' && (
             <>
-              <div className="acct-metrics">
-                {newest && (
-                  <RecordLink
-                    to={hrefFor(
-                      'research-topic',
-                      { topic: 'pcr' },
-                      { tab: 'trends', year: String(newest.year) },
-                    )}
-                  >
-                    <span>Refunds to contributors · {newest.year}</span>
-                    <strong>{usd(newest.amount)}</strong>
-                    <span>{newest.count?.toLocaleString('en-US')} refunds</span>
-                  </RecordLink>
-                )}
+              {years?.length ? (
+                <p className="acct-scope">
+                  Program{' '}
+                  {years.length > 1
+                    ? 'years ' + Math.min(...years) + '–' + Math.max(...years)
+                    : 'year ' + years[0]}
+                </p>
+              ) : null}
+              <div className="acct-overview-grid pcr-overview">
                 <RecordLink
                   to={hrefFor(
                     'research-topic',
                     { topic: 'pcr' },
-                    {
-                      tab: 'candidate-committees',
-                      year: String(d.agreements_year),
-                    },
+                    { tab: 'candidate-committees', year: String(d.agreements_year ?? year) },
                   )}
                 >
-                  <span>Participating candidate committees · {d.agreements_year}</span>
+                  <span>Candidate committees</span>
                   <strong>{d.participating?.toLocaleString('en-US') ?? 'Not held'}</strong>
+                  {d.agreements_year && (
+                    <small>Listed as participating for {d.agreements_year}</small>
+                  )}
+                </RecordLink>
+                <RecordLink
+                  to={hrefFor(
+                    'research-topic',
+                    { topic: 'pcr' },
+                    { tab: 'party-units', year: String(partyYear) },
+                  )}
+                >
+                  <span>Party units</span>
+                  <strong>{party?.rows.toLocaleString('en-US') ?? 'Not held'}</strong>
+                  {party && <small>With a refund row held for {party.year}</small>}
+                </RecordLink>
+                <RecordLink
+                  to={hrefFor(
+                    'research-topic',
+                    { topic: 'pcr' },
+                    { tab: 'party-units', year: String(partyYear) },
+                  )}
+                >
+                  <span>Refunds to contributors</span>
+                  <strong>{party ? usd(party.amount) : 'Not held'}</strong>
+                  {party && (
+                    <small>
+                      {party.year} · {party.rows.toLocaleString('en-US')}{' '}
+                      {party.rows === 1 ? 'party unit' : 'party units'} with refund records
+                    </small>
+                  )}
                 </RecordLink>
               </div>
-              <p>
-                Refunds to contributors are amounts Minnesota refunded to qualifying contributors
+              <p className="pcr-refund-note">
+                <svg
+                  aria-hidden="true"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                >
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 11v6m0-10v1" />
+                </svg>
+                <span>
+                  Refunds to contributors is money Minnesota refunded to qualifying contributors. It
+                  names no contributor.
+                </span>
               </p>
+              <section className="inv-topic-about">
+                <h2>About these records</h2>
+                <ul>
+                  <li>Individual refund claims are not a public dataset and are not held</li>
+                </ul>
+              </section>
+              <SourcesAndUpdates>
+                <p>Minnesota Campaign Finance and Public Disclosure Board</p>
+                {d.agreements_source && (
+                  <p>
+                    <FiledSource url={d.agreements_source}>
+                      Public subsidy agreements · {d.agreements_year}
+                    </FiledSource>
+                  </p>
+                )}
+                {d.rows
+                  .filter((r) => r.kind === 'party_unit' && r.year === partyYear && r.source)
+                  .slice(0, 1)
+                  .map((r) => (
+                    <p key={r.report_key || r.year}>
+                      <FiledSource url={r.source}>Party refund report · {r.year}</FiledSource>
+                    </p>
+                  ))}
+              </SourcesAndUpdates>
             </>
           )}
           {tab === 'sources-and-coverage' && (
@@ -320,9 +440,13 @@ export function PcrRecords({
       />
       {body}
       {sel.bar}
-      {d?.rows.length === 0 && tab !== 'overview' && (
-        <p>{d.total === null ? 'No records are held for this selection' : 'No matching records'}</p>
-      )}
+      {d?.rows.length === 0 &&
+        tab !== 'overview' &&
+        !(tab === 'sources-and-coverage' && d.coverage) && (
+          <p>
+            {d.total === null ? 'No records are held for this selection' : 'No matching records'}
+          </p>
+        )}
       {d && onPage && (
         <PageButtons offset={offset} more={d.more} onPage={(n) => onPage(n, d.source_version)} />
       )}

@@ -3,7 +3,7 @@ import { hrefFor } from '../routes';
 import { useAccountSelection } from './AccountSelection';
 import { useLocation } from '../router';
 import { returnTarget } from '../returnContext';
-import { BackLink } from '../ui/parts';
+import { BackLink, WithArrow, SourcesAndUpdates } from '../ui/parts';
 import { Tabs } from '../ui/controls';
 import { useAddressState } from '../ui/addressState';
 import { apiPath, useRead } from '../api/read';
@@ -18,6 +18,8 @@ import {
   ReadStatus,
   committeePage,
 } from './accountControls';
+import { SectionFollowing } from '../following/SectionFollowing';
+import { ResearchFilterPanel } from './ResearchFilterPanel';
 import { PcrRecords } from './PcrRecords';
 import { ApprovedPurchases } from './ApprovedPurchases';
 import { AccountFlows } from './AccountFlows';
@@ -90,15 +92,16 @@ type AR = {
   more: boolean;
   accounts?: Record<string, number | null>;
   metrics?: Record<string, Measure>;
+  sources?: { name: string; url: string }[];
   groups?: ({ key: string } & Measure)[];
   measure?: Measure;
 };
 const currentYear = new Date().getFullYear();
-function link(tab: string, year: number, kind = '', view = '') {
+function link(tab: string, year: number, kind = '', view = '', q = '') {
   return hrefFor(
     'research-topic',
     { topic: 'campaign-finance' },
-    { tab, year: String(year), kind, view },
+    { tab, year: String(year), kind, view, q },
   );
 }
 const roleLink = (name?: string, role = 'payee', year?: number) =>
@@ -142,7 +145,8 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
           : a.tab;
   const tabs = pcr ? refunds : accounts;
   const tab = tabs.some((t) => t[0] === tabRaw) ? tabRaw : 'overview';
-  const year = Number(a.year) || (pcr && tab === 'party-units' ? currentYear - 1 : currentYear);
+  const defaultYear = pcr && tab === 'party-units' ? currentYear - 1 : currentYear;
+  const year = Number(a.year) || defaultYear;
   const offset = Math.max(0, Number(a.offset) || 0);
   const all = a.view === 'all-accounts' && tab === 'overview';
   const isDirectory = all || ['pacs', 'candidate-committees', 'party-units'].includes(tab);
@@ -199,7 +203,42 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
   const areaSearch = useAreaSearch(a.q, tab);
   const changeTab = (t: string) =>
     set({ ...clear, q: areaSearch.query(), tab: t }, { replace: false });
-  const category = (k: string) => set({ ...clear, tab, kind: k }, { replace: false });
+  const category = (k: string) =>
+    set({ ...clear, q: areaSearch.query(), tab, kind: k }, { replace: false });
+  const filters: { label: string; remove: Partial<typeof a> }[] = [];
+  const yearLabel = pcr ? 'Program year' : 'Filing year';
+  if (year !== defaultYear) filters.push({ label: yearLabel + ' ' + year, remove: { year: '' } });
+  if (all && a.account_type) {
+    const name = accounts.find(([key]) => key === a.account_type)?.[1] ?? a.account_type;
+    filters.push({ label: 'Account type: ' + name, remove: { account_type: '', subtype: '' } });
+  }
+  if (a.subtype && (tab === 'pacs' || (all && a.account_type === 'pacs')))
+    filters.push({
+      label: 'Committee or fund type: ' + (subs[a.subtype] ?? a.subtype),
+      remove: { subtype: '' },
+    });
+  if (!pcr && (tab === 'contributions' || tab === 'expenditures')) {
+    const value = a.view === 'out-of-state' ? a.view : kind;
+    const names: Record<string, string> =
+      tab === 'contributions'
+        ? {
+            ...incoming,
+            all: 'All itemized contributions',
+            between: 'Between committees',
+            'out-of-state': 'Out-of-state campaigns',
+          }
+        : { ...outgoing, 'all-expenses': 'Expenditure file' };
+    if (value && value !== (tab === 'expenditures' ? 'purchases' : ''))
+      filters.push({
+        label: names[value] ?? value,
+        remove: { tab, kind: '', view: '', st: '', camp: '', filer: '' },
+      });
+  }
+  function removeFilters(selected: typeof filters) {
+    const changes: Partial<typeof a> = { q: areaSearch.query(), offset: '', version: '' };
+    for (const filter of selected) Object.assign(changes, filter.remove);
+    set(changes);
+  }
   const keys = Object.keys(incoming);
   const summaryLink = (id: string) =>
     id === 'between'
@@ -210,7 +249,7 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
   return (
     <main id="main" className="f-page inv-research-topic" onInputCapture={areaSearch.capture}>
       <div className="inv-content">
-        <BackLink to={back?.to ?? '/research'} name={back?.name ?? 'Research'} />
+        <BackLink to={back?.to ?? '/home'} name={back?.name ?? 'Dashboard'} />
         <header className="inv-topic-heading">
           <h1>{pcr ? 'PCR program' : 'Campaign finance'}</h1>
           <p>
@@ -227,86 +266,147 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
           onChange={changeTab}
         />
         {!noFilter && (
-          <div className="acct-controls">
-            <label>
-              {pcr ? 'Program year' : 'Year'}
-              <select value={year} onChange={(e) => set({ year: e.target.value, offset: '' })}>
-                {Array.from({ length: currentYear - 2003 }, (_, i) => currentYear - i).map((y) => (
-                  <option key={y}>{y}</option>
-                ))}
-              </select>
-            </label>
-            {!pcr && all && (
-              <label>
-                Account type
-                <select
-                  value={a.account_type}
-                  onChange={(e) => set({ account_type: e.target.value, offset: '' })}
-                >
-                  <option value="">All account types</option>
-                  {accounts.slice(1, 4).map(([v, l]) => (
-                    <option key={v} value={v}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
-              </label>
+          <>
+            {year === defaultYear && (
+              <p className="acct-scope">
+                {yearLabel} {year}
+              </p>
             )}
-            {!pcr && (tab === 'pacs' || (all && a.account_type === 'pacs')) && (
-              <label>
-                Account type
-                <select
-                  value={a.subtype}
-                  onChange={(e) => set({ subtype: e.target.value, offset: '' })}
-                >
-                  <option value="">All types</option>
-                  {Object.entries(subs).map(([v, l]) => (
-                    <option key={v} value={v}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {tab !== 'overview' &&
-              (!isDirectory || pcr) &&
-              !approved &&
-              !flows &&
-              !!(pcr || kind) && (
+            <div className="acct-controls">
+              {(tab !== 'overview' || all) && !approved && (
+                <SearchNames
+                  label={
+                    isDirectory
+                      ? pcr
+                        ? 'Search by committee'
+                        : 'Search by name or registration number'
+                      : pcr
+                        ? 'Search by contributor or committee'
+                        : tab === 'contributions'
+                          ? 'Search by contributor or recipient'
+                          : 'Search by payee or committee'
+                  }
+                  q={a.q}
+                  apply={(q) => set({ q, offset: '' })}
+                />
+              )}
+              <ResearchFilterPanel
+                clear={filters.length ? () => removeFilters(filters) : undefined}
+              >
                 <label>
-                  Sort by
-                  <select value={sort} onChange={(e) => set({ sort: e.target.value, offset: '' })}>
-                    {pcr && tab !== 'reported-contributions' ? (
-                      <option value="name">Name A–Z</option>
-                    ) : (
-                      <option value="newest">Newest first</option>
+                  {pcr ? 'Program year' : 'Filing year'}
+                  <select value={year} onChange={(e) => set({ year: e.target.value, offset: '' })}>
+                    {Array.from({ length: currentYear - 2003 }, (_, i) => currentYear - i).map(
+                      (y) => (
+                        <option key={y}>{y}</option>
+                      ),
                     )}
-                    <option value="amount">Largest amount first</option>
                   </select>
                 </label>
-              )}
-            {(a.subtype || a.account_type || all) && (
-              <button
-                type="button"
-                onClick={() => set({ account_type: '', subtype: '', view: '', offset: '' })}
-              >
-                Clear all
-              </button>
+                {!pcr && all && (
+                  <label>
+                    Account type
+                    <select
+                      value={a.account_type}
+                      onChange={(e) =>
+                        set({ account_type: e.target.value, subtype: '', offset: '', version: '' })
+                      }
+                    >
+                      <option value="">All account types</option>
+                      {accounts.slice(1, 4).map(([v, l]) => (
+                        <option key={v} value={v}>
+                          {l}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {!pcr && (tab === 'pacs' || (all && a.account_type === 'pacs')) && (
+                  <label>
+                    Committee or fund type
+                    <select
+                      value={a.subtype}
+                      onChange={(e) => set({ subtype: e.target.value, offset: '' })}
+                    >
+                      <option value="">All types</option>
+                      {Object.entries(subs).map(([v, l]) => (
+                        <option key={v} value={v}>
+                          {l}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {tab === 'expenditures' && (
+                  <label>
+                    Spending
+                    <select value={kind} onChange={(e) => category(e.target.value)}>
+                      <option value="all-expenses">Expenditure file</option>
+                      {Object.entries(outgoing).map(([k, n]) => (
+                        <option key={k} value={k}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {!pcr && tab === 'contributions' && (
+                  <label>
+                    Who gave
+                    <select
+                      value={a.view === 'out-of-state' ? 'out-of-state' : kind}
+                      onChange={(e) => category(e.target.value)}
+                    >
+                      <option value="">By who gave</option>
+                      <option value="all">All itemized contributions</option>
+                      {Object.entries(incoming).map(([value, name]) => (
+                        <option key={value} value={value}>
+                          {name}
+                        </option>
+                      ))}
+                      <option value="between">Between committees</option>
+                      <option value="out-of-state">Out-of-state campaigns</option>
+                    </select>
+                  </label>
+                )}
+              </ResearchFilterPanel>
+              {tab !== 'overview' &&
+                (!isDirectory || pcr) &&
+                !approved &&
+                !flows &&
+                !!(pcr || kind) && (
+                  <label>
+                    Sort by
+                    <select
+                      value={sort}
+                      onChange={(e) => set({ sort: e.target.value, offset: '' })}
+                    >
+                      {pcr && tab !== 'reported-contributions' ? (
+                        <option value="name">Name A–Z</option>
+                      ) : (
+                        <option value="newest">Newest first</option>
+                      )}
+                      <option value="amount">Largest amount first</option>
+                    </select>
+                  </label>
+                )}
+            </div>
+            {filters.length > 0 && (
+              <div className="f-chips" role="group" aria-label="Applied filters">
+                {filters.map((filter) => (
+                  <button
+                    type="button"
+                    key={filter.label}
+                    className="f-chip"
+                    aria-label={'Remove ' + filter.label}
+                    onClick={() => removeFilters([filter])}
+                  >
+                    {filter.label} <span aria-hidden="true">×</span>
+                  </button>
+                ))}
+              </div>
             )}
-          </div>
-        )}
-        {!noFilter && (tab !== 'overview' || all) && !approved && (
-          <SearchNames
-            label={
-              isDirectory
-                ? 'Search by committee'
-                : pcr
-                  ? 'Search by contributor or committee'
-                  : 'Search records'
-            }
-            q={a.q}
-            apply={(q) => set({ q, offset: '' })}
-          />
+          </>
         )}
         {pcr ? (
           <PcrRecords
@@ -320,21 +420,6 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
           />
         ) : (
           <section className="acct-section">
-            {tab === 'expenditures' && (
-              <div className="acct-controls">
-                <label>
-                  Expenditure category
-                  <select value={kind} onChange={(e) => category(e.target.value)}>
-                    <option value="all-expenses">Expenditure file</option>
-                    {Object.entries(outgoing).map(([k, n]) => (
-                      <option key={k} value={k}>
-                        {n}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            )}
             {tab === 'contributions' && kind && (
               <button type="button" onClick={() => category('')}>
                 Back to contributions by who gave
@@ -359,27 +444,35 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                 />
                 {d && tab === 'overview' && !all && (
                   <>
-                    <h2>Registered accounts</h2>
-                    <div className="acct-metrics">
-                      <RecordLink to={link('overview', year, '', 'all-accounts')}>
-                        <span>All registered accounts</span>
-                        <strong>
-                          {d.accounts && Object.values(d.accounts).every((n) => n !== null)
-                            ? Object.values(d.accounts)
-                                .reduce<number>((n, v) => n + (v ?? 0), 0)
-                                .toLocaleString('en-US')
-                            : 'Not held'}
-                        </strong>
-                      </RecordLink>
-                      {accounts.slice(1, 4).map(([k, l]) => (
-                        <RecordLink key={k} to={link(k, year)}>
-                          <span>{l}</span>
-                          <strong>{d.accounts?.[k]?.toLocaleString('en-US') ?? 'Not held'}</strong>
+                    <div className="acct-overview-grid">
+                      <article className="acct-register-card">
+                        <RecordLink to={link('overview', year, '', 'all-accounts')}>
+                          <span>Registered accounts</span>
+                          <strong className="f-dest">
+                            <WithArrow>
+                              {d.accounts &&
+                              accounts.slice(1, 4).every(([key]) => d.accounts?.[key] != null)
+                                ? accounts
+                                    .slice(1, 4)
+                                    .reduce((sum, [key]) => sum + d.accounts![key]!, 0)
+                                    .toLocaleString('en-US')
+                                : 'Not held'}
+                            </WithArrow>
+                          </strong>
                         </RecordLink>
-                      ))}
-                    </div>
-                    <h2>Campaign money · {year}</h2>
-                    <div className="acct-metrics">
+                        <ul>
+                          {accounts.slice(1, 4).map(([key, name]) => (
+                            <li key={key}>
+                              <RecordLink to={link(key, year)}>
+                                {name}
+                                <strong>
+                                  {d.accounts?.[key]?.toLocaleString('en-US') ?? 'Not held'}
+                                </strong>
+                              </RecordLink>
+                            </li>
+                          ))}
+                        </ul>
+                      </article>
                       {Object.entries({
                         contributions: 'Itemized contributions',
                         between: 'Contributions between committees',
@@ -388,11 +481,16 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                         independent: 'Independent expenditures',
                       }).map(([key, label]) => {
                         const m = d.metrics?.[key];
+                        const amount = m?.records
+                          ? usd(m.amount)
+                          : m
+                            ? 'No matching records'
+                            : 'Not held';
                         return (
                           <RecordLink key={key} to={summaryLink(key)}>
                             <span>{label}</span>
-                            <strong>
-                              {m?.records ? usd(m.amount) : m ? 'No matching records' : 'Not held'}
+                            <strong className="f-dest">
+                              <WithArrow>{amount}</WithArrow>
                             </strong>
                             {m && (
                               <small>
@@ -405,7 +503,31 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                         );
                       })}
                     </div>
-                    <RecordLink to="/following">Accounts you track</RecordLink>
+                    <SectionFollowing role="committee" />
+                    <section className="inv-topic-about" aria-label="About these records">
+                      <h2>About these records</h2>
+                      <ul>
+                        <li>
+                          Itemized records are the rows held from the Board’s files. Each
+                          committee’s official report figures open from its profile.
+                        </li>
+                        <li>
+                          Independent expenditures are reported by the spender and stay separate
+                          from a campaign’s own spending.
+                        </li>
+                      </ul>
+                    </section>
+                    {d.sources?.length ? (
+                      <SourcesAndUpdates>
+                        <ul>
+                          {d.sources.map((source) => (
+                            <li key={source.name}>
+                              <FiledSource url={source.url}>{source.name}</FiledSource>
+                            </li>
+                          ))}
+                        </ul>
+                      </SourcesAndUpdates>
+                    ) : null}
                   </>
                 )}
                 {d && isDirectory && (
@@ -478,7 +600,7 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                             cells: [
                               <RecordLink
                                 to={
-                                  k === 'individuals'
+                                  k === 'individuals' && !a.q
                                     ? hrefFor(
                                         'research-topic',
                                         { topic: 'donors' },
@@ -487,13 +609,29 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                                           year: String(year),
                                         },
                                       )
-                                    : link(tab, year, k)
+                                    : link(tab, year, k, '', a.q)
                                 }
                               >
                                 {incoming[k]}
                               </RecordLink>,
-                              group?.records.toLocaleString('en-US') ?? '0',
-                              group ? usd(group.amount) : 'No matching records',
+                              group?.records.toLocaleString('en-US') ??
+                                (d.groups ? '0' : 'Not held'),
+                              group ? (
+                                <>
+                                  {usd(group.amount)}
+                                  {!!group.missing && (
+                                    <small className="inv-filing-context">
+                                      {group.amount != null && 'Known subtotal · '}
+                                      {group.missing} {group.missing === 1 ? 'amount' : 'amounts'}{' '}
+                                      missing
+                                    </small>
+                                  )}
+                                </>
+                              ) : d.groups ? (
+                                'No matching records'
+                              ) : (
+                                'Not held'
+                              ),
                             ],
                           };
                         })
@@ -501,7 +639,7 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                           {
                             key: 'between',
                             cells: [
-                              <RecordLink to={link(tab, year, 'between')}>
+                              <RecordLink to={link(tab, year, 'between', '', a.q)}>
                                 Between committees
                               </RecordLink>,
                               '',
@@ -511,7 +649,7 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                           {
                             key: 'out',
                             cells: [
-                              <RecordLink to={link(tab, year, 'out-of-state')}>
+                              <RecordLink to={link(tab, year, 'out-of-state', '', a.q)}>
                                 Out-of-state campaigns
                               </RecordLink>,
                               '',
@@ -599,7 +737,9 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                   </>
                 )}
                 {selection.bar}
-                {d && <PageButtons offset={offset} more={d.more} onPage={goPage} />}
+                {d && (tab !== 'overview' || all) && (
+                  <PageButtons offset={offset} more={d.more} onPage={goPage} />
+                )}
               </>
             )}
           </section>

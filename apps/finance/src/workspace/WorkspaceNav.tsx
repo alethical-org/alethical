@@ -1,11 +1,11 @@
 import { Link, useLocation } from '../router';
 import { hrefFor } from '../routes';
 import { withFrom } from '../returnContext';
-import type { WorkspaceSummary } from './api';
+import { useWorkspace, type WorkspaceSummary } from './api';
 import './workspaceNav.css';
 
 export const workspaceDestinations = [
-  ['following', 'Following', undefined],
+  ['following', 'Following', 'following_count'],
   ['saved-searches', 'Saved searches', 'saved_search_count'],
   ['reports', 'My Reports', 'report_count'],
 ] as const;
@@ -13,13 +13,15 @@ export const workspaceDestinations = [
 export function WorkspaceNav({
   active,
   variant,
-  counts,
+  counts: supplied,
 }: {
+  counts?: WorkspaceSummary;
   variant?: 'dashboard';
   active?: 'following' | 'reports' | 'saved-searches';
-  counts?: Pick<WorkspaceSummary, 'saved_search_count' | 'report_count'>;
 }) {
   const location = useLocation();
+  const summary = useWorkspace<WorkspaceSummary>(supplied ? null : 'summary');
+  const counts = supplied ?? summary.data;
   return (
     <nav
       aria-label="Your workspace"

@@ -680,7 +680,7 @@
   gap: 8px;
   max-width: 100%;
   min-height: 36px;
-  padding: 6px 10px 6px 12px;
+  padding: 6px var(--select-arrow-inset) 6px 12px;
   box-sizing: border-box;
   border-radius: 6px;
   border: 1px solid var(--border);

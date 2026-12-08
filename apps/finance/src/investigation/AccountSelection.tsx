@@ -46,7 +46,7 @@ export function useAccountSelection(
           context={{
             question: topic === 'pcr' ? 'PCR program' : 'Campaign finance',
             scope,
-            trail: [{ label: 'Research', path: '/research' }],
+            trail: [{ label: 'Dashboard', path: '/home' }],
             position,
           }}
           sourceVersion={version}

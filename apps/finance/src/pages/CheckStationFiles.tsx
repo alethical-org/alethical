@@ -68,7 +68,7 @@ export function CheckStationFiles() {
     extra && extra.key === file && !rows.some((row) => row.key === file) ? extra : null;
   const back = returnTarget(location.search) ?? { to: hrefFor('media-buys'), name: 'Media buys' };
   return (
-    <main id="main" className="f-page mb-page mb-record ck-page">
+    <main id="main" className="f-page f-record-page mb-page mb-record ck-page">
       <div className="f-content">
         <BackLink to={back.to} name={back.name} />
         <header className="mb-head">
