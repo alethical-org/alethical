@@ -48,14 +48,14 @@ but the next private request uses the changed permission.
 ## Finding an account
 
 **Signups** lists verified and unverified accounts, newest first, 25 per page. Each row
-shows the email address, whether it is verified (Yes or No), the original signup
+shows the email address, **Verified?** (Yes or No for that email), the original signup
 method (Email or Google), signup date and time (CT), and the original platform.
 **Not recorded** means the original method or platform is unknown.
 
 Type or delete part of an email to search. Search ignores capitalization. **Search**
 and Enter apply the typed text immediately. Clearing the field restores the full list.
 Use **Previous** and **Next** when the results span several pages. **Refresh** reads
-the current records and keeps the search. The time beside it shows the last
+the current records and keeps the search. The time to its right shows the last
 successful update in Central Time.
 
 The summary gives the total number of included accounts and how many have an

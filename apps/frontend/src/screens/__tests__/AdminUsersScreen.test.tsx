@@ -179,7 +179,7 @@ describe('private Users access and cleanup', () => {
     const table = host.querySelector('[role="table"][aria-label="Signups"]')!;
     expect([...table.querySelectorAll('[role="columnheader"]')].map((x) => x.textContent)).toEqual([
       'Email address',
-      'Email verified?',
+      'Verified?',
       'Method',
       'Signup date and time (CT)',
       'Platform',
@@ -198,6 +198,10 @@ describe('private Users access and cleanup', () => {
     ]);
     expect(host.textContent).toContain('1 account · 0 unverified');
     expect(host.textContent).toContain('Updated Sep 7, 2026, 7:00 AM CT');
+    expect(host.textContent).not.toContain('Newest first');
+    expect(host.textContent).not.toContain('Search email');
+    expect(host.querySelector('input')?.getAttribute('aria-label')).toBe('Search email');
+    expect(host.textContent).toContain('RefreshUpdated');
     expect(host.textContent).not.toContain('Confirmed accounts');
     expect(host.textContent).not.toContain('Created in last');
     expect(host.textContent).not.toContain('Status');
