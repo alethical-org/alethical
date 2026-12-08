@@ -735,6 +735,6 @@
 .pn-pick-name {
   display: inline-grid;
   grid-template-columns: auto minmax(0, 1fr);
-  align-items: baseline;
+  align-items: start;
   gap: 0.65rem;
 }

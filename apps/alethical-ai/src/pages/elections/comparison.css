@@ -502,7 +502,7 @@
 .ec-payments li.ec-payment-selecting {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: baseline;
+  align-items: start;
 }
 .ec-pager {
   display: flex;

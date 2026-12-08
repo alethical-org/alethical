@@ -826,13 +826,19 @@
   justify-content: center;
   width: 44px;
   height: 44px;
-  margin-block: calc((1.5em - 44px) / 2);
   cursor: pointer;
 }
-.wk-payment-choice input {
+.wk-payment-choice input[type='checkbox'] {
   margin: 0;
   width: 18px;
   height: 18px;
+  min-height: 0;
   accent-color: #0e6a82;
   cursor: pointer;
+}
+/* Keep the first line beside the checkbox when the payment name wraps. */
+.wk-payment-choice + :is(a, span) {
+  display: block;
+  line-height: 1.5;
+  padding-block: max(0px, (44px - 1lh) / 2);
 }
