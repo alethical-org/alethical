@@ -274,7 +274,7 @@ describe('Money by race directory and focused group', () => {
     render();
     const back = host.querySelector<HTMLAnchorElement>('a[href="/money"]')!;
     const heading = host.querySelector<HTMLElement>('[aria-level="1"]')!;
-    expect(back.textContent).toBe('Back to Money in politics');
+    expect(back.textContent).toBe('Back to Campaign finance and lobbying');
     expect(back.querySelector('svg')).not.toBeNull();
     expect(getComputedStyle(heading).marginTop).toBe('18px');
   });

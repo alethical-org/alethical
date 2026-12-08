@@ -61,8 +61,8 @@ test('reading return links underline the complete label but not the chevron', as
   for (const path of ['/blog/research', '/blog/short-posts', '/blog/guides']) {
     await page.goto(path);
     await expectReturnUnderline(
-      page.getByRole('link', { name: 'Back to Media', exact: true }),
-      'Back to Media',
+      page.getByRole('link', { name: 'Back to Research & reports', exact: true }),
+      'Back to Research & reports',
     );
   }
 
@@ -79,8 +79,8 @@ test('reading return links underline the complete label but not the chevron', as
   ]) {
     await page.goto(path);
     await expectReturnUnderline(
-      page.getByRole('link', { name: 'Back to Media', exact: true }),
-      'Back to Media',
+      page.getByRole('link', { name: 'Back to Research & reports', exact: true }),
+      'Back to Research & reports',
     );
   }
 });

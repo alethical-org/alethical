@@ -1,6 +1,6 @@
 /**
- * Phase-0 IA contract — single source of truth for the new top-nav information
- * architecture (Money · Search · Blog · About · auth).
+ * Phase-0 IA contract — single source of truth for the top-nav information
+ * architecture (Money · Search · More · auth).
  *
  * Ask stays reachable through its answer route and in-page actions, but it is not
  * a global navigation item. Every page now shares the same Ask-free menu.
@@ -33,7 +33,7 @@ export interface IaItem {
   path: string;
   /**
    * Dropdown this item lives under. `null` means it lives under none: either it
-   * is a bar item in its own right (Blog, via `NAV_BAR` below) or it is reached
+   * is a bar item in its own right (Money, via `NAV_BAR` below) or it is reached
    * from in-page actions rather than the bar at all (Ask).
    */
   menu: MenuKey | null;
@@ -67,26 +67,28 @@ const MONEY_ITEM: IaItem = {
 };
 
 /**
- * Blog — everything Alethical publishes in its own name, at `/blog`.
- *
- * It is a bar item with no dropdown, so it appears in `NAV_BAR` below as well as
- * in the registry. This was a `reading` menu holding a single row labelled
- * "Campaign money" until 27 Aug 2026: the bar showed a dropdown with one item in
- * it and the phone drawer showed a heading over one row. Everything we publish
- * sits on the one `/blog` page, so the bar has nothing to disclose and the
- * drawer gains no nested layer (Design's nav drawing, 27 Aug 2026;
- * docs/architecture/published-writing-decisions.md §2.1).
- *
- * Money and Blog no longer carry NEW labels in either navigation layout.
+ * Research & reports — everything Alethical publishes in its own name, at `/blog`.
+ * It is the first row of the More menu; the homepage's Research & reports
+ * heading links to the same page.
  */
 const READ_ITEM: IaItem = {
   id: 'read',
-  label: 'Media',
+  label: 'Research & reports',
   path: '/blog',
-  menu: null,
+  menu: 'about',
   availability: 'mvp',
   authGated: false,
   // Own research may add figures across members (.claude/rules/grounded-answers.md rule 13).
+};
+
+/** Upload political mail — the More menu's second row. */
+const MAIL_UPLOAD_ITEM: IaItem = {
+  id: 'about-mail-upload',
+  label: 'Upload political mail',
+  path: '/mail-upload',
+  menu: 'about',
+  availability: 'mvp',
+  authGated: false,
 };
 
 /**
@@ -109,16 +111,17 @@ export const IA: IaItem[] = [
 
   // Search — public discovery ("the library").
   {
-    id: 'search-bills',
-    label: 'Bills and votes',
-    path: '/bills',
+    id: 'search-candidates',
+    label: 'Find candidates',
+    path: '/candidates',
     menu: 'search',
     availability: 'mvp',
     authGated: false,
-    description: 'Read bill summaries, check their status, and see how legislators voted',
-    // Carries the purple "Grounded Ask" pill in the nav dropdown.
+    // The approved wording also offers a search by name or district. That search
+    // is the undesigned candidate finder (Step 2), so the row names only the
+    // address lookup /candidates answers today (grounded-answers.md rule 2).
+    description: 'Find your ballot by address',
   },
-  MONEY_ITEM,
   {
     id: 'search-legislators',
     // "Legislators" (not "Search Legislators") in the nav dropdown — we're already
@@ -130,16 +133,6 @@ export const IA: IaItem[] = [
     availability: 'mvp',
     authGated: false,
     description: 'Look up any legislator’s bills, committees, and campaign money',
-  },
-  {
-    id: 'search-candidates',
-    label: 'Find my candidates',
-    path: '/candidates',
-    menu: 'search',
-    availability: 'mvp',
-    authGated: false,
-    description: 'See who is running for office in your area',
-    isNew: true,
   },
   {
     id: 'search-find-my-legislator',
@@ -154,6 +147,17 @@ export const IA: IaItem[] = [
     // (grounded-answers.md rule 2, never advertise what you can't answer).
     description: 'Enter your street address to see who represents you',
   },
+  {
+    id: 'search-bills',
+    label: 'Bills and votes',
+    path: '/bills',
+    menu: 'search',
+    availability: 'mvp',
+    authGated: false,
+    description: 'Read bill summaries, check their status, and see how legislators voted',
+    // Carries the purple "Grounded Ask" pill in the nav dropdown.
+  },
+  MONEY_ITEM,
   {
     id: 'search-issues',
     label: 'Issues',
@@ -208,10 +212,6 @@ export const IA: IaItem[] = [
     authGated: false,
     inNavDropdown: true,
   },
-  // Read — Alethical's own published writing, second in the bar. Declared here
-  // as `READ_ITEM` above so `NAV_BAR` can point a bar entry straight at it.
-  READ_ITEM,
-
   // Track — personalized, signed-in ("your space"). Auth-gated. No longer a
   // group in the bar: Tracked Bills moved into the account menu (#1698), and
   // these rows stay declared so the tracking roadmap is still recorded here.
@@ -275,7 +275,17 @@ export const IA: IaItem[] = [
   // to /money in navigation/webRoutes.ts. The greyed "News" row moved with it
   // into Search's group (search-news above).
 
-  // About — static content.
+  // More — Alethical's own writing, mail upload, services and static content.
+  READ_ITEM,
+  MAIL_UPLOAD_ITEM,
+  {
+    id: 'about-services',
+    label: 'Campaign services',
+    path: '/services',
+    menu: 'about',
+    availability: 'mvp',
+    authGated: false,
+  },
   {
     id: 'about-us',
     label: 'About us',
@@ -284,14 +294,6 @@ export const IA: IaItem[] = [
     availability: 'mvp',
     authGated: false,
     // Mission, team, story.
-  },
-  {
-    id: 'about-services',
-    label: 'Campaign services',
-    path: '/services',
-    menu: 'about',
-    availability: 'mvp',
-    authGated: false,
   },
   {
     id: 'about-contact',
@@ -304,17 +306,16 @@ export const IA: IaItem[] = [
 ];
 
 /**
- * The same 4 top-level entries appear in both auth states and website layouts.
- * A menu entry opens a panel. Money and Blog link directly to their destinations.
+ * The same 3 top-level entries appear in both auth states and website layouts.
+ * A menu entry opens a panel. Money links directly to its destination.
  */
 export type NavBarEntry =
   { kind: 'menu'; key: MenuKey; label: string } | { kind: 'link'; item: IaItem };
 
 export const NAV_BAR: NavBarEntry[] = [
-  { kind: 'link', item: READ_ITEM },
   { kind: 'link', item: MONEY_ITEM },
   { kind: 'menu', key: 'search', label: 'Search' },
-  { kind: 'menu', key: 'about', label: 'About' },
+  { kind: 'menu', key: 'about', label: 'More' },
 ];
 
 /**

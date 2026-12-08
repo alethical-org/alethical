@@ -47,7 +47,7 @@
 // Run it from `apps/frontend`:
 //
 //   node scripts/report-page-load-beacons.mjs
-//   node scripts/report-page-load-beacons.mjs https://www.alethical.com/money "Committees" "Money in politics"
+//   node scripts/report-page-load-beacons.mjs https://www.alethical.com/money "Committees" "Campaign finance and lobbying"
 //   node scripts/report-page-load-beacons.mjs --slow https://www.alethical.com/money
 
 import { chromium } from '@playwright/test';

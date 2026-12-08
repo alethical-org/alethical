@@ -115,7 +115,7 @@ export const ABOUT_PLATFORM_ITEMS = [
     href: '/candidates',
   },
   {
-    title: 'Money in politics',
+    title: 'Campaign finance and lobbying',
     body: 'Explore campaign donations, spending and lobbying records',
     destination: 'money',
     href: '/money',

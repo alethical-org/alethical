@@ -84,7 +84,7 @@ export function ShortPostsScreen({ navigation, route }: Props) {
           <div className="sp-collection-column">
             <a className="sp-collection-back" href="/blog">
               <ChevronLeft size={18} strokeWidth={2.2} aria-hidden />
-              <span>Back to Media</span>
+              <span>Back to Research & reports</span>
             </a>
             {topic && (
               <>
@@ -99,7 +99,7 @@ export function ShortPostsScreen({ navigation, route }: Props) {
                 <p>{topic ? 'No articles about this topic yet.' : 'No articles yet.'}</p>
                 <a href="/blog">
                   <GreenLinkArrow />
-                  <span>Back to Media</span>
+                  <span>Back to Research & reports</span>
                 </a>
               </div>
             ) : (

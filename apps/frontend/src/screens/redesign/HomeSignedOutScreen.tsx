@@ -12,7 +12,6 @@ import { useResponsive } from '../../hooks/useResponsive';
 import { useBillTracking } from '../../hooks/useBillTracking';
 import {
   useBills,
-  useCampaignFinanceSummary,
   useFeaturedBills,
   useSessions,
   useTrackedBills,
@@ -20,7 +19,7 @@ import {
 import { useLastVisitWithoutAdvancing } from '../../hooks/useTrackedBillsLastVisit';
 import { useAuth } from '../../providers/AuthProvider';
 import { SessionWatchCard } from '../../components/home/SessionWatchCard';
-import { MoneyPromoCard } from '../../components/home/MoneyPromoCard';
+import { HomeFinanceCard, HomeMailCard } from '../../components/home/HomeTasks';
 import { SignedOutHomepage } from '../../components/home/SignedOutHomepage';
 import { sessionWatch } from '../../lib/sessionWatch';
 import { lastVisitFrom } from '../../lib/trackedBillsLastVisit';
@@ -501,7 +500,7 @@ function AnswerCard({ dimmed }: { dimmed: boolean }) {
       <Text style={styles.answerSummary}>
         <Text style={styles.answerSummaryBold}>New Rules For Minors' Social Media Accounts</Text>{' '}
         will require parental consent for kids under 16, ban addictive features,{'\n'}and default
-        their accounts to the strictest privacy
+        their accounts to the strictest privacy settings
       </Text>
 
       <View style={styles.citedRow}>
@@ -620,21 +619,6 @@ export function HomeSignedOutScreen() {
   );
 }
 
-/** The money card's count, read live from the register on every homepage load.
- *
- *  `filerCount` is already null unless the register block came back `reported`
- *  (data/api.ts), so a stale or refused read reaches the card as "no number"
- *  rather than as a zero — which is the whole of rule 12's missing-versus-zero
- *  line, kept out of the card so the card cannot get it wrong.
- */
-function useMoneyPromoCount(enabled: boolean) {
-  const summary = useCampaignFinanceSummary({ enabled });
-  return {
-    filerCount: summary.data?.register.filerCount ?? null,
-    countLoading: summary.isLoading,
-  };
-}
-
 // Editorially flagged "🔥 Hot issue" bills (docs/product-onboarding/home-screen-guide.md).
 // A card carries the flag only when its bill is in the shared set
 // (../../lib/hotIssues). The desktop feed is recency-driven (not curated), so a
@@ -653,7 +637,6 @@ function HomeSignedOutDesktop({ sessionLabel }: { sessionLabel: string }) {
   // stays mounted beneath a deep-linked stack screen (e.g. a bill), so ungated it
   // would fire these queries and contend with the visible screen's first load.
   const isFocused = useIsFocused();
-  const { filerCount, countLoading } = useMoneyPromoCount(isFocused);
   // Bill Activity — real, date-ordered data (#342: the section previously showed
   // fabricated bills under real legislators' names). Mirrors the mobile home feed
   // (#341); web shows more per home-screen-guide.md §Bill activity: 2 passed, 3
@@ -850,12 +833,9 @@ function HomeSignedOutDesktop({ sessionLabel }: { sessionLabel: string }) {
                   </View>
                 </View>
 
-                {/* RIGHT: signed in this is the Legislative session watch card,
-                    signed out it is the money promo. The signed-in slot is NOT a
-                    pitch and must not become one — a band above the hero would
-                    stack two heroes and make a returning reader scroll past a
-                    pitch that already worked, which is why the money card sits in
-                    its own band BELOW this hero when signed in. The example answer
+                {/* RIGHT: signed in this is the Legislative session watch card.
+                    The signed-in slot is NOT a pitch and must not become one,
+                    which is why the finance card sits BELOW this hero. The example answer
                     that used to fill this slot signed out now has its own
                     full-width section further down. */}
                 <View
@@ -874,20 +854,12 @@ function HomeSignedOutDesktop({ sessionLabel }: { sessionLabel: string }) {
                       onWhatsMoving={scrollToBillActivity}
                       onRetry={() => void trackedQuery.refetch()}
                     />
-                  ) : (
-                    <MoneyPromoCard
-                      variant="desktop"
-                      filerCount={filerCount}
-                      countLoading={countLoading}
-                      dimmed={openMenu !== null}
-                      onPress={() => navigation.navigate('MoneyLanding')}
-                    />
-                  )}
+                  ) : null}
                 </View>
               </View>
             </Container>
 
-            {/* MONEY IN POLITICS — signed in only, and INSIDE the hero wrapper
+            {/* CAMPAIGN FINANCE CARD — signed in only, and INSIDE the hero wrapper
                 rather than in a band of its own. Outside it, the wrapper's
                 gradient ended above the card and the page background took over,
                 and those two gradients turn white at different points (55% here,
@@ -907,13 +879,14 @@ function HomeSignedOutDesktop({ sessionLabel }: { sessionLabel: string }) {
             {isSignedIn ? (
               <>
                 <Container>
-                  <MoneyPromoCard
-                    variant="desktop"
-                    filerCount={filerCount}
-                    countLoading={countLoading}
-                    dimmed={openMenu !== null}
-                    onPress={() => navigation.navigate('MoneyLanding')}
-                  />
+                  {/* The finance card, with the mail card 40px under it, in the
+                      hero's left column. */}
+                  <View style={styles.heroFinanceColumn}>
+                    <HomeFinanceCard />
+                    <View style={{ marginTop: 40 }}>
+                      <HomeMailCard />
+                    </View>
+                  </View>
                 </Container>
                 {/* The gradient has already reached #ffffff by here, so the white
                     section below starts with no visible edge either. */}
@@ -1324,7 +1297,6 @@ function HomeSignedOutMobile({ sessionLabel }: { sessionLabel: string }) {
   // stays mounted beneath a deep-linked stack screen (e.g. a bill), so ungated it
   // would fire these queries and contend with the visible screen's first load.
   const isFocused = useIsFocused();
-  const { filerCount, countLoading } = useMoneyPromoCount(isFocused);
   // The signed-in hero's inputs. READS the last-looked mark and never advances it —
   // only opening the tracked list does that (#1034).
   const trackedQuery = useTrackedBills(isSignedIn && isFocused ? user?.id : undefined);
@@ -1524,17 +1496,15 @@ function HomeSignedOutMobile({ sessionLabel }: { sessionLabel: string }) {
                       fullWidth={!isTablet}
                     />
                   </View>
-                  {/* The money card is the third thing in this cluster because its
+                  {/* The finance card is the third thing in this cluster because its
                       own action is a third search. It sits below the actions, not
                       above them, for the same reason they sit below the watch card:
                       what the reader came back for stays first (#1069). */}
-                  <View style={m.heroMoneyCard}>
-                    <MoneyPromoCard
-                      variant={isTablet ? 'tabletSignedIn' : 'phoneSignedIn'}
-                      filerCount={filerCount}
-                      countLoading={countLoading}
-                      onPress={() => navigation.navigate('MoneyLanding')}
-                    />
+                  <View style={{ marginTop: isTablet ? 20 : 22 }}>
+                    <HomeFinanceCard />
+                  </View>
+                  <View style={{ marginTop: isTablet ? 36 : 28 }}>
+                    <HomeMailCard />
                   </View>
                 </>
               ) : (
@@ -1594,14 +1564,6 @@ function HomeSignedOutMobile({ sessionLabel }: { sessionLabel: string }) {
                 onPress={() => navigation.navigate('Legislators')}
                 fullWidth
                 searchBand
-              />
-              {/* Third in the search cluster rather than above In the news: a
-                  partly-built section does not go ahead of today's news. */}
-              <MoneyPromoCard
-                variant="phoneSignedOut"
-                filerCount={filerCount}
-                countLoading={countLoading}
-                onPress={() => navigation.navigate('MoneyLanding')}
               />
             </View>
           ) : null}
@@ -1743,7 +1705,7 @@ function HomeSignedOutMobile({ sessionLabel }: { sessionLabel: string }) {
 
 // The narrow layout's one section break. Every top-level section pads this much top
 // and bottom (m.section), so two stacked sections always sit SECTION_BREAK apart —
-// the gap under the signed-in hero's money card, above IN THE NEWS. Named so the
+// the gap under the signed-in hero's mail card, above IN THE NEWS. Named so the
 // hero can reuse the same number rather than restate it (see m.heroActions).
 const SECTION_PADDING = 40;
 const SECTION_BREAK = SECTION_PADDING * 2;
@@ -1805,11 +1767,11 @@ const m = StyleSheet.create({
   heroStateLineTablet: { fontSize: 32, lineHeight: 40, letterSpacing: -0.64 },
   heroWatchCard: { marginTop: 22 },
   // Stacked and full-width on a phone; side by side on a tablet.
-  // SECTION_BREAK, not 20 or 36: the pair and the money card under it are a section
+  // SECTION_BREAK, not 20 or 36: the pair and the finance card under it are a section
   // of their own, so the space above the pair is the page's section break — the same
-  // number the money card gets below it, before IN THE NEWS. At anything smaller the
+  // number the mail card gets below it, before IN THE NEWS. At anything smaller the
   // pair read as the tail of the watch card's stack. The 12px between the buttons and
-  // the 22px down to the money card are unchanged, so the pair and the card stay one
+  // the 22px down to the finance card are unchanged, so the pair and the card stay one
   // group, separated from the card above.
   heroActions: { marginTop: SECTION_BREAK, gap: 12 },
   heroActionsTablet: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
@@ -1827,7 +1789,6 @@ const m = StyleSheet.create({
   // footer.
   section: { paddingTop: SECTION_PADDING, paddingBottom: SECTION_PADDING },
   newsSectionBeforeSearchBand: { paddingBottom: 0 },
-  heroMoneyCard: { marginTop: 22 },
   searchActionsBand: {
     position: 'relative',
     marginTop: 64,
@@ -2253,6 +2214,7 @@ const styles = StyleSheet.create({
   // both sides deliberately: the card is the tail of the hero, not an intro to
   // the white section under it.
   heroMoneySpace: { height: 120 },
+  heroFinanceColumn: { maxWidth: 583 },
   // Signed out the next section's eyebrow peeks on a laptop while its heading
   // falls below the fold, which is the drawn rhythm for a hero that now ends on
   // a card rather than on the buttons.

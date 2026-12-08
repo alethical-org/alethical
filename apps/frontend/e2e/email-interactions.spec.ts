@@ -312,7 +312,7 @@ for (const size of sizes) {
       path: testInfo.outputPath('confirmation-success.png'),
       fullPage: true,
     });
-    await dialog.getByRole('button', { name: 'Back to Money in politics' }).click();
+    await dialog.getByRole('button', { name: 'Back to Campaign finance and lobbying' }).click();
     await expect(dialog).toHaveCount(0);
     await expect(
       page.getByRole('button', { name: 'Email preferences', exact: true }),
