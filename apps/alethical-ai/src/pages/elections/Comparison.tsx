@@ -1,7 +1,6 @@
 import { ResearchAreaHeader } from '../../investigation/ResearchAreaHeader';
-import { KeepFindings, type FindingChoice } from '../../workspace/actions';
-import { useReportSelection } from '../../workspace/useReportSelection';
-import { useResearchSession } from '../../auth/session';
+import { KeepFindings } from '../../workspace/actions';
+import { useReportPicks, useReportSelection } from '../../workspace/useReportSelection';
 import { ELECTION_DIRECTORY } from '../../sourceLinks';
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { useRead, type Read } from '../../api/read';
@@ -1619,7 +1618,6 @@ function Payments({
     { revision },
   );
   const location = useLocation();
-  const { userId } = useResearchSession();
   const reportScope = {
     kind: 'race_payments',
     election_key: detail.election_key,
@@ -1630,13 +1628,10 @@ function Payments({
     direction: direction ?? null,
     scope,
   };
-  const key = JSON.stringify([userId, reportScope, data.version]);
-  const [selection, setSelection] = useState<{
-    key: string;
-    rows: FindingChoice[];
-  } | null>(null);
-  const picks = selection?.key === key ? selection.rows : [];
-  const mode = useReportSelection(key, () => setSelection(null), JSON.stringify(reportScope));
+  const key = JSON.stringify([reportScope, data.version]);
+  const selection = useReportPicks(key);
+  const picks = selection.rows;
+  const mode = useReportSelection(key, () => selection.replace([]), JSON.stringify(reportScope));
   const file = read.data?.payment_source;
   const ready =
     file && read.data?.version === data.version && !read.changed && !read.failed && !read.pending;
@@ -1703,14 +1698,7 @@ function Payments({
                       data-report-choice={mode.choiceId}
                       aria-label={'Select ' + title}
                       checked={picks.some((r) => r.id === id)}
-                      onChange={(e) =>
-                        setSelection({
-                          key,
-                          rows: e.target.checked
-                            ? [...picks, { id, title }]
-                            : picks.filter((r) => r.id !== id),
-                        })
-                      }
+                      onChange={(e) => selection.toggle({ id, title }, e.target.checked)}
                     />
                   )}
                   <span>

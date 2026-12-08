@@ -15,6 +15,12 @@ import {
 export function FindingView({ finding: f, action }: { finding: Finding; action?: ReactNode }) {
   const [copyStatus, setCopyStatus] = useState(''),
     [manual, setManual] = useState('');
+  const payment =
+    f.kind === 'payment' && f.export_rows.payment?.length === 1
+      ? f.export_rows.payment[0]
+      : undefined;
+  const paymentDate = f.fields.payment_date ?? payment?.payment_date;
+  const paymentAmount = f.fields.amount ?? payment?.amount;
   const citations = f.citations.length ? findingCitation(f) : '';
   const first =
     f.citations.find((c) => heldSourcePath(c)) ??
@@ -45,10 +51,8 @@ export function FindingView({ finding: f, action }: { finding: Finding; action?:
       {f.kind === 'payment' && (
         <span>
           {' '}
-          · {f.fields.payment_date
-            ? day(String(f.fields.payment_date))
-            : 'Date not reported'} ·{' '}
-          {f.fields.amount != null ? money(String(f.fields.amount)) : 'Amount not reported'}
+          · {paymentDate ? day(String(paymentDate)) : 'Date not reported'} ·{' '}
+          {paymentAmount != null ? money(String(paymentAmount)) : 'Amount not reported'}
         </span>
       )}
       {f.kind !== 'filing_flow' && !!f.export_rows.chart?.length && (

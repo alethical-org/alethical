@@ -183,7 +183,11 @@ async function settle() {
 
 function LivePage() {
   const location = useLocation();
-  return <PaymentsUnderName match={matchRoute(location.pathname)!} />;
+  return location.pathname.startsWith('/money/names') ? (
+    <PaymentsUnderName match={matchRoute(location.pathname)!} />
+  ) : (
+    <button onClick={() => history.back()}>Back to payments</button>
+  );
 }
 
 async function render(path: string, answer: Answer, live = false) {
@@ -1213,7 +1217,24 @@ it('selects only cited rows from the chosen exact-name payment list', async () =
   expect(choices[0].getAttribute('aria-label')).toContain('Education Minn PAC');
   await act(async () => choices[0].click());
   expect(container.textContent).toContain('Add to My reports (1)');
-  await act(async () => toggle.click());
+  const committee = [...container.querySelectorAll('a')].find(
+    (a) => a.textContent === 'Education Minn PAC',
+  )!;
+  await act(async () => committee.click());
+  expect(container.textContent).toBe('Back to payments');
+  await act(async () => {
+    const back = new Promise((resolve) =>
+      window.addEventListener('popstate', resolve, { once: true }),
+    );
+    container.querySelector('button')!.click();
+    await back;
+  });
+  await settle();
+  expect(container.querySelector<HTMLInputElement>('input[data-report-choice]')?.checked).toBe(
+    true,
+  );
+  const cancel = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!;
+  await act(async () => cancel.click());
   expect(container.querySelector('input[data-report-choice]')).toBeNull();
-  expect(document.activeElement).toBe(toggle);
+  expect(document.activeElement?.textContent).toBe('Select for Report');
 });

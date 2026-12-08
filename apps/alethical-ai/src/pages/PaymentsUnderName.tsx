@@ -1,6 +1,5 @@
-import { KeepFindings, type FindingChoice } from '../workspace/actions';
-import { useReportSelection } from '../workspace/useReportSelection';
-import { useResearchSession } from '../auth/session';
+import { KeepFindings } from '../workspace/actions';
+import { useReportPicks, useReportSelection } from '../workspace/useReportSelection';
 import { DirectorySaveSearch } from '../workspace/SaveSearch';
 import { ResearchFilterPanel } from '../investigation/ResearchFilterPanel';
 import { FollowControl } from '../following/FollowControl';
@@ -1135,7 +1134,6 @@ function Section({
       ? countLine(rows.length, data.hasMore, data.total) +
         (earlier ? keptLabel(data.name, data.year) : '')
       : null;
-  const { userId } = useResearchSession();
   const scope = {
     kind: 'printed_payments',
     name: spelling,
@@ -1144,10 +1142,10 @@ function Section({
     filer: view.filer,
   };
   const listKey = JSON.stringify([spec.serverRole, spelling, view.year, view.filer]);
-  const pickKey = JSON.stringify([userId, listKey, data?.releaseId]);
-  const [picked, setPicked] = useState<{ key: string; rows: FindingChoice[] } | null>(null);
-  const picks = picked?.key === pickKey ? picked.rows : [];
-  const mode = useReportSelection(pickKey, () => setPicked(null), listKey);
+  const pickKey = JSON.stringify(['printed_payments', listKey, data?.releaseId]);
+  const selection = useReportPicks(pickKey);
+  const picks = selection.rows;
+  const mode = useReportSelection(pickKey, () => selection.replace([]), listKey);
   const eligible = Boolean(
     data?.releaseId &&
     !earlier &&
@@ -1170,14 +1168,7 @@ function Section({
         data-report-choice={mode.choiceId}
         aria-label={'Select ' + title}
         checked={picks.some((pick) => pick.id === item.key)}
-        onChange={(event) =>
-          setPicked({
-            key: pickKey,
-            rows: event.target.checked
-              ? [...picks, { id: item.key, title }]
-              : picks.filter((pick) => pick.id !== item.key),
-          })
-        }
+        onChange={(event) => selection.toggle({ id: item.key, title }, event.target.checked)}
       />
     );
   }
