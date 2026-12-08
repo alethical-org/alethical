@@ -16,6 +16,8 @@ import { KeepFindings, SaveSearch, type FindingChoice } from '../workspace/actio
 import { People } from '../pages/People';
 import { LobbyingMatches } from './LobbyingMatches';
 import { DatedActivity } from '../pages/lobbying/DatedActivity';
+import { RecipientBreakdown } from '../pages/RecipientBreakdown';
+import { sumAmounts } from '../pages/committee/data';
 import { DonorLookup } from './DonorLookup';
 import { FollowControl, FollowListAccess } from '../following/FollowControl';
 import { VendorJourney } from './VendorJourney';
@@ -63,6 +65,15 @@ type RecordRow = {
   profiles?: { id: string; name: string; path: string }[];
 };
 type Result = {
+  recipients?: {
+    key: string;
+    name: string;
+    registration: string | null;
+    count: number;
+    amount: string | null;
+    missing: number;
+  }[];
+  giving_years?: number[];
   client_filters?: { types: string[]; industries: string[] };
   sort_options?: { id: string; label: string }[];
   state: string;
@@ -87,6 +98,8 @@ const defaults = {
   payer: '',
   subject: '',
   subject_kind: '',
+  recipient: '',
+  gifts_only: '',
   account_type: '',
   client_type: '',
   industry: '',
@@ -393,8 +406,16 @@ function RecordTopic({ topic }: { topic: string }) {
     authorMode ? apiPath(['finance', 'research', 'bills', 'documented-authors']) : null,
     { sharePending: true },
   );
+  const donorHistory =
+    topic === 'donors' &&
+    state.tab === 'giving-history' &&
+    state.subject_kind === 'individuals' &&
+    Boolean(state.subject) &&
+    state.gifts_only === 'true';
+  const pageSize = donorHistory ? 10 : 25;
   const path = apiPath(['finance', 'research', topic], {
     ...state,
+    limit: donorHistory ? pageSize : undefined,
     ...(delegated ? { tab: 'who-received-the-money', q: '', payer: '', year: '', sort: '' } : {}),
     navigation_only: delegated || undefined,
   });
@@ -440,6 +461,26 @@ function RecordTopic({ topic }: { topic: string }) {
   };
   const next = (v: Partial<typeof defaults>) =>
     set({ ...v, offset: '', version: '' }, { replace: false });
+  const recipients = (data?.recipients ?? []).map((r) => ({
+    ...r,
+    total: r.amount,
+    href: r.registration
+      ? withFrom(hrefFor('committee', { id: r.registration }), position)
+      : undefined,
+  }));
+  const selectedRecipient = recipients.find((r) => r.key === state.recipient);
+  const giftCount = recipients.reduce((sum, r) => sum + r.count, 0);
+  const missingAmounts = recipients.reduce((sum, r) => sum + r.missing, 0);
+  const knownAmounts = recipients.flatMap((r) => (r.total === null ? [] : [r.total]));
+  const givingTotal = knownAmounts.length ? formatMoney(sumAmounts(knownAmounts)) : null;
+  const contributionHeading = useRef<HTMLHeadingElement>(null);
+  const goToContributions = useRef(false);
+  useEffect(() => {
+    if (data && goToContributions.current) {
+      contributionHeading.current?.focus();
+      goToContributions.current = false;
+    }
+  }, [data]);
   const visibleYear = topic !== 'lobbying' || ['overview', 'reported-spending'].includes(active);
   const [showFilters, toggleFilters] = useState(false);
   const offset = Number(state.offset) || 0;
@@ -539,7 +580,10 @@ function RecordTopic({ topic }: { topic: string }) {
           </>
         )}
         {topic === 'donors' && !sections.donors.some((s) => s.value === active) && tab && (
-          <h2>{tab}</h2>
+          <>
+            <h2>{donorHistory ? state.subject : tab}</h2>
+            {donorHistory && <p>Contributions under this exact filed name</p>}
+          </>
         )}
         {defaultLegislationOverview && data?.state === 'ready' && !overview && (
           <p role="status">
@@ -709,7 +753,23 @@ function RecordTopic({ topic }: { topic: string }) {
                         )}
                       </>
                     )}
-                    {visibleYear && (
+                    {donorHistory && (
+                      <label>
+                        Filing year{' '}
+                        <select
+                          value={state.year}
+                          onChange={(e) => next({ year: e.target.value, recipient: '' })}
+                        >
+                          <option value="">All years</option>
+                          {(held?.giving_years ?? (state.year ? [Number(state.year)] : [])).map(
+                            (y) => (
+                              <option key={y}>{y}</option>
+                            ),
+                          )}
+                        </select>
+                      </label>
+                    )}
+                    {visibleYear && !donorHistory && (
                       <button
                         type="button"
                         aria-expanded={showFilters}
@@ -738,11 +798,12 @@ function RecordTopic({ topic }: { topic: string }) {
                       defaultYear={data?.scope.year}
                     />
                   )}
-                  {(state.subject ||
+                  {((state.subject && !donorHistory) ||
                     state.session ||
                     state.chamber ||
                     state.year ||
                     state.payer ||
+                    state.recipient ||
                     state.account_type ||
                     state.doctype === 'orders' ||
                     state.pdf_only) && (
@@ -753,6 +814,7 @@ function RecordTopic({ topic }: { topic: string }) {
                           state.session && (data?.session_name || 'Selected session'),
                           state.chamber && label(state.chamber),
                           state.subject &&
+                            !donorHistory &&
                             (state.subject_kind === 'client'
                               ? 'Client #' + state.subject
                               : state.subject_kind === 'legislator'
@@ -775,8 +837,9 @@ function RecordTopic({ topic }: { topic: string }) {
                             session: '',
                             chamber: '',
                             payer: '',
-                            subject: '',
-                            subject_kind: '',
+                            subject: donorHistory ? state.subject : '',
+                            subject_kind: donorHistory ? state.subject_kind : '',
+                            recipient: '',
                             account_type: '',
                             doctype: 'all',
                             pdf_only: '',
@@ -846,6 +909,66 @@ function RecordTopic({ topic }: { topic: string }) {
               ))}
               {data?.state === 'ready' && !vendorRanking && !defaultLegislationOverview && (
                 <>
+                  {donorHistory && data.recipients && (
+                    <section className="giving-history" aria-label="Giving history">
+                      <p>
+                        {giftCount.toLocaleString('en-US')} {giftCount === 1 ? 'gift' : 'gifts'}
+                        {givingTotal &&
+                          ' · ' +
+                            (missingAmounts ? 'Known subtotal ' : 'Total giving ') +
+                            givingTotal}
+                        {missingAmounts > 0 &&
+                          ' · ' +
+                            missingAmounts +
+                            (missingAmounts === 1 ? ' amount missing' : ' amounts missing')}
+                      </p>
+                      <Link
+                        to={withFrom(
+                          '/money/names?' +
+                            new URLSearchParams({
+                              q: state.subject,
+                              role: 'donor',
+                              ...(state.year ? { year: state.year } : {}),
+                            }),
+                          position,
+                        )}
+                      >
+                        Payments under this name
+                      </Link>
+                      {recipients.length > 0 && (
+                        <>
+                          <a href="#donor-contributions">Go to contributions</a>
+                          <RecipientBreakdown
+                            recipients={recipients}
+                            selected={state.recipient}
+                            onChange={(recipient) => {
+                              goToContributions.current = true;
+                              set(
+                                {
+                                  recipient,
+                                  offset: '',
+                                  version: data.source_version ?? state.version,
+                                },
+                                { replace: false },
+                              );
+                            }}
+                          />
+                        </>
+                      )}
+                      <h3 id="donor-contributions" ref={contributionHeading} tabIndex={-1}>
+                        Contributions
+                      </h3>
+                      {state.recipient && (
+                        <button
+                          className="f-btn f-btn-secondary"
+                          onClick={() => set({ recipient: '', offset: '' }, { replace: false })}
+                        >
+                          Clear recipient filter
+                          {selectedRecipient && ' · ' + selectedRecipient.name}
+                        </button>
+                      )}
+                    </section>
+                  )}
                   <div className="inv-topic-results-bar">
                     <span role="status">
                       {data.total === 0
@@ -884,7 +1007,7 @@ function RecordTopic({ topic }: { topic: string }) {
                           onClick={() =>
                             set(
                               {
-                                offset: String(Math.max(0, offset - 25)),
+                                offset: String(Math.max(0, offset - pageSize)),
                                 version: data.source_version ?? '',
                               },
                               { replace: false },
@@ -900,7 +1023,7 @@ function RecordTopic({ topic }: { topic: string }) {
                           onClick={() =>
                             set(
                               {
-                                offset: String(offset + 25),
+                                offset: String(offset + pageSize),
                                 version: data.source_version ?? '',
                               },
                               { replace: false },

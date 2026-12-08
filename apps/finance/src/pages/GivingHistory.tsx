@@ -6,7 +6,7 @@ import { formatMoney } from '../ui/money';
 import { sumAmounts } from './committee/data';
 import type { GiftRow } from './organization/data';
 import type { Load } from './organization/useLoad';
-import './givingHistory.css';
+import { RecipientBreakdown } from './RecipientBreakdown';
 
 export function GivingHistory({
   rows,
@@ -47,7 +47,7 @@ export function GivingHistory({
       .map(([key, gifts]) => ({
         key,
         name: gifts[0].title,
-        link: gifts.find((g) => g.links.length)?.links[0],
+        href: gifts.find((g) => g.links.length)?.links[0]?.href,
         count: gifts.length,
         missing: gifts.filter((g) => g.filedAmount === null).length,
         total: gifts.every((g) => g.filedAmount === null)
@@ -64,7 +64,6 @@ export function GivingHistory({
   const known = period.flatMap((gift) => (gift.filedAmount === null ? [] : [gift.filedAmount]));
   const missing = period.length - known.length;
   const total = known.length ? formatMoney(sumAmounts(known)) : null;
-  const max = recipients.reduce((v, r) => Math.max(v, Math.abs(Number(r.total))), 0);
   const list = period.filter((r) => !scope.recipient || r.recipientKey === scope.recipient);
   if (scope.giftSort === 'largest')
     list.sort(
@@ -103,50 +102,11 @@ export function GivingHistory({
             {missing > 0 &&
               ' · ' + missing + (missing === 1 ? ' amount missing' : ' amounts missing')}
           </p>
-          <h3>Recipients</h3>
-          <ul className="giving-recipients">
-            {recipients.map((r) => (
-              <li key={r.key}>
-                <div>
-                  {r.link ? <Link to={r.link.href}>{r.name}</Link> : r.name}{' '}
-                  <small>
-                    {r.count} {r.count === 1 ? 'contribution' : 'contributions'}
-                  </small>
-                </div>
-                <button
-                  type="button"
-                  aria-label={
-                    r.name +
-                    ', ' +
-                    (formatMoney(r.total) ?? 'Amount not given') +
-                    (r.missing ? ', ' + r.missing + ' amounts missing' : '')
-                  }
-                  aria-pressed={scope.recipient === r.key}
-                  onClick={() =>
-                    set({
-                      recipient: scope.recipient === r.key ? '' : r.key,
-                      giftPage: '',
-                    })
-                  }
-                >
-                  <span className="giving-track" aria-hidden="true">
-                    <span
-                      style={{
-                        width: (max ? (100 * Math.abs(Number(r.total))) / max : 0) + '%',
-                      }}
-                    />
-                  </span>
-                  <strong>{formatMoney(r.total) ?? 'Amount not given'}</strong>
-                </button>
-                {r.missing > 0 && r.total !== null && (
-                  <small>
-                    Known subtotal · {r.missing}{' '}
-                    {r.missing === 1 ? 'amount missing' : 'amounts missing'}
-                  </small>
-                )}
-              </li>
-            ))}
-          </ul>
+          <RecipientBreakdown
+            recipients={recipients}
+            selected={scope.recipient}
+            onChange={(recipient) => set({ recipient, giftPage: '' })}
+          />
           <h3>Contributions</h3>
           {scope.recipient && (
             <button

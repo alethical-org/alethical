@@ -791,3 +791,162 @@ def test_by_author_keeps_the_bill_and_only_confirmed_campaign_accounts(finance_d
             "subject": "missing-author",
         },
     )["findings"]
+
+
+def test_exact_donor_chart_covers_every_filtered_gift_and_keeps_recipient_identity(
+    finance_db, board, finance_api
+):
+    from alethical.tests.test_identity_confirmations import gift
+
+    filed = "Donor, Exactly As Filed"
+    scope = {
+        "topic": "donors",
+        "tab": "giving-history",
+        "subject_kind": "individuals",
+        "subject": filed,
+    }
+    for index, (name, reg, amount, year, typ, spelling) in enumerate(
+        [
+            ("North Club", "123", "10.12", 2026, "Contribution", filed),
+            ("North Club, former name", "123", "5.25", 2026, "Contribution", filed),
+            ("North Club", "456", None, 2026, "Contribution", filed),
+            ("North Club", None, "1.01", 2026, "Contribution", filed),
+            ("North Club", None, None, 2026, "Contribution", filed),
+            (None, None, "3", 2026, "Contribution", filed),
+            ("Recipient not reported", None, "4", 2026, "Contribution", filed),
+            ("Other", "999", "9", 2019, "Contribution", filed),
+            ("North Club", "123", "40", 2026, "Miscellaneous", filed),
+            ("North Club", "123", "75", 2025, "Loan Payable", filed),
+            ("North Club", "123", "99", 2026, "Contribution", filed + " Jr"),
+        ],
+        start=1001,
+    ):
+        finance_db.add(
+            gift(
+                board.contributions_snapshot_id,
+                index,
+                contributor=spelling,
+                contrib_type="Lobbyist" if index == 1002 else "Individual",
+                recipient=name,
+                recipient_reg_num=reg,
+                amount=Decimal(amount) if amount else None,
+                year=year,
+                receipt_type=typ,
+            )
+        )
+    finance_db.flush()
+    selected = {**scope, "year": 2026, "gifts_only": True}
+    full = research.read(finance_db, selected, limit=1)
+    groups = {g["key"]: g for g in full["recipients"]}
+    ranked = research.read(
+        finance_db, {"topic": "donors", "tab": "individuals", "q": filed}
+    )["findings"]
+    assert "gifts_only=true" in next(
+        row["path"] for row in ranked if row["title"] == filed
+    )
+    ranked_gifts = research.read(
+        finance_db,
+        {
+            "topic": "donors",
+            "tab": "individuals",
+            "q": filed,
+            "year": 2026,
+            "gifts_only": True,
+        },
+    )
+    printed = next(row for row in ranked_gifts["findings"] if row["title"] == filed)
+    assert printed["fields"]["records"] == 7
+    assert full["total"] == 7 and len(full["findings"]) == 1
+    assert sum(g["count"] for g in groups.values()) == 7
+    assert groups["reg:123"] == {
+        "key": "reg:123",
+        "registration": "123",
+        "name": "North Club",
+        "amount": "15.3700",
+        "count": 2,
+        "missing": 0,
+    }
+    assert groups["reg:456"]["amount"] is None and groups["reg:456"]["missing"] == 1
+    assert (
+        groups["name:North Club"]["amount"] == "1.0100"
+        and groups["name:North Club"]["missing"] == 1
+    )
+    assert groups["missing:"]["name"] == "Recipient not reported"
+    assert groups["name:Recipient not reported"]["amount"] == "4.0000"
+    assert full["giving_years"] == [2026, 2019]
+    # The signed-in API accepts the same key used by the chart and saved reports.
+    response = finance_api.get(
+        "/api/v1/finance/research/donors",
+        params={
+            **{k: v for k, v in selected.items() if k != "topic"},
+            "recipient": "reg:123",
+            "limit": 1,
+        },
+    )
+    assert response.status_code == 200
+    served = response.json()["data"]
+    assert (
+        served["total"] == 2
+        and len(served["findings"]) == 1
+        and served["recipients"] == full["recipients"]
+    )
+    streamed = [
+        r
+        for batch in research.iter_snapshot_pages(
+            finance_db,
+            selected | {"recipient": "reg:123"},
+            full["source_version"],
+            page_size=1,
+        )
+        for r in batch
+    ]
+    assert len(streamed) == 2 and all(
+        r["fields"]["registration"] == "123" for r in streamed
+    )
+
+    assert (
+        research.read(finance_db, selected, offset=5, limit=1)["recipients"]
+        == full["recipients"]
+    )
+    for key, group in groups.items():
+        filtered = {**selected, "recipient": key}
+        narrowed = research.read(finance_db, filtered)
+        assert narrowed["total"] == group["count"]
+        assert narrowed["recipients"] == full["recipients"]
+        assert narrowed["giving_years"] == [2026, 2019]
+        saved = research.resolve_findings(finance_db, filtered, full["source_version"])
+        assert len(saved["findings"]) == group["count"] and "recipients" not in saved
+    assert (
+        research.read(finance_db, scope)["total"] == 10
+    )  # existing saved scopes retain all submitted receipts
+    looked_up = research.read(finance_db, {**selected, "q": "former"})
+    assert (
+        looked_up["total"] == 1
+        and looked_up["recipients"][0]["name"] == "North Club, former name"
+    )
+    assert looked_up["giving_years"] == [2026, 2019]
+    assert (
+        research.read(finance_db, {**selected, "recipient": "reg:missing"})["total"]
+        == 0
+    )
+    assert (
+        research.read(finance_db, {**selected, "q": "not in these filings"})[
+            "recipients"
+        ]
+        == []
+    )
+    non_donor = research.read(finance_db, {"topic": "donors", "tab": "giving-history"})
+    assert "recipients" not in non_donor and "giving_years" not in non_donor
+    for invalid in ["name:", "missing:label", "invalid"]:
+        with pytest.raises(HTTPException) as e:
+            research.read(finance_db, scope | {"recipient": invalid})
+        assert e.value.status_code == 422
+    with pytest.raises(HTTPException):
+        research.read(
+            finance_db,
+            {
+                "topic": "campaign-finance",
+                "tab": "contributions",
+                "recipient": "reg:123",
+            },
+        )

@@ -29,6 +29,7 @@ export function sectionHref(topic: string, tab: string, query: string, from: str
   const address = external
     ? new URL(external, 'https://research.invalid')
     : new URL(hrefFor('research-topic', { topic }, { tab }), 'https://research.invalid');
+  if (topic === 'donors' && tab === 'individuals') address.searchParams.set('gifts_only', 'true');
   if (query) address.searchParams.set('q', query);
   return withFrom(address.pathname + address.search, from);
 }
