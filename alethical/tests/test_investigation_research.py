@@ -603,6 +603,7 @@ def test_votes_sort_newest_first_or_by_bill_number_as_a_number(finance_db):
     assert newest["sort_options"] == [
         {"id": "", "label": "Newest first"},
         {"id": "num", "label": "Bill number"},
+        {"id": "close", "label": "Closest vote first"},
     ]
     assert [r["fields"]["motion"] for r in newest["findings"]] == [
         same_day,
@@ -624,6 +625,41 @@ def test_votes_sort_newest_first_or_by_bill_number_as_a_number(finance_db):
     )
     with pytest.raises(HTTPException):
         research.read(finance_db, scope | {"sort": "amount"})
+
+
+def test_votes_closest_first_puts_ties_first_and_uncounted_roll_calls_last(
+    finance_db,
+):
+    from datetime import UTC, datetime
+    from sqlalchemy import select
+    from alethical.tests.test_finance_legislative_reads import _bill, _event
+
+    base = _bill(finance_db)
+    member = finance_db.scalar(select(m.Legislator))
+    marker = "Close check " + str(uuid4())
+
+    def vote(day, yes, no):
+        event = _event(finance_db, base, member, datetime(2025, 4, day, tzinfo=UTC))
+        event.motion_text = f"{marker} {yes}-{no} day {day}"
+        event.yes_count, event.no_count = yes, no
+        finance_db.commit()
+        return event.motion_text
+
+    uncounted = vote(9, 0, 0)
+    landslide = vote(8, 120, 10)
+    tie_old, tie_new = vote(2, 67, 67), vote(6, 67, 67)
+    one_apart = vote(7, 66, 67)
+    page = research.read(
+        finance_db, {"topic": "bills", "tab": "votes", "q": marker, "sort": "close"}
+    )
+    assert {"id": "close", "label": "Closest vote first"} in page["sort_options"]
+    assert [r["fields"]["motion"] for r in page["findings"]] == [
+        tie_new,
+        tie_old,
+        one_apart,
+        landslide,
+        uncounted,
+    ]
 
 
 def test_research_bill_link_uses_the_key_the_bill_reader_accepts(
