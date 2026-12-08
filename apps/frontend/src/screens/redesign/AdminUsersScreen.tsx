@@ -88,13 +88,7 @@ const groups = [
 ] as const;
 
 function SignupsTable({ accounts }: { accounts: AdminUsersResult['data'] }) {
-  const columns = [
-    'Email address',
-    'Email verified?',
-    'Method',
-    'Signup date and time (CT)',
-    'Platform',
-  ];
+  const columns = ['Email address', 'Verified?', 'Method', 'Signup date and time (CT)', 'Platform'];
   const widths = [2, 1, 0.8, 1.7, 1.1];
   return (
     <ScrollView
@@ -207,7 +201,7 @@ function PrivateUsers({
               </Text>
             </View>
             {periods.map((days) => (
-              <View key={days} role="row" style={styles.periodRow}>
+              <View key={days} role="row" style={[styles.periodRow, styles.periodDivider]}>
                 <Text role="rowheader" style={styles.body}>
                   Last {days} days
                 </Text>
@@ -219,36 +213,27 @@ function PrivateUsers({
           </View>
         </>
       )}
-      <View style={styles.listHeading}>
-        <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
-          Signups
-        </Text>
-        <Text style={styles.note}>Newest first</Text>
-      </View>
-      <View style={styles.filters}>
-        <Text nativeID="admin-email-search-label" style={styles.label}>
-          Search email
-        </Text>
-        <View style={styles.searchRow}>
-          <TextInput
-            accessibilityLabel="Search email"
-            aria-labelledby="admin-email-search-label"
-            value={draft}
-            onChangeText={setDraft}
-            onSubmitEditing={submit}
-            autoCapitalize="none"
-            autoComplete="off"
-            autoCorrect={false}
-            spellCheck={false}
-            maxLength={254}
-            returnKeyType="search"
-            placeholder="Email or part of an email"
-            placeholderTextColor={t.colors.text.faint}
-            {...focusProps}
-            style={[styles.input, fieldOutlineReset, ...fieldFocusRing(focused)]}
-          />
-          <Action label="Search" onPress={submit} fillRowHeight />
-        </View>
+      <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
+        Signups
+      </Text>
+      <View style={styles.searchRow}>
+        <TextInput
+          accessibilityLabel="Search email"
+          value={draft}
+          onChangeText={setDraft}
+          onSubmitEditing={submit}
+          autoCapitalize="none"
+          autoComplete="off"
+          autoCorrect={false}
+          spellCheck={false}
+          maxLength={254}
+          returnKeyType="search"
+          placeholder="Email or part of an email"
+          placeholderTextColor={t.colors.text.faint}
+          {...focusProps}
+          style={[styles.input, fieldOutlineReset, ...fieldFocusRing(focused)]}
+        />
+        <Action label="Search" onPress={submit} fillRowHeight />
       </View>
       {!current ? (
         <StateMessage message={result ? 'Updating accounts…' : 'Loading accounts…'} loading />
@@ -342,12 +327,12 @@ function PrivateUsers({
       )}
     </View>,
     <View style={styles.refreshRow}>
-      {result && <Text style={styles.note}>Updated {adminAccountDate(result.as_of)} CT</Text>}
       <Action
         label="Refresh"
         disabled={!current}
         onPress={() => setAttempt((value) => value + 1)}
       />
+      {result && <Text style={styles.note}>Updated {adminAccountDate(result.as_of)} CT</Text>}
     </View>,
   );
 }
@@ -495,11 +480,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 16,
     paddingVertical: 8,
-    borderBottomWidth: 1,
+  },
+  periodDivider: {
+    borderTopWidth: 1,
     borderColor: t.colors.border,
   },
   refreshRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
-  filters: { gap: 10 },
   label: {
     fontFamily: t.typography.ui,
     fontSize: 14,
@@ -544,13 +530,6 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.45 },
   pressed: { backgroundColor: t.colors.surfaceAlt },
   stateBox: { alignItems: 'flex-start', gap: 16, paddingVertical: 28 },
-  listHeading: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
   email: {
     fontFamily: t.typography.ui,
     fontSize: 16,
