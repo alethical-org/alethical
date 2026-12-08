@@ -548,7 +548,10 @@ def test_lobbying_client_filters_have_sources_and_keep_unclassified_clients(
     )
     assert area["total"] == 1
     assert area["findings"][0]["fields"]["client_id"] == "545"
-    assert "mntrucking.org" in area["findings"][0]["client_classification"]["source"]
+    assert (
+        area["findings"][0]["client_classification"]["source"]
+        == "https://www.mntrucking.org/about-the-mta"
+    )
     assert "Trucking" in area["client_filters"]["industries"]
     selected = clients(client_type="Association", industry="Trucking")
     assert selected["total"] == 1
