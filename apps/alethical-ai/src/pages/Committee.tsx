@@ -617,9 +617,15 @@ export function Committee({ match }: { match: RouteMatch }) {
         <FollowControl
           role="committee"
           subjectKind="registration"
-          committee={
-            registerKind === 'candidate_committee' ||
-            ['PC', 'IEC', 'BC'].includes(record.entity_sub_type ?? '')
+          registrationSubject={
+            registerKind === 'party_unit'
+              ? 'party unit'
+              : registerKind === 'candidate_committee' ||
+                  ['PC', 'IEC', 'BC'].includes(record.entity_sub_type ?? '')
+                ? 'committee'
+                : ['PF', 'IEF', 'BF'].includes(record.entity_sub_type ?? '')
+                  ? 'fund'
+                  : undefined
           }
           subjectKey={registration}
           label={name}

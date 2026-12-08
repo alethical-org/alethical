@@ -12,7 +12,7 @@ type Props = Target & {
   watch?: Watch;
   inFollowing?: boolean;
   organization?: boolean;
-  committee?: boolean;
+  registrationSubject?: 'committee' | 'party unit' | 'fund';
   onUnfollow?: () => void;
 };
 type Action = 'follow' | 'stop' | 'mentions';
@@ -28,8 +28,8 @@ function scope(p: Props) {
   if (p.subjectKind === 'spelling')
     return `Watches the exact filed spelling “${p.label}” only. It stays separate from any person or organization until evidence shows who this is.`;
   if (p.subjectKind === 'registration')
-    return p.committee
-      ? 'Follow new filings for this committee'
+    return p.registrationSubject
+      ? `Follow new filings for this ${p.registrationSubject}`
       : 'Follows new records in Board filings for this ID. A same-name person or account is never included.';
   return p.organization
     ? 'Follow new filings that name this organization'

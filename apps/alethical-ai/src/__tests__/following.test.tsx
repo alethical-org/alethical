@@ -226,8 +226,16 @@ it.each([
     'Follow new filings that name this organization',
   ],
   [
-    { role: 'committee', subjectKind: 'registration', committee: true },
+    { role: 'committee', subjectKind: 'registration', registrationSubject: 'committee' },
     'Follow new filings for this committee',
+  ],
+  [
+    { role: 'committee', subjectKind: 'registration', registrationSubject: 'party unit' },
+    'Follow new filings for this party unit',
+  ],
+  [
+    { role: 'committee', subjectKind: 'registration', registrationSubject: 'fund' },
+    'Follow new filings for this fund',
   ],
 ] as const)('describes the subject before and after following it', async (target, copy) => {
   let watched = false;

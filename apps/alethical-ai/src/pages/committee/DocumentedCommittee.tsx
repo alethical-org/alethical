@@ -83,7 +83,9 @@ function DocumentedProfile({ account }: { account: DocumentedAccount }) {
         subjectKind="registration"
         subjectKey={account.registration}
         label={account.name}
-        committee={account.type.toLowerCase().endsWith('committee')}
+        registrationSubject={(['committee', 'party unit', 'fund'] as const).find((type) =>
+          account.type.toLowerCase().endsWith(type),
+        )}
       />
       {source && (
         <p>
