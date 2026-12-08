@@ -140,6 +140,26 @@ def test_private_activity_from_publication_keeps_duplicate_rows_and_dates(
     assert activity(api, watch_id=vendor["id"]) == []
 
 
+def test_follow_a_dated_committee_profile_by_its_documented_registration(
+    subscribed, api
+):
+    watch = subscribed("committee", "41301", subject_kind="registration")
+    assert watch["label"] == "Rescue Minnesota"
+    assert watch["path"] == "/money/committees/41301"
+    assert (
+        api(
+            "POST",
+            "/tracking",
+            {
+                "role": "committee",
+                "subject_kind": "registration",
+                "subject_key": "Rescue Minnesota",
+            },
+        ).status_code
+        == 404
+    )
+
+
 def test_mention_is_separate_and_checked_changes_require_two_source_coordinates(
     subscribed, board, db, api, monkeypatch
 ):

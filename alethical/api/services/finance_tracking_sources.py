@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from alethical.api.services import identity_confirmations as identities
 from alethical.api.services import (
     investigation_documents,
+    finance_role_records,
     finance_tracking_accounts as accounts,
 )
 from alethical.api.services.finance_payment_kinds import vendor_expense
@@ -91,6 +92,10 @@ def subject(db, release, role, kind, key, aliases):
                 .order_by(notice.fetched_at.desc())
                 .limit(1)
             )
+        if not name:
+            account = finance_role_records.documented_account(key)
+            if account:
+                name = account["name"]
         if name:
             return key, name, committee_path(key)
     elif kind == "identity":
