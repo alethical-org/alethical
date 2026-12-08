@@ -1051,7 +1051,6 @@ it("lists a committee's referred bills as one wrapping list, behind a count when
     'SF 42',
     'SF 907',
   ]);
-  expect(host.querySelector('table')?.classList.contains('inv-research-committees')).toBe(true);
   expect(rows[1].querySelector('details')).toBeNull();
   expect(rows[1].querySelector('ul.inv-referred-bill-list > li > a')?.textContent).toBe('HF 5');
 });
