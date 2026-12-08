@@ -359,7 +359,7 @@ def test_purchase_filter_matches_filed_classification_and_missing_amounts(
 
 
 def test_overview_reuses_saved_totals_for_the_same_published_release(
-    finance_db, finance_api, board, expenses
+    finance_db, finance_api, board, expenses, monkeypatch
 ):
     from alethical.api.services import finance_account_research as accounts
     from alethical.tests.test_money_read_costs import Statements
@@ -383,6 +383,12 @@ def test_overview_reuses_saved_totals_for_the_same_published_release(
     assert reads.touching("cf_contribution_row")
 
     accounts.clear_saved_overviews()
+    with Statements() as reads:
+        assert page(finance_api, "account-research", tab="overview", year=year) == first
+    assert reads.touching("cf_contribution_row")
+
+    # A saved answer is counted again once it is 30 minutes old.
+    monkeypatch.setattr(accounts, "OVERVIEW_SAVED_SECONDS", 0)
     with Statements() as reads:
         assert page(finance_api, "account-research", tab="overview", year=year) == first
     assert reads.touching("cf_contribution_row")

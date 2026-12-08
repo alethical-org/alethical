@@ -2,6 +2,7 @@
 
 import copy
 import threading
+import time
 from datetime import date
 from sqlalchemy import case, func, select, or_, and_, literal
 from alethical.api.services import committee_finance, finance_payment_kinds as kinds
@@ -259,11 +260,13 @@ def _accounts(db, filings, release, year, kind, subtype, q, limit, offset):
 
 
 # Overview totals for 1 published release, register and year. Published
-# snapshots never change in place, so the same ids always count the same rows;
+# snapshots do not change in place, so the same ids count the same rows;
 # a new publish moves the ids and starts a fresh entry. The API runs 1 process,
 # so every reader after the first, and the first after a warm start, skips the
 # 170,000-row count. The date is in the key because account presence in the
-# current year depends on today's date.
+# current year depends on today's date. A saved answer also expires after 30
+# minutes, so a rare in-place rewrite of a live register cannot outlast it.
+OVERVIEW_SAVED_SECONDS = 30 * 60
 _overview_saved: dict[tuple, tuple] = {}
 _overview_lock = threading.Lock()
 
@@ -277,8 +280,8 @@ def _overview_totals(db, release, filings, year, gw, ew, iw):
     key = (release.id, filings.id if filings else None, year, date.today())
     with _overview_lock:
         held = _overview_saved.get(key)
-    if held is not None:
-        counts, metrics, dated = held
+    if held is not None and time.monotonic() - held[0] < OVERVIEW_SAVED_SECONDS:
+        _, counts, metrics, dated = held
         return dict(counts), copy.deepcopy(metrics), dated
     counts = _account_counts(db, filings, year)
     metrics = _overview_metrics(db, gw, ew, iw)
@@ -298,22 +301,36 @@ def _overview_totals(db, release, filings, year, gw, ew, iw):
         for old in [k for k in _overview_saved if k[:2] != key[:2] or k[3] != key[3]]:
             del _overview_saved[old]
         if len(_overview_saved) < 64:
-            _overview_saved[key] = (dict(counts), copy.deepcopy(metrics), dated)
+            _overview_saved[key] = (
+                time.monotonic(),
+                dict(counts),
+                copy.deepcopy(metrics),
+                dated,
+            )
     return counts, metrics, dated
 
 
 def warm_overview() -> None:
-    """Count this year's overview in the background when the server starts."""
+    """Count this year's overview when the server starts, then again before each
+    saved answer expires, so a reader opening the Overview finds it counted."""
     from alethical.db.session import get_session_factory
 
-    def run():
+    def count(fresh):
         try:
             with get_session_factory()() as db:
                 committee_finance.pin_to_one_view(db)
+                if fresh:
+                    clear_saved_overviews()
                 read(db, tab="overview", year=None)
                 db.rollback()
-        except Exception:  # noqa: BLE001 - the first reader counts it instead
+        except Exception:  # noqa: BLE001 - the next reader counts it instead
             pass
+
+    def run():
+        count(fresh=False)
+        while True:
+            time.sleep(OVERVIEW_SAVED_SECONDS - 5 * 60)
+            count(fresh=True)
 
     threading.Thread(target=run, daemon=True).start()
 
