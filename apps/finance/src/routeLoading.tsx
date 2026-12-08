@@ -149,6 +149,7 @@ export function useScreenFocus(page: string) {
         .querySelector<HTMLElement>('main h1, .lp-hero h1, main[tabindex="-1"]')
         ?.focus({ preventScroll: true });
     if (previous || window.scrollY < current.scroll) {
+      let focused: HTMLAnchorElement | null = null;
       const restore = () => {
         // A loading list can be too short for the saved position. Restore it
         // when its rows appear, even when resizing removed the original link.
@@ -166,16 +167,19 @@ export function useScreenFocus(page: string) {
               : a.getAttribute('href') === previous.href,
         );
         if (!element) return false;
-        window.scrollTo(0, current.scroll);
-        element.focus({ preventScroll: true });
-        element.classList.add('f-returned');
-        element.addEventListener('blur', () => element.classList.remove('f-returned'), {
-          once: true,
-        });
-        return true;
+        if (focused !== element) {
+          focused = element;
+          element.focus({ preventScroll: true });
+          element.classList.add('f-returned');
+          element.addEventListener('blur', () => element.classList.remove('f-returned'), {
+            once: true,
+          });
+        }
+        // Navigation may already be present while the list is still loading.
+        return window.scrollY >= current.scroll;
       };
       if (restore()) return;
-      focusHeading();
+      if (!focused) focusHeading();
       const observer = new MutationObserver(() => {
         if (restore()) stop();
       });

@@ -173,34 +173,37 @@ describe('workspace navigation', () => {
     await pop(() => back()!.click());
     expect(location.pathname + location.search).toBe('/research/donors?year=2024');
   });
-  it('restores position after an expired list grows and its original sidebar is gone', async () => {
-    width = 768;
-    let position = 430,
-      available = 1000;
-    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => position);
-    const height = vi
-      .spyOn(document.documentElement, 'scrollHeight', 'get')
-      .mockImplementation(() => window.innerHeight + available);
-    scroll.mockImplementation((_x, y) => {
-      position = Math.min(y, available);
-    });
-    try {
-      visit('/saved-searches');
-      act(() => rail()!.querySelector<HTMLAnchorElement>('a[href^="/reports"]')!.click());
-      resize(390);
-      available = 0;
-      await pop(() => back()!.click());
-      expect(position).toBe(0);
-      available = 1000;
-      await act(async () => {
-        host.querySelector('main')!.append(document.createElement('section'));
+  it.each([390, 768])(
+    'restores position after an expired list grows at %ipx',
+    async (returnWidth) => {
+      width = 768;
+      let position = 430,
+        available = 1000;
+      vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => position);
+      const height = vi
+        .spyOn(document.documentElement, 'scrollHeight', 'get')
+        .mockImplementation(() => window.innerHeight + available);
+      scroll.mockImplementation((_x, y) => {
+        position = Math.min(y, available);
       });
-      expect(position).toBe(430);
-    } finally {
-      height.mockRestore();
-      vi.restoreAllMocks();
-    }
-  });
+      try {
+        visit('/saved-searches');
+        act(() => rail()!.querySelector<HTMLAnchorElement>('a[href^="/reports"]')!.click());
+        resize(returnWidth);
+        available = 0;
+        await pop(() => (returnWidth < 768 ? back()!.click() : history.back()));
+        expect(position).toBe(0);
+        available = 1000;
+        await act(async () => {
+          host.querySelector('main')!.append(document.createElement('section'));
+        });
+        expect(position).toBe(430);
+      } finally {
+        height.mockRestore();
+        vi.restoreAllMocks();
+      }
+    },
+  );
   it('keeps the private sidebar and its summary request behind workspace access', () => {
     session.canUseWorkspace = false;
     width = 768;
