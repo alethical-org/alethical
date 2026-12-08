@@ -444,6 +444,7 @@ export function Person({ match }: { match: RouteMatch }) {
                   kind="person"
                   target={id}
                   name={record?.name ?? identity?.name ?? ''}
+                  searchName={record?.name ?? identity?.name}
                   personIsCandidate={isCandidate}
                 />
                 {identity && identity.status === 'active' && (
