@@ -107,6 +107,11 @@ export async function runReaderChecks(options) {
     });
     const page = await context.newPage();
     page.setDefaultTimeout(20_000);
+    const homeBillsTask = (target) =>
+      target
+        .locator('a[href="/bills"]', { hasText: 'Search bills' })
+        .filter({ visible: true })
+        .first();
     const check = async (name, action) => {
       activeCheck = name;
       const started = Date.now();
@@ -147,10 +152,11 @@ export async function runReaderChecks(options) {
         );
       } while (true);
       await expect(page).toHaveTitle(/Alethical/);
-      await expect(page.getByRole('link', { name: 'Search bills', exact: true })).toBeVisible();
+      // Home's bills task is 1 link holding its title, description and green Search bills button.
+      await expect(homeBillsTask(page)).toBeVisible();
     });
     await check('home-link-opens-bills', async () => {
-      await page.getByRole('link', { name: 'Search bills', exact: true }).click();
+      await homeBillsTask(page).click();
       await expect(page).toHaveURL(
         new RegExp(`${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/bills$`),
       );
