@@ -1,8 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { apiPath, useRead } from '../api/read';
-import { useResearchSession } from '../auth/session';
 import { KeepFindings, type FindingChoice } from '../workspace/actions';
-import { useReportSelection } from '../workspace/useReportSelection';
+import { useReportPicks, useReportSelection } from '../workspace/useReportSelection';
 import { MediaBuysCard } from '../pages/media/MediaBuysCard';
 import { fileHref } from '../pages/media/shared';
 import type { Account } from '../parts/CampaignFinance';
@@ -67,14 +66,13 @@ function useAdvertisingSelection(
   sourceVersion: string | undefined,
   title: string,
 ) {
-  const { userId } = useResearchSession();
   const location = useLocation();
   const scope = { kind: 'advertising', registration, year, group };
   const list = JSON.stringify(scope);
-  const key = JSON.stringify([userId, list, sourceVersion]);
-  const [picked, setPicked] = useState<{ key: string; rows: FindingChoice[] } | null>(null);
-  const rows = picked?.key === key ? picked.rows : [];
-  const mode = useReportSelection(key, () => setPicked(null), list);
+  const key = JSON.stringify([list, sourceVersion]);
+  const picks = useReportPicks(key);
+  const rows = picks.rows;
+  const mode = useReportSelection(key, () => picks.replace([]), list);
   return {
     actions: (
       <>
@@ -102,12 +100,7 @@ function useAdvertisingSelection(
             data-report-choice={mode.choiceId}
             aria-label={'Select ' + item.title}
             checked={rows.some((r) => r.id === item.id)}
-            onChange={(event) =>
-              setPicked({
-                key,
-                rows: event.target.checked ? [...rows, item] : rows.filter((r) => r.id !== item.id),
-              })
-            }
+            onChange={(event) => picks.toggle(item, event.target.checked)}
           />
         </label>
       ),

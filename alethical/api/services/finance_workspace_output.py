@@ -227,8 +227,32 @@ def scope_line(context, report):
             parts.append("Document type: Orders and contracts")
         if scope.get("pdf_only"):
             parts.append("Has filing PDF")
+    if kind == "printed_payments":
+        add("Name as reported", "name")
+        add("Role", "role", True)
+        add("Filer registration", "filer")
+    if kind == "race_payments":
+        election = scope.get("election_key", "").split("-")
+        if len(election) == 5:
+            parts.append(
+                f"Minnesota {election[4]} election · {'-'.join(election[1:4])}"
+            )
+        if category := {
+            "PCF": "Political committees and funds",
+            "PTU": "Party units",
+            "other": "Other filed spender types",
+        }.get(scope.get("spender_type")):
+            parts.append(category)
+        if direction := scope.get("direction"):
+            parts.append(
+                "Position not specified" if direction == "unknown" else direction
+            )
+        parts.append(
+            "Outside checked account dates"
+            if scope.get("scope") == "outside_reviewed_period"
+            else "Within checked account dates"
+        )
     if kind == "advertising":
-        add("Committee registration", "registration")
         group_names = {
             "committee": "Committee’s own advertising expenses",
             "independent": "Independent ads paid for by this committee",

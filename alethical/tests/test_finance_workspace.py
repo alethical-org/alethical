@@ -1011,3 +1011,71 @@ def test_same_payment_from_two_lists_keeps_each_lists_source_id(monkeypatch):
         ("race_payments", {"race_payments:11"}),
         ("printed_payments", {"printed_payments:11"}),
     ]
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_same_payment_keeps_evidence_from_both_paths_without_double_counting(
+    api, monkeypatch, reverse
+):
+    from alethical.api.services import finance_workspace_evidence as evidence
+
+    payment = {"evidence_key": "snapshot:10", "amount": "50.25"}
+    download = {"source": "Board download", "locator": "Row 10"}
+    invoice = {
+        "source": "Station invoice",
+        "locator": "Page 3",
+        "source_version": "invoice-v2",
+    }
+    scopes = ["printed", "advertising"]
+
+    def resolve(db, scope, version, ids):
+        is_ad = scope["name"] == "advertising"
+        record = {
+            "id": scope["name"] + ":10",
+            "evidence_key": "snapshot:10",
+            "kind": "payment",
+            "title": "Filed payment",
+            "fields": {
+                "amount": "50.25",
+                **({"invoice_number": "123"} if is_ad else {"payer": "Campaign"}),
+            },
+            "citations": [download, invoice] if is_ad else [download],
+            "qualifications": ["Confirmed payment match"]
+            if is_ad
+            else ["Exact filed spelling"],
+            "export_rows": {"payment": [{**payment, "match_basis": scope["name"]}]},
+        }
+        return {
+            "scope": scope,
+            "source_version": "v1",
+            "findings": [record],
+            "gaps": [],
+        }
+
+    monkeypatch.setattr(evidence, "canonical", resolve)
+    groups = [
+        {
+            "context": {"question": noun, "scope": {"name": noun}},
+            "source_version": "v1",
+            "mode": "selected",
+            "ids": [noun + ":10"],
+        }
+        for noun in (reversed(scopes) if reverse else scopes)
+    ]
+    draft = post(api, "/reports", {"title": "Coverage", "groups": groups})
+    detail = api("GET", "/reports/" + draft["id"]).json()["data"]
+    (finding,) = detail["findings"]
+    assert (
+        detail["totals"][0]["count"] == 1 and detail["totals"][0]["amount"] == "50.25"
+    )
+    assert finding["citations"] == [download, invoice]
+    assert set(finding["qualifications"]) == {
+        "Exact filed spelling",
+        "Confirmed payment match",
+    }
+    assert (
+        finding["fields"]["payer"] == "Campaign"
+        and finding["fields"]["invoice_number"] == "123"
+    )
+    (row,) = finding["export_rows"]["payment"]
+    assert set(row["match_basis"].split(" | ")) == set(scopes)

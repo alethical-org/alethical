@@ -249,7 +249,7 @@ def _words(value):
     return ""
 
 
-def _link(election, source_hash, kind, **pins):
+def source_page_url(election, source_hash, kind, **pins):
     return f"{ORIGIN}/elections/{election}/sources/{source_hash}?" + urlencode(
         {"kind": kind, **pins}
     )
@@ -496,7 +496,7 @@ def export_csv(
         )
         fields = {
             "Source hash": h,
-            "Source URL": _link(election_key, h, kind, **source_pins),
+            "Source URL": source_page_url(election_key, h, kind, **source_pins),
             "Source row": locator.get(
                 "row", locator.get("record", locator.get("sub_id", locator.get("line")))
             ),

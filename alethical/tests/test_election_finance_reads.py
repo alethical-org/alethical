@@ -439,6 +439,17 @@ def test_report_keeps_only_selected_payments_in_pinned_race_group(
     )
     assert record["citations"][0]["source_version"] == source["content_hash"]
     assert record["export_rows"]["payment"][0]["amount"] == record["fields"]["Amount"]
+    account = data["candidates"][0]["accounts"][0]
+    assert {c["source_version"] for c in record["citations"][1:]} == {
+        item["sha256"] for item in account["evidence"]
+    }
+    assert all("Registration -101" in c["locator"] for c in record["citations"][1:])
+    assert any(
+        "kind=report" in c["source_url"] and c["pdf_page"] == 1
+        for c in record["citations"][1:]
+    )
+    assert any("2026-01-01 to 2026-10-19" in q for q in record["qualifications"])
+    assert "Within checked account dates" in record["qualifications"]
     assert not finance_investigations.resolve_findings(
         finance_db, scope, data["version"], ["independent:other:9"]
     )["findings"]
@@ -1391,7 +1402,7 @@ def test_removed_supplemental_evidence_invalidates_comparison_and_payment_pages(
 
 
 def test_dated_payments_outside_reviewed_period_stay_traceable_but_unattributed(
-    finance_api, comparison
+    finance_api, finance_db, comparison
 ):
     data = _data(finance_api)
     outside = data["candidates"][0]["outside_spending"]
@@ -1410,6 +1421,26 @@ def test_dated_payments_outside_reviewed_period_stay_traceable_but_unattributed(
     assert excluded["page"]["total"] == 1
     assert excluded["rows"][0]["row_number"] == 10
     assert excluded["rows"][0]["resolution"] == "outside_checked_period"
+    scope = {
+        "kind": "race_payments",
+        "election_key": KEY,
+        "race_id": RACE,
+        "candidate_id": "a",
+        "snapshot_id": data["snapshot_id"],
+        "scope": "outside_reviewed_period",
+    }
+    key = f"independent:{excluded['payment_source']['snapshot_id']}:{excluded['rows'][0]['row_number']}"
+    (saved,) = finance_investigations.resolve_findings(
+        finance_db, scope, excluded["version"], [key]
+    )["findings"]
+    assert (
+        "Outside checked account dates; excluded from candidate totals"
+        in saved["qualifications"]
+    )
+    assert saved["citations"][0]["original_url"].endswith(
+        "release_id=" + str(excluded["payment_release_id"])
+    )
+    assert len(saved["citations"]) > 1
     assert excluded["rows"][0]["fields"]["Amount"] == "2.0000"
     assert excluded["filters"]["scope"] == "outside_reviewed_period"
     assert excluded["payment_source"] == data["payment_source"]

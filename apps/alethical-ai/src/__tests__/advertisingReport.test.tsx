@@ -91,7 +91,7 @@ function button(section: HTMLElement, label: string) {
 it('keeps each advertising list independent, with source-bound picks across pages and a working Cancel', async () => {
   await act(async () => root.render(<CommitteeAdvertising registration="19287" year={2026} />));
   await wait();
-  const [expenses, orders, gifts] = [...host.querySelectorAll('section')];
+  let [expenses, orders, gifts] = [...host.querySelectorAll('section')];
   expect(host.querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
   for (const list of [expenses, orders, gifts])
     expect(button(list, 'Select for Report')).toBeTruthy();
@@ -101,7 +101,22 @@ it('keeps each advertising list independent, with source-bound picks across page
   await act(async () => check().click());
   expect(orders.querySelector('input')).toBeNull();
   expect(gifts.querySelector('input')).toBeNull();
-  expect(expenses.querySelector('a')?.textContent).toBe('Vendor 1');
+  const vendorLink = expenses.querySelector('a')!;
+  expect(vendorLink.textContent).toBe('Vendor 1');
+  const origin = window.location.pathname + window.location.search;
+  await act(async () => {
+    vendorLink.click();
+    root.render(null);
+  });
+  expect(window.location.pathname + window.location.search).not.toBe(origin);
+  await act(async () => {
+    navigate(origin);
+    root.render(<CommitteeAdvertising registration="19287" year={2026} />);
+  });
+  await wait();
+  const reopened = [...host.querySelectorAll('section')];
+  [expenses, orders, gifts] = reopened;
+  expect(check().checked).toBe(true);
   await act(async () => button(expenses, 'Next').click());
   await wait();
   expect(check().getAttribute('aria-label')).toContain('Vendor 26');
