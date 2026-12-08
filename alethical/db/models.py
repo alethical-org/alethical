@@ -5670,6 +5670,87 @@ class LobbyistDonationEvidenceCurrent(TimestampMixin, Base):
 # catalogue are read on their own schedules and a notice's PDF is fetched once and kept.
 
 
+class CampaignFinanceOfficerRun(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """One read of 1 officer source across every committee it covers (#3081).
+
+    ``source_kind`` is ``registration_page`` (the Board's own committee page, which
+    lists the chair, treasurer and any deputy treasurer the registration currently
+    names) or ``report_cover`` (page 1 of a kept report, which prints the treasurer
+    the committee filed under). Each kind is served from its newest published run, so
+    a run either replaces the previous one whole or is not served at all.
+
+    ``failures`` names every committee or document that could not be read and why,
+    so a page can say what a search did not cover instead of implying it found
+    nothing.
+    """
+
+    __tablename__ = "cf_officer_run"
+
+    source_kind: Mapped[str] = mapped_column(String(30), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    # running, published, or rejected (too many failures to replace the last run).
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    requested: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    read: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    without_officers: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    failures: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    covered_years: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+
+    __table_args__ = (Index("ix_cf_officer_run_kind_status", "source_kind", "status"),)
+
+
+class CampaignFinanceOfficerListing(UUIDPrimaryKeyMixin, Base):
+    """One officer name, exactly as 1 official source printed it for 1 committee.
+
+    A listing is evidence that a source named this person in this role on the date
+    it was read or filed. It is never a service term: a registration page shows the
+    officers on file the day we copied it, and a report cover shows the treasurer the
+    report was filed under. Two listings with the same name are never treated as the
+    same person.
+    """
+
+    __tablename__ = "cf_officer_listing"
+
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("cf_officer_run.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    source_kind: Mapped[str] = mapped_column(String(30), nullable=False)
+    registration_number: Mapped[str] = mapped_column(String(20), nullable=False)
+    filer_kind: Mapped[Optional[CampaignFinanceFilerKind]] = mapped_column(
+        SQLEnum(CampaignFinanceFilerKind, name="cf_filer_kind", create_type=False)
+    )
+    committee_name_as_filed: Mapped[Optional[str]] = mapped_column(Text)
+    role: Mapped[str] = mapped_column(String(30), nullable=False)
+    name_as_filed: Mapped[str] = mapped_column(Text, nullable=False)
+    filing_year: Mapped[Optional[int]] = mapped_column(Integer)
+    period_start: Mapped[Optional[date]] = mapped_column(Date)
+    period_end: Mapped[Optional[date]] = mapped_column(Date)
+    observed_on: Mapped[date] = mapped_column(Date, nullable=False)
+    report_type: Mapped[Optional[str]] = mapped_column(String(8))
+    amendment_index: Mapped[Optional[int]] = mapped_column(Integer)
+    special_election: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
+    source_url: Mapped[str] = mapped_column(Text, nullable=False)
+    locator: Mapped[str] = mapped_column(Text, nullable=False)
+    # sha256 of the exact bytes the name was read from: the Board's response for a
+    # registration page, the kept PDF for a report cover.
+    source_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+
+    __table_args__ = (
+        Index("ix_cf_officer_listing_run", "run_id"),
+        Index("ix_cf_officer_listing_registration", "registration_number"),
+    )
+
+
 class CampaignFinanceNoticeListCopy(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """One successful read of the Board's large-contribution notices page.
 
