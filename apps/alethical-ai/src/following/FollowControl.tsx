@@ -30,7 +30,7 @@ function scope(p: Props) {
   if (p.subjectKind === 'registration')
     return p.registrationSubject
       ? `Follow new filings for this ${p.registrationSubject}`
-      : 'Follows new records in Board filings for this ID. A same-name person or account is never included.';
+      : 'Follow new filings';
   return p.organization
     ? 'Follow new filings that name this organization'
     : 'Follow new filings that name this person';

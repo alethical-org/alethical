@@ -219,6 +219,7 @@ it('retains exact scope, announces mutations and restores keyboard focus', async
   expect(button('Follow')).toBe(document.activeElement);
 });
 it.each([
+  [{ role: 'committee', subjectKind: 'registration' }, 'Follow new filings'],
   [{ role: 'donor', subjectKind: 'identity' }, 'Follow new filings that name this person'],
   [{ role: 'treasurer', subjectKind: 'officer' }, 'Follow new filings that name this person'],
   [
