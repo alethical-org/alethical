@@ -1,6 +1,11 @@
 import { useReportSelection } from '../workspace/useReportSelection';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Tabs } from '../ui/controls';
+import { useRevealFocus } from '../ui/revealFocus';
+import {
+  lobbyingRevealLabel,
+  LOBBYING_RECORD_REVEAL_STEP,
+} from '@alethical/shared/lobbyingRecordCopy';
 import { readDraft, saveDraft } from '../ui/drafts';
 import { useBand } from '../ui/band';
 import { apiPath, useRead } from '../api/read';
@@ -1245,6 +1250,41 @@ function reportableRow(row: RecordRow) {
   return !row.kind?.endsWith('_group') && row.citations.some((citation) => citation.locator);
 }
 
+/**
+ * A donor's employer spellings, 5 at a time with "Show more" (the approved reveal
+ * used for a lobbyist's clients), so a donor with dozens of filed spellings does
+ * not take the table's width from the Donor column.
+ */
+function EmployerSpellings({ employers, position }: { employers: string[]; position: string }) {
+  const [shown, setShown] = useState(LOBBYING_RECORD_REVEAL_STEP);
+  const reveal = useRevealFocus<HTMLSpanElement>();
+  const visible = employers.slice(0, shown);
+  return (
+    <>
+      <span ref={reveal.list}>
+        {visible.map((employer, i) => (
+          <Fragment key={employer}>
+            {i > 0 && ' · '}
+            <Link to={withFrom(hrefFor('employer', { name: employer }), position)}>{employer}</Link>
+          </Fragment>
+        ))}
+      </span>
+      {employers.length > visible.length && (
+        <button
+          type="button"
+          className="f-btn f-btn-secondary f-btn-small inv-employer-more"
+          onClick={() => {
+            reveal.mark();
+            setShown((value) => value + LOBBYING_RECORD_REVEAL_STEP);
+          }}
+        >
+          {lobbyingRevealLabel(employers.length - visible.length, 'spelling', 'spellings')}
+        </button>
+      )}
+    </>
+  );
+}
+
 function ResearchRows({
   items,
   year,
@@ -1435,16 +1475,11 @@ function ResearchRows({
   function fact(r: RecordRow, k: string) {
     if (tab === 'individuals') {
       if (k === 'employer_as_filed')
-        return r.employers_as_filed?.length
-          ? r.employers_as_filed.map((employer, i) => (
-              <Fragment key={employer}>
-                {i > 0 && ' · '}
-                <Link to={withFrom(hrefFor('employer', { name: employer }), position)}>
-                  {employer}
-                </Link>
-              </Fragment>
-            ))
-          : r.fields.employer_as_filed || 'Not given';
+        return r.employers_as_filed?.length ? (
+          <EmployerSpellings employers={r.employers_as_filed} position={position} />
+        ) : (
+          r.fields.employer_as_filed || 'Not given'
+        );
       if (['total_giving', 'cash', 'in_kind_value', 'refunds'].includes(k)) {
         const count = Number(r.fields[k === 'total_giving' ? 'records' : k + '_count']);
         const missing = Number(r.fields[k + '_missing']);
@@ -1824,7 +1859,7 @@ function ResearchRows({
     );
   return (
     <div className="inv-table-wrap" role="region" aria-label="Research results" tabIndex={0}>
-      <table>
+      <table className={tab === 'individuals' ? 'inv-research-individuals' : undefined}>
         <thead>
           <tr>
             {canUseWorkspace && (
