@@ -156,6 +156,11 @@ export function SignedOutHomepage({
                   s.intro,
                   {
                     marginTop: isMobile ? 20 : isTablet ? 28 : 36,
+                    // On wide screens the drawn 3 lines fill a 640px box to within
+                    // a few pixels, so the backup face drawn before Libre Franklin
+                    // arrives can wrap to 4 and push the page down. 650 keeps the
+                    // same 3 lines and breaks in both faces.
+                    maxWidth: isDesktop ? 650 : 640,
                     fontSize: isDesktop ? 23 : 21,
                     lineHeight: isDesktop ? 34.5 : 31.5,
                   },
