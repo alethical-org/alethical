@@ -636,13 +636,13 @@ for (const viewport of [
       const dates = page.getByTestId('site-metrics-collection-dates');
       await expect(dates).toContainText('Dates use UTC.');
       await expect(dates).toContainText(
-        'Site visits and page views: Collected since August 15, 2026.',
+        'Site visits and page views: Collected since Aug 15, 2026.',
       );
       await expect(dates).toContainText(
         'Money searches, new bill watches, and new committee follows: Collected since September 8, 2026.',
       );
       await expect(dates).toContainText(
-        'Homepage: Monitoring since August 15, 2026; data service: Monitoring since August 16, 2026.',
+        'Homepage: Monitoring since Aug 15, 2026; data service: Monitoring since Aug 16, 2026.',
       );
       await expect(dates).toContainText(
         'Includes Money page views recorded before the Money rows were added.',
@@ -687,9 +687,7 @@ for (const viewport of [
       const panel = page.getByTestId('site-metrics-performance');
       const source = page.getByTestId('site-metrics-performance-source');
       const warning = panel.getByText(/Cloudflare changed page-load measurement/);
-      await expect(source).toHaveText(
-        'Measured by Cloudflare · August 9, 2026 to September 7, 2026 (UTC)',
-      );
+      await expect(source).toHaveText('Measured by Cloudflare · Aug 9, 2026 to Sep 7, 2026 (UTC)');
       const note = (await warning.boundingBox())!;
       expect((await source.boundingBox())!.y).toBeGreaterThanOrEqual(note.y + note.height);
       expect(await source.evaluate((node) => node === node.parentElement?.lastElementChild)).toBe(

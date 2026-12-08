@@ -843,10 +843,10 @@ function ActionsPanel({
             Action
           </Text>
           <Text role="columnheader" style={styles.tableLabel}>
-            Last {range} days
+            {`Last\n${range} days`}
           </Text>
           <Text role="columnheader" style={styles.tableLabel}>
-            Previous {range} days
+            {`Previous\n${range} days`}
           </Text>
         </View>
         {leadershipActionRows(records, range).map(

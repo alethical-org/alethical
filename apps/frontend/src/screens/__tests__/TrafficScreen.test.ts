@@ -145,7 +145,7 @@ describe('private Site Metrics page', () => {
   });
 
   it('shows the previous period beside the current counts and leaves signup totals on Users', () => {
-    expect(SOURCE).toContain('Previous {range} days');
+    expect(SOURCE).toContain('Previous\\n${range} days');
     expect(SOURCE).not.toContain('Total user accounts');
     expect(SOURCE).not.toContain('getAccountSignupTotalsFromApi');
   });
