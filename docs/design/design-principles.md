@@ -28,7 +28,7 @@
 
 Give each research area one clear path to each core task. Use a separate tab when readers approach the records with a different question. Put narrower choices with the records they affect. State the geographic scope once where it applies. Keep official names, source wording and distinctions that change what a reader can conclude.
 
-When peer groups can grow, make each group discoverable before the first long list. Use tabs when readers switch between peers and links when seeing both groups serves the task. Design and review with long, uneven and empty lists on phone, tablet and desktop. Compare each changed label with its neighbors and cut words that add no meaning.
+When peer groups can grow, make each group discoverable before the first long list. Use tabs when readers switch between peers and links when seeing both groups serves the task. Keep every tab visible and selectable, in its usual order, even when it has no records or every tab is empty. Explain the empty result inside the selected tab. Design and review with long, uneven and empty lists on phone, tablet and desktop. Compare each changed label with its neighbors and cut words that add no meaning.
 
 ## 1. What Alethical should feel like
 
@@ -636,11 +636,11 @@ new pages, edits to existing pages, loading/error states and the first HTML resp
   describe the same page. An earlier history entry alone does not establish its address
   or name. Restore that entry only when it is the presented destination; otherwise open
   the presented address. Native browser Back and Forward remain independent.
-- On **Following**, **Saved searches**, **My Reports** and individual reports, show the
-  workspace sidebar at 768px and wider. Keep **My Reports** clickable inside a report
+- On **Following**, **Saved searches**, **My reports** and individual reports, show the
+  workspace sidebar at 768px and wider. Keep **My reports** clickable inside a report
   and omit the separate page-return link. Below 768px show a named link to the previous
   safe in-app page and restore its filters and scroll position when available. For a
-  direct visit or unusable origin, use **Back to My Reports** inside a report and
+  direct visit or unusable origin, use **Back to My reports** inside a report and
   **Back to Dashboard** on the 3 landing pages. See [Feature discovery and navigation](https://github.com/euglopi/tool-settings/blob/main/shared/guides/design-information-hierarchy.md#feature-discovery-and-navigation).
 - Existing contextual returns retain a known safe earlier Alethical page and its permitted
   search, filter, page and scroll context. Existing fixed returns keep their fixed
