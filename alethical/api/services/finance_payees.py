@@ -1,4 +1,4 @@
-"""Finance's payee directory: filed strings or exactly confirmed records.
+"""Alethical.AI's payee directory: filed strings or exactly confirmed records.
 
 The expenditure files stay separate because a record can occur in both. A sum is
 itemized, keeps refunds signed, and is withheld if any amount is missing. Identity

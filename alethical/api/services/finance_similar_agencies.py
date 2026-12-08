@@ -1,4 +1,4 @@
-"""Similar agency labels over the same held originals as Finance's agency list."""
+"""Similar agency labels over the same held originals as Alethical.AI's agency list."""
 
 from __future__ import annotations
 

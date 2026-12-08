@@ -1,4 +1,4 @@
-"""Withdraw public-copy checks only inside Finance, leaving public records intact.
+"""Withdraw public-copy checks only inside Alethical.AI, leaving public records intact.
 
 Each withdrawal is immutable, unique to its check and private to the API.
 """

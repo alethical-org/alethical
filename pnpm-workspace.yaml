@@ -1,6 +1,6 @@
 packages:
   - apps/frontend
-  - apps/finance
+  - apps/alethical-ai
   - packages/*
 
 minimumReleaseAge: 10080

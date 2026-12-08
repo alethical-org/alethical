@@ -1,4 +1,4 @@
-"""Finance reads only the originals in the active national FCC archive release."""
+"""Alethical.AI reads only the originals in the active national FCC archive release."""
 
 from __future__ import annotations
 

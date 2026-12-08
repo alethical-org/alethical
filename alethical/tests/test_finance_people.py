@@ -1,4 +1,4 @@
-"""Finance lists held public records without merging people by spelling."""
+"""Alethical.AI lists held public records without merging people by spelling."""
 
 # ruff: noqa: F811
 from datetime import date

@@ -156,14 +156,14 @@ class StagedChecks(GitFixture):
 
     def test_finance_and_shared_selection_use_the_frontend_ci_settings(self):
         files = [
-            self.root / "apps/finance/src/selected.ts",
+            self.root / "apps/alethical-ai/src/selected.ts",
             self.root / "packages/shared/src/selected.ts",
         ]
         for path in files:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('export const label={text:"Whole dollars"}\n')
         self.git("add", "--", *(str(path) for path in files))
-        self.git("commit", "-qm", "Format Finance and shared selection")
+        self.git("commit", "-qm", "Format Alethical.AI and shared selection")
         for path in files:
             self.assertEqual(
                 self.show("HEAD", path),

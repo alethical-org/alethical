@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Build, publish and activate the Finance search file for every indexed FCC filing.
+"""Build, publish and activate the Alethical.AI search file for every indexed FCC filing.
 
-The search file is one read-only SQLite database. Finance downloads it from private
+The search file is one read-only SQLite database. Alethical.AI downloads it from private
 R2 and answers Media buys searches from local disk, so the filing rows never enter
 Supabase. Each filing carries one PDF state:
 
 * ``saved``: a verified original is held (archive release, census or the Minnesota
-  collection) and opens in Finance.
+  collection) and opens in Alethical.AI.
 * ``unavailable``: a completed check found no saved copy and none from the FCC.
-* ``unchecked``: no completed check yet. Finance must never show such a row as
+* ``unchecked``: no completed check yet. Alethical.AI must never show such a row as
   Not available.
 
 The filing list comes from the compact inventory in R2 (``current.json``) when one
@@ -17,7 +17,7 @@ exists, else from the active archive release's recovered index.
 Commands: ``inputs`` prints what the next file would be built from and whether the
 active release already covers it; ``build`` writes the database locally; ``publish``
 stores it once under its SHA-256 and records an inactive release; ``activate``
-switches Finance to it; ``release`` does all of that only when the inputs changed.
+switches Alethical.AI to it; ``release`` does all of that only when the inputs changed.
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ INVENTORY = f"{ROOT}/inventory"
 MINNESOTA_STATIONS = ("28010", "23079", "68883")
 YEAR = re.compile(r"^Political Files/(\d{4})(?:/|$)")
 UUID = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
-# Filenames are not evidence of a document type. The Finance page says so beside
+# Filenames are not evidence of a document type. The Alethical.AI page says so beside
 # every result; this only powers the drawn "Orders and contracts" filter.
 ORDERISH = re.compile(r"order|contract", re.IGNORECASE)
 PDF_CODE = {"unchecked": 0, "saved": 1, "unavailable": 2}

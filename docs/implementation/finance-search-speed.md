@@ -1,8 +1,8 @@
-# Faster Finance Home suggestions
+# Faster Alethical.AI Home suggestions
 
 ## Goal and boundaries
 
-Make Finance Home suggestions arrive sooner while preserving source spelling,
+Make Alethical.AI Home suggestions arrive sooner while preserving source spelling,
 record identities, destinations and access. The user authorized building through live
 verification on 5 November 2026. This task owns suggestions and cancellation in the shared
 browser read queue; full directories and public search retain their contracts.
@@ -41,7 +41,7 @@ Acceptance covers identical displayed names, source kinds and destinations, miss
 partial sources, rapid typing, slow/out-of-order replies, failures, cancellation, account
 changes, keyboard use and the real dropdown on desktop and narrow screens. Result-equivalence and unused-calculation checks prevent reintroducing full directory work.
 
-Task: [Make Finance Home search suggestions arrive faster](https://github.com/alethical-org/alethical/issues/2899).
+Task: [Make Alethical.AI Home search suggestions arrive faster](https://github.com/alethical-org/alethical/issues/2899).
 
 ## Measured reader work
 
@@ -97,7 +97,7 @@ This candidate step never ranks records or grants eligibility. Direct matches,
 amounts, ordering, exact source spellings, access checks and release-row counts
 still come from the same reads.
 
-Public and Finance full name search share the registered lobbyist name, affiliation
+Public and Alethical.AI full name search share the registered lobbyist name, affiliation
 count and sort with the lobbyist directory. The full search calculates its own total
 and page without reading annual donations, which only the directory displays.
 
@@ -105,12 +105,12 @@ On December 6, read-only paired queries against the same published records retur
 identical payloads. Repinski suggestions took 1.05–1.06 seconds in two comparisons,
 down from 2.61–6.09 seconds. Datwyler fell from 2.89 to 1.18 seconds. Johnson and
 Anderson were already near 1 second. These include network time from a development
-machine. The public literal lookup and the Finance spelling-tolerant lookup were
+machine. The public literal lookup and the Alethical.AI spelling-tolerant lookup were
 also compared for both an empty lobbyist group and a matching one.
 
 ## Verification status
 
-113 focused backend tests and 836 Finance browser-logic tests pass. TypeScript, Finance
+113 focused backend tests and 836 Alethical.AI browser-logic tests pass. TypeScript, Alethical.AI
 build, built links and page-return guards pass. Independent review's underscore,
 abbreviation and token-refresh findings have regressions and fixes. Local Chrome checks
 covered desktop and 390-pixel layout, loading with retained rows, completed replacement,

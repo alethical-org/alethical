@@ -1084,7 +1084,7 @@ says the committee is no longer on the register as of the register's copy date a
 about why. The current-register count and the default `/money/committees` list exclude
 retained filers; the committee's own page, search and every link to it keep working.
 The shared `/api/v1/campaign-finance/committees` read offers explicit `status=not_listed`
-and `status=all` filters for Finance's held-record directory; `open` and `terminated`
+and `status=all` filters for Alethical.AI's held-record directory; `open` and `terminated`
 select listed rows without or with a termination date. An omitted status keeps the
 current-register default. The filtered page total includes exactly its selected rows;
 `register_total` and `by_kind` always describe the current register. Rows carry
@@ -3399,7 +3399,7 @@ or reported expense). This document does not repeat their rules. 3 documents own
   copies.
 
 
-### Finance payee directory
+### Alethical.AI payee directory
 
 `GET /api/v1/finance/payees` lists exact printed payee names and the people or
 organizations confirmed for selected payment records. Confirmed people appear in
@@ -3429,7 +3429,7 @@ separator) within ±1 trillion with at most 4 decimal places; a minimum above th
 a non-finite value or anything else answers 422. Bounds echo back as plain numbers. `sort=amount` is largest total first and
 `sort=amount_smallest` smallest first; withheld totals sort last either way.
 
-## 11. Finance money connections
+## 11. Alethical.AI money connections
 
 `GET /api/v1/finance/connections` returns a paged set of direct relations, with
 exact counts, node targets, search, year, relationship and focus filters. A focus
@@ -3464,5 +3464,5 @@ checks and identifier confirmations over those inputs at read time and reads a p
 name with an active record-level confirmation from its raw rows, so the summary and
 the raw rows answer alike; a file without summary rows is grouped from its raw rows.
 Full description:
-[alethical-finance-architecture.md, Recorded connections](alethical-finance-architecture.md#recorded-connections).
+[alethical-ai-architecture.md, Recorded connections](alethical-ai-architecture.md#recorded-connections).
 

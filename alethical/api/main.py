@@ -123,7 +123,7 @@ def create_app() -> FastAPI:
     cors_origins = os.environ.get(
         "ALETHICAL_CORS_ORIGINS",
         "http://localhost:19006,http://127.0.0.1:19006,http://localhost:8081,http://127.0.0.1:8081,"
-        # Alethical.AI's development server (apps/finance).
+        # Alethical.AI's development server (apps/alethical-ai).
         "http://localhost:5174,http://127.0.0.1:5174",
     )
     allowed_origins = [
@@ -149,7 +149,7 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def let_any_site_read_the_public_finance_counts(request: Request, call_next):
-        """Let every site's browser read Finance's public landing counts.
+        """Let every site's browser read Alethical.AI's public landing counts.
 
         The counts are public and the landing page asks for them without
         credentials, so 1 answer that any site may read serves the page at every
@@ -298,7 +298,7 @@ def create_app() -> FastAPI:
             )
         ):
             # A large printed name can select fingerprints across every page.
-            # Keep other Finance writes at the existing transport limit.
+            # Keep other Alethical.AI writes at the existing transport limit.
             identity_selection = request.method == "POST" and re.fullmatch(
                 r"/api/v1/finance/identities(?:/[0-9a-fA-F-]{36}/confirmations)?/?",
                 request.url.path,

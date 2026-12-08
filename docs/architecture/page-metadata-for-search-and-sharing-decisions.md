@@ -1667,7 +1667,7 @@ A failed or incomplete confirmation retains the committee’s filed figures and 
 line “We could not check whose committee this is. The money shown here is the
 committee’s own filed record.” That partial HTML response uses `no-store` and
 omits the failed confirmation seed, so the browser can retry. A successful explicit
-`null` keeps the existing kind-specific explanation. Finance failure retains its
+`null` keeps the existing kind-specific explanation. Alethical.AI failure retains its
 existing response behavior.
 
 The full `/payments` HTML reads only dated finance and the first 50 rows,

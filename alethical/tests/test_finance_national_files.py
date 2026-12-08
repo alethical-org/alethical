@@ -1,4 +1,4 @@
-"""The Finance member sees only a verified original in the active release."""
+"""The Alethical.AI member sees only a verified original in the active release."""
 
 # ruff: noqa: F811 -- pytest fixtures arrive as parameters named after the imports
 

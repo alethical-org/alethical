@@ -1,4 +1,4 @@
-"""A signed-in, listed Finance account for endpoint tests.
+"""A signed-in, listed Alethical.AI account for endpoint tests.
 
 Supabase's own account table is created in the test's transaction, the account is
 listed, and every request through ``finance_api`` carries its token. Nothing
@@ -37,7 +37,7 @@ class _ListedAccount:
 
 @pytest.fixture()
 def finance_db(seed_database):
-    # Mirror the stable snapshot Finance list readers require. The outer
+    # Mirror the stable snapshot Alethical.AI list readers require. The outer
     # transaction still keeps every test write private and rolls it all back.
     with (
         get_engine()

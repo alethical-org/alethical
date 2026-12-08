@@ -1,4 +1,4 @@
-"""Build Finance indexes concurrently on one connection with a bounded timeout."""
+"""Build Alethical.AI indexes concurrently on one connection with a bounded timeout."""
 
 from contextlib import ExitStack, contextmanager
 

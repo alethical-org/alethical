@@ -22,7 +22,7 @@ are never changed. ``--target production`` needs ``SUPABASE_PROJECT_URL`` and
 ``SUPABASE_DB_PASSWORD`` from the gitignored ``.env``. Prints counts and seconds
 only.
 
-Design: ``docs/architecture/alethical-finance-architecture.md`` (Confirm
+Design: ``docs/architecture/alethical-ai-architecture.md`` (Confirm
 identities queue).
 """
 

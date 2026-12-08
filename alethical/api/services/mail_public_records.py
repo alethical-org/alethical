@@ -31,7 +31,7 @@ def public_records(registration_number: str, year: int) -> dict:
     """Read one published snapshot, retain dates, row evidence and partial states.
 
     This uses only services already exposed on public campaign-money pages. It
-    never calls the separate, access-controlled Finance identity/research graph.
+    never calls the separate, access-controlled Alethical.AI identity/research graph.
     A small latest-payment sample has an explicit total and has_more flag; it is
     not presented as every connection or evidence about this individual mailer.
     """

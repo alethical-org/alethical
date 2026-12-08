@@ -184,7 +184,7 @@ class FinanceFact(Model):
 
 
 class FinanceTarget(Model):
-    """The record a connection names, for the Finance app to open itself: a
+    """The record a connection names, for the Alethical.AI app to open itself: a
     station file at ``/files/{id}?version={version}``, the exact version the check
     named, anything else at ``/connections?kind={kind}&target={id}``."""
 
@@ -336,7 +336,7 @@ class FinanceConnected(Model):
 
 
 class FinanceCheckSaved(Model):
-    """A Finance check just recorded or withdrawn: its id and standing, nothing
+    """An Alethical.AI check just recorded or withdrawn: its id and standing, nothing
     about the account that made it."""
 
     id: str

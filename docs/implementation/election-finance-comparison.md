@@ -216,7 +216,7 @@ unavailable-value rules](../design/ui-copy-guide.md#display-dollar-amounts-witho
 Exact calculation inputs and analysis exports retain cents; rendered money drops them
 without rounding. The new rule replaces earlier exact-cents screen instructions.
 Remove the JSON button with the released drawing corrections.
-New Finance report layouts need reviewed drawings; data
+New Alethical.AI report layouts need reviewed drawings; data
 collection, checked calculations and exports do not depend on those drawings.
 Reuse the existing page's design file and approved components where applicable.
 The user released the collected corrections and authorized the full build on
@@ -362,7 +362,7 @@ outside support. Where periods overlap, currencies differ or multiple native rep
 contexts cannot be combined, show separate report amounts and a concise reason for
 the unavailable aggregate. CSV exports retain the complete checked baseline, mark
 which detail rows match the selected filters and exclusions, and open the exact source
-through the authenticated Finance route without embedding credentials.
+through the authenticated Alethical.AI route without embedding credentials.
 
 The race CSV includes own-account payment detail from selected reports. Account-holder
 and target candidacies have separate columns; one physical payment appears once even
@@ -447,7 +447,7 @@ walkthrough remain unfinished. The earlier live comparison is described below.
 
 The comparison code merged in [PR 2944](https://github.com/alethical-org/alethical/pull/2944).
 The production API runs merge `be942f16` with migration `0093_election_comparison`.
-The source collections are published and the Finance build is live at
+The source collections are published and the Alethical.AI build is live at
 [alethical.ai](https://alethical.ai/money/races/attorney-general?election=mn-2026-11-03-general&race=dc88f14ef11f28d4e295a4a63037a0d11a280df59304c670c9116102b1cf37f7).
 Authenticated live acceptance passed on November 11, 2026. The official return files reconcile 5,023
 races, 8,002 named candidacies and 140,815 precinct/race records within their feeds.
@@ -470,7 +470,7 @@ Versioned result storage, scoped financial collection storage and authenticated
 read APIs passed 251 focused backend tests before the latest UI source routes.
 The latest report/outside-read checks passed 71 tests, including received dates,
 local roster encoding, absent candidates, filtered payments and original CSV
-access. The Finance suite passes 976 tests; the production bundle compiles.
+access. The Alethical.AI suite passes 976 tests; the production bundle compiles.
 These checks are separate from the browser and live acceptance recorded below.
 
 An actual disposable PostgreSQL/API run checked all 5,023 race counts, all 4,105
@@ -486,7 +486,7 @@ Account reviews are append-only, require retained ballot, Board-directory and
 report-cover evidence, preserve predecessor decisions and dated attribution, and
 explicitly handle withdrawal and compatible candidacies. Read versions use all
 visible relevant decisions, not a maximum sequence ID that misses late commits.
-Original evidence remains behind Finance authentication.
+Original evidence remains behind Alethical.AI authentication.
 
 Design's second drawing and final notes were received from the existing Alethical
 B2B project, in Money by Race.dc.html. The remaining wording decisions are resolved:
@@ -512,7 +512,7 @@ CSV were compared field by field with their stored source record numbers. Source
 downloads can order the same records differently: evidence uses each retained
 original's own record numbers.
 
-The prepared Finance build was promoted after source publication. The scoped
+The prepared Alethical.AI build was promoted after source publication. The scoped
 withdrawal dry run matched both published pointers and preserved history. Federal
 reports and local portal records not yet collected remain uncollected, not
 unavailable or zero. Detailed source, review and release receipts remain private.
@@ -562,7 +562,7 @@ panels, and pagination focus. Real touch and a screen-reader session are not
 claimed. Independent review also reproduced a campaign-report opening crash caused by
 conditional hooks in the evidence builder. Those unused hooks were removed; the
 open/close regression now keeps the comparison mounted and its vote figures intact.
-Current-head CI passed and Finance is live. A fresh independent browser review
+Current-head CI passed and Alethical.AI is live. A fresh independent browser review
 verified Attorney General totals, report evidence and original downloads, precinct
 source lines, paging, live search, Ada's multi-seat totals and local filing gaps,
 and Meg Luger-Nikolai's excluded February 9 payment. Parent review checked the live

@@ -1,6 +1,6 @@
-# Finance access to national FCC originals
+# Alethical.AI access to national FCC originals
 
-Finance serves verified member originals and text through its signed-in API. The server
+Alethical.AI serves verified member originals and text through its signed-in API. The server
 receives temporary access to read objects under `fcc-national/v1/originals/`,
 `fcc-national/v1/text/` and `fcc-national/v1/search/` in a single private R2 bucket. A
 grant issued for only the first 2 prefixes stays valid until it expires; the search file
@@ -14,7 +14,7 @@ session token from which R2's delegated secret can be derived.
 1. Stage the verified database snapshot before enabling member access. The first
    manual renewal can select a staged snapshot. Scheduled renewals require an active snapshot.
 2. Run `gh workflow run national-fcc-read-grant.yml --ref main` after the migration,
-   then inspect the completed run under **Renew Finance FCC file access**. The job reads
+   then inspect the completed run under **Renew Alethical.AI FCC file access**. The job reads
    1 byte from a member original, 1 from its text and, when a search release is active,
    1 from the search file, confirms denied access to the
    private research index, listing and object metadata, and only then saves the

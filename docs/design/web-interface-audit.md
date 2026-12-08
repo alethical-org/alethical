@@ -6,7 +6,7 @@ and its pinned, licensed guidelines through the following project adaptation. Cu
 [grounded-answer rules](../../.claude/rules/grounded-answers.md) control product choices.
 Before each review, reconcile the latest user-approved Design decisions through
 [current Design direction](https://github.com/euglopi/tool-settings/blob/main/shared/guides/design-takeover.md#keep-approved-choices-current-at-every-review).
-For Finance, check the [Finance visual decisions](design-principles.md#finance-visual-decisions)
+For Alethical.AI, check the [Alethical.AI visual decisions](design-principles.md#alethicalai-visual-decisions)
 against the affected rendered pages and states. Record drift and verify its correction;
 neither saved rules nor Design's completion claim proves that the screen follows them.
 Check [whole-dollar display](ui-copy-guide.md#display-dollar-amounts-without-cents)
@@ -20,17 +20,17 @@ Include the **Optical centering for icon + label buttons** review in
 for every affected control and state; record rendered coverage, not only coordinate checks.
 
 For first builds and live releases, follow the [drawing-to-production checks](https://github.com/euglopi/tool-settings/blob/main/shared/guides/build-completion.md#estimate-through-live-acceptance).
-For Alethical.AI, compare the signed-in page in `apps/finance` with the same Finance artboard, access level,
+For Alethical.AI, compare the signed-in page in `apps/alethical-ai` with the same Alethical.AI artboard, access level,
 content, input and width. This app uses React and CSS. Verify the rendered component, including inherited
 link states, loaded typefaces, page gutters and spacing between adjacent sections. The Research directory
 browser test checks these details at both sides of the 768px and 1100px layout changes.
-Compare every released Finance page with its current drawing at the same width, access level, content
+Compare every released Alethical.AI page with its current drawing at the same width, access level, content
 volume and state. Check hierarchy, navigation and return paths, copy, type, color, spacing, grouping,
 tables, charts, links and controls. Exercise open panels, keyboard focus, touch and long lists. Check
 loading, empty, error and read-only states where supported. Record the route, state, layout band,
 observed difference and live recheck. List unmatched screens and untested states. For controls, use
 the shared [rendered comparison](https://github.com/euglopi/tool-settings/blob/main/shared/guides/build-completion.md#compare-the-rendered-controls)
-and the [Finance visual decisions](design-principles.md#finance-visual-decisions).
+and the [Alethical.AI visual decisions](design-principles.md#alethicalai-visual-decisions).
 
 The civic frontend in `apps/frontend` is **React Native + Expo, shipped to web via `react-native-web`**. Source is
 `.tsx` using RN primitives (`<View>`, `<Text>`, `<Pressable>`, `<Image>`), **not** DOM/CSS/Tailwind.

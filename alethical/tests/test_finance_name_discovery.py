@@ -1,4 +1,4 @@
-"""Finance finds likely spellings while keeping records, filters and sort intact."""
+"""Alethical.AI finds likely spellings while keeping records, filters and sort intact."""
 
 # ruff: noqa: F811
 from datetime import date, timedelta

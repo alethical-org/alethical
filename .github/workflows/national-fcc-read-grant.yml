@@ -1,4 +1,4 @@
-name: Renew Finance FCC file access
+name: Renew Alethical.AI FCC file access
 on:
   schedule:
     - cron: "47 8 * * *"

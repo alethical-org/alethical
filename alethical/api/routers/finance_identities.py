@@ -1,9 +1,9 @@
 """Alethical.AI's identity confirmations: read, list, confirm, withdraw, merge, split.
 
-Every route depends on the Finance access check, and every account has the same
+Every route depends on the Alethical.AI access check, and every account has the same
 tools. A change records whether a team account made it, which only decides what
 alethical.com may print; no answer names who made a change. Every word a person
-types here (names, relations, bases, reasons) is readable by every Finance account.
+types here (names, relations, bases, reasons) is readable by every Alethical.AI account.
 """
 
 from __future__ import annotations

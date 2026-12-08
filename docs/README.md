@@ -26,7 +26,7 @@ things work in practice and are the place to start if you're new.
 - [Grounded Ask build spec](product-onboarding/grounded-ask-spec.md) — the Ask surface: answer paths, the cite-or-refuse contract, answer-page states
 - [Bill search screen spec](product-onboarding/bill-search-screen-spec.md) — the bill search screen (`/bills`)
 - [Bill tracking interaction spec](product-onboarding/bill-tracking-spec.md) — how Track behaves on every page, through sign-in, and inside full-card links
-- [Alethical.AI app guide](product-onboarding/finance-app-guide.md) — the sign-in-only research site's sign-in, access states, navigation and page addresses
+- [Alethical.AI app guide](product-onboarding/alethical-ai-app-guide.md) — the sign-in-only research site's sign-in, access states, navigation and page addresses
 - [How sign-in works](product-onboarding/sign-in-guide.md) — Google and password sign-in, email codes, account matching, password rules, and release settings
 - [How private account visibility works](product-onboarding/admin-users-guide.md) — the approved administrator accounts, private account search, confirmation dates, exclusions, and access protection
 - [How Site Metrics works](product-onboarding/traffic-guide.md) — public traffic, sign-ups, Money use, source health, and the private aggregate leadership report
@@ -66,11 +66,11 @@ things work in practice and are the place to start if you're new.
 - [Design principles](design/design-principles.md) — green system's design intent + visual/interaction/accessibility rules; brief for Claude Design
 - [UI copy guide](design/ui-copy-guide.md) — voice and tone
 - [Committee money wording](design/committee-money-refinements-copy.md) — approved labels and source-copy refinements
-- [Finance name spelling results](design/finance-name-spellings-build.md) — automatic spelling groups, comparison links and delivery checks
-- [Finance search and record clarity](design/finance-discovery-implementation.md) — searching across browsing categories, precise identifiers and delivery checks
-- [Finance name-matching eval](implementation/finance-name-matching-eval.md) — whether spelling groups and Finance search land on the right record, scored against registration numbers
+- [Alethical.AI name spelling results](design/finance-name-spellings-build.md) — automatic spelling groups, comparison links and delivery checks
+- [Alethical.AI search and record clarity](design/finance-discovery-implementation.md) — searching across browsing categories, precise identifiers and delivery checks
+- [Alethical.AI name-matching eval](implementation/finance-name-matching-eval.md) — whether spelling groups and Alethical.AI search land on the right record, scored against registration numbers
 - [Signed-in investigation workspace](implementation/investigation-workspace.md) covers finding, saving and checking source-backed records and reports
-- [Faster Finance Home suggestions](implementation/finance-search-speed.md) — smaller reads, literal bill matches, cancellation and speed checks
+- [Faster Alethical.AI Home suggestions](implementation/finance-search-speed.md) — smaller reads, literal bill matches, cancellation and speed checks
 - [Election finance comparison](implementation/election-finance-comparison.md) — precinct results, reviewed campaign-account links, source coverage and release checks
 - [Election comparison sources and release](operations/election-finance-comparison.md) — retained files, account decisions, publication and restoration
 - [Money page context labels](design/money-page-context-labels-copy.md) — when the green label below a back link adds useful context and the approved words on every money page kind
@@ -115,7 +115,7 @@ The words of every published reader-facing piece, one file each. Alethical calls
 - [Ingestion layer 2 — RAG ingestion](architecture/layer-2-rag-ingestion-system-design.md) — canonical records → retrieval chunks: cleaning, chunking, and the retrieval index
 - [Canonical legislator membership spec](architecture/legislator-roster-canonical-membership-spec.md) — reconciling the roster PDF into current-member state
 - [Campaign finance system design](architecture/campaign-finance-system-design.md) — Minnesota campaign-finance sources, whole-set snapshot ingestion, amendments, identity, and the display rules
-- [Alethical.AI — architecture and access decisions](architecture/alethical-finance-architecture.md) — the sign-in-only research product for law firms and their political committees: what it shares with alethical.com and what it builds separately, its single access level and email list, where each research tool lives, and what alethical.com may print from work done in Finance
+- [Alethical.AI — architecture and access decisions](architecture/alethical-ai-architecture.md) — the sign-in-only research product for law firms and their political committees: what it shares with alethical.com and what it builds separately, its single access level and email list, where each research tool lives, and what alethical.com may print from work done in Alethical.AI
 - [Reviewing a failed campaign-money collection — decisions](architecture/collection-failure-review-decisions.md) — what happens when the daily refresh or the notices collection fails: 1 issue per problem, what the evidence packet removes, what each job may touch, the switched-off AI reviewer and its limits, and when an issue closes
 - [Research](research/) — retrieval-strategy and persona findings, what the retired Base44 campaign-finance build got wrong and why the replacement is designed differently, [what the 2 measurement services on every page already report](research/real-visitor-page-speed-sources.md) about how fast real visits are (dated 4 Sep 2026), and the [Google indexing findings and search repairs](research/seo-indexing-audit-2026-09-07.md) (dated 7 Sep 2026)
 
@@ -160,8 +160,8 @@ The words of every published reader-facing piece, one file each. Alethical calls
 - [Short posts foundation delivery plan](operations/short-posts-foundation-plan.md) — nonvisual build sequence, checks, and the drawing and publication boundaries for issue 2377
 - [How a legislator is matched to their campaign account](operations/how-a-legislator-is-matched-to-their-campaign-account.md) — the public audit record of the one decision no machine may make: what we claim, the 3 pieces of evidence a person reads, who signs, how a wrong match surfaces, how to challenge one, and where all 200 sitting members stand today
 - [Public-record updates: coverage and recovery](operations/public-record-refresh-status.md) — source freshness gaps, immediate state-money recovery and shared update acceptance
-- [National FCC archive](operations/national-fcc-archive.md): import, verify and withdraw a Finance snapshot or restore its private research index
-- [Finance access to national FCC files](operations/national-fcc-member-access.md): check and renew the limited file-reading permission
+- [National FCC archive](operations/national-fcc-archive.md): import, verify and withdraw an Alethical.AI snapshot or restore its private research index
+- [Alethical.AI access to national FCC files](operations/national-fcc-member-access.md): check and renew the limited file-reading permission
 - [Supabase outgoing data](operations/supabase-usage.md) — smaller database reads, daily efficiency samples and forecasts from actual usage readings
 - [What runs, when, and what it costs](operations/jobs-and-scripts.md) — every GitHub workflow, command-line tool, and job-driven AI cost
 - [Independent public-record wakeups](operations/source-refresh-dispatch.md) — saved deadlines, the restricted GitHub App and activation checks

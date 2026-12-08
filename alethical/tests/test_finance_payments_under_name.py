@@ -1,4 +1,4 @@
-"""Finance's payments under a name are alethical.com's rows plus each row's own facts."""
+"""Alethical.AI's payments under a name are alethical.com's rows plus each row's own facts."""
 
 # ruff: noqa: F811
 from datetime import date

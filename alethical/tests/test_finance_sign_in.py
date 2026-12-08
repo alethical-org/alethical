@@ -1,4 +1,4 @@
-"""Finance's emailed codes: sent by Alethical, only to listed addresses, answered alike."""
+"""Alethical.AI's emailed codes: sent by Alethical, only to listed addresses, answered alike."""
 
 from __future__ import annotations
 
@@ -37,7 +37,9 @@ LISTED = "listed-reader@example.test"
 REVOKED = "revoked-reader@example.test"
 UNLISTED = "unlisted@example.test"
 SUPABASE = "https://project.example.test"
-BROWSER_CLIENT = Path(__file__).resolve().parents[2] / "apps/finance/src/api/client.ts"
+BROWSER_CLIENT = (
+    Path(__file__).resolve().parents[2] / "apps/alethical-ai/src/api/client.ts"
+)
 # Kept before any test replaces it, for the tests that need the real threads.
 REAL_HAND_OFF = finance_sign_in._hand_off
 
@@ -588,7 +590,7 @@ def test_old_rows_go_only_when_a_code_is_made(api, db, services):
         ([(LISTED, timedelta(hours=2 + n)) for n in range(10)], "daily per-address"),
         (
             [(f"reader-{n}@example.test", timedelta(hours=2)) for n in range(40)],
-            "Finance-wide daily",
+            "Alethical.AI-wide daily",
         ),
     ],
 )
@@ -610,7 +612,7 @@ def test_a_held_back_code_logs_its_cap_and_only_the_daily_total_alerts(
     held = [r for r in caplog.records if "held back" in r.getMessage()]
     assert len(held) == 2 and all(cap in r.getMessage() for r in held)
     assert all(LISTED not in r.getMessage() for r in caplog.records)
-    if cap == "Finance-wide daily":
+    if cap == "Alethical.AI-wide daily":
         assert {r.levelno for r in held} == {logging.WARNING}
         # Reported once, not once a request, and without the address.
         [(error, labels)] = reports

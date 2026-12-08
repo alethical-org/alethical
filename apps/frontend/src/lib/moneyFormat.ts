@@ -13,8 +13,8 @@ let siteMinusSign = false;
 /**
  * Which sign this site prints on a negative figure, set once at start-up.
  * Alethical.AI calls `setNegativeSign('minus')` in its own start-up file
- * (apps/finance/src/moneySign.ts), so every figure its screens format, through
- * any shared helper, reads "−$150" as Finance's design system draws it.
+ * (apps/alethical-ai/src/moneySign.ts), so every figure its screens format, through
+ * any shared helper, reads "−$150" as Alethical.AI's design system draws it.
  * alethical.com never calls this, so it keeps the hyphen ("-$150").
  */
 export function setNegativeSign(sign: 'minus' | 'hyphen'): void {

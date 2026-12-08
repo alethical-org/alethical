@@ -73,8 +73,8 @@ them to FastAPI. One Uvicorn process runs per container.
   beside the old one instead of breaking every client at once.
 - Route files group related work: open data (`public.py`), question answering (`ask.py`),
   signed-in features (`me.py`), the contact form (`contact.py`), and our own operations
-  checks (`internal.py`). Finance routes group private research and checking work;
-  [Finance architecture](alethical-finance-architecture.md) maps their access and data rules.
+  checks (`internal.py`). Alethical.AI routes group private research and checking work;
+  [Alethical.AI architecture](alethical-ai-architecture.md) maps their access and data rules.
 - Which websites may call the API is set by an environment variable
   (`ALETHICAL_CORS_ORIGINS`), not hard-coded, so a new frontend address is a setting change.
 - Errors come back in one consistent shape (`alethical/api/problems.py`) rather than
@@ -126,7 +126,7 @@ trusting it (`alethical/api/auth.py`, `alethical/api/services/auth.py`). An addr
 counts as the reader's identity once Supabase says it was confirmed, which is what stops one
 person claiming another person's account by typing their address.
 
-Alethical.AI checks each signed-in account's current status. All eligible accounts can use their own workspace. Shared record edits and private originals require a separate grant. [Alethical.AI architecture and access decisions](alethical-finance-architecture.md#3-access) owns these permissions and [How sign-in works](../product-onboarding/sign-in-guide.md#alethicalai-sign-in) describes the account flows.
+Alethical.AI checks each signed-in account's current status. All eligible accounts can use their own workspace. Shared record edits and private originals require a separate grant. [Alethical.AI architecture and access decisions](alethical-ai-architecture.md#3-access) owns these permissions and [How sign-in works](../product-onboarding/sign-in-guide.md#alethicalai-sign-in) describes the account flows.
 
 ## 5. Background jobs
 
@@ -187,7 +187,7 @@ response headers rather than assumed.
 Alethical.AI's sign-in codes use the same transport and provider key, behind the
 separate `ALETHICAL_FINANCE_SIGN_IN_CODE_ENABLED` switch. Resend's free plan allows 100
 emails a day and 3,000 a month, shared by Contact us, comment alerts, alethical.com's
-sign-in emails (Supabase sends them through Resend) and Finance's codes. Finance takes at
+sign-in emails (Supabase sends them through Resend) and Alethical.AI's codes. Alethical.AI takes at
 most 40 a day, and so at most about 1,200 a month: codes at least 50 seconds apart, 5 an
 hour and 10 a day per address, and 40 a day in total
 ([sign-in-guide.md § Alethical.AI sign-in](../product-onboarding/sign-in-guide.md#alethicalai-sign-in)).

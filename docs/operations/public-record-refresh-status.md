@@ -111,7 +111,7 @@ November 19 canvass. It published generation `a695385c…` over `d35d714c…` wi
 5,023 of 5,023 races reconciled and the same races and candidacies, reading the
 status page fresh. Precinct totals above the reported voter count went from 84 to 85.
 
-Read-back: the Finance read service serves the new generation with U.S. Senator
+Read-back: the Alethical.AI read service serves the new generation with U.S. Senator
 totals equal to the official precinct file (2,832,868 votes), result status
 `unofficial` and outcome `unreviewed`. The public candidate lookup's November
 ballot moved its checked date from 2026-11-11 to 2026-11-23 with the same 28 races.
@@ -155,7 +155,7 @@ additional datasets or a new public timing promise.
 | Candidates and election changes | Live official lookup plus saved profile records | Hourly source-contract check for review; no visitor address kept |
 | Address suggestions | Copy checked every 5 minutes, replaced after 12 hours | Unchanged; separate from candidate, district and ballot freshness |
 | District maps, ZIP references and session rollover | Reviewed source replacements | Map releases checked hourly, ZIP and sessions daily; replacements stay reviewed |
-| Election returns in Finance and the November candidate lookup | Hand-run prepare, stage and publish | Daily while the election's counting window is open; changed vote files in the same races and candidacies publish through the compare-and-swap pointer; anything else fails visibly without publishing |
+| Election returns in Alethical.AI and the November candidate lookup | Hand-run prepare, stage and publish | Daily while the election's counting window is open; changed vote files in the same races and candidacies publish through the compare-and-swap pointer; anything else fails visibly without publishing |
 | FCC advertising files | Daily collection for KSTP, KARE and KMSP | Hourly turns of the same 3-station collector; unserved files go to review |
 | Article sources, guides and research | Weekly source-copy/change check plus link checks | Unchanged |
 | Search, Ask, summaries and saved public pages | Publication-specific clearing | Every accepted change clears Cloudflare and the website's saved pages; a failed clear stays owed and is retried |

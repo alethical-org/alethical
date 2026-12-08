@@ -1,10 +1,10 @@
-# Finance name spelling results
+# Alethical.AI name spelling results
 
-Build requirements for Finance name searches and payment spelling groups.
+Build requirements for Alethical.AI name searches and payment spelling groups.
 Release progress and acceptance evidence live in
-[the Finance spelling-results issue](https://github.com/alethical-org/alethical/issues/2888).
+[the Alethical.AI spelling-results issue](https://github.com/alethical-org/alethical/issues/2888).
 How often the groups and search land on the right record is measured in
-[the Finance name-matching eval](../implementation/finance-name-matching-eval.md).
+[the Alethical.AI name-matching eval](../implementation/finance-name-matching-eval.md).
 
 ## Approved behavior
 
@@ -40,7 +40,7 @@ may not include all giving.” Committee name-filter subtotals retain their scop
 meaning, labelled “Matching itemized contributions”, “Matching itemized
 contributions made” or “Matching itemized expenditures”.
 
-Finance Home suggestions and full search use “Donor name” and “Payee name”
+Alethical.AI Home suggestions and full search use “Donor name” and “Payee name”
 under Payments under a name.
 
 Secondary Similar names omits main displayed spellings, ranks closest first with
@@ -49,7 +49,7 @@ Expansion survives resize, resets on scope change and focuses the first new link
 Loading or failed spelling groups keep their comparison links until displayed.
 On narrower screens it follows results; desktop has an independent 300px payment
 rail and the existing 320px agency rail.
-Identity-review visibility follows the [Finance app guide](../product-onboarding/finance-app-guide.md).
+Identity-review visibility follows the [Alethical.AI app guide](../product-onboarding/alethical-ai-app-guide.md).
 Evidence-backed profiles and registered links remain. No extra spelling filter,
 manual exclusion control or Share action is in this approved pass.
 Identity confirmations, joins, splits, withdrawals and TV-file checks remain shared
@@ -62,7 +62,7 @@ Exact results stay visible while variant results load or fail. Old responses can
 replace newer scopes, and previous data never crosses account boundaries. A zero
 exact group remains when variants have records. Errors are not empty results.
 
-Spelling candidates and Finance homepage payment-name searches use the complete
+Spelling candidates and Alethical.AI homepage payment-name searches use the complete
 name summary for each saved file, so repeated payment rows do not repeat the
 matching work. Missing completion markers retain the raw-file read. Filer scope,
 source checks and exact spelling counts remain. Employer search pages matching
@@ -74,7 +74,7 @@ cannot supply summary-backed counts. Public exact-name search keeps its own path
 Fresh source: root drawings and CLAUDE.md eug-139 in Alethical B2B (50).zip,
 downloaded 5 November 2026 from the active Donor payments by spelling design.
 The archive's `exports/Alethical Finance` subfolder is historical, not the source.
-Approved requirements supersede older exact-only Finance browsing requirements;
+Approved requirements supersede older exact-only Alethical.AI browsing requirements;
 the shared public site's readers and identity-management matching stay unchanged.
 
 Required checks: Danchik/Dantchik/Dantchick and honorific variants; unrelated
@@ -92,10 +92,10 @@ must agree on eligible names, counts, paging and explicit source scope.
 - Parent: integration, backend spelling groups, agency rendering, requirements,
   review, release and live acceptance
 - copy_comparisons helper: secondary name components and tests
-- discovery helper: Finance-only matching and discovery integrations/tests
+- discovery helper: Alethical.AI-only matching and discovery integrations/tests
 - payment_groups helper: payment and employer group rendering/tests
 
-Implementation and local review completed. Local checks include all 801 Finance
+Implementation and local review completed. Local checks include all 801 Alethical.AI
 interface tests, the production bundle and link guard, 133 retained access,
 identity, TV-check and payment tests, plus focused spelling/discovery regressions.
 Chrome review covered payment, employer and agency groups at desktop, 768px and
@@ -105,4 +105,4 @@ Review corrections preserve comparison links until groups are displayed, pin
 exclusions to the displayed source copy, refresh main results after a changed copy,
 clear rows on access denial and keep eligible spellings past candidate filtering.
 Release checks and live acceptance are recorded in
-[the Finance spelling-results issue](https://github.com/alethical-org/alethical/issues/2888).
+[the Alethical.AI spelling-results issue](https://github.com/alethical-org/alethical/issues/2888).

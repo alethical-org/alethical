@@ -27,7 +27,7 @@ def normalize_email(raw: str) -> str:
 
 @dataclass(frozen=True)
 class FinanceAccount:
-    """The signed-in Finance account. Never serialized to a Finance response."""
+    """The signed-in Alethical.AI account. Never serialized to an Alethical.AI response."""
 
     provider_subject: str
     email: str
@@ -141,7 +141,7 @@ _CURRENT_ACCOUNT = text("""
 def supabase_account_access(
     db: Session, provider_subject: str
 ) -> FinanceAccount | None:
-    """The current Finance permissions for a verified Supabase subject, or None.
+    """The current Alethical.AI permissions for a verified Supabase subject, or None.
 
     Database failures propagate, so a caller can answer "unavailable" rather
     than "no access" when the list could not be read.

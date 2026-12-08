@@ -1,4 +1,4 @@
-"""Source-wide independent-spending reads inside the Finance access boundary."""
+"""Source-wide independent-spending reads inside the Alethical.AI access boundary."""
 
 from typing import Literal
 from uuid import UUID

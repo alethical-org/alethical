@@ -1,4 +1,4 @@
-"""Add up the Finance money graph's groups once per saved payment file.
+"""Add up the Alethical.AI money graph's groups once per saved payment file.
 
 Grouping every live payment row on each graph request read 469 MB against a
 256 MB buffer pool and spilled to temp files, so the first signed-in broad page

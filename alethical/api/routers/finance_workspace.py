@@ -1,4 +1,4 @@
-"""Private workspace. Use only the verified ordinary Finance account as owner."""
+"""Private workspace. Use only the verified ordinary Alethical.AI account as owner."""
 
 from typing import Annotated, Literal
 from uuid import UUID

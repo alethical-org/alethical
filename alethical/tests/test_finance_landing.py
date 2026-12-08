@@ -1,4 +1,4 @@
-"""Finance's landing counts are read live and refused, never reported as 0."""
+"""Alethical.AI's landing counts are read live and refused, never reported as 0."""
 
 from __future__ import annotations
 

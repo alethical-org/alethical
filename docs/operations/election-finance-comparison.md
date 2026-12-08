@@ -1,6 +1,6 @@
 # Election comparison sources and release
 
-This is the operating contract for the election comparison in Finance. The
+This is the operating contract for the election comparison in Alethical.AI. The
 [implementation plan](../implementation/election-finance-comparison.md) records
 delivery status. These commands do not authorize a refresh or establish that a
 particular set of files is complete. Start with the

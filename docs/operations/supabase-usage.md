@@ -88,14 +88,14 @@ hide stale production input.
 | Approved work | Implementation or evidence |
 | --- | --- |
 | Smaller scheduler checks | Scheduling, claiming, finishing and dispatching defer collector progress; health reads only the clearing marker's needed failure date. A read-only JSON-size comparison found 3,975,523 bytes for full state rows against 37,774 without progress, about 99% smaller. This estimates row payload, not network savings. Collector progress remains available to the collector. |
-| Smaller Finance release checks | Finance release checks select only the diagnostics readers need and reuse the release within a pinned transaction. Filer-specific reported totals use the existing scoped reader rather than loading statewide filings. |
+| Smaller Alethical.AI release checks | Alethical.AI release checks select only the diagnostics readers need and reuse the release within a pinned transaction. Filer-specific reported totals use the existing scoped reader rather than loading statewide filings. |
 | Reuse public answers | Existing public router cache policy requires browser revalidation, gives Cloudflare 5-minute dated-record reuse with background refresh, and publication clears saved pages. Private API responses stay `no-store`. |
 | Compute and select less in the database | Election listing reads remove large source audit inventories in SQL before transfer. Totals and other scans should be changed only after returned-row evidence identifies waste. |
 | Remove duplicate requests | Existing React Query client shares in-flight reads and keeps 5-minute freshness/30-minute unused retention. Current office and identity checks retain their selective revalidation. |
 | Incremental collection | Bill collectors already save inventory and leases, resume bounded chunks and check inventory completeness. Egress work preserves this recovery and coverage. |
 | File download reuse | Election source reads already use a byte-bounded, per-request store with concurrent single-key reuse and compressed/raw hash checks. Current availability is intentionally checked for each new request. Originals and bounded backup checks remain. |
 | Expensive automated traffic | Existing 12-request database admission cap and sensitive endpoint limits remain. No measured abuse evidence justifies broader reader restrictions. |
-| Prevent regressions | Focused tests prevent full progress downloads by control paths, oversized election list rows and unsafe Finance reuse. Forecast tests reject inconsistent, stale and missing-day input rather than reporting false savings. |
+| Prevent regressions | Focused tests prevent full progress downloads by control paths, oversized election list rows and unsafe Alethical.AI reuse. Forecast tests reject inconsistent, stale and missing-day input rather than reporting false savings. |
 | Daily measurement | Daily database counter workflow plus offline actual-meter forecast. Automatic actual-meter collection remains unavailable as explained above. |
 
 The owning code is `alethical/pipeline/record_refresh.py`,

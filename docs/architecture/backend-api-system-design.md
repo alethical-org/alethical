@@ -15,16 +15,16 @@ client against it, and do not treat a "Status: pass" user story below as evidenc
 When you add or change a route, update the entry here in the same PR (`.claude/rules/workflow.md`
 rule 6); when you find drift, fix it rather than adding another hedge.
 
-## Private Finance spelling suggestions
+## Private Alethical.AI spelling suggestions
 
 Signed-in Alethical.AI accounts can read `GET /api/v1/finance/similar-names` for exact
 donor, payee and employer spellings, and
 `GET /api/v1/finance/media-buys/agencies/{key}/similar-names` for held agency labels.
 Both return separately named records, never an inferred identity or combined money.
-The [Finance architecture](alethical-finance-architecture.md#similar-printed-names)
+The [Alethical.AI architecture](alethical-ai-architecture.md#similar-printed-names)
 owns their matching, counts, paging versions, source evidence and failure contracts.
 
-## Private Finance election comparisons
+## Private Alethical.AI election comparisons
 
 Verified accounts can read election research at `GET /api/v1/finance/elections`. Readers can open official vote tables. Restricted original filings and their raw data require an editor grant. `/elections/{election_key}/races` lists the published generation;
 `/races/{race_id}` and `/races/{race_id}/precincts` return the exact contest and paged
@@ -910,7 +910,7 @@ The default is the existing current-session preview. Filters:
 - `vote_value` — **NOT BUILT**, same silent pass-through.
 - `cursor` — **NOT BUILT**
 
-History mode uses the same public route for Alethical and Finance. Each `data` row
+History mode uses the same public route for Alethical and Alethical.AI. Each `data` row
 contains `id`, `vote_value`, `vote_event_id`, `motion_text`, `result_text`,
 `occurred_at`, `official_url`, `bill_id`, `file_type`, `file_number`, `chamber`,
 `session` and `session_name`. Missing text, dates and source URLs stay null.
@@ -930,7 +930,7 @@ Send the returned `version` on subsequent pages. Any addition, removal or change
 the selected source fields returns 409 `records-changed`, requiring a reload. History
 mode sets `Cache-Control: no-store` so a cached page cannot bypass that check. Default
 preview responses keep their existing shape and cache behavior; nonzero `offset` or
-`version` without `history=true` returns 422. No private Finance data is served.
+`version` without `history=true` returns 422. No private Alethical.AI data is served.
 
 #### `GET /api/v1/legislators/{legislator_id}/independent-spending`
 
@@ -2222,7 +2222,7 @@ number, filed and formatted names, and a count of distinct current principal IDs
 For a selected spending year, a principal's report status depends on the number
 of held report rows, not whether the amount is numeric. One row is `reported`,
 including a blank amount (`null`); no row is `not_reported`; multiple rows remain
-`ambiguous`. A numeric zero stays zero. The Finance directory displays these as
+`ambiguous`. A numeric zero stays zero. The Alethical.AI directory displays these as
 Amount not given, No spending report available, and an ambiguous-report notice,
 respectively, keeping the selected year visible.
 
@@ -3123,6 +3123,6 @@ rows stay outside candidate totals and carry `resolution=outside_checked_period`
 Their source links use the same pinned original and version checks. Missing-date
 and missing-year counts remain separate from this dated exclusion.
 
-## Finance investigation records
+## Alethical.AI investigation records
 
-The Finance investigation routes resolve evidence against a held source release. The private workspace checks access on every request and binds records to the verified provider subject. See the [workspace contract](../implementation/investigation-workspace.md) for selection, versioning and export behavior.
+The Alethical.AI investigation routes resolve evidence against a held source release. The private workspace checks access on every request and binds records to the verified provider subject. See the [workspace contract](../implementation/investigation-workspace.md) for selection, versioning and export behavior.

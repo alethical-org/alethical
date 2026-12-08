@@ -1,4 +1,4 @@
-"""Finance suggestions and search share matching and echo a request id."""
+"""Alethical.AI suggestions and search share matching and echo a request id."""
 
 # ruff: noqa: F811
 

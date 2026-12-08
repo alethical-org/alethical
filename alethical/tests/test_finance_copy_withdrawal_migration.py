@@ -1,4 +1,4 @@
-"""Finance-only copy withdrawals migrate both ways and lock out browser roles."""
+"""Alethical.AI-only copy withdrawals migrate both ways and lock out browser roles."""
 
 import os
 from pathlib import Path

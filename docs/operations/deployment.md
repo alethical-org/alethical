@@ -1,4 +1,4 @@
-<!-- describes: apps/finance/vercel.json, alethical/api/services/candidate_claim_email.py, alethical/alembic/versions/0068_profile_claim_review.py, alethical/release.py, alethical/api/main.py, apps/frontend/public/index.html, apps/frontend/App.tsx, apps/frontend/src/components/AppErrorBoundary.tsx, apps/frontend/src/data/api.ts, apps/frontend/src/hooks/useAppQueries.ts, apps/frontend/src/lib/authRestore.ts, apps/frontend/src/lib/publicRead.ts, apps/frontend/src/providers/AuthProvider.tsx, api/page.ts, alethical/api/routers/me.py, alethical/api/main.py, alethical/api/request_admission.py, alethical/api/services/ask_router.py, alethical/pipeline/rag_ingest.py, alethical/logging.py, alethical/monitoring.py, railway.json, vercel.json, apps/frontend/metro.config.js, patches/@expo__metro-config@57.0.7.patch, pnpm-workspace.yaml, pnpm-lock.yaml, railpack.json, Dockerfile.backend, alethical/pipeline/tv_ad_redaction.py, alethical/assets/fonts/* -->
+<!-- describes: apps/alethical-ai/vercel.json, alethical/api/services/candidate_claim_email.py, alethical/alembic/versions/0068_profile_claim_review.py, alethical/release.py, alethical/api/main.py, apps/frontend/public/index.html, apps/frontend/App.tsx, apps/frontend/src/components/AppErrorBoundary.tsx, apps/frontend/src/data/api.ts, apps/frontend/src/hooks/useAppQueries.ts, apps/frontend/src/lib/authRestore.ts, apps/frontend/src/lib/publicRead.ts, apps/frontend/src/providers/AuthProvider.tsx, api/page.ts, alethical/api/routers/me.py, alethical/api/main.py, alethical/api/request_admission.py, alethical/api/services/ask_router.py, alethical/pipeline/rag_ingest.py, alethical/logging.py, alethical/monitoring.py, railway.json, vercel.json, apps/frontend/metro.config.js, patches/@expo__metro-config@57.0.7.patch, pnpm-workspace.yaml, pnpm-lock.yaml, railpack.json, Dockerfile.backend, alethical/pipeline/tv_ad_redaction.py, alethical/assets/fonts/* -->
 
 # Production setup and recovery
 
@@ -21,7 +21,7 @@ own source:
 | Part                                   | Lives in                                                        | Public address                                                                                                   | Normal release                                          |
 | -------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | Web app                                | Vercel project `alethical-web`                                  | `https://www.alethical.com`                                                                                      | Vercel watches `main`                                   |
-| Alethical.AI web app              | Vercel project `alethical-finance`, folder `apps/finance`       | `https://alethical.ai`; also `https://alethical-finance.vercel.app` | A person deploys from `main` ([§ Alethical.AI](#alethical-finance)) |
+| Alethical.AI web app              | Vercel project `alethical-finance`, folder `apps/alethical-ai`       | `https://alethical.ai`; also `https://alethical-finance.vercel.app` | A person deploys from `main` ([§ Alethical.AI](#alethical-finance)) |
 | API                                    | Railway service `alethical-api`, `production` environment       | `https://api.alethical.com` through Cloudflare; Railway origin `https://alethical-api-production.up.railway.app` | Railway watches `main`, and sometimes misses a push      |
 | Database, sign-in, stored source files | Supabase project `naakzorbkqqgbsreulqi`                         | Supabase project URL                                                                                             | Settings and migrations, not a code release             |
 | Ingestion                              | GitHub's vote refresh plus commands run from a trusted computer | Writes to Supabase                                                                                               | Automatic vote refresh or deliberate production command |
@@ -530,7 +530,7 @@ retired one is removed on start (`apps/frontend/src/lib/serviceWorkerCleanup.ts`
 ## Alethical.AI
 
 Alethical.AI's web app is the `alethical-finance` Vercel project in the `alethical`
-team, built from `apps/finance` with that folder's `vercel.json`. Its primary address is
+team, built from `apps/alethical-ai` with that folder's `vercel.json`. Its primary address is
 `https://alethical.ai`. Porkbun is its registrar and DNS provider. The root uses the 2 addresses
 recommended by Vercel, and `www` uses the project's Vercel `CNAME`. Vercel permanently
 redirects `www.alethical.ai`, `alethicalfinance.com`, `www.alethicalfinance.com` and
@@ -543,7 +543,7 @@ The 6 build settings are public values: `VITE_SUPABASE_URL`,
 `VITE_GOOGLE_SIGN_IN`, `VITE_EMAIL_SIGN_IN`, and `VITE_FINANCE_SCREENS`.
 Email and Google sign-in use the shared Supabase project. Turn on `VITE_EMAIL_SIGN_IN` for email/password, signup, and recovery, and `VITE_GOOGLE_SIGN_IN` for Google. With `VITE_FINANCE_SCREENS=on`, eligible accounts open the requested research page. The landing page and sign-in also work when the research screens are off.
 
-The project's Root Directory setting is `apps/finance`, so Vercel builds that folder with
+The project's Root Directory setting is `apps/alethical-ai`, so Vercel builds that folder with
 its own `vercel.json`, which installs from the repository root. The project is not connected
 to GitHub yet: Vercel requires the account's own GitHub login connection first. Until it is,
 deploy from the repository root of a clean checkout of `main`, linked to the project with
@@ -577,7 +577,7 @@ Before anyone can sign in at that address:
    [repo-and-service-settings.md § Supabase sign-in](repo-and-service-settings.md#supabase-sign-in).
 3. `VITE_GOOGLE_SIGN_IN` is set to `on` and the app deployed again.
 
-Account creation and password recovery use the existing shared Supabase sender and templates. Test with an authorized mailbox through the branded .ai form. The retired investor code and its sessions cannot open a research page. Verify a named editor and an ordinary reader separately, including their access to private originals and their own saved work. [Alethical.AI access](../architecture/alethical-finance-architecture.md#3-access) owns the permission rules.
+Account creation and password recovery use the existing shared Supabase sender and templates. Test with an authorized mailbox through the branded .ai form. The retired investor code and its sessions cannot open a research page. Verify a named editor and an ordinary reader separately, including their access to private originals and their own saved work. [Alethical.AI access](../architecture/alethical-ai-architecture.md#3-access) owns the permission rules.
 
 The former address remains in the API and Supabase settings so it can serve the app
 again if the redirect needs to be rolled back. Remove the redirect in Vercel before

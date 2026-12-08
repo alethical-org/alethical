@@ -1,8 +1,8 @@
-"""Hold Alethical Finance's emailed sign-in codes and their challenges, only as hashes.
+"""Hold Alethical.AI's emailed sign-in codes and their challenges, only as hashes.
 
 Alethical sends its own codes, and only to an address on the access list, so
-answering a request never reveals whether an address is a Finance client
-(docs/architecture/alethical-finance-architecture.md §3). A code is never stored,
+answering a request never reveals whether an address is an Alethical.AI client
+(docs/architecture/alethical-ai-architecture.md §3). A code is never stored,
 only its salted hash, with an expiry. Each code request's challenge is stored only
 as a SHA-256, pointing at the code it proves, with its own count of wrong tries.
 Rows stay for 2 days so the sending caps can count them.

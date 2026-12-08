@@ -1,0 +1,54 @@
+import { useEffect } from 'react';
+import { useResearchSession } from '../auth/session';
+import { examples } from '../investigation/dashboardMatches';
+import { investigate } from '../investigation/navigation';
+import { ResearchCards } from '../investigation/ResearchDirectory';
+import { media, topics } from '../investigation/researchTopics';
+import { withFrom } from '../returnContext';
+import { Link, navigate, useLocation } from '../router';
+import { useBand } from '../ui/band';
+import { RecordLookup } from '../search/RecordLookup';
+import { WorkspaceNav } from '../workspace/WorkspaceNav';
+import '../investigation/investigation.css';
+import '../investigation/discovery.css';
+import './dashboard.css';
+
+export function Dashboard() {
+  const location = useLocation();
+  const here = location.pathname + location.search;
+  const { canUseWorkspace } = useResearchSession();
+  useEffect(() => {
+    if (window.location.hash === '#following')
+      navigate('/following' + location.search, { replace: true });
+  }, [location.hash, location.search]);
+  const band = useBand();
+  const privateLinks = canUseWorkspace && <WorkspaceNav variant="dashboard" />;
+  return (
+    <main id="main" className="f-page dashboard">
+      {band === 'computer' && privateLinks}
+      <div className="dashboard-body">
+        <h1 tabIndex={-1}>Dashboard</h1>
+        {band !== 'computer' && privateLinks}
+        <section className="inv-research-region" aria-labelledby="dashboard-mn">
+          <h2 id="dashboard-mn">Minnesota</h2>
+          <ResearchCards items={topics} from={here} />
+        </section>
+        <section className="inv-research-region" aria-labelledby="dashboard-us">
+          <h2 id="dashboard-us">United States</h2>
+          <ResearchCards items={[media]} from={here} />
+        </section>
+        <RecordLookup dashboard />
+        <section className="inv-examples">
+          <h2>Explore Minnesota campaign money</h2>
+          <div className="inv-links">
+            {examples.map((q) => (
+              <Link key={q} to={withFrom(investigate(q), here)}>
+                {q}
+              </Link>
+            ))}
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}

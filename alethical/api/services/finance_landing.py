@@ -2,7 +2,7 @@
 
 Each count is read live from the current published copy of its source and is
 refused, never reported as 0, when it cannot be read
-(docs/architecture/alethical-finance-architecture.md §9). Counts are of records,
+(docs/architecture/alethical-ai-architecture.md §9). Counts are of records,
 never money, and each names its source and the years it covers, so a reader
 never takes a count of rows for a count of donations or ads.
 
@@ -212,7 +212,9 @@ def _roll_calls(db: Session, session_ids) -> int | None:
                 .where(m.Bill.session_id.in_(session_ids))
             )
     except Exception as exc:  # noqa: BLE001 -- the bill count still stands
-        logger.warning("Finance landing roll calls unreadable: %s", type(exc).__name__)
+        logger.warning(
+            "Alethical.AI landing roll calls unreadable: %s", type(exc).__name__
+        )
         return None
     return count or None
 
@@ -371,7 +373,7 @@ def landing_counts(db: Session) -> dict[str, dict]:
         except Exception as exc:  # noqa: BLE001 -- 1 failure never hides another count
             db.rollback()
             logger.warning(
-                "Finance landing count %s unreadable: %s", key, type(exc).__name__
+                "Alethical.AI landing count %s unreadable: %s", key, type(exc).__name__
             )
             count = _unavailable(unit, source, UNREADABLE)
         result[key] = asdict(count)

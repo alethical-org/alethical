@@ -1,4 +1,4 @@
-"""The Finance dropdown's names and links, without full-directory calculations.
+"""The Alethical.AI dropdown's names and links, without full-directory calculations.
 
 Name matching, source eligibility and ordering stay shared with complete searches.
 Bill suggestions use literal words; the full bill search retains spelling expansion.

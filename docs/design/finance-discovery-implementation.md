@@ -1,7 +1,7 @@
-# Finance search and record clarity
+# Alethical.AI search and record clarity
 
-Approved scope: Lobbying design, Finance identifier wording and shared search and
-list defaults across Finance, including implementation and verification. The
+Approved scope: Lobbying design, Alethical.AI identifier wording and shared search and
+list defaults across Alethical.AI, including implementation and verification. The
 current chat owns delivery; work stays in its retained checkout.
 Delivery and acceptance are tracked in [issue 2911](https://github.com/alethical-org/alethical/issues/2911).
 
@@ -23,7 +23,7 @@ Delivery and acceptance are tracked in [issue 2911](https://github.com/alethical
   without repeating their headings.
 - Directory membership does not prove current representation. Missing report,
   missing amount and conflicting reports are different states; none becomes zero.
-- Identifier labels and visibility follow the [Finance app guide](../product-onboarding/finance-app-guide.md).
+- Identifier labels and visibility follow the [Alethical.AI app guide](../product-onboarding/alethical-ai-app-guide.md).
   Technical keys and source quotations are preserved.
 
 ## Delivery dependencies and ownership
@@ -100,16 +100,16 @@ review are complete. Release checks and live acceptance remain open in
 - Scope differences are intentional: Campaign money and Lobbying keep existing
   current-release endpoints; record-local searches, explicit All-recipient filters,
   and Money connections mode tabs are not widened. No new matching or identity rule.
-- Final local Finance suite passed 925 tests in 51 files; 30 focused backend
+- Final local Alethical.AI suite passed 925 tests in 51 files; 30 focused backend
   tests passed. Production build, built-link checks and return-link guard passed.
-  The design lint finding for Inter is the approved Finance typeface exception.
+  The design lint finding for Inter is the approved Alethical.AI typeface exception.
   Independent review accepted the corrected Media version and stale-count paths.
   Current-head CI and production acceptance remain pending.
 
 
 ## ID visibility follow-up
 
-The Finance app guide owns the rule: identity review and Alethical IDs stay in the
+The Alethical.AI app guide owns the rule: identity review and Alethical IDs stay in the
 background; importer entry positions also stay out of source details. Public profiles,
 source facts and official IDs remain. No backend records or access rules change.
 

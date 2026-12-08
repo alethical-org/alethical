@@ -855,6 +855,6 @@ write path if a real product need appears.
 - [Issue #803](https://github.com/alethical-org/alethical/issues/803) — the issue this
   document answers
 
-## Private Finance workspace
+## Private Alethical.AI workspace
 
-Saved questions, clients and matters, watches, draft reports, report versions and frozen evidence sets belong to the named Finance account’s provider subject. Other accounts cannot open these private records. Disabling the account blocks future reads and exports. It preserves the saved reports. Include this workspace and its request receipts in a manual erasure for that provider subject. Read the [workspace contract](../implementation/investigation-workspace.md).
+Saved questions, clients and matters, watches, draft reports, report versions and frozen evidence sets belong to the named Alethical.AI account’s provider subject. Other accounts cannot open these private records. Disabling the account blocks future reads and exports. It preserves the saved reports. Include this workspace and its request receipts in a manual erasure for that provider subject. Read the [workspace contract](../implementation/investigation-workspace.md).

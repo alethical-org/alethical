@@ -2647,7 +2647,7 @@ def test_publication_crash_before_pruning_keeps_retry_work(
 def test_publishing_writes_the_graph_summary_and_pruning_removes_it(
     db, board, store
 ) -> None:
-    """The Finance graph's groups are written with the rows and go with them.
+    """The Alethical.AI graph's groups are written with the rows and go with them.
 
     Written inside the publish transaction, so the live pointer never names a
     snapshot without its summary; counted against the raw rows the graph reads,

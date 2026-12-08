@@ -1,6 +1,6 @@
-"""Finance's own checks on original station files: the review's rules applied to
+"""Alethical.AI's own checks on original station files: the review's rules applied to
 the original's own text, append-only rows keyed by exact version, every check in
-Finance's reads, no trace of who made one, and alethical.com left untouched."""
+Alethical.AI's reads, no trace of who made one, and alethical.com left untouched."""
 
 # ruff: noqa: F811 -- pytest fixtures arrive as parameters named after the imports
 
@@ -58,7 +58,7 @@ PAGE_2 = (
     "Invoice date: 10/01/2026. Agent: Northern Buying Group. "
     "Paid for by Example River Committee."
 )
-# What no Finance answer may carry about a check: who made it, whether a team
+# What no Alethical.AI answer may carry about a check: who made it, whether a team
 # account did, or the private notes behind it.
 CHECK_PRIVATE = {"made_by_alethical_team", "evidence", "withdrawal_reason"}
 
@@ -185,7 +185,7 @@ def _fact(**changes):
 
 
 def _connect(db, document, kind, target_id, *, quote, page=1, account=CLIENT, **data):
-    """A connection made the way the Finance app makes one: preview, then save
+    """A connection made the way the Alethical.AI app makes one: preview, then save
     with the preview's fingerprint."""
     preview = checks.target_preview(
         db,
@@ -253,7 +253,7 @@ def test_a_fact_is_quoted_from_the_original_text_on_its_named_page(original):
             )
         ],
         "correctness review": [_fact(correctness_reviewed=False)],
-        # Finance has no public pages: no publication or privacy approval.
+        # Alethical.AI has no public pages: no publication or privacy approval.
         "their own fields": [
             _fact(publication_approved=True),
             _fact(privacy_reviewed=True),
@@ -290,7 +290,7 @@ def test_an_agency_address_needs_finances_own_check_of_the_name_on_this_version(
     )
     with pytest.raises(ValueError, match="checked agency name on this version"):
         checks.add_fact(db, CLIENT, key, version, address)
-    # A public copy's check of the name never stands in for Finance's own.
+    # A public copy's check of the name never stands in for Alethical.AI's own.
     copy = approved(db, (original.document, original.store))
     review.add_fact(db, copy.id, ACTOR, fact())
     with pytest.raises(ValueError, match="checked agency name on this version"):
@@ -409,7 +409,7 @@ def test_an_expense_connection_copies_the_exact_row_without_a_review_link(origin
         )
     row = checks.add_connection(db, CLIENT, key, version, data)
     assert row.target_snapshot["source_row"]["amount"] == "17378.2500"
-    # alethical.com's review links are its own; a Finance check writes none.
+    # alethical.com's review links are its own; an Alethical.AI check writes none.
     assert db.scalar(select(func.count()).select_from(m.FCCExpenseLink)) == links
 
     def expense():
@@ -467,7 +467,7 @@ def test_a_correction_is_a_new_row_and_a_withdrawal_is_set_once(original):
         checks.withdraw(db, m.FinanceTVFact, old.id, "Again")
     with pytest.raises(LookupError):
         checks.withdraw(db, m.FinanceTVFact, uuid.uuid4(), "Missing")
-    # A public copy check withdraws only in Finance; its source row stays checked.
+    # A public copy check withdraws only in Alethical.AI; its source row stays checked.
     copy = approved(db, (original.document, original.store))
     copy_fact = review.add_fact(db, copy.id, ACTOR, fact())
     checks.withdraw(db, m.FinanceTVFact, copy_fact.id, "Wrong value")
@@ -793,7 +793,7 @@ def test_alethical_com_answers_are_identical_with_and_without_finance_checks(
     document = held["document"]
     facility, file_id = reader.identity(held["second"])
     second = db.get(m.FCCDocument, (facility, file_id, held["second_version"]))
-    # Everything Finance's checks need exists before the first reading: text on
+    # Everything Alethical.AI's checks need exists before the first reading: text on
     # each page quoted, and an older version of the second file.
     _read(db, document, {2: PAGE_2})
     older = m.FCCDocument(
@@ -857,7 +857,7 @@ def test_alethical_com_answers_are_identical_with_and_without_finance_checks(
     db.commit()
     before = answers()
     assert all(status in (200, 404) for status, _ in before.values()), before
-    # Finance checks of every kind: on the approved copy's own version, on an
+    # Alethical.AI checks of every kind: on the approved copy's own version, on an
     # older version of another file, corrected and withdrawn.
     key, version = held["key"], document.content_hash
     name = checks.add_fact(
@@ -906,14 +906,16 @@ def test_alethical_com_answers_are_identical_with_and_without_finance_checks(
         quote="Agency: Example Media.",
     )
     checks.withdraw(db, m.FinanceTVConnection, withdrawn.id, "Not related")
-    # Every kind of public-copy check can also be withdrawn in Finance, without
+    # Every kind of public-copy check can also be withdrawn in Alethical.AI, without
     # changing any public route, including copy review and suggestions.
     for copied in db.scalars(select(m.TVAdFact).where(m.TVAdFact.status == "checked")):
-        checks.withdraw(db, m.FinanceTVFact, copied.id, "Finance-only correction")
+        checks.withdraw(db, m.FinanceTVFact, copied.id, "Alethical.AI-only correction")
     for copied in db.scalars(
         select(m.TVAdConnection).where(m.TVAdConnection.status == "checked")
     ):
-        checks.withdraw(db, m.FinanceTVConnection, copied.id, "Finance-only correction")
+        checks.withdraw(
+            db, m.FinanceTVConnection, copied.id, "Alethical.AI-only correction"
+        )
     db.commit()
     assert answers() == before
     # The checks were present for the whole second reading.
@@ -1234,7 +1236,7 @@ def test_finance_withdrawal_removes_a_copy_facts_history_only_in_finance(origina
         ACTOR,
         {**fact(), "supersedes_id": str(old.id), "qualifier": "Agency as printed"},
     )
-    # Corrected values can be withdrawn from Finance history independently.
+    # Corrected values can be withdrawn from Alethical.AI history independently.
     checks.withdraw(db, m.FinanceTVFact, old.id, "Wrong value")
     standing = next(
         item

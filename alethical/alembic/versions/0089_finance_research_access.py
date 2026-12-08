@@ -1,4 +1,4 @@
-"""Add private operator-managed Finance research accounts and revocable sessions.
+"""Add private operator-managed Alethical.AI research accounts and revocable sessions.
 
 Only new tables are created. No existing user, access entry or record changes.
 Undo by reverting application code, then downgrading; dropping these tables ends

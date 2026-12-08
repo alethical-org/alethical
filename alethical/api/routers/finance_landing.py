@@ -1,6 +1,6 @@
 """Alethical.AI's public landing-page counts. No sign-in: the page is public.
 
-Under ``/api/v1/finance/`` like every Finance route, but the 1 public exception to
+Under ``/api/v1/finance/`` like every Alethical.AI route, but the 1 public exception to
 its private, uncached answers (``PUBLIC_EXCEPTIONS`` in ``alethical/api/problems.py``):
 anonymous and the same for everyone, so it takes the short public cache window. Each
 count is read live (``alethical/api/services/finance_landing.py``).

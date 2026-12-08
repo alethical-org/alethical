@@ -1,11 +1,11 @@
-# National FCC political files in Finance
+# National FCC political files in Alethical.AI
 
-<!-- describes: scripts/national_fcc_objects.py, scripts/national_fcc_collect.py, .github/workflows/national-fcc-pdf-census.yml, scripts/national_fcc_db.py, alethical/api/services/finance_national_files.py, alethical/api/services/finance_national_search.py, scripts/national_fcc_search.py, scripts/national_fcc_history.py, .github/workflows/national-fcc-history.yml, apps/finance/src/pages/media/NationalFile.tsx -->
+<!-- describes: scripts/national_fcc_objects.py, scripts/national_fcc_collect.py, .github/workflows/national-fcc-pdf-census.yml, scripts/national_fcc_db.py, alethical/api/services/finance_national_files.py, alethical/api/services/finance_national_search.py, scripts/national_fcc_search.py, scripts/national_fcc_history.py, .github/workflows/national-fcc-history.yml, apps/alethical-ai/src/pages/media/NationalFile.tsx -->
 
-Finance members search every indexed filing on **Media buys** and open each verified
+Alethical.AI members search every indexed filing on **Media buys** and open each verified
 original. The 3 Minnesota stations keep their existing folders, checks and connections. National files
 do not establish payments or add to spending totals. Private researchers can restore the
-national index, including entries without an original. The [Finance architecture](../architecture/alethical-finance-architecture.md#6-media-buys)
+national index, including entries without an original. The [Alethical.AI architecture](../architecture/alethical-ai-architecture.md#6-media-buys)
 owns member access and coverage. The import itself collects nothing new; the
 [filing inventory](#keep-the-filing-inventory-current) follows the FCC's history separately.
 
@@ -100,9 +100,9 @@ Run `python scripts/national_fcc_collect.py status` for the current accounting, 
 never-checked filings by folder year in the order the run takes them, and
 `export --out FILE` for each filing's settled outcome.
 
-## Finance search file
+## Alethical.AI search file
 
-Finance answers Media buys searches from 1 read-only SQLite file that covers every indexed
+Alethical.AI answers Media buys searches from 1 read-only SQLite file that covers every indexed
 filing, so the index rows never enter Supabase. Each filing carries 1 PDF state: saved (an
 archive release original, a census save or a Minnesota station copy), unavailable (a
 confirmed census outcome) or unchecked. Minnesota copies open the existing TV station file
@@ -148,7 +148,7 @@ because a full-inventory build needs about 25 GB of scratch space at its peak.
    for and keeps its current copy when the active release has another format. Withdraw by
    activating the previous release the same way.
 
-The **Publish the Finance national FCC search** workflow runs `release` at 05:41 and
+The **Publish the Alethical.AI national FCC search** workflow runs `release` at 05:41 and
 17:41 UTC. It computes the inputs digest first and stops, without restoring, downloading,
 building or uploading anything, when the digest equals the active release's. Any other
 change, including a corrected census outcome that leaves the saved, unavailable and
@@ -290,7 +290,7 @@ originals list and the file reader only while that server has no ready copy of t
 search file, for example in the first minutes after it starts.
 
 Search previews return up to 5 rows and full pages up to 25. Search waits briefly for
-typing to pause, and Finance can reuse an identical answer for the same account for 1
+typing to pause, and Alethical.AI can reuse an identical answer for the same account for 1
 minute. Adding the source version to the current list address does not trigger another
 fetch.
 
