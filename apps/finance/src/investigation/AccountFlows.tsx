@@ -1,4 +1,5 @@
-import { apiPath, useRead } from '../api/read';
+import { useResearchList } from './useResearchList';
+import { apiPath } from '../api/read';
 import { useAddressState } from '../ui/addressState';
 import {
   DataGrid,
@@ -9,6 +10,7 @@ import {
   FiledSource,
   ReadStatus,
   PageButtons,
+  PreviousSearch,
 } from './accountControls';
 type Flow = {
   amount: string | null;
@@ -77,7 +79,7 @@ export function AccountFlows({
         : { tab: 'contributions', category: 'between' }),
     },
   );
-  const read = useRead<Flow>(path, { keepPrevious: true });
+  const read = useResearchList<Flow>(path);
   const d = read.data;
   const go = (st: string, camp = '', filer = '') =>
     set({ st, camp, filer, offset: '' }, { replace: false });
@@ -97,8 +99,12 @@ export function AccountFlows({
         </>
       )}
       <ReadStatus failed={read.failed} loaded={!!d} retry={read.retry} />
+      <PreviousSearch query={read.retainedQuery} />
       {d && (
-        <>
+        <div
+          inert={read.retainedQuery !== null}
+          aria-hidden={read.retainedQuery !== null || undefined}
+        >
           {between && d.confirmed && (
             <p>
               Confirmed transfers · {d.confirmed.records.toLocaleString('en-US')} ·{' '}
@@ -227,7 +233,7 @@ export function AccountFlows({
             </p>
           ))}
           <PageButtons offset={offset} more={d.has_more} onPage={onPage} />
-        </>
+        </div>
       )}
     </section>
   );

@@ -265,3 +265,29 @@ it('keeps reported spend, invoice, station log and receipt distinct', async () =
   expect(host.textContent).toContain('12 spot times');
   expect(host.textContent).toContain('4228.75');
 });
+
+it('labels earlier vendor matches with their own name and disables them after a failed search', async () => {
+  vi.stubGlobal('fetch', async (input: string) => {
+    const u = new URL(input);
+    const query = u.searchParams.get('q');
+    if (query === 'Next') return Response.json({ detail: 'Unavailable' }, { status: 503 });
+    const rows =
+      query === 'Earlier' && u.pathname.endsWith('/vendor-ranking')
+        ? [{ name: 'Earlier printing', amount: '10', records: 1 }]
+        : [];
+    return Response.json({
+      data: { state: 'ready', rows, years: [2026], services: [], items: [] },
+    });
+  });
+  await act(async () => {
+    navigate('/research/vendors?q=Earlier');
+    root.render(<VendorJourney tab="overview" />);
+  });
+  await flush();
+  expect(host.textContent).toContain('Earlier printing');
+  await act(async () => navigate('/research/vendors?q=Next'));
+  await flush();
+  expect(host.textContent).not.toContain('Vendors matching “Next”');
+  expect(host.textContent).toContain('Showing previous results for “Earlier”');
+  expect(host.querySelector('[inert]')?.textContent).toContain('Earlier printing');
+});

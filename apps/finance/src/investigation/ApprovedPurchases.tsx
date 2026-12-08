@@ -1,5 +1,6 @@
+import { useResearchList } from './useResearchList';
 import { hrefFor } from '../routes';
-import { apiPath, useRead } from '../api/read';
+import { apiPath } from '../api/read';
 import { useAddressState } from '../ui/addressState';
 import {
   committeePage,
@@ -11,6 +12,7 @@ import {
   RecordLink,
   SearchNames,
   usd,
+  PreviousSearch,
 } from './accountControls';
 
 type Row = {
@@ -116,7 +118,7 @@ export function ApprovedPurchases({
     version: offset ? a.aversion : undefined,
     filing: a.afil,
   });
-  const read = useRead<A>(path, { keepPrevious: true });
+  const read = useResearchList<A>(path);
   const data = read.data;
   return (
     <section className="acct-section">
@@ -152,203 +154,209 @@ export function ApprovedPurchases({
         retry={() => (offset ? set({ apage: '', aversion: '' }) : read.retry())}
         loaded={!!data}
       />
-      {data && (
-        <>
-          <p role="status">
-            {data.state === 'unavailable'
-              ? 'No checked filing is held for this selection'
-              : `${data.records?.toLocaleString('en-US')} itemized rows · ${usd(data.paid)} reported paid · ${usd(data.unpaid)} reported unpaid`}
-          </p>
-          {(data.state === 'partial' || data.coverage.overlapping > 0) && (
-            <p>Coverage is partial for the selected year. Figures cover the filings checked</p>
-          )}
-          {!!data.groups?.length && (
-            <details>
-              <summary>Totals by paying party, benefiting campaign and vendor</summary>
+      <PreviousSearch query={read.retainedQuery} />
+      <div
+        inert={read.retainedQuery !== null}
+        aria-hidden={read.retainedQuery !== null || undefined}
+      >
+        {data && (
+          <>
+            <p role="status">
+              {data.state === 'unavailable'
+                ? 'No checked filing is held for this selection'
+                : `${data.records?.toLocaleString('en-US')} itemized rows · ${usd(data.paid)} reported paid · ${usd(data.unpaid)} reported unpaid`}
+            </p>
+            {(data.state === 'partial' || data.coverage.overlapping > 0) && (
+              <p>Coverage is partial for the selected year. Figures cover the filings checked</p>
+            )}
+            {!!data.groups?.length && (
+              <details>
+                <summary>Totals by paying party, benefiting campaign and vendor</summary>
+                <DataGrid
+                  columns={[
+                    'Paying party',
+                    'Benefiting campaign',
+                    'Vendor',
+                    'Filed rows',
+                    'Reported amount',
+                  ]}
+                  rows={data.groups.map((g) => ({
+                    key: [g.payer, g.candidate, g.vendor].join(':'),
+                    cells: [
+                      <RecordLink to={committeePage(g.payer, data.year, 'approved')}>
+                        {g.payer_name}
+                      </RecordLink>,
+                      <RecordLink to={committeePage(g.candidate, data.year, 'inkind')}>
+                        {g.candidate_name}
+                      </RecordLink>,
+                      <RecordLink
+                        to={hrefFor(
+                          'research-topic',
+                          { topic: 'vendors' },
+                          {
+                            tab: 'payments',
+                            vendor: g.vendor,
+                            year: String(data.year),
+                          },
+                        )}
+                      >
+                        {g.vendor}
+                      </RecordLink>,
+                      String(g.records),
+                      <>
+                        {usd(g.total)}
+                        <small>
+                          {Number(g.unpaid) === 0
+                            ? 'All reported paid · Unpaid $0'
+                            : 'Paid ' + usd(g.paid) + ' · Unpaid ' + usd(g.unpaid)}
+                        </small>
+                        <details>
+                          <summary>Exact amounts</summary>Paid {usd(g.paid, true)} · Unpaid{' '}
+                          {usd(g.unpaid, true)} · Total {usd(g.total, true)}
+                        </details>
+                      </>,
+                    ],
+                  }))}
+                />
+              </details>
+            )}
+            {data.filing?.reported_non_itemized && (
+              <p>
+                Non-itemized total in this filing ·{' '}
+                {usd(data.filing.reported_non_itemized.total, true)}
+              </p>
+            )}
+            {!!data.other_editions?.length && (
+              <nav aria-label="Other editions of this filing">
+                {data.other_editions.map((e) => (
+                  <button
+                    key={e.filing}
+                    onClick={() =>
+                      set({
+                        afil: e.filing,
+                        apage: '',
+                        aversion: '',
+                        asort: 'filing',
+                      })
+                    }
+                  >
+                    {e.amendment ? 'Amendment ' + e.amendment : 'Original filing'}
+                  </button>
+                ))}
+              </nav>
+            )}
+            {data.rows.length > 0 && (
               <DataGrid
                 columns={[
+                  'Date',
                   'Paying party',
                   'Benefiting campaign',
-                  'Vendor',
-                  'Filed rows',
-                  'Reported amount',
+                  'Vendor and purpose',
+                  'Reported paid',
+                  'Source',
                 ]}
-                rows={data.groups.map((g) => ({
-                  key: [g.payer, g.candidate, g.vendor].join(':'),
+                rows={data.rows.map((r) => ({
+                  key: r.filing + ':' + r.ordinal,
                   cells: [
-                    <RecordLink to={committeePage(g.payer, data.year, 'approved')}>
-                      {g.payer_name}
+                    day(r.date),
+                    <RecordLink to={committeePage(r.payer, data.year, 'approved')}>
+                      {r.payer_name}
                     </RecordLink>,
-                    <RecordLink to={committeePage(g.candidate, data.year, 'inkind')}>
-                      {g.candidate_name}
+                    <RecordLink to={committeePage(r.candidate, data.year, 'inkind')}>
+                      {r.candidate_name}
                     </RecordLink>,
-                    <RecordLink
-                      to={hrefFor(
-                        'research-topic',
-                        { topic: 'vendors' },
-                        {
-                          tab: 'payments',
-                          vendor: g.vendor,
-                          year: String(data.year),
-                        },
-                      )}
-                    >
-                      {g.vendor}
-                    </RecordLink>,
-                    String(g.records),
                     <>
-                      {usd(g.total)}
-                      <small>
-                        {Number(g.unpaid) === 0
-                          ? 'All reported paid · Unpaid $0'
-                          : 'Paid ' + usd(g.paid) + ' · Unpaid ' + usd(g.unpaid)}
-                      </small>
-                      <details>
-                        <summary>Exact amounts</summary>Paid {usd(g.paid, true)} · Unpaid{' '}
-                        {usd(g.unpaid, true)} · Total {usd(g.total, true)}
-                      </details>
+                      <RecordLink
+                        to={hrefFor(
+                          'research-topic',
+                          { topic: 'vendors' },
+                          {
+                            tab: 'payments',
+                            vendor: r.vendor,
+                            year: String(data.year),
+                          },
+                        )}
+                      >
+                        {r.vendor}
+                      </RecordLink>
+                      <small>{r.purpose || 'Purpose unclear in the filing'}</small>
                     </>,
+                    <span className="acct-amount">{usd(r.paid)}</span>,
+                    <details>
+                      <summary>Filing details</summary>
+                      <p>
+                        Paid {usd(r.paid, true)} · Unpaid {usd(r.unpaid, true)} · Total{' '}
+                        {usd(r.total, true)}
+                      </p>
+                      <p>
+                        {day(r.period_start)} to {day(r.period_end)} ·{' '}
+                        {r.amendment ? 'Amendment ' + r.amendment : 'Original'}
+                      </p>
+                      <FiledSource url={r.source}>View filing, page {r.page}</FiledSource>
+                      {!a.afil && (
+                        <p>
+                          <button
+                            onClick={() =>
+                              set({
+                                afil: r.filing,
+                                apage: '',
+                                aversion: '',
+                                asort: 'filing',
+                              })
+                            }
+                          >
+                            Open this filing
+                          </button>
+                        </p>
+                      )}
+                    </details>,
                   ],
                 }))}
               />
-            </details>
-          )}
-          {data.filing?.reported_non_itemized && (
-            <p>
-              Non-itemized total in this filing ·{' '}
-              {usd(data.filing.reported_non_itemized.total, true)}
-            </p>
-          )}
-          {!!data.other_editions?.length && (
-            <nav aria-label="Other editions of this filing">
-              {data.other_editions.map((e) => (
-                <button
-                  key={e.filing}
-                  onClick={() =>
-                    set({
-                      afil: e.filing,
-                      apage: '',
-                      aversion: '',
-                      asort: 'filing',
-                    })
-                  }
-                >
-                  {e.amendment ? 'Amendment ' + e.amendment : 'Original filing'}
-                </button>
-              ))}
-            </nav>
-          )}
-          {data.rows.length > 0 && (
-            <DataGrid
-              columns={[
-                'Date',
-                'Paying party',
-                'Benefiting campaign',
-                'Vendor and purpose',
-                'Reported paid',
-                'Source',
-              ]}
-              rows={data.rows.map((r) => ({
-                key: r.filing + ':' + r.ordinal,
-                cells: [
-                  day(r.date),
-                  <RecordLink to={committeePage(r.payer, data.year, 'approved')}>
-                    {r.payer_name}
-                  </RecordLink>,
-                  <RecordLink to={committeePage(r.candidate, data.year, 'inkind')}>
-                    {r.candidate_name}
-                  </RecordLink>,
-                  <>
-                    <RecordLink
-                      to={hrefFor(
-                        'research-topic',
-                        { topic: 'vendors' },
-                        {
-                          tab: 'payments',
-                          vendor: r.vendor,
-                          year: String(data.year),
-                        },
-                      )}
-                    >
-                      {r.vendor}
-                    </RecordLink>
-                    <small>{r.purpose || 'Purpose unclear in the filing'}</small>
-                  </>,
-                  <span className="acct-amount">{usd(r.paid)}</span>,
-                  <details>
-                    <summary>Filing details</summary>
-                    <p>
-                      Paid {usd(r.paid, true)} · Unpaid {usd(r.unpaid, true)} · Total{' '}
-                      {usd(r.total, true)}
-                    </p>
-                    <p>
-                      {day(r.period_start)} to {day(r.period_end)} ·{' '}
-                      {r.amendment ? 'Amendment ' + r.amendment : 'Original'}
-                    </p>
-                    <FiledSource url={r.source}>View filing, page {r.page}</FiledSource>
-                    {!a.afil && (
-                      <p>
-                        <button
-                          onClick={() =>
-                            set({
-                              afil: r.filing,
-                              apage: '',
-                              aversion: '',
-                              asort: 'filing',
-                            })
-                          }
-                        >
-                          Open this filing
-                        </button>
-                      </p>
-                    )}
-                  </details>,
-                ],
-              }))}
+            )}
+            <PageButtons
+              offset={offset}
+              more={data.has_more}
+              onPage={(n) => set({ apage: String(n), aversion: data.version })}
             />
-          )}
-          <PageButtons
-            offset={offset}
-            more={data.has_more}
-            onPage={(n) => set({ apage: String(n), aversion: data.version })}
-          />
-          {candidate && data.related_support.some((s) => s.candidate_receipts.length > 0) && (
-            <h3>The party filings explain the same support the campaign received</h3>
-          )}
-          {candidate &&
-            data.related_support.map((s) => (
-              <div key={s.filing}>
-                {s.direct_contributions.length > 0 && (
-                  <details>
-                    <summary>Direct support reported by the party · Schedule B2A–CAN</summary>
-                    <DataGrid
-                      columns={['Date', 'Purpose', 'Cash', 'In kind', 'Original filing']}
-                      rows={s.direct_contributions.map((r, i) => ({
-                        key: String(i),
-                        cells: [
-                          day(r.date),
-                          r.purpose || 'Not stated',
-                          usd(r.cash, true),
-                          usd(r.in_kind, true),
-                          <FiledSource url={r.source}>Page {r.page}</FiledSource>,
-                        ],
-                      }))}
-                    />
-                  </details>
-                )}
-                {s.candidate_receipts.map((r) => (
-                  <p key={r.source + r.received_from}>
-                    The campaign reported receiving {usd(r.total, true)} from{' '}
-                    <RecordLink to={committeePage(r.received_from, data.year)}>
-                      party #{r.received_from}
-                    </RecordLink>{' '}
-                    · <FiledSource url={r.source}>Campaign receipt, page {r.page}</FiledSource>
-                  </p>
-                ))}
-              </div>
-            ))}
-        </>
-      )}
+            {candidate && data.related_support.some((s) => s.candidate_receipts.length > 0) && (
+              <h3>The party filings explain the same support the campaign received</h3>
+            )}
+            {candidate &&
+              data.related_support.map((s) => (
+                <div key={s.filing}>
+                  {s.direct_contributions.length > 0 && (
+                    <details>
+                      <summary>Direct support reported by the party · Schedule B2A–CAN</summary>
+                      <DataGrid
+                        columns={['Date', 'Purpose', 'Cash', 'In kind', 'Original filing']}
+                        rows={s.direct_contributions.map((r, i) => ({
+                          key: String(i),
+                          cells: [
+                            day(r.date),
+                            r.purpose || 'Not stated',
+                            usd(r.cash, true),
+                            usd(r.in_kind, true),
+                            <FiledSource url={r.source}>Page {r.page}</FiledSource>,
+                          ],
+                        }))}
+                      />
+                    </details>
+                  )}
+                  {s.candidate_receipts.map((r) => (
+                    <p key={r.source + r.received_from}>
+                      The campaign reported receiving {usd(r.total, true)} from{' '}
+                      <RecordLink to={committeePage(r.received_from, data.year)}>
+                        party #{r.received_from}
+                      </RecordLink>{' '}
+                      · <FiledSource url={r.source}>Campaign receipt, page {r.page}</FiledSource>
+                    </p>
+                  ))}
+                </div>
+              ))}
+          </>
+        )}
+      </div>
     </section>
   );
 }

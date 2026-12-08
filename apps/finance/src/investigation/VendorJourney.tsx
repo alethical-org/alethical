@@ -1,3 +1,5 @@
+import { useResearchList } from './useResearchList';
+import { PreviousSearch } from './accountControls';
 import { useState } from 'react';
 import { apiPath, useRead } from '../api/read';
 import { useFinanceSession } from '../auth/session';
@@ -817,7 +819,7 @@ export function VendorJourney({ tab }: { tab: string }) {
 function VendorSearchNames({ q, settings }: { q: string; settings: Settings }) {
   const loc = useLocation(),
     here = loc.pathname + loc.search;
-  const r = useRead<{
+  const r = useResearchList<{
     rows: { name: string | null; amount: string | null; records: number }[];
     has_more: boolean;
   }>(
@@ -826,9 +828,8 @@ function VendorSearchNames({ q, settings }: { q: string; settings: Settings }) {
       q,
       limit: 10,
     }),
-    { sharePending: true, keepPrevious: true },
   );
-  const approved = useRead<{
+  const approved = useResearchList<{
     year: number;
     rows: { vendor: string; page: number; source: string }[];
     has_more: boolean;
@@ -842,20 +843,24 @@ function VendorSearchNames({ q, settings }: { q: string; settings: Settings }) {
           limit: 25,
         })
       : null,
-    { sharePending: true, keepPrevious: true },
   );
   const names = [...new Set(approved.data?.rows.map((x) => x.vendor) ?? [])];
+  const samePrevious = r.retainedQuery !== null && r.retainedQuery === approved.retainedQuery;
+  const updating = r.retainedQuery !== null || approved.retainedQuery !== null;
   return (
     <section className="inv-card vj-panel">
-      <h2>Vendors matching “{q}”</h2>
+      <h2>{updating ? 'Vendor search results' : 'Vendors matching “' + q + '”'}</h2>
+      {samePrevious && <PreviousSearch query={r.retainedQuery} />}
       {r.loading && <p role="status">Loading payees…</p>}
       {r.failed && (
         <p role="alert">
           Couldn’t load payees <button onClick={r.retry}>Try again</button>
         </p>
       )}
+      {!samePrevious && <PreviousSearch query={r.retainedQuery} />}
       {r.data && (
-        <>
+        <div inert={r.retainedQuery !== null} aria-hidden={r.retainedQuery !== null || undefined}>
+          {updating && r.retainedQuery === null && <p>Vendors matching “{q}”</p>}
           <ul className="vj-rows">
             {r.data.rows
               .filter((x) => x.name)
@@ -874,16 +879,21 @@ function VendorSearchNames({ q, settings }: { q: string; settings: Settings }) {
               Show all matching vendors
             </Link>
           )}
-        </>
+        </div>
       )}
       {approved.failed && (
         <p role="alert">
           Couldn’t load approved spending <button onClick={approved.retry}>Try again</button>
         </p>
       )}
+      {!samePrevious && <PreviousSearch query={approved.retainedQuery} />}
       {names.length > 0 && (
-        <>
+        <div
+          inert={approved.retainedQuery !== null}
+          aria-hidden={approved.retainedQuery !== null || undefined}
+        >
           <h3>Approved spending for candidates</h3>
+          {updating && approved.retainedQuery === null && <p>Vendors matching “{q}”</p>}
           <ul className="vj-rows">
             {names.map((name) => (
               <li key={name}>
@@ -892,7 +902,7 @@ function VendorSearchNames({ q, settings }: { q: string; settings: Settings }) {
             ))}
           </ul>
           {approved.data?.has_more && <p>Names from the first 25 matching party purchases</p>}
-        </>
+        </div>
       )}
     </section>
   );

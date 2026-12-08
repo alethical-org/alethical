@@ -1,7 +1,8 @@
+import { useResearchList } from './useResearchList';
 import { hrefFor } from '../routes';
 import { SourcesAndUpdates } from '../ui/parts';
 import { useAccountSelection } from './AccountSelection';
-import { apiPath, useRead } from '../api/read';
+import { apiPath } from '../api/read';
 import {
   DataGrid,
   usd,
@@ -11,6 +12,7 @@ import {
   committeePage,
   ReadStatus,
   PageButtons,
+  PreviousSearch,
 } from './accountControls';
 
 type Row = {
@@ -119,7 +121,7 @@ export function PcrRecords({
     offset,
     version: offset ? version : undefined,
   });
-  const read = useRead<Data>(path, { keepPrevious: !reg });
+  const read = useResearchList<Data>(path, !reg);
   const d = read.data;
   const gifts = tab === 'reported-contributions';
   const reportTab = gifts
@@ -438,18 +440,24 @@ export function PcrRecords({
         failed={read.failed}
         retry={() => (offset && onPage ? onPage(0) : read.retry())}
       />
-      {body}
-      {sel.bar}
-      {d?.rows.length === 0 &&
-        tab !== 'overview' &&
-        !(tab === 'sources-and-coverage' && d.coverage) && (
-          <p>
-            {d.total === null ? 'No records are held for this selection' : 'No matching records'}
-          </p>
+      <PreviousSearch query={read.retainedQuery} />
+      <div
+        inert={read.retainedQuery !== null}
+        aria-hidden={read.retainedQuery !== null || undefined}
+      >
+        {body}
+        {sel.bar}
+        {d?.rows.length === 0 &&
+          tab !== 'overview' &&
+          !(tab === 'sources-and-coverage' && d.coverage) && (
+            <p>
+              {d.total === null ? 'No records are held for this selection' : 'No matching records'}
+            </p>
+          )}
+        {d && onPage && (
+          <PageButtons offset={offset} more={d.more} onPage={(n) => onPage(n, d.source_version)} />
         )}
-      {d && onPage && (
-        <PageButtons offset={offset} more={d.more} onPage={(n) => onPage(n, d.source_version)} />
-      )}
+      </div>
     </section>
   );
 }

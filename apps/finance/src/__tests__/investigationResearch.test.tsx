@@ -724,3 +724,104 @@ it('opens exactly the contribution group shown for the donor search and filing y
   ).toBe(true);
   expect(host.textContent).not.toContain('Browse records and sources');
 });
+
+it('distinguishes a missing original page from an original that can be retried', async () => {
+  const { SourceDocument } = await import('../investigation/SourceDocument');
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
+  vi.stubGlobal('fetch', fetcher);
+  await act(async () => {
+    root.render(<SourceDocument id="missing-original" />);
+  });
+  await wait();
+  expect(host.querySelector('h1')?.textContent).toBe('No original page with this address');
+  expect(host.textContent).not.toContain('Try again');
+  await act(async () => {
+    root.render(<SourceDocument id="temporarily-unavailable" />);
+  });
+  await wait();
+  expect(host.textContent).toContain('Try again');
+});
+
+it.each([
+  ['pcr', 'candidate-committees', 'Party units', 'party-units'],
+  ['campaign-finance', 'candidate-committees', 'Party units', 'party-units'],
+])(
+  'keeps a failed %s tab switch from labelling old candidate rows as party records',
+  async (topic, start, label, next) => {
+    vi.stubGlobal('fetch', async (input: string) => {
+      const u = new URL(input);
+      if (u.searchParams.get('tab') === next)
+        return Response.json({ detail: 'Unavailable' }, { status: 503 });
+      return Response.json({
+        data: {
+          ...accountResult(0),
+          year: 2026,
+          years: [2026],
+          total: 1,
+          rows: [
+            {
+              name: 'Candidate account only',
+              registration: '18334',
+              participation: 'Signed',
+              kind: 'candidate',
+              amount: '100',
+              year: 2026,
+            },
+          ],
+        },
+      });
+    });
+    await act(async () => {
+      navigate('/research/' + topic + '?tab=' + start);
+      root.render(<ResearchTopic topic={topic} />);
+    });
+    await wait();
+    expect(host.textContent).toContain('Candidate account only');
+    const tab = Array.from(host.querySelectorAll<HTMLElement>('[role="tab"]')).find(
+      (t) => t.textContent === label,
+    )!;
+    await act(async () => tab.click());
+    await wait();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('couldn’t be loaded');
+    expect(host.textContent).not.toContain('Candidate account only');
+  },
+);
+
+it('keeps earlier name matches labelled and inactive when a new search fails', async () => {
+  vi.stubGlobal('fetch', async (input: string) => {
+    const u = new URL(input);
+    if (u.searchParams.get('q') === 'Second')
+      return Response.json({ detail: 'Unavailable' }, { status: 503 });
+    return Response.json({
+      data: {
+        ...accountResult(0),
+        year: 2026,
+        years: [2026],
+        total: 1,
+        rows: [
+          {
+            name: 'First candidate',
+            registration: '18334',
+            participation: 'Signed',
+            kind: 'candidate',
+            year: 2026,
+          },
+        ],
+      },
+    });
+  });
+  await act(async () => {
+    navigate('/research/pcr?tab=candidate-committees&q=First');
+    root.render(<ResearchTopic topic="pcr" />);
+  });
+  await wait();
+  expect(host.textContent).toContain('First candidate');
+  await act(async () => navigate('/research/pcr?tab=candidate-committees&q=Second'));
+  await wait();
+  expect(host.textContent).toContain('Showing previous results for “First”');
+  expect(host.querySelector('[inert]')?.textContent).toContain('First candidate');
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Try again');
+});
