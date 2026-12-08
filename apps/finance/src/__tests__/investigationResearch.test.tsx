@@ -674,6 +674,110 @@ it('opens filtered giver groups with the original name or recipient and filing y
   expect(new URL(shortcut.href).pathname).toBe('/research/donors');
 });
 
+it('keeps the donor overview loading and retry actions visible when sources are closed', async () => {
+  const pending: ((response: Response) => void)[] = [];
+  const fetcher = vi.fn(() => new Promise<Response>((resolve) => pending.push(resolve)));
+  vi.stubGlobal('fetch', (input: string) =>
+    new URL(input).pathname.endsWith('/research/donors')
+      ? fetcher()
+      : Promise.resolve(Response.json({ data: {} })),
+  );
+  await act(async () => {
+    navigate('/research/donors');
+    root.render(<ResearchTopic topic="donors" />);
+  });
+  const loading = () =>
+    [...host.querySelectorAll('[role=status]')].filter(
+      (node) => node.textContent === 'Loading records…',
+    );
+  const assertLoading = () => {
+    expect(loading()).toHaveLength(1);
+    expect(loading()[0].closest('details')).toBeNull();
+    expect(host.querySelector('[role=alert]')).toBeNull();
+  };
+  expect(host.querySelector('details.inv-overview-evidence')?.hasAttribute('open')).toBe(false);
+  assertLoading();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await act(async () => pending.shift()!(new Response(null, { status: 504 })));
+    await wait();
+    const alerts = host.querySelectorAll('[role=alert]');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].closest('details')).toBeNull();
+    expect(alerts[0].textContent).toContain('Couldn’t load the records');
+    const retry = alerts[0].querySelector('button')!;
+    expect(retry.textContent).toBe('Try again');
+    await act(async () => retry.click());
+    assertLoading();
+  }
+  await act(async () =>
+    pending.shift()!(
+      Response.json({
+        data: {
+          ...result('donors', 'overview'),
+          donor_categories: [
+            {
+              label: 'Individual contribution',
+              key: 'individual',
+              amount: '45',
+              records: 2,
+              missing: 0,
+            },
+          ],
+        },
+      }),
+    ),
+  );
+  expect(loading()).toHaveLength(0);
+  expect(host.querySelector('[role=alert]')).toBeNull();
+  expect(host.querySelector('a[href*="subject=individual"]')?.textContent).toContain(
+    'Individual contribution',
+  );
+  expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+it('replaces a prior donor tab with the requested overview and its source coverage', async () => {
+  let finish!: (response: Response) => void;
+  vi.stubGlobal('fetch', (input: string) => {
+    const url = new URL(input);
+    if (!url.pathname.endsWith('/research/donors'))
+      return Promise.resolve(Response.json({ data: {} }));
+    if (url.searchParams.get('tab') === 'individuals')
+      return Promise.resolve(Response.json({ data: result('donors', 'individuals') }));
+    return new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+  });
+  await act(async () => {
+    navigate('/research/donors?tab=individuals');
+    root.render(<ResearchTopic topic="donors" />);
+  });
+  await wait();
+  expect(host.textContent).toContain('Filed record 0');
+  await act(async () => navigate('/research/donors'));
+  expect(host.querySelector('[aria-label="Find a donor"]')).toBeTruthy();
+  expect(host.textContent).not.toContain('Filed record 0');
+  expect(host.textContent).toContain('Loading records…');
+  await act(async () =>
+    finish(
+      Response.json({
+        data: {
+          ...result('donors', 'overview'),
+          state: 'unavailable',
+          findings: [],
+          total: null,
+          gaps: ['No published source is available for this list'],
+        },
+      }),
+    ),
+  );
+  const notes = [...host.querySelectorAll('p')].filter(
+    (p) => p.textContent === 'No published source is available for this list',
+  );
+  expect(notes).toHaveLength(1);
+  expect(notes[0].closest('details')).toBeNull();
+  expect(host.textContent).not.toContain('Loading records…');
+});
+
 it('opens exactly the contribution group shown for the donor search and filing year', async () => {
   const requests: URL[] = [];
   vi.stubGlobal('fetch', async (input: string) => {

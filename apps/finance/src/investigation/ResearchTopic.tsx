@@ -470,7 +470,7 @@ function RecordTopic({ topic }: { topic: string }) {
     };
   const active = delegated
       ? state.tab || 'overview'
-      : (data?.active_tab ?? (state.tab || held?.active_tab || 'overview')),
+      : (data?.active_tab ?? (state.tab || (!donorOverview && held?.active_tab) || 'overview')),
     tab = held?.tabs.find((t) => t.id === active)?.label;
   const rowLabel = (active === 'overview' ? overviewLabels[topic] : tabLabels[active]) ?? {
     singular: 'record',
@@ -576,6 +576,51 @@ function RecordTopic({ topic }: { topic: string }) {
     selected,
     pick,
   };
+  const previous = !actual && (!donorOverview || held?.active_tab === 'overview') ? held : null;
+  const coverageNotes = data?.gaps.map((g) => (
+    <p className="inv-muted" key={g}>
+      {g}
+    </p>
+  ));
+  const recordFeedback = (
+    <>
+      {(read.loading || (donorOverview && read.updating && !previous)) && !dated && (
+        <p role="status">Loading records…</p>
+      )}
+      {previous && (
+        <section aria-live="polite">
+          <p>
+            {read.failed ? 'Previous results' : 'Updating results…'}
+            {typeof previous.scope.q === 'string' && previous.scope.q
+              ? ' · ' + previous.scope.q
+              : ''}{' '}
+            · {previous.tabs.find((t) => t.id === previous.active_tab)?.label}
+            {previous.scope.subject ? ' · ' + String(previous.scope.subject) : ''}
+            {previous.scope.year ? ' · ' + String(previous.scope.year) : ''}
+            {previous.scope.payer ? ' · ' + String(previous.scope.payer) : ''}
+            {previous.scope.account_type ? ' · ' + String(previous.scope.account_type) : ''}
+            {previous.scope.doctype === 'orders' ? ' · Orders and contracts' : ''}
+            {previous.scope.pdf_only ? ' · Has filing PDF' : ''}
+          </p>
+          {previous.findings.length > 0 && (
+            <ul>
+              {previous.findings.map((r) => (
+                <li key={r.id}>{rowName(topic, previous.active_tab, r)}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      {read.failed && (
+        <div role="alert">
+          <p>{read.changed ? 'The source changed' : 'Couldn’t load the records'}</p>
+          <button className="f-btn" onClick={() => (read.changed ? next({}) : read.retry())}>
+            Try again
+          </button>
+        </div>
+      )}
+    </>
+  );
   return (
     <main
       id="main"
@@ -655,6 +700,8 @@ function RecordTopic({ topic }: { topic: string }) {
             }}
           />
         )}
+        {donorOverview && recordFeedback}
+        {donorOverview && data?.state === 'unavailable' && coverageNotes}
         {topic === 'donors' && active === 'overview' && data?.donor_categories ? (
           <section className="inv-topic-overview" aria-labelledby="contribution-types">
             <h2 id="contribution-types">Contributions</h2>
@@ -982,47 +1029,8 @@ function RecordTopic({ topic }: { topic: string }) {
                     identifies them
                   </p>
                 )}
-                {read.loading && !dated && <p role="status">Loading records…</p>}
-                {held && !actual && (
-                  <section aria-live="polite">
-                    <p>
-                      {read.failed ? 'Previous results' : 'Updating results…'}
-                      {typeof held.scope.q === 'string' && held.scope.q
-                        ? ' · ' + held.scope.q
-                        : ''}{' '}
-                      · {held.tabs.find((t) => t.id === held.active_tab)?.label}
-                      {held.scope.subject ? ' · ' + String(held.scope.subject) : ''}
-                      {held.scope.year ? ' · ' + String(held.scope.year) : ''}
-                      {held.scope.payer ? ' · ' + String(held.scope.payer) : ''}
-                      {held.scope.account_type ? ' · ' + String(held.scope.account_type) : ''}
-                      {held.scope.doctype === 'orders' ? ' · Orders and contracts' : ''}
-                      {held.scope.pdf_only ? ' · Has filing PDF' : ''}
-                    </p>
-                    {held.findings.length > 0 && (
-                      <ul>
-                        {held.findings.map((r) => (
-                          <li key={r.id}>{rowName(topic, held.active_tab, r)}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </section>
-                )}
-                {read.failed && (
-                  <div role="alert">
-                    <p>{read.changed ? 'The source changed' : 'Couldn’t load the records'}</p>
-                    <button
-                      className="f-btn"
-                      onClick={() => (read.changed ? next({}) : read.retry())}
-                    >
-                      Try again
-                    </button>
-                  </div>
-                )}
-                {data?.gaps.map((g) => (
-                  <p className="inv-muted" key={g}>
-                    {g}
-                  </p>
-                ))}
+                {!donorOverview && recordFeedback}
+                {!(donorOverview && data?.state === 'unavailable') && coverageNotes}
                 {data?.state === 'ready' && !vendorRanking && !defaultLegislationOverview && (
                   <>
                     {donorHistory && data.recipients && (
