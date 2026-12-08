@@ -391,6 +391,77 @@ def test_record_lookup_matches_full_counted_search_when_a_page_fills(
             )
 
 
+def test_record_lookup_keeps_full_search_lobbying_links_years_order_and_more(
+    finance_db,
+):
+    from sqlalchemy import event
+    from alethical.api.routers.finance_name_discovery import search_data
+
+    def principal(query, limit, *, page_only):
+        conn = finance_db.connection()
+        statements = []
+
+        def count_spending_reads(conn, cursor, sql, params, context, executemany):
+            if "lobbying_expenditure_row" in sql:
+                statements.append(sql)
+
+        event.listen(conn, "before_cursor_execute", count_spending_reads)
+        try:
+            result = search_data(finance_db, query, limit, page_only=page_only)
+        finally:
+            event.remove(conn, "before_cursor_execute", count_spending_reads)
+        if page_only and result["lobbying_release_id"]:
+            # Verify the published release is still held, then fetch matching names.
+            assert len(statements) == 2
+        group = next(
+            group for group in result["groups"] if group["kind"] == "principals"
+        )
+        return group, result["lobbying_release_id"], result["lobbying_copied_at"]
+
+    assert principal("Amer", 1, page_only=False) == principal("Amer", 1, page_only=True)
+    _pair(finance_db)
+    # Includes a name from a spending record and a registration-only principal.
+    for query, limit in (
+        ("Amer", 1),
+        ("Amer", 10),
+        ("Americna", 3),
+        ("Hunter Valley", 1),
+        ("no such match", 5),
+    ):
+        expected = principal(query, limit, page_only=False)
+        actual = principal(query, limit, page_only=True)
+        assert actual == expected
+        group, release_id, copied_at = actual
+        assert release_id and copied_at
+        if query == "Amer" and limit == 1:
+            assert group["has_more"] and group["results"][0]["linkable"]
+        if query == "Hunter Valley":
+            assert not group["results"][0]["linkable"]
+
+
+def test_slow_record_lookup_logs_only_stage_durations(monkeypatch, caplog):
+    import logging
+    from alethical.api.routers import finance_name_discovery as routes
+    from alethical.api.services import finance_record_lookup
+
+    monkeypatch.setattr(routes, "search_data", lambda *args, **kwargs: {})
+    monkeypatch.setattr(
+        finance_record_lookup, "lookup", lambda *args: {"private": "result"}
+    )
+    clock = iter([0, 1, 2.999, 10, 12.5, 13])
+    monkeypatch.setattr(routes, "perf_counter", lambda: next(clock))
+    with caplog.at_level(logging.INFO, logger=routes.__name__):
+        for _ in range(2):
+            assert routes.record_lookup("private search", 25, None) == {
+                "data": {"private": "result"}
+            }
+    assert [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == routes.__name__
+    ] == ["Record lookup timing search_data_ms=2500 lookup_ms=500 total_ms=3000"]
+
+
 def test_home_summary_refuses_only_the_partially_removed_source(
     finance_api, finance_db, board
 ):

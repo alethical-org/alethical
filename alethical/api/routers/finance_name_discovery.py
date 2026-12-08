@@ -1,5 +1,7 @@
 """Private Finance name discovery; public exact-name reads keep their contract."""
 
+import logging
+from time import perf_counter
 from typing import Literal
 
 from alethical.api.finance_source_routes import FinanceSourceRoute
@@ -26,6 +28,8 @@ from alethical.api.services.finance_name_matching import (
 from alethical.api.services.lobbying_donations import last_completed_year
 from alethical.db.session import get_db
 from alethical.pipeline.campaign_finance_reader import ReleaseNoLongerHeld
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     route_class=FinanceSourceRoute, dependencies=[Depends(require_finance_access)]
@@ -247,11 +251,16 @@ def record_lookup(
     typed = q.strip()
     if len(typed) < 2:
         raise HTTPException(422, "Enter at least 2 characters")
-    return {
-        "data": lookup(
-            db,
-            typed,
-            search_data(db, typed.lstrip("#") or typed, limit, page_only=True),
-            limit,
+    started = perf_counter()
+    money = search_data(db, typed.lstrip("#") or typed, limit, page_only=True)
+    searched = perf_counter()
+    data = lookup(db, typed, money, limit)
+    finished = perf_counter()
+    if finished - started >= 3:
+        logger.info(
+            "Record lookup timing search_data_ms=%.0f lookup_ms=%.0f total_ms=%.0f",
+            (searched - started) * 1000,
+            (finished - searched) * 1000,
+            (finished - started) * 1000,
         )
-    }
+    return {"data": data}

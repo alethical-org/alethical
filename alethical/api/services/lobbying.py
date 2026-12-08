@@ -125,13 +125,15 @@ def _stamp(pair: PublishedPair | None) -> dict:
 def _latest_year(
     db: Session, pair: PublishedPair, entity_id: int | None = None
 ) -> int | None:
+    return db.scalar(_latest_year_query(pair, entity_id))
+
+
+def _latest_year_query(pair: PublishedPair, entity_id: int | None = None):
     row = schema.LobbyingExpenditureRow
-    return db.scalar(
-        select(func.max(row.report_year)).where(
-            row.snapshot_id == pair.expenditure_snapshot_id,
-            or_(*(getattr(row, name).is_not(None) for name in MONEY_COLUMNS)),
-            *((row.entity_id == str(entity_id),) if entity_id is not None else ()),
-        )
+    return select(func.max(row.report_year)).where(
+        row.snapshot_id == pair.expenditure_snapshot_id,
+        or_(*(getattr(row, name).is_not(None) for name in MONEY_COLUMNS)),
+        *((row.entity_id == str(entity_id),) if entity_id is not None else ()),
     )
 
 
@@ -283,6 +285,50 @@ def client_filters(entity_id, client_type, industry):
             entity_id.in_([k for k, r in classes.items() if r["industry"] == industry])
         )
     return filters
+
+
+def principal_search_page(db, pair, *, query, name_match, limit):
+    """Record lookup displays the latest year and source link, without yearly amounts."""
+    if pair is None:
+        return {
+            "state": UNAVAILABLE,
+            "principals": [],
+            "total": None,
+            "has_more": False,
+        }
+    names = _principal_names(pair)
+    match = (name_match or name_contains)(names.c.name, query.strip())
+    rows = db.execute(
+        select(
+            names,
+            func.count().over().label("total"),
+            _latest_year_query(pair).scalar_subquery().label("source_year"),
+        )
+        .where(match)
+        .order_by(
+            *((name_words_contain(names.c.name, query).desc(),) if name_match else ()),
+            names.c.name,
+            names.c.entity_id,
+        )
+        .limit(limit)
+    ).all()
+    total = rows[0].total if rows else 0
+    return {
+        "state": REPORTED if rows else NOT_REPORTED,
+        "principals": [
+            {
+                "name": row.name,
+                "entity_id": int(row.entity_id),
+                "linkable": row.source == "0",
+                "state": REPORTED if row.source == "0" else "no_spending_rows",
+                "latest_reported_year": row.latest_reported_year,
+            }
+            for row in rows
+        ],
+        "total": total,
+        "has_more": len(rows) < total,
+        "latest_reported_year": rows[0].source_year if rows else None,
+    }
 
 
 def principals_page(
