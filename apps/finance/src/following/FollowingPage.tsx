@@ -4,7 +4,7 @@ import { FollowControl, PRIVATE_LINE, signInTo } from './FollowControl';
 import { day, useFeed, watchType, type Entry, type Page } from './data';
 import { citationHref, citationAction } from '../sourceLinks';
 import { WithArrow } from '../ui/parts';
-import { WorkspaceNav } from '../workspace/WorkspaceNav';
+import { WorkspacePageNavigation } from '../workspace/WorkspaceNav';
 import '../workspace/workspace.css';
 import './following.css';
 
@@ -283,7 +283,7 @@ function FeedView({ summary }: { summary: boolean }) {
           <span>
             {summary
               ? 'You are not following anyone yet'
-              : 'You are not following anyone yet. Follow a person, committee or vendor from its profile.'}
+              : 'Follow a person, committee or vendor from its profile'}
           </span>
         </div>
       ) : (
@@ -397,7 +397,7 @@ export function FollowingPage() {
   return (
     <main id="main" className="f-page wk-page following-page">
       <div className={'f-content' + (canUseWorkspace ? ' wk-shell' : '')}>
-        {canUseWorkspace && <WorkspaceNav active="following" />}
+        {canUseWorkspace && <WorkspacePageNavigation active="following" />}
         <Following summary={false} />
       </div>
     </main>

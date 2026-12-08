@@ -18,6 +18,7 @@ import {
 
 import { checkAccess, type AccessState } from '../api/client';
 import { clearReadCache } from '../api/read';
+import { clearSavedScroll } from '../router';
 import { clearDrafts, setDraftAccount } from '../ui/drafts';
 import type { FinanceAuthClient } from './supabase';
 
@@ -139,9 +140,13 @@ export function SessionProvider({
   // account clears what the browser held for the last one (Access lifecycle).
   const lastUser = useRef<string | null>(null);
   useEffect(() => {
-    if (!loaded || !userId) return;
-    if (lastUser.current !== null && lastUser.current !== userId) clearReadCache();
+    if (!loaded) return;
+    if (lastUser.current !== null && lastUser.current !== userId) {
+      clearReadCache();
+      clearSavedScroll();
+    }
     lastUser.current = userId;
+    if (!userId) return;
     setDraftAccount(userId);
   }, [loaded, userId]);
 

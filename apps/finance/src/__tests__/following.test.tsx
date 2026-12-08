@@ -111,7 +111,9 @@ it('shows only the empty-state guidance when no one is followed', async () => {
     }),
   );
   await render(<FollowingPage />);
-  expect(host.textContent).toContain('Follow a person, committee or vendor from its profile.');
+  expect(host.querySelector('.fw-empty')?.textContent).toBe(
+    'Follow a person, committee or vendor from its profile',
+  );
   for (const copy of [
     'Private to you',
     'In-app alerts only',

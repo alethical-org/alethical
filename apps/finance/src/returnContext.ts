@@ -1,4 +1,4 @@
-import { isBuilt, matchRoute } from './routes';
+import { isBuilt, matchRoute, safeReturnPath } from './routes';
 import { topicBySlug } from './investigation/researchTopics';
 
 /**
@@ -11,12 +11,21 @@ const MAX_DEPTH = 3;
 
 /** The earlier page's address, if it is a built signed-in Finance page. */
 export function safeFrom(value: string | null | undefined): string | null {
-  if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) {
-    return null;
+  if (!value) return null;
+  // A copied address may itself contain an earlier page. Apply the same
+  // private-return rules at each level before retaining filters or fragments.
+  let earlier: string | null = trimmed(value);
+  const bounded = earlier;
+  while (earlier !== null) {
+    if (!earlier.startsWith('/') || earlier.startsWith('//') || /[\\\t\r\n]/.test(earlier))
+      return null;
+    const url = new URL(earlier, 'https://alethical.ai');
+    const match = matchRoute(url.pathname);
+    if (!match || match.route.signedOut || !isBuilt(match.route.name)) return null;
+    if (safeReturnPath(earlier, true) !== url.pathname + url.search + url.hash) return null;
+    earlier = url.searchParams.get('from');
   }
-  const match = matchRoute(value.split(/[?#]/, 1)[0]);
-  if (!match || match.route.signedOut || !isBuilt(match.route.name)) return null;
-  return value;
+  return bounded;
 }
 
 /** Keep section anchors out of query parsing, including nested return addresses. */
@@ -68,7 +77,11 @@ export function withFrom(href: string, from: string | null): string {
 
 /** Where this page's return link goes and what it says, or null for none. */
 export function returnTarget(search: string): { to: string; name: string } | null {
-  const earlier = safeFrom(new URLSearchParams(search).get('from'));
+  return namedReturn(new URLSearchParams(search).get('from'));
+}
+
+export function namedReturn(address: string | null): { to: string; name: string } | null {
+  const earlier = safeFrom(address);
   if (!earlier) return null;
   const match = matchRoute(earlier.split(/[?#]/, 1)[0]);
   const prior = addressParts(earlier).params;

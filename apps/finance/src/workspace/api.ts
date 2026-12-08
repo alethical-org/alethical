@@ -233,7 +233,10 @@ export async function writeWorkspace<T>(
   return (await response.json()).data as T;
 }
 
-export function useWrite({ requestId = true }: { requestId?: boolean } = {}) {
+export function useWrite({
+  requestId = true,
+  failureMessage = 'Couldn’t save the change. Try again',
+}: { requestId?: boolean; failureMessage?: string } = {}) {
   const { apiBaseUrl, accessToken, canUseWorkspace, retry: recheckAccess } = useFinanceSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -291,7 +294,7 @@ export function useWrite({ requestId = true }: { requestId?: boolean } = {}) {
         setError('This selection is too large. Choose fewer records or use all filtered results');
       else if (status === 422)
         setError('This change could not be saved. Check the selection and try again');
-      else setError('Couldn’t save the change. Try again');
+      else setError(failureMessage);
     } finally {
       window.clearTimeout(timeout);
       if (active.current === controller) {

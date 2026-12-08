@@ -284,6 +284,72 @@ def test_concurrent_retries_and_stale_writers(api):
     assert sorted(r.status_code for r in replies) == [200, 409]
 
 
+def test_delete_only_the_owners_unversioned_draft_with_a_repeatable_receipt(api):
+    first = post(api, "/reports", {"title": "Disposable draft"})
+    other = post(api, "/reports", {"title": "Keep this draft"})
+    path = "/reports/" + first["id"]
+    deletion = {"expected_revision": first["revision"], "request_id": str(uuid4())}
+    assert (
+        api("DELETE", path, {"request_id": deletion["request_id"]}).status_code == 422
+    )
+    assert api("DELETE", path, deletion, who="shared").status_code == 401
+    assert api("DELETE", path, deletion, who="B").status_code == 404
+    assert api("DELETE", path, {**deletion, "expected_revision": 2}).status_code == 409
+    assert api("GET", path).status_code == 200
+    with ThreadPoolExecutor(2) as workers:
+        replies = list(workers.map(lambda _: api("DELETE", path, deletion), range(2)))
+    assert [r.status_code for r in replies] == [204, 204]
+    assert api("DELETE", path, deletion).status_code == 204
+    assert api("GET", path).status_code == 404
+    assert api("DELETE", "/reports/" + other["id"], deletion).status_code == 409
+    items = api("GET", "/reports?status=draft").json()["data"]["items"]
+    assert [r["id"] for r in items] == [other["id"]]
+
+
+def test_delete_protects_saved_versions_including_a_return_to_draft(api):
+    draft = post(api, "/reports", {"title": "Keep saved history"})
+    path = "/reports/" + draft["id"]
+    version = post(api, path + "/versions", {"expected_revision": draft["revision"]})
+    deletion = {"request_id": str(uuid4()), "expected_revision": version["revision"]}
+    assert api("DELETE", path, deletion).status_code == 409
+    copy = post(
+        api,
+        path + "/draft",
+        {"expected_revision": version["revision"], "base_version": 1},
+    )
+    assert copy["status"] == "draft"
+    deletion["expected_revision"] = copy["revision"]
+    assert api("DELETE", path, deletion).status_code == 409
+    # A stale draft summary must not mask an existing immutable snapshot.
+    with get_engine().begin() as conn:
+        conn.execute(
+            text("UPDATE finance_workspace_report SET latest_version=0 WHERE id=:id"),
+            {"id": draft["id"]},
+        )
+    assert api("DELETE", path, deletion).status_code == 409
+    assert (
+        api("GET", path + "/versions/1").json()["data"]["title"] == "Keep saved history"
+    )
+
+
+def test_delete_and_first_version_cannot_both_win(api):
+    draft = post(api, "/reports", {"title": "Race a save"})
+    path = "/reports/" + draft["id"]
+    with ThreadPoolExecutor(2) as workers:
+        drop, save = [
+            workers.submit(
+                api,
+                method,
+                url,
+                {"request_id": str(uuid4()), "expected_revision": draft["revision"]},
+            )
+            for method, url in [("DELETE", path), ("POST", path + "/versions")]
+        ]
+    result = (drop.result().status_code, save.result().status_code)
+    assert result in {(204, 404), (409, 200)}
+    assert api("GET", path + "/versions/1").status_code == save.result().status_code
+
+
 def test_watch_source_change_and_pagination(api, monkeypatch):
     held = {
         "label": "Example bill",
