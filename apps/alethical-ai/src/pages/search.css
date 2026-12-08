@@ -289,18 +289,6 @@
     background: var(--tint);
   }
 }
-.record-lookup button.lookup-clear {
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--link);
-  cursor: pointer;
-  min-height: 40px;
-  margin: 6px 0 0 -6px;
-  padding: 0 6px;
-  font-size: 14px;
-  font-weight: 600;
-}
 .lookup-status {
   margin: 20px 0 0;
   color: var(--secondary);
@@ -408,12 +396,6 @@
   }
   .lookup-roles > li {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (hover: hover) {
-  .record-lookup button.lookup-clear:hover {
-    background: var(--tint);
   }
 }
 

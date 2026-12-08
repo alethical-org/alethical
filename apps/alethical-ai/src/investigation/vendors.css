@@ -27,13 +27,15 @@
   padding: 0.85rem 0;
   overflow-wrap: anywhere;
 }
-.vj-rows li > div:first-child {
+.vj-rows li > div:first-child,
+.vj-rows .ad-expense-heading {
   display: flex;
   justify-content: space-between;
   gap: 0.85rem;
   flex-wrap: wrap;
 }
 .vj-rows li > div:first-child strong,
+.ad-expense-heading strong,
 .vj-amount strong {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -468,4 +470,18 @@
     content: attr(data-label) ' · ';
     color: var(--secondary);
   }
+}
+
+.vj-rows .ad-report-choice {
+  float: left;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: 0.4rem;
+  cursor: pointer;
+}
+.vj-rows .ad-report-choice input {
+  width: 20px;
+  height: 20px;
 }

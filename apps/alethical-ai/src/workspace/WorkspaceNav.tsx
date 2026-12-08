@@ -9,7 +9,7 @@ import './workspaceNav.css';
 export const workspaceDestinations = [
   ['following', 'Following', 'following_count'],
   ['saved-searches', 'Saved searches', 'saved_search_count'],
-  ['reports', 'My Reports', 'report_count'],
+  ['reports', 'My reports', 'report_count'],
 ] as const;
 
 type WorkspaceSection = (typeof workspaceDestinations)[number][0];
@@ -28,7 +28,7 @@ export function WorkspacePageNavigation({
   const origin = workspaceOrigin();
   const earlier = namedReturn(origin?.to ?? null) ?? returnTarget(location.search);
   const fallback = openReport
-    ? { to: hrefFor('reports'), name: 'My Reports' }
+    ? { to: hrefFor('reports'), name: 'My reports' }
     : { to: hrefFor('home'), name: 'Dashboard' };
   const target =
     earlier && workspaceView(new URL(earlier.to, location)) !== workspaceView(location)

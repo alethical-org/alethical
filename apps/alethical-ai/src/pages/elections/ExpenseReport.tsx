@@ -2019,17 +2019,6 @@ function Exclusions({
               <Pager page={read.data.page} move={setPage} />
             </>
           )}
-          {search && (
-            <button
-              className="ec-link"
-              onClick={() => {
-                setSearch('');
-                setPage('1');
-              }}
-            >
-              Clear search
-            </button>
-          )}
           <button
             className="ec-search-button"
             disabled={

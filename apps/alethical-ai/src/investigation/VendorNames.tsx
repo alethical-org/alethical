@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useReportPicks, useReportSelection } from '../workspace/useReportSelection';
 import { apiPath, useRead } from '../api/read';
 import { Link, useLocation } from '../router';
 import { withFrom } from '../returnContext';
@@ -57,7 +57,10 @@ function CombinedSelection({
   year: string;
   position: string;
 }) {
-  const [selected, select] = useState(false);
+  const key = JSON.stringify([group.id, year, data.version]);
+  const picks = useReportPicks(key);
+  const selected = picks.rows.some((row) => row.id === group.finding_id);
+  const mode = useReportSelection(key, () => picks.replace([]), 'combined-' + group.id);
   const context = {
     question: 'Verified combined · ' + group.name,
     scope: {
@@ -85,12 +88,23 @@ function CombinedSelection({
       : [];
   return (
     <div className="vn-selection">
-      <label>
-        <input type="checkbox" checked={selected} onChange={(e) => select(e.target.checked)} />
-        Select the combined figure with its payments and match evidence
-      </label>
-      <div hidden={!selected}>
+      {mode.control}
+      {mode.active && (
+        <label>
+          <input
+            type="checkbox"
+            data-report-choice={mode.choiceId}
+            checked={selected}
+            onChange={(e) =>
+              picks.toggle({ id: group.finding_id, title: group.name }, e.target.checked)
+            }
+          />
+          Select the combined figure with its payments and match evidence
+        </label>
+      )}
+      <div hidden={!selected || !mode.active}>
         <KeepFindings
+          onSaved={mode.onSaved}
           context={context}
           sourceVersion={data.version}
           findings={findings}

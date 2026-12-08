@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import Enum
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import quote, urlencode
 
 from fastapi import HTTPException
@@ -99,6 +99,12 @@ FCC_SITE = "https://publicfiles.fcc.gov/"
 MAX_FINDINGS = 1000
 
 
+class AccountList(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    category: str = Field("", max_length=45)
+    subtype: Literal["", "PC", "PF", "IEC", "IEF", "BC", "BF"] = ""
+
+
 class ResearchScope(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     kind: str = "research"
@@ -120,6 +126,7 @@ class ResearchScope(BaseModel):
     client_type: str = Field("", max_length=80)
     industry: str = Field("", max_length=100)
     account_type: str = ""
+    account_list: AccountList | None = None
     sort: str = ""
     doctype: str = "all"
     pdf_only: bool = False
@@ -237,6 +244,21 @@ def check(scope: ResearchScope) -> ResearchScope:
             and len(scope.subject) <= 9
         ):
             raise HTTPException(422, "Choose a valid registered client")
+    if scope.account_list is not None:
+        from alethical.api.services import finance_account_research as accounts
+
+        allowed = {
+            "committees-and-pacs": {"", *accounts.CATEGORIES},
+            "contributions": {"all", "other", *accounts.GROUPS},
+            "expenditures": {"all-expenses", "purchases", "contributions-and-refunds"},
+        }
+        if (
+            scope.topic != "campaign-finance"
+            or not scope.year
+            or scope.account_list.category not in allowed.get(tab, set())
+            or (scope.account_list.subtype and tab != "committees-and-pacs")
+        ):
+            raise HTTPException(422, "Choose an available account list")
     if scope.account_type and (
         scope.topic != "campaign-finance"
         or tab != "committees-and-pacs"
@@ -1442,7 +1464,52 @@ def _bills(db, s):
     )
 
 
+def _account_list_source(db, s):
+    """Select the same source rows that the account directory or payment list displays."""
+    from alethical.api.services import finance_account_research as accounts
+
+    filters = s.account_list
+    release = accounts._release(db)
+    if s.tab == "committees-and-pacs":
+        filings = live_filings_snapshot(db)
+        if not filings:
+            return None
+        source = _register(db, s.model_copy(update={"q": "", "year": None}))
+        matches = accounts.account_query(
+            filings, release, s.year, filters.category, filters.subtype, s.q
+        ).subquery()
+        source.statement = source.statement.where(
+            m.CampaignFinanceFiler.registration_number.in_(
+                select(matches.c.registration_number)
+            )
+        )
+        source.version = accounts.account_version(
+            filings, release, s.q, filters.subtype
+        )
+        return source
+    source = _money(db, s.model_copy(update={"q": ""}))
+    if source is None or source.statement is None:
+        return source
+    if s.tab == "expenditures":
+        row = accounts.E
+        where = accounts._filters(s.q, row.committee_name, row.vendor_name, row.purpose)
+        where.extend(accounts.expense_category(filters.category))
+    else:
+        row = accounts.G
+        where = [
+            row.receipt_type == "Contribution",
+            *accounts._filters(s.q, row.contributor, row.recipient),
+        ]
+        if filters.category != "all":
+            where.append(accounts._group() == filters.category)
+    source.statement = source.statement.where(*where)
+    source.known_total = None
+    return source
+
+
 def _source_list(db, s):
+    if s.account_list is not None:
+        return _account_list_source(db, s)
     if (
         s.topic in {"vendors", "donors"}
         or s.topic == "campaign-finance"
@@ -1513,6 +1580,7 @@ def _record(s, src, row):
             for name in (
                 "recipient",
                 "gifts_only",
+                "account_list",
                 "client_type",
                 "industry",
                 "session",
@@ -1716,7 +1784,11 @@ def _page_shape(s, version, findings, total, gaps, offset, state="ready"):
         active_tab=s.tab,
         sort_options=sort_options(s),
         scope=s.model_dump(
-            exclude={key for key in ("recipient", "gifts_only") if not getattr(s, key)}
+            exclude={
+                key
+                for key in ("recipient", "gifts_only", "account_list")
+                if not getattr(s, key)
+            }
         ),
         findings=findings,
         total=total,

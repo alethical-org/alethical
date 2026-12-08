@@ -1,5 +1,14 @@
 import type { ReactNode } from 'react';
+import { FollowControl } from '../../following/FollowControl';
+import { campaignMoneyHistoryYears } from '@alethical/shared/campaignMoneyYears';
 import { apiPath, useRead } from '../../api/read';
+import { useAddressState } from '../../ui/addressState';
+import { Tabs } from '../../ui/controls';
+import { ScrollingTabs } from '../../ui/scrollingTabs';
+import { CommitteeAdvertising } from '../../investigation/Advertising';
+import { TABS, isTab } from './data';
+import { Figures } from './Figures';
+import type { ReportFigures } from './types';
 import { citationAction, citationHref } from '../../sourceLinks';
 import type { Citation } from '../../workspace/api';
 import { CommitteeOfficers } from '../roles/OfficerRecords';
@@ -40,6 +49,25 @@ export function DocumentedCommittee({
       );
     return <p role="status">Loading committee records…</p>;
   }
+  return <DocumentedProfile account={account} />;
+}
+
+function DocumentedProfile({ account }: { account: DocumentedAccount }) {
+  const [address, set] = useAddressState({
+    tab: 'individuals',
+    year: String(account.year),
+    report: '',
+  });
+  const years = [...new Set([...campaignMoneyHistoryYears(), account.year])].sort((a, b) => b - a);
+  const year = years.includes(Number(address.year)) ? Number(address.year) : account.year;
+  const advertising = address.tab === 'advertising';
+  const tab = isTab(address.tab) ? address.tab : 'individuals';
+  const figures = useRead<ReportFigures>(
+    advertising
+      ? null
+      : apiPath(['finance', 'committees', account.registration, 'report-figures'], { year }),
+    { acceptData: (data) => data.state !== 'unavailable' },
+  );
   const source = citationHref(account.citation);
   return (
     <>
@@ -49,7 +77,16 @@ export function DocumentedCommittee({
       <h1 tabIndex={-1} className="f-page-title">
         {account.name}
       </h1>
-      <p>Registration #{account.registration}</p>
+      <p>Registration number {account.registration}</p>
+      <FollowControl
+        role="committee"
+        subjectKind="registration"
+        subjectKey={account.registration}
+        label={account.name}
+        registrationSubject={(['committee', 'party unit', 'fund'] as const).find((type) =>
+          account.type.toLowerCase().endsWith(type),
+        )}
+      />
       {source && (
         <p>
           <a href={source} target="_blank" rel="noreferrer">
@@ -60,7 +97,51 @@ export function DocumentedCommittee({
       <p className="f-scope">
         Current registration status and complete financial totals are unavailable from this record
       </p>
-      <CommitteeOfficers id={registration} year={account.year} />
+      <Tabs
+        label="Account records"
+        tabs={[
+          { value: 'money', label: 'Campaign finance' },
+          { value: 'advertising', label: 'Advertising' },
+        ]}
+        value={advertising ? 'advertising' : 'money'}
+        onChange={(value) =>
+          set({ tab: value === 'money' ? 'individuals' : value }, { replace: false })
+        }
+      />
+      <div className="acct-controls">
+        <label>
+          Year
+          <select value={year} onChange={(event) => set({ year: event.target.value, report: '' })}>
+            {years.map((y) => (
+              <option key={y}>{y}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {advertising ? (
+        <CommitteeAdvertising registration={account.registration} year={year} />
+      ) : (
+        <>
+          <CommitteeOfficers id={account.registration} year={year} />
+          <h2 className="f-section-title">Campaign finance</h2>
+          <Figures
+            read={figures}
+            year={year}
+            report={address.report}
+            onReport={(report) => set({ report })}
+          />
+          <div className="cmt-tab-row">
+            <ScrollingTabs
+              label="Contribution kinds and expenditures"
+              tabs={TABS}
+              value={tab}
+              scrollButtons
+              onChange={(value) => set({ tab: value }, { replace: false })}
+            />
+          </div>
+          <p className="cmt-none">None held for {year}</p>
+        </>
+      )}
     </>
   );
 }

@@ -81,7 +81,10 @@ See [How sign-in works](sign-in-guide.md#alethicalai-sign-in) for account behavi
   last answer, and a refusal replaces the page at once. Every request gives up after 10
   seconds and offers Try again.
 - **Dashboard** groups research areas by jurisdiction, followed by Search all records and 4 preset questions. Open Following to see activity for the people and accounts you follow.
-- **Navigation** opens Dashboard. The tablet and desktop sidebar keeps Following, Saved searches and My Reports one click away, including inside a report. On phones, the return link names the previous in-app page. A direct visit returns to My Reports from a report or Dashboard from a workspace landing page. Previous Research directory bookmarks open Dashboard. Existing client and watchlist bookmarks still open saved work.
+- **Navigation** opens Dashboard. The tablet and desktop sidebar keeps Following, Saved searches and My reports one click away, including inside a report. On phones, the return link names the previous in-app page. A direct visit returns to My reports from a report or Dashboard from a workspace landing page. Previous Research directory bookmarks open Dashboard. Existing client and watchlist bookmarks still open saved work.
+- **Save search** keeps the current search and filters in Saved searches. Run again opens them on current records.
+- **Select for Report** shows checkboxes beside findings that have a source. Open a name to read its record. Choose **Add to My reports** to save selected findings and their citations to an existing draft, or **Cancel** to leave selection.
+- **Following** beside a followed profile opens Following. **Unfollow** ends that follow. A filed spelling tracks records under that exact name.
 - **Search all records** finds people, organizations and registered accounts. An exact registration number opens its account. Confirmed results list supported roles and sources. Names printed on filings stay separate when their identity is unconfirmed. Arrow keys move through suggestions, Enter opens the selection and Escape closes the list.
 - **Not listed:** "This account doesn’t have access to Alethical.AI", the signed-in
   address, Switch account and Contact us (an email to ask@alethical.com). The page never

@@ -499,6 +499,11 @@
   min-height: 44px;
   font-size: 14px;
 }
+.ec-payments li.ec-payment-selecting {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+}
 .ec-pager {
   display: flex;
   align-items: center;

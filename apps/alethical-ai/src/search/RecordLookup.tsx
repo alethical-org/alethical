@@ -1,3 +1,4 @@
+import { DirectorySaveSearch } from '../workspace/SaveSearch';
 import { useEffect, useId, useRef, useState } from 'react';
 import { apiPath, useRead } from '../api/read';
 import { Link, navigate, useLocation } from '../router';
@@ -215,21 +216,6 @@ export function RecordLookup({ dashboard = false }: { dashboard?: boolean }) {
           Search
         </button>
       </form>
-      {draft && (
-        <button
-          type="button"
-          className="f-link lookup-clear"
-          onClick={() => {
-            type('');
-            apply('');
-            setOpen(false);
-            document.getElementById(field)?.focus();
-            submitNumber('');
-          }}
-        >
-          Clear search
-        </button>
-      )}
       {path && (read.loading || read.updating) && <p role="status">Searching…</p>}
       {path && (read.failed || data?.partial) && (
         <p role="alert">
@@ -243,16 +229,19 @@ export function RecordLookup({ dashboard = false }: { dashboard?: boolean }) {
               Showing results for {new URLSearchParams(read.dataPath?.split('?')[1]).get('q')}
             </p>
           )}
-          {current && data.confirmed.length + data.printed.length > 0 && (
-            <p role="status" className="lookup-status">
-              {data.confirmed.length + data.printed.length}
-              {data.more ? '+' : ''}{' '}
-              {data.confirmed.length + data.printed.length === 1 && !data.more
-                ? 'result'
-                : 'results'}{' '}
-              for “{query}”
-            </p>
-          )}
+          <div className="wk-search-count">
+            {current && data.confirmed.length + data.printed.length > 0 && (
+              <p role="status" className="lookup-status">
+                {data.confirmed.length + data.printed.length}
+                {data.more ? '+' : ''}{' '}
+                {data.confirmed.length + data.printed.length === 1 && !data.more
+                  ? 'result'
+                  : 'results'}{' '}
+                for “{query}”
+              </p>
+            )}
+            {current && <DirectorySaveSearch title="Search all records" terms={query} />}
+          </div>
           {data.confirmed.length > 0 && data.printed.length > 0 && (
             <a
               className="lookup-jump"

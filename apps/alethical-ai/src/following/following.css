@@ -107,17 +107,63 @@
 .fw-primary.fw-spelling {
   min-width: min(256px, 100%);
 }
-.fw-state {
-  border-radius: 5px;
-  background: #eaf4f7;
-  color: #0b4c5e;
-  padding: 5px 9px;
-  font-weight: 600;
-  font-size: 14px;
+.fw-control .fw-actions {
+  gap: 10px 16px;
 }
-.fw-paused {
-  background: #eef2f5;
-  color: #4a5661;
+.fw-control .fw-stop {
+  min-width: 112px;
+  padding: 0 14px;
+  font-size: 14px;
+  border-color: rgba(20, 27, 34, 0.55);
+  color: #141b22;
+}
+.fw-control .fw-stop.fw-spelling {
+  min-width: 104px;
+}
+.fw-control .fw-primary {
+  gap: 8px;
+  font-weight: 700;
+}
+.fw-spinner {
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fw-spinner {
+    animation: fw-spin 0.8s linear infinite;
+  }
+  @keyframes fw-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+.fw-control a.fw-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 4px;
+  margin-left: -4px;
+  border-radius: 6px;
+  color: #0b4c5e;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.fw-state svg {
+  flex: none;
+}
+.fw-state span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.fw-control a.fw-state:active {
+  background: #d7ecf2;
 }
 .fw-mention {
   margin-top: 8px;
@@ -241,6 +287,15 @@
   .fw-page a.fw-primary:hover {
     background: #0b5668;
     color: white;
+  }
+  .fw-control a.fw-state:hover {
+    color: #083f4f;
+    background: #eaf4f7;
+  }
+  .fw-control .fw-stop:not([aria-disabled='true']):hover {
+    background: #eef2f5;
+    color: #141b22;
+    border-color: rgba(20, 27, 34, 0.75);
   }
   .fw-compact .fw-primary:not([aria-disabled='true']):hover,
   .fw-secondary:not([aria-disabled='true']):hover,

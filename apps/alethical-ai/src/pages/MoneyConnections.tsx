@@ -1,3 +1,4 @@
+import { DirectorySaveSearch } from '../workspace/SaveSearch';
 import { ResearchFilterPanel } from '../investigation/ResearchFilterPanel';
 import { PrintedName, quotedSpelling } from './payments/printedName';
 import { RECORDS_CHANGED, useVersionedRead } from '../api/versionedRead';
@@ -352,6 +353,7 @@ export function MoneyConnections() {
             >
               Reset view
             </button>
+            <DirectorySaveSearch title="Money connections" />
           </div>
           <Tabs
             label="View"

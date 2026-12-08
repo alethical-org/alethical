@@ -240,7 +240,7 @@ export function Recipients(_props: { match: RouteMatch }) {
     here = location.pathname + location.search,
     back = returnTarget(location.search) ?? {
       to: hrefFor('campaign-money'),
-      name: 'Campaign money',
+      name: 'Campaign finance',
     },
     phone = useBand() === 'phone';
   const [state, setState] = useAddressState({

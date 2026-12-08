@@ -440,7 +440,7 @@ def _check_end_version(db, context):
         _changed()
 
 
-def _public_account(db, account):
+def _public_account(db, account, *, report_collection_id=None):
     fields = {
         "kind",
         "sha256",
@@ -455,9 +455,12 @@ def _public_account(db, account):
     evidence = []
     for item in account["evidence"]:
         public = {key: value for key, value in item.items() if key in fields}
-        if item.get("collection_id"):
-            collection = db.get(m.ElectionFinanceCollection, item["collection_id"])
-            is_document = item.get("kind") in {"report_cover", "report_excerpt"}
+        is_document = item.get("kind") in {"report_cover", "report_excerpt"}
+        collection_id = item.get("collection_id") or (
+            report_collection_id if is_document else None
+        )
+        if collection_id:
+            collection = db.get(m.ElectionFinanceCollection, collection_id)
             member = (
                 db.scalar(
                     select(m.ElectionFinanceReport.report_key)
@@ -467,7 +470,7 @@ def _public_account(db, account):
                         == m.CampaignFinanceReportDocument.document_hash,
                     )
                     .where(
-                        m.ElectionFinanceReport.collection_id == item["collection_id"],
+                        m.ElectionFinanceReport.collection_id == collection_id,
                         m.ElectionFinanceReport.document_hash == item.get("sha256"),
                         m.ElectionFinanceReport.registration_number
                         == account["registration_number"],
@@ -489,6 +492,7 @@ def _public_account(db, account):
                 and collection.first_published_at is not None
                 and member
             ):
+                public["collection_id"] = collection.id
                 public["source_election_key"] = collection.election_key
                 public["source_state"] = "available"
                 public["retained_source_url"] = (
@@ -940,6 +944,8 @@ def outside_records(
     spender_type=None,
     direction=None,
     scope="attributed",
+    record_numbers=None,
+    include_accounts=False,
 ):
     context, election, race, _, _, release, _ = _context(
         db, election_key, race_id, snapshot_id, version
@@ -970,10 +976,25 @@ def outside_records(
         filters.append(outside._category() == spender_type)
     if direction is not None:
         filters.append(outside._direction() == direction)
+    if record_numbers is not None:
+        filters.append(R.row_number.in_(record_numbers))
     total = db.execute(select(func.count()).select_from(R).where(*filters)).scalar_one()
     rows = db.scalars(
         select(R).where(*filters).order_by(R.row_number).limit(limit).offset(offset)
     ).all()
+    if include_accounts:
+        affected = {row.affected_committee_reg_num for row in rows}
+        context["reviewed_accounts"] = {
+            a["registration_number"]: _public_account(
+                db, a, report_collection_id=context["collection_id"]
+            )
+            for a in links["accounts"]
+            if a["authority"] == "mn_cfb" and a["registration_number"] in affected
+        }
+        context["candidate_name"] = candidate.get("name")
+        context["election_source_hashes"] = {
+            entry["sha256"] for entry in election.sources if entry.get("sha256")
+        }
     _check_end_version(db, context)
     return {
         **context,

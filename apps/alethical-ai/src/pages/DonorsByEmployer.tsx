@@ -1,3 +1,5 @@
+import { ResearchFilterPanel } from '../investigation/ResearchFilterPanel';
+import { DirectorySaveSearch } from '../workspace/SaveSearch';
 import { ResearchAreaHeader } from '../investigation/ResearchAreaHeader';
 import { useLiveSearch } from '../search/useLiveSearch';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -29,8 +31,65 @@ import './payments.css';
 const BOARD = 'Minnesota Campaign Finance and Public Disclosure Board';
 const BOARD_FILES_URL =
   'https://cfb.mn.gov/reports-and-data/self-help/data-downloads/campaign-finance/';
-/** The server searches employer spellings from 3 characters. */
-export const MIN_SEARCH = 3;
+const noFilters = { rcpt: '', yr: '', amt: '' };
+type EmployerFilters = typeof noFilters;
+const amountBands: Record<string, string> = {
+  lt1k: 'Under $1,000',
+  '1k': '$1,000 to $9,999',
+  '10k': '$10,000 or more',
+  missing: 'Amount not given',
+};
+
+function EmployerFilterFields({
+  open,
+  chosen,
+  query,
+  filters,
+  change,
+}: {
+  open: boolean;
+  chosen: string;
+  query: string;
+  filters: EmployerFilters;
+  change: (values: Partial<EmployerFilters>) => void;
+}) {
+  const options = useRead<{ recipients: string[]; years: number[]; amounts: string[] }>(
+    open ? apiPath(['finance', 'employers', 'filter-options'], { name: chosen, q: query }) : null,
+  );
+  return (
+    <>
+      {(
+        [
+          ['rcpt', 'Receiving committee', 'Any committee', options.data?.recipients ?? []],
+          ['yr', 'Filing year', 'Any year', (options.data?.years ?? []).map(String)],
+          [
+            'amt',
+            'Amount range',
+            'Any amount',
+            Object.keys(amountBands).filter((b) => options.data?.amounts?.includes(b)),
+          ],
+        ] as const
+      ).map(([key, label, any, values]) => (
+        <label key={key}>
+          {label}
+          <select value={filters[key]} onChange={(e) => change({ [key]: e.target.value })}>
+            <option value="">{any}</option>
+            {[...new Set([...values, filters[key]])].filter(Boolean).map((v) => (
+              <option key={v} value={v}>
+                {key === 'amt' ? amountBands[v] || v : v}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+      {options.failed && (
+        <button type="button" onClick={options.retry}>
+          Try again
+        </button>
+      )}
+    </>
+  );
+}
 const SPELLINGS_PAGE = 50;
 const DONORS_PAGE = 20;
 const PAYMENTS_PAGE = 50;
@@ -326,39 +385,39 @@ export function DonorsByEmployer({ match }: { match: RouteMatch }) {
     match.route.name === 'employer'
       ? (match.params.name ?? '')
       : (location.searchParams.get('name') ?? '');
-  const [address] = useAddressState({ q: '' });
+  const [address, setAddress] = useAddressState({ q: '', ...noFilters });
+  const filters = { rcpt: address.rcpt, yr: address.yr, amt: address.amt };
+  const filterKey = JSON.stringify(filters);
   const q = address.q.trim();
-  const searching = q.length >= MIN_SEARCH;
+  const searching = !chosen || !!q;
 
   const [draft, setDraft, applySearch] = useLiveSearch(q || chosen, here, (next) => {
-    navigate(
-      withFrom(
-        next && next.length < MIN_SEARCH
-          ? next === '.' || next === '..'
-            ? hrefFor('employers', {}, { name: next })
-            : hrefFor('employer', { name: next })
-          : hrefFor('employers', {}, { q: next }),
-        from,
-      ),
-      { replace: true, preserveFocus: true },
-    );
+    navigate(withFrom(hrefFor('employers', {}, { ...filters, q: next }), from), {
+      replace: true,
+      preserveFocus: true,
+    });
   });
 
   const list = useRead<EmployerSpellings>(
-    searching ? apiPath(['finance', 'employers'], { q, limit: SPELLINGS_PAGE }) : null,
+    searching ? apiPath(['finance', 'employers'], { ...filters, q, limit: SPELLINGS_PAGE }) : null,
     { keepPrevious: true },
   );
-  const listKey = searching ? q : null;
+  const listKey = searching ? JSON.stringify([q, filters]) : null;
   const moreSpellings = useMore<EmployerSpelling>(
     listKey,
-    (offset) => apiPath(['finance', 'employers'], { q, limit: SPELLINGS_PAGE, offset }),
+    (offset) => apiPath(['finance', 'employers'], { ...filters, q, limit: SPELLINGS_PAGE, offset }),
     (data) => (data as EmployerSpellings).rows ?? null,
   );
   const spellings =
     list.data && !moreSpellings.accessDenied ? [...list.data.rows, ...moreSpellings.rows] : [];
   const answeredQuery =
     new URLSearchParams(list.dataPath?.split('?')[1]).get('q') ?? list.data?.q ?? q;
-  const listCurrent = answeredQuery === q && !list.updating && !list.failed && !list.pending;
+  const listCurrent =
+    list.dataPath === apiPath(['finance', 'employers'], { ...filters, q, limit: SPELLINGS_PAGE }) &&
+    answeredQuery === q &&
+    !list.updating &&
+    !list.failed &&
+    !list.pending;
   const canLoadMore = listCurrent && !moreSpellings.loading;
   const spellingsHasMore = moreSpellings.hasMore ?? list.data?.page.has_more ?? false;
 
@@ -368,7 +427,10 @@ export function DonorsByEmployer({ match }: { match: RouteMatch }) {
   const showDetail = selected !== '' && (!single || chosen !== '');
 
   function hrefOf(spelling: string) {
-    return withFrom(hrefFor('employer', { name: spelling }, { q: answeredQuery || null }), from);
+    return withFrom(
+      hrefFor('employer', { name: spelling }, { ...filters, q: answeredQuery || null }),
+      from,
+    );
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -406,11 +468,23 @@ export function DonorsByEmployer({ match }: { match: RouteMatch }) {
               autoComplete="off"
             />
           </label>
+          <ResearchFilterPanel clear={() => setAddress(noFilters)}>
+            {(open) => (
+              <EmployerFilterFields
+                open={open}
+                chosen={chosen}
+                query={q}
+                filters={filters}
+                change={setAddress}
+              />
+            )}
+          </ResearchFilterPanel>
           <button type="submit" className="f-btn pn-submit">
             Search
           </button>
         </form>
 
+        <DirectorySaveSearch title="Donors by employer" terms={q || chosen} />
         {searching && list.loading && (
           <div role="status" aria-busy="true" className="pn-loading pn-narrow">
             <span className="f-spinner" aria-hidden="true" />
@@ -507,12 +581,13 @@ export function DonorsByEmployer({ match }: { match: RouteMatch }) {
             )}
             {showDetail && (
               <Detail
-                key={selected}
+                key={selected + filterKey}
+                filters={filters}
                 spelling={selected}
                 listRow={listRow}
                 backToList={
                   single && chosen && searching
-                    ? withFrom(hrefFor('employers', {}, { q }), from)
+                    ? withFrom(hrefFor('employers', {}, { ...filters, q }), from)
                     : null
                 }
                 phone={band === 'phone'}
@@ -554,8 +629,14 @@ function CopyLine({ fetchedAt, spelling }: { fetchedAt: string | null; spelling:
   );
 }
 
-function donorsPath(spelling: string, offset = 0, releaseId: string | null = null) {
+function donorsPath(
+  spelling: string,
+  offset = 0,
+  releaseId: string | null = null,
+  filters = noFilters,
+) {
   return apiPath(['finance', 'employers', 'donors'], {
+    ...filters,
     name: spelling,
     limit: DONORS_PAGE,
     offset: offset || null,
@@ -566,25 +647,27 @@ function donorsPath(spelling: string, offset = 0, releaseId: string | null = nul
 
 function Detail({
   spelling,
+  filters,
   listRow,
   backToList,
   phone,
   here,
 }: {
   spelling: string;
+  filters: EmployerFilters;
   listRow: EmployerSpelling | null;
   backToList: string | null;
   phone: boolean;
   here: string;
 }) {
-  const read = useRead<EmployerDonors>(donorsPath(spelling));
+  const read = useRead<EmployerDonors>(donorsPath(spelling, 0, null, filters));
   const identity = useIdentityRecords('employer_name', spelling);
   const data = read.data;
   const [deniedData, setDeniedData] = useState<EmployerDonors | null>(null);
   const release = data?.release_id ?? null;
   const moreDonors = useMore<DonorGroup>(
     data ? `${spelling}|${release}` : null,
-    (offset) => donorsPath(spelling, offset, release),
+    (offset) => donorsPath(spelling, offset, release, filters),
     (page) => (page as EmployerDonors).rows ?? null,
   );
   // A later page of any donor's payments found the file changed; every donor's
@@ -681,6 +764,7 @@ function Detail({
           </div>
           {donors.map((donor) => (
             <Donor
+              filters={filters}
               key={donor.key}
               donor={donor}
               spelling={spelling}
@@ -729,6 +813,7 @@ function Detail({
 
 function Donor({
   donor,
+  filters,
   spelling,
   release,
   phone,
@@ -738,6 +823,7 @@ function Donor({
   onAccessDenied,
 }: {
   donor: DonorGroup;
+  filters: EmployerFilters;
   spelling: string;
   release: string | null;
   phone: boolean;
@@ -751,6 +837,7 @@ function Donor({
     `${spelling}|${release}|${donor.key}|${generation}`,
     (offset) =>
       apiPath(['finance', 'employers', 'donor-payments'], {
+        ...filters,
         name: spelling,
         donor: donor.name,
         record_number: donor.name === null ? donor.record_number : null,

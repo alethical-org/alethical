@@ -110,6 +110,13 @@ it.each(Object.entries(sets).filter(([topic]) => !['campaign-finance', 'pcr'].in
       await act(async () => close.click());
       expect(document.body.querySelector('[role="dialog"]')).toBeNull();
     }
+    act(() => {
+      const start = [...host.querySelectorAll('button')].find(
+        (button) => button.textContent === 'Select for Report',
+      );
+      expect(start).toBeTruthy();
+      start!.click();
+    });
     const first = host.querySelector('input[type=checkbox]') as HTMLInputElement;
     await act(async () => first.click());
     const next = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Next')!;
@@ -174,6 +181,13 @@ it('opens a filed expense, selects it across pages of the same source and return
   expect(details.open).toBe(true);
   expect(details.textContent).toContain('$42.22');
   expect(details.querySelector('a[href="https://cfb.mn.gov/"]')).toBeTruthy();
+  act(() => {
+    const start = [...host.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Select for Report',
+    );
+    expect(start).toBeTruthy();
+    start!.click();
+  });
   await act(async () => host.querySelector<HTMLInputElement>('input[type=checkbox]')!.click());
   await act(async () =>
     [...host.querySelectorAll('button')].find((x) => x.textContent === 'Next')!.click(),
@@ -229,6 +243,13 @@ it('opens the PCR trend source, selects a published annual summary and keeps the
   await wait();
   expect(host.textContent).toContain('$975');
   expect(host.querySelector('a[href="https://cfb.mn.gov/"]')).toBeTruthy();
+  act(() => {
+    const start = [...host.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Select for Report',
+    );
+    expect(start).toBeTruthy();
+    start!.click();
+  });
   await act(async () => host.querySelector<HTMLInputElement>('input[type=checkbox]')!.click());
   expect(host.textContent).toContain('1 selected');
   await act(async () =>
@@ -475,7 +496,8 @@ it('opens a ranked donor’s full recipient chart and filters gift pages by regi
   const seen: URL[] = [];
   vi.stubGlobal('fetch', async (input: string) => {
     const url = new URL(input);
-    seen.push(url);
+    if (url.searchParams.get('topic') === 'donors' || url.pathname.includes('/research/donors'))
+      seen.push(url);
     return Response.json({
       data: {
         ...result('donors', 'giving-history'),
@@ -637,11 +659,23 @@ it('ranks giving separately from refunds and shows incomplete filed amounts', as
   expect(table?.textContent).toContain('Filed-name records');
 });
 
-it('opens filtered giver groups with the original name or recipient and filing year', async () => {
+it('omits report actions on independent spending even when an old URL carries selection mode', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ data: accountResult(0) }));
+  await act(async () => {
+    navigate('/research/campaign-finance?tab=expenditures&kind=independent&select=1');
+    root.render(<ResearchTopic topic="campaign-finance" />);
+  });
+  await wait();
+  expect(host.textContent).toContain('Filed record 0');
+  expect(host.querySelector('input[data-report-choice]')).toBeNull();
+  expect(host.querySelector('[aria-label="Report actions"]')).toBeNull();
+});
+
+it('searches individual receipts with the year and restores the giver groups after deleting the query', async () => {
   const seen: URL[] = [];
   vi.stubGlobal('fetch', async (input: string) => {
-    const u = new URL(input);
-    seen.push(u);
+    const url = new URL(input);
+    if (url.pathname.endsWith('/account-research')) seen.push(url);
     return Response.json({
       data: {
         ...accountResult(0),
@@ -654,23 +688,26 @@ it('opens filtered giver groups with the original name or recipient and filing y
     root.render(<ResearchTopic topic="campaign-finance" />);
   });
   await wait();
-  const group = Array.from(host.querySelectorAll<HTMLAnchorElement>('tbody tr a')).find(
+  expect(seen.at(-1)?.searchParams.get('category')).toBe('all');
+  expect(host.textContent).toContain('Filed record 0');
+  const field = host.querySelector<HTMLInputElement>('input[type=search]')!;
+  field.focus();
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
+  await wait();
+  expect(document.activeElement).toBe(field);
+  expect(seen.at(-1)?.searchParams.get('year')).toBe('2025');
+  expect(seen.at(-1)?.searchParams.get('category')).toBeFalsy();
+  expect(host.querySelector('.acct-sort-reserved')).toBeTruthy();
+  const shortcut = [...host.querySelectorAll<HTMLAnchorElement>('tbody tr a')].find(
     (a) => a.textContent === 'Individuals',
   )!;
-  expect(group.closest('tr')?.textContent).toContain('1 amount missing');
-  await act(async () => group.click());
-  await wait();
-  const url = seen.filter((u) => u.pathname.endsWith('/account-research')).at(-1)!;
-  expect([
-    url.searchParams.get('category'),
-    url.searchParams.get('q'),
-    url.searchParams.get('year'),
-  ]).toEqual(['individuals', 'Example recipient', '2025']);
-  await act(async () => navigate('/research/campaign-finance?tab=contributions&year=2025'));
-  await wait();
-  const shortcut = Array.from(host.querySelectorAll<HTMLAnchorElement>('tbody tr a')).find(
-    (a) => a.textContent === 'Individuals',
-  )!;
+  expect(shortcut.closest('tr')?.textContent).toContain('1 amount missing');
   expect(new URL(shortcut.href).pathname).toBe('/research/donors');
 });
 

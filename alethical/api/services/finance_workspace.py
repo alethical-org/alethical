@@ -16,7 +16,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from alethical.api import finance_workspace_schemas as schemas
-from alethical.api.services import committee_finance
+from alethical.api.services import committee_finance, workspace_saved_searches
 from alethical.api.services import finance_workspace_evidence as evidence
 from alethical.api.services.finance_workspace_subjects import observation
 from alethical.db.models import (
@@ -190,14 +190,11 @@ def search_info(item):
 
 
 def save_search(db, owner, body):
+    workspace_saved_searches.move_older_saves(db, owner)
     matter_exists(db, owner, body.matter_id)
-    item = Search(
-        owner=owner,
-        context=body.context.model_dump(mode="json"),
-        matter_id=body.matter_id,
+    item = workspace_saved_searches.find_or_create(
+        db, owner, body.context.model_dump(mode="json"), body.matter_id
     )
-    db.add(item)
-    db.flush()
     return search_info(item)
 
 
@@ -208,11 +205,14 @@ def investigation_info(item):
         "source_version": item.source_version,
         "picks": item.picks,
         "scroll_y": item.scroll_y,
+        "report_id": item.report_id,
+        "saved_search_id": item.saved_search_id,
         "saved_at": item.created_at,
     }
 
 
 def save_investigation(db, owner, body):
+    workspace_saved_searches.move_older_saves(db, owner)
     item = Investigation(
         owner=owner,
         context=body.context.model_dump(mode="json"),
@@ -222,6 +222,7 @@ def save_investigation(db, owner, body):
     )
     db.add(item)
     db.flush()
+    workspace_saved_searches.convert(db, item)
     return investigation_info(item)
 
 
@@ -283,32 +284,22 @@ def summary(item):
 
 
 def home(db, owner):
-    search_count, report_count, investigation_count, followed_count, tracking_count = (
-        db.execute(
-            select(
-                select(func.count())
-                .select_from(Search)
-                .where(Search.owner == owner, is_followed_race().is_not(True))
-                .scalar_subquery(),
-                select(func.count())
-                .select_from(Report)
-                .where(Report.owner == owner)
-                .scalar_subquery(),
-                select(func.count())
-                .select_from(Investigation)
-                .where(Investigation.owner == owner)
-                .scalar_subquery(),
-                select(func.count())
-                .select_from(Search)
-                .where(Search.owner == owner, is_followed_race())
-                .scalar_subquery(),
-                select(func.count())
-                .select_from(FinanceTrackingWatch)
-                .where(FinanceTrackingWatch.owner == owner)
-                .scalar_subquery(),
-            )
-        ).one()
-    )
+    search_count, report_count, tracking_count = db.execute(
+        select(
+            select(func.count())
+            .select_from(Search)
+            .where(Search.owner == owner)
+            .scalar_subquery(),
+            select(func.count())
+            .select_from(Report)
+            .where(Report.owner == owner)
+            .scalar_subquery(),
+            select(func.count())
+            .select_from(FinanceTrackingWatch)
+            .where(FinanceTrackingWatch.owner == owner)
+            .scalar_subquery(),
+        )
+    ).one()
 
     def recent(where):
         return [
@@ -324,7 +315,7 @@ def home(db, owner):
     return {
         "following_count": tracking_count,
         "saved_search_count": search_count,
-        "report_count": report_count + investigation_count + followed_count,
+        "report_count": report_count,
         "recent_drafts": recent(Report.status == "draft"),
         "recent_versions": saved_reports(db, owner, 5)["items"],
     }

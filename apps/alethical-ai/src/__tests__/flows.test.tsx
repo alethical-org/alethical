@@ -153,7 +153,7 @@ describe('the access answer', () => {
     await act(async () => supabase.emit('TOKEN_REFRESHED', session('token-2')));
     await act(async () => {});
     expect(accessChecks(fetcher)).toBe(2);
-    expect(container.querySelector('h1')?.textContent).toBe('Campaign money');
+    expect(container.querySelector('h1')?.textContent).toBe('Campaign finance');
     expect(text()).not.toContain('Checking access');
   });
 
@@ -719,7 +719,7 @@ describe('the record family order', () => {
       'button[aria-controls="account-menu"]',
     )!;
     await act(async () => account.click());
-    expect(labels('#account-menu a')).toEqual(['Following', 'Saved searches', 'My Reports']);
+    expect(labels('#account-menu a')).toEqual(['Following', 'Saved searches', 'My reports']);
     expect(container.querySelectorAll('main form[role="search"]')).toHaveLength(1);
   });
 
@@ -732,7 +732,7 @@ describe('the record family order', () => {
       'Dashboard',
       'Following',
       'Saved searches',
-      'My Reports',
+      'My reports',
     ]);
   });
 });

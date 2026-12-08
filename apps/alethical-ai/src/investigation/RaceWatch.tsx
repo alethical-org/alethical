@@ -8,13 +8,8 @@ import { BackLink } from '../ui/parts';
 import { formatDay } from '../ui/money';
 import { useResearchSession } from '../auth/session';
 import { WorkspaceNav } from '../workspace/WorkspaceNav';
-import {
-  useWorkspace,
-  useWrite,
-  type WorkspaceSummary,
-  type InvestigationContext,
-  type SavedSearch,
-} from '../workspace/api';
+import { useWorkspace, type WorkspaceSummary, type InvestigationContext } from '../workspace/api';
+import { SaveSearch } from '../workspace/SaveSearch';
 import { downloadFile, makeCsv } from '../workspace/outputs';
 import {
   defaultCutoffs,
@@ -51,10 +46,8 @@ export function RaceWatch() {
   });
   const session = useResearchSession();
   const summary = useWorkspace<WorkspaceSummary>(session.canUseWorkspace ? 'summary' : null);
-  const { write, busy, error: saveError } = useWrite();
   const [file, show] = useState<LocalFile | null>(null);
   const [error, fail] = useState('');
-  const [saved, markSaved] = useState('');
   const [briefError, briefFailed] = useState('');
   const [preparing, prepare] = useState(false);
   const [visible, setVisible] = useState(25);
@@ -94,7 +87,7 @@ export function RaceWatch() {
       comparison: cut.after,
     },
     position,
-    trail: [{ label: 'Race watch', path }],
+    trail: [{ label: 'Compare filings', path }],
   };
   const sourceLink =
     raceOrigin ?? withFrom(hrefFor('money-by-race', { id: 'house' }), loc.pathname + loc.search);
@@ -279,7 +272,10 @@ export function RaceWatch() {
           )}
           {snapshot && (
             <section className="inv-card">
-              <h2>What changed</h2>
+              <div className="inv-controls">
+                <h2>What changed</h2>
+                <SaveSearch context={context} />
+              </div>
               {snapshot.changes.length === 0 ? (
                 <p>No differences between these cutoffs</p>
               ) : (
@@ -317,33 +313,8 @@ export function RaceWatch() {
                     Export filing changes CSV
                   </button>
                 )}
-                {session.canUseWorkspace && (
-                  <button
-                    className="f-btn f-btn-secondary"
-                    disabled={busy || saved === ownerKey}
-                    onClick={async () => {
-                      if (
-                        await write<SavedSearch>('saved-searches', 'POST', {
-                          context,
-                        })
-                      )
-                        markSaved(ownerKey);
-                    }}
-                  >
-                    {busy ? 'Saving…' : saved === ownerKey ? 'Race followed' : 'Follow race'}
-                  </button>
-                )}
               </div>
-              {saved === ownerKey && (
-                <p role="status">
-                  Both filing cutoffs saved ·{' '}
-                  <Link to={withFrom(hrefFor('reports'), loc.pathname + loc.search)}>
-                    Saved investigations in My Reports
-                  </Link>
-                </p>
-              )}
               {briefError && <p role="alert">{briefError}</p>}
-              {saveError && <p role="alert">{saveError}</p>}
             </section>
           )}
           <section className="inv-card">

@@ -808,12 +808,14 @@ def test_resumable_investigations_and_earlier_race_follows(api):
         {
             "context": {
                 **question,
+                "position": "/elections/race-watch?before=2026-05-31",
                 "scope": {"kind": "race_watch", "baseline": "2026-05-31"},
             }
         },
     )
     assert [x["id"] for x in api("GET", "/saved-searches").json()["data"]["items"]] == [
-        search["id"]
+        race["id"],
+        search["id"],
     ]
     assert [x["id"] for x in api("GET", "/followed-races").json()["data"]["items"]] == [
         race["id"]
@@ -822,11 +824,92 @@ def test_resumable_investigations_and_earlier_race_follows(api):
     assert [x["id"] for x in library] == [race["id"], second["id"], first["id"]]
     assert library[2]["first_pick"] == "First payment" and library[2]["twins"] == 2
     assert library[0]["context"]["scope"]["baseline"] == "2026-05-31"
-    assert api("GET", "/summary").json()["data"]["report_count"] == 3
+    summary = api("GET", "/summary").json()["data"]
+    assert (summary["report_count"], summary["saved_search_count"]) == (1, 2)
+    assert first["saved_search_id"] == second["saved_search_id"] == search["id"]
+    assert second["report_id"] is None
+    report_path = "/reports/" + first["report_id"]
+    draft = api("GET", report_path).json()["data"]
+    assert draft["title"] == question["question"]
+    assert draft["findings"][0]["title"] == first_body["picks"][0]["title"]
+    assert draft["findings"][0]["qualifications"] == [
+        "No public link held for this source"
+    ]
+    assert api("GET", report_path, who="B").status_code == 404
     assert api("DELETE", "/followed-races/" + race["id"], who="B").status_code == 204
-    assert api("GET", "/summary").json()["data"]["report_count"] == 3
+    assert api("GET", "/summary").json()["data"]["saved_search_count"] == 2
     assert api("DELETE", "/followed-races/" + race["id"]).status_code == 204
-    assert api("GET", "/summary").json()["data"]["report_count"] == 2
+    assert api("GET", "/summary").json()["data"]["saved_search_count"] == 1
+
+
+def test_preupgrade_private_rows_move_once_on_access_with_original_evidence(
+    api, client
+):
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+    from alethical.db.models import WorkspaceInvestigation, WorkspaceSavedSearch
+
+    answer = client.get(
+        "/api/v1/finance/investigations",
+        params={"q": "What did KSTP charge for airtime?"},
+        headers={"Authorization": "Bearer A"},
+    ).json()["data"]
+    invoice = next(f for f in answer["findings"] if "invoice" in f["title"].lower())
+    ctx = {**context(), "scope": answer["scope"]}
+    # Start with a saved search in this reader's actual private workspace.
+    original = post(api, "/saved-searches", {"context": ctx})
+    with Session(get_engine()) as db:
+        search = db.scalars(
+            select(WorkspaceSavedSearch).where(
+                WorkspaceSavedSearch.id == original["id"]
+            )
+        ).one()
+        search.scope_key = None
+        older = WorkspaceInvestigation(
+            owner=search.owner,
+            context=ctx,
+            picks=[{"id": invoice["id"], "title": invoice["title"]}],
+            scroll_y=5,
+            source_version=answer["source_version"],
+        )
+        db.add(older)
+        db.commit()
+        legacy_id = str(older.id)
+    assert api("GET", "/summary", who="B").json()["data"]["report_count"] == 0
+    assert (
+        api("GET", "/reports?status=draft").json()["data"]["items"][0]["finding_count"]
+        == 1
+    )
+    migrated = api("GET", "/investigations/" + legacy_id).json()["data"]
+    assert migrated["saved_search_id"] == original["id"]
+    report = api("GET", "/reports/" + migrated["report_id"]).json()["data"]
+    assert report["findings"][0]["fields"] == invoice["fields"]
+    assert report["findings"][0]["citations"] == invoice["citations"]
+    assert report["updated_at"] == migrated["saved_at"]
+    assert api("DELETE", "/saved-searches/" + original["id"]).status_code == 204
+    again = api("GET", "/summary").json()["data"]
+    assert (again["saved_search_count"], again["report_count"]) == (0, 1)
+
+
+def test_saved_search_equivalence_and_owner_status(api):
+    from urllib.parse import urlencode
+
+    position = "/research/campaign-finance?tab=pacs&subtype=fund"
+    first = post(
+        api, "/saved-searches", {"context": {**context(), "position": position}}
+    )
+    second = post(
+        api,
+        "/saved-searches",
+        {"context": {**context(), "position": position + "&from=%2Fhome&offset=25"}},
+    )
+    assert first["id"] == second["id"]
+    path = "/saved-searches/status?" + urlencode({"position": position})
+    assert api("GET", path).json()["data"] == {"saved": True}
+    assert api("GET", path, who="B").json()["data"] == {"saved": False}
+    assert api("GET", path, who="shared").status_code == 401
+    assert api("DELETE", "/saved-searches/" + first["id"]).status_code == 204
+    assert api("GET", path).json()["data"] == {"saved": False}
 
 
 def test_report_assembly_previews_then_saves_one_dated_version_atomically(
@@ -893,3 +976,106 @@ def test_report_assembly_previews_then_saves_one_dated_version_atomically(
     listed = api("GET", "/reports?status=saved").json()["data"]["items"][0]
     assert [x["version"] for x in listed["versions"]] == [2, 1]
     assert api("GET", "/summary").json()["data"]["report_count"] == 1
+
+
+def test_same_payment_from_two_lists_keeps_each_lists_source_id(monkeypatch):
+    from alethical.api.finance_workspace_schemas import Selection
+
+    draft = evidence.empty()
+    requests = []
+
+    def resolve(db, scope, version, ids):
+        kind = scope["kind"]
+        requests.append((kind, set(ids)))
+        row = finding(kind + ":11", "203.86")
+        row["evidence_key"] = "shared-snapshot:11"
+        return {"scope": scope, "source_version": "held", "findings": [row], "gaps": []}
+
+    monkeypatch.setattr(evidence, "canonical", resolve)
+    groups = [
+        Selection.model_validate(
+            {
+                "context": {**context(kind), "scope": {"kind": kind}},
+                "mode": "selected",
+                "ids": [kind + ":11"],
+                "source_version": "held",
+            }
+        )
+        for kind in ("race_payments", "printed_payments")
+    ]
+    evidence.add_groups(None, draft, groups, [])
+    assert len(draft["findings"]) == 1
+    requests.clear()
+    evidence.updated(None, draft)
+    assert requests == [
+        ("race_payments", {"race_payments:11"}),
+        ("printed_payments", {"printed_payments:11"}),
+    ]
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_same_payment_keeps_evidence_from_both_paths_without_double_counting(
+    api, monkeypatch, reverse
+):
+    from alethical.api.services import finance_workspace_evidence as evidence
+
+    payment = {"evidence_key": "snapshot:10", "amount": "50.25"}
+    download = {"source": "Board download", "locator": "Row 10"}
+    invoice = {
+        "source": "Station invoice",
+        "locator": "Page 3",
+        "source_version": "invoice-v2",
+    }
+    scopes = ["printed", "advertising"]
+
+    def resolve(db, scope, version, ids):
+        is_ad = scope["name"] == "advertising"
+        record = {
+            "id": scope["name"] + ":10",
+            "evidence_key": "snapshot:10",
+            "kind": "payment",
+            "title": "Filed payment",
+            "fields": {
+                "amount": "50.25",
+                **({"invoice_number": "123"} if is_ad else {"payer": "Campaign"}),
+            },
+            "citations": [download, invoice] if is_ad else [download],
+            "qualifications": ["Confirmed payment match"]
+            if is_ad
+            else ["Exact filed spelling"],
+            "export_rows": {"payment": [{**payment, "match_basis": scope["name"]}]},
+        }
+        return {
+            "scope": scope,
+            "source_version": "v1",
+            "findings": [record],
+            "gaps": [],
+        }
+
+    monkeypatch.setattr(evidence, "canonical", resolve)
+    groups = [
+        {
+            "context": {"question": noun, "scope": {"name": noun}},
+            "source_version": "v1",
+            "mode": "selected",
+            "ids": [noun + ":10"],
+        }
+        for noun in (reversed(scopes) if reverse else scopes)
+    ]
+    draft = post(api, "/reports", {"title": "Coverage", "groups": groups})
+    detail = api("GET", "/reports/" + draft["id"]).json()["data"]
+    (finding,) = detail["findings"]
+    assert (
+        detail["totals"][0]["count"] == 1 and detail["totals"][0]["amount"] == "50.25"
+    )
+    assert finding["citations"] == [download, invoice]
+    assert set(finding["qualifications"]) == {
+        "Exact filed spelling",
+        "Confirmed payment match",
+    }
+    assert (
+        finding["fields"]["payer"] == "Campaign"
+        and finding["fields"]["invoice_number"] == "123"
+    )
+    (row,) = finding["export_rows"]["payment"]
+    assert set(row["match_basis"].split(" | ")) == set(scopes)

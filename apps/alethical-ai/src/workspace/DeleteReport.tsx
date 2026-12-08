@@ -55,7 +55,7 @@ export function DeleteReport({ report, disabled }: { report: ReportDetail; disab
           }}
         >
           <h2 id={heading}>Delete “{review.title}”?</h2>
-          <p>This draft will be permanently removed from My Reports</p>
+          <p>This draft will be permanently removed from My reports</p>
           <div className="wk-actions">
             <button
               ref={dismiss}

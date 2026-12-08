@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
+import { navigate } from '../router';
+import { rerunPosition } from '../workspace/SaveSearch';
 
 import { apiPath, useRead } from '../api/read';
 import type { PeoplePage } from '../pages/People';
@@ -54,8 +56,15 @@ function useInvestigationRequest() {
   const saved = useWorkspace<SavedInvestigation>(
     savedInvestigation ? 'investigations/' + encodeURIComponent(savedInvestigation) : null,
   );
+  useEffect(() => {
+    const legacy = saved.data;
+    if (!savedInvestigation || legacy?.id !== savedInvestigation || !legacy.saved_search_id) return;
+    navigate(rerunPosition(legacy.context.position), { replace: true });
+  }, [savedInvestigation, saved.data]);
   const snapshot =
-    saved.data?.id === savedInvestigation && saved.data.context.question === state.q
+    saved.data?.id === savedInvestigation &&
+    !saved.data.saved_search_id &&
+    saved.data.context.question === state.q
       ? saved.data
       : null;
   const savedParams = new URLSearchParams(snapshot?.context.position.split('?')[1]);

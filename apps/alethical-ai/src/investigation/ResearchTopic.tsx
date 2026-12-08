@@ -1,3 +1,4 @@
+import { useReportSelection } from '../workspace/useReportSelection';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Tabs } from '../ui/controls';
 import { readDraft, saveDraft } from '../ui/drafts';
@@ -48,6 +49,7 @@ type Citation = {
   pdf_page?: number;
 };
 type RecordRow = {
+  kind?: string;
   employers_as_filed?: string[];
   approved_copy_url?: string | null;
   id: string;
@@ -496,6 +498,12 @@ function RecordTopic({ topic }: { topic: string }) {
     trail: [{ label: 'Dashboard', path: '/home' }],
     position,
   };
+  const hasSearch =
+    Object.entries(state).some(
+      ([key, value]) =>
+        !['tab', 'offset', 'version'].includes(key) &&
+        value !== defaults[key as keyof typeof defaults],
+    ) || !!local.firm;
   const next = (v: Partial<typeof defaults>) =>
     set({ ...v, offset: '', version: '' }, { replace: false });
   const recipients = (data?.recipients ?? []).map((r) => ({
@@ -541,7 +549,11 @@ function RecordTopic({ topic }: { topic: string }) {
   const overviewRecords = active === 'overview' && !vendorRanking && topic !== 'bills';
   const RecordContainer = overviewRecords ? 'details' : 'div';
   const barRef = useRef<HTMLElement>(null);
-  const persistentBar = selected.size > 0 && actual && canUseWorkspace;
+  const mode = useReportSelection(scopeKey, () => {
+    saveDraft(scopeKey, []);
+    change({ scope: scopeKey, rows: new Map() });
+  });
+  const persistentBar = selected.size > 0 && actual && mode.active;
   useEffect(() => {
     const bar = barRef.current;
     if (!persistentBar || !bar || typeof ResizeObserver === 'undefined') return;
@@ -565,6 +577,8 @@ function RecordTopic({ topic }: { topic: string }) {
     saveDraft(scopeKey, [...rows]);
     change({ scope: scopeKey, rows });
   }
+  const eligibleList =
+    active !== 'overview' && Boolean(data?.source_version && data.findings.some(reportableRow));
   const rowProps = {
     items: data?.findings ?? [],
     year: state.year,
@@ -572,7 +586,8 @@ function RecordTopic({ topic }: { topic: string }) {
     topic,
     heading: rowLabel.heading ?? label(rowLabel.singular),
     position,
-    canUseWorkspace,
+    canUseWorkspace: mode.active && eligibleList,
+    choiceId: mode.choiceId,
     selected,
     pick,
   };
@@ -1104,7 +1119,8 @@ function RecordTopic({ topic }: { topic: string }) {
                             ' ' +
                             (data.total === 1 ? rowLabel.singular : plural)}
                       </span>
-                      {canUseWorkspace && <SaveSearch context={context} />}
+                      {eligibleList && mode.control}
+                      {canUseWorkspace && hasSearch && <SaveSearch context={context} />}
                     </div>
                     {data.sort_options && data.sort_options.length > 1 && (
                       <div className="inv-controls">
@@ -1162,7 +1178,7 @@ function RecordTopic({ topic }: { topic: string }) {
                         )}
                       </nav>
                     )}
-                    {canUseWorkspace && data.source_version && !!data.total && (
+                    {mode.active && eligibleList && data.source_version && !!data.total && (
                       <aside
                         ref={barRef}
                         className="discovery-selection inv-topic-selection"
@@ -1173,10 +1189,13 @@ function RecordTopic({ topic }: { topic: string }) {
                           <p>{selected.size.toLocaleString('en-US')} selected</p>
                         )}
                         <KeepFindings
+                          onSaved={mode.onSaved}
                           context={context}
                           sourceVersion={data.source_version}
                           findings={[...selected.values()]}
-                          allFilteredCount={data.total}
+                          allFilteredCount={
+                            data.findings.every(reportableRow) ? data.total : undefined
+                          }
                         />
                       </aside>
                     )}
@@ -1222,6 +1241,10 @@ function RecordTopic({ topic }: { topic: string }) {
   );
 }
 
+function reportableRow(row: RecordRow) {
+  return !row.kind?.endsWith('_group') && row.citations.some((citation) => citation.locator);
+}
+
 function ResearchRows({
   items,
   year,
@@ -1230,6 +1253,7 @@ function ResearchRows({
   topic,
   position,
   canUseWorkspace,
+  choiceId,
   selected,
   pick,
 }: {
@@ -1240,6 +1264,7 @@ function ResearchRows({
   topic: string;
   position: string;
   canUseWorkspace: boolean;
+  choiceId: string;
   selected: Map<string, FindingChoice>;
   pick: (rows: RecordRow[], selected: boolean) => void;
 }) {
@@ -1384,9 +1409,11 @@ function ResearchRows({
     );
   }
   function selectionBox(r: RecordRow) {
+    if (!reportableRow(r)) return null;
     return (
       <label className="inv-research-pick">
         <input
+          data-report-choice={choiceId}
           type="checkbox"
           aria-label={'Select ' + rowName(topic, tab, r)}
           checked={selected.has(r.id)}
@@ -1684,7 +1711,9 @@ function ResearchRows({
     );
   }
 
-  function selectPage(visibleLabel: boolean, records = items) {
+  function selectPage(visibleLabel: boolean, page = items) {
+    const records = page.filter(reportableRow);
+    if (!records.length) return null;
     return (
       <label className="inv-research-pick">
         <input

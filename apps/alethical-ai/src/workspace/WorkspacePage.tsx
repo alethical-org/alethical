@@ -10,8 +10,8 @@ import {
   type ReportDetail,
   type ReportSummary,
   type SavedSearch,
-  type InvestigationContext,
 } from './api';
+import { rerunPosition } from './SaveSearch';
 import { Report } from './Report';
 import { AssemblyPage } from './actions';
 import { Matter, Matters, Watchlist, Watchlists } from './groups';
@@ -25,7 +25,7 @@ export function WorkspacePage({ page, id }: { page: Page; id?: string }) {
   const { canUseWorkspace, accessToken } = useResearchSession();
   const loc = useLocation();
   const parents = {
-    report: { to: hrefFor('reports'), name: 'My Reports' },
+    report: { to: hrefFor('reports'), name: 'My reports' },
     matter: { to: hrefFor('matters'), name: 'Clients and matters' },
     watchlist: { to: hrefFor('watchlists'), name: 'Watchlists' },
   };
@@ -186,81 +186,6 @@ export function ReportRow({ report: r }: { report: ReportSummary }) {
     />
   );
 }
-interface InvestigationEntry {
-  id: string;
-  kind: 'race' | 'investigation';
-  context: InvestigationContext;
-  saved_at: string;
-  pick_count: number;
-  first_pick: string | null;
-  twins: number;
-}
-
-function investigationPosition(position: string, snapshot?: string) {
-  const address = new URL(position, window.location.origin);
-  address.searchParams.delete('savedInvestigation');
-  if (!snapshot && address.pathname === '/investigate') {
-    address.searchParams.delete('version');
-    address.searchParams.delete('offset');
-  }
-  if (snapshot) address.searchParams.set('savedInvestigation', snapshot);
-  return address.pathname + address.search;
-}
-
-function InvestigationRow({ item }: { item: InvestigationEntry }) {
-  const { write, busy, error } = useWrite();
-  const race = item.kind === 'race';
-  const title = race
-    ? String(item.context.scope.race || item.context.question)
-    : item.context.question;
-  const picked = item.pick_count + (item.pick_count === 1 ? ' row picked' : ' rows picked');
-  const cue =
-    item.twins > 1
-      ? item.first_pick
-        ? 'Picked: ' +
-          item.first_pick +
-          (item.pick_count > 1 ? ' and ' + (item.pick_count - 1) + ' more' : '')
-        : scopeText(item.context)
-      : '';
-  const time = new Date(item.saved_at).toLocaleTimeString('en-US', {
-    timeZone: 'America/Chicago',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZoneName: 'short',
-  });
-  const saved = day(item.saved_at) + ', ' + time;
-  return (
-    <div className="wk-snapshot-row">
-      <div>
-        <LocalLink
-          path={investigationPosition(item.context.position, race ? undefined : item.id)}
-          ariaLabel={[race ? 'Open race' : 'Return to where you left off', title, cue, saved]
-            .filter(Boolean)
-            .join(' · ')}
-        >
-          {title}
-        </LocalLink>
-        <small>
-          {race
-            ? 'Followed race · since ' + day(item.saved_at)
-            : [cue || picked, 'Saved ' + saved].join(' · ')}
-        </small>
-      </div>
-      {race && (
-        <button
-          type="button"
-          className="f-btn f-btn-secondary"
-          disabled={busy}
-          aria-label={'Stop following ' + title}
-          onClick={() => void write('followed-races/' + item.id, 'DELETE')}
-        >
-          Stop following
-        </button>
-      )}
-      {error && <span role="alert">{error}</span>}
-    </div>
-  );
-}
 function Reports() {
   const [deleted] = useState(() => window.history.state?.reportDeleted === true);
   useEffect(() => {
@@ -273,19 +198,9 @@ function Reports() {
   return (
     <>
       <div className="wk-head">
-        <h1 tabIndex={-1}>My Reports</h1>
+        <h1 tabIndex={-1}>My reports</h1>
       </div>
       {deleted && <p role="status">Report deleted</p>}
-      <section className="wk-collection">
-        <h2>Saved investigations</h2>
-        <div className="wk-entry-list">
-          <Paged<InvestigationEntry>
-            resource="investigation-library"
-            empty="No saved investigations yet"
-            render={(item) => <InvestigationRow item={item} />}
-          />
-        </div>
-      </section>
       {(['draft', 'saved'] as const).map((status) => (
         <section className="wk-collection" key={status}>
           <h2>{status === 'draft' ? 'Report drafts' : 'Dated reports'}</h2>
@@ -319,13 +234,13 @@ function Saved() {
           render={(s) => (
             <div className="wk-row">
               <div>
-                <strong>“{s.context.question}”</strong>
+                <strong>{s.context.question}</strong>
                 <small>{scopeText(s.context)}</small>
                 <small>Saved {day(s.saved_at)}</small>
               </div>
               <div className="wk-actions">
                 <LocalLink
-                  path={investigationPosition(s.context.position)}
+                  path={rerunPosition(s.context.position)}
                   className="f-btn"
                   ariaLabel={'Run again: ' + s.context.question}
                 >

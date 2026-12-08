@@ -1,3 +1,4 @@
+import { useReportSelection } from '../workspace/useReportSelection';
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { InvestigationRequest } from './answerRequest';
 import { useResearchSession } from '../auth/session';
@@ -8,7 +9,7 @@ import { hrefFor } from '../routes';
 import { readDraft, saveDraft } from '../ui/drafts';
 import { BackLink } from '../ui/parts';
 import { formatDay, formatMoney } from '../ui/money';
-import { KeepFindings, SaveSearch, SaveInvestigation } from '../workspace/actions';
+import { KeepFindings, SaveSearch } from '../workspace/actions';
 import { DashboardRankings, rankingBack } from './DashboardRankings';
 import { ContributionQuestion } from './ContributionQuestion';
 import { CategoryResults } from './CategoryResults';
@@ -339,12 +340,6 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
           : new Map(readDraft<[string, SelectedFinding][]>(scopeKey) ?? []),
     [selection, scopeKey, restored, current, a?.source_version],
   );
-  const otherPicks =
-    restored && restored.source_version === a?.source_version
-      ? (readDraft<[string, SelectedFinding][]>(baseScopeKey) ?? [])
-          .filter(([id]) => !restored.picks.some((p) => p.id === id) && !selected.has(id))
-          .map(([, row]) => row)
-      : [];
   const scrolled = useRef('');
   useEffect(() => {
     if (
@@ -392,8 +387,12 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
     saveDraft(scopeKey, [...rows]);
     setSelection({ scope: scopeKey, rows });
   }
+  const mode = useReportSelection(scopeKey, () => {
+    saveDraft(scopeKey, []);
+    setSelection({ scope: scopeKey, rows: new Map() });
+  });
   const selectionBar = useRef<HTMLElement>(null);
-  const showSelection = Boolean(canUseWorkspace && !retained && a?.source_version && selected.size);
+  const showSelection = Boolean(mode.active && !retained && a?.source_version && selected.size);
   useEffect(() => {
     const bar = selectionBar.current;
     if (!bar || !showSelection || typeof ResizeObserver === 'undefined') return;
@@ -435,12 +434,12 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
       <div className="inv-content">
         <BackLink {...back} />
         {state.savedInvestigation && saved.loading && (
-          <p role="status">Reopening your saved investigation…</p>
+          <p role="status">Opening your saved search…</p>
         )}
         {state.savedInvestigation &&
           (saved.failed || saved.notFound || (saved.data && !restored && !saved.pending)) && (
             <section role="alert">
-              <p>Couldn’t reopen this saved investigation</p>
+              <p>Couldn’t open this saved search</p>
               {saved.failed && <button onClick={saved.retry}>Try again</button>}{' '}
               <button type="button" onClick={() => set({ savedInvestigation: '', version: '' })}>
                 Open current results
@@ -454,8 +453,8 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
               <h2>Saved selections</h2>
               <p>
                 {read.failed && !read.changed
-                  ? 'Couldn’t load the source version saved with this investigation'
-                  : 'The source version saved with this investigation is no longer available'}
+                  ? 'Couldn’t load the source version saved with these rows'
+                  : 'The source version saved with these rows is no longer available'}
               </p>
               {read.failed && !read.changed && <button onClick={read.retry}>Try again</button>}
               <ul>
@@ -682,23 +681,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                   ))}
                 {canUseWorkspace && !retained && (
                   <div className="inv-save-options">
-                    <div>
-                      <SaveSearch context={context} />
-                      <p>Run this question and its filters again on current records</p>
-                    </div>
-                    {a.source_version && (
-                      <div>
-                        <SaveInvestigation
-                          context={context}
-                          sourceVersion={a.source_version}
-                          picks={[...selected.values()]}
-                        />
-                        <p>
-                          Keep this question, its filters, selected findings and your place in My
-                          Reports
-                        </p>
-                      </div>
-                    )}
+                    <SaveSearch context={context} />
                   </div>
                 )}
               </>
@@ -760,6 +743,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                 <FilingMoneyFlow here={position} />
               </Suspense>
             )}
+            {!retained && !!current.length && a.source_version && mode.control}
             {(a.scope?.kind === 'payee' || a.scope?.kind === 'purpose') &&
             current.length > 0 &&
             current.every((f) => f.kind === 'payment') ? (
@@ -774,7 +758,8 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                     ? a.scope.term
                     : null
                 }
-                editable={canUseWorkspace}
+                editable={mode.active}
+                choiceId={mode.choiceId}
                 disabled={retained}
                 selected={selected}
                 toggle={toggleFinding}
@@ -790,9 +775,10 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                 {current.map((f) => (
                   <li className="inv-record" key={f.id}>
                     <header>
-                      {canUseWorkspace ? (
+                      {mode.active ? (
                         <label>
                           <input
+                            data-report-choice={mode.choiceId}
                             type="checkbox"
                             disabled={retained}
                             checked={selected.has(f.id)}
@@ -886,7 +872,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                 )}
               </nav>
             )}
-            {canUseWorkspace && !retained && a.source_version && (
+            {mode.active && !retained && a.source_version && (
               <section
                 ref={selectionBar}
                 className="discovery-selection"
@@ -928,11 +914,10 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                   </>
                 )}
                 <KeepFindings
+                  onSaved={mode.onSaved}
                   context={context}
                   sourceVersion={a.source_version}
                   findings={[...selected.values()]}
-                  assembly
-                  setAside={restored ? otherPicks : undefined}
                   allFilteredCount={number}
                 />
               </section>

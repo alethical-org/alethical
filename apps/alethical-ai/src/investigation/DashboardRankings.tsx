@@ -1,3 +1,4 @@
+import { useReportSelection } from '../workspace/useReportSelection';
 import { useEffect, useRef, useState } from 'react';
 import {
   rankingPageSize as pageSize,
@@ -11,7 +12,7 @@ import { Link, navigate, useLocation } from '../router';
 import { returnTarget, withFrom } from '../returnContext';
 import { readDraft, saveDraft } from '../ui/drafts';
 import { formatDay, formatMoney } from '../ui/money';
-import { SaveSearch, SaveInvestigation, KeepFindings } from '../workspace/actions';
+import { SaveSearch, KeepFindings } from '../workspace/actions';
 import type { FindingChoice, SavedInvestigation } from '../workspace/api';
 
 import { DashboardRankingsRecords } from './DashboardRankingsRecords';
@@ -321,6 +322,7 @@ export function DashboardRankings({
     saveDraft(scopeKey, rows);
     setSelection({ scope: scopeKey, rows });
   };
+  const mode = useReportSelection(scopeKey, () => choose([]));
   const pageLink = (next: number) => {
     const p = new URLSearchParams(location.search);
     if (sourceVersion) p.set('rankVersion', sourceVersion);
@@ -391,22 +393,7 @@ export function DashboardRankings({
         {answer?.note && <p className="rank-note">{answer.note}</p>}
         {answer && !stale && canUseWorkspace && (
           <div className="rank-save">
-            <div>
-              <SaveSearch context={context} />
-              <small>
-                Adds this question and its filters to Saved searches, to run again later on current
-                records
-              </small>
-            </div>
-            {sourceVersion && (
-              <div>
-                <SaveInvestigation context={context} sourceVersion={sourceVersion} picks={picks} />
-                <small>
-                  Keeps the question, filters, selected rows and your place, under Saved
-                  investigations in My Reports
-                </small>
-              </div>
-            )}
+            <SaveSearch context={context} />
           </div>
         )}
       </header>
@@ -435,6 +422,7 @@ export function DashboardRankings({
             {recordView ? (
               <section className="rank-group">
                 <h2>{answer.title || 'Underlying records'}</h2>
+                {!!answer.records?.length && sourceVersion && mode.control}
                 {answer.records.length ? (
                   <DashboardRankingsRecords
                     key={path}
@@ -442,7 +430,8 @@ export function DashboardRankings({
                     kind={kind}
                     group={group}
                     measure={measure}
-                    editable={canUseWorkspace && !!sourceVersion}
+                    editable={mode.active && !!sourceVersion}
+                    choiceId={mode.choiceId}
                     picks={new Set(picks.map((p) => p.id))}
                     toggle={(f, checked) =>
                       choose(
@@ -504,7 +493,7 @@ export function DashboardRankings({
                 {next && <Link to={pageLink(offset + pageSize)}>Next</Link>}
               </nav>
             )}
-            {recordView && canUseWorkspace && sourceVersion && answer.total > 0 && (
+            {recordView && mode.active && sourceVersion && answer.total > 0 && (
               <section
                 ref={bar}
                 className="discovery-selection"
@@ -529,10 +518,10 @@ export function DashboardRankings({
                   </>
                 )}
                 <KeepFindings
+                  onSaved={mode.onSaved}
                   context={context}
                   sourceVersion={sourceVersion}
                   findings={picks}
-                  assembly
                   allFilteredCount={answer.total}
                 />
               </section>

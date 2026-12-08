@@ -96,6 +96,25 @@ def _filters(q, *columns):
     return [or_(*(c.icontains(q, autoescape=True) for c in columns))] if q else []
 
 
+def expense_category(category):
+    where = []
+    if category == "purchases":
+        where.append(kinds.vendor_expense(E))
+    if category == "contributions-and-refunds":
+        where.append(
+            kinds.payment_kind(E).in_(
+                [
+                    "refund",
+                    "committee_transfer",
+                    "contribution",
+                    "in_kind_transfer",
+                    "transfer",
+                ]
+            )
+        )
+    return where
+
+
 def _release(db):
     try:
         return committee_finance.current_release(db)
@@ -161,11 +180,15 @@ def _account_counts(db, filings, year):
     }
 
 
-def _accounts(db, filings, release, year, kind, subtype, q, limit, offset):
-    if not filings:
-        return {"rows": [], "total": None, "more": False}
-    if kind and kind not in CATEGORIES:
-        return {"rows": [], "total": 0, "more": False}
+def account_version(filings, release, q, subtype):
+    if filings is None:
+        return None
+    if q or subtype:
+        return f"{filings.id}:{release.id if release else 'none'}"
+    return str(filings.id)
+
+
+def account_query(filings, release, year, kind, subtype, q):
     stmt = _eligible_accounts(filings, year)
     where = [F.kind == m.CampaignFinanceFilerKind(CATEGORIES[kind])] if kind else []
     sub = literal(None).label("subtype")
@@ -202,7 +225,15 @@ def _accounts(db, filings, release, year, kind, subtype, q, limit, offset):
                 sub.in_(matching),
             )
         )
-    query = stmt.add_columns(sub).where(*where)
+    return stmt.add_columns(sub).where(*where)
+
+
+def _accounts(db, filings, release, year, kind, subtype, q, limit, offset):
+    if not filings:
+        return {"rows": [], "total": None, "more": False}
+    if kind and kind not in CATEGORIES:
+        return {"rows": [], "total": 0, "more": False}
+    query = account_query(filings, release, year, kind, subtype, q)
     total = db.scalar(select(func.count()).select_from(query.subquery()))
     rows = []
     for r in db.execute(
@@ -242,6 +273,7 @@ def read(
         return {
             **output,
             "source_version": str(filings.id) if filings else None,
+            "report_version": account_version(filings, release, q, subtype),
             **_accounts(
                 db,
                 filings,
@@ -348,20 +380,7 @@ def read(
         when = E.transaction_date
         where = ew + _filters(q, E.committee_name, E.vendor_name, E.purpose)
         src = release.expenditures.source_url
-        if category == "purchases":
-            where.append(kinds.vendor_expense(E))
-        if category == "contributions-and-refunds":
-            where.append(
-                kinds.payment_kind(E).in_(
-                    [
-                        "refund",
-                        "committee_transfer",
-                        "contribution",
-                        "in_kind_transfer",
-                        "transfer",
-                    ]
-                )
-            )
+        where.extend(expense_category(category))
     stats = _summary(db, model.amount, where)
     result = db.scalars(
         select(model)

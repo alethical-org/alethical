@@ -1,3 +1,4 @@
+import { useReportPicks, useReportSelection } from '../../workspace/useReportSelection';
 import { useLiveSearch } from '../../search/useLiveSearch';
 import { FollowControl } from '../../following/FollowControl';
 import { createPortal } from 'react-dom';
@@ -182,10 +183,6 @@ export function RecordResults({
   const path = apiPath(['finance', 'role-records'], query);
   const r = useRead<Result>(path);
   const data = r.dataPath === path ? r.data : null;
-  const [selection, setSelection] = useState<{ version: string; ids: string[] }>({
-    version: '',
-    ids: [],
-  });
   const treasurer =
     person &&
     data?.findings.find(
@@ -196,8 +193,9 @@ export function RecordResults({
         f.fields.jurisdiction === 'Minnesota' &&
         ['Treasurer', 'Deputy treasurer'].includes(String(f.fields.role)),
     );
-  const version = JSON.stringify([path, data?.source_version]);
-  const selected = selection.version === version ? selection.ids : [];
+  const version = JSON.stringify([data?.scope, data?.source_version]);
+  const picks = useReportPicks(version);
+  const mode = useReportSelection(version, () => picks.replace([]));
   const question =
     view === 'caucus'
       ? 'Compare caucus members'
@@ -394,6 +392,10 @@ export function RecordResults({
             />
           )}
           {!data.findings.length && !data.gaps.length && <p>No matching records</p>}
+          {(a.query || a.officerRole || a.recordYear || a.asof || view === 'connections') && (
+            <SaveSearch context={context} />
+          )}
+          {!!data.findings.length && mode.control}
           {!!data.findings.length && (
             <ul className="role-list">
               {data.findings.map((f) => {
@@ -402,21 +404,17 @@ export function RecordResults({
                 return (
                   <li key={f.id}>
                     <div className="role-line">
-                      <label>
-                        <input
-                          type="checkbox"
-                          aria-label={'Select ' + f.title}
-                          checked={selected.includes(f.id)}
-                          onChange={(e) =>
-                            setSelection({
-                              version,
-                              ids: e.target.checked
-                                ? [...selected, f.id]
-                                : selected.filter((id) => id !== f.id),
-                            })
-                          }
-                        />
-                      </label>
+                      {mode.active && (
+                        <label>
+                          <input
+                            data-report-choice={mode.choiceId}
+                            type="checkbox"
+                            aria-label={'Select ' + f.title}
+                            checked={picks.rows.some((row) => row.id === f.id)}
+                            onChange={(e) => picks.toggle(f, e.target.checked)}
+                          />
+                        </label>
+                      )}
                       <div>
                         <strong>
                           {f.kind === 'appointment' && x.person_id && !person ? (
@@ -574,13 +572,13 @@ export function RecordResults({
             </nav>
           )}
           <div className="role-actions">
-            <SaveSearch context={context} />
-            {data.total > 0 && (
+            {mode.active && data.total > 0 && (
               <KeepFindings
+                onSaved={mode.onSaved}
                 context={context}
                 sourceVersion={data.source_version}
                 allFilteredCount={data.total}
-                findings={data.findings.filter((f) => selected.includes(f.id))}
+                findings={picks.rows}
               />
             )}
           </div>
@@ -637,9 +635,9 @@ function OfficerDirectory() {
   const read = useRead<Result>(path, { keepPrevious: true });
   const data = read.data;
   const current = read.dataPath === path;
-  const [selection, pick] = useState<{ version: string; ids: string[] }>({ version: '', ids: [] });
-  const version = JSON.stringify([path, data?.source_version]);
-  const selected = selection.version === version ? selection.ids : [];
+  const version = JSON.stringify([data?.scope, data?.source_version]);
+  const picks = useReportPicks(version);
+  const mode = useReportSelection(version, () => picks.replace([]));
   const groups = [
     ['current', year ? 'Serving in ' + year + ' · current' : 'Current'],
     ['former', year ? 'Serving in ' + year + ' · former' : 'Former'],
@@ -783,10 +781,14 @@ function OfficerDirectory() {
       {!data && !read.failed && <p role="status">Loading records…</p>}
       {data && (
         <>
-          <p role="status">
-            {!current ? (read.failed ? 'Previous results · ' : 'Updating results · ') : ''}
-            {data.total} {data.total === 1 ? 'appointment' : 'appointments'}
-          </p>
+          <div className="wk-search-count">
+            <p role="status">
+              {!current ? (read.failed ? 'Previous results · ' : 'Updating results · ') : ''}
+              {data.total} {data.total === 1 ? 'appointment' : 'appointments'}
+            </p>
+            {current && (state.query || filters.length > 0) && <SaveSearch context={context} />}
+          </div>
+          {current && !!data.findings.length && mode.control}
           {groups.map(([key, title]) => {
             const rows = data.findings.filter((f) => f.fields.service_status === key);
             return rows.length ? (
@@ -810,20 +812,16 @@ function OfficerDirectory() {
                     return (
                       <li key={f.id}>
                         <div className="role-line">
-                          <input
-                            type="checkbox"
-                            aria-label={'Select ' + f.title + ' · ' + x.committee}
-                            disabled={!current}
-                            checked={selected.includes(f.id)}
-                            onChange={(e) =>
-                              pick({
-                                version,
-                                ids: e.target.checked
-                                  ? [...selected, f.id]
-                                  : selected.filter((id) => id !== f.id),
-                              })
-                            }
-                          />
+                          {mode.active && (
+                            <input
+                              data-report-choice={mode.choiceId}
+                              type="checkbox"
+                              aria-label={'Select ' + f.title + ' · ' + x.committee}
+                              disabled={!current}
+                              checked={picks.rows.some((row) => row.id === f.id)}
+                              onChange={(e) => picks.toggle(f, e.target.checked)}
+                            />
+                          )}
                           <div>
                             <strong>
                               {x.identity_confirmed ? (
@@ -931,13 +929,13 @@ function OfficerDirectory() {
           </p>
           {current && (
             <div className="role-actions">
-              <SaveSearch context={context} />
-              {data.total > 0 && (
+              {mode.active && data.total > 0 && (
                 <KeepFindings
+                  onSaved={mode.onSaved}
                   context={context}
                   sourceVersion={data.source_version}
                   allFilteredCount={data.total}
-                  findings={data.findings.filter((f) => selected.includes(f.id))}
+                  findings={picks.rows}
                 />
               )}
             </div>

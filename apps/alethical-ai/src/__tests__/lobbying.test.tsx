@@ -120,6 +120,16 @@ function text() {
   return (container.textContent ?? '').replace(/\u00a0/g, ' ');
 }
 
+async function deleteSearch(input: HTMLInputElement) {
+  input.focus();
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
+}
 function button(label: string) {
   return [...container.querySelectorAll('button')].find((b) => b.textContent === label);
 }
@@ -901,7 +911,7 @@ describe('Lobbying directory', () => {
     expect(container.querySelectorAll('[role="table"]')).toHaveLength(0);
     expect(container.querySelectorAll('.lb-controls')).toHaveLength(0);
     expect(text()).not.toContain('Lobbyists (0)');
-    expect(button('Clear search')).toBeDefined();
+    expect(button('Clear search')).toBeUndefined();
   });
 
   it.each([404, 500])(
@@ -1043,7 +1053,7 @@ describe('Lobbying directory', () => {
     });
     await settle();
     expect(container.querySelectorAll('.lb-tr:not(.lb-head)')).toHaveLength(50);
-    await act(async () => button('Clear search')!.click());
+    await deleteSearch(container.querySelector<HTMLInputElement>('#lob-name')!);
     await settle();
     expect(document.activeElement).toBe(container.querySelector('#lob-name'));
     const restored = new URLSearchParams(window.location.search);
@@ -1131,7 +1141,7 @@ describe('Lobbying directory', () => {
     expect(
       container.querySelector('section[aria-label="Who lobbyists represent"]')?.textContent,
     ).toContain('Reported lobbying spending in 2025');
-    await act(async () => button('Clear search')!.click());
+    await deleteSearch(container.querySelector<HTMLInputElement>('#lob-name')!);
     await settle();
     params = new URLSearchParams(window.location.search);
     expect(params.get('year')).toBe('2024');
@@ -1212,7 +1222,7 @@ describe('Lobbying directory', () => {
       await submit('energy two');
       expect(push).toHaveBeenCalledTimes(1);
       expect(replace.mock.calls.length).toBe(afterFirst + 1);
-      await act(async () => button('Clear search')!.click());
+      await deleteSearch(container.querySelector<HTMLInputElement>('#lob-name')!);
       await settle();
       expect(push).toHaveBeenCalledTimes(2);
       await act(async () => {

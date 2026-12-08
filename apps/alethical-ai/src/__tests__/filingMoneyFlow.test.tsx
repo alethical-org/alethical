@@ -21,7 +21,7 @@ vi.mock('../auth/session', async (original) => ({
 vi.mock('../workspace/actions', () => ({
   KeepFindings: (props: KeepProps) => {
     keep(props);
-    return <button>Add to My Reports ({props.findings.length})</button>;
+    return <button>Add to My reports ({props.findings.length})</button>;
   },
 }));
 
@@ -177,6 +177,14 @@ describe('source-backed spending chart', () => {
 
   it('keeps the chosen source version and row across Back and rejects stale choices after a source change', () => {
     act(() => root.render(<FilingMoneyFlow here={here} showExpenditure />));
+    expect(host.querySelector('input[type=checkbox]')).toBeNull();
+    act(() => {
+      const start = [...host.querySelectorAll('button')].find(
+        (button) => button.textContent === 'Select for Report',
+      );
+      expect(start).toBeTruthy();
+      start!.click();
+    });
     act(() =>
       host.querySelector<HTMLInputElement>('[aria-label="Select expenditure row"]')!.click(),
     );

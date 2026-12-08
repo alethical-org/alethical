@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from decimal import Decimal
 import re
 from collections import defaultdict
@@ -94,7 +94,75 @@ def _organization_claim_ids(db):
     ]
 
 
-def employers(db: Session, *, q: str, limit: int, offset: int) -> dict:
+@dataclass(frozen=True)
+class EmployerFilters:
+    recipient: str | None = None
+    year: int | None = None
+    amount: str | None = None
+
+    def conditions(self):
+        row = CONTRIBUTIONS
+        conditions = []
+        if self.recipient:
+            conditions.append(row.recipient == self.recipient)
+        if self.year is not None:
+            conditions.append(row.year == self.year)
+        if self.amount:
+            conditions.append(
+                {
+                    "lt1k": row.amount < 1000,
+                    "1k": (row.amount >= 1000) & (row.amount < 10000),
+                    "10k": row.amount >= 10000,
+                    "missing": row.amount.is_(None),
+                }[self.amount]
+            )
+        return conditions
+
+
+def employer_filter_options(db, name, q):
+    row = CONTRIBUTIONS
+    try:
+        release = _release(db)
+        if not release:
+            return {"recipients": [], "years": [], "amounts": []}
+        where = [
+            row.snapshot_id == release.contributions.snapshot_id,
+            row.contrib_employer_name.is_not(None),
+        ]
+        if name:
+            where.append(
+                row.contrib_employer_name.in_(
+                    _employer_spellings(db, release, name, True)
+                )
+            )
+        elif q:
+            configure_discovery(db)
+            where.append(indexed_discovery_match(row.contrib_employer_name, q))
+        band = case(
+            (row.amount.is_(None), "missing"),
+            (row.amount < 1000, "lt1k"),
+            (row.amount < 10000, "1k"),
+            else_="10k",
+        )
+        recipients, years, amounts = db.execute(
+            select(
+                func.array_agg(row.recipient.distinct()),
+                func.array_agg(row.year.distinct()),
+                func.array_agg(band.distinct()),
+            ).where(*where)
+        ).one()
+        return {
+            "recipients": sorted(v for v in recipients or [] if v),
+            "years": sorted((v for v in years or [] if v), reverse=True),
+            "amounts": amounts or [],
+        }
+    except reader.ReleaseNoLongerHeld:
+        return {"recipients": [], "years": [], "amounts": []}
+
+
+def employers(
+    db: Session, *, q: str, limit: int, offset: int, filters=EmployerFilters()
+) -> dict:
     try:
         release = _release(db)
         configure_discovery(db)
@@ -102,12 +170,17 @@ def employers(db: Session, *, q: str, limit: int, offset: int) -> dict:
             return _unavailable(limit=limit, offset=offset, q=q)
         row = CONTRIBUTIONS
         snapshot_id = release.contributions.snapshot_id
-        matched_name = indexed_discovery_match(row.contrib_employer_name, q)
+        matched_name = (
+            indexed_discovery_match(row.contrib_employer_name, q)
+            if q
+            else row.contrib_employer_name.is_not(None)
+        )
         total = None
         page_offset = offset
-        if (snapshot_id, "employer_name") in name_summary.complete(
-            db, [(snapshot_id, "employer_name")]
-        ):
+        if not filters.conditions() and (
+            snapshot_id,
+            "employer_name",
+        ) in name_summary.complete(db, [(snapshot_id, "employer_name")]):
             held = db.scalar(
                 select(func.count())
                 .select_from(row)
@@ -121,7 +194,9 @@ def employers(db: Session, *, q: str, limit: int, offset: int) -> dict:
             names = select(summary.name).where(
                 summary.snapshot_id == snapshot_id,
                 summary.record_kind == "employer_name",
-                indexed_discovery_match(summary.name, q),
+                indexed_discovery_match(summary.name, q)
+                if q
+                else summary.name.is_not(None),
             )
             total = db.scalar(select(func.count()).select_from(names.subquery()))
             # Resolve this page's exact names first. A joined predicate lets the
@@ -159,6 +234,7 @@ def employers(db: Session, *, q: str, limit: int, offset: int) -> dict:
             .where(
                 row.snapshot_id == snapshot_id,
                 matched_name,
+                *filters.conditions(),
             )
             .group_by(row.contrib_employer_name)
             .subquery()
@@ -214,12 +290,22 @@ def _employer_spellings(db, release, name, include_spellings):
 
 
 def _donor_rows(
-    db, release, *, name, donor, record_number, limit, offset, spellings=None
+    db,
+    release,
+    *,
+    name,
+    donor,
+    record_number,
+    limit,
+    offset,
+    spellings=None,
+    filters=EmployerFilters(),
 ):
     row = CONTRIBUTIONS
     where = [
         row.snapshot_id == release.contributions.snapshot_id,
         row.contrib_employer_name.in_(spellings or [name]),
+        *filters.conditions(),
     ]
     where.append(
         row.contributor == donor if donor is not None else row.contributor.is_(None)
@@ -250,7 +336,9 @@ def _donor_rows(
     }
 
 
-def _donor_previews(db, release, *, name, keys, spellings=None):
+def _donor_previews(
+    db, release, *, name, keys, spellings=None, filters=EmployerFilters()
+):
     """Read the first 50 payments of every selected group in one bounded query."""
     if not keys:
         return {}
@@ -275,6 +363,7 @@ def _donor_previews(db, release, *, name, keys, spellings=None):
             row.snapshot_id == release.contributions.snapshot_id,
             row.contrib_employer_name.in_(spellings or [name]),
             _donor_key().in_(keys),
+            *filters.conditions(),
         )
         .subquery()
     )
@@ -298,6 +387,7 @@ def employer_donors(
     offset: int,
     release_id: UUID | None = None,
     include_spellings: bool = False,
+    filters=EmployerFilters(),
 ) -> dict:
     try:
         release = _release(db, release_id)
@@ -319,6 +409,7 @@ def employer_donors(
             .where(
                 row.snapshot_id == release.contributions.snapshot_id,
                 row.contrib_employer_name.in_(spellings),
+                *filters.conditions(),
             )
             .group_by(
                 key,
@@ -345,6 +436,7 @@ def employer_donors(
             release,
             name=name,
             keys=[group.key for group in selected],
+            filters=filters,
             spellings=spellings,
         )
         return {
@@ -382,6 +474,7 @@ def employer_donor_payments(
     offset: int,
     release_id: UUID | None = None,
     include_spellings: bool = False,
+    filters=EmployerFilters(),
 ) -> dict:
     if (donor is None) == (record_number is None):
         raise HTTPException(422, "Choose a printed donor name or one unnamed record")
@@ -401,6 +494,7 @@ def employer_donor_payments(
             limit=limit,
             offset=offset,
             spellings=_employer_spellings(db, release, name, include_spellings),
+            filters=filters,
         )
         return {
             "state": "reported" if result["payment_count"] else "not_reported",

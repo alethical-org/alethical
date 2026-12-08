@@ -1,3 +1,4 @@
+import { DirectorySaveSearch } from '../workspace/SaveSearch';
 import { ResearchFilterPanel } from './ResearchFilterPanel';
 import { apiPath, useRead } from '../api/read';
 import { FollowControl, FollowListAccess } from '../following/FollowControl';
@@ -97,32 +98,25 @@ export function DonorLookup({
           </label>
         </ResearchFilterPanel>
       </form>
-      {draft && (
-        <button
-          type="button"
-          className="f-link"
-          onClick={() => {
-            type('');
-            apply('');
-          }}
-        >
-          Clear search
-        </button>
-      )}
       {path && result.loading && <p role="status">Searching…</p>}
       {path && (result.failed || result.data?.state === 'unavailable') && (
         <p role="alert">
           Donor records couldn’t load <button onClick={result.retry}>Try again</button>
         </p>
       )}
-      {rows && rows.length > 0 && (
-        <>
+      {rows && (
+        <div className="wk-search-count">
           {typeof result.data?.total === 'number' && (
             <p role="status">
               {result.data.total.toLocaleString('en-US')} matching{' '}
               {result.data.total === 1 ? 'donor' : 'donors'}
             </p>
           )}
+          <DirectorySaveSearch title="Donors" />
+        </div>
+      )}
+      {rows && rows.length > 0 && (
+        <>
           {rows.some((r) => !r.fields.person_id) && (
             <p>Filed names include only contributions reported under that spelling</p>
           )}

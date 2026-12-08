@@ -15,6 +15,8 @@ import fixture from './fixtures/electionComparison.json';
 vi.mock('../auth/session', () => ({
   useResearchSession: () => ({
     canEdit: true,
+    canUseWorkspace: true,
+    userId: 'research-reader',
     apiBaseUrl: 'https://api.example.test',
     accessToken: 'token',
     email: 'reader@example.test',
@@ -149,6 +151,8 @@ beforeEach(() => {
         return failPayments
           ? new Response('failed', { status: 500 })
           : json({
+              version: finance.version,
+              payment_source: finance.payment_source,
               rows: [
                 {
                   ...payment,
@@ -310,6 +314,33 @@ it('keeps a failed shared payment read distinct from a missing source', async ()
   );
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Record 6835');
   expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('Couldn’t load');
+});
+
+it('selects a cited payment and returns to browsing on cancel', async () => {
+  finance.outside_spending_availability = { state: 'available', reason: null };
+  finance.payment_source = {
+    snapshot_id: 'a'.repeat(64),
+    content_hash: 'b'.repeat(64),
+    record_set_hash: null,
+    source_url: 'https://example.test/file.csv',
+    copied_at: '2026-10-27',
+    row_count: 8000,
+    record_number_basis: 'source order',
+  };
+  const candidate = finance.candidates.find((c) => c.name === 'Ronald J. Schutz')!;
+  candidate.outside_spending.groups = [group];
+  await render(path + '&pay=' + encodeURIComponent(candidate.candidate_id + ':PTU:For'));
+  const list = container.querySelector('.ec-payments')!;
+  expect(list.querySelector('input[type="checkbox"]')).toBeNull();
+  await click(buttons('Select for Report').find((b) => list.contains(b))!);
+  const choice = list.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+  expect(choice.getAttribute('aria-label')).toContain('Jackson County RPM');
+  await click(choice);
+  expect(list.textContent).toContain('Add to My reports');
+  expect(list.textContent).toContain('View source');
+  await click(buttons('Cancel').find((b) => list.contains(b))!);
+  expect(list.querySelector('input[type="checkbox"]')).toBeNull();
+  expect(document.activeElement?.textContent).toBe('Select for Report');
 });
 
 it('keeps payments outside checked dates separate and opens their source without claiming attribution', async () => {

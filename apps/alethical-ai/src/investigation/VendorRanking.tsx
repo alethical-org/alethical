@@ -1,3 +1,4 @@
+import { DirectorySaveSearch } from '../workspace/SaveSearch';
 import { useState } from 'react';
 import { apiPath, useRead } from '../api/read';
 import { Link, useLocation } from '../router';
@@ -176,6 +177,7 @@ export function VendorRanking() {
           Search
         </button>
       </form>
+      <DirectorySaveSearch title="Vendors" terms={state.rankQ} />
       {r.loading && <p role="status">Loading payees…</p>}
       {r.failed && (
         <p role="alert">

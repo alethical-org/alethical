@@ -13,6 +13,7 @@ type Props = {
   exactPayee: string | null;
   confirmed: boolean;
   editable: boolean;
+  choiceId?: string;
   disabled: boolean;
   selected: ReadonlyMap<string, unknown>;
   toggle: (finding: Finding, checked: boolean) => void;
@@ -30,6 +31,7 @@ export function PaymentResults({
   exactPayee,
   confirmed,
   editable,
+  choiceId,
   disabled,
   selected,
   toggle,
@@ -133,6 +135,7 @@ export function PaymentResults({
                         <td role="cell" className="discovery-choose">
                           <label>
                             <input
+                              data-report-choice={choiceId}
                               type="checkbox"
                               aria-label={'Select ' + label}
                               disabled={disabled}

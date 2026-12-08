@@ -384,6 +384,7 @@ function Profile({
             <h2>Giving</h2>
             <FollowControl
               role="donor"
+              organization
               subjectKind="identity"
               subjectKey={identity.id}
               label={identity.name}

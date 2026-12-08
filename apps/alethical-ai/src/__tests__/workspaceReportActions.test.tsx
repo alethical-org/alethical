@@ -1,8 +1,9 @@
-import { act } from 'react';
+import { act, useState } from 'react';
+import { useReportSelection } from '../workspace/useReportSelection';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { KeepFindings, SaveSearch, SaveInvestigation } from '../workspace/actions';
+import { KeepFindings, SaveSearch } from '../workspace/actions';
 import { clearReadCache } from '../api/read';
 import type { InvestigationContext, ReportDetail } from '../workspace/api';
 import { scopeText, retrievalLine } from '../workspace/pieces';
@@ -290,28 +291,6 @@ describe('private report actions', () => {
       'Remove',
     );
   });
-  it('keeps progress separate from reports and stores only explicit pick references', async () => {
-    const requests: { path: string; body: Record<string, unknown> }[] = [];
-    fetcher.mockImplementation(async (path: string, init: RequestInit) => {
-      requests.push({ path, body: JSON.parse(String(init.body)) });
-      return json({ id: 'saved-a' });
-    });
-    const picks = [{ id: 'r1', title: 'First payment', amount: '203.24' }];
-    await act(async () =>
-      root.render(
-        <SaveInvestigation context={ctx} sourceVersion="v2" picks={picks} scrollY={103} />,
-      ),
-    );
-    await click('Save investigation');
-    expect(requests[0].path).toMatch(/workspace\/investigations$/);
-    expect(requests[0].body).toMatchObject({
-      picks: [{ id: 'r1', title: 'First payment' }],
-      scroll_y: 103,
-      source_version: 'v2',
-    });
-    expect(requests[0].body.picks).toEqual([{ id: 'r1', title: 'First payment' }]);
-    expect(host.textContent).toContain('Saved under Saved investigations in My Reports');
-  });
   it('offers only supported output choices and opens the resulting fixed report version', async () => {
     const assembled: Record<string, unknown>[] = [];
     fetcher.mockImplementation(async (path: string, init?: RequestInit) => {
@@ -330,11 +309,10 @@ describe('private report actions', () => {
           context={ctx}
           sourceVersion="v1"
           findings={[{ id: 'r1', title: 'First payment' }]}
-          setAside={[{ id: 'r2', title: 'Other payment' }]}
         />,
       ),
     );
-    await click('Add to My Reports (1)');
+    await click('Add to My reports (1)');
     const assemblyId = new URLSearchParams(location.search).get('assemble');
     expect(assemblyId).toBeTruthy();
     expect(location.pathname).toBe('/reports');
@@ -359,10 +337,7 @@ describe('private report actions', () => {
     expect(labels[0].querySelector('input')!.checked).toBe(true);
     expect(destination.querySelector('input[type=text],input:not([type])')).toBeNull();
     await flush();
-    const other = [...host.querySelectorAll('fieldset')].find(
-      (el) => el.querySelector('legend')?.textContent === 'Set aside, not in the reopened save',
-    );
-    expect(other?.querySelector('input')?.checked).toBe(false);
+    expect(legends).not.toContain('Set aside, not in the reopened save');
     expect(host.textContent).toContain('Export payment CSV');
     expect(host.textContent).not.toContain('Export chart CSV');
     const payment = [...host.querySelectorAll('label')]
@@ -396,7 +371,7 @@ describe('private report actions', () => {
       ),
     );
     expect(fetcher).not.toHaveBeenCalled();
-    await click('Add to My Reports (1)');
+    await click('Add to My reports (1)');
     expect(host.querySelector('select')?.value).toBe(report.id);
     expect(host.querySelector('[type="radio"]')).toBeNull();
     await click('Add 1 finding');
@@ -419,9 +394,62 @@ describe('private report actions', () => {
       { context: ctx, source_version: 'release-2', mode: 'all_filtered' },
     ]);
   });
+  it('keeps picks through a failed add, then closes selection and returns focus after retry', async () => {
+    let writes = 0;
+    fetcher.mockImplementation(async (_url, init) => {
+      if (init.method !== 'PUT') return json({ items: [report], next_cursor: null });
+      writes++;
+      return writes === 1 ? new Response(null, { status: 500 }) : json(report);
+    });
+    function Results() {
+      const [picked, change] = useState(false);
+      const mode = useReportSelection('retry-test', () => change(false));
+      return (
+        <section>
+          {mode.control}
+          {mode.active && (
+            <>
+              <input
+                type="checkbox"
+                data-report-choice={mode.choiceId}
+                aria-label="Select payment"
+                checked={picked}
+                onChange={(event) => change(event.target.checked)}
+              />
+              <KeepFindings
+                context={ctx}
+                sourceVersion="version"
+                findings={picked ? [{ id: 'payment', title: 'Payment' }] : []}
+                onSaved={mode.onSaved}
+              />
+            </>
+          )}
+        </section>
+      );
+    }
+    await act(async () => root.render(<Results />));
+    await click('Select for Report');
+    const row = host.querySelector<HTMLInputElement>('[aria-label="Select payment"]')!;
+    expect(document.activeElement).toBe(row);
+    await act(async () => row.click());
+    await click('Add to My reports (1)');
+    await click('Add 1 finding');
+    expect(host.querySelector('dialog')?.textContent).toContain('Couldn’t add findings');
+    expect(row.checked).toBe(true);
+    await click('Try again');
+    expect(writes).toBe(2);
+    expect(host.textContent).toContain('Saved to Printing June');
+    expect(host.querySelector('input[type=checkbox]')).toBeNull();
+    expect(document.activeElement?.textContent).toBe('Select for Report');
+    await click('Select for Report');
+    expect(host.querySelector<HTMLInputElement>('input[type=checkbox]')!.checked).toBe(false);
+    await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    expect(document.activeElement?.textContent).toBe('Select for Report');
+  });
   it('keeps retry identity after an ambiguous failure', async () => {
     const keys: string[] = [];
     fetcher.mockImplementation(async (_url, init) => {
+      if (init.method !== 'POST') return json({ saved: false });
       keys.push(JSON.parse(init.body).request_id);
       if (keys.length === 1) throw new TypeError('Lost response');
       return json({ id: 's1', context: ctx });
@@ -429,7 +457,7 @@ describe('private report actions', () => {
     await act(async () => root.render(<SaveSearch context={ctx} />));
     await click('Save search');
     expect(host.textContent).toContain('Try again');
-    await click('Save search');
+    await click('Try again');
     expect(keys[0]).toBeTruthy();
     expect(keys[1]).toBe(keys[0]);
     expect(host.textContent).toContain('Search saved');

@@ -100,9 +100,16 @@ it('shows the filing period, payments and sources behind each confirmed vendor t
   expect(table.textContent).toContain('42');
   expect(table.textContent).toContain('2026');
   expect(host.querySelector('a[href*="all_years=true"]')?.textContent).toBe('View payment rows');
+  act(() => {
+    const start = [...host.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Select for Report',
+    );
+    expect(start).toBeTruthy();
+    start!.click();
+  });
   const combined = host.querySelector('input[type=checkbox]') as HTMLInputElement;
   await act(async () => combined.click());
-  expect(host.textContent).toContain('Add to My Reports (2)');
+  expect(host.textContent).toContain('Add to My reports (2)');
   const period = host.querySelector('select')!;
   await act(async () => {
     period.value = '2025';
@@ -185,6 +192,13 @@ it('opens payments at the real route, preserves source, payer drilldown and cros
   expect(details.parentElement?.hasAttribute('open')).toBe(true);
   expect(details.parentElement?.textContent).toContain('Board download, record 100');
   expect(details.parentElement?.querySelector('a')?.href).toBe('https://cfb.mn.gov/download');
+  act(() => {
+    const start = [...host.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Select for Report',
+    );
+    expect(start).toBeTruthy();
+    start!.click();
+  });
   await act(async () => (host.querySelector('input[type=checkbox]') as HTMLInputElement).click());
   expect(host.textContent).toContain('1 selected');
   await act(async () =>

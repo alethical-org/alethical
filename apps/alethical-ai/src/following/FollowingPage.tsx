@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { useResearchSession } from '../auth/session';
 import { Link, navigate, useLocation } from '../router';
 import { FollowControl, PRIVATE_LINE, signInTo } from './FollowControl';
@@ -197,6 +198,29 @@ function FeedView() {
     });
   }
   const f = read.data;
+  const watchList = useRef<HTMLUListElement>(null);
+  const watchHeading = useRef<HTMLHeadingElement>(null);
+  const unfollowedHere = useRef(false);
+  const [removed, setRemoved] = useState<{ id: string; index: number } | null>(null);
+  useEffect(() => {
+    if (!removed || !f?.watches || f.watches.items.some((w) => w.id === removed.id)) return;
+    const lastPage = Math.max(1, Math.ceil(f.watches.total / 20));
+    const params = new URLSearchParams(loc.search);
+    if (Number(params.get('fw')) > lastPage) {
+      if (lastPage === 1) params.delete('fw');
+      else params.set('fw', String(lastPage));
+      navigate(loc.pathname + (params.size ? '?' + params : '') + loc.hash, {
+        replace: true,
+        preserveFocus: true,
+      });
+      return;
+    }
+    if (f.watches.total && !f.watches.items.length) return;
+    const names = watchList.current?.querySelectorAll<HTMLAnchorElement>('li > a:first-child');
+    const next = names?.[Math.min(removed.index, names.length - 1)] ?? watchHeading.current;
+    next?.focus();
+    setRemoved(null);
+  }, [removed, f?.watches, loc.pathname, loc.search, loc.hash]);
   const retry = (
     <>
       Following couldn’t be loaded{' '}
@@ -260,9 +284,16 @@ function FeedView() {
         </div>
       )}
       {!f.watches.total ? (
-        <div className="fw-empty">
-          <span>Follow a person, committee or vendor from its profile</span>
-        </div>
+        <section>
+          {unfollowedHere.current && (
+            <h3 tabIndex={-1} ref={watchHeading}>
+              Your follows
+            </h3>
+          )}
+          <div className="fw-empty">
+            <span>Follow a person, committee or vendor from its profile</span>
+          </div>
+        </section>
       ) : (
         <>
           <div className="fw-filters" role="group" aria-label="Show activity for">
@@ -299,9 +330,11 @@ function FeedView() {
               </p>
             </section>
             <section>
-              <h3>Your follows · {f.watches.total}</h3>
-              <ul className="fw-watches">
-                {f.watches.items.map((w) => (
+              <h3 ref={watchHeading} tabIndex={-1}>
+                Your follows · {f.watches.total}
+              </h3>
+              <ul ref={watchList} className="fw-watches">
+                {f.watches.items.map((w, index) => (
                   <li key={w.id}>
                     <Link to={w.path}>{w.label}</Link>{' '}
                     <span className="fw-detail">{watchType(w)}</span>
@@ -313,6 +346,10 @@ function FeedView() {
                       watch={w}
                       compact
                       inFollowing
+                      onUnfollow={() => {
+                        unfollowedHere.current = true;
+                        setRemoved({ id: w.id, index });
+                      }}
                     />
                   </li>
                 ))}

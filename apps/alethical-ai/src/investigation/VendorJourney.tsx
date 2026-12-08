@@ -1,9 +1,9 @@
+import { useReportPicks, useReportSelection } from '../workspace/useReportSelection';
 import { useResearchList } from './useResearchList';
 import { PreviousSearch } from './accountControls';
 import { useState } from 'react';
 import { apiPath, useRead } from '../api/read';
-import { useResearchSession } from '../auth/session';
-import { KeepFindings, type FindingChoice } from '../workspace/actions';
+import { KeepFindings } from '../workspace/actions';
 import { FollowControl } from '../following/FollowControl';
 import { Link, useLocation } from '../router';
 import { withFrom } from '../returnContext';
@@ -116,11 +116,6 @@ function VendorRows({
         ? { vp: String(p.offset), vversion: p.version }
         : { pg: String(p.offset), pversion: p.version },
     );
-  const { canUseWorkspace } = useResearchSession();
-  const [selection, pick] = useState<{ version: string; items: FindingChoice[] }>({
-    version: '',
-    items: [],
-  });
   const read = useRead<RecordPage<Payment | Payer>>(
     apiPath(['finance', 'investigations', 'vendor-payments'], {
       ...settings,
@@ -131,16 +126,18 @@ function VendorRows({
     { sharePending: true },
   );
   const d = read.data;
-  const selected = selection.version === d?.research_version ? selection.items : [];
+  const key = JSON.stringify([group, settings, d?.research_version]);
+  const picks = useReportPicks(key);
+  const selected = picks.rows;
+  const mode = useReportSelection(key, () => picks.replace([]), 'vendor-' + group);
   function selectRow(row: Payment, checked: boolean) {
-    const id = 'vendors:payments:' + row.number;
-    const items = selected.filter((x) => x.id !== id);
-    if (checked)
-      items.push({
-        id,
+    picks.toggle(
+      {
+        id: 'vendors:payments:' + row.number,
         title: [row.payer, row.payee, shownMoney(row.amount)].filter(Boolean).join(' · '),
-      });
-    pick({ version: d!.research_version!, items });
+      },
+      checked,
+    );
   }
   return (
     <section className="inv-card vj-panel" aria-label={heading}>
@@ -168,13 +165,15 @@ function VendorRows({
                 <strong>{shownMoney(d.amount)}</strong> · {d.records?.toLocaleString()} filed
                 payments {d.year ? 'in ' + d.year : 'in all held filing years'}
               </p>
+              {d.research_version && d.rows.some((r) => 'number' in r) && mode.control}
               <ul className="vj-rows">
                 {d.rows.map((r, i) =>
                   'number' in r ? (
                     <li key={r.number}>
-                      {d.research_version && canUseWorkspace && (
+                      {d.research_version && mode.active && (
                         <label className="vj-select">
                           <input
+                            data-report-choice={mode.choiceId}
                             type="checkbox"
                             aria-label={'Select ' + (r.payee || 'payment') + ' · ' + r.locator}
                             checked={selected.some((x) => x.id === 'vendors:payments:' + r.number)}
@@ -253,10 +252,11 @@ function VendorRows({
                   ),
                 )}
               </ul>
-              {selected.length > 0 && d.research_version && (
+              {mode.active && selected.length > 0 && d.research_version && (
                 <aside aria-label="Report actions">
                   <p>{selected.length} selected</p>
                   <KeepFindings
+                    onSaved={mode.onSaved}
                     context={{
                       question: [heading, settings.vendor, settings.year]
                         .filter(Boolean)

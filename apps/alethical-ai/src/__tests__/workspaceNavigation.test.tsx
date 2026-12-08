@@ -57,7 +57,7 @@ function App() {
   return (
     <>
       <header>
-        <Link to="/reports">My Reports</Link>
+        <Link to="/reports">My reports</Link>
         <Link to="/following">Following</Link>
       </header>
       <ScreenReady onReady={ready}>
@@ -104,10 +104,10 @@ describe('workspace navigation', () => {
   it.each([
     ['/following', 'Dashboard', 'Following'],
     ['/saved-searches', 'Dashboard', 'Saved searches'],
-    ['/reports', 'Dashboard', 'My Reports'],
-    ['/reports/first', 'My Reports', 'My Reports'],
-    ['/reports/first?v=2', 'My Reports', 'My Reports'],
-    ['/reports/first?version=2', 'My Reports', 'My Reports'],
+    ['/reports', 'Dashboard', 'My reports'],
+    ['/reports/first', 'My reports', 'My reports'],
+    ['/reports/first?v=2', 'My reports', 'My reports'],
+    ['/reports/first?version=2', 'My reports', 'My reports'],
   ])('resizes %s across 767/768 without duplicating navigation', (address, fallback, section) => {
     visit(address);
     expect(back()?.textContent).toBe('Back to ' + fallback);
@@ -118,7 +118,7 @@ describe('workspace navigation', () => {
       expect(Array.from(rail()!.querySelectorAll('a'), (a) => a.textContent)).toEqual([
         'Following',
         'Saved searches',
-        'My Reports',
+        'My reports',
       ]);
       expect(rail()?.querySelector('[aria-current]')?.textContent).toBe(section);
     }
@@ -149,7 +149,7 @@ describe('workspace navigation', () => {
     expect(back()?.getAttribute('href')).toBe('/saved-searches?year=2024');
     vi.stubGlobal('scrollY', 220);
     act(() => navigate('/reports/first?v=2'));
-    expect(back()?.textContent).toBe('Back to My Reports');
+    expect(back()?.textContent).toBe('Back to My reports');
     await pop(() => back()!.click());
     expect(location.pathname + location.search).toBe('/reports');
     expect(scroll).toHaveBeenCalledWith(0, 220);

@@ -86,6 +86,8 @@ export interface ReportDetail extends ReportSummary {
   mutation?: { added: number; already_present: number; removed: number };
 }
 export interface SavedInvestigation {
+  report_id?: string | null;
+  saved_search_id?: string | null;
   id: string;
   context: InvestigationContext;
   source_version: string;

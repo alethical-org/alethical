@@ -541,6 +541,20 @@ describe('Committee page', () => {
     expect(text()).toContain('Total expenditures$171,268');
   });
 
+  it('shows only the registration number for an active committee with no registration date', async () => {
+    await render(
+      '/money/committees/90001',
+      loadedAnswers({
+        '/committees/90001/finance': {
+          status: 200,
+          body: { ...FINANCE, register: { ...FINANCE.register, registration_date: null } },
+        },
+      }),
+    );
+    expect(container.querySelector('.cmt-reg')?.textContent).toBe('Registration number 90001');
+    expect(container.querySelector('.cmt-reg-status')).toBeNull();
+  });
+
   it('says the registration status the register gives', async () => {
     await render(
       '/money/committees/90001',
@@ -563,7 +577,9 @@ describe('Committee page', () => {
     expect(text()).toContain('Candidate committee');
     expect(text()).toContain('Registration number 90001');
     expect(container.querySelector('.cmt-reg-status')?.textContent).toBe('Registered Feb 3, 2025');
-    expect(text()).toContain('Report: 2026 Pre-Primary Report · Amendment 1');
+    expect(container.querySelector('#cmt-official-h')?.textContent).toBe('Totals from the filing');
+    expect(text()).toContain('2026 Pre-Primary Report · Amendment 1');
+    expect(container.querySelector('.cmt-official button')).toBeNull();
     const figures = [...container.querySelectorAll('.cmt-figure-box dt')].map(
       (item) => item.textContent,
     );
@@ -732,6 +748,7 @@ describe('Committee page', () => {
       }),
     );
     expect(text()).toContain('No official report figures are held for 2026.');
+    expect(container.querySelector('.cmt-official button')).toBeNull();
     expect(text()).toContain('None held for 2026');
     expect(text()).not.toContain('$0');
     expect(
@@ -1330,10 +1347,10 @@ describe('Committee page, breakdowns', () => {
 });
 
 describe('Committee page, return link', () => {
-  it('falls back to Campaign money when opened with no usable earlier page', async () => {
+  it('falls back to Campaign finance when opened with no usable earlier page', async () => {
     await render('/money/committees/90001?from=https%3A%2F%2Fexample.test', loadedAnswers());
     const back = container.querySelector<HTMLAnchorElement>('.f-back');
-    expect(back?.textContent).toBe('Back to Campaign money');
+    expect(back?.textContent).toBe('Back to Campaign finance');
     expect(back?.getAttribute('href')).toBe('/money');
   });
 
@@ -1342,7 +1359,7 @@ describe('Committee page, return link', () => {
       '/money/committees/90001',
       loadedAnswers({ '/committees/90001/finance': { status: 500 } }),
     );
-    expect(container.querySelector('.f-back')?.textContent).toBe('Back to Campaign money');
+    expect(container.querySelector('.f-back')?.textContent).toBe('Back to Campaign finance');
     act(() => root.unmount());
     root = createRoot(container);
     clearReadCache();
@@ -1350,7 +1367,7 @@ describe('Committee page, return link', () => {
       '/money/committees/90001',
       loadedAnswers({ '/committees/90001/finance': { status: 404 } }),
     );
-    expect(container.querySelector('.f-back')?.textContent).toBe('Back to Campaign money');
+    expect(container.querySelector('.f-back')?.textContent).toBe('Back to Campaign finance');
   });
 
   it('returns to the earlier page when the address names one', async () => {
@@ -1623,7 +1640,14 @@ it('opens the documented Rescue Minnesota account on exact Dashboard Enter witho
   );
   expect(window.location.pathname).toBe('/money/committees/41301');
   expect(text()).toContain('Independent expenditure political committee');
-  expect(text()).toContain('Registration #41301');
+  expect(text()).toContain('Registration number 41301');
+  const paymentTabs = container.querySelectorAll<HTMLButtonElement>(
+    '[aria-label="Contribution kinds and expenditures"] [role="tab"]',
+  );
+  expect(paymentTabs).toHaveLength(7);
+  await act(async () => paymentTabs[6].click());
+  expect(paymentTabs[6].getAttribute('aria-selected')).toBe('true');
+  expect(text()).toContain('None held for 2022');
   expect(text()).toContain('Serving in 2022');
   expect(text()).toContain('June 2022 · exact service dates unconfirmed');
   expect(container.querySelector('a[href^="/money/officers/' + id + '"]')).toBeTruthy();

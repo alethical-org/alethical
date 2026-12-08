@@ -46,10 +46,49 @@ export function scopeText(context: InvestigationContext, report?: ReportDetail) 
   function words(value: unknown) {
     return typeof value === 'string' ? value.replaceAll('-', ' ').replaceAll('_', ' ') : '';
   }
+  if ('displayed_query' in s) {
+    const details = [s.displayed_query, ...(Array.isArray(s.filter_values) ? s.filter_values : [])];
+    return details.filter((v): v is string => typeof v === 'string' && !!v).join(' · ');
+  }
   if (s.kind === 'payee') add('Payee as filed', s.term);
   if (s.kind === 'purpose') add('Filed purpose', s.term);
   if (s.kind === 'vendor_names') add('Vendor name', s.term);
   if (s.kind === 'vendor_combined') add('Vendor as filed', s.term);
+  if (s.kind === 'printed_payments') {
+    add('Name as reported', s.name);
+    add('Role', words(s.role));
+    add('Filer registration', s.filer);
+  }
+  if (s.kind === 'race_payments') {
+    if (typeof s.election_key === 'string') {
+      const [, year, month, day, kind] = s.election_key.split('-');
+      if (kind) parts.push(`Minnesota ${kind} election · ${year}-${month}-${day}`);
+    }
+    const categories: Record<string, string> = {
+      PCF: 'Political committees and funds',
+      PTU: 'Party units',
+      other: 'Other filed spender types',
+    };
+    if (typeof s.spender_type === 'string' && categories[s.spender_type])
+      parts.push(categories[s.spender_type]);
+    if (typeof s.direction === 'string')
+      parts.push(s.direction === 'unknown' ? 'Position not specified' : s.direction);
+    parts.push(
+      s.scope === 'outside_reviewed_period'
+        ? 'Outside checked account dates'
+        : 'Within checked account dates',
+    );
+  }
+  if (s.kind === 'advertising') {
+    const names: Record<string, string> = {
+      committee: 'Committee’s own advertising expenses',
+      independent: 'Independent ads paid for by this committee',
+      about: 'Outside ads about this committee',
+      gifts: 'In-kind advertising',
+      orders: 'Orders and invoices',
+    };
+    if (typeof s.group === 'string' && names[s.group]) parts.push(names[s.group]);
+  }
   if (s.kind === 'filing_flow') {
     const source = report?.findings.find(
       (finding) =>

@@ -416,7 +416,7 @@
   border: 1px solid var(--hairline);
   border-radius: 10px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 12px;
   align-items: end;
 }
@@ -580,8 +580,11 @@
 }
 @media (max-width: 767px) {
   .de-form {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 1fr auto;
     padding: 16px;
+  }
+  .de-form > .pn-label {
+    grid-column: 1 / -1;
   }
   .de-card {
     padding: 16px;
@@ -727,4 +730,11 @@
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+}
+
+.pn-pick-name {
+  display: inline-grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0.65rem;
 }

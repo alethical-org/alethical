@@ -72,6 +72,48 @@ def count_findings(draft):
     return len(draft["findings"]) + draft.get("bulk_summary", {}).get("count", 0)
 
 
+def _merge_evidence(kept, incoming):
+    """One finding can carry distinct evidence from each path that established it."""
+    for key in ("citations", "qualifications"):
+        for value in incoming[key]:
+            if value not in kept[key]:
+                kept[key].append(value)
+    for key, value in incoming["fields"].items():
+        if kept["fields"].get(key) is None:
+            kept["fields"][key] = value
+    for kind, new_rows in incoming["export_rows"].items():
+        stored = kept["export_rows"].setdefault(kind, [])
+        if kind != "payment":
+            for row in new_rows:
+                if row not in stored:
+                    stored.append(row)
+            continue
+
+        # Older single-payment exports omit their implicit parent evidence key.
+        def row_id(row, index, count):
+            return row.get("evidence_key") or (
+                kept["evidence_key"] if count == 1 else (kept["evidence_key"], index)
+            )
+
+        by_key = {row_id(row, i, len(stored)): row for i, row in enumerate(stored)}
+        for i, row in enumerate(new_rows):
+            key = row_id(row, i, len(new_rows))
+            same = by_key.get(key)
+            if same is None:
+                stored.append(row)
+                by_key[key] = row
+                continue
+            for field, value in row.items():
+                if same.get(field) is None:
+                    same[field] = value
+                elif (
+                    field == "match_basis"
+                    and value
+                    and value not in same[field].split(" | ")
+                ):
+                    same[field] += " | " + value
+
+
 def add_groups(db, draft, groups, contexts, owner=None):
     from alethical.api.services import finance_large_evidence as bulk
 
@@ -102,6 +144,10 @@ def add_groups(db, draft, groups, contexts, owner=None):
         for finding in findings:
             key = finding["evidence_key"]
             if key in known:
+                existing = known[key]
+                _merge_evidence(existing, finding)
+                if existing.get("source_id") != finding["id"]:
+                    existing.setdefault("source_ids", {})[cid] = finding["id"]
                 if cid not in known[key]["context_ids"]:
                     known[key]["context_ids"].append(cid)
             else:
@@ -159,7 +205,9 @@ def updated(db, draft):
     saved_ids = defaultdict(set)
     for finding in draft["findings"]:
         for cid in finding["context_ids"]:
-            if source_id := finding.get("source_id"):
+            if source_id := finding.get("source_ids", {}).get(
+                cid, finding.get("source_id")
+            ):
                 saved_ids[cid].add(source_id)
     for group in draft["groups"]:
         cid = group["context_id"]
@@ -174,6 +222,8 @@ def updated(db, draft):
             latest = investigation_research.read(
                 db, scope, ids=saved_ids[cid], freeze=True, checking_saved=True
             )
+        elif scope.get("kind") in {"race_payments", "printed_payments", "advertising"}:
+            latest = canonical(db, scope, None, saved_ids[cid])
         else:
             latest = canonical(db, scope, None, None)
         new_data[cid] = latest

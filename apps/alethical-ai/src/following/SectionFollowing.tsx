@@ -19,7 +19,9 @@ export function SectionFollowing({ role }: { role: Exclude<FollowRole, 'treasure
   const total = read.data?.total;
   return (
     <section className="acct-following">
-      <h2>Following</h2>
+      <h2>
+        <RecordLink to={'/following?ff=' + group.key}>Following</RecordLink>
+      </h2>
       {typeof total === 'number' && (
         <p>
           {total.toLocaleString('en-US')} {total === 1 ? group.singular : group.plural}
@@ -34,7 +36,6 @@ export function SectionFollowing({ role }: { role: Exclude<FollowRole, 'treasure
           ))}
         </ul>
       ) : null}
-      <RecordLink to={'/following?ff=' + group.key}>See activity in Following</RecordLink>
     </section>
   );
 }

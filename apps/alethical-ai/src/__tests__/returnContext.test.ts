@@ -34,7 +34,7 @@ describe('return context', () => {
   );
 
   it('names any other page by its title', () => {
-    expect(returnTarget('?from=%2Fmoney')?.name).toBe('Campaign money');
+    expect(returnTarget('?from=%2Fmoney')?.name).toBe('Campaign finance');
   });
 
   it.each([

@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { apiPath, useRead } from '../api/read';
+import { KeepFindings, type FindingChoice } from '../workspace/actions';
+import { useReportPicks, useReportSelection } from '../workspace/useReportSelection';
 import { MediaBuysCard } from '../pages/media/MediaBuysCard';
 import { fileHref } from '../pages/media/shared';
 import type { Account } from '../parts/CampaignFinance';
@@ -36,6 +38,7 @@ type Expense = {
 };
 type Page = {
   version: string;
+  file?: { dataset: string; snapshot: string };
   state: string;
   rows: Expense[];
   year: number | null;
@@ -55,6 +58,60 @@ function CaseSource({ finding, position }: { finding: Finding; position: string 
     </details>
   );
 }
+
+function useAdvertisingSelection(
+  registration: string,
+  year: number | undefined,
+  group: string,
+  sourceVersion: string | undefined,
+  title: string,
+) {
+  const location = useLocation();
+  const scope = { kind: 'advertising', registration, year, group };
+  const list = JSON.stringify(scope);
+  const key = JSON.stringify([list, sourceVersion]);
+  const picks = useReportPicks(key);
+  const rows = picks.rows;
+  const mode = useReportSelection(key, () => picks.replace([]), list);
+  return {
+    actions: (
+      <>
+        {mode.control}
+        {mode.active && sourceVersion && rows.length > 0 && (
+          <KeepFindings
+            context={{
+              question: title,
+              scope,
+              position: location.pathname + location.search + location.hash,
+              trail: [{ label: 'Dashboard', path: '/home' }],
+            }}
+            sourceVersion={sourceVersion}
+            findings={rows}
+            onSaved={mode.onSaved}
+          />
+        )}
+      </>
+    ),
+    choice: (item: FindingChoice) =>
+      mode.active && (
+        <label className="ad-report-choice">
+          <input
+            type="checkbox"
+            data-report-choice={mode.choiceId}
+            aria-label={'Select ' + item.title}
+            checked={rows.some((r) => r.id === item.id)}
+            onChange={(event) => picks.toggle(item, event.target.checked)}
+          />
+        </label>
+      ),
+  };
+}
+
+const expenseLists: Record<string, string> = {
+  committee: 'Committee’s own advertising expenses',
+  independent: 'Independent ads paid for by this committee',
+  about: 'Outside ads about this committee',
+};
 
 function AdvertisingRows({
   registration,
@@ -76,6 +133,13 @@ function AdvertisingRows({
       ...page,
     }),
     { sharePending: true },
+  );
+  const selection = useAdvertisingSelection(
+    registration,
+    year ?? d.data?.year ?? undefined,
+    direction,
+    d.data?.version,
+    expenseLists[direction],
   );
   if (d.failed)
     return (
@@ -101,10 +165,16 @@ function AdvertisingRows({
       <p className="vj-amount">
         <strong>{money(data.amount)}</strong> · {data.records} advertising expenses in {data.year}
       </p>
+      {data.file && selection.actions}
       <ul className="vj-rows">
         {data.rows.map((r) => (
           <li key={r.number}>
-            <div>
+            {data.file &&
+              selection.choice({
+                id: `${direction === 'committee' ? '' : 'independent:'}${data.file.snapshot}:${r.number}`,
+                title: `${r.payee ?? 'Payee not listed'} · ${money(r.amount)} · ${r.locator}`,
+              })}
+            <div className="ad-expense-heading">
               <b>
                 {r.payee ? (
                   <Link
@@ -252,9 +322,11 @@ export function CommitteeAdvertising({
         <label>
           Advertising records
           <select value={direction} onChange={(e) => set({ adDirection: e.target.value })}>
-            <option value="committee">Committee’s own advertising expenses</option>
-            <option value="independent">Independent ads paid for by this committee</option>
-            <option value="about">Outside ads about this committee</option>
+            {Object.entries(expenseLists).map(([key, label]) => (
+              <option value={key} key={key}>
+                {label}
+              </option>
+            ))}
           </select>
         </label>
         <AdvertisingRows
@@ -265,35 +337,7 @@ export function CommitteeAdvertising({
         />
       </section>
       {registration === '19287' && year === 2026 && (
-        <section className="inv-card vj-panel">
-          <h2>Orders and invoices</h2>
-          <h3>KSTP-TV order 511377</h3>
-          <p>Same campaign and agency · Lisa Demuth for Governor and Strategic Media Services</p>
-          <p>
-            The station documents identify the campaign and agency. The expense reports do not
-            identify which payment covered this order.
-          </p>
-          <Link
-            to={vendorView(
-              {
-                verify: 'kstp-511377',
-                year: 2026,
-                vendor: 'Strategic Media Services Inc',
-              },
-              here,
-            )}
-          >
-            Verify media buy
-          </Link>
-          <h3>KSTP-TV order 510114</h3>
-          <Link to={withFrom(investigate('KSTP airtime'), here)}>
-            View separate station order and invoice
-          </Link>
-          <h3>In-kind advertising</h3>
-          <Link to={withFrom(investigate('KSTP invoice 511377-1'), here)}>
-            View the September 29 party purchase and campaign receipt
-          </Link>
-        </section>
+        <AdvertisingDocuments registration={registration} year={year} here={here} />
       )}
       {registration === '41047' && year === 2022 && (
         <Link to={withFrom(investigate('Pro Jobs Majority'), here)}>
@@ -305,6 +349,111 @@ export function CommitteeAdvertising({
         <MediaBuysCard kind="committee" target={registration} name={'committee #' + registration} />
       </details>
     </div>
+  );
+}
+
+type DocumentList = { source_version: string; findings: Finding[] };
+
+function AdvertisingDocuments({
+  registration,
+  year,
+  here,
+}: {
+  registration: string;
+  year: number;
+  here: string;
+}) {
+  const read = useRead<Record<'orders' | 'gifts', DocumentList>>(
+    apiPath(['finance', 'media-buys', 'advertising', 'documents'], { registration, year }),
+    { sharePending: true },
+  );
+  if (read.failed)
+    return (
+      <p role="alert">
+        Couldn’t load advertising records <button onClick={read.retry}>Try again</button>
+      </p>
+    );
+  if (!read.data) return <p role="status">Loading advertising records…</p>;
+  return (
+    <>
+      {(['orders', 'gifts'] as const).map((group) =>
+        read.data?.[group]?.findings.length ? (
+          <AdvertisingDocumentList
+            key={group}
+            group={group}
+            list={read.data[group]}
+            registration={registration}
+            year={year}
+            here={here}
+          />
+        ) : null,
+      )}
+    </>
+  );
+}
+
+function AdvertisingDocumentList({
+  group,
+  list,
+  registration,
+  year,
+  here,
+}: {
+  group: 'orders' | 'gifts';
+  list: DocumentList;
+  registration: string;
+  year: number;
+  here: string;
+}) {
+  const heading = group === 'orders' ? 'Orders and invoices' : 'In-kind advertising';
+  const selection = useAdvertisingSelection(
+    registration,
+    year,
+    group,
+    list.source_version,
+    heading,
+  );
+  return (
+    <section className="inv-card vj-panel">
+      <h2>{heading}</h2>
+      {selection.actions}
+      <ul className="vj-rows">
+        {list.findings.map((finding) => (
+          <li key={finding.id}>
+            {selection.choice(finding)}
+            <h3>{finding.title}</h3>
+            {group === 'orders' ? (
+              <>
+                <p>
+                  Same campaign and agency · {String(finding.fields.advertiser)} and{' '}
+                  {String(finding.fields.agency)}
+                </p>
+                <p>No specific campaign payment has been linked to this station buy</p>
+                {finding.fields.order_number === '511377' ? (
+                  <Link
+                    to={vendorView(
+                      { verify: 'kstp-511377', year, vendor: 'Strategic Media Services Inc' },
+                      here,
+                    )}
+                  >
+                    Verify media buy
+                  </Link>
+                ) : (
+                  <Link to={withFrom(investigate('KSTP airtime'), here)}>
+                    View separate station order and invoice
+                  </Link>
+                )}
+              </>
+            ) : (
+              <Link to={withFrom(investigate('KSTP invoice 511377-1'), here)}>
+                View the September 29 party purchase and campaign receipt
+              </Link>
+            )}
+            <CaseSource finding={finding} position={here} />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

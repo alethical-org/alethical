@@ -81,8 +81,61 @@ def test_employer_search_counts_exact_spellings_and_donor_names(
     assert rows[EMPLOYER]["unnamed_records"] == 2
     assert rows[EMPLOYER.lower()]["record_count"] == 1
     assert get(finance_api, "/employers", q="%%% ")["total"] == 0
-    for q in ("ab", "bad\x00input"):
-        assert finance_api.get(BASE + "/employers", params={"q": q}).status_code == 422
+    assert finance_api.get(BASE + "/employers", params={"q": "ab"}).status_code == 200
+    assert (
+        finance_api.get(BASE + "/employers", params={"q": "bad\x00input"}).status_code
+        == 422
+    )
+
+
+def test_employer_filters_apply_to_spelling_donor_and_payment_pages(
+    finance_api, finance_db, board
+):
+    from alethical.tests.test_finance_similar_names import sync_counts
+
+    sync_counts(finance_db, board)
+    options = get(finance_api, "/employers/filter-options", name=EMPLOYER)
+    assert options["recipients"] and options["years"] and options["amounts"]
+    first = get(finance_api, "/employers/donors", name=EMPLOYER)["rows"][0]
+    row = first["payments"][0]
+    filters = {
+        "rcpt": row["recipient_name"],
+        "yr": row["year"],
+        "amt": "missing"
+        if row["amount"] is None
+        else "lt1k"
+        if float(row["amount"]) < 1000
+        else "1k"
+        if float(row["amount"]) < 10000
+        else "10k",
+    }
+    spellings = get(finance_api, "/employers", q="", **filters)
+    assert EMPLOYER in [r["name"] for r in spellings["rows"]]
+    donors = get(finance_api, "/employers/donors", name=EMPLOYER, **filters)
+    for donor in donors["rows"]:
+        who = (
+            {"donor": donor["name"]}
+            if donor["name"]
+            else {"record_number": donor["record_number"]}
+        )
+        full = get(
+            finance_api, "/employers/donor-payments", name=EMPLOYER, **who, **filters
+        )
+        assert donor["payment_count"] == full["payment_count"]
+        assert donor["payments"] == full["payments"]
+        assert all(
+            p["recipient_name"] == filters["rcpt"] and p["year"] == filters["yr"]
+            for p in full["payments"]
+        )
+    assert (
+        get(
+            finance_api,
+            "/employers/donors",
+            name=EMPLOYER,
+            rcpt="No matching recipient",
+        )["rows"]
+        == []
+    )
 
 
 def test_employer_search_matches_saved_names_before_counting_source_donors(

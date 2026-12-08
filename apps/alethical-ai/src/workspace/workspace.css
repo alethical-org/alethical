@@ -39,6 +39,37 @@
   flex-wrap: wrap;
   gap: 0.65rem 1rem;
 }
+.wk-search-count {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem 1rem;
+}
+.wk-search-count > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wk-search-count .wk-save-search {
+  flex-shrink: 0;
+}
+.wk-save-search {
+  display: grid;
+  width: min(9rem, 100%);
+  gap: 0.35rem;
+  overflow-wrap: anywhere;
+}
+.wk-save-search button {
+  width: 100%;
+  white-space: nowrap;
+}
+.wk-save-search button[aria-disabled='true'] {
+  cursor: default;
+  opacity: 1;
+}
+.wk-save-search button[data-saved] {
+  background: #eaf4f7;
+  color: #0b5c72;
+  border-color: rgba(14, 106, 130, 0.35);
+}
 .wk-head,
 .wk-row {
   justify-content: space-between;
@@ -793,4 +824,27 @@
   .wk-page.wk-reports:has(.wk-shell) {
     padding-top: 32px;
   }
+}
+
+.wk-payment-choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+.wk-payment-choice input[type='checkbox'] {
+  margin: 0;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  accent-color: #0e6a82;
+  cursor: pointer;
+}
+/* Keep the first line beside the checkbox when the payment name wraps. */
+.wk-payment-choice + :is(a, span) {
+  display: block;
+  line-height: 1.5;
+  padding-block: max(0px, (44px - 1lh) / 2);
 }

@@ -244,9 +244,14 @@ export function App() {
     if (match?.route.name === 'landing') document.title = 'Alethical.AI';
     else if (match?.route.name === 'investors') document.title = 'Alethical.AI for investors';
     else if (!pageVisible) document.title = 'Alethical.AI';
-    else if (match) document.title = `${match.route.title} · Alethical.AI`;
+    else if (match?.route.name === 'search') document.title = 'Search · Alethical.AI';
+    else if (match?.route.name === 'investigate') {
+      const params = new URLSearchParams(location.search);
+      const title = params.has('cat') ? 'Search' : params.get('q')?.trim() || 'Search';
+      document.title = title + ' · Alethical.AI';
+    } else if (match) document.title = `${match.route.title} · Alethical.AI`;
     else document.title = 'Page not found · Alethical.AI';
-  }, [match, pageVisible]);
+  }, [match, pageVisible, location.search]);
 
   useEffect(() => {
     if (retiredInvestorRoute) {

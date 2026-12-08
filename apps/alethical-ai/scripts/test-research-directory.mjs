@@ -161,7 +161,7 @@ async function openBills(t, width) {
     evidence_key: id,
     kind: 'record',
     fields: { bill, latest_action: null, status: null },
-    citations: [],
+    citations: [{ source: 'Bill record', locator: bill, source_url: null }],
     qualifications: [],
     export_rows: {},
   }));
@@ -228,21 +228,7 @@ async function checkBillAlignment(link, { width, checked, wrapped }) {
     context + ': title should render at its expected length',
   );
   assert.ok(geometry.targetWidth >= 44 && geometry.targetHeight >= 44, context + ': 44px hit area');
-  if (phone) {
-    assert.ok(
-      geometry.targetLeft >= geometry.linkRight,
-      context + ': selection must clear title on right',
-    );
-    assert.ok(
-      geometry.rightInset >= 0 && geometry.rightInset <= 24,
-      context + ': target at card right',
-    );
-  } else {
-    assert.ok(
-      geometry.targetRight <= geometry.linkLeft,
-      context + ': selection must clear title on left',
-    );
-  }
+  assert.ok(geometry.targetRight <= geometry.linkLeft, context + ': checkbox left of title');
   return box;
 }
 
@@ -250,6 +236,17 @@ for (const width of [1280, 820, 390]) {
   test('Bills checkbox alignment and independent actions at ' + width + 'px', async (t) => {
     const { page, findings } = await openBills(t, width);
     const links = findings.map(({ title }) => page.getByRole('link', { name: title, exact: true }));
+    const enter = page.getByRole('button', { name: 'Select for Report', exact: true });
+    await enter.waitFor();
+    assert.equal(await page.getByRole('checkbox', { name: /^Select / }).count(), 0);
+    await enter.click();
+    assert.equal(new URL(page.url()).searchParams.get('select'), '1');
+    assert.ok(
+      await page
+        .locator('input[data-report-choice]')
+        .first()
+        .evaluate((el) => el === document.activeElement),
+    );
     const shortBox = await checkBillAlignment(links[0], {
       width,
       checked: false,
@@ -305,7 +302,19 @@ for (const width of [1280, 820, 390]) {
     }
     await links[0].click();
     await page.waitForURL((url) => url.pathname === findings[0].path);
-    assert.equal(new URL(page.url()).searchParams.get('from'), '/research/bills?tab=bills');
+    assert.equal(
+      new URL(page.url()).searchParams.get('from'),
+      '/research/bills?tab=bills&select=1',
+    );
+    await page.goBack();
+    await shortBox.waitFor();
+    assert.ok(await shortBox.isChecked());
+    await shortBox.focus();
+    await page.keyboard.press('Escape');
+    assert.equal(new URL(page.url()).searchParams.has('select'), false);
+    assert.ok(await enter.evaluate((el) => el === document.activeElement));
+    await enter.click();
+    assert.equal(await shortBox.isChecked(), false);
   });
 }
 
@@ -346,7 +355,12 @@ test('the public landing keeps its section spacing and chart groups across all b
       assert.equal(people.y, organizations.y);
       assert.equal(organizations.x - people.right, 48);
     }
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      ),
+      'Landing stays within the available page width',
+    );
   }
 });
 
@@ -590,7 +604,8 @@ test('Officer directory and record pages follow their separate drawing widths an
     }));
     const gutter = width === 390 ? 16 : width === 768 ? 20 : 24;
     assert.equal(heading.size, width === 390 ? '26px' : '32px');
-    assert.equal(heading.x, width === 1280 ? 80 : gutter);
+    const contentWidth = await page.evaluate(() => document.body.clientWidth);
+    assert.equal(heading.x, Math.max(gutter, (contentWidth - 1120) / 2));
     const search = await page
       .getByRole('searchbox', { name: 'Search by person or committee' })
       .boundingBox();
@@ -691,6 +706,69 @@ test('Dashboard and Search keep the lookup field, suggestions and private shortc
   }
 });
 
+test('Candidate committees keeps the search controls in place and separates picking from opening a name', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  await installBrowserAccount(page, origin);
+  const name = 'Candidate committee with a long registered name that wraps on smaller screens';
+  await page.route('**/api/v1/finance/investigations/account-research?**', (route) => {
+    const q = new URL(route.request().url()).searchParams.get('q');
+    const rows =
+      !q || name.toLowerCase().includes(q.toLowerCase())
+        ? [{ name, registration: '17881', filings: 1, status: 'Registered' }]
+        : [];
+    return route.fulfill({
+      json: {
+        data: { source_version: 'held-copy', rows, total: rows.length, more: false, year: 2026 },
+      },
+    });
+  });
+  await page.route('**/api/v1/finance/workspace/**', (route) =>
+    route.fulfill({ json: { data: { saved: false } } }),
+  );
+  const path = '/research/campaign-finance?tab=candidate-committees&year=2026';
+  for (const width of [390, 820, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(origin + path);
+    const field = page.getByRole('searchbox');
+    const submit = page.getByRole('button', { name: 'Search', exact: true });
+    const filters = page.getByRole('button', { name: /^Filters/ });
+    const link = page.getByRole('link', { name, exact: true });
+    const start = page.getByRole('button', { name: 'Select for Report', exact: true });
+    await link.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const positions = () => Promise.all([field, submit, filters].map((el) => el.boundingBox()));
+    const initial = await positions();
+    await field.fill('absent');
+    await link.waitFor({ state: 'hidden' });
+    assert.deepEqual(await positions(), initial);
+    await field.fill('');
+    await link.waitFor();
+    assert.deepEqual(await positions(), initial);
+    assert.ok(await field.evaluate((el) => el === document.activeElement));
+    assert.equal(await page.getByRole('checkbox', { name: /^Select / }).count(), 0);
+    await start.click();
+    const box = page.getByRole('checkbox', { name: 'Select ' + name, exact: true });
+    assert.ok(await box.evaluate((el) => el === document.activeElement));
+    const firstLine = await link.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const rect = range.getClientRects()[0];
+      return { x: rect.x, center: rect.y + rect.height / 2 };
+    });
+    const rect = await box.boundingBox();
+    const hit = await box.locator('xpath=ancestor::label[1]').boundingBox();
+    assert.ok(hit.x + hit.width <= firstLine.x, width + 'px: independent hit targets');
+    assert.ok(
+      Math.abs(firstLine.center - (rect.y + rect.height / 2)) < 4,
+      width + 'px: first line aligned',
+    );
+    await box.check();
+    await page.keyboard.press('Escape');
+    assert.ok(await start.evaluate((el) => el === document.activeElement));
+    assert.equal(new URL(page.url()).searchParams.get('year'), '2026');
+  }
+});
+
 test('Campaign finance filters and name searches clear independently, including on saved links', async (t) => {
   const { page, origin } = await openBrowser(t);
   await installBrowserAccount(page, origin);
@@ -708,7 +786,11 @@ test('Campaign finance filters and name searches clear independently, including 
   assert.equal(params().has('year'), false);
   assert.equal(params().has('offset'), false);
   assert.equal(params().has('version'), false);
-  await page.getByRole('button', { name: 'Clear search', exact: true }).click();
+  const search = page.getByRole('searchbox').first();
+  assert.equal(await page.getByRole('button', { name: 'Clear search', exact: true }).count(), 0);
+  await search.fill('');
+  await page.waitForURL((url) => !url.searchParams.has('q'));
+  assert.ok(await search.evaluate((el) => document.activeElement === el));
   assert.equal(params().has('q'), false);
   assert.equal(params().get('kind'), 'all');
   await page.goto(origin + url);
@@ -896,5 +978,87 @@ test('Vendor rankings and verified comparisons keep the source payments reachabl
           !u.searchParams.has('year'),
       ),
     );
+  }
+});
+
+test('a saved name search keeps its result count, retry target and rerun address', async (t) => {
+  const { page, origin } = await openBrowser(t, { hasTouch: true });
+  await installBrowserAccount(page, origin);
+  const name = 'Bliss, Matt House Committee';
+  const year = 2026;
+  const rows = [{ name, registration: '17881', filings: 2, status: 'Registered' }];
+  await page.route('**/finance/investigations/account-research?**', (route) =>
+    route.fulfill({
+      json: { data: { source_version: 'fixture', rows, total: 1, more: false, year } },
+    }),
+  );
+  let saved, requests;
+  await page.route('**/finance/workspace/**', async (route) => {
+    const url = new URL(route.request().url());
+    const result = (data) => route.fulfill({ json: { data } });
+    if (url.pathname.endsWith('/saved-searches/status')) {
+      return result({
+        saved: !!saved && saved.context.position === url.searchParams.get('position'),
+      });
+    }
+    if (url.pathname.endsWith('/saved-searches') && route.request().method() === 'POST') {
+      requests.push(route.request().postDataJSON());
+      if (requests.length === 1)
+        return route.fulfill({ status: 503, json: { detail: 'Unavailable' } });
+      saved = {
+        id: 'private-a',
+        context: requests.at(-1).context,
+        matter_id: null,
+        saved_at: '2026-12-08T12:00:00Z',
+      };
+      return result(saved);
+    }
+    if (url.pathname.endsWith('/summary'))
+      return result({
+        saved_search_count: saved ? 1 : 0,
+        report_count: 0,
+        following_count: 0,
+        recent_drafts: [],
+        recent_versions: [],
+      });
+    return result({ items: saved ? [saved] : [], next_cursor: null });
+  });
+  for (const width of [390, 820, 1280]) {
+    saved = undefined;
+    requests = [];
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(
+      origin + '/research/campaign-finance?tab=candidate-committees&q=MATT&year=2026',
+    );
+    const count = page.getByText('1 registered account · 2026', { exact: true });
+    const save = page.getByRole('button', { name: 'Save search', exact: true });
+    await save.waitFor();
+    const before = await save.boundingBox(),
+      alongside = await count.boundingBox();
+    assert.ok(alongside.y < before.y + before.height && before.y < alongside.y + alongside.height);
+    if (width === 390) await save.tap();
+    else {
+      await save.focus();
+      await page.keyboard.press('Enter');
+    }
+    const retry = page.getByRole('button', { name: 'Try again', exact: true });
+    await retry.waitFor();
+    assert.deepEqual(await retry.boundingBox(), before);
+    await retry.press('Enter');
+    const done = page.getByRole('button', { name: 'Search saved', exact: true });
+    await done.waitFor();
+    assert.deepEqual(await done.boundingBox(), before);
+    assert.equal(
+      await done.evaluate((el) => getComputedStyle(el).backgroundColor),
+      'rgb(234, 244, 247)',
+    );
+    assert.equal(requests[0].request_id, requests[1].request_id);
+    assert.equal(saved.context.scope.displayed_query, 'MATT');
+    await page.goto(origin + '/saved-searches');
+    await page.getByRole('link', { name: 'Run again' }).first().click();
+    await done.waitFor();
+    assert.equal(await page.getByRole('searchbox').inputValue(), 'MATT');
+    assert.equal(new URL(page.url()).searchParams.get('year'), '2026');
+    assert.equal(new URL(page.url()).searchParams.get('tab'), 'candidate-committees');
   }
 });
