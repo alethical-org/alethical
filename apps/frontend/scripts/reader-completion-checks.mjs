@@ -251,7 +251,22 @@ export async function runReaderChecks(options) {
         .filter({ visible: true })
         .first();
       activeCheck = 'research-article-has-return-link';
-      await expect(returnLink).toBeVisible();
+      await expect(returnLink)
+        .toBeVisible()
+        .catch(async (error) => {
+          // Static page labels only: which address shape opened and which return
+          // links a reader saw, so a failure names its cause in the job log.
+          const seen = await page.evaluate(() => ({
+            path: location.pathname,
+            hasSource: new URLSearchParams(location.search).has('from'),
+            returns: [...document.querySelectorAll('a')]
+              .filter((node) => /^\s*Back to /.test(node.textContent ?? ''))
+              .filter((node) => node.getBoundingClientRect().height > 0)
+              .map((node) => node.textContent?.trim()),
+          }));
+          console.error(`Research article return link: ${JSON.stringify(seen)}`);
+          throw error;
+        });
       activeCheck = 'research-return-link-opens-collection';
       await returnLink.click();
       await expect(page).toHaveURL(/\/blog(?:\/research)?(?:\?[^#]*)?$/);
