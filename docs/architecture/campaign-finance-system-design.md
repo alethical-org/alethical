@@ -3192,6 +3192,33 @@ legislator" — §5.1 measures both ways it fails**: only 198 of the 209 are leg
 `District` on 728 of 777 rows and `Party` on all 777, which are the fields §5.1 now uses. §5 says a filer's settled classification
 "needs the Board's registered-filer directory, which is an open route" — this is that route.
 
+### 9.7.1 Committee officers: the officers tab and report covers
+
+The officer directory and each committee page's Officers section read 2 Board sources,
+collected by `alethical/pipeline/campaign_finance_officers.py`, plus parsed 24-hour notices
+(`cf_contribution_notice.treasurer_name`). Measured 8 December 2026:
+
+- **The viewer route serves officers on a separate tab**: `tabname=officers` for a
+  candidate committee and `tabname=information` for a party unit or a political committee
+  or fund. The wrong tab, an unknown registration and a registration with no officers all
+  answer HTTP 200 with "No information found for ...".
+- **That tab is today's registration, whatever segment is requested.** Registration 18133
+  (2022) lists its candidate as treasurer, while the Board's conciliation agreement names a
+  different treasurer for December 2021 to July 2022. A listing therefore records the
+  officer on file on the copy date and is never a service term or a past officer.
+- **The response includes officers' towns, telephone numbers and email addresses.** Only
+  role and printed name are stored, with the response's sha256 as its version.
+- **Page 1 of every report prints its treasurer.** From 2023 the cover prints
+  `Treasurer Name: <name>`; the older CF Reporter layout prints the values as 1 block
+  before `Committee Information:` and their labels after it, so the reader requires the 2
+  blocks to agree in length. Roughly 1 kept report in 9 has no extractable text on page 1
+  (a scanned image) and is recorded as unread; nothing is guessed. A plain GET of
+  `/rptViewer/Main.php?do=viewPDF&year=YY&type=pcc|ptu|pcf&period=P&se=0|1&regnum=N&amend=A`
+  opens the Board's PDF, which is the citation each row links.
+- Each source is served from its newest published read (`cf_officer_run`,
+  `cf_officer_listing`); a read is published only when at most 5% of what it asked for
+  could not be reached, and its failures are kept for the page's "Records searched" note.
+
 ### 9.8 Still open, and not blocking the first release
 
 - Pre-2015 itemized payments, which the bulk downloads do not reach. Note that §9.1's totals do

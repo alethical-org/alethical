@@ -395,11 +395,20 @@ def lookup(db, query, money, limit):
     preferred = [
         ("identity", str(owners[key])) if key in owners else key for key in preferred
     ]
-    for row in finance_role_records.catalog()["appointments"]:
+    listed = 0
+    officers_more = False
+    for row in finance_role_records.appointments(db)[0]:
         if not finance_role_records.appointed(
             finance_role_records.RoleScope(q=query), row
         ):
             continue
+        # Official listings can name hundreds of people for a common surname. The
+        # officer directory holds all of them; search shows the first page.
+        if "source" not in row:
+            listed += 1
+            if listed > limit:
+                officers_more = True
+                break
         confirmed = finance_role_records.confirmed_person(row["person_id"])
         card(
             registered if confirmed else printed,
@@ -409,7 +418,7 @@ def lookup(db, query, money, limit):
             "Person" if confirmed else "Identity unconfirmed",
             row["role"],
             row["committee"] + " · " + row["period"],
-            finance_role_records.citation(row["source"])["source_url"],
+            row["citations"][0]["source_url"],
         )
     return {
         "confirmed": [registered[k] for k in preferred if k in registered]
@@ -417,7 +426,8 @@ def lookup(db, query, money, limit):
         "printed": list(printed.values()),
         "partial": incomplete
         or any(g["state"] == "unavailable" for g in money["groups"]),
-        "more": any(g["has_more"] for g in money["groups"])
+        "more": officers_more
+        or any(g["has_more"] for g in money["groups"])
         or people["total"] > len(candidates)
         or len(entities) == limit,
     }
