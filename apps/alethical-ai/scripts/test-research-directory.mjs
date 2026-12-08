@@ -355,7 +355,12 @@ test('the public landing keeps its section spacing and chart groups across all b
       assert.equal(people.y, organizations.y);
       assert.equal(organizations.x - people.right, 48);
     }
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      ),
+      'Landing stays within the available page width',
+    );
   }
 });
 
