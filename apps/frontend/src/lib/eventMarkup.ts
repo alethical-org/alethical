@@ -134,7 +134,7 @@ export function renderEventList(now = Date.now(), preview = false): string {
 }
 
 export function renderEventsCollection(now = Date.now()): string {
-  return `<section class="event-content event-collection"><style>${eventCss}</style>${renderEventReturn('/blog', 'Back to Media')}<h1>Debates and recordings</h1>${renderEventList(now)}</section>`;
+  return `<section class="event-content event-collection"><style>${eventCss}</style>${renderEventReturn('/blog', 'Back to Research & reports')}<h1>Debates and recordings</h1>${renderEventList(now)}</section>`;
 }
 
 export function renderEventArticle(event: PublishedEvent, now = Date.now()): string {

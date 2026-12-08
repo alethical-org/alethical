@@ -181,7 +181,7 @@ describe('the money landing makes the reporting periods and destinations explici
   it('names the destination exactly as the menu and homepage button do', () => {
     const { host } = mount();
     expect(host.querySelector('[role="heading"][aria-level="1"]')?.textContent).toBe(
-      'Money in politics',
+      'Campaign finance and lobbying',
     );
     expect(host.textContent).not.toContain('Follow the money');
   });

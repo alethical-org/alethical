@@ -7,19 +7,15 @@ import { Container, Footer, PageBackground, TopNav } from '../../theme/primitive
 import { theme as t } from '../../theme/tokens';
 import { useResponsive } from '../../hooks/useResponsive';
 import { useHistoryScrollRestoration } from '../../hooks/useHistoryScrollRestoration';
-import { useCampaignFinanceSummary, useFeaturedBills } from '../../hooks/useAppQueries';
+import { useFeaturedBills } from '../../hooks/useAppQueries';
 import type { MenuKey } from '../../navigation/ia';
 import type { Bill } from '../../data/types';
 import { HOME_PUBLIC_INTRO } from '../../lib/homepage';
 import { loadOnDemand } from '../../lib/loadOnDemand';
 import { SOCIAL_ACCOUNTS } from '../../lib/socialLinks';
 import { isWeb } from '../billDetail/interactions';
-import { MoneyPromoCard } from './MoneyPromoCard';
-import { HomeFeatureCards } from './HomeFeatureCards';
-import { HomeCandidateFinder } from './HomeCandidateFinder';
-
-// The public services destination ships with this card.
-export const HOME_SERVICES_READY = true;
+import { HomeResearchSection, HomeServicesCard } from './HomeFeatureCards';
+import { HomeMailCard, HomeTaskPanel } from './HomeTasks';
 
 const HeroSocialIconLink = loadOnDemand(
   () =>
@@ -61,21 +57,21 @@ function HeroSocialRow({ phone, narrow }: { phone: boolean; narrow: boolean }) {
 }
 const NEWS = ['94-2026-HF4138', '94-2025-SF856'];
 
-/** September signed-out design, isolated from the pending signed-in redesign. */
+/**
+ * Signed-out Home: the hero, the 3 public tasks in 1 panel, the mail card,
+ * Research & reports, then Campaign services and the example answer.
+ */
 export function SignedOutHomepage({
   renderExample,
   renderNews,
-  servicesReady = HOME_SERVICES_READY,
 }: {
   renderExample: (dimmed: boolean) => ReactNode;
   renderNews: (bill: Bill, onPress: () => void) => ReactNode;
-  servicesReady?: boolean;
 }) {
   const navigation = useNavigation<any>();
   const { width, isMobile, isTablet, isDesktop } = useResponsive();
   const isFocused = useIsFocused();
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
-  const summary = useCampaignFinanceSummary({ enabled: isFocused });
   const news = useFeaturedBills(NEWS, { enabled: isFocused && isMobile });
   const scroll = useHistoryScrollRestoration(isFocused && (!isMobile || !news.isLoading));
   const newsById = new Map(news.data?.map((bill) => [bill.id, bill]));
@@ -88,16 +84,6 @@ export function SignedOutHomepage({
     : isTablet
       ? 58
       : Math.min(36, (width - 40) * 0.1);
-  const invitationRow = <HomeFeatureCards servicesReady={servicesReady} />;
-  const money = (
-    <MoneyPromoCard
-      variant={isMobile ? 'phoneSignedOut' : isTablet ? 'tabletSignedOut' : 'desktopSignedOut'}
-      filerCount={summary.data?.register.filerCount ?? null}
-      countLoading={summary.isLoading}
-      dimmed={openMenu !== null}
-      onPress={() => navigation.navigate('MoneyLanding')}
-    />
-  );
 
   return (
     <PageBackground>
@@ -105,16 +91,16 @@ export function SignedOutHomepage({
         <View
           style={[
             s.hero,
-            !isMobile &&
-              (isWeb
-                ? ({
-                    backgroundImage:
-                      'linear-gradient(180deg,#f4f5f7 0%,#f7f8fa 55%,#fdfdfe 90%,#ffffff 100%)',
-                  } as object)
-                : undefined),
+            isWeb
+              ? ({
+                  backgroundImage: isMobile
+                    ? 'linear-gradient(180deg,#edf0f4 0%,#f7f9fb 60%,#fbfcfd 100%)'
+                    : 'linear-gradient(180deg,#f4f5f7 0%,#f7f8fa 55%,#fdfdfe 90%,#fbfcfd 100%)',
+                } as object)
+              : undefined,
           ]}
         >
-          {!isMobile && isWeb ? (
+          {isWeb ? (
             <View
               pointerEvents="none"
               style={[
@@ -136,79 +122,72 @@ export function SignedOutHomepage({
           <Container
             style={{
               paddingHorizontal: inset,
-              paddingTop: isMobile ? 36 : 64,
-              paddingBottom: isMobile ? 56 : isTablet ? 80 : 96,
+              paddingTop: isMobile ? 28 : 56,
+              paddingBottom: 4,
             }}
           >
-            <View style={[s.heroRow, !isDesktop && s.heroStack]}>
-              <View style={[s.heroCopy, isDesktop && { flex: 1 }]}>
-                <Text
-                  style={[
-                    s.eyebrow,
-                    {
-                      fontSize: isMobile ? 21 : 15,
-                      letterSpacing: isMobile ? 3.78 : 2.7,
-                      marginBottom: isDesktop ? 36 : 30,
-                    },
-                  ]}
-                >
-                  TRUTH, UNCONCEALED
-                </Text>
-                <Text
-                  {...(isFocused ? { accessibilityRole: 'header' as const, 'aria-level': 1 } : {})}
-                  style={[
-                    s.h1,
-                    {
-                      fontSize: headingSize,
-                      lineHeight: headingSize * (isMobile ? 1.05 : isTablet ? 1.02 : 1),
-                      letterSpacing: -headingSize * 0.02,
-                    },
-                  ]}
-                >
-                  Grounded answers{'\n'}
-                  <Text style={s.green}>on Minnesota politics</Text>
-                </Text>
-                <Text
-                  style={[
-                    s.intro,
-                    {
-                      marginTop: isMobile ? 26 : isTablet ? 28 : 36,
-                      fontSize: isDesktop ? 23 : 21,
-                      lineHeight: isDesktop ? 34.5 : 31.5,
-                    },
-                  ]}
-                >
-                  {HOME_PUBLIC_INTRO}
-                </Text>
-                <View style={{ marginTop: isMobile ? 18 : isTablet ? 24 : 28 }}>
-                  <HeroSocialRow phone={isMobile} narrow={width < 336} />
-                </View>
+            <View style={s.heroCopy}>
+              <Text
+                style={[
+                  s.eyebrow,
+                  {
+                    marginBottom: isMobile ? 22 : isDesktop ? 36 : 30,
+                  },
+                ]}
+              >
+                TRUTH, UNCONCEALED
+              </Text>
+              <Text
+                {...(isFocused ? { accessibilityRole: 'header' as const, 'aria-level': 1 } : {})}
+                style={[
+                  s.h1,
+                  {
+                    fontSize: headingSize,
+                    lineHeight: headingSize * (isMobile ? 1.05 : isTablet ? 1.02 : 1),
+                    letterSpacing: -headingSize * (isMobile ? 0.025 : 0.02),
+                  },
+                ]}
+              >
+                Grounded answers{'\n'}
+                <Text style={s.green}>on Minnesota politics</Text>
+              </Text>
+              <Text
+                style={[
+                  s.intro,
+                  {
+                    marginTop: isMobile ? 20 : isTablet ? 28 : 36,
+                    // On wide screens the drawn 3 lines fill a 640px box to within
+                    // a few pixels, so the backup face drawn before Libre Franklin
+                    // arrives can wrap to 4 and push the page down. 650 keeps the
+                    // same 3 lines and breaks in both faces.
+                    maxWidth: isDesktop ? 650 : 640,
+                    fontSize: isDesktop ? 23 : 21,
+                    lineHeight: isDesktop ? 34.5 : 31.5,
+                  },
+                ]}
+              >
+                {HOME_PUBLIC_INTRO}
+              </Text>
+              <View style={{ marginTop: isMobile ? 14 : isTablet ? 24 : 28 }}>
+                <HeroSocialRow phone={isMobile} narrow={width < 336} />
               </View>
-              {!isMobile ? (
-                <View style={isDesktop ? s.moneyColumn : s.moneyTablet}>{money}</View>
-              ) : null}
             </View>
           </Container>
         </View>
-        {isMobile ? (
-          <View
-            style={[
-              s.phoneBand,
-              isWeb
-                ? ({
-                    backgroundImage:
-                      'linear-gradient(180deg,#eaf6ef 0%,#f1f9f4 18%,#f8fbf9 60%,#ffffff 100%)',
-                  } as object)
-                : undefined,
-            ]}
-          >
-            {money}
-            {invitationRow}
+        <Container
+          style={{ paddingHorizontal: inset, paddingTop: isMobile ? 24 : isTablet ? 44 : 52 }}
+        >
+          <HomeTaskPanel />
+          <View style={{ marginTop: isMobile ? 28 : isTablet ? 36 : 40 }}>
+            <HomeMailCard />
           </View>
-        ) : (
-          <Container style={{ paddingHorizontal: inset }}>{invitationRow}</Container>
-        )}
-        <HomeCandidateFinder onNavigate={() => navigation.navigate('Candidates')} />
+          <View style={{ paddingTop: isMobile ? 56 : isTablet ? 72 : 88 }}>
+            <HomeResearchSection />
+          </View>
+          <View style={{ paddingTop: isMobile ? 48 : isTablet ? 64 : 72 }}>
+            <HomeServicesCard />
+          </View>
+        </Container>
         {!isMobile ? (
           <Container
             style={{
@@ -268,24 +247,19 @@ export function SignedOutHomepage({
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#fbfcfd' },
   content: { flexGrow: 1 },
-  hero: { position: 'relative', backgroundColor: '#ffffff' },
-  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 96 },
-  heroStack: { flexDirection: 'column', alignItems: 'stretch', gap: 0 },
+  hero: { position: 'relative', backgroundColor: '#fbfcfd' },
   heroCopy: { minWidth: 0 },
   heroSocial: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
-  moneyColumn: { flex: 0.72, minWidth: 0 },
-  moneyTablet: { marginTop: 48 },
-  eyebrow: { fontFamily: t.typography.ui, fontWeight: '500', color: '#0f7a45' },
+  eyebrow: {
+    fontFamily: t.typography.ui,
+    fontSize: 15,
+    letterSpacing: 2.7,
+    fontWeight: '500',
+    color: '#0f7a45',
+  },
   h1: { fontFamily: t.typography.title, fontWeight: '800', color: '#11150f' },
   green: { color: '#149d5b' },
   intro: { fontFamily: t.typography.body, color: '#6b716b', maxWidth: 640 },
-  phoneBand: {
-    paddingTop: 40,
-    paddingHorizontal: 20,
-    paddingBottom: 56,
-    gap: 24,
-    backgroundColor: '#eaf6ef',
-  },
   exampleLabel: {
     fontFamily: t.typography.ui,
     fontSize: 13,
