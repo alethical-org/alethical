@@ -45,7 +45,5 @@ export const HOME_BILL_GROUP_CONTINUATIONS = {
 export const MONEY_PROMO_EYEBROW = 'MONEY IN POLITICS';
 export const MONEY_PROMO_HEADING = 'Follow the money';
 export const MONEY_PROMO_BODY = HOME_PUBLIC_MONEY_BODY;
-export const MONEY_PROMO_ADMIN_BODY =
-  'Explore records of campaign donations, political spending, lobbying, and TV ads. Browse campaign money by legislator, committee, or race.';
 export const MONEY_PROMO_COUNT_UNIT = 'registered campaigns, parties, and funds';
 export const MONEY_PROMO_CTA = 'Search the money records';

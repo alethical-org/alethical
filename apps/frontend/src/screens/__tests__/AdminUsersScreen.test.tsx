@@ -45,6 +45,7 @@ vi.mock('../../data/adminUsers', () => ({
 }));
 
 import { AdminUsersScreen } from '../redesign/AdminUsersScreen';
+import { ApiError } from '../../data/api';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -61,16 +62,17 @@ const fixture = {
       email: 'fixture@example.com',
       created_at: '2026-09-07T00:00:00Z',
       confirmed_at: '2026-09-07T00:01:00Z',
-      sign_in_methods: ['google'],
+      signup_method: 'google',
+      signup_platform: 'alethical.ai',
     },
   ],
-  excluded_accounts: [{ id: 'excluded-team', email: 'excluded-team@example.test' }],
+  excluded_accounts: [{ id: 'excluded-team', email: 'excluded-team@example.test', group: 'test' }],
   summary: {
     confirmed_accounts: 1,
     pending_accounts: 0,
-    confirmed_today: 0,
-    confirmed_7d: 1,
-    confirmed_30d: 1,
+    verified_signups_90d: 0,
+    verified_signups_7d: 1,
+    verified_signups_30d: 1,
   },
   page: { offset: 0, limit: 25, total: 1, has_more: false },
   as_of: '2026-09-07T12:00:00Z',
@@ -172,53 +174,104 @@ describe('private Users access and cleanup', () => {
     expect(host.textContent).not.toContain('fixture@example.com');
     expect(host.textContent).not.toContain('excluded-team@example.test');
   });
-  it('shows excluded accounts separately even when filters match no included accounts', async () => {
+  it('shows original signup, one verification flag, and periods sorted from 7 to 90 days', async () => {
+    await render();
+    const table = host.querySelector('[role="table"][aria-label="Signups"]')!;
+    expect([...table.querySelectorAll('[role="columnheader"]')].map((x) => x.textContent)).toEqual([
+      'Email address',
+      'Email verified?',
+      'Method',
+      'Signup date and time (CT)',
+      'Platform',
+    ]);
+    expect([...table.querySelectorAll('[role="cell"]')].map((x) => x.textContent)).toEqual([
+      'Yes',
+      'Google',
+      'Sep 6, 2026, 7:00 PM',
+      'alethical.ai',
+    ]);
+    const periods = host.querySelector('[aria-label="Recent verified signups"]')!;
+    expect([...periods.querySelectorAll('[role="rowheader"]')].map((x) => x.textContent)).toEqual([
+      'Last 7 days',
+      'Last 30 days',
+      'Last 90 days',
+    ]);
+    expect(host.textContent).toContain('1 account · 0 unverified');
+    expect(host.textContent).toContain('Updated Sep 7, 2026, 7:00 AM CT');
+    expect(host.textContent).not.toContain('Confirmed accounts');
+    expect(host.textContent).not.toContain('Created in last');
+    expect(host.textContent).not.toContain('Status');
+  });
+  it('includes unverified accounts and labels unknown origin', async () => {
     state.search.mockResolvedValue({
       ...fixture,
-      data: [],
-      page: { ...fixture.page, total: 0 },
+      data: [
+        { ...fixture.data[0], confirmed_at: null, signup_method: null, signup_platform: null },
+      ],
+      summary: { ...fixture.summary, confirmed_accounts: 0, pending_accounts: 1 },
     });
     await render();
-    expect(host.textContent).toContain('Excluded accounts');
-    expect(host.textContent).toContain('excluded-team@example.test');
-    expect(host.textContent).toContain('0 matching accounts');
-    await act(async () => {
-      Array.from(host.querySelectorAll('[role="button"]'))
-        .find((node) => node.textContent === 'Pending')
-        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
-    expect(host.textContent).toContain('No accounts match these filters.');
-    expect(host.textContent).toContain('excluded-team@example.test');
-    expect(state.search.mock.lastCall?.[1].status).toBe('pending');
+    expect(host.textContent).toContain('1 account · 1 unverified');
+    const cells = Array.from(
+      host.querySelectorAll('[aria-label="Signups"] [role="cell"]'),
+      (c) => c.textContent,
+    );
+    expect(cells).toEqual(['No', 'Not recorded', 'Sep 6, 2026, 7:00 PM', 'Not recorded']);
   });
-  it('distinguishes a successful empty exclusion list from a failed read', async () => {
-    state.search.mockResolvedValue({ ...fixture, excluded_accounts: [] });
-    await render();
-    expect(host.textContent).toContain('Excluded accounts');
-    expect(host.textContent).toContain('No excluded accounts.');
-  });
-  it('refreshes current records without clearing the selected account filter', async () => {
-    await render();
-    const button = (label: string) =>
-      Array.from(host.querySelectorAll('[role="button"]')).find(
-        (node) => node.textContent === label,
+  it('keeps team accounts and totals visible during live search, clear and refresh', async () => {
+    vi.useFakeTimers();
+    try {
+      await render();
+      const change = async (value: string) => {
+        const input = host.querySelector('input')!;
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+            input,
+            value,
+          );
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        await act(async () => vi.advanceTimersByTime(300));
+      };
+      const pending = deferred<typeof fixture>();
+      state.search.mockReturnValueOnce(pending.promise);
+      await change('nobody');
+      expect(state.search.mock.lastCall?.[1].query).toBe('nobody');
+      expect(host.textContent).toContain('fixture@example.com');
+      const empty = { ...fixture, data: [], page: { ...fixture.page, total: 0 } };
+      await act(async () => pending.resolve(empty));
+      expect(host.textContent).toContain('No matching accounts');
+      expect(host.textContent).toContain('1 account · 0 unverified');
+      expect(host.textContent).toContain('excluded-team@example.test');
+      expect(
+        [...host.querySelectorAll('[aria-level="3"]')].map((node) => node.textContent),
+      ).toEqual(['Admins', 'Other team members', 'Testing accounts']);
+      const refresh = Array.from(host.querySelectorAll('[role="button"]')).find(
+        (node) => node.textContent === 'Refresh',
       )!;
-    await act(async () =>
-      button('Pending').dispatchEvent(new MouseEvent('click', { bubbles: true })),
-    );
-    const pending = deferred<typeof fixture>();
-    state.search.mockReturnValueOnce(pending.promise);
-    await act(async () =>
-      button('Refresh').dispatchEvent(new MouseEvent('click', { bubbles: true })),
-    );
-    expect(state.search.mock.lastCall?.[1].status).toBe('pending');
-    expect(button('Refresh').getAttribute('aria-disabled')).toBe('true');
-    expect(host.textContent).toContain('Loading accounts');
-    await act(async () => pending.resolve(fixture));
-    expect(button('Pending').getAttribute('aria-pressed')).toBe('true');
-    expect(button('Refresh').getAttribute('aria-disabled')).not.toBe('true');
-    expect(host.textContent).toContain('fixture@example.com');
+      state.search.mockResolvedValueOnce(empty);
+      await act(async () => refresh.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+      expect(state.search.mock.lastCall?.[1].query).toBe('nobody');
+      await change('');
+      expect(state.search.mock.lastCall?.[1].query).toBe('');
+      expect(host.textContent).toContain('fixture@example.com');
+    } finally {
+      vi.useRealTimers();
+    }
   });
+  it('removes all prior results when Refresh finds permission revoked', async () => {
+    await render();
+    state.search.mockRejectedValueOnce(new ApiError(403, 'Forbidden'));
+    const refresh = Array.from(host.querySelectorAll('[role="button"]')).find(
+      (node) => node.textContent === 'Refresh',
+    )!;
+    await act(async () => refresh.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(host.textContent).toContain('Restricted access');
+    expect(host.textContent).not.toContain('fixture@example.com');
+    expect(host.textContent).not.toContain('excluded-team@example.test');
+    expect(host.textContent).not.toContain('Last 90 days');
+  });
+
   it('shows failure and Retry, rather than an empty count, when the data service fails', async () => {
     state.search.mockRejectedValueOnce(new Error('unavailable'));
     await render();

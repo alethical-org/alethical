@@ -231,7 +231,25 @@ afterEach(() => {
   delete window.__alethicalEmailLink;
 });
 
-describe('old confirmation links', () => {
+describe('email confirmation links', () => {
+  it('finishes signup for the same open account without replacing its password', async () => {
+    window.__alethicalEmailLink = {
+      tokenHash: 'signup-proof',
+      type: 'email',
+      pendingReference: null,
+      signupLink: true,
+    };
+    const mount = document.createElement('div');
+    document.body.append(mount);
+    const root = createRoot(mount);
+    act(() => root.render(<EmailLinkPage kind="confirm" />));
+    await press('Confirm email');
+    expect(document.querySelector('h1')?.textContent).toBe('Email confirmed');
+    expect(auth.temporary.updateUser).not.toHaveBeenCalled();
+    expect(auth.ordinary.setSession).not.toHaveBeenCalled();
+    act(() => root.unmount());
+  });
+
   it('finishes a live type=email link when the saved password is entered again', async () => {
     const mount = document.createElement('div');
     document.body.append(mount);

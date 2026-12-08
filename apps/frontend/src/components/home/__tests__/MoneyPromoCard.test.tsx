@@ -1,7 +1,4 @@
 // @vitest-environment jsdom
-vi.mock('../../tvAds/useTVAdAccess', () => ({
-  useTVAdAccess: () => ({ state: 'signed-out', retry: vi.fn() }),
-}));
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 

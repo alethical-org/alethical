@@ -7,14 +7,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { GoBackLink } from '../../components/GoBackLink';
 import { SearchPageShell } from '../../components/search/searchPieces';
 import { ApiError } from '../../data/api';
-import { getLeadershipMetricsFromApi } from '../../data/siteMetricsApi';
+import { getDataStatusFromApi } from '../../data/siteMetricsApi';
 import { useAdminAccess } from '../../hooks/useAdminAccess';
 import { useResponsive } from '../../hooks/useResponsive';
-import {
-  leadershipActionRows,
-  leadershipDate,
-  type LeadershipMetrics,
-} from '../../lib/leadershipMetrics';
+import { leadershipDate, type DataStatus } from '../../lib/leadershipMetrics';
 import {
   LEGISLATOR_ROSTER_NOTE_TEXT,
   LEGISLATOR_SEAT_SOURCE_TEXT,
@@ -29,23 +25,14 @@ import { useSignInModal } from '../../providers/signInModalContext';
 import { fieldFocusRing, useFieldFocus } from '../../theme/fieldFocus';
 import { theme as t } from '../../theme/tokens';
 
-function Action({
-  label,
-  onPress,
-  selected,
-}: {
-  label: string;
-  onPress: () => void;
-  selected?: boolean;
-}) {
+function Action({ label, onPress }: { label: string; onPress: () => void }) {
   const { focused, focusProps } = useFieldFocus();
   return (
     <Pressable
       accessibilityRole="button"
-      aria-pressed={selected}
       onPress={onPress}
       {...focusProps}
-      style={[styles.button, selected && styles.selected, ...fieldFocusRing(focused)]}
+      style={[styles.button, ...fieldFocusRing(focused)]}
     >
       <Text style={styles.buttonText}>{label}</Text>
     </Pressable>
@@ -97,16 +84,15 @@ function Row({
 /** Mounted only for this allowed account and token; never stored in a shared query cache. */
 function PrivateMetrics({ accessToken }: { accessToken: string }) {
   const [attempt, setAttempt] = useState(0);
-  const [days, setDays] = useState<7 | 30>(7);
   const [loaded, setLoaded] = useState<{
     attempt: number;
-    result: LeadershipMetrics | null;
+    result: DataStatus | null;
     restricted: boolean;
   } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     setLoaded(null);
-    void getLeadershipMetricsFromApi(accessToken, controller.signal).then(
+    void getDataStatusFromApi(accessToken, controller.signal).then(
       (result) => {
         if (!controller.signal.aborted) setLoaded({ attempt, result, restricted: false });
       },
@@ -125,161 +111,24 @@ function PrivateMetrics({ accessToken }: { accessToken: string }) {
   useEffect(() => {
     if (current?.restricted) forgetReturnPageName('/admin/operations');
   }, [current?.restricted]);
-  if (!current) return <Message>Loading Admin metrics…</Message>;
+  if (!current) return <Message>Loading Data status…</Message>;
   if (current.restricted)
-    return <Message>Restricted access. This account cannot view Admin metrics.</Message>;
+    return <Message>Restricted access. This account cannot view Data status.</Message>;
   if (!current.result)
     return (
       <Message retry={() => setAttempt((v) => v + 1)}>
-        Admin metrics are unavailable. Try again.
+        Data status is unavailable. Try again.
       </Message>
     );
-  const { accounts, activity, operations, errors, asOf } = current.result;
-  const accountPeriod = accounts?.[days === 7 ? 'periods7d' : 'periods30d'];
-  const actionPeriod = activity?.[days === 7 ? 'periods7d' : 'periods30d'];
+  const { operations, errors, asOf } = current.result;
   const costs = operations?.costs.billSummaryLoggedCost;
   return (
     <View style={styles.content}>
       <View style={styles.toolbar}>
-        <View role="group" aria-label="Account creation and activity range" style={styles.buttons}>
-          {([7, 30] as const).map((range) => (
-            <Action
-              key={range}
-              label={`Last ${range} days`}
-              selected={range === days}
-              onPress={() => setDays(range)}
-            />
-          ))}
-        </View>
-        <View>
-          <Action label="Refresh" onPress={() => setAttempt((v) => v + 1)} />
-        </View>
+        <Text style={styles.note}>Updated {leadershipDate(asOf)}</Text>
+        <Action label="Refresh" onPress={() => setAttempt((v) => v + 1)} />
       </View>
-      <Text style={styles.note}>
-        The range changes account creation and recorded activity only. Current records stay current.
-        Updated {leadershipDate(asOf)}.
-      </Text>
       <View style={styles.grid}>
-        <Card title="Accounts created">
-          {!accounts ? (
-            <Message>{errors.accounts}</Message>
-          ) : (
-            <>
-              <Row
-                label="Current surviving accounts created"
-                value={accounts.currentAccountsCreated}
-              />
-              <Row label="Current confirmed accounts" value={accounts.currentConfirmedAccounts} />
-              <Row
-                label="Current unconfirmed accounts"
-                value={accounts.currentUnconfirmedAccounts}
-              />
-              <Row
-                label={`Surviving accounts created in last ${days} days`}
-                value={accounts[days === 7 ? 'created7d' : 'created30d']}
-              />
-              <Row
-                label={`Surviving accounts created in previous ${days} days`}
-                value={accounts[days === 7 ? 'previousCreated7d' : 'previousCreated30d']}
-              />
-              <Text style={styles.note}>{accounts.definition}</Text>
-              <Text style={styles.note}>{accounts.historyLimitation}</Text>
-              <Text style={styles.note}>
-                Current range: {leadershipDate(accountPeriod?.startsAt ?? null)} to{' '}
-                {leadershipDate(accountPeriod?.endsAt ?? null)}. Previous range:{' '}
-                {leadershipDate(accountPeriod?.previousStartsAt ?? null)} to{' '}
-                {leadershipDate(accountPeriod?.previousEndsAt ?? null)}.
-              </Text>
-              <Text style={styles.note}>
-                Source: Supabase sign-in records. Updated {leadershipDate(accounts.asOf)}.
-              </Text>
-            </>
-          )}
-        </Card>
-        <Card title="Recorded activity">
-          <Text style={styles.note}>
-            Accounts first used counts first signed-in use, not sign-ups.
-          </Text>
-          {!activity ? (
-            <Message>{errors.activity}</Message>
-          ) : (
-            <>
-              <View role="table" aria-label="Recorded activity by range">
-                <View role="row" style={styles.comparison}>
-                  <Text role="columnheader" style={[styles.label, styles.actionColumn]}>
-                    Action
-                  </Text>
-                  <Text role="columnheader" style={[styles.label, styles.countColumn]}>
-                    Last {days} days
-                  </Text>
-                  <Text role="columnheader" style={[styles.label, styles.countColumn]}>
-                    Previous {days} days
-                  </Text>
-                </View>
-                {leadershipActionRows(activity, days).map((row) => (
-                  <View key={row.label} role="row" style={[styles.row, styles.comparison]}>
-                    <View role="rowheader" style={styles.actionColumn}>
-                      <Text style={styles.label}>{row.label}</Text>
-                      <Text style={styles.note}>{row.note}</Text>
-                    </View>
-                    <Text role="cell" style={[styles.body, styles.countColumn]}>
-                      {row.current}
-                    </Text>
-                    <Text role="cell" style={[styles.body, styles.countColumn]}>
-                      {row.previous}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-              {actionPeriod ? (
-                <Text style={styles.note}>
-                  Current range: {leadershipDate(actionPeriod.startsAt)} to{' '}
-                  {leadershipDate(actionPeriod.endsAt)}. Previous range:{' '}
-                  {leadershipDate(actionPeriod.previousStartsAt)} to{' '}
-                  {leadershipDate(actionPeriod.previousEndsAt)}.
-                </Text>
-              ) : (
-                <Text style={styles.note}>Range history is unavailable.</Text>
-              )}
-              <Text style={styles.note}>
-                Source: Alethical recorded actions. Updated {leadershipDate(activity.fetchedAt)}.
-              </Text>
-            </>
-          )}
-        </Card>
-        <Card title="Current follows">
-          {!activity ? (
-            <Message>{errors.activity}</Message>
-          ) : (
-            <>
-              <Row label="Current bill follows" value={activity.readers.currentBillWatches} />
-              <Row
-                label="Different bills currently followed"
-                value={activity.readers.differentBillsCurrentlyWatched}
-              />
-              <Row
-                label="Readers currently following bills"
-                value={activity.readers.currentBillFollowingReaders ?? 'Not recorded yet'}
-              />
-              <Row
-                label="Current committee follows"
-                value={activity.readers.currentCommitteeWatches ?? 'Not recorded yet'}
-              />
-              <Row
-                label="Different committees currently followed"
-                value={activity.readers.differentCommitteesCurrentlyWatched ?? 'Not recorded yet'}
-              />
-              <Row
-                label="Readers currently following committees"
-                value={activity.readers.currentCommitteeFollowingReaders ?? 'Not recorded yet'}
-              />
-              <Text style={styles.note}>
-                Current saved follows, not all follows ever created. Updated{' '}
-                {leadershipDate(activity.fetchedAt)}.
-              </Text>
-            </>
-          )}
-        </Card>
         <Card title="Records Alethical holds">
           {!operations ? (
             <Message>{errors.operations}</Message>
@@ -422,7 +271,7 @@ function PrivateMetrics({ accessToken }: { accessToken: string }) {
 export function AdminSiteMetricsScreen({ navigation }: RootScreenProps<'AdminSiteMetrics'>) {
   const { user, accessToken, isLoading, isSignedIn } = useAuth();
   const access = useAdminAccess();
-  useReturnPageName('/admin/operations', access.state === 'allowed' ? 'Admin metrics' : null);
+  useReturnPageName('/admin/operations', access.state === 'allowed' ? 'Data status' : null);
   useEffect(() => {
     if (access.state === 'restricted' || access.state === 'signed-out')
       forgetReturnPageName('/admin/operations');
@@ -430,7 +279,7 @@ export function AdminSiteMetricsScreen({ navigation }: RootScreenProps<'AdminSit
   const { openSignIn } = useSignInModal();
   const { isMobile } = useResponsive();
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
-  useDocumentTitle('/admin/operations', 'Admin metrics | Alethical');
+  useDocumentTitle('/admin/operations', 'Data status | Alethical');
   return (
     <SearchPageShell
       openMenu={openMenu}
@@ -447,23 +296,23 @@ export function AdminSiteMetricsScreen({ navigation }: RootScreenProps<'AdminSit
             mobile={isMobile}
             onPress={() => navigation.navigate('Tabs', { screen: 'Home' })}
           />
-          <Text style={styles.adminLabel}>Admin</Text>
           <Text
             accessibilityRole="header"
             aria-level={1}
             style={[styles.h1, isMobile && styles.h1Mobile]}
           >
-            Admin metrics
+            Data status
           </Text>
           <Text style={styles.intro}>
-            Account growth, recorded activity, and the records Alethical holds
+            See which records Alethical holds, when sources were checked and data was published,
+            which imports or bill summaries failed, and what bill summaries are estimated to cost
           </Text>
         </View>
       }
     >
       {access.state === 'signed-out' ? (
         <View>
-          <Message>Sign in with an administrator account to view Admin metrics.</Message>
+          <Message>Sign in with an administrator account to view Data status.</Message>
           <Action
             label="Sign in"
             onPress={() => openSignIn({ intent: 'nav', returnTo: '/admin/operations' })}
@@ -472,7 +321,7 @@ export function AdminSiteMetricsScreen({ navigation }: RootScreenProps<'AdminSit
       ) : access.state === 'loading' || isLoading ? (
         <Message>Checking access…</Message>
       ) : access.state === 'restricted' ? (
-        <Message>Restricted access. This account cannot view Admin metrics.</Message>
+        <Message>Restricted access. This account cannot view Data status.</Message>
       ) : access.state === 'error' ? (
         <Message retry={access.retry}>Couldn’t check access. Try again.</Message>
       ) : access.state === 'allowed' && isSignedIn && user && accessToken ? (
@@ -483,9 +332,6 @@ export function AdminSiteMetricsScreen({ navigation }: RootScreenProps<'AdminSit
 }
 
 const styles = StyleSheet.create({
-  comparison: { flexDirection: 'row', gap: 10 },
-  actionColumn: { flex: 1.5, minWidth: 0, gap: 6 },
-  countColumn: { flex: 1, minWidth: 0 },
   content: { gap: 18, paddingBottom: 32 },
   toolbar: {
     flexDirection: 'row',
@@ -494,7 +340,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 20, alignItems: 'flex-start' },
   card: {
     width: '100%',
@@ -549,13 +394,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: t.colors.text.primary,
   },
-  adminLabel: {
-    fontFamily: t.typography.ui,
-    fontSize: 14,
-    fontWeight: '600',
-    color: t.colors.text.green,
-    marginBottom: 8,
-  },
   h1: {
     fontFamily: t.typography.title,
     fontSize: 48,
@@ -590,5 +428,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: t.colors.text.primary,
   },
-  selected: { backgroundColor: t.colors.accentSoft, borderColor: t.colors.brand.deep },
 });

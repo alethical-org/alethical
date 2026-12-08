@@ -230,11 +230,23 @@ async function openMetrics(page: Page) {
 }
 
 function row(page: Page, label: string) {
-  return page.getByText(label, { exact: true }).locator('..');
+  return page
+    .getByText(label, { exact: true })
+    .locator('xpath=parent::*[not(@role="rowheader")] | parent::*[@role="rowheader"]/parent::*');
 }
 
 async function expectRow(page: Page, label: string, value: string) {
-  await expect(row(page, label).getByText(value, { exact: true })).toBeVisible();
+  const match = row(page, label);
+  if ((await match.getAttribute('role')) === 'row') {
+    await expect(
+      match
+        .getByRole('cell')
+        .first()
+        .getByTestId(/-value$/),
+    ).toHaveText(value);
+  } else {
+    await expect(match.getByText(value, { exact: true })).toBeVisible();
+  }
 }
 
 async function noHorizontalOverflow(page: Page) {
@@ -529,7 +541,7 @@ for (const width of [390, 768, 1440]) {
       const note = action.getByText('Partial range', { exact: true });
       const previous = page
         .getByTestId('site-metrics-action-row-0')
-        .getByText(days === 7 ? '11' : '33', { exact: true });
+        .getByTestId('site-metrics-action-row-0-value');
       await expect(note).toBeVisible();
       const numberBox = await action.evaluate((row, value) => {
         const element = row.querySelector('[data-testid$="-value"]');
@@ -552,12 +564,8 @@ for (const width of [390, 768, 1440]) {
         [label, note, previous, action].map(async (element) => (await element.boundingBox())!),
       );
       expect(numberBox.x + numberBox.width).toBeCloseTo(previousBox.x + previousBox.width, 2);
-      expect(
-        Math.abs(labelBox.y + labelBox.height / 2 - numberBox.y - numberBox.height / 2),
-      ).toBeLessThanOrEqual(2);
-      expect(noteBox.y).toBeGreaterThanOrEqual(
-        Math.max(labelBox.y + labelBox.height, numberBox.y + numberBox.height),
-      );
+      expect(labelBox.y).toBeGreaterThanOrEqual(actionBox.y);
+      expect(noteBox.y).toBeGreaterThanOrEqual(numberBox.y + numberBox.height);
       expect(noteBox.x + noteBox.width).toBeCloseTo(numberBox.x + numberBox.width, 2);
       const divider = await action.evaluate((element) =>
         parseFloat(getComputedStyle(element).borderBottomWidth),
@@ -639,9 +647,7 @@ for (const viewport of [
       await expect(dates).toContainText(
         'Includes Money page views recorded before the Money rows were added.',
       );
-      await expect(dates).toContainText(
-        'Total user accounts: Uses current account records, so no collection start date applies.',
-      );
+      await expect(dates).not.toContainText('Total user accounts');
       const health = (await page.getByTestId('site-metrics-closing-grid').boundingBox())!;
       const box = (await dates.boundingBox())!;
       expect(box.y).toBeGreaterThan(health.y + health.height);
@@ -669,7 +675,6 @@ for (const viewport of [
       await expect(page.getByTestId('site-metrics-collection-availability')).toContainText(
         'Homepage: Start date unavailable; data service: Start date unavailable.',
       );
-      await expectRow(page, 'Total user accounts', '80');
       await noHorizontalOverflow(page);
     });
 
@@ -795,18 +800,16 @@ for (const viewport of [
       }
     });
 
-    test('activity changes with 7/30 days while total accounts and current follows stay fixed', async ({
-      page,
-    }) => {
+    test('activity compares 7 or 30 days while current follows stay fixed', async ({ page }) => {
       const requests = await installAnswers(page);
       await openMetrics(page);
-      await expectRow(page, 'Total user accounts', '80');
       await expectRow(page, 'New committee follows', '3');
       await expectRow(page, 'Money searches with results', '13');
       await expectRow(page, 'Current committee follows', '14');
       await expectRow(page, 'Different committees currently followed', '9');
       await expectRow(page, 'Readers following committees', '7');
-      await expect(page.getByText(/includes unconfirmed sign-ups/)).toBeVisible();
+      await expect(page.getByText('Total user accounts', { exact: true })).toHaveCount(0);
+      await expect(row(page, 'Accounts first used').getByRole('cell')).toHaveText(['7', '7']);
       const ranges = page.getByRole('group', { name: 'Activity range' });
       if (viewport.name === 'phone') {
         for (const button of await ranges.getByRole('button').all()) {
@@ -814,7 +817,6 @@ for (const viewport of [
         }
       }
       await ranges.getByRole('button', { name: 'Last 30 days', exact: true }).click();
-      await expectRow(page, 'Total user accounts', '80');
       await expectRow(page, 'Money searches with results', '39');
       await expectRow(page, 'New committee follows', '9');
       await expectRow(page, 'Current committee follows', '14');
@@ -824,9 +826,8 @@ for (const viewport of [
         'true',
       );
       await ranges.getByRole('button', { name: 'Last 7 days', exact: true }).click();
-      await expectRow(page, 'Total user accounts', '80');
       expect(requests).toContain('/api/v1/site-metrics?version=2');
-      expect(requests.filter((url) => url === '/api/v1/site-metrics/accounts')).toHaveLength(1);
+      expect(requests).not.toContain('/api/v1/site-metrics/accounts');
       expect(requests).not.toContain('/api/v1/site-metrics');
       await noHorizontalOverflow(page);
     });
@@ -873,19 +874,15 @@ for (const viewport of [
     }) => {
       await installAnswers(page, { ...fixture(), accounts: null });
       await openMetrics(page);
-      await expectRow(page, 'Total user accounts', 'Not available');
       await expectRow(page, 'Money searches with results', '13');
       await expectRow(page, 'Current committee follows', '14');
       await expect(page.getByTestId('site-metrics-explore')).toBeVisible();
       await noHorizontalOverflow(page);
     });
 
-    test('an unavailable activity source leaves independent account totals visible', async ({
-      page,
-    }) => {
+    test('an unavailable activity source leaves independent metrics visible', async ({ page }) => {
       await installAnswers(page, { ...fixture(), records: null });
       await openMetrics(page);
-      await expectRow(page, 'Total user accounts', '80');
       await expect(page.getByText('Reader totals are temporarily unavailable.')).toBeVisible();
       await expect(page.getByText('Recorded actions are temporarily unavailable.')).toBeVisible();
       await expect(page.getByTestId('site-metrics-search-google')).toBeVisible();
@@ -904,20 +901,18 @@ for (const viewport of [
       await openMetrics(page);
       await expectRow(page, 'Homepage', 'Not available');
       await expectRow(page, 'Data service', '99.9%');
-      await expectRow(page, 'Total user accounts', '80');
       await expect(page.getByTestId('site-metrics-search-google')).toBeVisible();
       await expect(page.getByTestId('site-metrics-speed-value-0')).toHaveText('2 s');
       await noHorizontalOverflow(page);
     });
 
-    test('a failed availability source leaves traffic, accounts, search and speed visible', async ({
+    test('a failed availability source leaves traffic, search and speed visible', async ({
       page,
     }) => {
       await installAnswers(page, { ...fixture(), uptime: null });
       await openMetrics(page);
       await expect(page.getByText('Availability data is temporarily unavailable.')).toBeVisible();
       await expect(page.getByTestId('site-metrics-explore')).toBeVisible();
-      await expectRow(page, 'Total user accounts', '80');
       await expect(page.getByTestId('site-metrics-search-google')).toBeVisible();
       await expect(page.getByTestId('site-metrics-speed-value-0')).toHaveText('2 s');
       await noHorizontalOverflow(page);
@@ -956,7 +951,6 @@ for (const viewport of [
         page.getByText('Speed and stability data is temporarily unavailable.'),
       ).toBeVisible();
       await expect(page.getByTestId('site-metrics-speed-value-0')).toHaveCount(0);
-      await expectRow(page, 'Total user accounts', '80');
       await expectRow(page, 'Data service', '99.9%');
       await noHorizontalOverflow(page);
     });

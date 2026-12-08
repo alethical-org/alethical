@@ -438,22 +438,16 @@ function ContentsLink({
   );
 }
 
-export function ResearchScreen({
-  navigation,
-  route,
-  privatePiece,
-}: RootScreenProps<'Research' | 'Guide'> & { privatePiece?: ResearchPiece }) {
+export function ResearchScreen({ navigation, route }: RootScreenProps<'Research' | 'Guide'>) {
   const { isMobile, isTablet } = useResponsive();
   // Back out of a #section address should return the reader to where they were
   // reading, not to the top. The browser cannot do it here — the page scrolls
   // an inner container, not the document — so this is the shared hook that
   // saves the position against the exact history entry.
   const scrollRestoration = useHistoryScrollRestoration(true, route.params.slug);
-  const piece = privatePiece ?? researchBySlug(route.params.slug);
+  const piece = researchBySlug(route.params.slug);
   const titleOverflow = useArticleTitleOverflow(piece?.title ?? '');
-  const returnLink = privatePiece
-    ? { href: '/money/ads', label: 'Back to TV ad records' }
-    : articleReturnLink(route.params.returnContext);
+  const returnLink = articleReturnLink(route.params.returnContext);
   const returnToSource = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
       return;
@@ -487,9 +481,7 @@ export function ResearchScreen({
     const jump = () => {
       const anchor = articleOpeningSection(
         window.location.pathname,
-        privatePiece
-          ? '/money/ads/guide'
-          : `/blog/${route.name === 'Research' ? 'research' : 'guides'}/${route.params.slug}`,
+        `/blog/${route.name === 'Research' ? 'research' : 'guides'}/${route.params.slug}`,
         window.location.hash,
         anchors,
       );
@@ -501,7 +493,7 @@ export function ResearchScreen({
       clearTimeout(first);
       clearTimeout(settled);
     };
-  }, [route.name, route.params.slug, anchors, privatePiece]);
+  }, [route.name, route.params.slug, anchors]);
 
   // The router only produces this route for published slugs, so this is a
   // belt-and-braces guard, not a reachable state.
@@ -541,7 +533,7 @@ export function ResearchScreen({
               }
             />
           </Container>
-          {!privatePiece && piece.articleId && <ReaderComments articleId={piece.articleId} />}
+          {piece.articleId && <ReaderComments articleId={piece.articleId} />}
           <ShortPostRelatedReading piece={piece} />
           <Footer
             onContact={() => navigation.navigate('ContactUs')}
@@ -629,7 +621,7 @@ export function ResearchScreen({
                 <View style={styles.mastheadMeta}>
                   <Text style={styles.mastheadLineMuted}>{pieceMastheadLine(piece)}</Text>
                 </View>
-                {!privatePiece && <SharePopover content={shareContent} />}
+                <SharePopover content={shareContent} />
               </View>
               {!!piece.topics?.length && (
                 <nav className="article-topics" aria-labelledby="article-topic-label">
@@ -712,7 +704,7 @@ export function ResearchScreen({
           </View>
         </Container>
 
-        {!privatePiece && piece.articleId && <ReaderComments articleId={piece.articleId} />}
+        {piece.articleId && <ReaderComments articleId={piece.articleId} />}
         <ShortPostRelatedReading piece={piece} />
         <Footer
           onContact={() => navigation.navigate('ContactUs')}

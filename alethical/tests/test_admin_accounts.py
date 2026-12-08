@@ -447,6 +447,8 @@ def inventory_row(subject, *, email="reader@reader.us", **changes):
         "linked_emails": [],
         "linked_subjects": [],
         "providers": ["email"],
+        "signup_method": None,
+        "signup_platform": None,
         **changes,
     }
 
@@ -587,6 +589,9 @@ def test_exclusions_happen_before_counts_search_and_paging(monkeypatch):
         "confirmed_today": 0,
         "confirmed_7d": 1,
         "confirmed_30d": 1,
+        "verified_signups_7d": 1,
+        "verified_signups_30d": 1,
+        "verified_signups_90d": 1,
     }
     assert page["page"] == {"offset": 0, "limit": 1, "total": 2, "has_more": True}
     assert page["data"][0]["id"] == "pending"
@@ -652,6 +657,9 @@ def test_rolling_summary_windows_include_exact_boundaries_and_exclude_future_dat
         "confirmed_today": 1,
         "confirmed_7d": 2,
         "confirmed_30d": 4,
+        "verified_signups_7d": 6,
+        "verified_signups_30d": 6,
+        "verified_signups_90d": 6,
     }
 
 
@@ -725,6 +733,8 @@ def test_admin_search_returns_only_account_fields_and_uses_body_filters(
         "created_at",
         "confirmed_at",
         "sign_in_methods",
+        "signup_method",
+        "signup_platform",
     }
     assert payload["page"] == {"offset": 0, "limit": 1, "total": 1, "has_more": False}
     assert payload["summary"]["confirmed_accounts"] == 2
@@ -818,8 +828,8 @@ def test_excluded_account_list_is_independent_of_reader_filters_and_paging(
     assert_private(response)
     payload = response.json()
     assert payload["excluded_accounts"] == [
-        {"id": "pending-team", "email": EXCLUSION_ONLY_EMAILS[1]},
-        {"id": "team", "email": EXCLUSION_ONLY_EMAILS[0]},
+        {"id": "pending-team", "email": EXCLUSION_ONLY_EMAILS[1], "group": "member"},
+        {"id": "team", "email": EXCLUSION_ONLY_EMAILS[0], "group": "member"},
     ]
     assert payload["summary"]["confirmed_accounts"] == 1
     assert payload["summary"]["pending_accounts"] == 0
@@ -844,3 +854,82 @@ def test_ordinary_account_cannot_read_the_separate_excluded_list(
     assert "excluded_accounts" not in response.json()
     loader.assert_not_called()
     assert_private(response)
+
+
+def test_verified_signup_periods_use_original_creation_and_global_scope():
+    accounts = [
+        account(str(days), created_at=NOW - timedelta(days=days))
+        for days in [0, 7, 8, 30, 31, 90, 91, -1]
+    ] + [account("pending", confirmed_at=None)]
+    result = search_reader_accounts(accounts, query="no match", now=NOW)
+    assert result["data"] == []
+    assert [result["summary"][f"verified_signups_{days}d"] for days in (7, 30, 90)] == [
+        2,
+        4,
+        6,
+    ]
+
+
+@pytest.mark.parametrize("platform", ["alethical.com", "alethical.ai", None])
+def test_later_linked_signup_does_not_replace_original_method_or_site(platform):
+    rows = [
+        inventory_row(
+            "later",
+            user_id=LOCAL_ACCOUNT,
+            signup_method="google",
+            signup_platform="alethical.ai",
+        ),
+        inventory_row(
+            "first",
+            user_id=LOCAL_ACCOUNT,
+            created_at=NOW - timedelta(days=5),
+            signup_method="email",
+            signup_platform=platform,
+        ),
+    ]
+    (reader,) = load_reader_accounts(inventory_db(rows))
+    assert (reader.signup_method, reader.signup_platform) == ("email", platform)
+
+
+def test_team_groups_use_actual_admin_access_and_keep_test_aliases_separate(
+    monkeypatch,
+):
+    monkeypatch.setenv("ALETHICAL_ADMIN_ACCOUNT_IDS", ADMIN_SUBJECT)
+    monkeypatch.setenv("ALETHICAL_TEST_ACCOUNT_IDS", "test-id")
+    monkeypatch.setenv("TRAFFIC_EXCLUDED_ACCOUNT_IDS", "team-id")
+    rows = [
+        inventory_row(ADMIN_SUBJECT, email="eug@alethical.com"),
+        inventory_row("test-id"),
+        inventory_row("team-id"),
+        inventory_row("alias", email="alethicaldev+1734-live-c-20260822@gmail.com"),
+        inventory_row("personal-alias", email="alexia+work@alethical.com"),
+        inventory_row("unprovisioned", email="alexia@alethical.com"),
+        inventory_row("member", email=EXCLUSION_ONLY_EMAILS[0]),
+    ]
+    groups = {
+        a.id: a.team_group for a in load_account_inventory(inventory_db(rows)).excluded
+    }
+    assert groups == {
+        ADMIN_SUBJECT: "admin",
+        "test-id": "test",
+        "team-id": "member",
+        "alias": "test",
+        "unprovisioned": "member",
+        "personal-alias": "member",
+        "member": "member",
+    }
+
+
+def test_admin_group_displays_the_email_that_has_access(monkeypatch):
+    monkeypatch.setenv("ALETHICAL_ADMIN_ACCOUNT_IDS", ADMIN_SUBJECT)
+    rows = [
+        inventory_row(
+            "earlier", user_id=LOCAL_ACCOUNT, created_at=NOW - timedelta(days=7)
+        ),
+        inventory_row(ADMIN_SUBJECT, user_id=LOCAL_ACCOUNT, email="eug@alethical.com"),
+    ]
+    (admin_account,) = load_account_inventory(inventory_db(rows)).excluded
+    assert (admin_account.team_group, admin_account.email) == (
+        "admin",
+        "eug@alethical.com",
+    )

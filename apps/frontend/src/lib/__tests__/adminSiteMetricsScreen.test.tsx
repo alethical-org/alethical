@@ -23,7 +23,7 @@ vi.mock('../../data/api', () => ({
     status = 403;
   },
 }));
-vi.mock('../../data/siteMetricsApi', () => ({ getLeadershipMetricsFromApi: vi.fn() }));
+vi.mock('../../data/siteMetricsApi', () => ({ getDataStatusFromApi: vi.fn() }));
 vi.mock('../../providers/signInModalContext', () => ({
   useSignInModal: () => ({ openSignIn: vi.fn() }),
 }));
@@ -39,7 +39,7 @@ vi.mock('../../components/search/searchPieces', () => ({
   ),
 }));
 
-import { getLeadershipMetricsFromApi } from '../../data/siteMetricsApi';
+import { getDataStatusFromApi } from '../../data/siteMetricsApi';
 import { AdminSiteMetricsScreen } from '../../screens/redesign/AdminSiteMetricsScreen';
 
 let container: HTMLDivElement;
@@ -58,7 +58,7 @@ beforeEach(() => {
     accessToken: 'test-token',
   };
   state.access = { state: 'allowed', retry: vi.fn() };
-  vi.mocked(getLeadershipMetricsFromApi).mockReset().mockResolvedValue(leadershipFixture());
+  vi.mocked(getDataStatusFromApi).mockReset().mockResolvedValue(leadershipFixture());
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -81,7 +81,7 @@ describe('private leadership screen', () => {
     async (access) => {
       state.access.state = access;
       await render();
-      expect(getLeadershipMetricsFromApi).not.toHaveBeenCalled();
+      expect(getDataStatusFromApi).not.toHaveBeenCalled();
       expect(container.textContent).not.toContain('2,001');
       if (access === 'error') {
         const retry = Array.from(container.querySelectorAll('[role="button"]')).find(
@@ -95,22 +95,22 @@ describe('private leadership screen', () => {
   it('clears loaded counts and aborts on a token or account change, then on sign-out', async () => {
     await render();
     expect(container.textContent).toContain('2,001');
-    const originalSignal = vi.mocked(getLeadershipMetricsFromApi).mock.calls[0][1]!;
-    vi.mocked(getLeadershipMetricsFromApi).mockImplementation(() => new Promise(() => {}));
+    const originalSignal = vi.mocked(getDataStatusFromApi).mock.calls[0][1]!;
+    vi.mocked(getDataStatusFromApi).mockImplementation(() => new Promise(() => {}));
     state.auth = { ...state.auth, user: { id: 'test-next-admin' }, accessToken: 'test-next-token' };
     await render();
     expect(originalSignal.aborted).toBe(true);
     expect(container.textContent).not.toContain('2,001');
-    expect(container.textContent).toContain('Loading Admin metrics');
+    expect(container.textContent).toContain('Loading Data status');
     state.auth = { ...state.auth, isSignedIn: false, user: null, accessToken: null };
     state.access.state = 'signed-out';
     await render();
-    expect(vi.mocked(getLeadershipMetricsFromApi).mock.calls[1][1]!.aborted).toBe(true);
+    expect(vi.mocked(getDataStatusFromApi).mock.calls[1][1]!.aborted).toBe(true);
     expect(container.textContent).not.toContain('2,001');
   });
   it('rejects a late answer from the previous account', async () => {
     let finish: ((value: ReturnType<typeof leadershipFixture>) => void) | undefined;
-    vi.mocked(getLeadershipMetricsFromApi).mockImplementationOnce(
+    vi.mocked(getDataStatusFromApi).mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           finish = resolve;
@@ -119,7 +119,7 @@ describe('private leadership screen', () => {
     await render();
     const replacement = leadershipFixture();
     replacement.operations!.corpus.bills = 9876;
-    vi.mocked(getLeadershipMetricsFromApi).mockResolvedValue(replacement);
+    vi.mocked(getDataStatusFromApi).mockResolvedValue(replacement);
     state.auth = { ...state.auth, accessToken: 'test-replacement-token' };
     await render();
     await act(async () => finish?.(leadershipFixture()));
@@ -130,52 +130,34 @@ describe('private leadership screen', () => {
     const partial = leadershipFixture();
     partial.operations = null;
     partial.errors.operations = 'Source records could not be loaded.';
-    vi.mocked(getLeadershipMetricsFromApi).mockResolvedValue(partial);
+    vi.mocked(getDataStatusFromApi).mockResolvedValue(partial);
     await render();
     expect(container.textContent).toContain('Source records could not be loaded.');
-    expect(container.textContent).toContain('Current surviving accounts created23');
-    expect(container.textContent).toContain(
-      'Accounts first used counts first signed-in use, not sign-ups.',
-    );
     expect(container.textContent).not.toContain('2,001');
   });
-  it('shows source and cost limitations, and changes only activity and creation ranges', async () => {
-    const fixture = leadershipFixture();
-    Object.assign(fixture.activity!.history!.newReaderAccounts, {
-      current7dComplete: false,
-      previous7dComplete: false,
-    });
-    vi.mocked(getLeadershipMetricsFromApi).mockResolvedValue(fixture);
+  it('keeps source and cost details on Data status', async () => {
     await render();
-    expect(container.textContent).toContain('Partial range');
-    expect(container.querySelector('[role="table"]')).not.toBeNull();
-    expect(container.querySelectorAll('[role="columnheader"]')).toHaveLength(3);
-    expect(container.textContent).toContain(
-      'Deleted accounts are not included, so past creation totals can decrease.',
-    );
+    expect(container.textContent).not.toContain('Accounts created');
+    expect(container.textContent).not.toContain('Current follows');
+    expect(container.querySelector('[role="table"]')).toBeNull();
     expect(container.textContent).toContain('not proof that every bill is current');
     expect(container.textContent).toContain(
       'not invoices, reserved budgets, or total operating cost',
     );
     expect(container.textContent).toContain('Partial records');
     expect(container.textContent).toContain('Total operating costUnavailable');
-    const thirty = Array.from(container.querySelectorAll('[role="button"]')).find(
-      (node) => node.textContent === 'Last 30 days',
-    );
-    await act(async () => (thirty as HTMLElement).click());
-    expect(container.textContent).toContain('Surviving accounts created in last 30 days8');
     expect(container.textContent).toContain('Stored bills2,001');
-    expect(getLeadershipMetricsFromApi).toHaveBeenCalledOnce();
+    expect(getDataStatusFromApi).toHaveBeenCalledOnce();
   });
   it('offers a bounded manual retry after the private request fails', async () => {
-    vi.mocked(getLeadershipMetricsFromApi).mockRejectedValueOnce(new Error('offline'));
+    vi.mocked(getDataStatusFromApi).mockRejectedValueOnce(new Error('offline'));
     await render();
-    expect(container.textContent).toContain('Admin metrics are unavailable');
+    expect(container.textContent).toContain('Data status is unavailable');
     const retry = Array.from(container.querySelectorAll('[role="button"]')).find(
       (node) => node.textContent === 'Retry',
     );
     await act(async () => (retry as HTMLElement).click());
-    expect(getLeadershipMetricsFromApi).toHaveBeenCalledTimes(2);
+    expect(getDataStatusFromApi).toHaveBeenCalledTimes(2);
     expect(container.textContent).toContain('2,001');
   });
 });
@@ -192,7 +174,7 @@ it('shows independently dated published payment files without borrowing the aggr
   };
   source.currentPublishedFetchCompletedAt = null;
   source.publishedDataUnavailableReason = 'Payment files have different copy dates.';
-  vi.mocked(getLeadershipMetricsFromApi).mockResolvedValue(data);
+  vi.mocked(getDataStatusFromApi).mockResolvedValue(data);
   await render();
   expect(container.textContent).toContain('Contributions file copied Oct 24,\u00a02026');
   expect(container.textContent).toContain('Spending file copied Oct 9,\u00a02026');

@@ -124,9 +124,9 @@ describe('administrator menu visibility', () => {
     auth.access = state;
     const { root } = mountMenu();
     const panel = document.querySelector('[aria-label="Account"]');
-    expect(panel?.textContent).not.toContain('User Accounts');
+    expect(panel?.textContent).not.toContain('Users');
     expect(panel?.textContent).not.toContain('Site Metrics');
-    expect(panel?.textContent).not.toContain('Operations');
+    expect(panel?.textContent).not.toContain('Data status');
     act(() => root.unmount());
     auth.access = 'denied';
   });
@@ -140,11 +140,10 @@ describe('administrator menu visibility', () => {
     expect(labels).toEqual([
       'Tracked',
       'Email preferences',
-      'User Accounts',
+      'Users',
       'Site Metrics',
-      'Operations',
+      'Data status',
       'Profile claim requests',
-      'Review TV ad records',
     ]);
     act(() => root.unmount());
     auth.access = 'denied';

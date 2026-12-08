@@ -38,6 +38,7 @@ type Step =
   | 'options'
   | 'email'
   | AccountCodePurpose
+  | 'link'
   | 'code'
   | 'password'
   | 'finish'
@@ -51,6 +52,7 @@ const headings: Record<Step, string> = {
   email: 'Sign in with email',
   create: 'Create your Alethical account',
   recover: 'Recover your account',
+  link: 'Confirm your email',
   code: 'Enter the newest code',
   password: 'Choose a password',
   finish: 'Finish signing in',
@@ -77,12 +79,15 @@ export function SignIn() {
   const [linkReturnPath, setLinkReturnPath] = useState<string | null>(null);
   const next = safeReturnPath(linkReturnPath ?? location.searchParams.get('next'), screens);
   const [arrival] = useState(pendingConfirmation);
+  const confirmWithEmail = arrival?.requiresEmail ?? false;
   const linkProof = useRef(arrival?.tokenHash ?? null);
   useEffect(() => {
     clearConfirmation();
   }, []);
   const [pending] = useState(() => (emailSignIn ? readPendingCode() : null));
-  const [step, setStep] = useState<Step>(arrival ? 'confirm' : pending ? 'code' : 'options');
+  const [step, setStep] = useState<Step>(
+    arrival ? 'confirm' : pending?.purpose === 'create' ? 'link' : pending ? 'code' : 'options',
+  );
   const [purpose, setPurpose] = useState<AccountCodePurpose>(
     arrival?.purpose ?? pending?.purpose ?? 'create',
   );
@@ -94,7 +99,10 @@ export function SignIn() {
   const [error, setError] = useState(
     location.searchParams.get('google') === 'cancelled' ? 'Google didn’t finish. Try again.' : '',
   );
-  const [fieldError, setFieldError] = useState<{ field: Field; message: string } | null>(null);
+  const [fieldError, setFieldError] = useState<{
+    field: Field;
+    message: string;
+  } | null>(null);
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState('');
   const [uncertain, setUncertain] = useState(false);
@@ -134,7 +142,10 @@ export function SignIn() {
   useEffect(() => {
     if (!moved.current && !pending && !arrival) return;
     const field =
-      step === 'email' || step === 'create' || step === 'recover' || step === 'confirm'
+      step === 'email' ||
+      step === 'create' ||
+      step === 'recover' ||
+      (step === 'confirm' && confirmWithEmail)
         ? 'email'
         : step === 'password'
           ? 'password'
@@ -142,10 +153,10 @@ export function SignIn() {
             ? 'code'
             : 'sign-in-heading';
     document.getElementById(field)?.focus();
-  }, [step, pending, arrival]);
+  }, [step, pending, arrival, confirmWithEmail]);
 
   useEffect(() => {
-    if (step !== 'code' || now >= resendAt) return;
+    if ((step !== 'code' && step !== 'link') || now >= resendAt) return;
     const timer = window.setTimeout(() => setNow(Date.now()), 1000);
     return () => clearTimeout(timer);
   }, [step, now, resendAt]);
@@ -226,29 +237,33 @@ export function SignIn() {
     const address = normalizeEmail(email);
     const validation = validateEmail(address);
     if (validation) return invalid('email', validation);
-    await perform(step === 'code' ? 'Sending…' : 'Continuing…', async (active) => {
-      const result = await currentCodeFlow(why).request(emailConfirmationUrl(why));
-      if (!active()) return;
-      if (!result.ok) {
-        if (result.error.kind === 'too-many-attempts') {
-          setResendAt(Date.now() + resendDelay);
-          setNow(Date.now());
+    await perform(
+      step === 'code' || step === 'link' ? 'Sending…' : 'Continuing…',
+      async (active) => {
+        const result = await currentCodeFlow(why).request(emailConfirmationUrl(why));
+        if (!active()) return;
+        if (!result.ok) {
+          if (result.error.kind === 'too-many-attempts') {
+            setResendAt(Date.now() + resendDelay);
+            setNow(Date.now());
+          }
+          return setError(result.error.message);
         }
-        return setError(result.error.message);
-      }
-      const requestedAt = Date.now();
-      savePendingCode({ email: address, purpose: why, requestedAt });
-      saveEmailReturn(address, next, requestedAt);
-      setEmail(address);
-      setPurpose(why);
-      setNow(requestedAt);
-      setResendAt(requestedAt + resendDelay);
-      go('code');
-      if (step === 'code') {
-        setNotice('New code requested');
-        document.getElementById('code')?.focus();
-      }
-    });
+        const requestedAt = Date.now();
+        savePendingCode({ email: address, purpose: why, requestedAt });
+        saveEmailReturn(address, next, requestedAt);
+        setEmail(address);
+        setPurpose(why);
+        setNow(requestedAt);
+        setResendAt(requestedAt + resendDelay);
+        go(why === 'create' ? 'link' : 'code');
+        if (step === 'link') setNotice('Confirmation link requested');
+        if (step === 'code') {
+          setNotice('New code requested');
+          document.getElementById('code')?.focus();
+        }
+      },
+    );
   }
 
   function afterPassword(result: AccountCodePasswordResult) {
@@ -283,13 +298,16 @@ export function SignIn() {
     }
     if (step === 'confirm' || step === 'code') {
       if (step === 'confirm') {
-        const validation = validateEmail(email);
-        if (validation) return invalid('email', validation);
-        if (!linkProof.current) return setError('That email link has expired. Request a new code.');
+        if (confirmWithEmail) {
+          const validation = validateEmail(email);
+          if (validation) return invalid('email', validation);
+        }
+        if (!linkProof.current)
+          return setError('That email link has expired. Request a new email.');
       } else if (!code.trim()) return invalid('code', 'Enter your code');
       return perform('Checking…', async (active) => {
-        // A new tab need not be the one that requested the email. Confirm the address
-        // before changing a password, and keep the open account during the proof.
+        // New links prove their own address in a fresh tab. Recovery and older
+        // links also check the address the person entered.
         const flow = currentCodeFlow(purpose);
         const result = await flow.verify(
           step === 'confirm' ? { tokenHash: linkProof.current! } : code,
@@ -298,10 +316,11 @@ export function SignIn() {
         if (!result.ok) {
           const message =
             step === 'confirm' && result.error.kind === 'wrong-or-expired-code'
-              ? 'That email link is no longer valid. Request a new code.'
+              ? 'That email link is no longer valid. Request a new email.'
               : result.error.message;
           return setError(message);
         }
+        setEmail(flow.email);
         const target = readEmailReturn(flow.email);
         if (step === 'confirm' && target) setLinkReturnPath(target);
         savePendingCode(null);
@@ -349,7 +368,9 @@ export function SignIn() {
     try {
       const { error: failure } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo: `${window.location.origin}/auth/return?source=google` },
+        options: {
+          redirectTo: `${window.location.origin}/auth/return?source=google`,
+        },
       });
       if (!failure) return;
     } catch {
@@ -408,15 +429,17 @@ export function SignIn() {
   const codeRequestBusy =
     busy === 'Sending…' || ((step === 'create' || step === 'recover') && busy === 'Continuing…');
   const canLeave = !busy || codeRequestBusy;
-  const showBack = form;
+  const showBack = form || step === 'link';
   const primary =
-    step === 'password'
-      ? 'Save password'
-      : step === 'email'
-        ? 'Sign in'
-        : step === 'finish'
-          ? 'Try again'
-          : 'Continue';
+    step === 'confirm' && !confirmWithEmail
+      ? 'Confirm email'
+      : step === 'password'
+        ? 'Save password'
+        : step === 'email'
+          ? 'Sign in'
+          : step === 'finish'
+            ? 'Try again'
+            : 'Continue';
   const googleButton = googleSignIn && (
     <button type="button" className="google" disabled={!!busy} onClick={google}>
       <GoogleMark />
@@ -451,7 +474,12 @@ export function SignIn() {
       <h1 id="sign-in-heading" tabIndex={-1}>
         {headings[step]}
       </h1>
-      {step === 'confirm' && (
+      {step === 'link' && (
+        <p className="access-lead">
+          Open the confirmation link in the email to {email} to choose a password
+        </p>
+      )}
+      {step === 'confirm' && confirmWithEmail && (
         <p className="access-lead">Enter the email address where you received this link</p>
       )}
       {step === 'recover' && (
@@ -499,7 +527,10 @@ export function SignIn() {
       {form && (
         <form className="stack" noValidate onSubmit={submit}>
           {step === 'create' && !openEmail && googleButton}
-          {(step === 'confirm' || step === 'create' || step === 'recover' || step === 'email') &&
+          {((step === 'confirm' && confirmWithEmail) ||
+            step === 'create' ||
+            step === 'recover' ||
+            step === 'email') &&
             field('email', 'Email', email, setEmail)}
           {step === 'code' && field('code', 'Code', code, setCode)}
           {(step === 'password' || step === 'email') && (
@@ -539,7 +570,7 @@ export function SignIn() {
             disabled={!!busy}
             onClick={() => startOver(purpose)}
           >
-            Request a new code
+            {purpose === 'create' ? 'Request a new link' : 'Request a new code'}
           </button>
         </div>
       )}
@@ -553,10 +584,12 @@ export function SignIn() {
           </button>
         </div>
       )}
-      {step === 'code' && (
+      {(step === 'code' || step === 'link') && (
         <div className="access-links">
           {seconds > 0 ? (
-            <p className="access-wait">You can ask for a new code in {seconds} seconds</p>
+            <p className="access-wait">
+              You can ask for a new {step === 'link' ? 'link' : 'code'} in {seconds} seconds
+            </p>
           ) : (
             <button
               className="link"
@@ -565,7 +598,7 @@ export function SignIn() {
                 if (!lock.current) void requestCode(purpose);
               }}
             >
-              {busy === 'Sending…' ? busy : 'Send a new code'}
+              {busy === 'Sending…' ? busy : step === 'link' ? 'Send a new link' : 'Send a new code'}
             </button>
           )}
           <button

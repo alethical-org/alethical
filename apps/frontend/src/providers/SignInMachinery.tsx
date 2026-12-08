@@ -137,8 +137,11 @@ function readRequestedScreen(): SignInDialogScreen | undefined {
   return requested.screen;
 }
 
-function confirmationUrl(pendingReference?: string) {
-  if (!isWeb || typeof window === 'undefined') return 'alethical://auth/callback';
+function confirmationUrl(purpose: AccountCodePurpose, pendingReference?: string) {
+  if (!isWeb || typeof window === 'undefined')
+    return purpose === 'create'
+      ? buildEmailLinkRedirectUrl('https://www.alethical.com', 'confirm', pendingReference)
+      : 'alethical://auth/callback';
   return buildEmailLinkRedirectUrl(window.location.origin, 'confirm', pendingReference);
 }
 
@@ -575,7 +578,7 @@ export function SignInMachinery({
           );
           accountCodeAccess.current = controller;
         }
-        const result = await controller.request(confirmationUrl(pendingReference));
+        const result = await controller.request(confirmationUrl(purpose, pendingReference));
         if (!isCurrentAccountCodeOperation(generation, controller)) {
           return {
             ok: false,
@@ -597,7 +600,7 @@ export function SignInMachinery({
           ok: false,
           error: {
             kind: 'request-failure',
-            message: 'Couldn’t request a code. Check your connection and try again.',
+            message: 'Couldn’t complete that request. Check your connection and try again.',
           },
         };
       } finally {

@@ -57,7 +57,7 @@ export const STATIC_PAGE_SUBJECTS: Record<string, string> = {
   '/privacy': 'Privacy Policy',
   '/admin/site-metrics': 'Site Metrics',
   '/terms': 'Terms of Service',
-  '/admin/operations': 'Admin metrics',
+  '/admin/operations': 'Data status',
   '/admin/users': 'Users',
   '/admin/candidate-claims': 'Profile claim requests',
   '/tracked': 'Tracked',

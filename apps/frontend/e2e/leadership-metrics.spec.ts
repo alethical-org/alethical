@@ -80,7 +80,8 @@ async function answers(
     }
     if (path === '/api/v1/admin/site-metrics') {
       state.reportTokens.push(route.request().headers().authorization ?? '');
-      return json(route, state.data);
+      const { operations, asOf, errors } = state.data;
+      return json(route, { operations, asOf, errors: { operations: errors.operations } });
     }
     if (path === '/api/v1/site-metrics/events') return route.fulfill({ status: 204 });
     if (path === '/api/v1/site-metrics/collection')
@@ -159,12 +160,8 @@ for (const width of [390, 1280]) {
     test('allowed administrator sees private totals and range changes', async ({ page }) => {
       const state = await answers(page);
       await page.goto('/admin/operations');
-      await expect(metric(page, 'Current surviving accounts created')).toHaveText(/23$/);
-      await expect(metric(page, 'Surviving accounts created in last 7 days')).toHaveText(/4$/);
-      await page.getByRole('button', { name: 'Last 30 days', exact: true }).click();
-      await expect(metric(page, 'Surviving accounts created in last 30 days')).toHaveText(/8$/);
-      await expect(metric(page, 'Surviving accounts created in previous 30 days')).toHaveText(/6$/);
-      await expect(metric(page, 'Current surviving accounts created')).toHaveText(/23$/);
+      await expect(page.getByRole('heading', { name: 'Data status', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Last 30 days' })).toHaveCount(0);
       await expect(metric(page, 'Stored bills')).toHaveText(/2,001$/);
       await expect(metric(page, 'Total operating cost')).toHaveText(/Unavailable$/);
       await expect(
@@ -174,7 +171,7 @@ for (const width of [390, 1280]) {
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
       ).toBe(true);
-      for (const name of ['Last 7 days', 'Last 30 days', 'Refresh']) {
+      for (const name of ['Refresh']) {
         const box = await page.getByRole('button', { name, exact: true }).boundingBox();
         expect(box!.height).toBeGreaterThanOrEqual(44);
       }
@@ -184,9 +181,9 @@ for (const width of [390, 1280]) {
       const state = await answers(page, { session: null });
       await page.goto('/admin/operations');
       await expect(
-        page.getByText('Sign in with an administrator account to view Admin metrics.'),
+        page.getByText('Sign in with an administrator account to view Data status.'),
       ).toBeVisible();
-      await expect(page.getByText('Current surviving accounts created')).toHaveCount(0);
+      await expect(page.getByText('Stored bills', { exact: true })).toHaveCount(0);
       expect(state.accessTokens).toEqual([]);
       expect(state.reportTokens).toEqual([]);
     });
@@ -195,9 +192,9 @@ for (const width of [390, 1280]) {
       const state = await answers(page, { allowed: false });
       await page.goto('/admin/operations');
       await expect(
-        page.getByText('Restricted access. This account cannot view Admin metrics.'),
+        page.getByText('Restricted access. This account cannot view Data status.'),
       ).toBeVisible();
-      await expect(page.getByText('Current surviving accounts created')).toHaveCount(0);
+      await expect(page.getByText('Stored bills', { exact: true })).toHaveCount(0);
       expect(state.accessTokens).toEqual([`Bearer ${state.session!.access_token}`]);
       expect(state.reportTokens).toEqual([]);
     });
@@ -209,16 +206,11 @@ for (const width of [390, 1280]) {
         data.errors[source] = `Synthetic ${source} source is unavailable.`;
         await answers(page, { data });
         await page.goto('/admin/operations');
-        await expect(page.getByText(data.errors[source]!, { exact: true }).first()).toBeVisible();
-        if (source !== 'accounts')
-          await expect(metric(page, 'Current surviving accounts created')).toHaveText(/23$/);
-        if (source !== 'activity')
-          await expect(metric(page, 'Current bill follows')).toHaveText(/6$/);
-        if (source !== 'operations')
+        if (source === 'operations') {
+          await expect(page.getByText(data.errors[source]!, { exact: true }).first()).toBeVisible();
+        } else {
           await expect(metric(page, 'Stored bills')).toHaveText(/2,001$/);
-        await expect(page.getByText('Leadership metrics are unavailable. Try again.')).toHaveCount(
-          0,
-        );
+        }
       });
     }
 
@@ -228,20 +220,19 @@ for (const width of [390, 1280]) {
       }) => {
         const state = await answers(page);
         await page.goto('/admin/operations');
-        await expect(metric(page, 'Current surviving accounts created')).toHaveText(/23$/);
+        await expect(metric(page, 'Stored bills')).toHaveText(/2,001$/);
         state.holdValidation = true;
         const next =
           change === 'sign-out' ? null : syntheticSession(change === 'account' ? 2 : 1, 2);
         state.session = next;
-        state.data.accounts!.currentAccountsCreated = 49;
-        state.data.accounts!.currentConfirmedAccounts = 46;
+        state.data.operations!.corpus.bills = 49;
         await changeSession(page, next, change === 'sign-out' ? 'SIGNED_OUT' : 'TOKEN_REFRESHED');
-        await expect(page.getByText('Current surviving accounts created')).toHaveCount(0);
+        await expect(page.getByText('Stored bills', { exact: true })).toHaveCount(0);
         await expect(page.getByText('Stored bills', { exact: true })).toHaveCount(0);
         expect(state.reportTokens).toHaveLength(1);
         if (!next) {
           await expect(
-            page.getByText('Sign in with an administrator account to view Admin metrics.'),
+            page.getByText('Sign in with an administrator account to view Data status.'),
           ).toBeVisible();
           return;
         }
@@ -255,11 +246,11 @@ for (const width of [390, 1280]) {
             display_name: 'Next synthetic administrator',
           },
         });
-        await expect(metric(page, 'Current surviving accounts created')).toHaveText(/49$/);
+        await expect(metric(page, 'Stored bills')).toHaveText(/49$/);
         expect(state.reportTokens.at(-1)).toBe(`Bearer ${next.access_token}`);
         expect(
           await page.evaluate(() =>
-            Object.values(localStorage).some((value) => value.includes('currentAccountsCreated')),
+            Object.values(localStorage).some((value) => value.includes('current_legislators')),
           ),
         ).toBe(false);
       });

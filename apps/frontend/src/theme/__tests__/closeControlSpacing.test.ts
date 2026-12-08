@@ -37,7 +37,7 @@ describe('corner close-control spacing', () => {
       signIn.indexOf('<ScrollView', signIn.indexOf('<View style={styles.sheetHeader}>')),
     );
     expect(signInDialog).toContain(
-      "| 'recover'\n  | 'code'\n  | 'choose-password'\n  | 'uncertain-save'\n  | 'different-account'",
+      "| 'recover'\n  | 'code'\n  | 'link'\n  | 'choose-password'\n  | 'uncertain-save'\n  | 'different-account'",
     );
     expect(signInDialog.match(/<SignInContainer/g)).toHaveLength(1);
     expect(

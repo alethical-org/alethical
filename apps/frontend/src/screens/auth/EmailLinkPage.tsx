@@ -47,6 +47,7 @@ declare global {
       tokenHash: string | null;
       type: string | null;
       pendingReference: string | null;
+      signupLink?: boolean;
     }>;
   }
 }
@@ -271,8 +272,13 @@ export function EmailLinkPage({ kind }: { kind: LinkKind }) {
       }
     }
 
-    if (!(await refreshOrdinaryAccount())) return;
-    if (kind === 'confirm' && passwordWasChanged.current) {
+    const ordinary = await refreshOrdinaryAccount();
+    if (!ordinary) return;
+    if (
+      kind === 'confirm' &&
+      (passwordWasChanged.current ||
+        (memory?.signupLink && ordinary.account?.id === safeAccount.data.id))
+    ) {
       setScreen('finishing');
       await finishConfirmation(session);
       return;
@@ -557,7 +563,7 @@ export function EmailLinkPage({ kind }: { kind: LinkKind }) {
         title="That link can’t be used"
         description={
           confirmationDead
-            ? 'Start Create account again to request a new code'
+            ? 'Start Create account again to request a new link'
             : 'Start Recover account again to request a new code'
         }
       >
@@ -619,7 +625,9 @@ export function EmailLinkPage({ kind }: { kind: LinkKind }) {
       <SignInContainer
         focusKey={screen}
         variant="page"
-        title="Password saved"
+        title={
+          memory?.signupLink && !passwordWasChanged.current ? 'Email confirmed' : 'Password saved'
+        }
         description={
           screen === 'confirmed'
             ? 'Your email is confirmed. You’re signed in'

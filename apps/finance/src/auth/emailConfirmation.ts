@@ -2,7 +2,7 @@ import type { AccountCodePurpose } from '@alethical/shared/auth/accountCodeFlow'
 import { parseEmailLinkUrl } from '@alethical/shared/auth/linkSession';
 
 const actions: Record<AccountCodePurpose, string> = {
-  create: 'account-code',
+  create: 'create-account',
   recover: 'recover-account',
 };
 
@@ -14,6 +14,7 @@ export function emailConfirmationUrl(purpose: AccountCodePurpose): string {
 interface Confirmation {
   purpose: AccountCodePurpose;
   tokenHash: string | null;
+  requiresEmail: boolean;
 }
 
 let arrival: Confirmation | null = null;
@@ -28,9 +29,17 @@ export function captureEmailConfirmation() {
   const markers = fragment.getAll('auth_action');
   const marker = markers.length === 1 ? markers[0] : null;
   const purpose =
-    marker === actions.create ? 'create' : marker === actions.recover ? 'recover' : null;
+    marker === actions.create || marker === 'account-code'
+      ? 'create'
+      : marker === actions.recover
+        ? 'recover'
+        : null;
   if (purpose) {
-    arrival = { purpose, tokenHash: parsed.link?.type === 'email' ? parsed.link.tokenHash : null };
+    arrival = {
+      purpose,
+      requiresEmail: marker !== actions.create,
+      tokenHash: parsed.link?.type === 'email' ? parsed.link.tokenHash : null,
+    };
     const clean = new URL(parsed.cleanPath, url.origin);
     clean.hash = '';
     window.history.replaceState(window.history.state, '', clean.pathname + clean.search);

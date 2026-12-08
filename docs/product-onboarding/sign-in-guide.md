@@ -8,12 +8,12 @@ use Google can create, enter, and recover an account with email and password alo
 The browser sends passwords straight to Supabase Auth over an encrypted connection.
 Alethical's own server and database never receive or store them.
 
-## The 6 shared screens
+## Sign-in screens
 
 - **Sign-in choices** opens every time with Google, Sign in with email, Create account, and Forgot
   password visible together.
 - **Sign in with email** has email, password, Forgot password, Sign in, and Create account.
-- **Create account** asks for an email, then opens the shared code screen.
+- **Create account** asks for an email, then asks the person to open the confirmation link. The link opens on the originating site and asks the person to confirm before choosing a password.
 - **Recover account** asks for an email and says that a missing account will be created.
 - **Enter your code** has Code, Continue, Send a new code, Use another email, Google when safe,
   and help. It never says an email was sent or delivered.
@@ -25,13 +25,13 @@ another screen.
 
 ## The 12 account journeys
 
-1. **New email, Create account:** Create account → code → password → Alethical. The email is
+1. **New email, Create account:** Create account → confirmation link → password → Alethical. The email is
    proved before the chosen password can be used.
-2. **Existing password account, Create account:** Create account → code → password → Alethical.
+2. **Existing password account, Create account:** Create account → confirmation link → password → Alethical.
    The proved owner replaces the password on the same account.
-3. **Google-only account, Create account:** Create account → code → password → Alethical. The
+3. **Google-only account, Create account:** Create account → confirmation link → password → Alethical. The
    password becomes another way into the same account, and Google still works.
-4. **Unfinished email account, Create account:** Create account → code → password → Alethical.
+4. **Unfinished email account, Create account:** Create account → confirmation link → password → Alethical.
    Confirmation clears any password stored before email proof, then saves the person's choice.
 5. **Password account, Sign in:** Sign in with email opens the email form. A correct email and
    password open the account. Every rejected pair says **Email or password is incorrect**, without
@@ -46,14 +46,14 @@ another screen.
    account is created, as the Recover screen states before the request.
 10. **Signed-in account, Add or change password:** the account menu opens the shared password
     form. Add links password sign-in to that account; Change replaces its password.
-11. **The same account is open when a Create or Recover code is checked:** Create stops without
+11. **The same account is open when a signup link or recovery code is checked:** Create stops without
     changing the password. Recover finishes the password change. If the account opens after the
     password form appears, Save honors the password already typed. The same account stays visible.
 12. **A different account opens in another tab during Create or Recover:** the proved account
     stays separate. The result offers **Keep current account** and **Switch account**. Nothing
     switches until the person presses Switch.
 
-Journeys 11 and 12 cover another tab changing the open account while a code flow is underway.
+Journeys 11 and 12 cover another tab changing the open account during email verification.
 Signed-in people use journey 10 rather than starting Create or Recover from the account menu.
 
 ## Account-panel layout and Back
@@ -74,20 +74,18 @@ Focus starts on each screen's heading. When that heading scrolls away, a hidden-
 copy appears in the fixed header. Screen changes fade out and back in with an 8px upward movement over
 180ms. Reduced-motion settings make the change instant.
 
-## One email-code flow for Create and Recover
+## Signup links and recovery codes
 
-Create and Recover both ask Supabase to send a short-lived, 1-use email code. The request may
-create a missing account. A new or unfinished address uses Supabase's confirmation-email path;
-a confirmed password or Google address uses its magic-link path. Both live templates show the
-same code and subject, so every address gets the same visible task.
+On either site, Create account requests a one-use confirmation link. Open the link, press
+**Confirm email**, and choose a password. The token stays in the browser fragment and is
+checked only on that button press. Refreshing the sign-in page, a mail preview, or a link
+scanner cannot confirm an account simply by loading the page. **Send a new link** repeats
+the request for the same address.
 
-The confirmation email also keeps the safe confirmation link. This is permanent: an old Create
-account page left open in a browser can request a new email and still finish through its link. The
-magic-link email has only the code because confirmed accounts do not need that old Create route.
-
-The code screen opens after Supabase accepts the request. It says **Enter the newest code**. It
-does not say **sent**, **delivered**, **on the way**, or **check your email**. Alethical cannot see
-an inbox.
+Recover account still requests a code. A new or unfinished address takes Supabase’s
+confirmation-email path. An existing confirmed address takes its magic-link path. Both
+templates use the requested flow, including for an existing Google account adding a password.
+The previous version of the site can finish a request made before the change.
 
 - **Send a new code** repeats the same account-code request and clears the old typed code.
 - A wrong, expired, old, or reused code stays on the code screen.
@@ -141,7 +139,7 @@ The account menu gets **Add a password**, **Change password**, or the neutral **
 from Alethical's `/me` result. Supabase's public provider list can omit a password added to a
 Google-first account, so the menu does not trust that list.
 
-After a code is proved, every same-or-different decision compares the Alethical account ID returned
+After the email is proved, every same-or-different decision compares the Alethical account ID returned
 by `/me`, not the email text or sign-in provider ID. The ordinary saved account is read again before
 the password save and before the final handoff. A second tab therefore cannot make the flow switch
 the wrong account.
@@ -152,7 +150,7 @@ Supabase saves a changed password and revokes the account's other renewable sess
 Those sessions cannot get another access pass. An access pass already issued to another device
 can still work until it expires, so Alethical never says every device is already signed out.
 
-The email-code work uses a separate temporary sign-in:
+Email proof uses a separate temporary sign-in:
 
 - No ordinary account open: the proved temporary sign-in becomes the ordinary sign-in.
 - Same account open: a password save replaces only the saved sign-in that existed immediately
@@ -204,11 +202,11 @@ password, rather than inheriting an earlier unproved choice.
 
 ## Saving a Track press through sign-in
 
-Before Google or an account-code request leaves the current step, the browser keeps a random
+Before Google or an email request leaves the current step, the browser keeps a random
 1-use reference. The server stores only its 1-way fingerprint, the action, the bill ID, a checked
 Alethical return path, and an expiration time. It stores no account ID before sign-in.
 
-After the Google return or proved email code, the server saves the bill and consumes the reference
+After the Google return or proved email, the server saves the bill and consumes the reference
 in 1 database operation. Another tab or retry cannot save it twice. Outside return addresses,
 expired references, and used references are rejected.
 
@@ -259,12 +257,21 @@ The two sites share an account and the Google, email and password, account creat
 
 Any active, confirmed account can research and save its own work. The API requires an editor grant for shared record changes and private source files. Investor codes and their old sessions grant no access. See [Alethical.AI architecture and access decisions](../architecture/alethical-finance-architecture.md#3-access).
 
+## Signup attribution
+
+The admin Users list uses the site and method recorded at account creation. An email request
+records the site immediately, including when verification is still pending. For Google the
+provider’s original return address supplies the site in the transaction that creates the
+account. Later sign-ins, email verification and linked Google accounts keep the original
+values. Historical records without original evidence show **Not recorded**. Source fields
+are for reporting. Access continues to use the normal account and role checks.
+
 ## Live settings and email sender
 
 [repo-and-service-settings.md § Supabase sign-in](../operations/repo-and-service-settings.md#supabase-sign-in)
-is the only list of intended live values. It records the code-and-link confirmation email
-([`email-confirmation.html`](../../supabase/templates/email-confirmation.html)), the code-only
-magic-link email ([`account-code.html`](../../supabase/templates/account-code.html)), both subjects,
+is the only list of intended live values. It records both email bodies
+([confirmation](../../supabase/templates/email-confirmation.html) and
+[magic link](../../supabase/templates/account-code.html)), their shared subject,
 the 8-character minimum, no required character groups, leaked-password checking off, the code
 lifetime and length, rate limits, allowed return addresses, Google, email, and the Resend sender.
 The hosted check verifies every exposed value. The per-address sign-up and sign-in limit stays
@@ -272,7 +279,7 @@ explicitly unchecked because Supabase's read-only settings response does not exp
 
 The visible resend wait comes from `EXPO_PUBLIC_AUTH_RESEND_WAIT_SECONDS` and must match Supabase.
 The email and password controls remain hidden in a new environment until its sender and every
-account-code path pass a live throwaway-account test.
+signup and recovery path pass a live throwaway-account test.
 
 ### Unconcealed signup continuation
 

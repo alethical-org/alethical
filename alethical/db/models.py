@@ -70,6 +70,23 @@ class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=naming_convention)
 
 
+class AccountSignupOrigin(Base):
+    """Signup evidence written only when a shared auth account is created."""
+
+    __tablename__ = "account_signup_origin"
+    __table_args__ = (
+        CheckConstraint(
+            "platform IN ('alethical.com', 'alethical.ai')", name="platform"
+        ),
+        CheckConstraint("method IN ('email', 'google')", name="method"),
+    )
+
+    subject: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    platform: Mapped[str | None] = mapped_column(Text)
+    method: Mapped[str | None] = mapped_column(Text)
+    creation_transaction: Mapped[int | None] = mapped_column(BigInteger)
+
+
 class SourceRequestLimit(Base):
     """Shared request reservations and source-requested cooldowns."""
 

@@ -2,7 +2,7 @@
 """Compare documented hosted-service settings with their live read APIs.
 
 The intended scalar values live in ``docs/operations/repo-and-service-settings.md``.
-When that record enables account-code email, the exact confirmation and magic-link
+When that record enables account email templates, the exact confirmation and magic-link
 bodies live in ``supabase/templates``. This script reads the active tracked sources
 directly. It never keeps a JSON or Python copy of the expected values.
 
@@ -119,15 +119,39 @@ def _is_code_only_template(template: str) -> bool:
     )
 
 
-def _is_confirmation_compat_template(template: str) -> bool:
+def _is_confirmation_template(template: str, *, with_code: bool) -> bool:
     links = TemplateLinks()
     links.feed(template)
     expected_link = "{{.RedirectTo}}&token_hash={{.TokenHash}}&type=email"
     normalized_links = ["".join(href.split()) for href in links.hrefs]
     return (
-        "{{ .Token }}" in template
+        (re.search(r"{{\s*\.Token\s*}}", template) is not None) == with_code
         and normalized_links == [expected_link]
         and re.search(r"{{\s*\.ConfirmationURL\s*}}", template) is None
+    )
+
+
+def _is_signup_or_code_template(template: str, *, legacy_confirmation: bool) -> bool:
+    """Both provider mail types use the requested flow. Existing clients keep their path."""
+    guard = (
+        '{{ $suffix := "&signup=link" }}\n'
+        "{{ if and (ge (len .RedirectTo) (len $suffix)) "
+        "(eq (slice .RedirectTo (len (slice .RedirectTo (len $suffix)))) $suffix) }}"
+    )
+    signup, separator, fallback = template.partition("{{ else }}")
+    if (
+        not separator
+        or not signup.startswith(guard)
+        or fallback.count("{{ end }}") != 1
+    ):
+        return False
+    legacy, _, footer = fallback.partition("{{ end }}")
+    if "{{" in footer or "<a " in footer.lower():
+        return False
+    return _is_confirmation_template(signup.removeprefix(guard), with_code=False) and (
+        _is_confirmation_template(legacy, with_code=True)
+        if legacy_confirmation
+        else _is_code_only_template(legacy)
     )
 
 
@@ -1459,9 +1483,13 @@ class Checker:
                 magic_link_template = None
             tracked_templates_valid = (
                 isinstance(confirmation_template, str)
-                and _is_confirmation_compat_template(confirmation_template)
+                and _is_signup_or_code_template(
+                    confirmation_template, legacy_confirmation=True
+                )
                 and isinstance(magic_link_template, str)
-                and _is_code_only_template(magic_link_template)
+                and _is_signup_or_code_template(
+                    magic_link_template, legacy_confirmation=False
+                )
                 and bool(expected_subjects)
             )
             subject = expected_subjects[0] if expected_subjects else None

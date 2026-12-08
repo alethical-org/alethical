@@ -1,16 +1,16 @@
 import { useReturnPageName, forgetReturnPageName } from '../../navigation/returnDestination';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { GoBackLink } from '../../components/GoBackLink';
 import { SearchPageShell } from '../../components/search/searchPieces';
 import { ApiError } from '../../data/api';
 import { searchAdminUsersFromApi } from '../../data/adminUsers';
 import { useAdminAccess } from '../../hooks/useAdminAccess';
+import { useDebouncedSearchCommit } from '../../hooks/useDebouncedSearchCommit';
 import { useResponsive } from '../../hooks/useResponsive';
 import {
   adminAccountDate,
-  adminSignInMethods,
   type AdminUsersResult,
   type AdminUsersSearch,
 } from '../../lib/adminUsers';
@@ -28,34 +28,29 @@ function Action({
   label,
   onPress,
   disabled = false,
-  selected,
   fillRowHeight = false,
 }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
-  selected?: boolean;
   fillRowHeight?: boolean;
 }) {
-  const { focused, focusProps } = useFieldFocus();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled }}
-      aria-pressed={selected}
       disabled={disabled}
       onPress={onPress}
-      {...focusProps}
-      style={({ pressed }) => [
+      style={(state) => [
         styles.button,
         fillRowHeight && styles.fillRowHeight,
-        selected && styles.selectedButton,
         disabled && styles.disabled,
-        pressed && styles.pressed,
-        ...fieldFocusRing(focused),
+        !disabled &&
+          (state.pressed || ('hovered' in state && state.hovered === true)) &&
+          styles.pressed,
       ]}
     >
-      <Text style={[styles.buttonText, selected && styles.selectedText]}>{label}</Text>
+      <Text style={styles.buttonText}>{label}</Text>
     </Pressable>
   );
 }
@@ -79,9 +74,72 @@ function StateMessage({
   );
 }
 
-type LoadedSearch = { search: AdminUsersSearch; attempt: number } & (
-  { state: 'ready'; result: AdminUsersResult } | { state: 'error' | 'restricted' }
-);
+type LoadedSearch = {
+  search: AdminUsersSearch;
+  attempt: number;
+  state: 'ready' | 'error' | 'restricted';
+};
+
+const periods = [7, 30, 90] as const;
+const groups = [
+  ['admin', 'Admins'],
+  ['member', 'Other team members'],
+  ['test', 'Testing accounts'],
+] as const;
+
+function SignupsTable({ accounts }: { accounts: AdminUsersResult['data'] }) {
+  const columns = [
+    'Email address',
+    'Email verified?',
+    'Method',
+    'Signup date and time (CT)',
+    'Platform',
+  ];
+  const widths = [2, 1, 0.8, 1.7, 1.1];
+  return (
+    <ScrollView
+      horizontal
+      tabIndex={0}
+      role="region"
+      contentContainerStyle={styles.tableScroll}
+      accessibilityLabel="Signup details"
+    >
+      <View role="table" aria-label="Signups" style={styles.table}>
+        <View role="row" style={styles.tableRow}>
+          {columns.map((column, i) => (
+            <Text key={column} role="columnheader" style={[styles.label, { flex: widths[i] }]}>
+              {column}
+            </Text>
+          ))}
+        </View>
+        {accounts.map((account) => (
+          <View key={account.id} role="row" style={styles.tableRow}>
+            {[
+              account.email ?? 'Email not available',
+              account.confirmed_at ? 'Yes' : 'No',
+              account.signup_method === 'google'
+                ? 'Google'
+                : account.signup_method === 'email'
+                  ? 'Email'
+                  : 'Not recorded',
+              adminAccountDate(account.created_at),
+              account.signup_platform ?? 'Not recorded',
+            ].map((value, i) => (
+              <Text
+                key={columns[i]}
+                selectable
+                role={i === 0 ? 'rowheader' : 'cell'}
+                style={[i === 0 ? styles.email : styles.body, { flex: widths[i] }]}
+              >
+                {value}
+              </Text>
+            ))}
+          </View>
+        ))}
+      </View>
+    </ScrollView>
+  );
+}
 
 /** This component is destroyed on sign-out, account change, or lost permission. */
 function PrivateUsers({
@@ -91,74 +149,82 @@ function PrivateUsers({
   accessToken: string;
   renderPage: (content: ReactNode, refresh?: ReactNode) => ReactNode;
 }) {
-  const { isMobile } = useResponsive();
   const { focused, focusProps } = useFieldFocus();
   const [draft, setDraft] = useState('');
-  const [search, setSearch] = useState<AdminUsersSearch>({
-    query: '',
-    status: 'all',
-    created_within_days: null,
-    offset: 0,
-    limit: 25,
-  });
+  const [search, setSearch] = useState<AdminUsersSearch>({ query: '', offset: 0, limit: 25 });
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<LoadedSearch | null>(null);
+  const [result, setResult] = useState<AdminUsersResult | null>(null);
+  const commit = (query: string) =>
+    setSearch((value) => (value.query === query ? value : { ...value, query, offset: 0 }));
+  useDebouncedSearchCommit(draft, search.query, commit);
+  const submit = () => commit(draft.trim());
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoaded(null);
     void searchAdminUsersFromApi(accessToken, search, controller.signal).then(
-      (result) => {
-        if (!controller.signal.aborted) setLoaded({ search, attempt, state: 'ready', result });
+      (next) => {
+        if (controller.signal.aborted) return;
+        setResult(next);
+        setLoaded({ search, attempt, state: 'ready' });
       },
       (error: unknown) => {
-        if (!controller.signal.aborted)
-          setLoaded({
-            search,
-            attempt,
-            state: error instanceof ApiError && error.status === 403 ? 'restricted' : 'error',
-          });
+        if (controller.signal.aborted) return;
+        const restricted =
+          error instanceof ApiError && (error.status === 401 || error.status === 403);
+        if (restricted) {
+          setResult(null);
+          forgetReturnPageName('/admin/users');
+          forgetReturnPageName('/admin');
+        }
+        setLoaded({ search, attempt, state: restricted ? 'restricted' : 'error' });
       },
     );
     return () => controller.abort();
   }, [accessToken, search, attempt]);
 
   const current = loaded?.search === search && loaded.attempt === attempt ? loaded : null;
-  const result = current?.state === 'ready' ? current.result : null;
-  useEffect(() => {
-    if (current?.state === 'restricted') {
-      forgetReturnPageName('/admin/users');
-      forgetReturnPageName('/admin');
-    }
-  }, [current?.state]);
-  const submit = () => setSearch((value) => ({ ...value, query: draft.trim(), offset: 0 }));
-  const reset = () => {
-    setDraft('');
-    setSearch({ query: '', status: 'all', created_within_days: null, offset: 0, limit: 25 });
-  };
-
   if (current?.state === 'restricted')
     return renderPage(
       <StateMessage message="Restricted access. This account does not have access to Users." />,
     );
-
+  const total = result ? result.summary.confirmed_accounts + result.summary.pending_accounts : 0;
   return renderPage(
     <View style={styles.content}>
-      {result ? (
-        <View style={styles.summary}>
-          {[
-            ['Confirmed accounts', result.summary.confirmed_accounts],
-            ['First confirmed today', result.summary.confirmed_today],
-            ['First confirmed in last 7 days', result.summary.confirmed_7d],
-            ['First confirmed in last 30 days', result.summary.confirmed_30d],
-          ].map(([label, value]) => (
-            <View key={label} style={[styles.metric, isMobile && styles.metricMobile]}>
-              <Text style={styles.metricValue}>{Number(value).toLocaleString('en-US')}</Text>
-              <Text style={styles.metricLabel}>{label}</Text>
+      {result && (
+        <>
+          <Text style={styles.h2}>
+            {total.toLocaleString('en-US')} {total === 1 ? 'account' : 'accounts'} ·{' '}
+            {result.summary.pending_accounts.toLocaleString('en-US')} unverified
+          </Text>
+          <View role="table" aria-label="Recent verified signups" style={styles.periods}>
+            <View role="row" style={styles.periodRow}>
+              <Text role="columnheader" style={styles.label}>
+                Signup period
+              </Text>
+              <Text role="columnheader" style={styles.label}>
+                Verified signups
+              </Text>
             </View>
-          ))}
-        </View>
-      ) : null}
+            {periods.map((days) => (
+              <View key={days} role="row" style={styles.periodRow}>
+                <Text role="rowheader" style={styles.body}>
+                  Last {days} days
+                </Text>
+                <Text role="cell" style={styles.body}>
+                  {result.summary[`verified_signups_${days}d`].toLocaleString('en-US')}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </>
+      )}
+      <View style={styles.listHeading}>
+        <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
+          Signups
+        </Text>
+        <Text style={styles.note}>Newest first</Text>
+      </View>
       <View style={styles.filters}>
         <Text nativeID="admin-email-search-label" style={styles.label}>
           Search email
@@ -183,170 +249,106 @@ function PrivateUsers({
           />
           <Action label="Search" onPress={submit} fillRowHeight />
         </View>
-        <View style={styles.filterRow}>
-          <View style={styles.filterGroup}>
-            <Text style={styles.label}>
-              Status
-              {result
-                ? ` · ${result.summary.pending_accounts.toLocaleString('en-US')} pending`
-                : ''}
-            </Text>
-            <View style={styles.choices}>
-              {(['all', 'confirmed', 'pending'] as const).map((status) => (
-                <Action
-                  key={status}
-                  label={
-                    status === 'all'
-                      ? 'All accounts'
-                      : status === 'confirmed'
-                        ? 'Confirmed'
-                        : 'Pending'
-                  }
-                  selected={search.status === status}
-                  onPress={() => setSearch((value) => ({ ...value, status, offset: 0 }))}
-                />
-              ))}
-            </View>
-          </View>
-          <View style={styles.filterGroup}>
-            <Text style={styles.label}>Signup date</Text>
-            <View style={styles.choices}>
-              {([null, 7, 30] as const).map((days) => (
-                <Action
-                  key={days ?? 'all'}
-                  label={days === null ? 'Any signup date' : `Created in last ${days} days`}
-                  selected={search.created_within_days === days}
-                  onPress={() =>
-                    setSearch((value) => ({ ...value, created_within_days: days, offset: 0 }))
-                  }
-                />
-              ))}
-            </View>
-          </View>
-        </View>
       </View>
       {!current ? (
-        <StateMessage message="Loading accounts…" loading />
+        <StateMessage message={result ? 'Updating accounts…' : 'Loading accounts…'} loading />
       ) : current.state === 'error' ? (
         <StateMessage
-          message="Couldn’t load accounts. Try again."
+          message={
+            result
+              ? 'Couldn’t update accounts. Showing the last results.'
+              : 'Couldn’t load accounts. Try again.'
+          }
           action="Retry"
           onPress={() => setAttempt((value) => value + 1)}
         />
-      ) : result ? (
+      ) : null}
+      {result && (
         <>
-          <View style={styles.listHeading}>
-            <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
-              Accounts
-            </Text>
-            <Text style={styles.note}>Newest signups first</Text>
-          </View>
-          {result.data.length === 0 && result.page.total > 0 ? (
+          {result.data.length ? (
+            <SignupsTable accounts={result.data} />
+          ) : result.page.total ? (
             <StateMessage
-              message="No accounts on this page. Open the first page for current results."
+              message="No accounts on this page"
               action="First page"
               onPress={() => setSearch((value) => ({ ...value, offset: 0 }))}
             />
-          ) : result.data.length === 0 ? (
+          ) : current?.state === 'ready' ? (
             <StateMessage
-              message={
-                result.page.total === 0 &&
-                !search.query &&
-                search.status === 'all' &&
-                search.created_within_days === null
-                  ? 'No included accounts yet.'
-                  : 'No accounts match these filters.'
-              }
-              action="Clear filters"
-              onPress={reset}
+              message={search.query ? 'No matching accounts' : 'No signups yet'}
+              action={search.query ? 'Clear search' : undefined}
+              onPress={() => {
+                setDraft('');
+                commit('');
+              }}
             />
-          ) : (
-            <View style={styles.list}>
-              {result.data.map((account) => (
-                <View key={account.id} style={[styles.account, isMobile && styles.accountMobile]}>
-                  <View style={styles.accountIdentity}>
-                    <Text selectable style={styles.email}>
-                      {account.email ?? 'Email not available'}
-                    </Text>
-                    <Text style={styles.note}>
-                      Sign-in method: {adminSignInMethods(account.sign_in_methods)}
-                    </Text>
-                  </View>
-                  <View style={styles.accountDates}>
-                    <Text style={styles.body}>
-                      Signed up {adminAccountDate(account.created_at)}
-                    </Text>
-                    <Text
-                      style={[styles.status, account.confirmed_at !== null && styles.confirmed]}
-                    >
-                      {account.confirmed_at
-                        ? `Confirmed ${adminAccountDate(account.confirmed_at)}`
-                        : 'Pending confirmation'}
-                    </Text>
-                  </View>
-                </View>
-              ))}
-            </View>
-          )}
+          ) : null}
           <View style={styles.pagination}>
             <Text accessibilityLiveRegion="polite" style={styles.note}>
               {result.data.length
                 ? `${result.page.offset + 1}–${result.page.offset + result.data.length} of ${result.page.total.toLocaleString('en-US')} ${result.page.total === 1 ? 'account' : 'accounts'}`
                 : `${result.page.total.toLocaleString('en-US')} matching ${result.page.total === 1 ? 'account' : 'accounts'}`}
             </Text>
-            <View style={styles.choices}>
-              <Action
-                label="Previous"
-                disabled={result.page.offset === 0}
-                onPress={() =>
-                  setSearch((value) => ({
-                    ...value,
-                    offset: Math.max(0, result.page.offset - result.page.limit),
-                  }))
-                }
-              />
-              <Action
-                label="Next"
-                disabled={!result.page.has_more}
-                onPress={() =>
-                  setSearch((value) => ({
-                    ...value,
-                    offset: result.page.offset + result.page.limit,
-                  }))
-                }
-              />
-            </View>
-          </View>
-          <View style={styles.freshness}>
-            <Text style={styles.note}>
-              Source: Alethical sign-in records · Updated {adminAccountDate(result.as_of)} CT ·
-              Counts cover all included current accounts, regardless of filters; today starts at
-              midnight.
-            </Text>
+            {result.page.total > result.page.limit && (
+              <View style={styles.choices}>
+                <Action
+                  label="Previous"
+                  disabled={current?.state !== 'ready' || result.page.offset === 0}
+                  onPress={() =>
+                    setSearch((value) => ({
+                      ...value,
+                      offset: Math.max(0, result.page.offset - result.page.limit),
+                    }))
+                  }
+                />
+                <Action
+                  label="Next"
+                  disabled={current?.state !== 'ready' || !result.page.has_more}
+                  onPress={() =>
+                    setSearch((value) => ({
+                      ...value,
+                      offset: result.page.offset + result.page.limit,
+                    }))
+                  }
+                />
+              </View>
+            )}
           </View>
           <View style={styles.excluded}>
             <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
-              Excluded accounts
+              Team accounts
             </Text>
-            <Text style={styles.note}>Team and test accounts excluded from results above.</Text>
-            {result.excluded_accounts.length ? (
-              <View style={styles.list}>
-                {result.excluded_accounts.map((account) => (
-                  <View key={account.id} style={styles.account}>
-                    <Text selectable style={[styles.email, styles.excludedEmail]}>
-                      {account.email ?? 'Email not available'}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            ) : (
-              <Text style={styles.body}>No excluded accounts.</Text>
-            )}
+            {groups.map(([key, label]) => {
+              const members = result.excluded_accounts.filter((account) => account.group === key);
+              return (
+                <View key={key} style={styles.teamGroup}>
+                  <Text accessibilityRole="header" aria-level={3} style={styles.label}>
+                    {label}
+                  </Text>
+                  {members.length ? (
+                    members.map((account) => (
+                      <Text key={account.id} selectable style={styles.body}>
+                        {account.email ?? 'Email not available'}
+                      </Text>
+                    ))
+                  ) : (
+                    <Text style={styles.note}>None</Text>
+                  )}
+                </View>
+              );
+            })}
           </View>
         </>
-      ) : null}
+      )}
     </View>,
-    <Action label="Refresh" disabled={!current} onPress={() => setAttempt((value) => value + 1)} />,
+    <View style={styles.refreshRow}>
+      {result && <Text style={styles.note}>Updated {adminAccountDate(result.as_of)} CT</Text>}
+      <Action
+        label="Refresh"
+        disabled={!current}
+        onPress={() => setAttempt((value) => value + 1)}
+      />
+    </View>,
   );
 }
 
@@ -382,7 +384,6 @@ export function AdminUsersScreen({ navigation }: RootScreenProps<'AdminUsers'>) 
             mobile={isMobile}
             onPress={() => navigation.navigate('Tabs', { screen: 'Home' })}
           />
-          <Text style={styles.adminLabel}>Admin</Text>
           <Text
             accessibilityRole="header"
             aria-level={1}
@@ -392,8 +393,8 @@ export function AdminUsersScreen({ navigation }: RootScreenProps<'AdminUsers'>) 
           </Text>
           <View style={[styles.introRow, isMobile && styles.introRowMobile]}>
             <Text style={styles.subhead}>
-              Current accounts and when they first confirmed. Team and test accounts are listed
-              separately and excluded from all totals and account results.
+              Each current account from alethical.com or alethical.ai appears once. Team accounts
+              are listed separately and excluded from totals and search results.
             </Text>
             {refresh ? <View style={isMobile && styles.refreshMobile}>{refresh}</View> : null}
           </View>
@@ -444,14 +445,6 @@ const styles = StyleSheet.create({
   introRowMobile: { flexDirection: 'column', alignItems: 'stretch', gap: 16 },
   refreshMobile: { alignSelf: 'flex-end' },
   excluded: { gap: 14, marginTop: 26 },
-  excludedEmail: { flex: 1, minWidth: 0 },
-  adminLabel: {
-    fontFamily: t.typography.ui,
-    fontSize: 14,
-    fontWeight: '600',
-    color: t.colors.text.green,
-    marginBottom: 8,
-  },
   h1: {
     fontFamily: t.typography.title,
     fontSize: 48,
@@ -486,30 +479,26 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: t.colors.text.secondary,
   },
-  summary: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
-  metric: {
-    flex: 1,
-    minWidth: 175,
-    borderWidth: 1,
+  teamGroup: { gap: 8 },
+  tableScroll: { flexGrow: 1 },
+  table: { minWidth: 800, flexGrow: 1 },
+  tableRow: {
+    flexDirection: 'row',
+    gap: 16,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
     borderColor: t.colors.border,
-    borderRadius: t.radii.card,
-    padding: 20,
-    backgroundColor: t.colors.surface,
   },
-  metricMobile: { minWidth: 135, padding: 16 },
-  metricValue: {
-    fontFamily: t.typography.title,
-    fontSize: 32,
-    fontWeight: '700',
-    color: t.colors.text.primary,
+  periods: { width: '100%', maxWidth: 420 },
+  periodRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 16,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderColor: t.colors.border,
   },
-  metricLabel: {
-    fontFamily: t.typography.ui,
-    fontSize: 14,
-    lineHeight: 21,
-    color: t.colors.text.secondary,
-    marginTop: 8,
-  },
+  refreshRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
   filters: { gap: 10 },
   label: {
     fontFamily: t.typography.ui,
@@ -533,15 +522,6 @@ const styles = StyleSheet.create({
     color: t.colors.text.primary,
     backgroundColor: t.colors.surface,
   },
-  filterRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: 40,
-    rowGap: 24,
-    marginTop: 22,
-    marginBottom: 10,
-  },
-  filterGroup: { gap: 10, maxWidth: '100%' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   button: {
     minHeight: 44,
@@ -561,8 +541,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: t.colors.text.primary,
   },
-  selectedButton: { backgroundColor: t.colors.accentSoft, borderColor: t.colors.brand.deep },
-  selectedText: { color: t.colors.text.green },
   disabled: { opacity: 0.45 },
   pressed: { backgroundColor: t.colors.surfaceAlt },
   stateBox: { alignItems: 'flex-start', gap: 16, paddingVertical: 28 },
@@ -573,16 +551,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  list: { borderTopWidth: 1, borderColor: t.colors.border },
-  account: {
-    flexDirection: 'row',
-    gap: 24,
-    paddingVertical: 20,
-    borderBottomWidth: 1,
-    borderColor: t.colors.border,
-  },
-  accountMobile: { flexDirection: 'column', gap: 10 },
-  accountIdentity: { flex: 1, minWidth: 0, gap: 6 },
   email: {
     fontFamily: t.typography.ui,
     fontSize: 16,
@@ -590,29 +558,11 @@ const styles = StyleSheet.create({
     color: t.colors.text.primary,
     overflowWrap: 'anywhere',
   } as any,
-  accountDates: { flex: 1, minWidth: 0, gap: 6 },
-  status: {
-    fontFamily: t.typography.body,
-    fontSize: 14,
-    lineHeight: 22,
-    color: t.colors.text.secondary,
-  },
-  confirmed: { color: t.colors.text.green },
   pagination: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 12,
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  freshness: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderTopWidth: 1,
-    borderColor: t.colors.border,
-    paddingTop: 18,
   },
 });

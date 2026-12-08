@@ -41,6 +41,7 @@ export type SignInDialogScreen =
   | 'create'
   | 'recover'
   | 'code'
+  | 'link'
   | 'choose-password'
   | 'uncertain-save'
   | 'different-account';
@@ -343,7 +344,9 @@ export function SignInDialog({
   const [confirmation, setConfirmation] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const [codePurpose, setCodePurpose] = useState<'create' | 'recover'>('create');
+  const [codePurpose, setCodePurpose] = useState<'create' | 'recover'>(
+    openingScreen === 'code' ? 'recover' : 'create',
+  );
   const [accountOrigin, setAccountOrigin] = useState<AccountOrigin>(openingOrigin);
   const [googleStillWorks, setGoogleStillWorks] = useState(false);
   const [openAccount, setOpenAccount] = useState<OpenAccountSummary | null>(null);
@@ -386,7 +389,7 @@ export function SignInDialog({
       setConfirmation('');
       setFieldErrors({});
       setFormError(null);
-      setCodePurpose('create');
+      setCodePurpose(openingScreen === 'code' ? 'recover' : 'create');
       setAccountOrigin(openingOrigin);
       setGoogleStillWorks(false);
       setOpenAccount(null);
@@ -568,7 +571,7 @@ export function SignInDialog({
         if (!isCurrentOpen(generation)) return;
         if (requested.ok) {
           setCodePurpose('create');
-          moveTo('code', false, 'email');
+          moveTo('link', false, 'email');
           finishResend();
         } else {
           showResultError(requested.error);
@@ -604,7 +607,7 @@ export function SignInDialog({
         if (repeat) {
           setCode('');
           codeRef.current?.focus?.();
-        } else moveTo('code');
+        } else moveTo(purpose === 'create' ? 'link' : 'code');
         finishResend();
         return;
       }
@@ -616,7 +619,7 @@ export function SignInDialog({
         result.error.kind === 'bad-credentials'
           ? {
               kind: 'request-failure',
-              message: 'Couldn’t request a code. Check your connection and try again.',
+              message: REV9_AUTH_MESSAGES.requestFailure,
             }
           : result.error,
       );
@@ -776,9 +779,12 @@ export function SignInDialog({
       intent === 'track' && accountOrigin === 'direct'
         ? signInIntent.subcopy
         : 'Enter your email to choose a new password. If no account exists, this creates one.';
-  } else if (screen === 'code') {
-    title = 'Enter your code';
-    description = `For ${email}`;
+  } else if (screen === 'code' || screen === 'link') {
+    title = screen === 'link' ? 'Confirm your email' : 'Enter your code';
+    description =
+      codePurpose === 'create'
+        ? `Open the confirmation link in the email to ${email} to choose a password`
+        : `For ${email}`;
   } else if (screen === 'choose-password') {
     title = 'Choose a password';
     description = `For ${email}`;
@@ -825,7 +831,7 @@ export function SignInDialog({
       disabled: anyBusy,
       onPress: () => cancelCodeAndMoveTo(target),
     };
-  } else if (screen === 'code') {
+  } else if (screen === 'code' || screen === 'link') {
     backAction = {
       label:
         codePurpose === 'create'
@@ -855,7 +861,7 @@ export function SignInDialog({
       : 'brand';
   const shownError = dedicatedOutcome ? formError : (errorMessage ?? formError);
   const googleBusy = busyAction === 'google';
-  const resendBusy = screen === 'code' && busyAction === 'request-code';
+  const resendBusy = (screen === 'code' || screen === 'link') && busyAction === 'request-code';
   const shownResendStatus: ResendStatus = resendBusy ? 'sending' : resendStatus;
 
   const serverError = shownError ? (
@@ -1074,36 +1080,40 @@ export function SignInDialog({
         </View>
       </>
     );
-  } else if (screen === 'code') {
+  } else if (screen === 'code' || screen === 'link') {
     content = (
       <>
         {serverError}
-        <CodeField
-          compact
-          inputRef={codeRef}
-          value={code}
-          error={fieldErrors.code}
-          disabled={anyBusy}
-          onChangeText={(value) => {
-            setCode(value);
-            setFieldErrors((errors) => ({ ...errors, code: undefined }));
-          }}
-          onSubmitEditing={() => void submitCode()}
-        />
-        <View style={styles.actionStack}>
-          <LoadingButton
-            label="Continue"
-            busyLabel="Checking…"
-            busy={busyAction === 'verify-code'}
-            disabled={!code.trim() || (anyBusy && busyAction !== 'verify-code')}
-            onPress={submitCode}
-            style={styles.accountPrimaryButton}
+        {codePurpose === 'recover' && (
+          <CodeField
+            compact
+            inputRef={codeRef}
+            value={code}
+            error={fieldErrors.code}
+            disabled={anyBusy}
+            onChangeText={(value) => {
+              setCode(value);
+              setFieldErrors((errors) => ({ ...errors, code: undefined }));
+            }}
+            onSubmitEditing={() => void submitCode()}
           />
+        )}
+        <View style={styles.actionStack}>
+          {codePurpose === 'recover' && (
+            <LoadingButton
+              label="Continue"
+              busyLabel="Checking…"
+              busy={busyAction === 'verify-code'}
+              disabled={!code.trim() || (anyBusy && busyAction !== 'verify-code')}
+              onPress={submitCode}
+              style={styles.accountPrimaryButton}
+            />
+          )}
           <ResendControl
             status={shownResendStatus}
             secondsRemaining={resendSeconds}
-            sentMessage={NEWEST_CODE}
-            actionLabel="Send a new code"
+            sentMessage={screen === 'link' ? 'Confirmation link requested' : NEWEST_CODE}
+            actionLabel={screen === 'link' ? 'Send a new link' : 'Send a new code'}
             sendingLabel="Requesting…"
             disabled={anyBusy && !resendBusy}
             onResend={() => submitCodeRequest(codePurpose, true)}
@@ -1120,7 +1130,11 @@ export function SignInDialog({
           />
           {!ordinaryAccountOpen ? googleButton : null}
           <ContactMailText
-            text="No code? Check spam or contact us at ask@alethical.com."
+            text={
+              codePurpose === 'create'
+                ? 'Check spam or contact us at ask@alethical.com'
+                : 'No code? Check spam or contact us at ask@alethical.com.'
+            }
             style={styles.helpText}
           />
         </View>

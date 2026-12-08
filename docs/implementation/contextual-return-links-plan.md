@@ -85,7 +85,6 @@ navigation frames, visibility conditions, labels, actions and styling remain unc
 settings-less export establishes no production headroom; the hosted build must
 pass its own enforced measurement.
 
-TV ad records remain admin-only. No shipped admin parent exists in the reviewed
-source, so this change invents no TV ad address or parent label. Protected account
+Protected account
 and admin paths require source review and existing automated guards; public live
 checks do not authenticate to reach them.

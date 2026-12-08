@@ -205,6 +205,7 @@ def test_real_account_source_counts_unprovisioned_pending_and_merges_linked_reco
                     "CREATE SCHEMA auth",
                     "CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, created_at timestamptz, email_confirmed_at timestamptz, banned_until timestamptz, deleted_at timestamptz, is_anonymous boolean DEFAULT false)",
                     "CREATE TABLE auth.identities (user_id uuid, provider text)",
+                    "CREATE TABLE public.account_signup_origin (subject uuid PRIMARY KEY, platform text, method text)",
                     "CREATE TABLE public.user_account (id uuid PRIMARY KEY, primary_email text, is_active boolean)",
                     "CREATE TABLE public.auth_identity (user_id uuid, provider text, provider_subject text, email text)",
                 ):

@@ -258,14 +258,27 @@ describe('sign-in steps', () => {
     const proved = { ...session('proved'), refresh_token: 'renew' };
     const temp = {
       signInWithOtp: vi.fn(async () => ({ error: null as Error | null })),
-      verifyOtp: vi.fn(async () => ({ data: { session: proved }, error: null })),
-      updateUser: vi.fn(async () => ({ error: null as { code: string; status: number } | null })),
-      getSession: vi.fn(async () => ({ data: { session: proved }, error: null })),
-      signInWithPassword: vi.fn(async () => ({ data: { session: proved }, error: null })),
+      verifyOtp: vi.fn(async () => ({
+        data: { session: proved },
+        error: null,
+      })),
+      updateUser: vi.fn(async () => ({
+        error: null as { code: string; status: number } | null,
+      })),
+      getSession: vi.fn(async () => ({
+        data: { session: proved },
+        error: null,
+      })),
+      signInWithPassword: vi.fn(async () => ({
+        data: { session: proved },
+        error: null,
+      })),
       signOut: vi.fn(async () => ({ error: null })),
     };
     let saved: Session | null = openSession;
-    ordinary.auth.getSession.mockImplementation(async () => ({ data: { session: saved } }));
+    ordinary.auth.getSession.mockImplementation(async () => ({
+      data: { session: saved },
+    }));
     const handoff = vi.fn(async () => {
       saved = proved;
       ordinary.emit('SIGNED_IN', proved);
@@ -302,21 +315,36 @@ describe('sign-in steps', () => {
         email: 'reader@example.test',
         options: {
           shouldCreateUser: true,
+          data: { alethical_signup_platform: 'alethical.ai' },
           emailRedirectTo:
             entry === 'Forgot password?'
               ? 'https://alethical.ai/sign-in#auth_action=recover-account'
-              : 'https://alethical.ai/sign-in#auth_action=account-code',
+              : 'https://alethical.ai/sign-in#auth_action=create-account&signup=link',
         },
       });
       await reload('/sign-in?next=%2Fmoney', ordinary.client, answering(200));
-      expect(document.activeElement?.id).toBe('code');
-      await type('#code', '123456');
-      await click('Continue');
-      expect(temp.verifyOtp).toHaveBeenCalledWith({
-        email: 'reader@example.test',
-        token: '123456',
-        type: 'email',
-      });
+      if (entry === 'Create account') {
+        expect(text()).toContain('Open the confirmation link');
+        expect(container.querySelector('#code')).toBeNull();
+        const path = openEmailLink(
+          '#auth_action=create-account&signup=link&token_hash=example&type=email',
+        );
+        await reload(path, ordinary.client, answering(200));
+        await click('Confirm email');
+        expect(temp.verifyOtp).toHaveBeenCalledWith({
+          token_hash: 'example',
+          type: 'email',
+        });
+      } else {
+        expect(document.activeElement?.id).toBe('code');
+        await type('#code', '123456');
+        await click('Continue');
+        expect(temp.verifyOtp).toHaveBeenCalledWith({
+          email: 'reader@example.test',
+          token: '123456',
+          type: 'email',
+        });
+      }
       expect(handoff).not.toHaveBeenCalled();
       await type('#password', 'eight-characters');
       await type('#confirmation', 'typed-differently');
@@ -337,8 +365,11 @@ describe('sign-in steps', () => {
     await click('Create account');
     await type('#email', 'reader@example.test');
     await click('Continue');
-    await type('#code', '123456');
-    await click('Continue');
+    const path = openEmailLink(
+      '#auth_action=create-account&signup=link&token_hash=example&type=email',
+    );
+    await reload(path, ordinary.client, answering(200));
+    await click('Confirm email');
     await act(async () => switchTab());
     await type('#password', 'eight-characters');
     await type('#confirmation', 'eight-characters');
@@ -363,7 +394,9 @@ describe('sign-in steps', () => {
     await click('Show password');
     expect(container.querySelector<HTMLInputElement>('#password')?.type).toBe('text');
     await click('Hide password');
-    temp.signInWithPassword.mockRejectedValueOnce({ code: 'invalid_credentials' });
+    temp.signInWithPassword.mockRejectedValueOnce({
+      code: 'invalid_credentials',
+    });
     await click('Sign in');
     expect(text()).toContain('Email or password is incorrect');
     expect(handoff).not.toHaveBeenCalled();
@@ -408,13 +441,18 @@ describe('sign-in steps', () => {
   it('confirms a received email link with explicit email proof before choosing a password', async () => {
     const { ordinary, temp, handoff } = accountClients();
     saveEmailReturn('reader@example.test', '/money', Date.now());
-    const path = openEmailLink('#auth_action=account-code&token_hash=example&type=email');
+    const path = openEmailLink(
+      '#auth_action=create-account&signup=link&token_hash=example&type=email',
+    );
     await render(path, ordinary.client, answering(200));
     expect(text()).toContain('Confirm your email');
     expect(temp.verifyOtp).not.toHaveBeenCalled();
-    await type('#email', 'reader@example.test');
-    await click('Continue');
-    expect(temp.verifyOtp).toHaveBeenCalledWith({ token_hash: 'example', type: 'email' });
+    expect(container.querySelector('#email')).toBeNull();
+    await click('Confirm email');
+    expect(temp.verifyOtp).toHaveBeenCalledWith({
+      token_hash: 'example',
+      type: 'email',
+    });
     expect(handoff).not.toHaveBeenCalled();
     expect(text()).toContain('Choose a password');
     await type('#password', 'eight-characters');
@@ -429,7 +467,9 @@ describe('sign-in steps', () => {
       const openSession = state === 'same account open' ? session('old-login') : null;
       const { ordinary, temp, handoff } = accountClients(openSession);
       // Already-saved passwords need explicit revocation; new passwords revoke on provider save.
-      temp.updateUser.mockResolvedValueOnce({ error: { code: 'same_password', status: 422 } });
+      temp.updateUser.mockResolvedValueOnce({
+        error: { code: 'same_password', status: 422 },
+      });
       saveEmailReturn('reader@example.test', '/money', Date.now());
       const path = openEmailLink('#auth_action=recover-account&token_hash=example&type=email');
       await render(path, ordinary.client, answering(200));
@@ -466,18 +506,17 @@ describe('sign-in steps', () => {
     expect(temp.updateUser).not.toHaveBeenCalled();
     expect(handoff).not.toHaveBeenCalled();
     expect(container.querySelector('#password')).toBeNull();
-    await click('Request a new code');
+    await click('Request a new link');
     expect(text()).toContain('Create your Alethical account');
   });
 
-  it('scrubs a confirmation token sent in the query and requires a new code', async () => {
+  it('scrubs a confirmation token sent in the query and requires a new link', async () => {
     const { ordinary, temp } = accountClients();
-    const path = openEmailLink('?token_hash=example&type=email#auth_action=account-code');
+    const path = openEmailLink('?token_hash=example&type=email#auth_action=create-account');
     await render(path, ordinary.client, answering(200));
-    await type('#email', 'reader@example.test');
-    await click('Continue');
+    await click('Confirm email');
     expect(temp.verifyOtp).not.toHaveBeenCalled();
-    expect(text()).toContain('Request a new code');
+    expect(text()).toContain('Request a new link');
   });
 
   it('re-enables Google when Back restores the page from the browser cache', async () => {

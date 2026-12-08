@@ -766,11 +766,10 @@ function AdminGroup({
       </Text>
       {(
         [
-          ['User Accounts', routePath.adminUsers(), 'AdminUsers'],
+          ['Users', routePath.adminUsers(), 'AdminUsers'],
           ['Site Metrics', routePath.siteMetrics(), 'SiteMetrics'],
-          ['Operations', routePath.adminSiteMetrics(), 'AdminSiteMetrics'],
+          ['Data status', routePath.adminSiteMetrics(), 'AdminSiteMetrics'],
           ['Profile claim requests', '/admin/candidate-claims', 'AdminCandidateClaims'],
-          ['Review TV ad records', '/admin/political-ads', 'AdminPoliticalAds'],
         ] as const
       ).map(([label, href, screen]) => (
         <AdminRow

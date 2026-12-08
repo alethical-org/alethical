@@ -1,23 +1,10 @@
 // These reads belong to the lazily loaded metrics screens, not every page.
 import { apiRequest } from './api';
 import type { SiteMetricRecordTotals } from '../lib/traffic';
-import { isAccountSignupTotals, type AccountSignupTotals } from '../lib/accountSignupMetrics';
-import { isLeadershipMetrics, type LeadershipMetrics } from '../lib/leadershipMetrics';
+import { isDataStatus, type DataStatus } from '../lib/leadershipMetrics';
 
 interface DetailResponse<T> {
   data: T;
-}
-
-export async function getAccountSignupTotalsFromApi(
-  accessToken: string,
-): Promise<AccountSignupTotals> {
-  const response = await apiRequest<unknown>(
-    '/site-metrics/accounts',
-    { cache: 'no-store' },
-    accessToken,
-  );
-  if (!isAccountSignupTotals(response)) throw new Error('Account creation totals are unavailable.');
-  return response;
 }
 
 export async function getSiteMetricRecordTotalsFromApi(
@@ -31,15 +18,15 @@ export async function getSiteMetricRecordTotalsFromApi(
   return response.data;
 }
 
-export async function getLeadershipMetricsFromApi(
+export async function getDataStatusFromApi(
   accessToken: string,
   signal?: AbortSignal,
-): Promise<LeadershipMetrics> {
+): Promise<DataStatus> {
   const response = await apiRequest<unknown>(
-    '/admin/site-metrics?version=2',
+    '/admin/site-metrics?version=3',
     { method: 'GET', cache: 'no-store', signal },
     accessToken,
   );
-  if (!isLeadershipMetrics(response)) throw new Error('Admin metrics are unavailable.');
+  if (!isDataStatus(response)) throw new Error('Data status is unavailable.');
   return response;
 }

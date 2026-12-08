@@ -177,18 +177,36 @@ describe('shared account email code', () => {
     const signInWithOtp = vi.fn(async () => ({ error: null }));
     const auth = client({ signInWithOtp });
 
-    await requestAccountCode(auth, ' Person@Example.com ', 'https://www.alethical.com/confirm');
-    await requestAccountCode(auth, 'person@example.com', 'https://www.alethical.com/confirm');
+    await requestAccountCode(
+      auth,
+      ' Person@Example.com ',
+      'https://www.alethical.com/confirm#auth_action=confirm',
+      'create',
+    );
+    await requestAccountCode(
+      auth,
+      'person@example.com',
+      'https://www.alethical.com/confirm#auth_action=confirm',
+      'recover',
+    );
 
     expect(signInWithOtp).toHaveBeenCalledTimes(2);
     expect(signInWithOtp).toHaveBeenNthCalledWith(1, {
       email: 'person@example.com',
       options: {
-        emailRedirectTo: 'https://www.alethical.com/confirm',
+        emailRedirectTo: 'https://www.alethical.com/confirm#auth_action=confirm&signup=link',
+        data: { alethical_signup_platform: 'alethical.com' },
         shouldCreateUser: true,
       },
     });
-    expect(signInWithOtp.mock.calls[1]).toEqual(signInWithOtp.mock.calls[0]);
+    expect(signInWithOtp).toHaveBeenNthCalledWith(2, {
+      email: 'person@example.com',
+      options: {
+        shouldCreateUser: true,
+        emailRedirectTo: 'https://www.alethical.com/confirm#auth_action=confirm',
+        data: { alethical_signup_platform: 'alethical.com' },
+      },
+    });
   });
 
   it('verifies every email code with the shared email type', async () => {

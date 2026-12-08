@@ -110,7 +110,7 @@ describe('rev 9 sign-in integration guards', () => {
   it('uses the allowed phone return address for account-code requests', () => {
     const modalProvider = source('../../providers/SignInMachinery.tsx');
 
-    expect(modalProvider).toContain("return 'alethical://auth/callback'");
+    expect(modalProvider).toContain("'alethical://auth/callback'");
     expect(modalProvider).not.toContain('alethical://confirm');
   });
 
@@ -131,7 +131,7 @@ describe('rev 9 sign-in integration guards', () => {
 
     for (const message of [
       'Something went wrong checking this link',
-      'Start Create account again to request a new code',
+      'Start Create account again to request a new link',
       'Start Recover account again to request a new code',
       'This link has expired or has already been used',
       'You’re signed in',

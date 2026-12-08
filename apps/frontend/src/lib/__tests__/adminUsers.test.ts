@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { adminAccessFromPayload, currentAdminAccess } from '../adminAccess';
-import { adminAccountDate, adminSignInMethods, adminUsersFromPayload } from '../adminUsers';
+import { adminAccountDate, adminUsersFromPayload } from '../adminUsers';
 
 function payload() {
   return {
@@ -10,16 +10,17 @@ function payload() {
         email: null,
         created_at: '2026-09-07T04:00:00Z',
         confirmed_at: null,
-        sign_in_methods: ['email'],
+        signup_method: 'email',
+        signup_platform: null,
       },
     ],
-    excluded_accounts: [{ id: 'team-account', email: 'team@example.test' }],
+    excluded_accounts: [{ id: 'team-account', email: 'team@example.test', group: 'member' }],
     summary: {
       confirmed_accounts: 0,
       pending_accounts: 1,
-      confirmed_today: 0,
-      confirmed_7d: 0,
-      confirmed_30d: 0,
+      verified_signups_90d: 0,
+      verified_signups_7d: 0,
+      verified_signups_30d: 0,
     },
     page: { offset: 0, limit: 25, total: 1, has_more: false },
     as_of: '2026-09-07T12:00:00Z',
@@ -45,9 +46,11 @@ describe('private account response', () => {
   it('keeps excluded accounts separate and rejects invalid excluded identities', () => {
     const result = adminUsersFromPayload({
       ...payload(),
-      excluded_accounts: [{ id: 'team-account', email: null }],
+      excluded_accounts: [{ id: 'team-account', email: null, group: 'member' }],
     });
-    expect(result.excluded_accounts).toEqual([{ id: 'team-account', email: null }]);
+    expect(result.excluded_accounts).toEqual([
+      { id: 'team-account', email: null, group: 'member' },
+    ]);
     expect(result.data).toEqual(payload().data);
     expect(result.summary).toEqual(payload().summary);
     for (const invalid of [null, {}, { id: '', email: null }, { id: 'team', email: 3 }]) {
@@ -61,8 +64,6 @@ describe('private account response', () => {
     expect(() => adminAccessFromPayload({ data: {} })).toThrow();
   });
   it('shows only reported sign-in methods and Minnesota time', () => {
-    expect(adminSignInMethods(['google', 'email'])).toBe('Google, Email');
-    expect(adminSignInMethods([])).toBe('Not available');
     expect(adminAccountDate('2026-09-07T04:00:00Z')).toContain('Sep 6, 2026');
     expect(adminAccountDate('2026-09-07T04:00:00Z')).toContain('11:00 PM');
   });

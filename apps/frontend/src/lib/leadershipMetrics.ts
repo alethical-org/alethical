@@ -226,6 +226,61 @@ function safeCounts(value: unknown): boolean {
   return value === null || typeof value !== 'object' || Object.values(value).every(safeCounts);
 }
 
+export type DataStatus = Pick<LeadershipMetrics, 'asOf' | 'operations'> & {
+  errors: { operations: string | null };
+};
+
+function consistentOperations(o: LeadershipOperations | null) {
+  if (o) {
+    if (
+      o.corpus.current_legislators > o.corpus.legislators ||
+      Date.parse(o.periodEndedAt) - Date.parse(o.periodStartedAt) !== 30 * 86400000 ||
+      Date.parse(o.periodStartedAt) % 86400000 !== 0 ||
+      Date.parse(o.periodEndedAt) % 86400000 !== 0 ||
+      Date.parse(o.periodEndedAt) > Date.parse(o.fetchedAt)
+    )
+      return false;
+    for (const row of o.freshness) {
+      if (
+        (row.lastSucceededAt === null) !== (row.unavailableReason !== null) ||
+        (row.currentPublishedFetchCompletedAt === null) !==
+          (row.publishedDataUnavailableReason !== null)
+      )
+        return false;
+    }
+    const c = o.costs.billSummaryLoggedCost;
+    const expected =
+      c.requestsWithLoggedCost === 0
+        ? 'unavailable'
+        : c.requestsWithoutLoggedCost > 0
+          ? 'partial'
+          : 'available';
+    if (
+      c.status !== expected ||
+      (c.valueMicrousd === null) !== (c.requestsWithLoggedCost === 0) ||
+      (c.unavailableReason === null) !== (c.status === 'available')
+    )
+      return false;
+  }
+  return true;
+}
+
+export function isDataStatus(value: unknown): value is DataStatus {
+  if (
+    !shape({
+      operations: nullable(operations),
+      asOf: date,
+      errors: shape({ operations: nullable(text) }),
+    })(value)
+  )
+    return false;
+  const report = value as DataStatus;
+  return (
+    (report.operations === null) === (report.errors.operations !== null) &&
+    consistentOperations(report.operations)
+  );
+}
+
 /** Reject extra fields at every level so private account rows cannot cross this boundary. */
 export function isLeadershipMetrics(value: unknown): value is LeadershipMetrics {
   if (
@@ -258,38 +313,7 @@ export function isLeadershipMetrics(value: unknown): value is LeadershipMetrics 
       !matchingPeriod(a.periods30d, 30))
   )
     return false;
-  const o = result.operations;
-  if (o) {
-    if (
-      o.corpus.current_legislators > o.corpus.legislators ||
-      Date.parse(o.periodEndedAt) - Date.parse(o.periodStartedAt) !== 30 * 86400000 ||
-      Date.parse(o.periodStartedAt) % 86400000 !== 0 ||
-      Date.parse(o.periodEndedAt) % 86400000 !== 0 ||
-      Date.parse(o.periodEndedAt) > Date.parse(o.fetchedAt)
-    )
-      return false;
-    for (const row of o.freshness) {
-      if (
-        (row.lastSucceededAt === null) !== (row.unavailableReason !== null) ||
-        (row.currentPublishedFetchCompletedAt === null) !==
-          (row.publishedDataUnavailableReason !== null)
-      )
-        return false;
-    }
-    const c = o.costs.billSummaryLoggedCost;
-    const expected =
-      c.requestsWithLoggedCost === 0
-        ? 'unavailable'
-        : c.requestsWithoutLoggedCost > 0
-          ? 'partial'
-          : 'available';
-    if (
-      c.status !== expected ||
-      (c.valueMicrousd === null) !== (c.requestsWithLoggedCost === 0) ||
-      (c.unavailableReason === null) !== (c.status === 'available')
-    )
-      return false;
-  }
+  if (!consistentOperations(result.operations)) return false;
   const activity = result.activity;
   if (activity) {
     if (!date(activity.fetchedAt)) return false;
@@ -319,37 +343,40 @@ export function leadershipDate(value: string | null): string {
 }
 
 const actionLabels: Array<[keyof SiteMetricActions, string]> = [
-  ['newReaderAccounts', 'Accounts first used'],
   ['billSearchesWithResults', 'Bill searches with results'],
-  ['legislatorSearchesWithResults', 'Legislator searches with results'],
   ['moneySearchesWithResults', 'Money searches with results'],
-  ['findMyLegislatorWithResults', 'Address lookups with results'],
-  ['officialSourceLinksOpened', 'Official source links opened'],
-  ['newBillWatches', 'New bill follows'],
+  ['legislatorSearchesWithResults', 'Legislator searches with results'],
+  ['findMyLegislatorWithResults', 'Find My Legislator lookups with results'],
+  ['officialSourceLinksOpened', 'Official source links clicked'],
+  ['newBillWatches', 'New bill watches'],
   ['newCommitteeWatches', 'New committee follows'],
+  ['newReaderAccounts', 'Accounts first used'],
 ];
+
 export function leadershipActionRows(activity: SiteMetricRecordTotals, days: 7 | 30) {
   return actionLabels.map(([key, label]) => {
-    const h = activity.history?.[key];
+    const history = activity.history?.[key];
     const current = activity[days === 7 ? 'actions7d' : 'actions30d'][key];
     const previous = activity[days === 7 ? 'previousActions7d' : 'previousActions30d']?.[key];
-    const recorded = Boolean(h?.recordingStartedAt) && typeof current === 'number';
-    const complete = h?.[days === 7 ? 'current7dComplete' : 'current30dComplete'];
-    const priorComplete = h?.[days === 7 ? 'previous7dComplete' : 'previous30dComplete'];
+    const unrecorded = history?.recordingStartedAt === null && !current;
+    const partial =
+      !!history?.recordingStartedAt &&
+      !history[days === 7 ? 'current7dComplete' : 'current30dComplete'];
+    const priorComplete = history?.[days === 7 ? 'previous7dComplete' : 'previous30dComplete'];
     return {
       label,
-      current: !recorded
+      partial,
+      since: history?.recordingStartedAt,
+      current: unrecorded
         ? 'Not recorded yet'
-        : `${current.toLocaleString('en-US')}${complete ? '' : ' · Partial range'}`,
-      previous:
-        recorded && priorComplete && typeof previous === 'number'
+        : typeof current === 'number'
+          ? current.toLocaleString('en-US')
+          : 'Not available',
+      previous: unrecorded
+        ? 'Not recorded yet'
+        : priorComplete && typeof previous === 'number'
           ? previous.toLocaleString('en-US')
-          : recorded
-            ? 'Unavailable'
-            : 'Not recorded yet',
-      note: recorded
-        ? `Recording began ${leadershipDate(h?.recordingStartedAt ?? null)}${priorComplete ? '' : '. The previous range is incomplete.'}`
-        : 'Recording history is unavailable.',
+          : 'Unavailable',
     };
   });
 }

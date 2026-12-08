@@ -1,11 +1,6 @@
 /** Private account data has no public fallback and never enters a shared query cache. */
-export type AdminUserStatus = 'all' | 'confirmed' | 'pending';
-export type AdminCreatedWithinDays = 7 | 30 | null;
-
 export interface AdminUsersSearch {
   query: string;
-  status: AdminUserStatus;
-  created_within_days: AdminCreatedWithinDays;
   offset: number;
   limit: number;
 }
@@ -15,10 +10,12 @@ export interface AdminUser {
   email: string | null;
   created_at: string;
   confirmed_at: string | null;
-  sign_in_methods: string[];
+  signup_method: 'email' | 'google' | null;
+  signup_platform: 'alethical.com' | 'alethical.ai' | null;
 }
 
 export interface AdminExcludedAccount {
+  group: 'admin' | 'member' | 'test';
   id: string;
   email: string | null;
 }
@@ -29,9 +26,9 @@ export interface AdminUsersResult {
   summary: {
     confirmed_accounts: number;
     pending_accounts: number;
-    confirmed_today: number;
-    confirmed_7d: number;
-    confirmed_30d: number;
+    verified_signups_7d: number;
+    verified_signups_30d: number;
+    verified_signups_90d: number;
   };
   page: { offset: number; limit: number; total: number; has_more: boolean };
   as_of: string;
@@ -72,8 +69,12 @@ export function adminUsersFromPayload(payload: unknown): AdminUsersResult {
       typeof row.id !== 'string' ||
       !row.id ||
       (row.email !== null && typeof row.email !== 'string') ||
-      !Array.isArray(row.sign_in_methods) ||
-      row.sign_in_methods.some((method) => typeof method !== 'string')
+      (row.signup_method !== null &&
+        row.signup_method !== 'email' &&
+        row.signup_method !== 'google') ||
+      (row.signup_platform !== null &&
+        row.signup_platform !== 'alethical.com' &&
+        row.signup_platform !== 'alethical.ai')
     )
       throw new Error('Invalid admin account');
     return {
@@ -81,7 +82,8 @@ export function adminUsersFromPayload(payload: unknown): AdminUsersResult {
       email: row.email as string | null,
       created_at: timestamp(row.created_at),
       confirmed_at: row.confirmed_at === null ? null : timestamp(row.confirmed_at),
-      sign_in_methods: [...row.sign_in_methods],
+      signup_method: row.signup_method,
+      signup_platform: row.signup_platform,
     };
   });
   const excluded_accounts = root.excluded_accounts.map((value): AdminExcludedAccount => {
@@ -89,10 +91,11 @@ export function adminUsersFromPayload(payload: unknown): AdminUsersResult {
     if (
       typeof row.id !== 'string' ||
       !row.id ||
-      (row.email !== null && typeof row.email !== 'string')
+      (row.email !== null && typeof row.email !== 'string') ||
+      (row.group !== 'admin' && row.group !== 'member' && row.group !== 'test')
     )
       throw new Error('Invalid excluded account');
-    return { id: row.id, email: row.email as string | null };
+    return { id: row.id, email: row.email as string | null, group: row.group };
   });
   const limit = count(page.limit);
   if (limit === 0) throw new Error('Invalid admin page');
@@ -102,21 +105,13 @@ export function adminUsersFromPayload(payload: unknown): AdminUsersResult {
     summary: {
       confirmed_accounts: count(summary.confirmed_accounts),
       pending_accounts: count(summary.pending_accounts),
-      confirmed_today: count(summary.confirmed_today),
-      confirmed_7d: count(summary.confirmed_7d),
-      confirmed_30d: count(summary.confirmed_30d),
+      verified_signups_90d: count(summary.verified_signups_90d),
+      verified_signups_7d: count(summary.verified_signups_7d),
+      verified_signups_30d: count(summary.verified_signups_30d),
     },
     page: { offset: count(page.offset), limit, total: count(page.total), has_more: page.has_more },
     as_of: timestamp(root.as_of),
   };
-}
-
-export function adminSignInMethods(methods: string[]): string {
-  return (
-    methods
-      .map((method) => (method === 'google' ? 'Google' : method === 'email' ? 'Email' : method))
-      .join(', ') || 'Not available'
-  );
 }
 
 export function adminAccountDate(value: string): string {

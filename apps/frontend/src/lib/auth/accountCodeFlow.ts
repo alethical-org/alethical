@@ -88,12 +88,26 @@ export async function requestAccountCode(
   client: InstanceType<typeof AuthClient>,
   email: string,
   emailRedirectTo: string,
+  purpose: AccountCodePurpose,
 ): Promise<AuthOperationResult> {
   const safeEmail = normalizeEmail(email);
   try {
+    const redirect = new URL(emailRedirectTo);
+    const platform = redirect.hostname.replace(/^www\./, '');
+    if (purpose === 'create') {
+      const fragment = new URLSearchParams(redirect.hash.slice(1));
+      fragment.set('signup', 'link');
+      redirect.hash = fragment.toString();
+    }
     const { error } = await client.signInWithOtp({
       email: safeEmail,
-      options: { emailRedirectTo, shouldCreateUser: true },
+      options: {
+        emailRedirectTo: redirect.href,
+        shouldCreateUser: true,
+        ...(platform === 'alethical.com' || platform === 'alethical.ai'
+          ? { data: { alethical_signup_platform: platform } }
+          : {}),
+      },
     });
     return error ? authFailure(error, safeEmail) : authSuccess();
   } catch (error) {
@@ -172,7 +186,11 @@ export class AccountCodeAccessController {
   private pendingOrdinaryHandoff: Session | null = null;
   private passwordMutation: Promise<void> | null = null;
 
-  readonly email: string;
+  private readonly requestedEmail: string;
+
+  get email() {
+    return this.requestedEmail || normalizeEmail(this.session?.user.email ?? '');
+  }
 
   constructor(
     readonly purpose: AccountCodePurpose,
@@ -186,12 +204,17 @@ export class AccountCodeAccessController {
       signal: AbortSignal,
     ) => Promise<void> = async () => undefined,
   ) {
-    this.email = normalizeEmail(email);
+    this.requestedEmail = normalizeEmail(email);
   }
 
   async request(emailRedirectTo: string): Promise<AuthOperationResult> {
     if (this.disposed) return authFailure(null, this.email);
-    const result = await requestAccountCode(this.temporary, this.email, emailRedirectTo);
+    const result = await requestAccountCode(
+      this.temporary,
+      this.email,
+      emailRedirectTo,
+      this.purpose,
+    );
     return this.disposed ? authFailure(null, this.email) : result;
   }
 
@@ -208,7 +231,11 @@ export class AccountCodeAccessController {
       }
       this.session = verified.data;
       const returnedEmail = normalizeEmail(verified.data.user.email ?? '');
-      if (!returnedEmail || returnedEmail !== this.email) {
+      // A new signup link carries its own proof in a fresh tab. Legacy links
+      // with an entered address and all codes must match that address.
+      const newSignupLink =
+        this.purpose === 'create' && typeof code !== 'string' && !this.requestedEmail;
+      if (!returnedEmail || (!newSignupLink && returnedEmail !== this.requestedEmail)) {
         this.invalid = true;
         await this.dispose();
         return authFailure(null, this.email);

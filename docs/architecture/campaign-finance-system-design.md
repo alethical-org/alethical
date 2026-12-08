@@ -3386,10 +3386,8 @@ through checked connections (a checked committee, candidate, election, lobbying 
 or reported expense). This document does not repeat their rules. 3 documents own them:
 
 - [tv-ad-records-guide.md](../product-onboarding/tv-ad-records-guide.md) owns what an
-  administrator sees and can do: who can reach the section (signed-in administrators
-  only; everyone else gets the existing not-found page), the counts and what they mean,
-  the file, folder, agency and station pages, the connection cards on money pages, and
-  how review works.
+  authorized reader sees in Alethical.AI Media buys, including station files,
+  evidence and checks. Alethical.com has retired its TV reader and review pages.
 - [fcc-political-files.md](../implementation/fcc-political-files.md) owns how the files
   are collected, stored, backed up and read by machine, and what each collection run
   checks.

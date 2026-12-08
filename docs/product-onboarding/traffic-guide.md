@@ -4,17 +4,16 @@
 
 <!-- describes: api/traffic.ts, api/traffic-google.ts, api/traffic-bing.ts, api/traffic-uptime.ts, api/traffic-performance.ts, api/traffic-collection.ts, alethical/api/routers/site_metrics.py, alethical/db/models.py, alethical/alembic/versions/0038_site_metric_event.py, apps/frontend/src/components/TrafficAnalytics.tsx, apps/frontend/src/components/TrafficAnalytics.web.tsx, apps/frontend/src/lib/traffic.ts, apps/frontend/src/lib/siteMetricEvents.ts, apps/frontend/src/screens/TrafficScreen.tsx, apps/frontend/public/index.html, apps/frontend/scripts/check-traffic-production-env.mjs, apps/frontend/scripts/traffic-token-expiry.mjs, .github/workflows/traffic-token-expiry.yml, scripts/report_page_speed_by_address.py, apps/frontend/scripts/report-page-load-beacons.mjs -->
 
-The administrator-only `/admin/site-metrics` page combines 7 independent sources:
+The administrator-only `/admin/site-metrics` page combines 6 independent sources:
 
 - Vercel Web Analytics shows estimated visitors, page views, destinations, and profile breadth for 24 hours, 7 days, or 30 days;
 - Alethical's own records show recorded actions, first signed-in use, and bill and committee follows;
-- Supabase shows the current surviving user-account total, including confirmed and pending sign-ups; the separate Operations report also shows creation windows;
 - Google Search Console shows sitewide appearances and clicks for 30 finalized days;
 - Bing Webmaster Tools shows the same 2 sitewide search totals;
 - Checkly shows 30-day availability for the home page and data service; and
 - Cloudflare Web Analytics shows 30-day page-speed scores from real Chromium visits.
 
-All 7 report reads require current administrator access. The former `/site-metrics`
+All report reads require current administrator access. The former `/site-metrics`
 address leads to `/admin/site-metrics`. Private vendor dashboard links are not shown.
 The separate public Checkly availability link remains. Team/test classification does
 not grant administrator access.
@@ -40,9 +39,7 @@ markers; their start-date explanation now lives in this bottom section.
 - Money searches and new bill/committee-follow history were enabled September 8, 2026 UTC
   ([release](https://github.com/alethical-org/alethical/pull/2027)). Those dates describe
   production activation, not the first event. No earlier action history is invented.
-- Total user accounts uses current records, so it has no collection start. The private
-  leadership page uses saved sign-up dates for its creation windows, including earlier accounts.
-  Current account and follow counts are present records, not a historical collection window.
+- Current follow counts describe the records currently saved.
 - Homepage and data-service monitoring start dates come separately from Checkly metadata.
   They do not prove uninterrupted coverage. A missing date stays unavailable.
 - Google, Bing, and Cloudflare expose reporting windows, not collection-start metadata.
@@ -175,10 +172,7 @@ Anonymous history cannot be traced back to remove an account's earlier activity.
 
 ## Accounts and recorded history
 
-Total user accounts on the private `/admin/site-metrics` page counts accounts that currently remain in
-Supabase, including accounts awaiting email confirmation. The activity range does not change
-this total. Deleted, deactivated, banned, anonymous, team, and test accounts are excluded.
-Linked sign-in records count as 1 account. This is not a lifetime total of every sign-up attempt.
+The private [Users page](admin-users-guide.md) shows account totals, verification and signups. Site Metrics compares each recorded action across the last and previous 7 or 30 days.
 
 Accounts first used counts first signed-in use, not sign-ups. First signed-in use and newly
 created bill and committee follows add anonymous hourly counts in the same transaction as
@@ -237,23 +231,12 @@ access and return no event rows, account identifiers, or email addresses. The un
 the previous response shape while older browser sessions finish, so releasing the backend
 before the expanded frontend does not invalidate their working counts.
 
-`/admin/operations` shows the existing Admin metrics report from `GET /api/v1/admin/site-metrics?version=2`.
-The version-2 response adds the currently serving legislator count. Requests with
-no version or `version=1` keep the older response shape without that field, so an
-older open browser can continue reading its report.
-The former `/admin/metrics` address opens Site Metrics too, because some browsers saved
-the old permanent redirect from `/admin/site-metrics`. Refresh and
-the date-range controls share the same width as the account and activity cards.
-The server requires an explicitly allowed account identifier, 1 of the 9 exact confirmed
-administrator mailboxes, and a currently eligible account. This report shows combined counts
-only. Account growth, activity, and operating records can fail independently; unavailable
-sources never become zero. Sign-out, account changes, and token changes remove the previous
+`/admin/operations` shows **Data status**, with record inventory, source check and publication dates, recorded failures and logged costs. It requests only those figures from `GET /api/v1/admin/site-metrics?version=3`. Versions 1 and 2 still serve older browser sessions. The former `/admin/metrics` address opens Site Metrics. Each read requires administrator access. Unavailable sources never become zero. Sign-out, account changes and token changes remove the previous
 private answer. The private answer is not cached or saved in browser storage. Current corpus
 counts span stored sessions. **Legislator records, current and former** counts all
 stored people. **Currently serving** counts distinct people with current service
 in the current regular-session roster, excluding unknown districts, just like
-`/legislators`. Minnesota has 201 seats; vacant seats are not listed. Neither count
-changes with the 7- or 30-day range. Source-check times are separate from source-publication and
+`/legislators`. Minnesota has 201 seats; vacant seats are not listed. Source-check times are separate from source-publication and
 fetch dates. Failure counts cover recorded failures, and cost figures cover logged estimates
 for 30 complete UTC days, not every error or expense.
 
@@ -480,7 +463,7 @@ addresses; the public `www.alethical.com` domain remains open. See
 [Vercel cache purge](https://vercel.com/docs/cli/cache) and
 [Vercel deployment protection](https://vercel.com/docs/deployment-protection).
 
-The Site Metrics and Operations screens share 1 on-demand feature download. Their display
+The Site Metrics and Data status screens share 1 on-demand feature download. Their display
 validators and report-only API readers are not imported by the global analytics collector.
 A code-only shared download grants no private access; the backend still checks every private
 request. The unchanged initial-download limit is 390000 compressed bytes.
