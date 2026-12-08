@@ -1,3 +1,4 @@
+import { FollowControl } from '../following/FollowControl';
 import { MediaBuysCard } from './media/MediaBuysCard';
 import { useEffect, useMemo, useState } from 'react';
 import { formatDay, formatMoney } from '../ui/money';
@@ -16,6 +17,7 @@ import { hrefFor, isBuilt, type RouteMatch } from '../routes';
 import { EvidencePanel, Refused, type Evidence } from '../ui/controls';
 import { Arrow, BackLink, LoadingLine, SourcesAndUpdates, WithArrow } from '../ui/parts';
 import { finalOutcome, OUTCOME_LABELS, RESULT_LABELS, type CandidateRecord } from './Candidate';
+import { GivingHistory } from './GivingHistory';
 import { ProfileMoneySection } from './Organization';
 import {
   activeConfirmations,
@@ -226,7 +228,9 @@ function PersonMoney({
       paymentCopyItems({
         ...(giving.data?.length ? { contributions: giving.data[0].fetchedAt } : {}),
         ...(received.data?.some((r) => r.kind === 'payee_name')
-          ? { expenditures: received.data.find((r) => r.kind === 'payee_name')!.fetchedAt }
+          ? {
+              expenditures: received.data.find((r) => r.kind === 'payee_name')!.fetchedAt,
+            }
           : {}),
         ...(received.data?.some((r) => r.kind === 'independent_payee_name')
           ? {
@@ -259,17 +263,7 @@ function PersonMoney({
   );
   return (
     <>
-      {giv.length > 0 && (
-        <ProfileMoneySection
-          linkTitle
-          id="person-giving"
-          title="Political giving"
-          period={periodOf(giveRows.map((r) => r.latest))}
-          rows={giveRows}
-          state={giving}
-          onView={setEvidence}
-        />
-      )}
+      {giv.length > 0 && <GivingHistory rows={giveRows} state={giving} onView={setEvidence} />}
       {rec.length > 0 && (
         <ProfileMoneySection
           linkTitle
@@ -329,7 +323,10 @@ export function Person({ match }: { match: RouteMatch }) {
   const location = useLocation(),
     here = location.pathname + location.search,
     // With no usable earlier page, the drawn named fallback (contextual page-return rule).
-    back = returnTarget(location.search) ?? { to: hrefFor('people'), name: 'People' },
+    back = returnTarget(location.search) ?? {
+      to: hrefFor('people'),
+      name: 'People',
+    },
     id = match.params.id;
   const [sourceItems, setSourceItems] = useState<string[]>([]);
   useEffect(() => setSourceItems([]), [id]);
@@ -368,7 +365,10 @@ export function Person({ match }: { match: RouteMatch }) {
   const split = identity?.status === 'split' ? (identity.split_into ?? []) : null;
   const from = location.searchParams.get('from');
   useEffect(() => {
-    if (redirect) navigate(withFrom(hrefFor('person', { id: redirect }), from), { replace: true });
+    if (redirect)
+      navigate(withFrom(hrefFor('person', { id: redirect }), from), {
+        replace: true,
+      });
   }, [redirect, from]);
   const rows = timelineRows(record, identity);
   const isCandidate = Boolean(record && record.elections.length > 0);
@@ -420,6 +420,15 @@ export function Person({ match }: { match: RouteMatch }) {
               </p>
               {leg && <KeyFigures legislatorId={leg} account={accounts[0] ?? null} />}
             </header>
+            {identity?.status === 'active' &&
+              confirmationsOf(identity, 'donor_name').length > 0 && (
+                <FollowControl
+                  role="donor"
+                  subjectKind="identity"
+                  subjectKey={identity.id}
+                  label={identity.name}
+                />
+              )}
             <div className="lg2-layout">
               <div className="lg2-main">
                 {isCandidate && (
@@ -536,7 +545,8 @@ export function Person({ match }: { match: RouteMatch }) {
           {record && (
             <p className="f-sources-line f-num">
               Candidate records from the Minnesota Secretary of State. Service records from the
-              Minnesota Legislature{legislatureDate ? ` · updated ${legislatureDate}` : ''}
+              Minnesota Legislature
+              {legislatureDate ? ` · updated ${legislatureDate}` : ''}
             </p>
           )}
           {sourceItems.map((line) => (

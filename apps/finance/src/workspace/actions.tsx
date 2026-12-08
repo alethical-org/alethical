@@ -189,7 +189,13 @@ function ReportAction({
   function launch(mode: 'selected' | 'all_filtered') {
     if (assembly && userId) {
       const id = crypto.randomUUID();
-      const state: Assembly = { mode, current, older, setAside, count: allFilteredCount ?? 0 };
+      const state: Assembly = {
+        mode,
+        current,
+        older,
+        setAside,
+        count: allFilteredCount ?? 0,
+      };
       const draftKey = assemblyKey(userId, id);
       saveDraft(draftKey, state);
       // Browsers with storage disabled can still assemble during this visit.
@@ -376,8 +382,12 @@ function DraftPicker({
   const list = [
     ...new Map([...earlier, ...(drafts.data?.items ?? [])].map((r) => [r.id, r])).values(),
   ];
-  const [destination, setDestination] = useState(changes?.destination ?? 'new');
-  const [editedTitle, setTitle] = useState<string | null>(changes?.title ?? null);
+  const [chosenDraft, setDestination] = useState(
+    changes?.destination === 'new' ? '' : (changes?.destination ?? ''),
+  );
+
+  const destination =
+    chosenDraft || (list.length === 1 && !drafts.data?.next_cursor ? list[0].id : '');
   const asideIndex = 1 + older.length;
   const availableAside =
     setAside?.filter((f) => !current.findings.some((item) => item.id === f.id)) ?? [];
@@ -423,27 +433,23 @@ function DraftPicker({
     if (ids.length) selections.push({ ...base, mode: 'selected', ids });
   });
   const num = selections.reduce((n, s) => n + (s.mode === 'selected' ? s.ids.length : count), 0);
-  const title =
-    editedTitle ??
-    ((progress ? current.context.question : selections[0]?.context.question) || 'Untitled report');
+  const title = list.find((r) => r.id === destination)?.title ?? '';
   const target = list.find((report) => report.id === destination);
   const targetInfo = target ? { report_id: target.id, expected_revision: target.revision } : {};
   const { result: preview, retry: retryPreview } = useReportOptions(
-    assembly && num && (destination === 'new' || target)
-      ? { groups: selections, ...targetInfo }
-      : null,
+    assembly && num && target ? { groups: selections, ...targetInfo } : null,
     count,
   );
   const [requestedOutput, chooseOutput] = useState<ExportKind | 'pdf'>(changes?.output ?? 'pdf');
   useEffect(() => {
     remember?.({
-      title: editedTitle,
+      title: null,
       destination,
       checked: [...checked],
       whole,
       output: requestedOutput,
     });
-  }, [remember, editedTitle, destination, checked, whole, requestedOutput]);
+  }, [remember, destination, checked, whole, requestedOutput]);
   const output =
     requestedOutput !== 'pdf' && preview?.data?.export_kinds.includes(requestedOutput)
       ? requestedOutput
@@ -451,7 +457,7 @@ function DraftPicker({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if ((!num && !progress) || !drafts.data || busy) return;
-    if (destination !== 'new' && !target) return;
+    if (!target) return;
     if (preparation.current || !accessToken) return;
     setPrepareError('');
     if (assembly) {
@@ -511,22 +517,11 @@ function DraftPicker({
       }
       large.evidence_set_id = preparedSet.current.id;
     }
-    const payload = target
-      ? {
-          expected_revision: target.revision,
-          contexts: progress ? [current.context] : selections.map((s) => s.context),
-          add_groups: selections,
-        }
-      : {
-          title: title.trim() || 'Untitled report',
-          contexts: progress ? [current.context] : selections.map((s) => s.context),
-          groups: selections,
-        };
-    const r = await write<ReportDetail>(
-      target ? 'reports/' + target.id + '/draft' : 'reports',
-      target ? 'PUT' : 'POST',
-      payload,
-    );
+    const r = await write<ReportDetail>('reports/' + target.id + '/draft', 'PUT', {
+      expected_revision: target.revision,
+      contexts: progress ? [current.context] : selections.map((s) => s.context),
+      add_groups: selections,
+    });
     if (r) done(r);
   }
   const hasPicksInCurrentGroup = current.findings.length > 0 || mode === 'all_filtered';
@@ -546,15 +541,6 @@ function DraftPicker({
       {drafts.loading && <p role="status">Loading drafts…</p>}
       {inline ? (
         <>
-          <label className="wk-check">
-            <input
-              type="radio"
-              name="reportDestination"
-              checked={destination === 'new'}
-              onChange={() => setDestination('new')}
-            />
-            New report
-          </label>
           {list.map((item) => (
             <label className="wk-check" key={item.id}>
               <input
@@ -575,7 +561,7 @@ function DraftPicker({
               value={destination}
               onChange={setDestination}
               options={[
-                { value: 'new', label: 'New draft' },
+                { value: '', label: 'Choose a draft' },
                 ...list.map((report) => ({
                   value: report.id,
                   label: report.title,
@@ -597,17 +583,7 @@ function DraftPicker({
           More drafts
         </button>
       )}
-      {destination === 'new' && (
-        <label className="wk-field">
-          {inline ? 'Title' : 'Report title'}
-          <input
-            className="f-field"
-            maxLength={240}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </label>
-      )}
+      {drafts.data && !list.length && <p>No report drafts available</p>}
     </>
   );
   const form = (
@@ -716,7 +692,9 @@ function DraftPicker({
         <button
           type="submit"
           className="f-btn"
-          disabled={busy || (!num && !progress) || !drafts.data || (!!assembly && !preview?.data)}
+          disabled={
+            busy || !target || (!num && !progress) || !drafts.data || (!!assembly && !preview?.data)
+          }
         >
           {busy
             ? 'Saving…'

@@ -254,7 +254,10 @@ export function loadCommittees(keys: readonly string[]): Loader<Held<CommitteeRe
     const answers = await Promise.all(
       keys.map(async (key): Promise<Held<CommitteeRegister> | null> => {
         const answer = await get<CommitteeRegister>(
-          apiPath(['committees', key, 'finance'], { year, include_confirmation: 'false' }),
+          apiPath(['committees', key, 'finance'], {
+            year,
+            include_confirmation: 'false',
+          }),
         );
         if (answer.state === 'failed') return null;
         return { key, record: answer.state === 'ok' ? answer.data : null };
@@ -298,14 +301,29 @@ function paymentEvidence(
   file: string,
   fetchedAt: string | null,
   sourceUrl: string | null,
+  payment?: GivenPayment,
 ): Evidence {
   return {
     title,
     authority: BOARD,
     rows: [
       { label: 'Saved source', value: file },
+      ...(payment
+        ? [
+            { label: 'Record', value: String(payment.record_number) },
+            {
+              label: 'Filed amount',
+              value: payment.amount === null ? AMOUNT_MISSING : '$' + payment.amount,
+            },
+          ]
+        : []),
       ...(fetchedAt
-        ? [{ label: 'Source version', value: `Copy of ${centralDateLabel(fetchedAt)}` }]
+        ? [
+            {
+              label: 'Source version',
+              value: `Copy of ${centralDateLabel(fetchedAt)}`,
+            },
+          ]
         : []),
     ],
     quote: 'No saved source excerpt is held for this record',
@@ -349,9 +367,15 @@ function committeeHref(
   };
 }
 
+export interface GiftRow extends ProfileRow {
+  recipientKey: string;
+  filingYear: number | null;
+  filedAmount: string | null;
+}
+
 /** Political giving: each contribution this organization made, 1 row each, never added. */
 export function givingRows(loads: ReadonlyArray<SpellingLoad<GivenPayment>>, here: string) {
-  const rows: ProfileRow[] = [];
+  const rows: GiftRow[] = [];
   for (const load of loads) {
     const linkable = new Set(load.linkable);
     for (const payment of load.payments) {
@@ -375,6 +399,11 @@ export function givingRows(loads: ReadonlyArray<SpellingLoad<GivenPayment>>, her
       rows.push({
         key: `give|${load.key}|${payment.record_number}`,
         title: committee,
+        recipientKey: payment.recipient_registration_number
+          ? 'account:' + payment.recipient_registration_number
+          : 'name:' + committee,
+        filingYear: payment.year,
+        filedAmount: payment.amount,
         note: [
           formatDay(payment.received_on) ?? DATE_MISSING,
           payment.receipt_type,
@@ -390,6 +419,7 @@ export function givingRows(loads: ReadonlyArray<SpellingLoad<GivenPayment>>, her
           PAYMENT_FILE_LABELS.contributions,
           load.fetchedAt,
           load.sourceUrl,
+          payment,
         ),
         latest: payment.received_on,
       });
@@ -398,7 +428,7 @@ export function givingRows(loads: ReadonlyArray<SpellingLoad<GivenPayment>>, her
   return newestFirst(rows);
 }
 
-function newestFirst(rows: ProfileRow[]): ProfileRow[] {
+function newestFirst<T extends ProfileRow>(rows: T[]): T[] {
   return rows.sort((a, b) => {
     if (a.latest === b.latest) return a.title.localeCompare(b.title);
     if (!a.latest) return 1;
@@ -424,7 +454,11 @@ export function filingYearsLabel(years: ReadonlyArray<number>): string | null {
  * year(s) …"); else it reads "Reporting period incomplete". Refunds keep their sign.
  */
 export function eligibleTotal(
-  rows: ReadonlyArray<{ amount: string | null; date: string | null; year: number | null }>,
+  rows: ReadonlyArray<{
+    amount: string | null;
+    date: string | null;
+    year: number | null;
+  }>,
 ): { amount: string | null; label: string; period: string } {
   const sum = sumAmounts(rows.map((row) => row.amount));
   const dates = rows.every((row) => Boolean(row.date && formatDay(row.date)));

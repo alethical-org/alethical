@@ -182,7 +182,7 @@ export function RaceWatch() {
               to: '/research/elections',
             })}
           />
-          <h1 tabIndex={-1}>Race watch</h1>
+          <h1 tabIndex={-1}>Compare filings</h1>
           <p>Compare independent spending at two filing cutoffs</p>
           {records && (
             <section className="inv-card">

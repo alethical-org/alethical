@@ -210,3 +210,21 @@ def lobbyists(
             name_match=indexed_discovery_match,
         )
     }
+
+
+@router.get("/record-lookup")
+def record_lookup(
+    q: str = Query(min_length=2, max_length=200, pattern=r"^[^\x00]*$"),
+    limit: int = Query(12, ge=1, le=25),
+    db: Session = Depends(get_db),
+):
+    from alethical.api.services.finance_record_lookup import lookup
+
+    typed = q.strip()
+    if len(typed) < 2:
+        raise HTTPException(422, "Enter at least 2 characters")
+    return {
+        "data": lookup(
+            db, typed, search_data(db, typed.lstrip("#") or typed, limit), limit
+        )
+    }

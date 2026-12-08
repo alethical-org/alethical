@@ -17,41 +17,63 @@ import { AppShell } from './shell/AppShell';
 import './ui/finance.css';
 
 const OfficerRecords = lazyScreen(() =>
-  import('./pages/roles/OfficerRecords').then((m) => ({ default: m.OfficerRecords })),
+  import('./pages/roles/OfficerRecords').then((m) => ({
+    default: m.OfficerRecords,
+  })),
 );
 const RaceWatch = lazyScreen(() =>
   import('./investigation/RaceWatch').then((m) => ({ default: m.RaceWatch })),
 );
 const VendorNames = lazyScreen(() =>
-  import('./investigation/VendorNames').then((m) => ({ default: m.VendorNames })),
+  import('./investigation/VendorNames').then((m) => ({
+    default: m.VendorNames,
+  })),
 );
 const ResearchTopic = lazyScreen(() =>
-  import('./investigation/ResearchTopic').then((m) => ({ default: m.ResearchTopic })),
+  import('./investigation/ResearchTopic').then((m) => ({
+    default: m.ResearchTopic,
+  })),
 );
 const Investigation = lazyScreen(() =>
-  import('./investigation/Investigation').then((m) => ({ default: m.Investigation })),
+  import('./investigation/Investigation').then((m) => ({
+    default: m.Investigation,
+  })),
 );
 const ResearchDirectory = lazyScreen(() =>
-  import('./investigation/ResearchDirectory').then((m) => ({ default: m.ResearchDirectory })),
+  import('./investigation/ResearchDirectory').then((m) => ({
+    default: m.ResearchDirectory,
+  })),
 );
 const SourceDocument = lazyScreen(() =>
-  import('./investigation/SourceDocument').then((m) => ({ default: m.SourceDocument })),
+  import('./investigation/SourceDocument').then((m) => ({
+    default: m.SourceDocument,
+  })),
 );
 const WorkspacePage = lazyScreen(() =>
-  import('./workspace/WorkspacePage').then((m) => ({ default: m.WorkspacePage })),
+  import('./workspace/WorkspacePage').then((m) => ({
+    default: m.WorkspacePage,
+  })),
 );
 
 const ElectionSource = lazyScreen(() =>
-  import('./pages/elections/Source').then((module) => ({ default: module.ElectionSource })),
+  import('./pages/elections/Source').then((module) => ({
+    default: module.ElectionSource,
+  })),
 );
 const PaymentsUnderName = lazyScreen(() =>
-  import('./pages/PaymentsUnderName').then((module) => ({ default: module.PaymentsUnderName })),
+  import('./pages/PaymentsUnderName').then((module) => ({
+    default: module.PaymentsUnderName,
+  })),
 );
 const MoneyByRace = lazyScreen(() =>
-  import('./pages/MoneyByRace').then((module) => ({ default: module.MoneyByRace })),
+  import('./pages/MoneyByRace').then((module) => ({
+    default: module.MoneyByRace,
+  })),
 );
 const LegacyVendors = lazyScreen(() =>
-  import('./investigation/LegacyVendors').then((m) => ({ default: m.LegacyVendors })),
+  import('./investigation/LegacyVendors').then((m) => ({
+    default: m.LegacyVendors,
+  })),
 );
 const Lobbying = lazyScreen(() =>
   import('./pages/Lobbying').then((module) => ({ default: module.Lobbying })),
@@ -63,31 +85,47 @@ const Principal = lazyScreen(() =>
   import('./pages/Principal').then((module) => ({ default: module.Principal })),
 );
 const Organization = lazyScreen(() =>
-  import('./pages/Organization').then((module) => ({ default: module.Organization })),
+  import('./pages/Organization').then((module) => ({
+    default: module.Organization,
+  })),
 );
 const DonorsByEmployer = lazyScreen(() =>
-  import('./pages/DonorsByEmployer').then((module) => ({ default: module.DonorsByEmployer })),
+  import('./pages/DonorsByEmployer').then((module) => ({
+    default: module.DonorsByEmployer,
+  })),
 );
 const SearchResults = lazyScreen(() =>
-  import('./pages/Search').then((module) => ({ default: module.SearchResults })),
+  import('./search/RecordLookup').then((module) => ({
+    default: module.LookupPage,
+  })),
 );
 const MediaBuys = lazyScreen(() =>
   import('./pages/MediaBuys').then((module) => ({ default: module.MediaBuys })),
 );
 const CheckStationFiles = lazyScreen(() =>
-  import('./pages/CheckStationFiles').then((module) => ({ default: module.CheckStationFiles })),
+  import('./pages/CheckStationFiles').then((module) => ({
+    default: module.CheckStationFiles,
+  })),
 );
 const StationFile = lazyScreen(() =>
-  import('./pages/StationFile').then((module) => ({ default: module.StationFile })),
+  import('./pages/StationFile').then((module) => ({
+    default: module.StationFile,
+  })),
 );
 const StationFolder = lazyScreen(() =>
-  import('./pages/StationRecords').then((module) => ({ default: module.StationFolder })),
+  import('./pages/StationRecords').then((module) => ({
+    default: module.StationFolder,
+  })),
 );
 const TVStation = lazyScreen(() =>
-  import('./pages/StationRecords').then((module) => ({ default: module.TVStation })),
+  import('./pages/StationRecords').then((module) => ({
+    default: module.TVStation,
+  })),
 );
 const PrintedAgency = lazyScreen(() =>
-  import('./pages/StationRecords').then((module) => ({ default: module.PrintedAgency })),
+  import('./pages/StationRecords').then((module) => ({
+    default: module.PrintedAgency,
+  })),
 );
 const People = lazyScreen(() =>
   import('./pages/People').then((module) => ({ default: module.People })),
@@ -96,25 +134,37 @@ const Person = lazyScreen(() =>
   import('./pages/Person').then((module) => ({ default: module.Person })),
 );
 const MoneyConnections = lazyScreen(() =>
-  import('./pages/MoneyConnections').then((module) => ({ default: module.MoneyConnections })),
+  import('./pages/MoneyConnections').then((module) => ({
+    default: module.MoneyConnections,
+  })),
 );
 const CandidateProfile = lazyScreen(() =>
-  import('./pages/Candidate').then((module) => ({ default: module.CandidateProfile })),
+  import('./pages/Candidate').then((module) => ({
+    default: module.CandidateProfile,
+  })),
 );
 const LegislatorProfile = lazyScreen(() =>
-  import('./pages/Legislator').then((module) => ({ default: module.LegislatorProfile })),
+  import('./pages/Legislator').then((module) => ({
+    default: module.LegislatorProfile,
+  })),
 );
 const CampaignMoney = lazyScreen(() =>
-  import('./pages/CampaignMoney').then((module) => ({ default: module.CampaignMoney })),
+  import('./pages/CampaignMoney').then((module) => ({
+    default: module.CampaignMoney,
+  })),
 );
 const Committee = lazyScreen(() =>
   import('./pages/Committee').then((module) => ({ default: module.Committee })),
 );
 const CommitteeMembers = lazyScreen(() =>
-  import('./pages/CommitteeMembers').then((module) => ({ default: module.CommitteeMembers })),
+  import('./pages/CommitteeMembers').then((module) => ({
+    default: module.CommitteeMembers,
+  })),
 );
 const Legislation = lazyScreen(() =>
-  import('./pages/Legislation').then((module) => ({ default: module.Legislation })),
+  import('./pages/Legislation').then((module) => ({
+    default: module.Legislation,
+  })),
 );
 const Bill = lazyScreen(() => import('./pages/Bill').then((module) => ({ default: module.Bill })));
 const RollCall = lazyScreen(() =>
@@ -122,7 +172,14 @@ const RollCall = lazyScreen(() =>
 );
 
 /** Each built signed-in screen. A route missing here answers "not found". */
+const Following = lazyScreen(() =>
+  import('./following/FollowingPage').then((module) => ({
+    default: module.FollowingPage,
+  })),
+);
+
 const SCREENS: Partial<Record<RouteName, (match: RouteMatch) => ReactNode>> = {
+  following: () => <Following />,
   home: () => <FinanceHome />,
   'race-watch': () => <RaceWatch />,
   'vendor-names': () => <VendorNames />,
@@ -154,7 +211,7 @@ const SCREENS: Partial<Record<RouteName, (match: RouteMatch) => ReactNode>> = {
   organization: (match) => <Organization match={match} />,
   employers: (match) => <DonorsByEmployer match={match} />,
   employer: (match) => <DonorsByEmployer match={match} />,
-  search: (match) => <SearchResults match={match} />,
+  search: () => <SearchResults />,
   officers: (match) => <OfficerRecords match={match} />,
   officer: (match) => <OfficerRecords match={match} />,
   legislators: (match) => <People match={match} />,
@@ -183,7 +240,7 @@ export function App() {
     found?.route.name === 'station-file' ||
     found?.route.name === 'identities';
   const match = found && isBuilt(found.route.name) && (!editorOnly || canEdit) ? found : null;
-  const signedOutRoute = match?.route.signedOut === true;
+  const signedOutRoute = match?.route.signedOut === true || match?.route.name === 'following';
   const retiredInvestorRoute = match?.route.name === 'investor-access';
 
   // A page's own title only once the reader can see that page.
@@ -228,6 +285,12 @@ export function App() {
   if (retiredInvestorRoute) return eager(<Checking />);
   if (match?.route.name === 'sign-in') return eager(<SignIn />);
   if (match?.route.name === 'investors') return eager(<Investors />);
+  if (match?.route.name === 'following' && status === 'signed-out')
+    return (
+      <DeferredScreen resetKey="following-signed-out" onReady={ready}>
+        <Following />
+      </DeferredScreen>
+    );
   if (match?.route.name === 'auth-return') return eager(<AuthReturn />);
   if (status === 'loading' || status === 'checking' || status === 'signed-out')
     return eager(<Checking />);

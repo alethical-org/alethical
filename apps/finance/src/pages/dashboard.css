@@ -1,0 +1,65 @@
+.dashboard {
+  display: grid;
+  align-items: start;
+  gap: 32px;
+  max-width: 1536px;
+  margin-inline: auto;
+}
+.dashboard-body {
+  min-width: 0;
+  display: grid;
+  gap: 32px;
+}
+.dashboard-body h1,
+.dashboard-body h2 {
+  margin-top: 0;
+}
+.dashboard-body .inv-research-region {
+  margin: 0;
+}
+.dashboard-search {
+  display: flex;
+  gap: 8px;
+  position: relative;
+}
+.dashboard-search .f-field {
+  min-width: 0;
+  flex: 1;
+}
+.dashboard-suggestions {
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  z-index: var(--z-dropdown, 10);
+}
+@media (min-width: 1100px) {
+  .dashboard:has(> .wk-nav) {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+}
+@media (max-width: 1099px) {
+  .dashboard > .wk-nav {
+    display: none;
+  }
+}
+.record-options {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 4px;
+  background: white;
+  border: 1px solid #bac6cc;
+  border-radius: 6px;
+  box-shadow: 0 8px 20px #14233022;
+  max-height: min(45dvh, 30rem);
+  overflow: auto;
+}
+.record-options li {
+  padding: 10px 12px;
+  min-height: 44px;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+.record-options li:hover,
+.record-options li[aria-selected='true'] {
+  background: #eaf4f7;
+}

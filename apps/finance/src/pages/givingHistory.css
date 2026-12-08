@@ -1,0 +1,82 @@
+.giving-history {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.giving-history h2,
+.giving-history h3,
+.giving-history ul {
+  margin: 0;
+}
+.giving-history ul {
+  list-style: none;
+  padding: 0;
+}
+.giving-history select,
+.giving-history button {
+  min-height: 44px;
+  font: inherit;
+}
+.giving-history a:hover,
+.giving-history .f-link:hover {
+  text-decoration: underline;
+}
+.giving-recipients,
+.giving-rows {
+  display: grid;
+  gap: 8px;
+}
+.giving-recipients li,
+.giving-rows li {
+  padding: 12px 16px;
+  background: white;
+  border: 1px solid #d4dade;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.giving-recipients li > div,
+.giving-recipients button,
+.giving-history nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+.giving-recipients button {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+}
+.giving-recipients button[aria-pressed='true'],
+.giving-recipients button:hover {
+  background: #eaf4f7;
+  border-color: #0e6a82;
+}
+.giving-track {
+  display: block;
+  flex: 1;
+  height: 14px;
+  overflow: hidden;
+  background: #e6ebef;
+  border-radius: 3px;
+}
+.giving-track span {
+  display: block;
+  height: 100%;
+  background: #0e6a82;
+}
+.giving-rows li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.giving-rows .f-link {
+  margin-left: auto;
+}
+.giving-history small {
+  color: #4a5661;
+}

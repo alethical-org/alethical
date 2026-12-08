@@ -5,7 +5,7 @@ import { useFinanceSession } from '../auth/session';
 import { clearSavedScroll, Link, navigate, useLocation } from '../router';
 import { hrefFor, isBuilt, type NavSection, type RouteName } from '../routes';
 import { useBand } from '../ui/band';
-import { HeaderSearch, SearchIcon } from './HeaderSearch';
+import { workspaceDestinations } from '../workspace/WorkspaceNav';
 import { Logo } from '../parts/Logo';
 import './accountMenu.css';
 
@@ -48,8 +48,6 @@ export function AppShell({ section, children }: { section?: NavSection; children
   const { email, signOut, canUseWorkspace } = useFinanceSession();
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const searchButton = useRef<HTMLButtonElement>(null);
   const accountButton = useRef<HTMLButtonElement>(null);
   const accountWrap = useRef<HTMLDivElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -60,17 +58,14 @@ export function AppShell({ section, children }: { section?: NavSection; children
   useEffect(() => {
     setMenuOpen(false);
     setAccountOpen(false);
-    setSearchOpen(false);
   }, [location.pathname, band]);
 
   useEffect(() => {
-    if (!menuOpen && !accountOpen && !searchOpen) return;
+    if (!menuOpen && !accountOpen) return;
     function onKey(event: KeyboardEvent) {
       if (event.key !== 'Escape') return;
       if (accountOpen) accountButton.current?.focus();
       if (menuOpen) menuButton.current?.focus();
-      if (searchOpen) searchButton.current?.focus();
-      setSearchOpen(false);
       setAccountOpen(false);
       setMenuOpen(false);
     }
@@ -79,7 +74,6 @@ export function AppShell({ section, children }: { section?: NavSection; children
       if (accountOpen && !accountWrap.current?.contains(target)) setAccountOpen(false);
       if (!header.current?.contains(target)) {
         setMenuOpen(false);
-        setSearchOpen(false);
       }
     }
     document.addEventListener('keydown', onKey);
@@ -88,11 +82,9 @@ export function AppShell({ section, children }: { section?: NavSection; children
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('pointerdown', onPointer);
     };
-  }, [accountOpen, menuOpen, searchOpen]);
+  }, [accountOpen, menuOpen]);
 
   const isPhone = band === 'phone';
-  const from = location.pathname + location.search;
-  const showSearch = !['/home', '/investigate', '/search'].includes(location.pathname);
   const familyNav = (
     <nav aria-label="Main" className="f-nav-families">
       {items.map((item) => (
@@ -118,26 +110,6 @@ export function AppShell({ section, children }: { section?: NavSection; children
           <Lockup />
           {band === 'computer' && familyNav}
           {band !== 'computer' && <div className="f-nav-spacer" />}
-          {showSearch &&
-            (band === 'computer' ? (
-              <HeaderSearch key={location.pathname} band={band} from={from} />
-            ) : (
-              <button
-                ref={searchButton}
-                className="f-nav-account-button"
-                aria-label="Search records"
-                aria-expanded={searchOpen}
-                aria-controls={searchOpen ? 'nav-search-row' : undefined}
-                onClick={() => {
-                  setSearchOpen((value) => !value);
-                  setMenuOpen(false);
-                  setAccountOpen(false);
-                }}
-              >
-                <SearchIcon />
-                {band === 'tablet' && 'Search records'}
-              </button>
-            ))}
           {!isPhone && (
             <div className="f-nav-account" ref={accountWrap}>
               <button
@@ -147,7 +119,6 @@ export function AppShell({ section, children }: { section?: NavSection; children
                 aria-controls="account-menu"
                 className="f-nav-account-button"
                 onClick={() => {
-                  setSearchOpen(false);
                   setAccountOpen((value) => !value);
                   setMenuOpen(false);
                 }}
@@ -165,11 +136,12 @@ export function AppShell({ section, children }: { section?: NavSection; children
               </button>
               {accountOpen && (
                 <div id="account-menu" className="f-nav-account-menu">
-                  {canUseWorkspace && (
-                    <Link to={hrefFor('reports')} className="f-nav-menuitem">
-                      My Reports
-                    </Link>
-                  )}
+                  {canUseWorkspace &&
+                    workspaceDestinations.map(([route, label]) => (
+                      <Link key={route} to={hrefFor(route)} className="f-nav-menuitem">
+                        {label}
+                      </Link>
+                    ))}
                   {email && (
                     <div className="f-nav-account-who">
                       <div className="f-label">SIGNED IN AS</div>
@@ -195,7 +167,6 @@ export function AppShell({ section, children }: { section?: NavSection; children
               aria-expanded={menuOpen}
               className="f-nav-icon"
               onClick={() => {
-                setSearchOpen(false);
                 setMenuOpen((value) => !value);
                 setAccountOpen(false);
               }}
@@ -212,9 +183,6 @@ export function AppShell({ section, children }: { section?: NavSection; children
           )}
         </div>
         {band === 'tablet' && familyNav}
-        {showSearch && searchOpen && band !== 'computer' && (
-          <HeaderSearch band={band} from={from} />
-        )}
         {menuOpen && isPhone && (
           <nav aria-label="Main" className="f-nav-phone-menu">
             {items.map((item) => (
@@ -229,11 +197,12 @@ export function AppShell({ section, children }: { section?: NavSection; children
             ))}
             <div className="f-nav-rule f-nav-rule-dark" />
             <section aria-label="Account">
-              {canUseWorkspace && (
-                <Link to={hrefFor('reports')} className="f-nav-phone-link">
-                  My Reports
-                </Link>
-              )}
+              {canUseWorkspace &&
+                workspaceDestinations.map(([route, label]) => (
+                  <Link key={route} to={hrefFor(route)} className="f-nav-phone-link">
+                    {label}
+                  </Link>
+                ))}
               {email && (
                 <div className="f-nav-phone-who">
                   <div className="f-label">SIGNED IN AS</div>

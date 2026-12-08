@@ -5,15 +5,19 @@ import { useBand } from '../ui/band';
 import { apiPath, useRead } from '../api/read';
 import { useFinanceSession } from '../auth/session';
 import { publicCopyHref, citationAction } from '../sourceLinks';
-import { Link, useLocation } from '../router';
+import { Link, navigate, useLocation } from '../router';
 import { returnTarget, withFrom } from '../returnContext';
 import { useLiveSearch } from '../search/useLiveSearch';
 import { useAddressState } from '../ui/addressState';
 import { formatMoney, formatDay } from '../ui/money';
-import { Arrow, BackLink, SourcesAndUpdates } from '../ui/parts';
+import { BackLink, SourcesAndUpdates } from '../ui/parts';
 import { hrefFor } from '../routes';
 import { KeepFindings, SaveSearch, type FindingChoice } from '../workspace/actions';
-import { VendorRanking } from './VendorRanking';
+import { DonorLookup } from './DonorLookup';
+import { FollowControl } from '../following/FollowControl';
+import { VendorJourney } from './VendorJourney';
+import { CampaignFinanceResearch, PcrResearch } from './AccountResearch';
+import { sections } from './researchSections';
 import { topicBySlug } from './researchTopics';
 import './investigation.css';
 import './researchTopic.css';
@@ -43,6 +47,7 @@ type RecordRow = {
   fields: Record<string, string | number | boolean | null>;
   citations: Citation[];
   qualifications: string[];
+  profiles?: { id: string; name: string; path: string }[];
 };
 type Result = {
   sort_options?: { id: string; label: string }[];
@@ -87,12 +92,21 @@ const fields: Record<string, string> = {
   with_pdf: 'With a filing PDF',
   committees_with_roster: 'Committees with rosters',
 };
-type RowLabel = { singular: string; plural?: string; heading?: string; search?: string };
+type RowLabel = {
+  singular: string;
+  plural?: string;
+  heading?: string;
+  search?: string;
+};
 const overviewLabels: Record<string, RowLabel> = {
   'campaign-finance': { singular: 'account type', search: 'Account type' },
   donors: { singular: 'contributor type', search: 'Contributor type' },
   lobbying: { singular: 'reporting year', search: 'Organization name' },
-  pcr: { singular: 'annual summary', plural: 'annual summaries', search: 'Year or summary type' },
+  pcr: {
+    singular: 'annual summary',
+    plural: 'annual summaries',
+    search: 'Year or summary type',
+  },
   elections: { singular: 'election', search: 'Election ID or date' },
   bills: { singular: 'session', search: 'Session name' },
 };
@@ -112,7 +126,10 @@ const tabLabels: Record<string, RowLabel> = {
     heading: 'Payer and payee',
     search: 'Payer, payee or purpose',
   },
-  filings: { singular: 'filing', search: 'Report, committee or registration number' },
+  filings: {
+    singular: 'filing',
+    search: 'Report, committee or registration number',
+  },
   individuals: { singular: 'individual donor name', heading: 'Name as filed' },
   organizations: { singular: 'organization name', heading: 'Name as filed' },
   recipients: { singular: 'recipient', search: 'Recipient name' },
@@ -122,14 +139,21 @@ const tabLabels: Record<string, RowLabel> = {
     search: 'Contributor or recipient',
   },
   lobbyists: { singular: 'lobbyist' },
-  'clients-and-organizations': { singular: 'client organization', heading: 'Client organization' },
+  'clients-and-organizations': {
+    singular: 'client organization',
+    heading: 'Client organization',
+  },
   'reported-spending': {
     singular: 'spending report',
     heading: 'Reporting organization',
     search: 'Organization name',
   },
   registrations: { singular: 'registration', heading: 'Lobbyist' },
-  payments: { singular: 'payment', heading: 'Payer and payee', search: 'Payer, payee or purpose' },
+  payments: {
+    singular: 'payment',
+    heading: 'Payer and payee',
+    search: 'Payer, payee or purpose',
+  },
   'paying-committees': { singular: 'paying committee' },
   'participating-committees': { singular: 'participating committee' },
   'reported-contributions': {
@@ -147,20 +171,37 @@ const tabLabels: Record<string, RowLabel> = {
     plural: 'annual summaries',
     search: 'Year or summary type',
   },
-  'races-and-candidates': { singular: 'race', search: 'Race, candidate or district' },
+  'races-and-candidates': {
+    singular: 'race',
+    search: 'Race, candidate or district',
+  },
   results: { singular: 'race', search: 'Race, candidate or district' },
   districts: { singular: 'district' },
-  'historical-elections': { singular: 'election', search: 'Election ID or date' },
+  'historical-elections': {
+    singular: 'election',
+    search: 'Election ID or date',
+  },
   bills: { singular: 'bill', search: 'Bill number or title' },
-  authors: { singular: 'authorship', heading: 'Author', search: 'Author, bill number or title' },
+  authors: {
+    singular: 'authorship',
+    heading: 'Author',
+    search: 'Author, bill number or title',
+  },
   committees: { singular: 'committee', search: 'Committee name or code' },
-  votes: { singular: 'vote', heading: 'Bill', search: 'Bill number, title or motion' },
+  votes: {
+    singular: 'vote',
+    heading: 'Bill',
+    search: 'Bill number, title or motion',
+  },
   'all-filings': {
     singular: 'filing',
     search: 'Filename, folder, station, provider or FCC file ID',
   },
   advertisers: { singular: 'advertiser folder', heading: 'Advertiser folder' },
-  'stations-and-providers': { singular: 'station or provider', plural: 'stations and providers' },
+  'stations-and-providers': {
+    singular: 'station or provider',
+    plural: 'stations and providers',
+  },
 };
 const counts = new Set([
   'registrations',
@@ -228,28 +269,11 @@ function researchSourceGroups(items: RecordRow[]) {
       );
     }
   }
-  return Array.from(bySource, ([source, dates]) => ({ source, items: [...dates] }));
+  return Array.from(bySource, ([source, dates]) => ({
+    source,
+    items: [...dates],
+  }));
 }
-const expertise: Record<string, [string, string][]> = {
-  'campaign-finance': [
-    ['Committees and funds', '/money?directory=committees'],
-    ['Explore money connections', '/money/connections'],
-  ],
-  donors: [['Donors by employer', '/money/employers']],
-  lobbying: [
-    ['Registered lobbyists', '/lobbying?tab=lobbyists'],
-    ['Lobbying clients', '/lobbying?tab=principals'],
-  ],
-  vendors: [['Compare vendor names', '/money/vendor-names']],
-  elections: [
-    ['Candidates', '/candidates'],
-    ['Money by race', '/money/races/house'],
-    ['Race watch', '/elections/race-watch'],
-    ['Campaign finance', '/research/campaign-finance'],
-  ],
-  bills: [['Legislators', '/legislators?service=current']],
-  'media-buys': [['FCC filings and original PDFs', '/media-buys']],
-};
 const label = (name: string) =>
   fields[name] ?? name.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
 function value(key: string, v: RecordRow['fields'][string]) {
@@ -307,6 +331,14 @@ function rowName(topic: string, tab: string, row: RecordRow) {
 }
 
 export function ResearchTopic({ topic }: { topic: string }) {
+  const location = useLocation();
+  const tab = new URLSearchParams(location.search).get('tab');
+  if (topic === 'campaign-finance' && tab !== 'filings') return <CampaignFinanceResearch />;
+  if (topic === 'pcr') return <PcrResearch />;
+  return <RecordTopic topic={topic} />;
+}
+
+function RecordTopic({ topic }: { topic: string }) {
   const [state, set] = useAddressState(defaults);
   const location = useLocation(),
     position = location.pathname + location.search;
@@ -314,9 +346,10 @@ export function ResearchTopic({ topic }: { topic: string }) {
   const [draft, update, apply] = useLiveSearch(state.q, position, (q) =>
     set({ q, offset: '', version: '' }),
   );
-  const delegated = topic === 'vendors' && (!state.tab || state.tab === 'who-received-the-money');
+  const delegated = topic === 'vendors';
   const path = apiPath(['finance', 'research', topic], {
     ...state,
+    ...(delegated ? { tab: 'who-received-the-money', q: '', payer: '', year: '', sort: '' } : {}),
     navigation_only: delegated || undefined,
   });
   const read = useRead<Result>(path, {
@@ -331,7 +364,9 @@ export function ResearchTopic({ topic }: { topic: string }) {
       name: 'Research',
       to: '/research',
     };
-  const active = data?.active_tab ?? (state.tab || held?.active_tab || ''),
+  const active = delegated
+      ? state.tab || 'overview'
+      : (data?.active_tab ?? (state.tab || held?.active_tab || '')),
     tab = held?.tabs.find((t) => t.id === active)?.label;
   const rowLabel = (active === 'overview' ? overviewLabels[topic] : tabLabels[active]) ?? {
     singular: 'record',
@@ -424,12 +459,17 @@ export function ResearchTopic({ topic }: { topic: string }) {
           <h1 tabIndex={-1}>{title}</h1>
           {topicBySlug[topic] && <p>{topicBySlug[topic].description}</p>}
         </header>
-        {held && (
+        {(sections[topic] || held) && (
           <Tabs
             label={title + ' sections'}
-            value={active}
-            tabs={held.tabs.map((t) => ({ value: t.id, label: t.label }))}
+            value={active === 'authors' ? 'bills' : active}
+            tabs={sections[topic] ?? held!.tabs.map((t) => ({ value: t.id, label: t.label }))}
             onChange={(tab) => {
+              const external = sections[topic]?.find((s) => s.value === tab)?.path;
+              if (external) {
+                navigate(withFrom(external, position));
+                return;
+              }
               toggleFilters(false);
               next({
                 tab,
@@ -452,8 +492,46 @@ export function ResearchTopic({ topic }: { topic: string }) {
             {data.total === 0 ? 'No sessions found' : 'Session figures are unavailable'}
           </p>
         )}
+        {topic === 'donors' && active === 'overview' && (
+          <DonorLookup
+            from={position}
+            year={state.year}
+            query={location.searchParams.get('name') ?? ''}
+            change={(name) => {
+              const p = new URLSearchParams(location.search);
+              if (name) p.set('name', name);
+              else p.delete('name');
+              navigate(location.pathname + (p.size ? '?' + p : ''), {
+                replace: true,
+                preserveFocus: true,
+              });
+            }}
+          />
+        )}
         {overview && <ResearchOverview summary={overview} from={position} />}
-        {vendorRanking && <VendorRanking />}
+        {delegated && <VendorJourney tab={active} />}
+        {topic === 'bills' && (active === 'bills' || active === 'authors') && (
+          <Tabs
+            label="Browse bills"
+            value={active}
+            tabs={[
+              { value: 'bills', label: 'Bills' },
+              { value: 'authors', label: 'By author' },
+            ]}
+            onChange={(tab) => next({ tab })}
+          />
+        )}
+        {topic === 'elections' && active === 'races-and-candidates' && (
+          <Link to={withFrom('/candidates', position)}>Find a candidate</Link>
+        )}
+        {topic === 'lobbying' && active === 'lobbyists' && (
+          <Link to={withFrom('/lobbying?tab=lobbyists', position)}>Lobbyist activity</Link>
+        )}
+        {topic === 'lobbying' && active === 'clients-and-organizations' && (
+          <Link to={withFrom('/lobbying?tab=principals', position)}>
+            Browse by client type and industry
+          </Link>
+        )}
         <RecordContainer
           className={overviewRecords ? 'inv-overview-evidence' : undefined}
           open={(overviewRecords && Boolean(state.q || state.year || selected.size)) || undefined}
@@ -684,18 +762,6 @@ export function ResearchTopic({ topic }: { topic: string }) {
             </>
           )}
         </RecordContainer>
-        {(topic !== 'vendors' || vendorRanking) && expertise[topic] && (
-          <nav className="inv-topic-ways" aria-labelledby="topic-ways-heading">
-            <h2 id="topic-ways-heading">Other ways in</h2>
-            <div>
-              {expertise[topic].map(([name, url]) => (
-                <Link key={url} to={withFrom(url, position)}>
-                  {name} <Arrow />
-                </Link>
-              ))}
-            </div>
-          </nav>
-        )}
         {active === 'all-filings' && data?.filing_about && (
           <FilingGuide about={data.filing_about} />
         )}
@@ -786,6 +852,20 @@ function ResearchRows({
                 </span>
               )}
             {name}
+            {r.profiles?.map((profile) => (
+              <Link key={profile.id} to={withFrom(profile.path, position)}>
+                Confirmed records for {profile.name}
+              </Link>
+            ))}
+            {topic === 'donors' && tab === 'individuals' && r.path && (
+              <FollowControl
+                compact
+                role="donor"
+                subjectKind="spelling"
+                subjectKey={r.title}
+                label={r.title}
+              />
+            )}
             {tab === 'all-filings' && r.fields.folder && (
               <span className="inv-filing-context">{r.fields.folder}</span>
             )}

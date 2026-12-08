@@ -133,15 +133,14 @@ def sort_options(s):
         ]
     if s.tab in {"expenditures", "payments", "giving-history", "contributions"}:
         return [
-            {"id": "", "label": "Source order"},
-            {"id": "newest", "label": "Newest first"},
-            {"id": "amount", "label": "Largest amount first"},
+            {"id": "", "label": "Newest first"},
+            {"id": "amount", "label": "Largest amount"},
             {"id": "name", "label": "Name A–Z"},
         ]
     if s.tab == "reported-spending":
         return [
             {"id": "", "label": "Name A–Z"},
-            {"id": "amount", "label": "Largest amount first"},
+            {"id": "amount", "label": "Largest amount"},
         ]
     if s.tab in {
         "who-received-the-money",
@@ -158,6 +157,13 @@ def sort_options(s):
 
 
 def check(scope: ResearchScope) -> ResearchScope:
+    if scope.sort == "newest" and scope.tab in {
+        "payments",
+        "expenditures",
+        "giving-history",
+        "contributions",
+    }:
+        scope = scope.model_copy(update={"sort": ""})
     choices = tabs(scope.topic)
     tab = scope.tab or choices[0]["id"]
     if scope.kind != "research" or tab not in {t["id"] for t in choices}:
@@ -168,7 +174,12 @@ def check(scope: ResearchScope) -> ResearchScope:
         raise HTTPException(422, "This legislative filter is unavailable here")
     if scope.subject or scope.subject_kind:
         allowed = {
-            ("donors", "giving-history"): {"individuals", "organizations"},
+            ("donors", "giving-history"): {
+                "individuals",
+                "organizations",
+                "filed_type",
+                "type_missing",
+            },
             ("lobbying", "registrations"): {"client"},
             ("bills", "votes"): {"legislator"},
         }.get((scope.topic, tab), set())
@@ -290,7 +301,7 @@ def _money(db, s):
     if expenses and s.tab in {"payments", "expenditures"}:
         columns = _columns(
             e.row_number,
-            func.coalesce(e.vendor_name, "Recipient name unclear"),
+            func.coalesce(e.vendor_name, "Payee not listed"),
             _row=e.row_number,
             payer=e.committee_name,
             payer_registration=e.committee_reg_num,
@@ -369,7 +380,11 @@ def _money(db, s):
             filing_year=g.year,
         )
         stmt = select(*cols).where(g.snapshot_id == slot.snapshot_id)
-        if s.subject:
+        if s.subject_kind == "type_missing":
+            stmt = stmt.where(g.contrib_type.is_(None))
+        elif s.subject_kind == "filed_type":
+            stmt = stmt.where(g.contrib_type == s.subject)
+        elif s.subject:
             stmt = _donor_type(
                 stmt.where(g.contributor == s.subject), s.subject_kind, g
             )
@@ -410,6 +425,7 @@ def _money(db, s):
                 *_columns(
                     func.md5(func.jsonb_build_array(groups.c.filed_type).cast(String)),
                     func.coalesce(groups.c.filed_type, "Not given"),
+                    _type=groups.c.filed_type,
                     itemized_amount=groups.c.itemized_amount,
                     records=groups.c.records,
                 )
@@ -434,6 +450,7 @@ def _money(db, s):
     cols = _columns(
         func.md5(func.jsonb_build_array(entity).cast(String)),
         func.coalesce(title, "Not given"),
+        **({"_type": g.contrib_type} if s.tab == "overview" else {}),
         itemized_amount=_safe_sum(g.amount),
         records=func.count(),
         **(
@@ -452,9 +469,10 @@ def _money(db, s):
     )
     stmt = select(*cols).where(g.snapshot_id == slot.snapshot_id)
     stmt = _donor_type(stmt, s.tab, g)
-    stmt = _year(
-        _search(stmt, s.q, g.recipient if recipient else entity), g.year, s
-    ).group_by(entity)
+    search_fields = [g.recipient if recipient else entity]
+    if s.tab == "individuals":
+        search_fields.append(g.contrib_employer_name)
+    stmt = _year(_search(stmt, s.q, *search_fields), g.year, s).group_by(entity)
     return SourceList(
         stmt,
         version,
@@ -1068,6 +1086,15 @@ def _source_list(db, s):
 
 def _records(db, s):
     source = _source_list(db, s)
+    if (
+        source
+        and not s.sort
+        and s.tab in {"payments", "expenditures", "giving-history", "contributions"}
+    ):
+        date_key = (
+            "payment_date" if s.tab in {"expenditures", "payments"} else "received_on"
+        )
+        source.order = ("-" + date_key, "key")
     if source and s.sort:
         if s.sort == "name":
             source.order = ("title", "key")
@@ -1146,6 +1173,18 @@ def _record(s, src, row):
                 "tab": "giving-history",
                 "subject_kind": s.tab,
                 "subject": row["_filed_name"],
+                "version": version,
+                **({"year": s.year} if s.year else {}),
+            }
+        )
+    elif s.topic == "donors" and s.tab == "overview":
+        path = "/research/donors?" + urlencode(
+            {
+                "tab": "giving-history",
+                "subject_kind": "filed_type"
+                if row.get("_type") is not None
+                else "type_missing",
+                "subject": row.get("_type") or "Not given",
                 "version": version,
                 **({"year": s.year} if s.year else {}),
             }
@@ -1528,6 +1567,31 @@ def read(db, scope, *, limit=25, offset=0, version=None, ids=None, freeze=False)
         else:
             total = db.scalar(count_query)
     found = [_record(s, src, r) for r in rows]
+    if not freeze and s.topic == "donors" and s.tab == "individuals" and rows:
+        # A confirmation covers specific contributions. The printed-name aggregate
+        # retains its own scope even when one or more donors have confirmed rows.
+        claim, person = m.IdentityConfirmation, m.IdentityEntity
+        names = {r["_filed_name"] for r in rows if r.get("_filed_name")}
+        profiles = {}
+        for spelling, identifier, label in db.execute(
+            select(claim.record_key, person.id, person.name)
+            .join(person, person.id == claim.entity_id)
+            .where(
+                claim.active,
+                claim.record_kind == "donor_name",
+                claim.record_key.in_(names),
+                person.kind == "person",
+                person.status == "active",
+            )
+            .distinct()
+            .order_by(claim.record_key, person.name, person.id)
+        ):
+            profiles.setdefault(spelling, []).append(
+                {"id": str(identifier), "name": label, "path": f"/people/{identifier}"}
+            )
+        for record, original in zip(found, rows, strict=True):
+            if matches := profiles.get(original.get("_filed_name")):
+                record["profiles"] = matches
     if wanted is not None and wanted != {r["id"] for r in found}:
         raise HTTPException(422, "A selected record is outside this list")
     page = _page_shape(s, src.version, found, total, src.gaps, offset)

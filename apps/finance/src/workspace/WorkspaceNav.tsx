@@ -4,7 +4,8 @@ import { withFrom } from '../returnContext';
 import type { WorkspaceSummary } from './api';
 import './workspaceNav.css';
 
-const destinations = [
+export const workspaceDestinations = [
+  ['following', 'Following', undefined],
   ['saved-searches', 'Saved searches', 'saved_search_count'],
   ['reports', 'My Reports', 'report_count'],
 ] as const;
@@ -15,7 +16,7 @@ export function WorkspaceNav({
   counts,
 }: {
   variant?: 'dashboard';
-  active?: 'reports' | 'saved-searches';
+  active?: 'following' | 'reports' | 'saved-searches';
   counts?: Pick<WorkspaceSummary, 'saved_search_count' | 'report_count'>;
 }) {
   const location = useLocation();
@@ -24,7 +25,7 @@ export function WorkspaceNav({
       aria-label="Your workspace"
       className={variant === 'dashboard' ? 'wk-nav wk-nav-dashboard' : 'wk-nav'}
     >
-      {destinations.map(([route, title, key]) => (
+      {workspaceDestinations.map(([route, title, key]) => (
         <Link
           key={route}
           to={
@@ -41,7 +42,7 @@ export function WorkspaceNav({
           }
         >
           <span>{title}</span>
-          {!!counts?.[key] && <span className="wk-nav-count">{counts[key]}</span>}
+          {key && !!counts?.[key] && <span className="wk-nav-count">{counts[key]}</span>}
         </Link>
       ))}
     </nav>

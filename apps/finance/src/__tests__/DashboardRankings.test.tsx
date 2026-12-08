@@ -365,3 +365,28 @@ it('waits for the saved investigation before reading its ranking', async () => {
     false,
   );
 });
+
+it('shows both party choices above a long phone list and keeps an empty party reachable', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('max-width: 767'),
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  const donors = Array.from({ length: 50 }, (_, i) => makeRow(String(i), 'Donor ' + i));
+  try {
+    await open('party-donors', () => ({
+      ...base,
+      groups: [makeGroup('dfl', 'DFL', donors), makeGroup('republican', 'Republican', [])],
+    }));
+    const tab = byText<HTMLButtonElement>('[role="tab"]', 'Republican');
+    expect(
+      tab.compareDocumentPosition(byText('a', 'Donor 49')) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await click(tab);
+    expect(new URLSearchParams(location.search).get('party')).toBe('republican');
+    expect(tab.getAttribute('aria-selected')).toBe('true');
+    expect(host.textContent).not.toContain('Donor 49');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

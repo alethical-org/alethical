@@ -5,7 +5,9 @@ import {
   type RankingRequest,
 } from './rankingRequest';
 import { useFinanceSession } from '../auth/session';
-import { Link, useLocation } from '../router';
+import { Tabs } from '../ui/controls';
+import { useBand } from '../ui/band';
+import { Link, navigate, useLocation } from '../router';
 import { returnTarget, withFrom } from '../returnContext';
 import { readDraft, saveDraft } from '../ui/drafts';
 import { formatDay, formatMoney } from '../ui/money';
@@ -240,6 +242,7 @@ export function DashboardRankings({
   restored?: SavedInvestigation | null;
 }) {
   const location = useLocation();
+  const band = useBand();
   const { group, key, measure, offset, version, path, read } = request;
   const answer = read.data;
   const { canUseWorkspace, userId } = useFinanceSession();
@@ -334,16 +337,34 @@ export function DashboardRankings({
   );
   const groupCoverage = kind === 'party-donors' && !recordView;
   const stale = !!version && (read.changed || (answer && sourceVersion !== version));
-  const totals = answer?.groups.map((g) => g.total ?? answer.total) ?? [];
+  const mobileParties = band === 'phone' && kind === 'party-donors' && !recordView;
+  const groups = answer?.groups ?? [];
+  const party = groups.find((g) => g.key === location.searchParams.get('party')) ?? groups[0];
+  const shownGroups = mobileParties && party ? [party] : groups;
+  const totals = shownGroups.map((g) => g.total ?? answer?.total ?? 0);
   const next =
     answer &&
     offset + pageSize < (recordView || !totals.length ? answer.total : Math.max(...totals));
   return (
     <div className="dashboard-rankings">
       <header className="inv-card discovery-summary">
-        <h1 className="f-visually-hidden" tabIndex={-1}>
-          {key && answer?.title ? answer.title : 'Results for “' + question + '”'}
-        </h1>
+        <h1 tabIndex={-1}>{key && answer?.title ? answer.title : question}</h1>
+        {mobileParties && party && (
+          <Tabs
+            label="State party"
+            value={party.key}
+            tabs={groups.map((g) => ({ value: g.key, label: g.label }))}
+            onChange={(key) => {
+              const query = new URLSearchParams(location.search);
+              query.set('party', key);
+              query.delete('rankOffset');
+              navigate(location.pathname + '?' + query, {
+                replace: true,
+                preserveFocus: true,
+              });
+            }}
+          />
+        )}
         {groupCoverage ? (
           <p>Only gifts to the two state parties are included</p>
         ) : (
@@ -437,7 +458,7 @@ export function DashboardRankings({
               </section>
             ) : (
               <div className={'rank-groups' + (kind === 'party-donors' ? ' rank-parties' : '')}>
-                {answer.groups.map((g) => (
+                {shownGroups.map((g) => (
                   <GroupTable
                     key={g.key}
                     group={g.note && g.note === answer.note ? { ...g, note: undefined } : g}

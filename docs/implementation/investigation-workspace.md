@@ -14,6 +14,19 @@ Keep reports optional. Selection states identify which items come from the curre
 
 The full design also covers role- and office-specific directories, dated officer/vendor relationships, contribution geography and row drill-down, lobbying clients and named bill provisions, ranked payees, distinct vendor identities, suite and signer discovery, dated station evidence, caucus transfers, the race-cutoff experiment, client workspaces and watchlists. Use established record readers and real sources. When an original, amendment chain or dated relationship is unavailable, expose that gap beside the finding. Local prototype examples are design fixtures.
 
+## Research and Following release
+
+The [research and tracking release](https://github.com/alethical-org/alethical/issues/3056) covers the approved research drawings still missing from the live app. The Dashboard starts with research areas, followed by record lookup, the four preset questions and a short Following summary. Following, Saved searches and My Reports are reachable from each account menu. Record lookup uses confirmed identities, registered accounts and separately sourced filed names. Only the donor profile needs a recipient chart. The chart and gift list use the same confirmed records and filing year.
+
+Verify these paths against the deployed app:
+
+- Dashboard to all nine research areas. Return from filings, candidate records and account profiles with the original filters intact.
+- Open both party donor lists on a phone with uneven data. Select a recipient from a donor with more than a page of gifts and check the amount against those gifts.
+- Trace a person with several appointments. Keep unresolved names apart, and check the dates and sources for each confirmed role.
+- Open both Demuth campaign accounts and a party unit from the annual PCR lists. Check the refund count, exact amount, source page and return year.
+- Follow an ID, track an exact filed spelling, and check a second account cannot see either. Replaying an import must produce no repeat activity.
+- Open Four Lions' ordinary and approved spending separately. Trace the party's $501,760 purchase, the candidate's in-kind receipt and the KSTP invoice without double counting or implying proof of payment or airing.
+
 ## Verification and release order
 
 1. Independently walk the approved drawings in the hosted canvas. Compare all pages of the handoff and existing nonconflicting requirements. Record open source gaps separately from design corrections.

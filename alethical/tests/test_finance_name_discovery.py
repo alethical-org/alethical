@@ -429,3 +429,37 @@ def test_committee_search_preserves_a_register_whose_rows_are_unavailable(
     assert group["state"] == "unavailable"
     assert group["total"] is None
     assert group["reason"] == "rows_replaced"
+
+
+def test_record_lookup_keeps_proven_officer_roles_together(finance_api, finance_db):
+    result = get(finance_api, "finance/record-lookup", q="Datwyler")
+    confirmed = result["confirmed"]
+    assert len(confirmed) == 1
+    assert confirmed[0]["name"] == "Thomas Datwyler"
+    assert {r["detail"].split(" · ")[0] for r in confirmed[0]["roles"]} == {
+        "Rescue Minnesota",
+        "Doug Wardlow for Attorney General",
+    }
+    assert all(
+        r["source"].endswith("1628_Conciliation_Agreement.pdf")
+        for r in confirmed[0]["roles"]
+    )
+    assert len(result["printed"]) == 3
+
+
+def test_record_lookup_opens_exact_party_registration(finance_api, finance_db):
+    snapshot = _register(finance_db, filer_count=1)
+    _filer(
+        finance_db,
+        snapshot,
+        "32108",
+        name="District Party",
+        kind=m.CampaignFinanceFilerKind.party_unit,
+    )
+    result = get(finance_api, "finance/record-lookup", q="#32108")
+    (row,) = result["confirmed"]
+    assert (row["registration"], row["type"], row["path"]) == (
+        "32108",
+        "Party unit",
+        "/money/committees/32108",
+    )

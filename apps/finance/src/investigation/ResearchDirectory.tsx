@@ -5,7 +5,7 @@ import './investigation.css';
 
 import { topics, media, type Topic } from './researchTopics';
 
-function Cards({ items, from }: { items: Topic[]; from: string }) {
+export function ResearchCards({ items, from }: { items: Topic[]; from: string }) {
   return (
     <div className="inv-research-grid">
       {items.map((t) => (
@@ -27,11 +27,11 @@ export function ResearchDirectory() {
         <h1 tabIndex={-1}>Research</h1>
         <section className="inv-research-region" aria-labelledby="research-mn">
           <h2 id="research-mn">Minnesota</h2>
-          <Cards items={topics} from={from} />
+          <ResearchCards items={topics} from={from} />
         </section>
         <section className="inv-research-region" aria-labelledby="research-us">
           <h2 id="research-us">United States</h2>
-          <Cards items={[media]} from={from} />
+          <ResearchCards items={[media]} from={from} />
         </section>
       </div>
       <SourcesAndUpdates

@@ -122,7 +122,12 @@ export interface OutsideRow {
 export interface OutsidePage {
   state: 'reported' | 'not_reported' | 'unavailable' | string;
   rows: OutsideRow[];
-  page: { number: number; size: number; has_more: boolean; total_rows: number | null };
+  page: {
+    number: number;
+    size: number;
+    has_more: boolean;
+    total_rows: number | null;
+  };
   release_id: string | null;
   fetched_at: string | null;
 }
@@ -750,7 +755,13 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
     ? electionLine(
         (
           (read.data?.contests ?? []).find((item) => item.anchor === contest.anchor) as
-            { election?: { stage?: string | null; date?: string | null } | null } | undefined
+            | {
+                election?: {
+                  stage?: string | null;
+                  date?: string | null;
+                } | null;
+              }
+            | undefined
         )?.election,
       )
     : null;
@@ -780,7 +791,9 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
   );
 
   function openContest(id: string) {
-    navigate(hrefFor('money-by-race', { id }) + window.location.search, { replace: true });
+    navigate(hrefFor('money-by-race', { id }) + window.location.search, {
+      replace: true,
+    });
   }
 
   const loaded = page !== null && !unavailable;
@@ -806,7 +819,10 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
     value: item.anchor,
     label: seatPart(item),
   }));
-  const yearOptions = years.map((item) => ({ value: String(item), label: String(item) }));
+  const yearOptions = years.map((item) => ({
+    value: String(item),
+    label: String(item),
+  }));
 
   const committeeHref = (registration: string, query: Record<string, string>) =>
     isBuilt('committee') ? withFrom(hrefFor('committee', { id: registration }, query), here) : null;
@@ -837,6 +853,23 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
             One office, district and year. Candidate committees’ own filings sit apart from what
             outside groups reported spending about the race.
           </p>
+          <nav aria-label="Race research" className="inv-links">
+            <a href="#mr-os-heading">Spending by outside groups</a>
+            <Link
+              to={withFrom(
+                hrefFor(
+                  'race-watch',
+                  {},
+                  {
+                    race: [office, district, year].filter(Boolean).join(' · '),
+                  },
+                ),
+                location.pathname + location.search,
+              )}
+            >
+              Compare filings
+            </Link>
+          </nav>
           <Link
             className="ec-link"
             to={`${location.pathname}?${new URLSearchParams({ election: 'mn-2026-11-03-general', ...Object.fromEntries(['year', 'office', 'district', 'osView', 'from', 'fromq'].flatMap((key) => (location.searchParams.has(key) ? [[key, location.searchParams.get(key)!]] : []))) })}`}
