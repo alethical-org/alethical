@@ -531,6 +531,15 @@ function RecordTopic({ topic }: { topic: string }) {
       goToContributions.current = false;
     }
   }, [data]);
+  // A new sort swaps out the list, menu included, while rows load; put keyboard focus back.
+  const sortMenu = useRef<HTMLSelectElement>(null);
+  const refocusSort = useRef(false);
+  useEffect(() => {
+    if (!data || !refocusSort.current) return;
+    refocusSort.current = false;
+    const focused = document.activeElement;
+    if (!focused || focused === document.body) sortMenu.current?.focus();
+  }, [data]);
   const visibleYear = topic !== 'lobbying' || ['overview', 'reported-spending'].includes(active);
   const [showFilters, toggleFilters] = useState(false);
   const offset = Number(state.offset) || 0;
@@ -1132,8 +1141,12 @@ function RecordTopic({ topic }: { topic: string }) {
                         <label>
                           Sort by
                           <select
+                            ref={sortMenu}
                             value={state.sort}
-                            onChange={(e) => next({ sort: e.target.value })}
+                            onChange={(e) => {
+                              refocusSort.current = document.activeElement === e.currentTarget;
+                              next({ sort: e.target.value });
+                            }}
                           >
                             {data.sort_options.map((o) => (
                               <option key={o.id} value={o.id}>
