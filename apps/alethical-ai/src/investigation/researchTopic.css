@@ -144,6 +144,32 @@
 .inv-research-individuals .inv-research-row-title {
   overflow-wrap: break-word;
 }
+/* A committee's referred bills: the "N bills" toggle sits on the row's first line
+   like the other cells, and an opened list wraps several bill numbers per line
+   instead of stacking 100+ single numbers down the page. The width cap keeps an
+   opened list from taking the Committee column's room, and committee names
+   break between words, never letter by letter. */
+.inv-main .inv-referred-bills > summary {
+  padding-block: 0;
+}
+.inv-referred-bill-list {
+  display: flex;
+  max-width: 26rem;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.inv-research-committees .inv-research-row-title {
+  overflow-wrap: break-word;
+}
+.inv-referred-bills > .inv-referred-bill-list {
+  margin-top: 8px;
+}
+.inv-referred-bill-list > li {
+  white-space: nowrap;
+}
 .inv-employer-more {
   display: flex;
   width: fit-content;
