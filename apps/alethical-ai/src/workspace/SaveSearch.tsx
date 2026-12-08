@@ -66,6 +66,8 @@ function Save({
       <button
         type="button"
         className="f-btn f-btn-secondary"
+        data-saved={saved || undefined}
+        aria-busy={busy}
         aria-disabled={busy || saved}
         onClick={async () => {
           if (busy || saved) return;

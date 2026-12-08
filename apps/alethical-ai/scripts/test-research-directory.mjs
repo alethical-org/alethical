@@ -1042,6 +1042,10 @@ test('a saved name search keeps its result count, retry target and rerun address
     const done = page.getByRole('button', { name: 'Search saved', exact: true });
     await done.waitFor();
     assert.deepEqual(await done.boundingBox(), before);
+    assert.equal(
+      await done.evaluate((el) => getComputedStyle(el).backgroundColor),
+      'rgb(234, 244, 247)',
+    );
     assert.equal(requests[0].request_id, requests[1].request_id);
     assert.equal(saved.context.scope.displayed_query, 'MATT');
     await page.goto(origin + '/saved-searches');

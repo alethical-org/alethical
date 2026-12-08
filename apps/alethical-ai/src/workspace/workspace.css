@@ -57,6 +57,12 @@
 }
 .wk-save-search button[aria-disabled='true'] {
   cursor: default;
+  opacity: 1;
+}
+.wk-save-search button[data-saved] {
+  background: #eaf4f7;
+  color: #0b5c72;
+  border-color: rgba(14, 106, 130, 0.35);
 }
 .wk-head,
 .wk-row {
