@@ -120,6 +120,123 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 describe('private report actions', () => {
+  it('confirms the named draft, restores focus on cancel and retries a failed deletion', async () => {
+    history.replaceState(null, '', '/reports/first');
+    const writes: Record<string, unknown>[] = [];
+    let complete!: () => void;
+    fetcher.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (init?.method === 'DELETE') {
+        expect(path).toMatch(/workspace\/reports\/first$/);
+        writes.push(JSON.parse(String(init.body)));
+        if (writes.length === 1) return new Response(null, { status: 503 });
+        return new Promise<Response>((resolve) => {
+          complete = () => resolve(new Response(null, { status: 204 }));
+        });
+      }
+      return json(report);
+    });
+    await act(async () => root.render(<WorkspacePage page="report" id={report.id} />));
+    await flush();
+    const trigger = button('Delete report');
+    expect(trigger.parentElement).toBe(button('Rename').parentElement);
+    await click('Delete report');
+    const dialog = () => host.querySelector<HTMLDialogElement>('dialog[open]')!;
+    expect(dialog().textContent).toContain(report.title);
+    expect(document.activeElement?.textContent).toBe('Cancel');
+    await act(async () => {
+      dialog().dispatchEvent(new Event('cancel', { cancelable: true }));
+    });
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(writes).toHaveLength(0);
+    await click('Delete report');
+    async function confirm() {
+      const deleteButton = [...dialog().querySelectorAll('button')].find(
+        (b) => b.textContent === 'Delete report',
+      )!;
+      await act(async () => deleteButton.click());
+      await flush();
+    }
+    await confirm();
+    expect(dialog().querySelector('[role="alert"]')?.textContent).toContain('Try again');
+    expect(location.pathname).toBe('/reports/first');
+    await confirm();
+    expect(button('Deleting…').disabled).toBe(true);
+    expect(button('Cancel').disabled).toBe(true);
+    await act(async () => {
+      dialog().dispatchEvent(new Event('cancel', { cancelable: true }));
+      button('Deleting…').click();
+    });
+    expect(dialog()).not.toBeNull();
+    expect(writes[0]).toMatchObject({ expected_revision: 1, request_id: expect.any(String) });
+    expect(writes).toEqual([writes[0], writes[0]]);
+    await act(async () => complete());
+    expect(location.pathname).toBe('/reports');
+    fetcher.mockImplementation(async () => json({ items: [], next_cursor: null }));
+    await act(async () => root.render(<WorkspacePage page="reports" />));
+    await flush();
+    expect(host.textContent).toContain('Report deleted');
+    expect(history.state?.reportDeleted).toBeUndefined();
+  });
+  it('requires review of a renamed draft after a stale confirmation', async () => {
+    history.replaceState(null, '', '/reports/first');
+    let changed = false;
+    fetcher.mockImplementation(async (_path: string, init?: RequestInit) => {
+      if (init?.method === 'DELETE') {
+        changed = true;
+        return new Response(null, { status: 409 });
+      }
+      return json(changed ? { ...report, revision: 2, title: 'Revised title' } : report);
+    });
+    await act(async () => root.render(<WorkspacePage page="report" id={report.id} />));
+    await flush();
+    await click('Delete report');
+    const confirm = () => host.querySelector<HTMLButtonElement>('dialog button.wk-confirm-delete')!;
+    await act(async () => confirm().click());
+    await flush();
+    expect(confirm().disabled).toBe(true);
+    expect(host.querySelector('dialog [role="alert"]')?.textContent).toContain(
+      'This draft changed',
+    );
+    expect(document.activeElement).toBe(button('Close'));
+    await click('Close');
+    expect(host.querySelector('dialog[open]')).toBeNull();
+    expect(document.activeElement).toBe(button('Delete report'));
+    await click('Delete report');
+    expect(host.querySelector('dialog h2')?.textContent).toContain('Revised title');
+    expect(confirm().disabled).toBe(false);
+  });
+  it('uses one Start research link for an empty draft and keeps its saved date', async () => {
+    history.replaceState(null, '', '/reports/first');
+    fetcher.mockImplementation(async () =>
+      json({ ...report, finding_count: 0, findings: [], contexts: [] }),
+    );
+    await act(async () => root.render(<WorkspacePage page="report" id={report.id} />));
+    await flush();
+    const empty = host.querySelector('.wk-card > p');
+    expect(empty?.textContent?.trim()).toBe('Start research');
+    expect(empty?.querySelector('a')?.pathname).toBe('/home');
+    expect(host.querySelector('.wk-head + p')?.textContent?.trim()).toBe(
+      'Draft · Saved Dec 5, 2026',
+    );
+  });
+  it.each([
+    ['saved', 1, true],
+    ['draft', null, true],
+    ['draft', null, false],
+  ] as const)(
+    'withholds deletion for status %s version %s with private access %s',
+    async (status, version, access) => {
+      shared.canUseWorkspace = access;
+      const saved = { ...report, status, version, latest_version: 1, versions: [{ version: 1 }] };
+      fetcher.mockImplementation(async () => json(saved));
+      await act(async () => root.render(<WorkspacePage page="report" id={report.id} />));
+      await flush();
+      expect(host.textContent).not.toContain('Delete report');
+      if (access && !version) expect(host.textContent).toContain('Rename');
+      if (!access) expect(fetcher).not.toHaveBeenCalled();
+    },
+  );
   it.each([
     ['matters', 'matters', 'Saved client', '/clients/legacy'],
     ['matter', 'matters/legacy', 'Printing June', '/reports/first'],
@@ -154,7 +271,7 @@ describe('private report actions', () => {
       );
     },
   );
-  it('shows the approved saved searches explanation, rerun and remove actions, and privacy footer', async () => {
+  it('shows the approved saved searches explanation, and rerun and remove actions', async () => {
     fetcher.mockImplementation(async (path: string) =>
       json(
         path.endsWith('/summary')
@@ -167,7 +284,6 @@ describe('private report actions', () => {
     const copy = [...host.querySelectorAll('.wk-content > p')].map((p) => p.textContent);
     expect(copy).toEqual([
       'Each one reruns its question and filters on current records when you open it',
-      'Saved searches are private to your account',
     ]);
     expect(host.querySelector('a[aria-label^="Run again:"]')?.textContent).toBe('Run again');
     expect(host.querySelector('button[aria-label^="Remove saved search:"]')?.textContent).toBe(

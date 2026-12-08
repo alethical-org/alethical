@@ -6,6 +6,7 @@ import { useLocation, navigate } from '../router';
 import { withFrom } from '../returnContext';
 import { useWorkspace, useWrite, type Changes, type ExportKind, type ReportDetail } from './api';
 import { FindingView } from './FindingView';
+import { DeleteReport } from './DeleteReport';
 import { day, Load, LocalLink, scopeText, meaningfulTrail, repeatsTitle } from './pieces';
 import {
   datedVersion,
@@ -100,22 +101,27 @@ function ReportView({ report: r }: { report: ReportDetail }) {
           <>
             <h1 tabIndex={-1}>{r.title}</h1>
             {draft && (
-              <button
-                type="button"
-                className="wk-text"
-                onClick={() => {
-                  setTitle(r.title);
-                  setRename(true);
-                }}
-              >
-                Rename
-              </button>
+              <div className="wk-actions">
+                <button
+                  type="button"
+                  className="wk-text"
+                  onClick={() => {
+                    setTitle(r.title);
+                    setRename(true);
+                  }}
+                >
+                  Rename
+                </button>
+                {!r.latest_version && !r.versions.length && (
+                  <DeleteReport report={r} disabled={busy} />
+                )}
+              </div>
             )}
           </>
         )}
       </div>
       <p>
-        {datedVersion(r)} · Private{' '}
+        {datedVersion(r)}{' '}
         {earlier && (
           <LocalLink path={hrefFor('report', { id: r.id })}>Open the current version</LocalLink>
         )}
@@ -205,8 +211,7 @@ function ReportView({ report: r }: { report: ReportDetail }) {
         </h2>
         {!r.finding_count ? (
           <p>
-            Keep findings from your investigation to add them here{' '}
-            <LocalLink path="/home">Start an investigation</LocalLink>
+            <LocalLink path="/home">Start research</LocalLink>
           </p>
         ) : (
           <ol className="wk-findings">

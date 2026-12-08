@@ -37,29 +37,35 @@
   font-variant-numeric: tabular-nums;
 }
 @media (hover: hover) {
-  .f-app .wk-nav a:not([aria-current]):hover {
+  .f-app .wk-nav a:not([aria-current='page']):hover {
     background: #cde6ee;
     text-decoration: none;
   }
 }
 @media (max-width: 1099px) {
-  .wk-nav {
+  .wk-nav-dashboard {
     position: static;
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
   }
 }
-@media (max-width: 767px) {
-  .wk-nav:not(.wk-nav-dashboard) {
-    display: none;
+
+@media (min-width: 768px) and (max-width: 1099px) {
+  .wk-shell {
+    grid-template-columns: 160px minmax(0, 1fr);
+    gap: 24px;
   }
 }
 
-@media (max-width: 1099px) {
+@media (max-width: 767px) {
   .wk-shell {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     align-content: start;
+  }
+  .wk-shell > .f-back {
+    justify-self: start;
+    margin: 0;
   }
 }

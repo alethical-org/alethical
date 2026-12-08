@@ -71,10 +71,10 @@ export type Feed = {
   sources: Record<string, Source>;
 };
 export type Page = { total: number; items: Entry[]; page?: number };
-export function useFeed(summary: boolean, group = 'all', history = 1, fresh = 1, follows = 1) {
+export function useFeed(group = 'all', history = 1, fresh = 1, follows = 1) {
   return useWorkspace<Feed>(
     apiPath(['tracking', 'feed'], {
-      summary,
+      summary: false,
       group,
       history_page: history,
       new_page: fresh,

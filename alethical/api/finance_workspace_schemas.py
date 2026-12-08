@@ -164,6 +164,10 @@ class EditDraft(Mutation):
     contexts: list[Context] = Field(default_factory=list, max_length=64)
 
 
+class DeleteDraft(Mutation):
+    expected_revision: Version
+
+
 class SaveVersion(Mutation):
     expected_revision: Version
     base_version: Version | None = None

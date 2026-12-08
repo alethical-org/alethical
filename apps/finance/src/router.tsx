@@ -1,4 +1,6 @@
 import { useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from 'react';
+import { safeFrom } from './returnContext';
+import { matchRoute } from './routes';
 
 /** The browser's own address is the only route state, so Back, Forward,
  * copied links and new tabs all show what the address names. */
@@ -19,6 +21,33 @@ export function savedReturnControl() {
 }
 let historyRevision = 0;
 let preserveSearchFocus = false;
+
+// The address bar stays shareable. Only entries made in this tab can go back
+// through native history, including intervening edits to a workspace filter.
+type WorkspaceOrigin = { to: string; steps: number };
+const workspaceOrigins = new Map<string, WorkspaceOrigin>();
+
+export function workspaceOrigin(): WorkspaceOrigin | undefined {
+  return workspaceOrigins.get(window.history.state?.workspaceEntry);
+}
+
+export function workspaceView(address: URL) {
+  const route = matchRoute(address.pathname)?.route.name;
+  if (route === 'following' || route === 'saved-searches') return route;
+  if (route === 'reports') {
+    if (address.searchParams.get('new') === '1') return 'new-report';
+    if (address.searchParams.has('assemble'))
+      return 'assemble:' + address.searchParams.get('assemble');
+    return 'reports';
+  }
+  if (route === 'report')
+    return (
+      address.pathname +
+      ':' +
+      (address.searchParams.get('v') || address.searchParams.get('version') || '')
+    );
+  return null;
+}
 
 /** Only an in-place search edit may retain focus while its path changes. */
 export function keepsSearchFocus(): boolean {
@@ -55,6 +84,7 @@ export function savedScroll(): number | null {
 /** Forget every saved position: nothing carries across a sign-out. */
 export function clearSavedScroll() {
   returnControls.clear();
+  workspaceOrigins.clear();
   try {
     for (const key of Object.keys(window.sessionStorage)) {
       if (key.startsWith(SCROLL_KEY)) window.sessionStorage.removeItem(key);
@@ -111,6 +141,26 @@ export function navigate(
     state?: unknown;
   } = {},
 ) {
+  const current = new URL(window.location.href);
+  const next = new URL(to, current);
+  const view = workspaceView(next);
+  if (view && !replace && !returning && current.href === next.href) return;
+  if (view && !returning) {
+    const previous = workspaceOrigin();
+    const earlier = safeFrom(current.pathname + current.search + current.hash);
+    const origin = replace
+      ? previous
+      : workspaceView(current) === view
+        ? previous && { ...previous, steps: previous.steps + 1 }
+        : earlier && { to: earlier, steps: 1 };
+    if (origin) {
+      const entry = crypto.randomUUID();
+      workspaceOrigins.set(entry, origin);
+      if (workspaceOrigins.size > 120)
+        workspaceOrigins.delete(workspaceOrigins.keys().next().value!);
+      state = { ...(state && typeof state === 'object' ? state : {}), workspaceEntry: entry };
+    }
+  }
   saveScroll();
   arrivedByHistory = returning;
   if (returning) historyRevision += 1;
@@ -120,10 +170,20 @@ export function navigate(
   notify();
 }
 
-type LinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & { to: string; returning?: boolean };
+type LinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
+  to: string;
+  returning?: boolean;
+  workspaceBack?: boolean;
+};
 
 /** A real anchor: opens in a new tab, copies, and works without scripts. */
-export function Link({ to, returning = false, onClick, ...rest }: LinkProps) {
+export function Link({
+  to,
+  returning = false,
+  workspaceBack = false,
+  onClick,
+  ...rest
+}: LinkProps) {
   function handleClick(event: MouseEvent<HTMLAnchorElement>) {
     onClick?.(event);
     if (
@@ -138,6 +198,12 @@ export function Link({ to, returning = false, onClick, ...rest }: LinkProps) {
       return;
     }
     event.preventDefault();
+    const origin = workspaceBack && workspaceOrigin();
+    if (origin && origin.to === to) {
+      saveScroll();
+      window.history.go(-origin.steps);
+      return;
+    }
     if (!returning && event.currentTarget.closest('main')) {
       const address = snapshot();
       returnControls.delete(address);

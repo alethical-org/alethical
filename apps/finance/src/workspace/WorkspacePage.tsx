@@ -1,5 +1,5 @@
 import { hrefFor } from '../routes';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useFinanceSession } from '../auth/session';
 import { navigate, useLocation } from '../router';
 import { returnTarget, withFrom } from '../returnContext';
@@ -16,7 +16,7 @@ import { Report } from './Report';
 import { AssemblyPage } from './actions';
 import { Matter, Matters, Watchlist, Watchlists } from './groups';
 import { day, LocalLink, Paged, scopeText, WorkspaceRow } from './pieces';
-import { WorkspaceNav } from './WorkspaceNav';
+import { WorkspacePageNavigation } from './WorkspaceNav';
 import './workspace.css';
 
 type Page =
@@ -32,12 +32,20 @@ export function WorkspacePage({ page, id }: { page: Page; id?: string }) {
   const back =
     returnTarget(loc.search) ??
     (page === 'report' || page === 'matter' || page === 'watchlist' ? parents[page] : null);
-  const hasNav = canUseWorkspace && (page === 'reports' || page === 'saved-searches');
+  const hasNav =
+    canUseWorkspace && (page === 'report' || page === 'reports' || page === 'saved-searches');
   return (
     <main id="main" className={'f-page wk-page wk-' + page}>
       <div className={'f-content' + (hasNav ? ' wk-shell' : '')}>
         {hasNav && (
-          <WorkspaceNav active={page === 'saved-searches' ? 'saved-searches' : 'reports'} />
+          <WorkspacePageNavigation
+            active={page === 'saved-searches' ? 'saved-searches' : 'reports'}
+            openReport={
+              page === 'report' ||
+              loc.searchParams.get('new') === '1' ||
+              loc.searchParams.has('assemble')
+            }
+          />
         )}
         {!canUseWorkspace ? (
           <>
@@ -48,7 +56,7 @@ export function WorkspacePage({ page, id }: { page: Page; id?: string }) {
           </>
         ) : (
           <div className="wk-content" key={accessToken + page + (id ?? '')}>
-            {back && <BackLink {...back} />}
+            {!hasNav && back && <BackLink {...back} />}
             {page === 'reports' ? (
               <>
                 {loc.searchParams.has('assemble') ? (
@@ -102,7 +110,7 @@ function UnsavedReport() {
   return (
     <>
       <h1>New report</h1>
-      <p className="wk-help">Not saved yet · Private</p>
+      <p className="wk-help">Not saved yet</p>
       <form
         onSubmit={async (event) => {
           event.preventDefault();
@@ -254,11 +262,20 @@ function InvestigationRow({ item }: { item: InvestigationEntry }) {
   );
 }
 function Reports() {
+  const [deleted] = useState(() => window.history.state?.reportDeleted === true);
+  useEffect(() => {
+    if (deleted && window.history.state?.reportDeleted) {
+      const state = { ...window.history.state };
+      delete state.reportDeleted;
+      window.history.replaceState(state, '');
+    }
+  }, [deleted]);
   return (
     <>
       <div className="wk-head">
         <h1 tabIndex={-1}>My Reports</h1>
       </div>
+      {deleted && <p role="status">Report deleted</p>}
       <section className="wk-collection">
         <h2>Saved investigations</h2>
         <div className="wk-entry-list">
@@ -298,13 +315,7 @@ function Saved() {
         <Paged<SavedSearch>
           key={generation}
           resource="saved-searches"
-          empty={
-            <>
-              No saved searches yet
-              <br />
-              <LocalLink path="/home">What are you investigating?</LocalLink>
-            </>
-          }
+          empty="No saved searches yet"
           render={(s) => (
             <div className="wk-row">
               <div>
@@ -338,7 +349,6 @@ function Saved() {
         />
         {error && <p role="alert">{error}</p>}
       </section>
-      <p className="wk-help">Saved searches are private to your account</p>
     </>
   );
 }

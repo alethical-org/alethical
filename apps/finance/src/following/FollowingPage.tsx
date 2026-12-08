@@ -3,8 +3,7 @@ import { Link, navigate, useLocation } from '../router';
 import { FollowControl, PRIVATE_LINE, signInTo } from './FollowControl';
 import { day, useFeed, watchType, type Entry, type Page } from './data';
 import { citationHref, citationAction } from '../sourceLinks';
-import { WithArrow } from '../ui/parts';
-import { WorkspaceNav } from '../workspace/WorkspaceNav';
+import { WorkspacePageNavigation } from '../workspace/WorkspaceNav';
 import '../workspace/workspace.css';
 import './following.css';
 
@@ -75,7 +74,7 @@ function Why({ entry }: { entry: Entry }) {
     </div>
   );
 }
-function Row({ e, small = false }: { e: Entry; small?: boolean }) {
+function Row({ e }: { e: Entry }) {
   const mention = e.reasons.every((r) => r.match === 'mention');
   const kind =
     e.kind !== 'new' && e.kind !== 'history'
@@ -92,74 +91,62 @@ function Row({ e, small = false }: { e: Entry; small?: boolean }) {
   const original = (e.original && citationHref(e.original)) || e.mention_evidence?.document_url;
   const link = original || e.source_url;
   return (
-    <li className={small ? 'fw-mini' : 'fw-record'}>
-      {!small && (
-        <div className="fw-record-head">
-          <strong className="fw-tag">{kind}</strong>
-          <strong>{money(e.amount)}</strong>
-        </div>
-      )}
+    <li className="fw-record">
+      <div className="fw-record-head">
+        <strong className="fw-tag">{kind}</strong>
+        <strong>{money(e.amount)}</strong>
+      </div>
       <div>
         {name(e.payer, e.payer_path)}{' '}
         {e.dataset === 'contributions' || e.kind.startsWith('notice') ? 'gave to' : 'to'}{' '}
         {name(e.payee, e.payee_path)}
-        {small && (
-          <>
-            {' '}
-            · <b>{money(e.amount)}</b>
-          </>
-        )}
       </div>
       <div className="fw-detail">
         {day(e.transaction_date) || 'Date not reported'}
         {e.purpose ? ' · ' + e.purpose : ''}
       </div>
-      {!small && (
-        <>
-          {e.beneficiary && (
-            <div>
-              Benefiting campaign · {name(e.beneficiary, e.beneficiary_path)}
-              {e.paid != null && (
-                <>
-                  {' '}
-                  · Paid {money(e.paid)} · Unpaid {money(e.unpaid_amount)}
-                </>
-              )}
-            </div>
+      {e.beneficiary && (
+        <div>
+          Benefiting campaign · {name(e.beneficiary, e.beneficiary_path)}
+          {e.paid != null && (
+            <>
+              {' '}
+              · Paid {money(e.paid)} · Unpaid {money(e.unpaid_amount)}
+            </>
           )}
-          <Why entry={e} />
-          {e.previous && (
-            <div>
-              Earlier version · {money(e.previous.amount)}
-              {e.previous.source_url && (
-                <>
-                  {' '}
-                  ·{' '}
-                  <a href={e.previous.source_url} target="_blank" rel="noreferrer">
-                    Earlier source
-                  </a>
-                </>
-              )}
-            </div>
-          )}
-          <div className="fw-detail">
-            {e.first_seen
-              ? 'First seen ' + day(e.first_seen)
-              : 'Earlier record · first-seen date unavailable'}{' '}
-            ·{' '}
-            <a href={link} target="_blank" rel="noreferrer">
-              {original
-                ? e.original
-                  ? citationAction(e.original, 'Original filing')
-                  : 'Original filing'
-                : e.kind.startsWith('notice')
-                  ? 'Board notice'
-                  : 'Board source'}
-              {e.row_number && !original ? ' · row ' + e.row_number : ''}
-            </a>
-          </div>
-        </>
+        </div>
       )}
+      <Why entry={e} />
+      {e.previous && (
+        <div>
+          Earlier version · {money(e.previous.amount)}
+          {e.previous.source_url && (
+            <>
+              {' '}
+              ·{' '}
+              <a href={e.previous.source_url} target="_blank" rel="noreferrer">
+                Earlier source
+              </a>
+            </>
+          )}
+        </div>
+      )}
+      <div className="fw-detail">
+        {e.first_seen
+          ? 'First seen ' + day(e.first_seen)
+          : 'Earlier record · first-seen date unavailable'}{' '}
+        ·{' '}
+        <a href={link} target="_blank" rel="noreferrer">
+          {original
+            ? e.original
+              ? citationAction(e.original, 'Original filing')
+              : 'Original filing'
+            : e.kind.startsWith('notice')
+              ? 'Board notice'
+              : 'Board source'}
+          {e.row_number && !original ? ' · row ' + e.row_number : ''}
+        </a>
+      </div>
     </li>
   );
 }
@@ -191,12 +178,12 @@ function Pager({
     </nav>
   );
 }
-function FeedView({ summary }: { summary: boolean }) {
+function FeedView() {
   const loc = useLocation(),
     query = loc.searchParams;
   const group = aliases[query.get('ff') || ''] || query.get('ff') || 'all';
   const page = (k: string) => Math.max(1, Math.min(1000000, Math.floor(Number(query.get(k))) || 1));
-  const read = useFeed(summary, summary ? 'all' : group, page('fp'), page('fn'), page('fw'));
+  const read = useFeed(group, page('fp'), page('fn'), page('fw'));
   function set(key: string, val: string) {
     const params = new URLSearchParams(loc.search);
     if (val === '' || val === 'all') params.delete(key);
@@ -210,19 +197,18 @@ function FeedView({ summary }: { summary: boolean }) {
     });
   }
   const f = read.data;
+  const retry = (
+    <>
+      Following couldn’t be loaded{' '}
+      <button className="fw-secondary" onClick={read.retry}>
+        Try again
+      </button>
+    </>
+  );
   if (!f?.watches || !f.new || !f.history || !f.counts || !f.sources)
     return (
       <div role="status" className="fw-panel">
-        {read.failed || f ? (
-          <>
-            Following couldn’t be loaded.{' '}
-            <button className="fw-secondary" onClick={read.retry}>
-              Try again
-            </button>
-          </>
-        ) : (
-          'Loading Following…'
-        )}
+        {read.loading || read.pending ? 'Loading Following…' : retry}
       </div>
     );
   const sources = Object.values(f.sources),
@@ -239,30 +225,25 @@ function FeedView({ summary }: { summary: boolean }) {
       <>
         <ul className="fw-records">
           {which.items.map((e) => (
-            <Row key={e.id} e={e} small={summary} />
+            <Row key={e.id} e={e} />
           ))}
         </ul>
-        {!summary && (
-          <Pager
-            page={which.page ?? 1}
-            size={10}
-            total={which.total}
-            set={(p) => set(k, String(p))}
-            label={k === 'fp' ? 'History pages' : 'New record pages'}
-          />
-        )}
+        <Pager
+          page={which.page ?? 1}
+          size={10}
+          total={which.total}
+          set={(p) => set(k, String(p))}
+          label={k === 'fp' ? 'History pages' : 'New record pages'}
+        />
       </>
     );
   }
   return (
     <>
-      {!summary && date && <p className="fw-subtitle">Last checked {date}</p>}
-      {read.failed && (
+      {date && <p className="fw-subtitle">Last checked {date}</p>}
+      {(read.failed || (read.notFound && !read.pending)) && (
         <div className="fw-delay" role="status">
-          Following couldn’t be loaded.{' '}
-          <button className="fw-secondary" onClick={read.retry}>
-            Try again
-          </button>
+          {retry}
         </div>
       )}
       {f.watches.total > 0 && delayed.length > 0 && (
@@ -279,27 +260,21 @@ function FeedView({ summary }: { summary: boolean }) {
         </div>
       )}
       {!f.watches.total ? (
-        <div className={summary ? 'fw-first-summary' : 'fw-empty'}>
-          <span>
-            {summary
-              ? 'You are not following anyone yet'
-              : 'You are not following anyone yet. Follow a person, committee or vendor from its profile.'}
-          </span>
+        <div className="fw-empty">
+          <span>Follow a person, committee or vendor from its profile</span>
         </div>
       ) : (
         <>
-          {!summary && (
-            <div className="fw-filters" role="group" aria-label="Show activity for">
-              {Object.entries(groups)
-                .filter(([k]) => k === 'all' || f.counts[k] > 0 || k === group)
-                .map(([k, label]) => (
-                  <button key={k} aria-pressed={group === k} onClick={() => set('ff', k)}>
-                    {label} {f.counts[k] || 0}
-                  </button>
-                ))}
-            </div>
-          )}
-          <div className={summary ? 'fw-columns' : 'fw-full'}>
+          <div className="fw-filters" role="group" aria-label="Show activity for">
+            {Object.entries(groups)
+              .filter(([k]) => k === 'all' || f.counts[k] > 0 || k === group)
+              .map(([k, label]) => (
+                <button key={k} aria-pressed={group === k} onClick={() => set('ff', k)}>
+                  {label} {f.counts[k] || 0}
+                </button>
+              ))}
+          </div>
+          <div className="fw-full">
             <section>
               <h3>Newly reported · {f.new.total}</h3>
               {!f.new.total ? (
@@ -308,53 +283,47 @@ function FeedView({ summary }: { summary: boolean }) {
                 section(f.new, 'fn')
               )}
             </section>
-            {!summary && (
-              <section>
-                <button
-                  className="fw-disclosure"
-                  aria-expanded={query.get('fh') === '1'}
-                  onClick={() => set('fh', query.get('fh') === '1' ? '' : '1')}
-                >
-                  History ({f.history.total})
-                </button>
-                {query.get('fh') === '1' && section(f.history, 'fp')}
-                <p className="fw-detail">
-                  One record can match several follows; it is listed once with every reason. A
-                  committee transaction is never personal spending by the officer. Repeated filed
-                  transactions stay separate rows.
-                </p>
-              </section>
-            )}
+            <section>
+              <button
+                className="fw-disclosure"
+                aria-expanded={query.get('fh') === '1'}
+                onClick={() => set('fh', query.get('fh') === '1' ? '' : '1')}
+              >
+                History ({f.history.total})
+              </button>
+              {query.get('fh') === '1' && section(f.history, 'fp')}
+              <p className="fw-detail">
+                One record can match several follows; it is listed once with every reason. A
+                committee transaction is never personal spending by the officer. Repeated filed
+                transactions stay separate rows.
+              </p>
+            </section>
             <section>
               <h3>Your follows · {f.watches.total}</h3>
-              <ul className={summary ? 'fw-names' : 'fw-watches'}>
+              <ul className="fw-watches">
                 {f.watches.items.map((w) => (
                   <li key={w.id}>
                     <Link to={w.path}>{w.label}</Link>{' '}
                     <span className="fw-detail">{watchType(w)}</span>
-                    {!summary && (
-                      <FollowControl
-                        role={w.role}
-                        subjectKind={w.subject_kind}
-                        subjectKey={w.subject_key}
-                        label={w.label}
-                        watch={w}
-                        compact
-                        inFollowing
-                      />
-                    )}
+                    <FollowControl
+                      role={w.role}
+                      subjectKind={w.subject_kind}
+                      subjectKey={w.subject_key}
+                      label={w.label}
+                      watch={w}
+                      compact
+                      inFollowing
+                    />
                   </li>
                 ))}
               </ul>
-              {!summary && (
-                <Pager
-                  page={page('fw')}
-                  size={20}
-                  total={f.watches.total}
-                  set={(p) => set('fw', String(p))}
-                  label="Follow pages"
-                />
-              )}
+              <Pager
+                page={page('fw')}
+                size={20}
+                total={f.watches.total}
+                set={(p) => set('fw', String(p))}
+                label="Follow pages"
+              />
             </section>
           </div>
         </>
@@ -362,21 +331,15 @@ function FeedView({ summary }: { summary: boolean }) {
     </>
   );
 }
-function Following({ summary }: { summary: boolean }) {
-  const s = useFinanceSession(),
-    H = summary ? 'h2' : 'h1';
+function Following() {
+  const s = useFinanceSession();
   return (
-    <section className={'fw-page' + (summary ? ' fw-summary' : '')} aria-label="Following">
-      <H tabIndex={-1}>Following</H>
-      {summary && s.canUseWorkspace && (
-        <Link className="fw-all" to="/following">
-          <WithArrow>See activity in Following</WithArrow>
-        </Link>
-      )}
+    <section className="fw-page" aria-label="Following">
+      <h1 tabIndex={-1}>Following</h1>
       {s.status === 'loading' || s.status === 'checking' ? (
         <p role="status">Checking account access…</p>
       ) : s.canUseWorkspace ? (
-        <FeedView key={s.userId ?? s.accessToken} summary={summary} />
+        <FeedView key={s.userId ?? s.accessToken} />
       ) : s.status === 'signed-out' ? (
         <div className="fw-panel">
           <Link className="fw-primary" to={signInTo('/following')}>
@@ -389,16 +352,13 @@ function Following({ summary }: { summary: boolean }) {
     </section>
   );
 }
-export function FollowingSummary() {
-  return <Following summary />;
-}
 export function FollowingPage() {
   const { canUseWorkspace } = useFinanceSession();
   return (
     <main id="main" className="f-page wk-page following-page">
       <div className={'f-content' + (canUseWorkspace ? ' wk-shell' : '')}>
-        {canUseWorkspace && <WorkspaceNav active="following" />}
-        <Following summary={false} />
+        {canUseWorkspace && <WorkspacePageNavigation active="following" />}
+        <Following />
       </div>
     </main>
   );

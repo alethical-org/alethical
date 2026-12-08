@@ -488,6 +488,23 @@ def edit(db, owner, report_id, body):
     return detail(db, report, mutation=counts)
 
 
+def delete_draft(db, owner, ident, expected_revision):
+    report = owned(db, Report, owner, ident, lock=True)
+    if (
+        report.status != "draft"
+        or report.revision != expected_revision
+        or report.latest_version != 0
+    ):
+        raise conflict()
+    saved_versions = select(Version.version).where(
+        Version.owner == owner, Version.report_id == ident
+    )
+    if db.scalar(select(saved_versions.exists())):
+        raise conflict()
+    db.delete(report)
+    return {"deleted": True}
+
+
 def changes(db, owner, ident, number):
     committee_finance.pin_to_one_view(db)
     report = owned(db, Report, owner, ident)
