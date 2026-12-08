@@ -12,8 +12,12 @@ from sqlalchemy.engine import make_url
 from alethical.db.session import get_engine
 from alethical.tests.database_session import configure_database
 from alethical.tests.empty_data_tables import empty_data_tables
+from alethical.tests.route_build_cache import install as install_route_build_cache
 
 ROOT = Path(__file__).resolve().parents[2]
+# Every test still gets its own application (see `client`); this only stops each
+# one rebuilding identical route descriptions (route_build_cache.py).
+install_route_build_cache()
 # pytest_configure chooses and exports the verified URL before test modules
 # import application engines. No test fixture connects to the shared dev server.
 DATABASE_URL: str
