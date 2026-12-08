@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 for (const width of [320, 390, 1280]) {
   for (const [path, destination, name] of [
     ['/blog/events/forward-debate-2026', '/blog/events', 'Back to Debates and recordings'],
-    ['/blog/events', '/blog', 'Back to Media'],
+    ['/blog/events', '/blog', 'Back to Research & reports'],
   ]) {
     test(`event return remains usable at ${width}px on ${path}`, async ({ page, baseURL }) => {
       const base = new URL(baseURL!);

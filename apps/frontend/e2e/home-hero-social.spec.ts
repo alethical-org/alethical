@@ -12,8 +12,8 @@ const ORDER = ['YouTube', 'LinkedIn', 'Facebook', 'X', 'Bluesky', 'Instagram', '
 for (const [width, size, gap, space] of [
   [1280, 40, 2, 28],
   [900, 40, 2, 24],
-  [390, 44, 0, 18],
-  [320, 44, 0, 18],
+  [390, 44, 0, 14],
+  [320, 44, 0, 14],
 ]) {
   test(`homepage hero lists the 7 accounts under the text at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

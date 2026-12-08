@@ -52,7 +52,7 @@ describe('accessible event announcement', () => {
   it('keeps named return destinations separate from decorative chevrons', () => {
     for (const [markup, href, label] of [
       [renderEventArticle(event), '/blog/events', 'Back to Debates and recordings'],
-      [renderEventsCollection(), '/blog', 'Back to Media'],
+      [renderEventsCollection(), '/blog', 'Back to Research & reports'],
     ]) {
       const document = new JSDOM(markup).window.document;
       const link = document.querySelector('.event-back')!;

@@ -16,6 +16,14 @@ const types = {
   '.woff2': 'font/woff2',
   '.json': 'application/json',
 };
+const SNAPSHOT_START = '<!--alethical:page-snapshot-->';
+const SNAPSHOT_END = '<!--/alethical:page-snapshot-->';
+function withoutHomeSnapshot(html) {
+  const start = html.indexOf(SNAPSHOT_START);
+  const end = html.indexOf(SNAPSHOT_END);
+  if (start < 0 || end < start) throw new Error('Shell lost its first-paint slot');
+  return html.slice(0, start + SNAPSHOT_START.length) + html.slice(end);
+}
 createServer(async (request, response) => {
   if (!['GET', 'HEAD'].includes(request.method)) {
     response.writeHead(405).end();
@@ -41,6 +49,10 @@ createServer(async (request, response) => {
       }
       body = await readFile(resolve(root, 'index.html'));
       extension = '.html';
+      // The shell carries Home's first paint. Production clears that slot on
+      // every other address (api/page.ts), so a reader never sees Home's links
+      // before another page draws; serve the same here.
+      if (path !== root) body = Buffer.from(withoutHomeSnapshot(body.toString('utf8')));
     }
     response.writeHead(200, { 'content-type': types[extension] ?? 'application/octet-stream' });
     response.end(request.method === 'HEAD' ? undefined : body);

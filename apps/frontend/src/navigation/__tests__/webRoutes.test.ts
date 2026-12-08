@@ -812,19 +812,17 @@ describe('campaign money routes', () => {
 });
 
 describe('shared top navigation', () => {
-  // Yours left the bar for the account menu and Read took second place (#1698;
-  // labelled Reports, then Reading, until 27 Aug 2026). Both auth states carry
-  // these same 3 entries.
-  it('offers Money, Search, Blog and About without an active Ask entry', () => {
+  // Yours left the bar for the account menu (#1698). Both auth states carry the
+  // same 3 entries: Money, Search and More (LIVE Nav drawing, 8 Dec 2026).
+  it('offers Money, Search and More without an active Ask entry', () => {
     expect(NAV_BAR.map((entry) => (entry.kind === 'menu' ? entry.key : entry.item.id))).toEqual([
-      'read',
       'search-campaign-money',
       'search',
       'about',
     ]);
     expect(
       NAV_BAR.map((entry) => (entry.kind === 'menu' ? entry.label : entry.item.label)),
-    ).toEqual(['Media', 'Money', 'Search', 'About']);
+    ).toEqual(['Money', 'Search', 'More']);
   });
 
   it('keeps no Yours group in the bar', () => {
@@ -834,27 +832,28 @@ describe('shared top navigation', () => {
   });
 });
 
-// Read is 1 destination with no dropdown, not a group holding a single row: the
-// bar drew a dropdown with 1 item in it and the phone drawer drew a heading over
-// 1 row until 27 Aug 2026 (Design's nav drawing;
-// docs/architecture/published-writing-decisions.md §2.1).
-describe('the bar\u2019s Read item', () => {
-  it('is a plain destination with no dropdown behind it', () => {
-    const read = NAV_BAR.find((entry) => entry.kind === 'link' && entry.item.id === 'read');
-    expect(read).toBeDefined();
-    if (read?.kind !== 'link') throw new Error('Read is not a link entry');
-    expect(read.item.id).toBe('read');
-    expect(read.item.label).toBe('Media');
-    expect(read.item.path).toBe('/blog');
-    expect(read.item.menu).toBeNull();
-    expect(read.item.isNew).toBeUndefined();
-    expect(read.item.authGated).toBe(false);
-    // Nothing hangs off it, at either band.
+// Research & reports is the editorial collection at /blog. It is the first row
+// in More, not a bar item, and nothing else in the registry hangs off /blog.
+describe('Research & reports in More', () => {
+  it('is the first More row and links to /blog', () => {
+    const read = IA.find((item) => item.id === 'read');
+    expect(read?.label).toBe('Research & reports');
+    expect(read?.path).toBe('/blog');
+    expect(read?.menu).toBe('about');
+    expect(read?.isNew).toBeUndefined();
+    expect(read?.authGated).toBe(false);
+    expect(navDropdownItems('about').live.map((item) => item.id)).toEqual([
+      'read',
+      'about-mail-upload',
+      'about-services',
+      'about-us',
+      'about-contact',
+    ]);
     expect(IA.filter((item) => item.id !== 'read' && item.path.startsWith('/blog'))).toEqual([]);
   });
 
-  it('shares direct destination navigation with Money', () => {
-    expect(NAV_BAR.filter((entry) => entry.kind === 'link')).toHaveLength(2);
+  it('leaves Money as the bar’s only direct destination', () => {
+    expect(NAV_BAR.filter((entry) => entry.kind === 'link')).toHaveLength(1);
   });
 });
 
@@ -943,16 +942,16 @@ describe('Search dropdown roadmap row', () => {
   });
 });
 
-// The Campaign money row is live, public, second in Search, and carries the
-// green NEW chip (campaign money IA §01).
+// Money is the bar's own public link with no NEW chip; Search holds the 4
+// lookups in the LIVE Nav drawing's order.
 describe('top-level Money destination', () => {
-  it('includes both lookups below Bills and Legislators', () => {
+  it('orders Search as Find candidates, Legislators, Find my legislators, Bills and votes', () => {
     const { live } = navDropdownItems('search');
     expect(live.map((item) => item.id)).toEqual([
-      'search-bills',
-      'search-legislators',
       'search-candidates',
+      'search-legislators',
       'search-find-my-legislator',
+      'search-bills',
     ]);
   });
 

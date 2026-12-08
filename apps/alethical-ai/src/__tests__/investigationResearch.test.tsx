@@ -1054,3 +1054,45 @@ it("lists a committee's referred bills as one wrapping list, behind a count when
   expect(rows[1].querySelector('details')).toBeNull();
   expect(rows[1].querySelector('ul.inv-referred-bill-list > li > a')?.textContent).toBe('HF 5');
 });
+
+it('keeps keyboard focus on Sort by after the new order loads', async () => {
+  let release: () => void = () => {};
+  const fetcher = vi.fn(async (input: string) => {
+    const u = new URL(input);
+    if (u.pathname.endsWith('/documented-authors')) return Response.json({ data: { authors: [] } });
+    const sort = u.searchParams.get('sort') ?? '';
+    // Hold the second order so the list is swapped out while it loads.
+    if (sort) await new Promise<void>((resolve) => (release = resolve));
+    return Response.json({
+      data: {
+        ...result('bills', 'votes'),
+        scope: { kind: 'research', topic: 'bills', tab: 'votes', q: '', sort },
+        sort_options: [
+          { id: '', label: 'Newest first' },
+          { id: 'close', label: 'Closest vote first' },
+        ],
+      },
+    });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  await act(async () => {
+    navigate('/research/bills?tab=votes');
+    root.render(<ResearchTopic topic="bills" />);
+  });
+  await wait();
+  const menu = () =>
+    [...host.querySelectorAll('select')].find((el) =>
+      [...el.options].some((o) => o.value === 'close'),
+    );
+  menu()!.focus();
+  await act(async () => {
+    menu()!.value = 'close';
+    menu()!.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await wait();
+  expect(new URLSearchParams(location.search).get('sort')).toBe('close');
+  await act(async () => release());
+  await wait();
+  expect(menu()?.value).toBe('close');
+  expect(document.activeElement).toBe(menu());
+});

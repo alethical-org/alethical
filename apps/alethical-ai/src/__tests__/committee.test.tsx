@@ -465,7 +465,13 @@ describe('Committee page', () => {
     );
     answers['/finance/investigations/filing-flow/pro-jobs-majority'] = {
       status: 200,
-      body: { findings: [], receipts: [], gaps: [], scope: {}, source_version: 'example' },
+      body: {
+        findings: [],
+        receipts: [],
+        gaps: [],
+        scope: {},
+        source_version: 'example',
+      },
     };
     await render('/money/committees/41047?tab=independent', answers);
     const paths = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
@@ -547,7 +553,10 @@ describe('Committee page', () => {
       loadedAnswers({
         '/committees/90001/finance': {
           status: 200,
-          body: { ...FINANCE, register: { ...FINANCE.register, registration_date: null } },
+          body: {
+            ...FINANCE,
+            register: { ...FINANCE.register, registration_date: null },
+          },
         },
       }),
     );
@@ -1648,7 +1657,11 @@ it('opens the documented Rescue Minnesota account on exact Dashboard Enter witho
   await act(async () => paymentTabs[6].click());
   expect(paymentTabs[6].getAttribute('aria-selected')).toBe('true');
   expect(text()).toContain('None held for 2022');
-  expect(text()).toContain('Serving in 2022');
+  const roles = [...container.querySelectorAll('.committee-officers h3')].map((h) => h.textContent);
+  expect(roles).toEqual(['Chair', 'Treasurer']);
+  expect(
+    container.querySelector('.committee-officers [aria-label="Chair"]')?.textContent,
+  ).toContain('Unavailable for this period');
   expect(text()).toContain('June 2022 · exact service dates unconfirmed');
   expect(container.querySelector('a[href^="/money/officers/' + id + '"]')).toBeTruthy();
   expect(container.querySelector('a[href="' + source + '"]')).toBeTruthy();
@@ -1754,4 +1767,70 @@ it('opens and dismisses public name suggestions on the full results page, with p
   );
   expect(container.querySelector('[role="listbox"]')).toBeNull();
   expect(container.querySelector('#unconfirmed')?.textContent).toBe('Identity unconfirmed · 1');
+});
+
+describe('committee officers for the chosen year', () => {
+  const board =
+    'https://cfb.mn.gov/reports-and-data/viewers/campaign-finance/candidates/90001/2026/';
+  const listing = (role: string, name: string, observed = '2026-12-08') => ({
+    id: 'appointment:board-page-90001-' + role,
+    kind: 'appointment',
+    title: name,
+    fields: {
+      person_id: 'board-page-90001-' + role,
+      name_as_filed: name,
+      registration: '90001',
+      role,
+      identity_confirmed: false,
+      supported_start: null,
+      supported_end: null,
+      observation_date: observed,
+      period:
+        "Listed on the Board's committee page copied December 8, 2026 · service dates unconfirmed",
+    },
+    citations: [{ source_url: board, locator: 'Officers tab, registration 90001' }],
+    qualifications: [],
+  });
+  const officers = (findings: unknown[]) =>
+    loadedAnswers({
+      '/finance/role-records': {
+        status: 200,
+        body: {
+          findings,
+          scope: {},
+          gaps: [],
+          total: findings.length,
+          source_version: 'v',
+        },
+      },
+    });
+  const role = (name: string) =>
+    container.querySelector(`.committee-officers [aria-label="${name}"]`)?.textContent ?? '';
+
+  it("shows both officers with the directory's record", async () => {
+    await render(
+      '/money/committees/90001',
+      officers([listing('Chair', 'Avery Quill'), listing('Treasurer', 'Blake Quill')]),
+    );
+    await vi.waitFor(() => expect(role('Chair')).toContain('Avery Quill'));
+    expect(role('Treasurer')).toContain('Blake Quill');
+    expect(text()).not.toContain('Unavailable for this period');
+    expect(container.querySelectorAll(`.committee-officers a[href="${board}"]`)).toHaveLength(2);
+  });
+
+  it('keeps the Chair label when only a treasurer is named', async () => {
+    await render('/money/committees/90001', officers([listing('Treasurer', 'Blake Quill')]));
+    await vi.waitFor(() => expect(role('Treasurer')).toContain('Blake Quill'));
+    expect(role('Chair')).toContain('Unavailable for this period');
+  });
+
+  it('keeps both labels when neither officer is named for the year', async () => {
+    await render(
+      '/money/committees/90001',
+      officers([listing('Chair', 'Avery Quill', '2024-12-31')]),
+    );
+    await vi.waitFor(() => expect(role('Treasurer')).toContain('Unavailable for this period'));
+    expect(role('Chair')).toContain('Unavailable for this period');
+    expect(role('Chair')).not.toContain('Avery Quill');
+  });
 });

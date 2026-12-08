@@ -219,7 +219,8 @@ for (const width of [320, 1280]) {
     await page.locator('[name="subject"]').fill('My debate request');
     await page.locator('[name="message"]').fill('My community request');
     if (width < 768) await page.getByRole('button', { name: 'Open menu' }).click();
-    await page.getByRole('link', { name: 'Media', exact: true }).first().click();
+    else await page.getByRole('button', { name: 'More', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Research & reports', exact: true }).first().click();
     await expect(page).toHaveURL(/\/blog$/);
     await page.goBack();
     await expect(page.locator('[name="subject"]')).toHaveValue('My debate request');

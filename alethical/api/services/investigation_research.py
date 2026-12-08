@@ -153,6 +153,12 @@ def sort_options(s):
             {"id": "amount", "label": "Largest amount"},
             {"id": "name", "label": "Name A–Z"},
         ]
+    if s.tab == "votes":
+        return [
+            {"id": "", "label": "Newest first"},
+            {"id": "num", "label": "Bill number"},
+            {"id": "close", "label": "Closest vote first"},
+        ]
     if s.tab == "reported-spending":
         return [
             {"id": "", "label": "Name A–Z"},
@@ -1384,6 +1390,13 @@ def _bills(db, s):
                 yes=v.yes_count,
                 no=v.no_count,
                 occurred_at=v.occurred_at,
+                _file_type=b.file_type,
+                _file_number=b.file_number,
+                # 0 yes and 0 no is a roll call without counts, never a tie.
+                _margin=case(
+                    ((v.yes_count == 0) & (v.no_count == 0), None),
+                    else_=func.abs(v.yes_count - v.no_count),
+                ),
                 _source=func.coalesce(v.official_url, b.official_url),
                 _path=func.concat("/votes/", v.id),
                 _retrieved=v.updated_at,
@@ -1449,11 +1462,19 @@ def _bills(db, s):
                     )
                 )
             )
-    order = (
-        ("session_type", "-first_year", "-last_year", "title", "key")
-        if s.tab == "overview"
-        else ("title", "key")
-    )
+    if s.tab == "overview":
+        order = ("session_type", "-first_year", "-last_year", "title", "key")
+    elif s.tab == "votes" and s.sort == "num":
+        # House before Senate, then the number as a number (HF 999 before HF 1014).
+        order = ("_file_type", "_file_number", "-occurred_at", "key")
+    elif s.tab == "votes" and s.sort == "close":
+        # Smallest gap between recorded yes and no first; a roll call without counts last.
+        order = ("_margin", "-occurred_at", "_file_type", "_file_number", "key")
+    elif s.tab == "votes":
+        # Roll calls carry a date without a time, so same-day rows read in bill order.
+        order = ("-occurred_at", "_file_type", "_file_number", "key")
+    else:
+        order = ("title", "key")
     return SourceList(
         stmt,
         _version(parts),

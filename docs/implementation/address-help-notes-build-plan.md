@@ -1,6 +1,6 @@
 # Address help lines and Find my legislators foot notes
 
-<!-- describes: apps/frontend/src/components/candidates/CandidateAddressForm.tsx, apps/frontend/src/components/home/HomeCandidateFinder.tsx, apps/frontend/src/screens/FindMyLegislatorScreen.tsx, apps/frontend/src/components/MapPinPicker.tsx -->
+<!-- describes: apps/frontend/src/components/candidates/CandidateAddressForm.tsx, apps/frontend/src/screens/FindMyLegislatorScreen.tsx, apps/frontend/src/components/MapPinPicker.tsx -->
 
 Net: each address help line prints once per page and never between the label and the
 field, and the notes at the foot of `/find-my-legislator` read as 1 group at 1 size.
@@ -32,7 +32,7 @@ the hairline), Use my location, and Find button sizing.
   the signed-in homepage's legislator finder has its own wording and is unchanged.
 - Prevention: rendered tests check that each help line prints once, that every
   description id exists and carries text, and the foot-note order
-  (`CandidateAddressHelp.test.tsx`, `HomeCandidateFinder.test.tsx`,
+  (`CandidateAddressHelp.test.tsx`,
   `MapPinPicker.test.tsx`, `findMyLegislator.test.ts`).
 - Untested: real phone and tablet hardware; screen-reader speech (checked through the
   computed description ids only).

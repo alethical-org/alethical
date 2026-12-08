@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { mvpItems } from '../ia';
 import { NAV_ITEM_HREFS, currentNavItemId, navigateTopNavItem } from '../topNavRoutes';
 
 describe('top navigation routes', () => {
@@ -11,6 +12,7 @@ describe('top navigation routes', () => {
     ['search-campaign-money', ['MoneyLanding']],
     ['read', ['Read']],
     ['about-us', ['AboutUs']],
+    ['about-mail-upload', ['MailUpload']],
     ['about-services', ['Services']],
     ['about-contact', ['ContactUs']],
   ] as const)('sends %s through the full app route', (itemId, expectedCall) => {
@@ -52,11 +54,27 @@ describe('a nav row that navigates also carries a link', () => {
     'search-campaign-money',
     'read',
     'about-us',
+    'about-mail-upload',
     'about-services',
     'about-contact',
     'track-bills',
   ])('%s has an href', (itemId) => {
     expect(NAV_ITEM_HREFS[itemId]).toBeTruthy();
+  });
+});
+
+// Read from the menu registry itself, so a new live menu row cannot ship as a
+// control that neither links nor navigates.
+describe('every live menu row links and navigates', () => {
+  it.each(
+    mvpItems()
+      .filter((item) => item.menu !== null)
+      .map((item) => item.id),
+  )('%s has an href and a route', (itemId) => {
+    expect(NAV_ITEM_HREFS[itemId]).toBeTruthy();
+    const navigate = vi.fn();
+    const child = { navigate, getParent: () => ({ navigate }) };
+    expect(navigateTopNavItem(child, { id: itemId })).toBe(true);
   });
 });
 
@@ -84,7 +102,7 @@ describe('the nav row that names the page being viewed', () => {
     expect(currentNavItemId('/money#lanes')).toBe('search-campaign-money');
   });
 
-  it('marks the Money in politics row on /money, and never the Search menu', () => {
+  it('marks the Campaign finance and lobbying row on /money, and never the Search menu', () => {
     // A dropdown trigger opens a panel and is not a page, so it can never be
     // named here: this returns row ids only, and 'search' is not one.
     expect(currentNavItemId('/money')).toBe('search-campaign-money');

@@ -172,7 +172,8 @@ def complete_intent(
         or (row.completed_by is not None and row.completed_by != user_id)
     ):
         raise HTTPException(
-            410, "This signup invitation expired. Open it again from Money in politics"
+            410,
+            "This signup invitation expired. Open it again from Campaign finance and lobbying",
         )
     # Repeating completion for the same account is safe, even after a lost reply.
     # This is only permission to display the confirmation, never consent to email.

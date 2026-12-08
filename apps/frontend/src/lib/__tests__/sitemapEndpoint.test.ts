@@ -86,6 +86,7 @@ describe('sitemap endpoint', () => {
     const deliberatelyExcluded = new Map([
       ['/ask', 'personal question and answer views'],
       ['/tracked', 'account-specific followed bills'],
+      ['/mail-upload', 'private photo uploads, marked noindex'],
     ]);
     const shipped = IA.filter((item) => item.availability === 'mvp');
     const destinations = new Set([

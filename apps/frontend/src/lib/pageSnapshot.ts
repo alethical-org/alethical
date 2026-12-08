@@ -315,17 +315,16 @@ import {
 import { formatSessionLabel } from './sessionLabel';
 import { FIND_MY_LEGISLATOR_INSTRUCTIONS } from './findMyLegislator';
 import {
+  HOME_FEATURED_READING,
+  HOME_MAIL_BODY,
+  HOME_MAIL_HREF,
+  HOME_MAIL_TITLE,
   HOME_PUBLIC_INTRO,
-  HOME_PUBLIC_MONEY_BODY,
-  HOME_PUBLIC_MONEY_CTA,
-  HOME_PUBLIC_BILLS_HEADING,
-  HOME_PUBLIC_BILLS_BODY,
-  HOME_PUBLIC_BILLS_CTA,
   HOME_PUBLIC_SERVICES_HEADING,
   HOME_PUBLIC_SERVICES_BODY,
   HOME_PUBLIC_SERVICES_CTA,
-  MONEY_PROMO_COUNT_UNIT,
-  MONEY_PROMO_HEADING,
+  HOME_RESEARCH_HEADING,
+  HOME_TASKS,
 } from './homepage';
 import { LINK_ARROW_PATH, LINK_ARROW_STROKE_WIDTH, LINK_ARROW_VIEW_BOX } from './linkArrowGeometry';
 
@@ -502,28 +501,28 @@ export function homePageSnapshot(): PageSnapshot {
     facts: [],
     bodyIsList: false,
     sections: [
+      ...HOME_TASKS.map((task) => ({
+        heading: task.title,
+        body: [task.body],
+        items: [{ label: task.cta, href: task.href }],
+      })),
       {
-        heading: MONEY_PROMO_HEADING,
-        body: [HOME_PUBLIC_MONEY_BODY],
-        items: [{ label: HOME_PUBLIC_MONEY_CTA, href: '/money' }],
+        heading: HOME_MAIL_TITLE,
+        body: [HOME_MAIL_BODY],
+        items: [{ label: HOME_MAIL_TITLE, href: HOME_MAIL_HREF }],
       },
       {
-        heading: HOME_PUBLIC_BILLS_HEADING,
-        body: [HOME_PUBLIC_BILLS_BODY],
+        heading: HOME_RESEARCH_HEADING,
+        body: [],
         items: [
-          { label: HOME_PUBLIC_BILLS_CTA, href: '/bills' },
-          { label: 'Search legislators', href: '/legislators' },
+          { label: HOME_RESEARCH_HEADING, href: '/blog' },
+          ...HOME_FEATURED_READING.map((item) => ({ label: item.title, href: item.href })),
         ],
       },
       {
         heading: HOME_PUBLIC_SERVICES_HEADING,
         body: [HOME_PUBLIC_SERVICES_BODY],
         items: [{ label: HOME_PUBLIC_SERVICES_CTA, href: '/services' }],
-      },
-      {
-        heading: 'Who’s running where you live?',
-        body: ['Explore the candidates in your Minnesota races, with links to official records'],
-        items: [{ label: 'Find my candidates', href: '/candidates' }],
       },
     ],
     links: [],
@@ -1159,7 +1158,12 @@ export function researchPageSnapshot(piece: ResearchPiece, from?: string): PageS
     bodyIsList: false,
     facts: [],
     sections,
-    links: [articleReturnDestination(from ?? '') ?? { label: 'Back to Media', href: '/blog' }],
+    links: [
+      articleReturnDestination(from ?? '') ?? {
+        label: 'Back to Research & reports',
+        href: '/blog',
+      },
+    ],
   };
 }
 
@@ -1242,7 +1246,12 @@ export function shortPostPageSnapshot(piece: ResearchPiece, from?: string): Page
     bodyIsList: false,
     facts: [],
     sections,
-    links: [articleReturnDestination(from ?? '') ?? { label: 'Back to Media', href: '/blog' }],
+    links: [
+      articleReturnDestination(from ?? '') ?? {
+        label: 'Back to Research & reports',
+        href: '/blog',
+      },
+    ],
   };
 }
 
@@ -1258,7 +1267,7 @@ function collectionRecord(piece: ResearchPiece, from?: string): SnapshotRecordLi
 
 export function shortPostsPageSnapshot(page: number): PageSnapshot {
   const selection = shortPostsPage(page, publishedResearch());
-  const links: SnapshotLink[] = [{ label: 'Back to Media', href: '/blog' }];
+  const links: SnapshotLink[] = [{ label: 'Back to Research & reports', href: '/blog' }];
   for (const topic of TOPICS) {
     if (selection.items.some((piece) => piece.topics?.includes(topic.slug))) {
       links.push({ label: topic.label, href: topicPath(topic.slug) });
@@ -1289,7 +1298,7 @@ export function readTopicPageSnapshot(topic: TopicSlug, page: number): PageSnaps
   const selection = topicPage(topic, page, publishedResearch());
   const label = TOPICS.find((entry) => entry.slug === topic)?.label ?? topic;
   const base = `/blog/topics/${topic}`;
-  const links: SnapshotLink[] = [{ label: 'Back to Media', href: '/blog' }];
+  const links: SnapshotLink[] = [{ label: 'Back to Research & reports', href: '/blog' }];
   if (page > 1)
     links.push({ label: 'Previous page', href: page === 2 ? base : `${base}?page=${page - 1}` });
   if (page < selection.pageCount)
@@ -1339,7 +1348,7 @@ export function readCollectionPageSnapshot(
   const pages = kind === 'research' ? research.pageCount : collectionPage(guides, page).pageCount;
   const links: SnapshotLink[] = [
     {
-      label: kind === 'set' ? 'Back to Guides' : 'Back to Media',
+      label: kind === 'set' ? 'Back to Guides' : 'Back to Research & reports',
       href: kind === 'set' ? '/blog/guides' : '/blog',
     },
   ];
@@ -1420,7 +1429,7 @@ export function readPageSnapshot(
       })),
       ...guides.map(writingRecord),
     ],
-    // The page's own back link, to the section the nav calls "Money in politics".
+    // The page's own back link, to the section the nav calls "Campaign finance and lobbying".
     links: [
       ...(groups.shortPosts.length ? [{ label: 'All articles', href: '/blog/short-posts' }] : []),
       ...(reports.length ? [{ label: 'All research reports', href: '/blog/research' }] : []),
@@ -2908,84 +2917,89 @@ export const LOGO_MARK_PATH = 'M0 82 L38 0 L38 82 Z M84 82 L46 0 L46 82 Z';
 const BACK_CHEVRON =
   '<svg class="ps-back-chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 5 L8 12 L15 19" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>';
 
-/** A drawn arrow, the same path the app's `LinkArrow` draws. */
-function linkArrowSvg(color: string): string {
-  return `<svg viewBox="${LINK_ARROW_VIEW_BOX}" fill="none" aria-hidden="true"><path d="${LINK_ARROW_PATH}" stroke="${color}" stroke-width="${LINK_ARROW_STROKE_WIDTH}" stroke-linecap="round" stroke-linejoin="round"></path></svg>`;
-}
+/** The shared destination arrow after a Home card title, as `HomeTitleArrow` draws it. */
+const HOME_TITLE_ARROW = `<svg class="ph-arrow" viewBox="${LINK_ARROW_VIEW_BOX}" fill="none" aria-hidden="true"><path d="${LINK_ARROW_PATH}" stroke="#0f7a45" stroke-width="${LINK_ARROW_STROKE_WIDTH}" stroke-linecap="round" stroke-linejoin="round"></path></svg>`;
+
+/** The upload mark in the mail card's tile, the same paths as `UploadIconPaths`. */
+const HOME_UPLOAD_ICON =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="#0f7a45" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15.5V4.5 M7.5 9 12 4.5 16.5 9"></path><path d="M4.5 14v4a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-4"></path></svg>';
 
 /**
- * The money card as `MoneyPromoCard` draws it while the filer count loads: the
- * grey bar over an invisible copy of the count line, so the card already has the
- * height it keeps when the app takes over. `band` is where it sits: beside or
- * under the introduction on computer and tablet, in the green band on phone.
- */
-function renderHomeMoneyCard(band: 'hero' | 'phone'): string {
-  return (
-    `<a class="ph-money ph-money-${band}" href="/money">` +
-    `<h2 class="ph-money-heading">${escapeHtml(MONEY_PROMO_HEADING)}</h2>` +
-    `<span class="ph-money-body">${escapeHtml(HOME_PUBLIC_MONEY_BODY)}</span>` +
-    '<span class="ph-count" aria-hidden="true">' +
-    `<span class="ph-count-reserve"><span></span> ${escapeHtml(MONEY_PROMO_COUNT_UNIT)}</span>` +
-    '<span class="ph-count-bar"></span></span>' +
-    `<span class="ph-money-cta"><span>${escapeHtml(HOME_PUBLIC_MONEY_CTA)}</span>` +
-    '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12 H19 M14 7 L19 12 L14 17" stroke="#06231a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>' +
-    '</a>'
-  );
-}
-
-/**
- * Signed-out Home in the app's own layout (`components/home/SignedOutHomepage.tsx`):
- * the hero text centred beside the money card on computer, the card under it on
- * tablet, the card and the 2 cards after it in a green band on phone. Every size
- * is the app's, so nothing in the hero moves when the app replaces this
- * (styled in `public/index.html`, `.page-snapshot-home`). The money card is
- * written twice because it sits in a different place on phone; CSS shows 1.
- * The top bar comes first so 1 `<main>` holds the rest; the hero slides up
- * under it, so its background still starts at the top of the page.
+ * Signed-out Home in the app's own layout (`components/home/SignedOutHomepage.tsx`,
+ * `HomeTasks.tsx` and `HomeFeatureCards.tsx`): the hero, the 3 tasks in 1 panel,
+ * the mail card, Research & reports and Campaign services. Every size is the
+ * app's, so nothing moves when the app replaces this (styled in
+ * `public/index.html`, `.page-snapshot-home`). The debate card is written once;
+ * CSS places its photo and details for each band. The top bar comes first so 1
+ * `<main>` holds the rest; the hero slides up under it, so its background still
+ * starts at the top of the page.
  */
 function renderHomeSnapshot(snapshot: PageSnapshot): string {
-  const [, bills, services, candidates] = snapshot.sections ?? [];
-  const invitation = (section: SnapshotSection | undefined, paid: boolean) => {
-    const action = section?.items?.[0];
-    if (!section || !action?.href) return '';
-    return (
-      `<a class="ph-invite" href="${escapeHtml(action.href)}">` +
-      `<h2>${escapeHtml(section.heading ?? '')}</h2>` +
-      `<span class="ph-invite-body">${escapeHtml(section.body?.[0] ?? '')}</span>` +
-      `<span class="ph-invite-action"><span class="ph-button${paid ? ' ph-button-paid' : ''}"><span>${escapeHtml(action.label)}</span>${paid ? '<span aria-hidden="true">→</span>' : linkArrowSvg('#0f7a45')}</span></span>` +
-      '</a>'
-    );
-  };
+  const sections = snapshot.sections ?? [];
+  const tasks = sections.slice(0, HOME_TASKS.length);
+  const [mail, research, services] = sections.slice(HOME_TASKS.length);
+  const tasksHtml = tasks
+    .map((task) => {
+      const action = task.items?.[0];
+      return (
+        `<a class="ph-task" href="${escapeHtml(action?.href ?? '')}">` +
+        `<h2>${escapeHtml(task.heading ?? '')}</h2>` +
+        `<span class="ph-task-body">${escapeHtml(task.body?.[0] ?? '')}</span>` +
+        `<span class="ph-task-action"><span class="ph-green-button"><span>${escapeHtml(action?.label ?? '')}</span><span aria-hidden="true">→</span></span></span>` +
+        '</a>'
+      );
+    })
+    .join('');
+  const mailWords = (mail?.heading ?? '').split(' ');
+  const mailLast = mailWords.pop() ?? '';
+  const mailHtml = mail?.items?.[0]?.href
+    ? `<a class="ph-mail" href="${escapeHtml(mail.items[0].href)}"><span class="ph-mail-icon">${HOME_UPLOAD_ICON}</span>` +
+      `<span class="ph-mail-words"><h2 class="ph-mail-title">${escapeHtml(mailWords.join(' '))} <span class="ph-nowrap">${escapeHtml(mailLast)}${HOME_TITLE_ARROW}</span></h2>` +
+      `<span class="ph-mail-body">${escapeHtml(mail.body?.[0] ?? '')}</span></span></a>`
+    : '';
   const event = eventIndexBySlug('forward-debate-2026');
-  const legislature = `<div class="ph-invite ph-legislature"><h2>${escapeHtml(bills?.heading ?? '')}</h2><span class="ph-invite-body">${escapeHtml(bills?.body?.[0] ?? '')}</span><div class="ph-bill-actions">${bills?.items?.map((action) => `<a class="ph-button" href="${escapeHtml(action.href ?? '')}">${escapeHtml(action.label)}${linkArrowSvg('#0f7a45')}</a>`).join('') ?? ''}</div></div>`;
   const play =
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="#0f7a45"></path></svg>';
-  const debate = (desktop: boolean) =>
-    !event
-      ? ''
-      : `<a class="ph-invite ph-debate" href="/blog/events/${event.slug}"><div class="ph-debate-words"><div class="ph-debate-title"><h2>${escapeHtml(event.title)}</h2>${desktop ? '<span class="ph-host">Hosted by Alethical</span>' : ''}</div>${!desktop ? `<span class="ph-debate-details">${event.district}<br/><span class="ph-date">Hosted by Alethical ·</span> <span class="ph-date">${event.dateLabel.replace(/^\w+, /, '')}</span></span>` : ''}<span class="ph-invite-action"><span class="ph-button">${play}Watch the debate</span></span></div><span class="ph-photo"><span class="ph-crop"><img src="${desktop ? event.homePhotos.desktop : event.homePhotos.narrow}" alt="" /></span></span>${desktop ? `<span class="ph-debate-details"><span class="ph-date">${event.district} ·</span> <span class="ph-date">${event.dateLabel.replace(/^\w+, /, '')}</span></span><span class="ph-invite-action"><span class="ph-button">${play}Watch the debate</span></span>` : ''}</a>`;
-  const service = invitation(services, true).replace(
-    'class="ph-invite"',
-    'class="ph-invite ph-services"',
-  );
-  const invitations = `<div class="ph-invites ph-features-desktop">${legislature}${debate(true)}${service}</div><div class="ph-invites ph-features-tablet">${debate(false)}${legislature}${service}</div><div class="ph-invites ph-features-phone">${debate(false)}${service}${legislature}</div>`;
-  const candidate = candidates?.items?.[0];
+  const date = event ? escapeHtml(event.dateLabel.replace(/^\w+, /, '')) : '';
+  const debate = !event
+    ? ''
+    : `<a class="ph-debate" href="/blog/events/${escapeHtml(event.slug)}"><span class="ph-debate-words">` +
+      `<span class="ph-debate-title"><h3>${escapeHtml(event.title)}</h3><span class="ph-host">Hosted by Alethical</span></span>` +
+      `<span class="ph-debate-details"><span class="ph-date">${escapeHtml(event.district)}<span class="ph-wide"> ·</span></span><span class="ph-wide"> </span><br class="ph-narrow" /><span class="ph-date ph-narrow">Hosted by Alethical ·</span><span class="ph-narrow"> </span><span class="ph-date">${date}</span></span>` +
+      `<span class="ph-debate-action"><span class="ph-outline">${play}Watch the debate</span></span></span>` +
+      `<span class="ph-photo"><span class="ph-crop"><picture><source media="(max-width: 1099.98px)" srcset="${escapeHtml(event.homePhotos.narrow)}" /><img src="${escapeHtml(event.homePhotos.desktop)}" alt="" /></picture></span></span></a>`;
+  const [researchLink, ...readingLinks] = research?.items ?? [];
+  const readings = HOME_FEATURED_READING.filter((item) =>
+    readingLinks.some((link) => link.href === item.href),
+  )
+    .map(
+      (item) =>
+        `<a class="ph-reading" href="${escapeHtml(item.href)}"><span class="ph-kind">${escapeHtml(item.kind)}</span>` +
+        `<h3>${escapeHtml(item.title)}</h3>` +
+        `<span class="ph-meta">${escapeHtml(item.meta[0])} <span class="ph-nowrap">${escapeHtml(item.meta[1])}</span></span></a>`,
+    )
+    .join('');
+  const researchHtml = researchLink?.href
+    ? `<section class="ph-research"><h2 class="ph-research-heading"><a href="${escapeHtml(researchLink.href)}">${escapeHtml(research?.heading ?? '')}${HOME_TITLE_ARROW}</a></h2>` +
+      `<div class="ph-research-grid">${debate}<div class="ph-readings">${readings}</div></div></section>`
+    : '';
+  const serviceAction = services?.items?.[0];
+  const servicesHtml =
+    services && serviceAction?.href
+      ? `<section class="ph-services"><div class="ph-services-box"><div class="ph-services-words"><h2>${escapeHtml(services.heading ?? '')}</h2><p>${escapeHtml(services.body?.[0] ?? '')}</p></div>` +
+        `<a class="ph-outline" href="${escapeHtml(serviceAction.href)}"><span>${escapeHtml(serviceAction.label)}</span><span aria-hidden="true">→</span></a></div></section>`
+      : '';
   return [
     '<div class="page-snapshot page-snapshot-home">',
     renderSnapshotNav(),
     '<main><div class="ph-hero"><div class="ph-dots"></div>',
-    '<div class="ph-inner ph-hero-inner"><div class="ph-hero-row"><div class="ph-copy">',
+    '<div class="ph-inner ph-hero-inner"><div class="ph-copy">',
     `<p class="ph-eyebrow">${escapeHtml(snapshot.subheading)}</p>`,
     '<h1 class="ph-heading">Grounded answers\n<span class="ph-green">on Minnesota politics</span></h1>',
     `<p class="ph-intro">${escapeHtml(snapshot.body[0] ?? '')}</p>`,
     '<div class="ph-social"></div>',
-    '</div>',
-    `<div class="ph-money-column">${renderHomeMoneyCard('hero')}</div>`,
     '</div></div></div>',
-    `<div class="ph-band">${renderHomeMoneyCard('phone')}<div class="ph-inner">${invitations}</div></div>`,
-    candidates && candidate?.href
-      ? `<section class="ph-inner ph-candidates"><h2>${escapeHtml(candidates.heading ?? '')}</h2><p>${escapeHtml(candidates.body?.[0] ?? '')}</p><a href="${escapeHtml(candidate.href)}">${escapeHtml(candidate.label)}</a></section>`
-      : '',
+    `<div class="ph-inner ph-body"><div class="ph-tasks">${tasksHtml}</div>${mailHtml}${researchHtml}${servicesHtml}</div>`,
     '</main></div>',
   ].join('');
 }

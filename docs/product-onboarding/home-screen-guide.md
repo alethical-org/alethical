@@ -2,123 +2,117 @@
 
 <!-- describes: apps/frontend/src/screens/redesign/HomeSignedOutScreen.tsx, apps/frontend/src/components/home/SignedOutHomepage.tsx, apps/frontend/src/components/home/*.tsx, apps/frontend/src/hooks/useAppQueries.ts, apps/frontend/src/hooks/useTrackedBillsLastVisit.ts, apps/frontend/src/lib/homepage.ts, apps/frontend/src/lib/sessionWatch.ts, apps/frontend/src/lib/trackedBillsLastVisit.ts, apps/frontend/src/theme/pageBackground.ts, scripts/check_home_hero_card_literals.py, .github/workflows/home-hero-card-facts.yml -->
 
-Signed-out Home introduces Alethical, then leads with money records, the Legislature, the Forward Debate and
-campaign services. Campaign services opens the public `/services` presentation. Home
-has no free-form question box because reader-written questions are not a live feature.
+Signed-out Home introduces Alethical, then offers 3 equal tasks: find candidates,
+campaign finance and lobbying, and bills. Upload political mail, Research & reports and
+Campaign services follow. Home has no free-form question box because reader-written
+questions are not a live feature.
 
-## Signed-out opening and tool cards
+## Signed-out opening
 
 - The headline reads **Grounded answers on Minnesota politics**.
 - The introduction is **We turn scattered public records into clear information you
   can use. Understand what’s happening, check the evidence, and get practical support
-  to act on what you learn.** It describes the overall purpose; the cards explain
-  the individual tools.
-- Under the introduction sits a row of Alethical's 7 accounts as grey marks with no
-  label, in the order YouTube, LinkedIn, Facebook, X, Bluesky, Instagram, TikTok, the
+  to act on what you learn.** It describes the overall purpose; the tasks below it
+  explain the individual tools.
+- Under the introduction sits a quiet row of Alethical's 7 accounts as grey marks with
+  no label, in the order YouTube, LinkedIn, Facebook, X, Bluesky, Instagram, TikTok, the
   same list as the footer. Each opens in a new tab and is announced as "Alethical on
   [platform] (opens in a new tab)"; screen readers hear the row as a group named
   "Social media". The first mark starts 2px inside the text's left edge, so its
   rounded shape does not read as sticking out past the letters. Phones below
   336px wide show 4 marks, then 3. Hover shows a light circle on computer and tablet
   only. The signed-in homepage does not show this row.
-- **Follow the money** remains beside the introduction on desktop, stacks below
-  it on tablet, and follows it in a green band on phone. Its body reads **Explore records of campaign donations, political spending, and lobbying. Browse campaign money by legislator, committee, or race.** Its action
-  says **Search the money records** and opens `/money`. This approved homepage
-  wording is an exception to the destination name **Money in politics**.
-- **Legislature** says **Bill summaries and progress, legislator profiles and votes**.
-  It is a static card with 2 links: **Search bills** opens `/bills` and **Search
-  legislators** opens `/legislators`. Each outlined button fits its own label;
-  they wrap when needed, and stack at full width on phone.
+
+## The 3 tasks
+
+One white panel holds 3 equally prominent tasks, side by side on computer and stacked
+on tablet and phone. Each task has a title, 1 line of description (kept on phone) and a
+filled green button. The titles carry no arrow or icon.
+
+| Task | Description | Button | Opens |
+| --- | --- | --- | --- |
+| **Find candidates** | Find your ballot by address | **Search candidates** | `/candidates` |
+| **Campaign finance and lobbying** | See who gives to Minnesota campaigns, who gets paid, and who spends money on lobbying | **Explore records** | `/money` |
+| **Explore bills** | Read bill summaries, check their status, and see how legislators voted | **Search bills** | `/bills` |
+
+- Each task is 1 link and 1 keyboard stop; the button inside it is part of that link,
+  never a second one. Pointer hover tints the task light grey and darkens the green
+  button; the task does not lift, because the 3 share 1 panel. Keyboard focus outlines
+  the task. Touch actions do not depend on hovering.
+- The approved drawing describes Find candidates as **Search by name or district, or
+  find your ballot by address**. `/candidates` searches by full street address only, so
+  Home and the Search menu print only the address half until name and district search
+  ships (Step 2 of the candidate finder, design only).
+- Home shows no filer count. The count of registered campaigns, parties and funds
+  appears only in the committee directory at `/money/committees`.
+
+## Upload political mail
+
+A white card directly below the task panel, with breathing room on every band
+(40px on computer, 36px on tablet, 28px on phone). An upload mark sits in a pale green
+tile, then **Upload political mail** with a green arrow and **See who paid for your
+mailer and what public records show about them**. The whole card is 1 link to
+`/mail-upload`, which needs no sign-in.
+
+## Research & reports
+
+- The heading **Research & reports** is itself a link to `/blog`, with a green arrow.
+  Hover turns it green with no underline.
 - **The Forward Debate** is 1 link to `/blog/events/forward-debate-2026`.
-  **Watch the debate** opens the replay page. Nothing plays on Home.
-  Title, district, date and photo paths share the event's lightweight index.
-  Desktop shows the approved bottle-free JPEG, with host beside the heading and
-  district/date below the photo. Tablet and phone retain the original frame and
-  show district, then host/date. These band differences are deliberate.
-- **Campaign services** says **Political intelligence and practical support for
-  candidates and organizations, including campaign-finance research, websites,
-  content, tools and hosted debates**. **Explore our services** opens `/services`.
-  The linked services presentation currently lists its existing service groups;
-  adding a dedicated debate group is separate work.
-- Desktop has Legislature above services on the left and debate spanning both
-  on the right, with reading and keyboard order Legislature, debate, services.
-  Tablet has debate above Legislature and services. Phone order is debate,
-  services, Legislature. Debate and services each have 1 whole-card link;
-  Legislature has 2 button links and no card hover. No Share control is added
-  to Home; the replay page offers sharing.
-- The signed-out money card begins with **Follow the money**, without the repeated
-  **MONEY IN POLITICS** label or its gap. Signed-in money keeps its existing label.
-- Signed-out Home removes Find My Legislator from the page body. The shared Search
-  menu still offers `/find-my-legislator`.
-- **Who’s running where you live?** follows the 3 feature cards. Its supporting
-  text says **Enter your Minnesota street address to see who is running for office
-  in your area**. The **Find my candidates** button submits a full street address
-  to the official Minnesota address and ballot services. A ZIP code alone is not enough.
-- A successful lookup opens `/candidates` with the results already available. An address
-  requiring confirmation opens the same destination with its choices. Failure stays
-  beside the homepage form with a retry. The address is carried in temporary memory,
-  never in the destination URL or browser storage. Below the message slot, 1 note
-  reads **Your address is sent to Minnesota government services for this lookup**.
-  The field's screen-reader description names that note, plus the message while one
-  shows. The form prints no city-or-ZIP help line.
-- The Minnesota outline sits to the right on desktop, beside the heading on tablet,
-  and is omitted on phone, following the supplied homepage drawing. The example input
-  is generic because the previously drawn city-hall address is absent from the official
-  residential address ranges. The button retains its dimensions while searching.
-- The money and tool cards each form 1 link: clicking anywhere opens the same
-  destination as the drawn action. Each card is 1 keyboard stop. Pointer hover
-  changes the border, shadow, and action and lifts the card 3px; reduced-motion
-  preferences disable the lift. Keyboard focus outlines the whole card. Touch
-  actions do not depend on hovering.
-- The dark services action uses the approved lighter charcoal hover. The green
-  money action and outlined bills action retain their approved hover treatments.
+  **Watch the debate** opens the replay page. Nothing plays on Home. Title, district,
+  date and photo paths share the event's lightweight index. Computer shows the approved
+  bottle-free JPEG, with **Hosted by Alethical** beside the heading and district and
+  date below the photo. Tablet places the words beside a 16:9 photo; phone stacks the
+  photo under the title. Tablet and phone show district, then host and date. The
+  debate carries no extra label.
+- 3 reading cards follow, each 1 link: **Articles** · *Who keeps the books, and who gets
+  paid?*, **Research** · *The Money Only Goes One Way*, and **Guides** · *How the Money
+  Works*. Each shows its reading time and publication date, or the guide count and total
+  time. The minutes and dates are written into `lib/homepage.ts` so Home does not load
+  the articles' full text; a test recomputes them from the published pieces.
+- Computer puts the debate on the left and the 3 cards in a column on the right;
+  tablet and phone stack the debate first.
+
+## Campaign services
+
+A secondary, outlined box: **Campaign services** and **Political intelligence and
+practical support for candidates and organizations, including campaign-finance
+research, websites, content, tools and hosted debates**. The box itself is not a link;
+its outlined **Explore our services** button opens `/services`.
+
+## Shared card behaviour
+
+- Every whole-card link (mail, debate, reading cards, signed-in finance card) uses the
+  approved hover: a 3px lift, a green border and a deeper shadow, never an underline.
+  Reduced-motion preferences disable the lift. Keyboard focus draws its own outline.
 - Browser Back returns to the same position on signed-out Home after a reader
   opens a bill or another destination. Phone restoration waits for its news
   records so the saved position is not lost while that section loads.
+- Signed-out Home removes Find My Legislator and the homepage candidate address form
+  from the page body. The shared Search menu offers both.
 - Standalone interface units containing 1 sentence omit the ending period even
   when they wrap. Paragraphs containing 2 or more sentences retain every period.
   Article prose, exact source quotations, legal text, and serious warnings keep
   normal punctuation. Explicit exact-wording requests take precedence; suggested
   punctuation changes are separate proposals. The hero has 2 sentences and keeps
-  both periods; the card bodies have 1 sentence each and omit their ending periods.
+  both periods; the card descriptions have 1 sentence each and omit their ending periods.
 
 ## Address controls
 
-Both homepage address fields grow to show the full value and placeholder. A filled
-field shows a 44px **Clear address** button (×), including browser-filled text.
+The signed-in legislator finder's field grows to show the full value and placeholder. A
+filled field shows a 44px **Clear address** button (×), including browser-filled text.
 Clearing empties and focuses the field without submitting. Its space is reserved
-when empty or busy. The signed-out finder removes address errors while retaining
-service failures. Neither homepage field adds typing suggestions, Cancel, or
-select-all on focus.
+when empty or busy. The field adds no typing suggestions, Cancel, or select-all on focus.
 
 The signed-in finder navigates to `/find-my-legislator`. Its button remains **Find**
 on desktop and **Find my legislator** on tablet and phone. **Use my location**
-becomes **Finding your location…** only during the location wait. Homepage lookup
-loading and no-match messages belong to the signed-out candidate finder, not this
-navigation form. Tablet actions stay below the address side by side; phone actions
-stack at full width. Desktop actions stay centered beside a growing field, with
-wrapping retained so the location action can move below rather than squeeze text.
-The desktop field reserves 56px for clear in addition to its previous 360px minimum,
-for 416px bounded by its container.
-
-## Shared money-record safeguards
-
-- The money count is read live from the register on every load. If the register
-  does not answer, the whole line disappears: never a zero, never a dash, never a
-  remembered number. While it loads, a grey bar stands in its place, in a space
-  already the height of the finished line, so the introduction centred beside the
-  card and everything below it stay still when the number arrives.
-- The count says **registered campaigns, parties, and funds** and counts campaign
-  filers only. Lobbying records are separate and are not included in that number.
-- The card never says each entry is tied to the filing it came from. Published
-  contribution rows carry no reference to their source report, so that link cannot
-  be built. The wording says records were reported to the state instead.
+becomes **Finding your location…** only during the location wait. Tablet actions stay
+below the address side by side; phone actions stack at full width. Desktop actions stay
+centered beside a growing field, with wrapping retained so the location action can move
+below rather than squeeze text. The desktop field reserves 56px for clear in addition to
+its previous 360px minimum, for 416px bounded by its container.
 
 ## Signed-in opening section
-
-The signed-in homepage keeps its current behavior and wording until its separate
-updated design is approved. Signing in therefore also preserves the older shared
-bill-activity and legislator-finder sections described here.
 
 - **Welcome back** and **Legislative session watch** remain first, with the tracked
   card beside the greeting on desktop and below it on phone.
@@ -126,17 +120,16 @@ bill-activity and legislator-finder sections described here.
   list. Reading Home does not mark those changes as seen; opening the tracked list
   does.
 - A reader tracking nothing retains the existing bill search and link to bill
-  activity already on Home. This signed-out update does not remove that target.
-- The signed-in money body and **Search the money records** action match the signed-out card. The action opens `/money`.
+  activity already on Home.
 - The signed-in Search Bills and Search Legislators pair remains in place.
-- The money card sits below the signed-in greeting and tracked card, inside the
-  same hero background, with 120px above it and 120px below.
-- Keeping the card inside the hero has 2 visible consequences, both chosen
-  deliberately (20 Aug 2026). The hero's background is a gradient measured as
-  percentages of its own height, so a taller hero pushes the fade further down and
-  the area around the Search pair reads lighter than it did. The dot texture runs
-  behind and around the card for the same reason. Neither is pinned to fixed pixel
-  positions, because that would freeze the background to today's hero height.
+- Below them sits the same **Campaign finance and lobbying** card as the signed-out
+  task, as its own whole-card link with the filled **Explore records** button, opening
+  `/money`. **Upload political mail** follows it with breathing room: 40px on computer
+  (both in the left column, 583px wide), 36px on tablet and 28px on phone.
+- Both cards sit inside the hero background. The hero's gradient is measured as
+  percentages of its own height, so a taller hero pushes the fade further down, and the
+  dot texture runs behind the cards for the same reason. Neither is pinned to fixed
+  pixel positions, because that would freeze the background to today's hero height.
 - The tracked-bills card is titled **Legislative session watch**. The longer name
   is deliberate: sitting next to the account menu, "Session" alone reads as a
   login session.
@@ -167,7 +160,7 @@ the author with its arrow stay together when the row wraps. The badge uses Libre
 Franklin with equal-width digits rather than the text-label font.
 
 The summary follows the facts. Preserve the explicit line break before “and
-default their accounts to the strictest privacy”; it is an approved wording-layout
+default their accounts to the strictest privacy settings”; it is an approved wording-layout
 choice, not an accidental source line wrap. The 3 cited passages sit in equal-width,
 equal-height boxes on signed-out desktop and tablet. Each legal quote is italic
 and keeps its exact wording and punctuation. The addictive-features box also
