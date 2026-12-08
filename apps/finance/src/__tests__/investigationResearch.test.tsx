@@ -513,3 +513,43 @@ it('opens a ranked donor’s full recipient chart and filters gift pages by regi
   expect(seen.at(-1)?.searchParams.has('recipient')).toBe(false);
   expect(seen.at(-1)?.searchParams.get('subject')).toBe('Example');
 });
+
+it('shows the known giving subtotal and missing amounts across recipients', async () => {
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      data: {
+        ...result('donors', 'giving-history'),
+        recipients: [
+          {
+            key: 'reg:1',
+            name: 'First fund',
+            registration: '1',
+            count: 3,
+            amount: '2100',
+            missing: 1,
+          },
+          {
+            key: 'reg:2',
+            name: 'Second fund',
+            registration: '2',
+            count: 1,
+            amount: null,
+            missing: 1,
+          },
+        ],
+        giving_years: [2025],
+      },
+    }),
+  );
+  await act(async () => {
+    navigate(
+      '/research/donors?tab=giving-history&subject_kind=individuals&subject=Example&gifts_only=true',
+    );
+    root.render(<ResearchTopic topic="donors" />);
+  });
+  await wait();
+  expect(host.textContent).toContain('4 gifts · Known subtotal $2,100 · 2 amounts missing');
+  expect(host.querySelector('.giving-recipients')?.textContent).toContain(
+    'Known subtotal · 1 amount missing',
+  );
+});

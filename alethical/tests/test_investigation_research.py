@@ -809,7 +809,7 @@ def test_exact_donor_chart_covers_every_filtered_gift_and_keeps_recipient_identi
         [
             ("North Club", "123", "10.12", 2026, "Contribution", filed),
             ("North Club, former name", "123", "5.25", 2026, "Contribution", filed),
-            ("North Club", "456", "2", 2026, "Contribution", filed),
+            ("North Club", "456", None, 2026, "Contribution", filed),
             ("North Club", None, "1.01", 2026, "Contribution", filed),
             ("North Club", None, None, 2026, "Contribution", filed),
             (None, None, "3", 2026, "Contribution", filed),
@@ -866,9 +866,9 @@ def test_exact_donor_chart_covers_every_filtered_gift_and_keeps_recipient_identi
         "count": 2,
         "missing": 0,
     }
-    assert groups["reg:456"]["amount"] == "2.0000"
+    assert groups["reg:456"]["amount"] is None and groups["reg:456"]["missing"] == 1
     assert (
-        groups["name:North Club"]["amount"] is None
+        groups["name:North Club"]["amount"] == "1.0100"
         and groups["name:North Club"]["missing"] == 1
     )
     assert groups["missing:"]["name"] == "Recipient not reported"

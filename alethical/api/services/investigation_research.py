@@ -1647,7 +1647,7 @@ def _donor_recipients(db, gifts):
     registration = func.nullif(rows.c.registration, "")
     filed = func.nullif(rows.c.recipient, "")
     unregistered_name = case((registration.is_(None), filed))
-    amount = _safe_sum(rows.c.amount)
+    amount = func.sum(rows.c.amount)
     name = func.min(filed)
     grouped = (
         select(

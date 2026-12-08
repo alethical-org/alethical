@@ -470,9 +470,9 @@ function RecordTopic({ topic }: { topic: string }) {
   }));
   const selectedRecipient = recipients.find((r) => r.key === state.recipient);
   const giftCount = recipients.reduce((sum, r) => sum + r.count, 0);
-  const givingTotal = recipients.length
-    ? formatMoney(sumAmounts(recipients.map((r) => r.total)))
-    : null;
+  const missingAmounts = recipients.reduce((sum, r) => sum + r.missing, 0);
+  const knownAmounts = recipients.flatMap((r) => (r.total === null ? [] : [r.total]));
+  const givingTotal = knownAmounts.length ? formatMoney(sumAmounts(knownAmounts)) : null;
   const contributionHeading = useRef<HTMLHeadingElement>(null);
   const goToContributions = useRef(false);
   useEffect(() => {
@@ -913,11 +913,14 @@ function RecordTopic({ topic }: { topic: string }) {
                     <section className="giving-history" aria-label="Giving history">
                       <p>
                         {giftCount.toLocaleString('en-US')} {giftCount === 1 ? 'gift' : 'gifts'}
-                        {givingTotal
-                          ? ' · Total giving ' + givingTotal
-                          : giftCount > 0
-                            ? ' · Amount incomplete'
-                            : ''}
+                        {givingTotal &&
+                          ' · ' +
+                            (missingAmounts ? 'Known subtotal ' : 'Total giving ') +
+                            givingTotal}
+                        {missingAmounts > 0 &&
+                          ' · ' +
+                            missingAmounts +
+                            (missingAmounts === 1 ? ' amount missing' : ' amounts missing')}
                       </p>
                       <Link
                         to={withFrom(
