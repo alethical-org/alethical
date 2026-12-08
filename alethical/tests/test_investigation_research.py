@@ -660,6 +660,9 @@ def test_votes_closest_first_puts_ties_first_and_uncounted_roll_calls_last(
         landslide,
         uncounted,
     ]
+    assert all(not key.startswith("_") for r in page["findings"] for key in r["fields"])
+    with pytest.raises(HTTPException):
+        research.read(finance_db, {"topic": "bills", "tab": "bills", "sort": "close"})
 
 
 def test_research_bill_link_uses_the_key_the_bill_reader_accepts(
