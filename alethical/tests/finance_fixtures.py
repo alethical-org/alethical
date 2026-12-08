@@ -14,7 +14,7 @@ from sqlalchemy import MetaData, Table, text
 from sqlalchemy.orm import Session
 
 from alethical.api.auth import get_auth_service
-from alethical.api.services import finance_access
+from alethical.api.services import finance_access, finance_account_research
 from alethical.api.services.auth import AuthenticatedPrincipal
 from alethical.db.session import get_db, get_engine
 
@@ -67,7 +67,10 @@ def finance_db(seed_database):
                 ),
                 {"id": FINANCE_SUBJECT, "email": FINANCE_EMAIL},
             )
+            # Test snapshots change within a test; saved overview totals must not outlive it.
+            finance_account_research.clear_saved_overviews()
             yield session
+            finance_account_research.clear_saved_overviews()
         transaction.rollback()
 
 

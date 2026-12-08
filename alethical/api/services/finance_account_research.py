@@ -1,5 +1,8 @@
 """Campaign finance research by filed account, giver and transaction kind."""
 
+import copy
+import threading
+import time
 from datetime import date
 from sqlalchemy import case, func, select, or_, and_, literal
 from alethical.api.services import committee_finance, finance_payment_kinds as kinds
@@ -256,6 +259,82 @@ def _accounts(db, filings, release, year, kind, subtype, q, limit, offset):
     return {"rows": rows, "total": total, "more": offset + len(rows) < total}
 
 
+# Overview totals for 1 published release, register and year. Published
+# snapshots do not change in place, so the same ids count the same rows;
+# a new publish moves the ids and starts a fresh entry. The API runs 1 process,
+# so every reader after the first, and the first after a warm start, skips the
+# 170,000-row count. The date is in the key because account presence in the
+# current year depends on today's date. A saved answer also expires after 30
+# minutes, so a rare in-place rewrite of a live register cannot outlast it.
+OVERVIEW_SAVED_SECONDS = 30 * 60
+_overview_saved: dict[tuple, tuple] = {}
+_overview_lock = threading.Lock()
+
+
+def clear_saved_overviews() -> None:
+    with _overview_lock:
+        _overview_saved.clear()
+
+
+def _overview_totals(db, release, filings, year, gw, ew, iw):
+    key = (release.id, filings.id if filings else None, year, date.today())
+    with _overview_lock:
+        held = _overview_saved.get(key)
+    if held is not None and time.monotonic() - held[0] < OVERVIEW_SAVED_SECONDS:
+        _, counts, metrics, dated = held
+        return dict(counts), copy.deepcopy(metrics), dated
+    counts = _account_counts(db, filings, year)
+    metrics = _overview_metrics(db, gw, ew, iw)
+    dated = (
+        tuple(
+            db.execute(
+                select(E.transaction_date, E.amount)
+                .where(*ew, kinds.sourced_in_kind_transfer(E))
+                .distinct()
+            ).all()
+        )
+        if year == 2026
+        else ()
+    )
+    with _overview_lock:
+        # Entries for an earlier release or register are never read again.
+        for old in [k for k in _overview_saved if k[:2] != key[:2] or k[3] != key[3]]:
+            del _overview_saved[old]
+        if len(_overview_saved) < 64:
+            _overview_saved[key] = (
+                time.monotonic(),
+                dict(counts),
+                copy.deepcopy(metrics),
+                dated,
+            )
+    return counts, metrics, dated
+
+
+def warm_overview() -> None:
+    """Count this year's overview when the server starts, then again before each
+    saved answer expires, so a reader opening the Overview finds it counted."""
+    from alethical.db.session import get_session_factory
+
+    def count(fresh):
+        try:
+            with get_session_factory()() as db:
+                committee_finance.pin_to_one_view(db)
+                if fresh:
+                    clear_saved_overviews()
+                read(db, tab="overview", year=None)
+                db.rollback()
+        except Exception:  # noqa: BLE001 - the next reader counts it instead
+            pass
+
+    def run():
+        count(fresh=False)
+        while True:
+            time.sleep(OVERVIEW_SAVED_SECONDS - 5 * 60)
+            count(fresh=True)
+
+    threading.Thread(target=run, daemon=True).start()
+
+
 def read(
     db, *, tab, year, q="", category="", subtype="", sort="newest", offset=0, limit=25
 ):
@@ -304,21 +383,18 @@ def read(
 
         return {**output, **transfers(db, release, year, q, offset, limit)}
     if tab == "overview":
-        counts = _account_counts(db, filings, year)
-        metrics = _overview_metrics(db, gw, ew, iw)
+        counts, metrics, dated = _overview_totals(
+            db, release, filings, year, gw, ew, iw
+        )
         # The recipient may mirror a receipt in an expense schedule. Corroborate
         # only those distinct dated amounts, each against an effective party filing.
+        # Party filings change apart from a release, so this check is never saved.
         amounts = []
         if year == 2026:
             from alethical.api.services.finance_vendor_research import (
                 _corroborated_party_purchases,
             )
 
-            dated = db.execute(
-                select(E.transaction_date, E.amount)
-                .where(*ew, kinds.sourced_in_kind_transfer(E))
-                .distinct()
-            ).all()
             if dated:
                 held = _corroborated_party_purchases(db)
                 amounts = [amount for day, amount in dated if (day, amount) in held]
