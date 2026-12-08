@@ -306,11 +306,6 @@
   background-color: white;
   border: 1px solid #9aa8b0;
   border-radius: 5px;
-  padding-inline: 12px 34px;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%233e505c' stroke-width='2'%3E%3Cpath d='m5 9 7 7 7-7'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 12px center;
 }
 
 .f-returned:focus {
@@ -407,6 +402,42 @@
   font-weight: 600;
   line-height: 1.2;
 }
+.race-watch-subtitle {
+  margin: 6px 0 0;
+}
+.race-watch-empty {
+  margin: 16px 0 0;
+  padding: 14px 16px;
+  background: white;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
+.race-watch-page .inv-card {
+  margin: 14px 0;
+  padding: 16px 18px;
+}
+.race-watch-page .inv-card h2 {
+  font-size: 16px;
+  line-height: 1.4;
+}
+.race-cutoffs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 10px;
+}
+.race-watch-page .inv-topic-grid {
+  gap: 10px;
+}
+.race-watch-page .inv-topic-grid > div {
+  padding: 12px 14px;
+  background: #fff;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+}
+.race-watch-page .inv-summary {
+  margin-top: 2px;
+  font-size: 22px;
+}
 @media (max-width: 1099px) {
   .f-page.race-watch-page {
     padding: 20px 20px 32px;
@@ -418,5 +449,36 @@
   }
   .race-watch-page h1 {
     font-size: 24px;
+  }
+}
+
+.f-page.inv-original-page {
+  max-width: 928px;
+  padding: 20px 24px 48px;
+  margin-inline: auto;
+}
+.inv-original-page .inv-content {
+  padding: 0;
+}
+.inv-original-page h1 {
+  margin: 6px 0 12px;
+  font-weight: 600;
+  font-size: 32px;
+  line-height: 1.15;
+}
+.inv-original-page h1.inv-original-missing {
+  font-size: 24px;
+}
+@media (min-width: 768px) and (max-width: 1099px) {
+  .f-page.inv-original-page {
+    padding: 16px 20px 40px;
+  }
+}
+@media (max-width: 767px) {
+  .f-page.inv-original-page {
+    padding: 12px 16px 40px;
+  }
+  .inv-original-page h1 {
+    font-size: 26px;
   }
 }

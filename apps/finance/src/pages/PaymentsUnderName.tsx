@@ -1,3 +1,4 @@
+import { ResearchFilterPanel } from '../investigation/ResearchFilterPanel';
 import { FollowControl } from '../following/FollowControl';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useLiveSearch } from '../search/useLiveSearch';
@@ -745,7 +746,7 @@ export function PaymentsUnderName({ match }: { match: RouteMatch }) {
       })),
   );
   return (
-    <main id="main" className="f-page pn-page">
+    <main id="main" className="f-page f-record-page pn-page">
       <div className="f-content">
         {back && <BackLink to={back.to} name={back.name} />}
         <header className="pn-header">
@@ -769,28 +770,60 @@ export function PaymentsUnderName({ match }: { match: RouteMatch }) {
                     autoComplete="off"
                   />
                 </label>
-                <Dropdown
-                  name="Record type"
-                  value={role}
-                  options={ROLES}
-                  onChange={(value) => setAddress({ role: value })}
-                />
-                <Dropdown
-                  name="Year"
-                  value={year === null ? 'all' : String(year)}
-                  options={[
-                    { value: 'all', label: 'All years' },
-                    ...years.map((value) => ({
-                      value: String(value),
-                      label: String(value),
-                    })),
-                  ]}
-                  onChange={(value) => setAddress({ year: value })}
-                />
+                <ResearchFilterPanel
+                  clear={
+                    role !== 'payee' || year !== null
+                      ? () => setAddress({ role: 'payee', year: 'all' })
+                      : undefined
+                  }
+                >
+                  <Dropdown
+                    name="Record type"
+                    value={role}
+                    options={ROLES}
+                    onChange={(value) => setAddress({ role: value })}
+                  />
+                  <Dropdown
+                    name="Year"
+                    value={year === null ? 'all' : String(year)}
+                    options={[
+                      { value: 'all', label: 'All years' },
+                      ...years.map((value) => ({
+                        value: String(value),
+                        label: String(value),
+                      })),
+                    ]}
+                    onChange={(value) => setAddress({ year: value })}
+                  />
+                </ResearchFilterPanel>
                 <button type="submit" className="f-btn pn-submit">
                   Search
                 </button>
               </div>
+              {(role !== 'payee' || year !== null) && (
+                <div className="f-chips" aria-label="Applied filters">
+                  {role !== 'payee' && (
+                    <button
+                      type="button"
+                      className="f-chip"
+                      aria-label="Remove record type filter"
+                      onClick={() => setAddress({ role: 'payee' })}
+                    >
+                      {ROLES.find((r) => r.value === role)?.label} ×
+                    </button>
+                  )}
+                  {year !== null && (
+                    <button
+                      type="button"
+                      className="f-chip"
+                      aria-label={'Remove year ' + year}
+                      onClick={() => setAddress({ year: 'all' })}
+                    >
+                      Year · {year} ×
+                    </button>
+                  )}
+                </div>
+              )}
               <p className="pn-notice">
                 {role === 'employer'
                   ? 'Employer name as written in contribution records, not the organization’s giving'

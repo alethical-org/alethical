@@ -123,7 +123,7 @@ it.each(Object.entries(sets).filter(([topic]) => !['campaign-finance', 'pcr'].in
     await act(async () => previous.click());
     await wait();
     expect((host.querySelector('input[type=checkbox]') as HTMLInputElement).checked).toBe(true);
-    expect(host.querySelector('a[href="/research"]')).toBeTruthy();
+    expect(host.querySelector('a.f-back[href="/home"]')).toBeTruthy();
   },
 );
 
@@ -149,7 +149,7 @@ function accountResult(offset = 0) {
   };
 }
 
-it('opens a filed expense, selects it across pages of the same source and returns to Research', async () => {
+it('opens a filed expense, selects it across pages of the same source and returns to Dashboard', async () => {
   const seen: URL[] = [];
   vi.stubGlobal(
     'fetch',
@@ -190,7 +190,7 @@ it('opens a filed expense, selects it across pages of the same source and return
   );
   await wait();
   expect(host.querySelector<HTMLInputElement>('input[type=checkbox]')!.checked).toBe(true);
-  expect(host.querySelector('a[href="/research"]')).toBeTruthy();
+  expect(host.querySelector('a.f-back[href="/home"]')).toBeTruthy();
 });
 
 it('opens the PCR trend source, selects a published annual summary and keeps the program overview free of filters', async () => {
@@ -236,7 +236,7 @@ it('opens the PCR trend source, selects a published annual summary and keeps the
   );
   await wait();
   expect(host.querySelector('select, input[type=search]')).toBeNull();
-  expect(host.querySelector('a[href="/research"]')).toBeTruthy();
+  expect(host.querySelector('a.f-back[href="/home"]')).toBeTruthy();
 });
 
 it('recovers from a failed read and restores the scoped URL with browser Back', async () => {
@@ -552,4 +552,276 @@ it('shows the known giving subtotal and missing amounts across recipients', asyn
   expect(host.querySelector('.giving-recipients')?.textContent).toContain(
     'Known subtotal · 1 amount missing',
   );
+});
+
+it('shows years held even when a restricted reader cannot open the source', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({
+        data: {
+          rows: [],
+          years: [2024, 2025],
+          year: 2025,
+          more: false,
+          total: 0,
+          coverage: {
+            revenue: [
+              { year: 2024, source: null },
+              { year: 2025, source: 'https://www.lrl.mn.gov/' },
+            ],
+          },
+        },
+      }),
+    ),
+  );
+  await act(async () => {
+    navigate('/research/pcr?tab=sources-and-coverage');
+    root.render(<ResearchTopic topic="pcr" />);
+  });
+  await wait();
+  const row = Array.from(host.querySelectorAll('tr')).find((r) =>
+    r.textContent?.includes('Department of Revenue'),
+  );
+  expect(row?.textContent).toContain('2024, 2025');
+  expect(row?.querySelectorAll('a')).toHaveLength(1);
+  expect(row?.querySelector('a')?.textContent).toContain('2025');
+});
+
+it('ranks giving separately from refunds and shows incomplete filed amounts', async () => {
+  const scope = { ...result('donors', 'individuals'), total: 1, has_more: false };
+  const row = {
+    ...scope.findings[0],
+    title: 'Terry Example',
+    fields: {
+      total_giving: '40',
+      total_giving_missing: 1,
+      records: 4,
+      cash: '25',
+      cash_count: 1,
+      cash_missing: 0,
+      in_kind_value: '12',
+      in_kind_value_count: 2,
+      in_kind_value_missing: 1,
+      refunds: '8',
+      refunds_count: 2,
+      refunds_missing: 1,
+      refunds_covered: true,
+      unclassified_gifts: 1,
+      employer_as_filed: 'Example',
+      person_id: null,
+    },
+    employers_as_filed: ['Example'],
+    path: '/research/donors?tab=giving-history&subject=Terry',
+  };
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      data: { ...scope, tabs: [{ id: 'individuals', label: 'Individuals' }], findings: [row] },
+    }),
+  );
+  await act(async () => {
+    navigate('/research/donors?tab=individuals&year=2026');
+    root.render(<ResearchTopic topic="donors" />);
+  });
+  await wait();
+  const table = host.querySelector('table');
+  expect(Array.from(table?.querySelectorAll('thead th') ?? []).map((th) => th.textContent)).toEqual(
+    expect.arrayContaining(['Donor', 'Total giving', 'Cash', 'Reported in-kind value', 'Refunds']),
+  );
+  const cells = Array.from(table?.querySelectorAll('tbody tr:first-child td') ?? []).map(
+    (cell) => cell.textContent,
+  );
+  expect(cells).toContain('$40Known subtotal · 1 amount missing · 1 gift without a reported form');
+  expect(cells).toContain('$12Known subtotal · 1 amount missing');
+  expect(cells).toContain('$8Known subtotal · 1 amount missing · 2 refunds');
+  expect(table?.textContent).toContain('Filed-name records');
+});
+
+it('opens filtered giver groups with the original name or recipient and filing year', async () => {
+  const seen: URL[] = [];
+  vi.stubGlobal('fetch', async (input: string) => {
+    const u = new URL(input);
+    seen.push(u);
+    return Response.json({
+      data: {
+        ...accountResult(0),
+        groups: [{ key: 'individuals', records: 2, missing: 1, amount: '40' }],
+      },
+    });
+  });
+  await act(async () => {
+    navigate('/research/campaign-finance?tab=contributions&year=2025&q=Example+recipient');
+    root.render(<ResearchTopic topic="campaign-finance" />);
+  });
+  await wait();
+  const group = Array.from(host.querySelectorAll<HTMLAnchorElement>('tbody tr a')).find(
+    (a) => a.textContent === 'Individuals',
+  )!;
+  expect(group.closest('tr')?.textContent).toContain('1 amount missing');
+  await act(async () => group.click());
+  await wait();
+  const url = seen.filter((u) => u.pathname.endsWith('/account-research')).at(-1)!;
+  expect([
+    url.searchParams.get('category'),
+    url.searchParams.get('q'),
+    url.searchParams.get('year'),
+  ]).toEqual(['individuals', 'Example recipient', '2025']);
+  await act(async () => navigate('/research/campaign-finance?tab=contributions&year=2025'));
+  await wait();
+  const shortcut = Array.from(host.querySelectorAll<HTMLAnchorElement>('tbody tr a')).find(
+    (a) => a.textContent === 'Individuals',
+  )!;
+  expect(new URL(shortcut.href).pathname).toBe('/research/donors');
+});
+
+it('opens exactly the contribution group shown for the donor search and filing year', async () => {
+  const requests: URL[] = [];
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input);
+    requests.push(url);
+    const tab = url.searchParams.get('tab');
+    return Response.json({
+      data:
+        tab === 'individuals'
+          ? { ...result('donors', tab), findings: [], total: 0 }
+          : {
+              ...result('donors', 'overview'),
+              giving_years: [2026, 2025],
+              donor_categories: [
+                {
+                  label: 'Individual contribution',
+                  key: 'individual',
+                  amount: '45',
+                  records: 2,
+                  missing: 0,
+                },
+              ],
+            },
+    });
+  });
+  await act(async () => {
+    navigate('/research/donors?name=Example&year=2025');
+    root.render(<ResearchTopic topic="donors" />);
+  });
+  await wait();
+  const card = Array.from(host.querySelectorAll('a')).find((a) =>
+    a.textContent?.includes('Individual contribution'),
+  );
+  expect(card).toBeTruthy();
+  const params = new URL(card!.href).searchParams;
+  expect([params.get('subject'), params.get('q'), params.get('year')]).toEqual([
+    'individual',
+    'Example',
+    '2025',
+  ]);
+  expect(
+    requests.some(
+      (u) =>
+        (!u.searchParams.get('tab') || u.searchParams.get('tab') === 'overview') &&
+        u.searchParams.get('q') === 'Example' &&
+        u.searchParams.get('year') === '2025',
+    ),
+  ).toBe(true);
+  expect(host.textContent).not.toContain('Browse records and sources');
+});
+
+it('distinguishes a missing original page from an original that can be retried', async () => {
+  const { SourceDocument } = await import('../investigation/SourceDocument');
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
+  vi.stubGlobal('fetch', fetcher);
+  await act(async () => {
+    root.render(<SourceDocument id="missing-original" />);
+  });
+  await wait();
+  expect(host.querySelector('h1')?.textContent).toBe('No original page with this address');
+  expect(host.textContent).not.toContain('Try again');
+  await act(async () => {
+    root.render(<SourceDocument id="temporarily-unavailable" />);
+  });
+  await wait();
+  expect(host.textContent).toContain('Try again');
+});
+
+it.each([
+  ['pcr', 'candidate-committees', 'Party units', 'party-units'],
+  ['campaign-finance', 'candidate-committees', 'Party units', 'party-units'],
+])(
+  'keeps a failed %s tab switch from labelling old candidate rows as party records',
+  async (topic, start, label, next) => {
+    vi.stubGlobal('fetch', async (input: string) => {
+      const u = new URL(input);
+      if (u.searchParams.get('tab') === next)
+        return Response.json({ detail: 'Unavailable' }, { status: 503 });
+      return Response.json({
+        data: {
+          ...accountResult(0),
+          year: 2026,
+          years: [2026],
+          total: 1,
+          rows: [
+            {
+              name: 'Candidate account only',
+              registration: '18334',
+              participation: 'Signed',
+              kind: 'candidate',
+              amount: '100',
+              year: 2026,
+            },
+          ],
+        },
+      });
+    });
+    await act(async () => {
+      navigate('/research/' + topic + '?tab=' + start);
+      root.render(<ResearchTopic topic={topic} />);
+    });
+    await wait();
+    expect(host.textContent).toContain('Candidate account only');
+    const tab = Array.from(host.querySelectorAll<HTMLElement>('[role="tab"]')).find(
+      (t) => t.textContent === label,
+    )!;
+    await act(async () => tab.click());
+    await wait();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('couldn’t be loaded');
+    expect(host.textContent).not.toContain('Candidate account only');
+  },
+);
+
+it('keeps earlier name matches labelled and inactive when a new search fails', async () => {
+  vi.stubGlobal('fetch', async (input: string) => {
+    const u = new URL(input);
+    if (u.searchParams.get('q') === 'Second')
+      return Response.json({ detail: 'Unavailable' }, { status: 503 });
+    return Response.json({
+      data: {
+        ...accountResult(0),
+        year: 2026,
+        years: [2026],
+        total: 1,
+        rows: [
+          {
+            name: 'First candidate',
+            registration: '18334',
+            participation: 'Signed',
+            kind: 'candidate',
+            year: 2026,
+          },
+        ],
+      },
+    });
+  });
+  await act(async () => {
+    navigate('/research/pcr?tab=candidate-committees&q=First');
+    root.render(<ResearchTopic topic="pcr" />);
+  });
+  await wait();
+  expect(host.textContent).toContain('First candidate');
+  await act(async () => navigate('/research/pcr?tab=candidate-committees&q=Second'));
+  await wait();
+  expect(host.textContent).toContain('Showing previous results for “First”');
+  expect(host.querySelector('[inert]')?.textContent).toContain('First candidate');
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Try again');
 });

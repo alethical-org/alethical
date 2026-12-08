@@ -417,6 +417,9 @@
   font-size: 13px;
   font-weight: 600;
 }
+.ck-field:has(> .mb-menu) {
+  row-gap: var(--select-label-gap);
+}
 .ck-field input,
 .ck-field textarea,
 .ck-search input {

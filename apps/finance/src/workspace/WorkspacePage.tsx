@@ -7,7 +7,6 @@ import { BackLink } from '../ui/parts';
 import {
   useWorkspace,
   useWrite,
-  type WorkspaceSummary,
   type ReportDetail,
   type ReportSummary,
   type SavedSearch,
@@ -24,19 +23,21 @@ type Page =
   'reports' | 'report' | 'saved-searches' | 'matters' | 'matter' | 'watchlists' | 'watchlist';
 export function WorkspacePage({ page, id }: { page: Page; id?: string }) {
   const { canUseWorkspace, accessToken } = useFinanceSession();
-  const loc = useLocation(),
-    back = returnTarget(loc.search);
-  const hasNav =
-    canUseWorkspace && (page === 'reports' || page === 'report' || page === 'saved-searches');
-  const summary = useWorkspace<WorkspaceSummary>(hasNav ? 'summary' : null);
+  const loc = useLocation();
+  const parents = {
+    report: { to: hrefFor('reports'), name: 'My Reports' },
+    matter: { to: hrefFor('matters'), name: 'Clients and matters' },
+    watchlist: { to: hrefFor('watchlists'), name: 'Watchlists' },
+  };
+  const back =
+    returnTarget(loc.search) ??
+    (page === 'report' || page === 'matter' || page === 'watchlist' ? parents[page] : null);
+  const hasNav = canUseWorkspace && (page === 'reports' || page === 'saved-searches');
   return (
     <main id="main" className={'f-page wk-page wk-' + page}>
       <div className={'f-content' + (hasNav ? ' wk-shell' : '')}>
         {hasNav && (
-          <WorkspaceNav
-            active={page === 'saved-searches' ? 'saved-searches' : 'reports'}
-            counts={summary.data ?? undefined}
-          />
+          <WorkspaceNav active={page === 'saved-searches' ? 'saved-searches' : 'reports'} />
         )}
         {!canUseWorkspace ? (
           <>
@@ -257,7 +258,6 @@ function Reports() {
     <>
       <div className="wk-head">
         <h1 tabIndex={-1}>My Reports</h1>
-        <NewReport />
       </div>
       <section className="wk-collection">
         <h2>Saved investigations</h2>

@@ -17,6 +17,12 @@
   font: inherit;
   font-weight: 600;
 }
+.rf-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
 .rf-trigger:hover,
 .rf-actions button:hover {
   background: #eef2f5;
@@ -36,15 +42,17 @@
   display: none;
 }
 .rf-panel h3 {
-  margin: 0 0 0.75rem;
+  margin: 0 0 16px;
 }
 .rf-fields,
+.rf-fields > div:has(> label + label),
 .rf-fields label {
   display: grid;
-  gap: 0.4rem;
+  gap: var(--select-label-gap);
 }
-.rf-fields {
-  gap: 0.8rem;
+.rf-fields,
+.rf-fields > div:has(> label + label) {
+  gap: 18px;
 }
 .rf-fields select,
 .rf-fields .f-dropdown-button {
@@ -58,7 +66,7 @@
   display: flex;
   justify-content: flex-end;
   gap: 0.4rem;
-  margin-top: 1rem;
+  margin-top: 20px;
 }
 .rf-wrap :is(a, button, select):focus-visible {
   outline: 2px solid var(--focus, #715acd);

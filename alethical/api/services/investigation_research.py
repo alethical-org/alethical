@@ -8,10 +8,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import Enum
+from typing import Annotated
 from urllib.parse import quote, urlencode
 
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy import (
     BigInteger,
@@ -32,6 +33,8 @@ from sqlalchemy import (
 from alethical.api.services import (
     committee_finance,
     finance_national_search as fcc,
+    finance_versions,
+    investigation_donor_ranking as donor_ranking,
     lobbying,
 )
 from alethical.db import models as m
@@ -109,7 +112,9 @@ class ResearchScope(BaseModel):
     chamber: str = Field("", pattern=r"^(house|senate)?$")
     payer: str = Field("", max_length=30)
     subject_kind: str = ""
-    subject: str = Field("", max_length=500, pattern="^[^\x00]*$")
+    subject: Annotated[str, StringConstraints(strip_whitespace=False)] = Field(
+        "", max_length=500, pattern="^[^\x00]*$"
+    )
     recipient: str = Field("", max_length=1500, pattern="^[^\x00]*$")
     gifts_only: bool = False
     client_type: str = Field("", max_length=80)
@@ -146,6 +151,11 @@ def sort_options(s):
             {"id": "", "label": "Name A–Z"},
             {"id": "amount", "label": "Largest amount"},
         ]
+    if (s.topic, s.tab) == ("donors", "individuals"):
+        return [
+            {"id": "", "label": "Total giving: largest first"},
+            {"id": "name", "label": "Name A–Z"},
+        ]
     if s.tab in {
         "who-received-the-money",
         "paying-committees",
@@ -161,11 +171,10 @@ def sort_options(s):
 
 
 def _individual_history(scope):
-    return (scope.topic, scope.tab, scope.subject_kind) == (
-        "donors",
-        "giving-history",
-        "individuals",
-    ) and bool(scope.subject)
+    return (scope.topic, scope.tab) == ("donors", "giving-history") and (
+        scope.subject_kind in {"individuals", "filed_individuals"}
+        and bool(scope.subject)
+    )
 
 
 def check(scope: ResearchScope) -> ResearchScope:
@@ -191,6 +200,8 @@ def check(scope: ResearchScope) -> ResearchScope:
         raise HTTPException(422, "Client filters are available on the Clients tab")
     if scope.client_type and scope.client_type not in lobbying.CLIENT_TYPES:
         raise HTTPException(422, "Choose an available client type")
+    if scope.subject_kind == "donor_category" and scope.subject not in DONOR_CATEGORIES:
+        raise HTTPException(422, "Choose an available contribution type")
     if scope.gifts_only and not (
         _individual_history(scope) or (scope.topic, tab) == ("donors", "individuals")
     ):
@@ -207,9 +218,12 @@ def check(scope: ResearchScope) -> ResearchScope:
         allowed = {
             ("donors", "giving-history"): {
                 "individuals",
+                "filed_individuals",
+                "filed_refunds",
                 "organizations",
                 "filed_type",
                 "type_missing",
+                "donor_category",
             },
             ("lobbying", "registrations"): {"client"},
             ("bills", "votes"): {"legislator"},
@@ -257,7 +271,9 @@ class SourceList:
     order: tuple = ("title", "key")
     gaps: list[str] = field(default_factory=list)
     known_total: int | None = None
-    donor_recipient_count: object | None = None
+    ranked_gifts: object | None = None
+    donor_years: object | None = None
+    donor_categories: object | None = None
     donor_gifts: object | None = None
     giving_years: object | None = None
     expense_release: object = None
@@ -290,8 +306,38 @@ def _safe_sum(column):
     return case((func.count(column) == func.count(), func.sum(column)), else_=None)
 
 
+DONOR_CATEGORIES = {
+    "individual": "Individual contribution",
+    "lobbyist": "Contribution from lobbyist",
+    "refund": "Refund of contribution",
+}
+
+
+def _donor_category(g):
+    return case(
+        (
+            (g.receipt_type == "Contribution") & (g.contrib_type == "Individual"),
+            "individual",
+        ),
+        (
+            (g.receipt_type == "Contribution") & (g.contrib_type == "Lobbyist"),
+            "lobbyist",
+        ),
+    )
+
+
+def _refunded_to_donor(e):
+    # The expenditure records the committee paying a refund. A generic vendor
+    # reimbursement or a refund received by a committee is a different event.
+    filed_reason = r"^(refund of contributions?|contribution refund|return of (prior|current) year contributions?)\M"
+    return e.affected_committee_reg_num.is_(None) & (
+        func.lower(func.trim(e.purpose)).op("~")(filed_reason)
+        | func.lower(func.trim(e.type)).op("~")(filed_reason)
+    )
+
+
 def _donor_type(stmt, tab, g):
-    if tab == "individuals":
+    if tab in {"individuals", "filed_individuals"}:
         return stmt.where(g.contrib_type.in_(["Individual", "Lobbyist"]))
     if tab == "organizations":
         return stmt.where(
@@ -319,13 +365,38 @@ def _money(db, s):
         return None
     e = m.CampaignFinanceExpenditureRow
     g = m.CampaignFinanceContributionRow
-    expenses = s.topic == "vendors" or s.tab == "expenditures"
+    refunds = (
+        s.subject_kind == "donor_category" and s.subject == "refund"
+    ) or s.subject_kind == "filed_refunds"
+    expenses = s.topic == "vendors" or s.tab == "expenditures" or refunds
     slot = release.expenditures if expenses else release.contributions
     version = str(release.id)
+    ranked_individuals = (s.topic, s.tab) == ("donors", "individuals")
+    if ranked_individuals or s.subject_kind in {"filed_individuals", "filed_refunds"}:
+        version = finance_versions.check(db, None, "money", "identity")
     individual_history = _individual_history(s)
     missing_year = s.year and not committee_finance._covers_year(
         db, release, slot.dataset, s.year
     )
+    if ranked_individuals and (
+        not missing_year
+        or committee_finance._covers_year(
+            db, release, release.expenditures.dataset, s.year
+        )
+    ):
+        ranked, gifts = donor_ranking.ranking(
+            db, release, s, _refunded_to_donor, gifts_covered=not missing_year
+        )
+        return SourceList(
+            ranked,
+            version,
+            BOARD,
+            slot.source_url,
+            release.copied_at(slot.dataset),
+            order=("-total_giving", "title", "key"),
+            kind="contribution_group",
+            ranked_gifts=gifts,
+        )
     if missing_year and not individual_history:
         return SourceList(
             None,
@@ -336,7 +407,7 @@ def _money(db, s):
                 f"The published {slot.dataset.value} file has no records for {s.year}"
             ],
         )
-    if expenses and s.tab in {"payments", "expenditures"}:
+    if expenses and (s.tab in {"payments", "expenditures"} or refunds):
         columns = _columns(
             e.row_number,
             func.coalesce(e.vendor_name, "Payee not listed"),
@@ -355,9 +426,21 @@ def _money(db, s):
             vendor_state=e.vendor_state,
         )
         stmt = select(*columns).where(e.snapshot_id == slot.snapshot_id)
-        stmt = _year(
-            _search(stmt, s.q, e.vendor_name, e.committee_name, e.purpose), e.year, s
+        if refunds:
+            stmt = stmt.where(_refunded_to_donor(e))
+            if s.subject_kind == "filed_refunds":
+                stmt = stmt.where(e.vendor_name == s.subject)
+                claimed = donor_ranking.confirmed_rows(
+                    db, "payee_name", slot.snapshot_id, s.year
+                )
+                if claimed is not None:
+                    stmt = stmt.where(~e.row_number.in_(select(claimed.c.row_number)))
+        fields = (
+            (e.vendor_name,)
+            if refunds
+            else (e.vendor_name, e.committee_name, e.purpose)
         )
+        stmt = _year(_search(stmt, s.q, *fields), e.year, s)
         if s.payer:
             stmt = stmt.where(e.committee_reg_num == s.payer)
         return SourceList(
@@ -368,7 +451,9 @@ def _money(db, s):
             release.copied_at(slot.dataset),
             order=("row_order",),
             expense_release=release,
-            known_total=slot.row_count if not (s.year or s.q or s.payer) else None,
+            known_total=slot.row_count
+            if not (refunds or s.year or s.q or s.payer)
+            else None,
             kind="payment",
         )
     if expenses:
@@ -418,7 +503,9 @@ def _money(db, s):
             filing_year=g.year,
         )
         stmt = select(*cols).where(g.snapshot_id == slot.snapshot_id)
-        if s.subject_kind == "type_missing":
+        if s.subject_kind == "donor_category":
+            stmt = stmt.where(_donor_category(g) == s.subject)
+        elif s.subject_kind == "type_missing":
             stmt = stmt.where(g.contrib_type.is_(None))
         elif s.subject_kind == "filed_type":
             stmt = stmt.where(g.contrib_type == s.subject)
@@ -426,6 +513,16 @@ def _money(db, s):
             stmt = _donor_type(
                 stmt.where(g.contributor == s.subject), s.subject_kind, g
             )
+        if s.subject_kind == "filed_individuals":
+            claimed = donor_ranking.confirmed_rows(
+                db, "donor_name", slot.snapshot_id, None
+            )
+            if claimed is not None:
+                stmt = stmt.where(
+                    ~g.row_number.in_(
+                        select(claimed.c.row_number).where(claimed.c.kind == "person")
+                    )
+                )
         giving_years = None
         if individual_history:
             giving_years = (
@@ -434,7 +531,12 @@ def _money(db, s):
                 .distinct()
                 .order_by(g.year.desc())
             )
-        stmt = _year(_search(stmt, s.q, g.recipient, g.contributor), g.year, s)
+        fields = (
+            (g.contributor, g.contrib_employer_name)
+            if s.subject_kind == "donor_category"
+            else (g.recipient, g.contributor)
+        )
+        stmt = _year(_search(stmt, s.q, *fields), g.year, s)
         gifts = (
             stmt.where(g.receipt_type == "Contribution") if individual_history else None
         )
@@ -468,7 +570,42 @@ def _money(db, s):
             if missing_year
             else [],
         )
+    donor_categories = None
+    donor_years = None
     if s.topic == "donors" and s.tab == "overview":
+        category = _donor_category(g)
+        gifts = _year(
+            select(
+                category.label("category"),
+                func.count().label("records"),
+                func.sum(g.amount).label("amount"),
+                (func.count() - func.count(g.amount)).label("missing"),
+            ).where(g.snapshot_id == slot.snapshot_id, category.is_not(None)),
+            g.year,
+            s,
+        ).group_by(category)
+        refund_rows = _year(
+            select(
+                literal("refund"),
+                func.count(),
+                func.sum(e.amount),
+                func.count() - func.count(e.amount),
+            ).where(
+                e.snapshot_id == release.expenditures.snapshot_id, _refunded_to_donor(e)
+            ),
+            e.year,
+            s,
+        ).having(func.count() > 0)
+        donor_categories = _search(
+            gifts, s.q, g.contributor, g.contrib_employer_name
+        ).union_all(_search(refund_rows, s.q, e.vendor_name))
+        donor_years = (
+            select(g.year)
+            .where(g.snapshot_id == slot.snapshot_id, g.year.is_not(None))
+            .distinct()
+            .order_by(g.year.desc())
+        )
+
         measured, retained_rows = db.execute(
             select(
                 m.CampaignFinanceSnapshot.contribution_type_totals,
@@ -507,6 +644,8 @@ def _money(db, s):
                 release.copied_at(slot.dataset),
                 order=("-itemized_amount", "key"),
                 known_total=len(measured),
+                donor_categories=donor_categories,
+                donor_years=donor_years,
                 kind="contribution_group",
             )
     recipient = s.tab == "recipients"
@@ -552,13 +691,8 @@ def _money(db, s):
         release.copied_at(slot.dataset),
         order=("-itemized_amount", "key"),
         kind="contribution_group",
-        donor_recipient_count=(
-            stmt.with_only_columns(
-                stmt.selected_columns.recipient_registrations
-            ).group_by(None)
-            if s.tab == "individuals" and not s.q
-            else None
-        ),
+        donor_categories=donor_categories,
+        donor_years=donor_years,
     )
 
 
@@ -655,15 +789,44 @@ def _lobby(db, s):
                 e.principal,
                 report_year=e.report_year,
                 amount=e.total_spent,
+                general=e.general_lobbying_amount,
+                legislative=e.legislative_lobbying_amount,
+                administrative=e.administrative_lobbying_amount,
+                metropolitan=e.mgu_lobbying_amount,
+                puc=e.puc_lobbying_amount,
                 principal_id=e.entity_id,
             )
         ).where(e.snapshot_id == pair.expenditure_snapshot_id)
         if s.tab == "overview":
+            represented_ids = select(cast(a.entity_id, String)).where(
+                a.snapshot_id == pair.lobbyist_snapshot_id
+            )
             stmt = (
                 select(
                     *_columns(
                         e.report_year,
                         cast(e.report_year, String),
+                        registered_lobbyists=select(func.count())
+                        .select_from(lobbyist)
+                        .where(lobbyist.snapshot_id == pair.lobbyist_snapshot_id)
+                        .scalar_subquery(),
+                        represented_organizations=select(
+                            func.count(func.distinct(a.entity_id))
+                        )
+                        .where(a.snapshot_id == pair.lobbyist_snapshot_id)
+                        .scalar_subquery(),
+                        represented_with_spending=func.count(
+                            func.distinct(e.entity_id)
+                        ).filter(
+                            e.entity_id.in_(represented_ids),
+                            or_(
+                                *(
+                                    getattr(e, column).is_not(None)
+                                    for column in lobbying.MONEY_COLUMNS
+                                )
+                            ),
+                        ),
+                        _register_source=literal(pair.lobbyist_source_url),
                         reporting_organizations=func.count(func.distinct(e.entity_id)),
                         reported_spending=_safe_sum(e.total_spent),
                     )
@@ -685,6 +848,7 @@ def _lobby(db, s):
                 lobbyist.registration_number,
                 lobbyist.name,
                 registration=lobbyist.registration_number,
+                role=literal("Registered lobbyist"),
                 _path=func.concat("/lobbying/lobbyists/", lobbyist.registration_number),
             )
         ).where(lobbyist.snapshot_id == pair.lobbyist_snapshot_id)
@@ -732,13 +896,15 @@ def _lobby(db, s):
                 )
             )
     else:
+        names = lobbying._principal_names(pair)
         stmt = (
             select(
                 *_columns(
                     func.concat_ws(":", a.registration_number, a.position),
                     lobbyist.name,
-                    client=a.principal_name,
+                    client=func.coalesce(names.c.name, a.principal_name),
                     registration=lobbyist.registration_number,
+                    name_as_listed=a.principal_name,
                     client_id=a.entity_id,
                     _path=func.concat(
                         "/lobbying/lobbyists/", lobbyist.registration_number
@@ -753,6 +919,7 @@ def _lobby(db, s):
                     a.registration_number == lobbyist.registration_number,
                 ),
             )
+            .outerjoin(names, names.c.entity_id == cast(a.entity_id, String))
             .where(a.snapshot_id == pair.lobbyist_snapshot_id)
         )
         if s.subject:
@@ -844,7 +1011,7 @@ def _pcr(db, s):
 
 
 def _elections(db, s):
-    from sqlalchemy.dialects.postgresql import JSONB
+    from sqlalchemy.dialects.postgresql import JSONPATH
 
     snap, cur, race = (
         m.ElectionComparisonSnapshot,
@@ -866,20 +1033,47 @@ def _elections(db, s):
     )
     if s.year:
         base = base.where(extract("year", snap.election_date) == s.year)
+    named_candidates = func.jsonb_array_length(
+        func.jsonb_path_query_array(
+            race.payload,
+            cast("$.candidates[*] ? (@.is_write_in_aggregate == false)", JSONPATH),
+        )
+    )
     if s.tab in {"overview", "historical-elections"}:
         fields = dict(
             election_date=snap.election_date,
             stage=snap.stage,
             _retrieved=snap.fetched_at,
         )
-        if s.tab == "overview":
-            fields["held_races"] = (
-                select(func.count())
-                .where(race.snapshot_id == snap.id)
-                .scalar_subquery()
+        totals = (
+            select(
+                race.snapshot_id,
+                func.count().label("held_races"),
+                func.sum(named_candidates).label("held_candidates"),
+                func.count()
+                .filter(
+                    func.jsonb_path_exists(
+                        race.payload,
+                        cast(
+                            '$.candidates[*] ? (@.votes.type() == "number")', JSONPATH
+                        ),
+                    )
+                )
+                .label("races_with_votes"),
             )
-        stmt = select(*_columns(snap.election_key, snap.election_key, **fields)).where(
-            snap.id.in_(base)
+            .where(race.snapshot_id.in_(base))
+            .group_by(race.snapshot_id)
+            .subquery()
+        )
+        fields.update(
+            held_races=totals.c.held_races,
+            held_candidates=totals.c.held_candidates,
+            races_with_votes=totals.c.races_with_votes,
+        )
+        stmt = (
+            select(*_columns(snap.election_key, snap.election_key, **fields))
+            .outerjoin(totals, totals.c.snapshot_id == snap.id)
+            .where(snap.id.in_(base))
         )
         stmt = _search(stmt, s.q, snap.election_key, cast(snap.election_date, String))
     elif s.tab == "districts":
@@ -891,7 +1085,10 @@ def _elections(db, s):
                     district,
                     jurisdiction=race.jurisdiction,
                     election=snap.election_key,
+                    offices=func.string_agg(func.distinct(race.label), ", "),
                     races=func.count(),
+                    held_candidates=func.sum(named_candidates),
+                    election_date=snap.election_date,
                     _retrieved=snap.fetched_at,
                 )
             )
@@ -899,7 +1096,7 @@ def _elections(db, s):
             .where(snap.id.in_(base), district.is_not(None), district != "")
             .group_by(snap.id, district, race.jurisdiction)
         )
-        stmt = _search(stmt, s.q, district, race.jurisdiction)
+        stmt = _search(stmt, s.q, district, race.jurisdiction, race.label)
     else:
         candidates = func.jsonb_array_elements(race.payload["candidates"]).table_valued(
             "value"
@@ -930,6 +1127,7 @@ def _elections(db, s):
             .scalar_subquery()
         )
         fields["_race_id"] = race.id
+        fields["_snapshot"] = snap.id
         fields["_locator"] = func.concat(
             "Race ",
             race.id,
@@ -998,7 +1196,7 @@ def _bills(db, s):
         "votes": (v, person) if s.subject else (v,),
         "authors": (author, person),
         "bills": (author, person) if s.q else (),
-        "committees": (committee,),
+        "committees": (committee, m.Chamber, m.CommitteeMembership, m.BillAction),
     }.get(s.tab, ())
     # Read the guard values together so a browse or refresh costs one round trip.
     guards = []
@@ -1040,18 +1238,50 @@ def _bills(db, s):
     if s.year:
         period = period.where(session.year_start <= s.year, session.year_end >= s.year)
     if s.tab == "committees":
+        action = m.BillAction
+        referrals = (
+            select(
+                action.committee_id,
+                func.array_agg(func.distinct(b.bill_key)).label("bills"),
+            )
+            .join_from(action, b, b.id == action.bill_id)
+            .where(
+                action.committee_id.is_not(None),
+                action.action_text.op("~*")(r"\m(re-?)?referred( to\M|[[:space:]]*$)"),
+            )
+            .group_by(action.committee_id)
+            .subquery()
+        )
         stmt = (
             select(
                 *_columns(
                     committee.id,
                     committee.name,
                     code=committee.code,
+                    chamber=select(m.Chamber.chamber_type)
+                    .where(m.Chamber.id == committee.chamber_id)
+                    .scalar_subquery(),
+                    members=select(
+                        func.nullif(
+                            func.count(
+                                func.distinct(m.CommitteeMembership.legislator_id)
+                            ),
+                            0,
+                        )
+                    )
+                    .where(m.CommitteeMembership.committee_id == committee.id)
+                    .scalar_subquery(),
+                    _referred_bills=referrals.c.bills,
+                    _path=func.concat(
+                        "/legislature/committees/", committee.id, "/members"
+                    ),
                     session=session.name,
                     _source=committee.profile_url,
                     _retrieved=committee.updated_at,
                 )
             )
             .join_from(committee, session, session.id == committee.session_id)
+            .outerjoin(referrals, referrals.c.committee_id == committee.id)
             .where(session.id.in_(period))
         )
         stmt = _search(stmt, s.q, committee.name, committee.code)
@@ -1162,7 +1392,13 @@ def _bills(db, s):
                 )
             stmt = _search(stmt, query, b.bill_key, v.motion_text, label)
         else:
-            fields.update(latest_action=b.latest_action_at, status=b.current_status)
+            fields.update(
+                latest_action=b.latest_action_at,
+                status=b.current_status,
+                chamber=select(m.Chamber.chamber_type)
+                .where(m.Chamber.id == b.chamber_id)
+                .scalar_subquery(),
+            )
             stmt = select(*_columns(b.id, label, **fields))
             if query:
                 named_author = (
@@ -1234,9 +1470,7 @@ def _records(db, s):
         and not s.sort
         and s.tab in {"payments", "expenditures", "giving-history", "contributions"}
     ):
-        date_key = (
-            "payment_date" if s.tab in {"expenditures", "payments"} else "received_on"
-        )
+        date_key = "payment_date" if source.kind == "payment" else "received_on"
         source.order = ("-" + date_key, "key")
     if source and s.sort:
         if s.sort == "name":
@@ -1246,7 +1480,7 @@ def _records(db, s):
         elif s.sort == "newest":
             source.order = (
                 ("-payment_date", "key")
-                if s.tab in {"expenditures", "payments"}
+                if source.kind == "payment"
                 else ("-received_on", "key")
             )
     return source
@@ -1314,23 +1548,58 @@ def _record(s, src, row):
         locator=locator,
     )
     citations = [citation]
+    if row.get("_register_source"):
+        citations.append(
+            dict(
+                citation,
+                source_url=row["_register_source"],
+                locator="Active lobbyist register",
+            )
+        )
     exports = {}
     qualifications = []
     path = row.get("_path")
-    if (
-        s.topic == "donors"
-        and s.tab in {"individuals", "organizations"}
-        and row.get("_filed_name")
-    ):
+    if src.ranked_gifts is not None:
+        period = {"year": s.year} if s.year else {}
+        if row.get("person_id"):
+            path = (
+                "/people/"
+                + row["person_id"]
+                + ("?" + urlencode(period) if period else "")
+            )
+        elif row.get("_filed_name"):
+            gift_scope = "filed_individuals" if row["_split"] else "individuals"
+            doing_refunds = not row["records"]
+            path = "/research/donors?" + urlencode(
+                dict(
+                    tab="giving-history",
+                    subject_kind="filed_refunds" if doing_refunds else gift_scope,
+                    subject=row["_filed_name"],
+                    version=version
+                    if row["_split"] or doing_refunds
+                    else row["_money_version"],
+                    **({} if doing_refunds else {"gifts_only": "true"}),
+                    **period,
+                )
+            )
+        if row.get("refunds_count"):
+            citations.append(
+                dict(
+                    citation,
+                    source_url=row["_refund_source"],
+                    retrieved_at=_scalar(row["_refund_retrieved"]),
+                    locator="Board expenditure download, contribution refunds paid",
+                )
+            )
+    elif s.topic == "donors" and s.tab == "organizations" and row.get("_filed_name"):
         path = "/research/donors?" + urlencode(
-            {
-                "tab": "giving-history",
-                "subject_kind": s.tab,
-                "subject": row["_filed_name"],
-                "version": version,
-                **({"gifts_only": "true"} if s.tab == "individuals" else {}),
+            dict(
+                tab="giving-history",
+                subject_kind=s.tab,
+                subject=row["_filed_name"],
+                version=version,
                 **({"year": s.year} if s.year else {}),
-            }
+            )
         )
     elif s.topic == "donors" and s.tab == "overview":
         path = "/research/donors?" + urlencode(
@@ -1410,6 +1679,12 @@ def _record(s, src, row):
         qualifications=qualifications,
         export_rows=exports,
     )
+    if src.ranked_gifts is not None:
+        result["employers_as_filed"] = row["_employers"]
+    if s.topic == "bills" and s.tab == "committees":
+        referred = sorted(row.get("_referred_bills") or [])
+        result["fields"]["bills_referred"] = len(referred) or None
+        result["referred_bills"] = referred
     if s.topic == "elections" and s.tab == "races-and-candidates":
         result["candidate_names"] = [
             name for name in row.get("_candidate_labels") or [] if name
@@ -1549,7 +1824,7 @@ def _fcc_page_evidence(ready, rows):
         row["_publisher_url"], row["saved_on"] = evidence.get(row["key"], (None, None))
 
 
-def _fcc(db, s, *, limit, offset, version, ids, freeze):
+def _fcc(db, s, *, limit, offset, version, ids, freeze, checking_saved=False):
     try:
         ready = fcc.FILES.current(db)
     except LookupError:
@@ -1621,7 +1896,7 @@ def _fcc(db, s, *, limit, offset, version, ids, freeze):
             if wanted is None and not freeze and not offset <= index < offset + limit:
                 continue
             found.append(_fcc_finding(s, ready, row, ident))
-    if wanted is not None and wanted != {r["id"] for r in found}:
+    if not checking_saved and wanted is not None and wanted != {r["id"] for r in found}:
         raise HTTPException(422, "A selected filing is outside this search")
     result = _page_shape(s, ready.release_id, found, total, [], offset)
     if s.tab == "all-filings":
@@ -1687,18 +1962,39 @@ def _donor_recipients(db, gifts):
     return result
 
 
-def read(db, scope, *, limit=25, offset=0, version=None, ids=None, freeze=False):
+def read(
+    db,
+    scope,
+    *,
+    limit=25,
+    offset=0,
+    version=None,
+    ids=None,
+    freeze=False,
+    checking_saved=False,
+):
     try:
         s = check(ResearchScope.model_validate(scope))
     except ValidationError as exc:
         raise HTTPException(422, "These Research filters are unavailable") from exc
+    if checking_saved:
+        # One saved finding can also belong to other lists. Only query this list's IDs.
+        prefix = f"{s.topic}:{s.tab}:"
+        ids = [key for key in ids if key.startswith(prefix)]
     if s.topic == "media-buys":
         return _fcc(
-            db, s, limit=limit, offset=offset, version=version, ids=ids, freeze=freeze
+            db,
+            s,
+            limit=limit,
+            offset=offset,
+            version=version,
+            ids=ids,
+            freeze=freeze,
+            checking_saved=checking_saved,
         )
     src = _records(db, s)
     if src is None or src.statement is None:
-        if freeze:
+        if freeze and not checking_saved:
             raise HTTPException(
                 409, "Open an available source before saving these records"
             )
@@ -1715,19 +2011,16 @@ def read(db, scope, *, limit=25, offset=0, version=None, ids=None, freeze=False)
             page["giving_years"] = list(db.scalars(src.giving_years))
         return page
     _pin(src.version, version)
-    # The recipient count is not a sort key. Rank donor names using records
-    # and amounts, then count distinct recipients for just the visible names.
-    # Bulk saved reports keep the original single grouped scan.
-    donor_page = src.donor_recipient_count is not None and not freeze
-    ranking = src.statement
-    if donor_page:
-        ranking = ranking.with_only_columns(
-            *(c for c in ranking.selected_columns if c.key != "recipient_registrations")
-        )
-    rel = ranking.subquery()
+    rel = src.statement.subquery()
     query = select(rel)
     wanted = None if ids is None else set(ids)
     prefix = f"{s.topic}:{s.tab}:"
+    ballot_selection = (
+        s.topic == "elections"
+        and s.tab in {"races-and-candidates", "results"}
+        and wanted is not None
+        and any(":candidate:" in key for key in wanted)
+    )
     # PostgreSQL already visits every group to rank it. Count those groups in
     # that pass instead of running the aggregate twice for a page of names.
     count_groups = wanted is None and not freeze and src.kind.endswith("_group")
@@ -1744,6 +2037,8 @@ def read(db, scope, *, limit=25, offset=0, version=None, ids=None, freeze=False)
         if any(not key.startswith(prefix) for key in wanted):
             raise HTTPException(422, "A selected record is outside this list")
         keys = [key[len(prefix) :] for key in wanted]
+        if ballot_selection:
+            keys = [key.rsplit(":candidate:", 1)[0] for key in keys]
         if "_row" in rel.c:
             if any(not k.isascii() or not k.isdecimal() or len(k) > 10 for k in keys):
                 raise HTTPException(422, "A selected row is outside this file")
@@ -1754,27 +2049,9 @@ def read(db, scope, *, limit=25, offset=0, version=None, ids=None, freeze=False)
     query = _ordered(query, rel, src)
     if not freeze:
         query = query.offset(offset).limit(limit)
-    if donor_page:
-        page = query.cte("visible_donors")
-        donor = m.CampaignFinanceContributionRow.contributor
-        # The missing name is a real, separate group. Keep equality indexable
-        # for named donors, with an independent lookup for the null group.
-        counts = src.donor_recipient_count
-        recipient_count = case(
-            (
-                page.c._filed_name.is_(None),
-                counts.where(donor.is_(None)).scalar_subquery(),
-            ),
-            else_=counts.where(donor == page.c._filed_name).scalar_subquery(),
-        ).label("recipient_registrations")
-        details = [
-            recipient_count if c.key == "recipient_registrations" else page.c[c.key]
-            for c in src.statement.selected_columns
-        ]
-        if count_groups:
-            details.append(page.c._total)
-        query = _ordered(select(*details), page, src)
     rows = db.execute(query).mappings().all()
+    if src.ranked_gifts is not None:
+        rows = donor_ranking.add_gift_details(db, rows, src.ranked_gifts)
     if count_groups and rows:
         total = rows[0]["_total"]
     if total is None:
@@ -1785,6 +2062,42 @@ def read(db, scope, *, limit=25, offset=0, version=None, ids=None, freeze=False)
         else:
             total = db.scalar(count_query)
     found = [_record(s, src, r) for r in rows]
+    if ballot_selection:
+        from alethical.api.services.investigation_election_rows import (
+            selected_candidates,
+        )
+
+        found = selected_candidates(db, rows, found, wanted, results=s.tab == "results")
+    elif (
+        not freeze
+        and s.topic == "elections"
+        and s.tab in {"races-and-candidates", "results"}
+        and rows
+    ):
+        from alethical.api.services.investigation_election_rows import add_candidates
+
+        add_candidates(db, rows, found, results=s.tab == "results")
+    if (
+        not freeze
+        and s.topic == "lobbying"
+        and s.tab in {"lobbyists", "clients-and-organizations"}
+    ):
+        from alethical.api.services import lobbying_activity
+
+        activity = lobbying_activity.read()["rows"]
+        for finding in found:
+            field = "registration" if s.tab == "lobbyists" else "client_id"
+            key = str(finding["fields"][field])
+            compare = "registration" if s.tab == "lobbyists" else "entity_id"
+            finding["activity"] = [
+                {
+                    "description": row["activity"],
+                    "date": row["date"],
+                    "sources": row["sources"],
+                }
+                for row in activity
+                if str(row[compare]) == key
+            ]
     if not freeze and s.topic == "bills" and s.tab == "authors" and rows:
         links = m.LegislatorCampaignCommittee
         registers = {}
@@ -1808,34 +2121,23 @@ def read(db, scope, *, limit=25, offset=0, version=None, ids=None, freeze=False)
                 original["_author_slug"], safe=""
             )
             record["campaign_accounts"] = registers.get(original["_legislator"], [])
-    if not freeze and s.topic == "donors" and s.tab == "individuals" and rows:
-        # A confirmation covers specific contributions. The printed-name aggregate
-        # retains its own scope even when one or more donors have confirmed rows.
-        claim, person = m.IdentityConfirmation, m.IdentityEntity
-        names = {r["_filed_name"] for r in rows if r.get("_filed_name")}
-        profiles = {}
-        for spelling, identifier, label in db.execute(
-            select(claim.record_key, person.id, person.name)
-            .join(person, person.id == claim.entity_id)
-            .where(
-                claim.active,
-                claim.record_kind == "donor_name",
-                claim.record_key.in_(names),
-                person.kind == "person",
-                person.status == "active",
-            )
-            .distinct()
-            .order_by(claim.record_key, person.name, person.id)
-        ):
-            profiles.setdefault(spelling, []).append(
-                {"id": str(identifier), "name": label, "path": f"/people/{identifier}"}
-            )
-        for record, original in zip(found, rows, strict=True):
-            if matches := profiles.get(original.get("_filed_name")):
-                record["profiles"] = matches
-    if wanted is not None and wanted != {r["id"] for r in found}:
+    if not checking_saved and wanted is not None and wanted != {r["id"] for r in found}:
         raise HTTPException(422, "A selected record is outside this list")
     page = _page_shape(s, src.version, found, total, src.gaps, offset)
+    if not freeze and wanted is None and src.donor_categories is not None:
+        page["giving_years"] = list(db.scalars(src.donor_years))
+        groups = {row.category: row for row in db.execute(src.donor_categories)}
+        page["donor_categories"] = [
+            {
+                "label": label,
+                "key": key,
+                "records": row.records,
+                "amount": str(row.amount) if row.amount is not None else None,
+                "missing": row.missing,
+            }
+            for key, label in DONOR_CATEGORIES.items()
+            if (row := groups.get(key)) is not None
+        ]
     if not freeze and wanted is None and src.donor_gifts is not None:
         page["recipients"] = _donor_recipients(db, src.donor_gifts)
         page["giving_years"] = list(db.scalars(src.giving_years))
@@ -1992,4 +2294,6 @@ def iter_snapshot_pages(db, scope, source_version, page_size=250, *, on_gaps=Non
     query = _ordered(select(rel), rel, source).execution_options(yield_per=page_size)
     with db.execute(query) as cursor:
         for batch in cursor.mappings().partitions(page_size):
+            if source.ranked_gifts is not None:
+                batch = donor_ranking.add_gift_details(db, batch, source.ranked_gifts)
             yield [_record(s, source, r) for r in batch]

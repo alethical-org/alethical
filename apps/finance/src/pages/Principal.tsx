@@ -252,7 +252,7 @@ export function Principal({ match }: { match: RouteMatch }) {
   const spellings = shown ? principalSpellingLines(shown.lobbyists.rows) : [];
 
   return (
-    <main id="main" className="f-page">
+    <main id="main" className="f-page f-record-page">
       <div className="f-content">
         {back && <BackLink to={back.to} name={back.name} />}
         {read.loading && !missing && <LoadingLine>{LOBBYING_RECORD_LOADING}</LoadingLine>}

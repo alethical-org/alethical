@@ -1,3 +1,33 @@
+/* The filings directory has a wider frame and larger title than individual station records. */
+.f-page.mbf-page {
+  max-width: 1288px;
+  --pad-top: 20px;
+}
+.mbf-page .mb-head {
+  margin-top: 8px;
+}
+.mbf-page .mb-head .f-page-title {
+  font-size: 32px;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+@media (max-width: 1099px) {
+  .f-page.mbf-page {
+    --pad-top: 16px;
+  }
+}
+@media (max-width: 767px) {
+  .f-page.mbf-page {
+    --pad-top: 12px;
+  }
+  .mbf-page .mb-head {
+    margin-top: 4px;
+  }
+  .mbf-page .mb-head .f-page-title {
+    font-size: 28px;
+  }
+}
+
 /* Media buys: the national FCC filing search (v2 Media Buys drawing, Nov 18,
    2026). Bands: phone below 768, tablet 768 to 1099, computer 1100 and up.
    Hover applies at tablet and computer only; focus keeps the shared ring. */

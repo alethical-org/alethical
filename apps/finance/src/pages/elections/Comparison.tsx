@@ -8,7 +8,7 @@ import { hrefFor } from '../../routes';
 import { useLiveSearch } from '../../search/useLiveSearch';
 import { useAddressState } from '../../ui/addressState';
 import { Caret, Refused, Updating } from '../../ui/controls';
-import { LoadingLine } from '../../ui/parts';
+import { LoadingLine, WithArrow } from '../../ui/parts';
 import { formatMoney } from '../../ui/money';
 import { useBand } from '../../ui/band';
 import { useView, ViewSwitch } from '../../ui/view';
@@ -321,7 +321,9 @@ export function ElectionComparison() {
           <h2 className="f-section-title">Money by race</h2>
           <p className="mr-dek">Compare reported votes with campaign money for the same race</p>
           <Link to={yearHref} className="ec-link">
-            View campaign money by year →
+            <span className="f-dest">
+              <WithArrow>View campaign money by year</WithArrow>
+            </span>
           </Link>
         </header>
         <CoverageNotice />

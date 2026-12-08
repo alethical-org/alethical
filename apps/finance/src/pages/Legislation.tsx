@@ -7,8 +7,8 @@ import { REQUEST_TIMEOUT_MS } from '../api/client';
 import { useRead } from '../api/read';
 import { useFinanceSession } from '../auth/session';
 import type { ServedCounts } from '../landing/counts';
-import { withFrom } from '../returnContext';
-import { Link, useLocation } from '../router';
+import { safeFrom, withFrom } from '../returnContext';
+import { Link, navigate, useLocation } from '../router';
 import { useLiveSearch } from '../search/useLiveSearch';
 import { hrefFor, isBuilt, type RouteMatch } from '../routes';
 import { billSession } from '../search/suggestions';
@@ -227,6 +227,32 @@ export function clearBillListCache() {
 }
 
 // ---------- The page ----------
+
+/** Unfiltered legacy links open the legislation area. Saved bill-list filters
+ * still open their original list, with the same results and return address. */
+export function LegislationEntry({ match }: { match: RouteMatch }) {
+  const location = useLocation();
+  const bare = !location.hash && [...location.searchParams.keys()].every((key) => key === 'from');
+  const target = bare
+    ? hrefFor(
+        'research-topic',
+        { topic: 'bills' },
+        {
+          from: safeFrom(location.searchParams.get('from')),
+        },
+      )
+    : null;
+  useEffect(() => {
+    if (target) navigate(target, { replace: true });
+  }, [target]);
+  return target ? (
+    <main id="main">
+      <p role="status">Opening legislation…</p>
+    </main>
+  ) : (
+    <Legislation match={match} />
+  );
+}
 
 /** Legislation (Bills drawing): search, Session, Chamber and Status menus, and
  * the bill list, paged on the server. The Session menu lists the sessions the

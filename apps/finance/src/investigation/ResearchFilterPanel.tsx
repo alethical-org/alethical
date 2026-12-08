@@ -1,3 +1,4 @@
+import { FilterIcon } from '../ui/FilterIcon';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import './researchFilterPanel.css';
 
@@ -63,6 +64,7 @@ export function ResearchFilterPanel({
           setOpen(!open);
         }}
       >
+        <FilterIcon />
         Filters
       </button>
       <div

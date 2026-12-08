@@ -64,6 +64,7 @@ def prepare(db, owner, body):
         "purpose",
         "role_records",
         "dashboard_ranking",
+        "vendor_combined",
     }:
         raise HTTPException(422, "This source does not use large collections")
     fp = evidence.digest([scope, body.source_version])
@@ -91,6 +92,12 @@ def prepare(db, owner, body):
 
 
 def source_pages(db, scope, version, on_gaps):
+    if scope["kind"] == "vendor_combined":
+        from alethical.api.services import investigation_vendor_report as verified
+
+        spec, result, group = verified.comparison(db, scope, version)
+        yield from verified.pages(db, spec, result, group)
+        return
     if scope["kind"] == "dashboard_ranking":
         from alethical.api.services.dashboard_rankings import record_page
 

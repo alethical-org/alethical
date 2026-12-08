@@ -16,6 +16,20 @@
   gap: 12px;
   margin: 16px 0;
 }
+.acct-scope {
+  font-weight: 600;
+  margin: 20px 0 12px;
+}
+.acct-controls > .acct-search {
+  margin: 0;
+  flex: 1 1 280px;
+}
+.acct-controls > .acct-search label {
+  flex: 1;
+}
+.acct-controls > .acct-search input {
+  width: 100%;
+}
 .acct-controls label,
 .acct-search label {
   display: grid;
@@ -38,9 +52,6 @@
 }
 .acct-search input {
   width: min(360px, 100%);
-}
-.acct-controls select {
-  padding-right: 30px;
 }
 .acct-nav a,
 .acct-section a,
@@ -65,25 +76,99 @@
 .acct-nav button:enabled:hover {
   background: #edf3f5;
 }
-.acct-metrics {
+.acct-overview-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr));
-  gap: 16px;
-  margin: 20px 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
 }
-.acct-metrics a,
-.acct-metrics article {
-  background: #fff;
-  border: 1px solid #cdd5db;
-  border-radius: 6px;
-  padding: 16px;
+.acct-overview-grid > * {
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--surface);
+  padding: 16px 17px;
+}
+.acct-overview-grid > a,
+.acct-register-card > a {
   display: grid;
-  gap: 5px;
+  align-content: start;
+  gap: 4px;
   text-decoration: none;
 }
-.acct-metrics strong {
-  font-size: 24px;
+.acct-overview-grid a > span:first-child,
+.acct-overview-grid small {
+  color: var(--secondary);
+  font-size: 0.875rem;
+}
+.acct-overview-grid .f-dest {
+  font-size: 1.5rem;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
+}
+.acct-overview-grid small {
+  font-weight: 400;
+}
+.acct-overview-grid ul {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--hairline);
+}
+.acct-register-card li a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+  gap: 12px;
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+.acct-overview-grid a:hover {
+  text-decoration: none;
+}
+.acct-overview-grid > a:hover,
+.acct-register-card:has(> a:hover) {
+  border-color: var(--link);
+}
+.acct-overview-grid a:hover .f-nowrap > span,
+.acct-register-card li a:hover {
+  text-decoration: underline;
+}
+.acct-following {
+  margin-top: 24px;
+}
+@media (max-width: 1099px) {
+  .acct-overview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .acct-overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .acct-register-card li a {
+    min-height: 44px;
+  }
+}
+.pcr-overview > a strong {
+  color: var(--ink);
+  font-size: 1.5rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.pcr-refund-note svg {
+  flex: none;
+  color: var(--accent, #0e6a82);
+  margin-top: 2px;
+}
+.pcr-refund-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 18px 0;
+  padding: 12px 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: var(--tint, #eaf4f7);
 }
 .acct-grid {
   border-collapse: collapse;

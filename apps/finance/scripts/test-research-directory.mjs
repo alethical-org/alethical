@@ -9,7 +9,7 @@ import { createServer } from 'vite';
 async function openBrowser(t, options = {}) {
   const server = await createServer({
     root: fileURLToPath(new URL('../', import.meta.url)),
-    server: { host: '127.0.0.1', port: 0 },
+    server: { host: '127.0.0.1', port: 0, strictPort: false },
     logLevel: 'warn',
     define: {
       'import.meta.env.VITE_FINANCE_SCREENS': JSON.stringify('on'),
@@ -45,6 +45,7 @@ test('Research cards stay within their region as the directory changes columns',
   await page.goto(origin + '/research');
   const national = page.getByRole('region', { name: 'United States' });
   await national.waitFor();
+  assert.equal(new URL(page.url()).pathname, '/home', 'Old directory bookmarks open Dashboard');
   await page.evaluate(() => document.fonts.ready);
   for (const [width, columns] of [
     [320, 1],
@@ -65,15 +66,14 @@ test('Research cards stay within their region as the directory changes columns',
     const cards = await Promise.all(stateCards.map((link) => link.boundingBox()));
     const media = await national.getByRole('link').boundingBox();
     const heading = await national.getByRole('heading').boundingBox();
-    const sources = await page.getByRole('region', { name: 'Sources and updates' }).boundingBox();
-    assert.ok(cards.every(Boolean) && media && heading && sources);
+    const lookup = await page.getByRole('region', { name: 'Search all records' }).boundingBox();
+    assert.ok(cards.every(Boolean) && media && heading && lookup);
     assert.equal(cards.filter((card) => card.y === cards[0].y).length, columns);
     const gutter = width < 768 ? 16 : width < 1100 ? 20 : 24;
-    assert.equal(cards[0].x, gutter);
-    assert.ok(sources.y + (await page.evaluate(() => scrollY)) >= 820 + 95);
+    assert.equal(cards[0].x, width >= 1100 ? gutter + 240 : gutter);
     assert.ok(Math.abs(media.width - cards[0].width) < 1);
     assert.ok(heading.y - Math.max(...cards.map((card) => card.y + card.height)) >= 32);
-    assert.ok(sources.y - (media.y + media.height) >= 36);
+    assert.ok(lookup.y >= media.y + media.height, 'Lookup follows the guided categories');
     assert.equal(
       await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - innerWidth)),
       0,
@@ -409,4 +409,492 @@ test('landing chart branches leave each label clearly and remain inside their di
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.locator('.lp-lines:visible').count(), 0);
   assert.equal(await page.locator('.lp-named-paths:visible').count(), 9);
+});
+
+test('Campaign finance Year keeps its single-choice arrow clear of the value and field edge', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  await installBrowserAccount(page, origin);
+  await page.route('**/api/v1/finance/investigations/account-research?**', (route) =>
+    route.fulfill({
+      json: { data: { rows: [], accounts: {}, metrics: {}, total: 0, more: false } },
+    }),
+  );
+  await page.goto(origin + '/research/campaign-finance');
+  await page.getByRole('heading', { name: 'Campaign finance', exact: true }).waitFor();
+  const filters = page.getByRole('button', { name: 'Filters', exact: true });
+  const panel = page.getByRole('dialog', { name: 'Filters' });
+  const year = panel.getByRole('combobox', { name: 'Filing year', exact: true });
+  for (const width of [320, 820, 1280]) {
+    await page.setViewportSize({ width, height: 820 });
+    await filters.click();
+    await year.waitFor();
+    const field = await year.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        appearance: style.appearance,
+        image: style.backgroundImage,
+        size: style.backgroundSize,
+        position: style.backgroundPositionX,
+        reserve: style.paddingInlineEnd,
+        labelGap: getComputedStyle(el.closest('label')).rowGap,
+        bounds: el.getBoundingClientRect().toJSON(),
+      };
+    });
+    assert.equal(field.appearance, 'none', 'The native default puts the arrow at the outer edge');
+    assert.match(field.image, /^url\("data:image\/svg\+xml,/);
+    assert.equal(field.size, '14px 14px');
+    assert.equal(field.position, 'calc(100% - 14px)');
+    assert.equal(field.reserve, '40px');
+    assert.equal(field.labelGap, '8px');
+    assert.ok(field.bounds.height >= 44 && field.bounds.left >= 0 && field.bounds.right <= width);
+    await year.hover();
+    assert.equal(
+      await year.evaluate((el) => getComputedStyle(el).borderTopColor),
+      'rgb(74, 86, 97)',
+    );
+    const done = panel.getByRole('button', { name: 'Done' });
+    const footer = await done.boundingBox();
+    assert.ok(footer.y - field.bounds.bottom >= 20, 'Room between Year and Done');
+    await done.click();
+    assert.equal(await year.isVisible(), false);
+  }
+
+  await filters.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  assert.ok(
+    await year.evaluate(
+      (el) => el.matches(':focus-visible') && parseFloat(getComputedStyle(el).outlineWidth) >= 2,
+    ),
+  );
+  await year.selectOption({ index: 1 });
+  assert.equal(new URL(page.url()).searchParams.get('year'), await year.inputValue());
+  await page.emulateMedia({ forcedColors: 'active' });
+  assert.deepEqual(
+    await year.evaluate((el) => [
+      getComputedStyle(el).appearance,
+      getComputedStyle(el).backgroundImage,
+    ]),
+    ['auto', 'none'],
+    'High contrast uses the system-drawn arrow once',
+  );
+});
+
+test('Single-choice menus on money connections, races, station checks and officers keep one inset arrow', async (t) => {
+  const { page, origin } = await openBrowser(t, {
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  await installBrowserAccount(page, origin);
+  await page.route('**/api/v1/finance/access', (route) =>
+    route.fulfill({ json: { data: { allowed: true, can_edit: true } } }),
+  );
+  await page.route('**/api/v1/campaign-finance/races?**', (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          state: 'reported',
+          year: 2026,
+          office: 'House',
+          offices: [{ office: 'House', committee_count: 0 }],
+          contests: [],
+        },
+      },
+    }),
+  );
+  for (const [path, selector] of [
+    ['/money/connections', '.f-dropdown-button'],
+    ['/money/races/house?year=2026', '.mr-field-button'],
+    ['/media-buys/check', '.mb-menu-button'],
+    ['/money/officers', '.wk-select'],
+  ]) {
+    await page.goto(origin + path);
+    const wrapped = selector === '.wk-select';
+    const field = page.locator(selector).first();
+    if (wrapped || path === '/money/connections')
+      await page.getByRole('button', { name: 'Filters', exact: true }).click();
+    await field.waitFor({ timeout: 6000 });
+    for (const width of [390, 820, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      const box = await field.evaluate((el) => {
+        const arrows = el.querySelectorAll(':scope > svg');
+        const arrow = arrows[0].getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        const range = document.createRange();
+        const value = Array.from(el.childNodes)
+          .filter(
+            (node) => node !== arrows[0] && node.nodeName !== 'SELECT' && node.textContent.trim(),
+          )
+          .at(-1);
+        range.selectNodeContents(value);
+        const valueRight = Math.max(...Array.from(range.getClientRects(), (rect) => rect.right));
+        return {
+          count: arrows.length,
+          edge: r.right - parseFloat(style.borderRightWidth) - arrow.right,
+          clearance: arrow.left - valueRight,
+          height: r.height,
+        };
+      });
+      assert.equal(box.count, 1, path);
+      assert.ok(Math.abs(box.edge - 14) < 1, path + ' arrow inset was ' + box.edge);
+      assert.ok(box.clearance >= 7.5, path + ' text-to-arrow gap was ' + box.clearance);
+      if (width === 390) assert.ok(box.height >= 44, path + ' touch target');
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    if (wrapped) {
+      const native = field.locator('select');
+      assert.equal(await native.evaluate((el) => getComputedStyle(el).opacity), '0');
+      await native.selectOption('Treasurer');
+      assert.equal(await field.locator('span').innerText(), 'Treasurer');
+      await page.emulateMedia({ forcedColors: 'active' });
+      await native.focus();
+      await page.keyboard.press('ArrowUp');
+      assert.ok(
+        await field.evaluate(
+          (el) =>
+            getComputedStyle(el).outlineStyle === 'solid' &&
+            el.querySelector('svg').getBoundingClientRect().width > 0,
+        ),
+      );
+    } else {
+      await field.tap();
+      await page.getByRole('listbox').waitFor();
+      await page.keyboard.press('Escape');
+      assert.equal(await field.getAttribute('aria-expanded'), 'false');
+      assert.ok(await field.evaluate((el) => document.activeElement === el));
+    }
+  }
+});
+
+test('Officer directory and record pages follow their separate drawing widths and type sizes', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  await installBrowserAccount(page, origin);
+  await page.goto(origin + '/candidates?q=Example&year=2024&office=Mayor&place=Metro');
+  await page.waitForURL('**/research/elections?**');
+  const candidates = new URL(page.url()).searchParams;
+  assert.equal(candidates.get('tab'), 'races-and-candidates');
+  assert.equal(candidates.get('mode'), 'candidates');
+  assert.equal(candidates.get('q'), 'Example');
+  assert.equal(candidates.get('year'), '2024');
+  assert.equal(candidates.get('office'), 'Mayor');
+  assert.equal(candidates.get('place'), 'Metro');
+  for (const width of [390, 768, 1100, 1280]) {
+    await page.setViewportSize({ width, height: 820 });
+    await page.goto(origin + '/money/officers');
+    const title = page.getByRole('heading', { name: 'Committee officers', exact: true });
+    await title.waitFor();
+    const heading = await title.evaluate((el) => ({
+      size: getComputedStyle(el).fontSize,
+      x: el.getBoundingClientRect().x,
+    }));
+    const gutter = width === 390 ? 16 : width === 768 ? 20 : 24;
+    assert.equal(heading.size, width === 390 ? '26px' : '32px');
+    assert.equal(heading.x, width === 1280 ? 80 : gutter);
+    const search = await page
+      .getByRole('searchbox', { name: 'Search by person or committee' })
+      .boundingBox();
+    const filters = await page.getByRole('button', { name: 'Filters', exact: true }).boundingBox();
+    assert.equal(filters.height, 44);
+    assert.ok(Math.abs(filters.y - search.y) < 1, 'Filters belongs beside the officer search');
+    assert.equal(Math.round(filters.x - search.x - search.width), 16);
+    await page.goto(origin + '/money/names');
+    const payments = page.getByRole('heading', { name: 'Payments under this name', exact: true });
+    await payments.waitFor();
+    assert.equal(
+      await payments.evaluate((el) => getComputedStyle(el).fontSize),
+      width === 390 ? '24px' : '28px',
+    );
+    assert.equal((await payments.boundingBox()).x, gutter);
+  }
+});
+
+test('Dashboard and Search keep the lookup field, suggestions and private shortcuts in place', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  await installBrowserAccount(page, origin);
+  const account = {
+    name: 'Example committee',
+    type: 'Committee',
+    registration: '12345',
+    path: '/money/committees/12345',
+    roles: [],
+  };
+  await page.route('**/api/v1/finance/record-lookup?**', (route) =>
+    route.fulfill({
+      json: { data: { confirmed: [account], printed: [], partial: false, more: false } },
+    }),
+  );
+  await page.route('**/api/v1/finance/workspace/**', (route) =>
+    route.fulfill({
+      json: {
+        data: route.request().url().endsWith('/summary')
+          ? { following_count: 2, saved_search_count: 1, report_count: 0 }
+          : {
+              watches: { total: 0, items: [] },
+              counts: {},
+              new: { total: 0, items: [] },
+              history: { total: 0, items: [] },
+              sources: {},
+            },
+      },
+    }),
+  );
+  for (const width of [390, 768, 1100, 1280]) {
+    await page.setViewportSize({ width, height: 850 });
+    for (const [path, fieldHeight, headingSize] of [
+      ['/home', 48, width < 768 ? 32 : 40],
+      ['/search', 52, width < 768 ? 26 : 32],
+    ]) {
+      await page.goto(origin + path);
+      const input = page.getByRole('combobox', { name: 'Search all records' });
+      await input.waitFor();
+      const heading = page.locator('main h1').first();
+      assert.equal(await heading.evaluate((e) => getComputedStyle(e).fontSize), headingSize + 'px');
+      if (path === '/home') {
+        const shortcut = page
+          .getByRole('navigation', { name: 'Your workspace' })
+          .getByRole('link', { name: 'Following 2' });
+        await shortcut.waitFor();
+        const a = await shortcut.boundingBox(),
+          h = await heading.boundingBox();
+        assert.ok(width < 1100 ? a.y >= h.y + h.height : a.x < h.x);
+      }
+      await input.fill('Example');
+      const options = page.getByRole('listbox', { name: 'Suggestions' });
+      await options.waitFor();
+      const search = input
+        .locator('xpath=ancestor::form')
+        .getByRole('button', { name: 'Search', exact: true });
+      const f = await input.boundingBox(),
+        o = await options.boundingBox(),
+        b = await search.boundingBox();
+      assert.equal(f.height, fieldHeight);
+      assert.equal(b.height, fieldHeight);
+      assert.ok(Math.abs(o.x - f.x) < 1 && Math.abs(o.width - f.width) < 1);
+      assert.ok(Math.abs(o.y - f.y - f.height - 4) < 1);
+      assert.ok(width < 768 ? b.y > f.y + f.height : b.x > f.x + f.width);
+      await input.press('ArrowDown');
+      await page.getByRole('option', { selected: true }).waitFor();
+      await input.press('Escape');
+      assert.equal(await options.count(), 0);
+      await input.press('ArrowDown');
+      await input.press('Enter');
+      await page.waitForURL('**/money/committees/12345?**');
+    }
+    await page.goto(origin + '/following');
+    const heading = page.getByRole('heading', { level: 1, name: 'Following' });
+    await heading.waitFor();
+    assert.equal(
+      await heading.evaluate((e) => getComputedStyle(e).fontSize),
+      width < 768 ? '26px' : '30px',
+    );
+  }
+});
+
+test('Campaign finance filters and name searches clear independently, including on saved links', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  await installBrowserAccount(page, origin);
+  await page.route('**/api/v1/finance/investigations/account-research?**', (route) =>
+    route.fulfill({ json: { data: { rows: [], total: 0, more: false } } }),
+  );
+  const url =
+    '/research/campaign-finance?tab=contributions&kind=all&year=2024&q=Example&offset=25&version=previous';
+  await page.goto(origin + url);
+  const chip = page.getByRole('button', { name: 'Remove Filing year 2024', exact: true });
+  await chip.click({ timeout: 2200 });
+  const params = () => new URL(page.url()).searchParams;
+  assert.equal(params().get('kind'), 'all');
+  assert.equal(params().get('q'), 'Example');
+  assert.equal(params().has('year'), false);
+  assert.equal(params().has('offset'), false);
+  assert.equal(params().has('version'), false);
+  await page.getByRole('button', { name: 'Clear search', exact: true }).click();
+  assert.equal(params().has('q'), false);
+  assert.equal(params().get('kind'), 'all');
+  await page.goto(origin + url);
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  assert.deepEqual(Object.fromEntries(params()), { tab: 'contributions', q: 'Example' });
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.goto(
+    origin +
+      '/research/campaign-finance?view=all-accounts&account_type=pacs&subtype=PC&q=Example&year=2024',
+  );
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  assert.deepEqual(Object.fromEntries(params()), { view: 'all-accounts', q: 'Example' });
+});
+
+test('Vendor rankings and verified comparisons keep the source payments reachable across every band', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  await installBrowserAccount(page, origin);
+  const entity = 'd18c1915-32bf-4876-a224-6317ea1f464b';
+  const source = 'https://cfb.mn.gov/download';
+  const version = 'af49ca064203bb26';
+  const urls = [];
+  await page.route('**/api/v1/finance/**', (route) => {
+    const url = new URL(route.request().url());
+    urls.push(url);
+    let data = {};
+    if (url.pathname.endsWith('/access')) data = { allowed: true, can_edit: true };
+    if (url.pathname.endsWith('/vendor-services'))
+      data = { years: [2026, 2025], services: [{ key: 'printing', label: 'Printing' }] };
+    if (url.pathname.endsWith('/research/vendors'))
+      data = {
+        state: 'ready',
+        tabs: [],
+        findings: [],
+        sources: [],
+        gaps: [],
+        total: 0,
+        active_tab: 'who-received-the-money',
+        scope: {},
+        has_more: false,
+      };
+    if (url.pathname.endsWith('/vendor-ranking'))
+      data = {
+        state: 'reported',
+        version,
+        source,
+        year: 2026,
+        years: [2026, 2025],
+        scope_amount: '150.25',
+        rows: [
+          {
+            name: 'Exact Print LLC',
+            records: 1,
+            amount: '150.25',
+            payers: 1,
+            share: '100.0',
+            checked: 1,
+          },
+        ],
+        has_more: false,
+      };
+    if (url.pathname.endsWith('/vendor-payments'))
+      data = {
+        state: 'reported',
+        version,
+        source,
+        year: url.searchParams.has('all_years') ? null : 2026,
+        records: 1,
+        amount: '150.25',
+        rows: [
+          {
+            number: 42,
+            payee: 'Exact Print LLC',
+            payer: 'Filed payer',
+            registration: '40100',
+            date: '2026-03-09',
+            amount: '150.25',
+            purpose: 'Printing',
+            locator: 'Board record 42',
+            source,
+          },
+        ],
+        has_more: false,
+      };
+    if (url.pathname.endsWith('/vendor-names'))
+      data = {
+        state: 'reported',
+        version,
+        source,
+        snapshot: 'file-a',
+        name: 'Exact Print LLC',
+        records: 1,
+        amount: '150.25',
+        alternatives: [],
+        by_year: [{ year: 2026, records: 1, amount: '150.25' }],
+        verified: [
+          {
+            id: entity,
+            finding_id: 'combined-1',
+            name: 'Exact Print',
+            records: 1,
+            amount: '150.25',
+            evidence: [
+              {
+                name: 'Exact Print LLC',
+                basis: 'Address in the filing',
+                row_numbers: [42],
+                source,
+                locator: '42',
+              },
+            ],
+            payment_offset: 0,
+            has_more: false,
+            payments: [
+              {
+                row_number: 42,
+                name: 'Exact Print LLC',
+                payer: 'Filed payer',
+                registration: '40100',
+                date: '2026-03-09',
+                amount: '150.25',
+              },
+            ],
+          },
+        ],
+      };
+    return route.fulfill({ json: { data } });
+  });
+  for (const width of [390, 768, 1100, 1280]) {
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto(origin + '/research/vendors');
+    const question = page.getByRole('searchbox', {
+      name: 'What would you like to know about campaign vendors?',
+    });
+    await question.waitFor();
+    assert.equal((await question.boundingBox()).height, 52);
+    const printing = page.getByRole('button', { name: 'Printing', exact: true });
+    await printing.click();
+    await page.getByRole('heading', { name: 'Printing questions' }).waitFor();
+    await printing.click();
+    await page.getByRole('heading', { name: 'Suggested questions' }).waitFor();
+    await page.goto(origin + '/research/vendors?tab=who-received-the-money&service=printing');
+    await page.getByRole('button', { name: 'Filters', exact: true }).click();
+    const panel = page.getByRole('dialog', { name: 'Filters' });
+    await panel.getByRole('combobox', { name: 'Filing year' }).waitFor();
+    await panel.getByRole('button', { name: 'Done' }).click();
+    const name = page.getByRole('link', { name: 'Exact Print LLC', exact: true });
+    const amount = page.getByRole('link', { name: /View payments to Exact Print LLC/ });
+    assert.notEqual(await name.getAttribute('href'), await amount.getAttribute('href'));
+    const row = amount.locator('xpath=ancestor::tr');
+    assert.equal(
+      await row.evaluate((el) => getComputedStyle(el).display),
+      width < 768 ? 'flex' : 'table-row',
+    );
+    await amount.click();
+    await page.getByRole('heading', { name: 'Payments to Exact Print LLC' }).waitFor();
+    assert.ok(
+      urls.some(
+        (u) =>
+          u.pathname.endsWith('/vendor-payments') &&
+          u.searchParams.get('service') === 'printing' &&
+          u.searchParams.get('vendor') === 'Exact Print LLC',
+      ),
+    );
+    await page.goto(origin + '/money/vendor-names?q=Exact+Print+LLC');
+    await page.getByText(/A possible alias stays outside the verified total/).waitFor();
+    const payments = page.getByRole('region', { name: 'Verified payments to Exact Print' });
+    await payments.getByRole('link', { name: 'Filed payer' }).waitFor();
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      true,
+    );
+    if (width < 768) assert.ok(await payments.evaluate((el) => el.scrollWidth > el.clientWidth));
+    const more = page.getByText('Why are these combined?', { exact: true });
+    await more.click();
+    await page.getByText('Address in the filing', { exact: true }).waitFor();
+    await page.getByRole('link', { name: 'View payment rows' }).click();
+    await page.getByRole('heading', { name: 'Payments to Exact Print LLC' }).waitFor();
+    assert.ok(
+      urls.some(
+        (u) =>
+          u.pathname.endsWith('/vendor-payments') &&
+          u.searchParams.get('all_years') === 'true' &&
+          !u.searchParams.has('year'),
+      ),
+    );
+  }
 });

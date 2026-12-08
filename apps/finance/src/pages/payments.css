@@ -53,9 +53,7 @@
 }
 .pn-fields {
   display: grid;
-  /* The drawing labels each menu above it (160px and 150px columns); the shared
-   * Dropdown carries its name inside the button, so its columns size to it. */
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 12px;
   align-items: end;
 }

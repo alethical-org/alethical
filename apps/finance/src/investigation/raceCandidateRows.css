@@ -1,0 +1,67 @@
+.inv-race-groups {
+  display: grid;
+  gap: 16px;
+}
+.inv-race-groups > .inv-research-pick {
+  justify-self: start;
+  gap: 8px;
+}
+.inv-race-group {
+  min-width: 0;
+}
+.inv-race-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-block: 4px;
+}
+.inv-race-heading h3 {
+  font-size: 1rem;
+  margin: 0;
+}
+.inv-race-group summary,
+.inv-race-heading > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.inv-race-group summary {
+  display: list-item;
+  align-content: center;
+  cursor: pointer;
+}
+.inv-race-group .inv-record h4 {
+  margin: 0 0 8px;
+}
+
+.inv-race-group .inv-table-wrap a,
+.inv-race-group .inv-record a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
+.inv-race-group .inv-table-wrap {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 8px;
+}
+.inv-race-group thead {
+  background: var(--row-hover);
+}
+.inv-race-group .inv-record dl {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 4px 12px;
+  align-items: baseline;
+}
+.inv-race-group .inv-mobile-record-title h4 {
+  margin: 0;
+}
+.inv-race-group .inv-mobile-record-title .inv-research-pick {
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+}

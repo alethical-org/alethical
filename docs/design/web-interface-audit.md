@@ -24,6 +24,13 @@ For Alethical.AI, compare the signed-in page in `apps/finance` with the same Fin
 content, input and width. This app uses React and CSS. Verify the rendered component, including inherited
 link states, loaded typefaces, page gutters and spacing between adjacent sections. The Research directory
 browser test checks these details at both sides of the 768px and 1100px layout changes.
+Compare every released Finance page with its current drawing at the same width, access level, content
+volume and state. Check hierarchy, navigation and return paths, copy, type, color, spacing, grouping,
+tables, charts, links and controls. Exercise open panels, keyboard focus, touch and long lists. Check
+loading, empty, error and read-only states where supported. Record the route, state, layout band,
+observed difference and live recheck. List unmatched screens and untested states. For controls, use
+the shared [rendered comparison](https://github.com/euglopi/tool-settings/blob/main/shared/guides/build-completion.md#compare-the-rendered-controls)
+and the [Finance visual decisions](design-principles.md#finance-visual-decisions).
 
 The civic frontend in `apps/frontend` is **React Native + Expo, shipped to web via `react-native-web`**. Source is
 `.tsx` using RN primitives (`<View>`, `<Text>`, `<Pressable>`, `<Image>`), **not** DOM/CSS/Tailwind.

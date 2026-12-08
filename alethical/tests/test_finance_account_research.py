@@ -44,6 +44,12 @@ def test_board_source_categories_and_pinned_page(
 
     groups = read(tab="contributions", q="Fund as filed")["groups"]
     assert len(groups) == 1 and groups[0]["key"] == "pacs" and groups[0]["records"] == 1
+    for query in ("Fund as filed", "Example for Senate"):
+        for group in read(tab="contributions", q=query)["groups"]:
+            detail = read(tab="contributions", category=group["key"], q=query)
+            assert detail["total"] == group["records"]
+            assert detail["measure"]["amount"] == group["amount"]
+            assert detail["measure"]["missing"] == group["missing"]
     direct = read(tab="expenditures", category="purchases", q="Union Print", limit=1)
     assert direct["total"] == 2 and Decimal(direct["measure"]["amount"]) == 400
     next_page = read(
@@ -131,6 +137,10 @@ def test_refund_sources_keep_accounts_and_program_years_separate(
             assert row["name"] == "Lisa Demuth for House of Representatives"
         assert row["revenue_source"].startswith(pcr.REVENUE[2025] + "#page=")
     overview = page(finance_api, "pcr-accounts", tab="overview")
+    assert overview["party_refunds"] == {"year": 2025, "rows": 3, "amount": "455088.48"}
+    coverage = page(finance_api, "pcr-accounts", tab="sources-and-coverage")["coverage"]
+    assert [r["year"] for r in coverage["revenue"]] == [2024, 2025]
+    assert coverage["participation"][0]["year"] == 2026
     totals = {
         r["year"]: (r["amount"], r["count"])
         for r in overview["rows"]

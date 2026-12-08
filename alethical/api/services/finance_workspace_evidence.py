@@ -156,11 +156,26 @@ def updated(db, draft):
             "Complete filtered results are kept as saved. Rerun the search to check the current records"
         )
     contexts = {c["id"]: c["scope"] for c in draft["contexts"]}
+    saved_ids = defaultdict(set)
+    for finding in draft["findings"]:
+        for cid in finding["context_ids"]:
+            if source_id := finding.get("source_id"):
+                saved_ids[cid].add(source_id)
     for group in draft["groups"]:
         cid = group["context_id"]
         if cid in new_data:
             continue
-        latest = canonical(db, contexts[cid], None, None)
+        scope = contexts[cid]
+        if scope.get("kind") == "research":
+            from alethical.api.services import investigation_research
+
+            # Check the exact saved selections, including a candidate inside a race.
+            # A row absent in the current source is reported below as unavailable.
+            latest = investigation_research.read(
+                db, scope, ids=saved_ids[cid], freeze=True, checking_saved=True
+            )
+        else:
+            latest = canonical(db, scope, None, None)
         new_data[cid] = latest
         for gap in latest.get("gaps", []):
             if gap not in gaps:
@@ -232,7 +247,11 @@ def updated(db, draft):
             gaps.append(f"A newer filing for {old['title']} could not be established")
     result["gaps"] = list(dict.fromkeys(gaps))
     result["groups"] = [
-        {**g, "source_version": new_data[g["context_id"]]["source_version"]}
+        {
+            **g,
+            "source_version": new_data[g["context_id"]]["source_version"]
+            or g["source_version"],
+        }
         for g in draft["groups"]
     ]
     return (

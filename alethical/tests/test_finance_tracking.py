@@ -81,6 +81,9 @@ def test_private_activity_from_publication_keeps_duplicate_rows_and_dates(
     donor = subscribed("donor", "Giver, Grace")
     vendor = subscribed("vendor", "Seven Corners Print")
     assert subscribed("vendor", "Seven Corners Print")["id"] == vendor["id"]
+    assert api("GET", "/summary").json()["data"]["following_count"] == 2
+    assert api("GET", "/summary", who="B").json()["data"]["following_count"] == 0
+    assert api("GET", "/summary", who="shared").status_code == 401
     assert activity(api, alerts_only="true") == []
     assert len(activity(api)) == 2
     assert api("GET", "/tracking", who="B").json()["data"]["total"] == 0

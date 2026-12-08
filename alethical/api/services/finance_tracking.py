@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from pydantic import Field, field_validator, model_validator
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import case, delete, func, select, text
 
 from alethical.api.finance_workspace_schemas import Input
 from alethical.api.services import finance_tracking_sources as sources
@@ -256,10 +256,22 @@ def _page(db, statement, limit, offset):
     return db.scalars(statement.limit(limit).offset(offset)).all(), total
 
 
-def watches(db, owner, role, limit, offset):
+def group_key():
+    return case(
+        (Watch.role == "vendor", "vendors"),
+        (Watch.role == "treasurer", "treasurers"),
+        (Watch.subject_kind == "registration", "accounts"),
+        (Watch.path.startswith("/organizations/"), "orgs"),
+        else_="donors",
+    )
+
+
+def watches(db, owner, role, limit, offset, group=None):
     stmt = select(Watch).where(Watch.owner == owner)
     if role:
         stmt = stmt.where(Watch.role == role)
+    if group:
+        stmt = stmt.where(group_key() == group)
     rows, total = _page(
         db, stmt.order_by(Watch.created_at.desc(), Watch.id.desc()), limit, offset
     )

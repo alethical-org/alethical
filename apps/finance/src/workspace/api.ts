@@ -155,6 +155,7 @@ export interface Collection<T> {
   next_cursor: string | null;
 }
 export interface WorkspaceSummary {
+  following_count: number;
   saved_search_count: number;
   report_count: number;
   recent_drafts: ReportSummary[];

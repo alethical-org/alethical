@@ -444,7 +444,7 @@ export function Committee({ match }: { match: RouteMatch }) {
   // --- Whole-page states ------------------------------------------------------------
   if (finance.notFound) {
     return (
-      <main id="main" className="f-page">
+      <main id="main" className="f-page f-record-page">
         <div className="f-content">
           {back && <BackLink to={back.to} name={back.name} />}
           <DocumentedCommittee registration={registration}>
@@ -464,7 +464,7 @@ export function Committee({ match }: { match: RouteMatch }) {
   }
   if (!record) {
     return (
-      <main id="main" className="f-page">
+      <main id="main" className="f-page f-record-page">
         <div className="f-content">
           {back && <BackLink to={back.to} name={back.name} />}
           {finance.failed ? (
@@ -652,7 +652,7 @@ export function Committee({ match }: { match: RouteMatch }) {
   );
   if (special)
     return (
-      <main id="main" className="f-page cmt-page">
+      <main id="main" className="f-page f-record-page cmt-page">
         <div className="f-content">
           {header}
           {!fundTab && (
@@ -681,7 +681,7 @@ export function Committee({ match }: { match: RouteMatch }) {
       </main>
     );
   return (
-    <main id="main" className="f-page cmt-page">
+    <main id="main" className="f-page f-record-page cmt-page">
       <div className="f-content">
         {header}
         {registration === '41047' && (

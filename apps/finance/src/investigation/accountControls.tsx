@@ -135,6 +135,17 @@ export function PageButtons({
     </nav>
   ) : null;
 }
+export function PreviousSearch({ query }: { query: string | null }) {
+  if (query === null) return null;
+  return (
+    <p role="status">
+      {query
+        ? 'Showing previous results for “' + query + '”'
+        : 'Showing previous unfiltered results'}
+    </p>
+  );
+}
+
 export function ReadStatus({
   failed,
   retry,

@@ -248,6 +248,15 @@ def read(
             **output,
             "accounts": counts,
             "metrics": {**metrics, "between": confirmed},
+            "sources": [
+                {"name": name, "url": slot.source_url}
+                for name, slot in (
+                    ("Contribution file", release.contributions),
+                    ("Expenditure file", release.expenditures),
+                    ("Independent expenditure file", release.independent_expenditures),
+                )
+                if slot.source_url
+            ],
         }
     if tab == "contributions" and not category:
         grouping = _group()

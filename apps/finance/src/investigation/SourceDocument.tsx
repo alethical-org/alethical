@@ -10,14 +10,15 @@ export function SourceDocument({ id, publicCopy = false }: { id: string; publicC
   const { apiBaseUrl, accessToken } = useFinanceSession();
   const location = useLocation();
   const back = returnTarget(location.search) ?? {
-    to: publicCopy ? '/media-buys' : '/research',
-    name: publicCopy ? 'Media buys' : 'Research',
+    to: publicCopy ? '/media-buys' : '/home',
+    name: publicCopy ? 'Media buys' : 'Dashboard',
   };
   const page = Math.max(1, Number(location.searchParams.get('page')) || 1);
   const [result, setResult] = useState<{
     key: string;
     url?: string;
     failed?: boolean;
+    missing?: boolean;
     directory?: string;
   }>();
   const [attempt, retry] = useState(0);
@@ -49,6 +50,10 @@ export function SourceDocument({ id, publicCopy = false }: { id: string; publicC
           setResult({ key, directory: id.startsWith('board-') ? BOARD_DIRECTORY : FCC_DIRECTORY });
           return;
         }
+        if (!publicCopy && response.status === 404 && !controller.signal.aborted) {
+          setResult({ key, missing: true });
+          return;
+        }
         if (!response.ok || response.redirected) throw Error();
         const blob = await response.blob();
         if (blob.type.split(';')[0] !== 'application/pdf') throw Error();
@@ -67,10 +72,17 @@ export function SourceDocument({ id, publicCopy = false }: { id: string; publicC
   const shown = result?.key === key ? result : null;
   const src = shown?.url && shown.url + '#page=' + page;
   return (
-    <main id="main" className="f-page inv-main">
+    <main
+      id="main"
+      className={publicCopy ? 'f-page inv-main' : 'f-page inv-main inv-original-page'}
+    >
       <div className="inv-content">
         <BackLink {...back} />
-        {!publicCopy && id === filingDocument && (page === 4 || page === 8) && accessToken ? (
+        {shown?.missing ? (
+          <h1 tabIndex={-1} className="inv-original-missing">
+            No original page with this address
+          </h1>
+        ) : !publicCopy && id === filingDocument && (page === 4 || page === 8) && accessToken ? (
           <OriginalFilingCitation
             page={page}
             row={location.searchParams.get('row')}
@@ -91,7 +103,7 @@ export function SourceDocument({ id, publicCopy = false }: { id: string; publicC
           <a href={shown.directory} target="_blank" rel="noreferrer">
             View source directory
           </a>
-        ) : !path ? (
+        ) : shown?.missing ? null : !path ? (
           <p role="alert">Couldn’t find this public copy</p>
         ) : shown?.failed ? (
           <div role="alert">

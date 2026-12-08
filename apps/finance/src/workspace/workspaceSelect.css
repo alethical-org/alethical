@@ -6,7 +6,7 @@
   min-height: 44px;
   min-width: 0;
   box-sizing: border-box;
-  padding: 8px 38px 8px 12px;
+  padding: 8px var(--select-text-clearance) 8px 12px;
   border: 1px solid var(--border);
   border-radius: 6px;
   color: var(--ink);
@@ -16,7 +16,7 @@
 }
 .wk-select > svg {
   position: absolute;
-  inset-inline-end: 12px;
+  inset-inline-end: var(--select-arrow-inset);
   color: var(--secondary);
   pointer-events: none;
 }

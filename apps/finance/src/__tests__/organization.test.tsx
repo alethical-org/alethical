@@ -647,13 +647,13 @@ describe('Organization profile', () => {
     expect(text()).not.toContain('Political giving');
   });
 
-  it('shows a back link only when reached with one', async () => {
+  it('keeps its earlier search and gives direct visits a named vendor directory', async () => {
     await render(`/organizations/${ORG}?from=%2Fmoney`, answering(EMPTY));
     expect(text()).toContain('Back to Campaign money');
     act(() => root.unmount());
     root = createRoot(container);
     await render(`/organizations/${ORG}`, answering(EMPTY));
-    expect(text()).not.toContain('Back to');
+    expect(container.querySelector('a.f-back')?.getAttribute('href')).toBe('/research/vendors');
   });
 });
 

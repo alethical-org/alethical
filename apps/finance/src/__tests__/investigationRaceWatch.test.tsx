@@ -150,7 +150,8 @@ it('keeps the Senate race and year when importing the first file and returning t
       ],
     });
     await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
-    expect(host.querySelector('h2')?.textContent).toBe(race);
+    expect(host.querySelector('h1 + p')?.textContent).toBe(race);
+    expect(host.querySelector('h2')?.textContent).toBe('Compare filings at two cutoffs');
     expect(
       [...host.querySelectorAll('a')]
         .find((a) => a.textContent === 'Research money by race')

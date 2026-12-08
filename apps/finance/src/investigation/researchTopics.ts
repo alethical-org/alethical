@@ -13,7 +13,7 @@ export const topics: Topic[] = [
   },
   {
     name: 'Donors',
-    description: 'Reported contributors, recipients and giving history',
+    description: 'Who gives to campaigns, and what is newly reported',
     url: '/research/donors',
   },
   {

@@ -114,6 +114,7 @@ def read(
     view,
     category="expenditures",
     year=None,
+    all_years=False,
     group="records",
     q="",
     service=None,
@@ -131,7 +132,9 @@ def read(
     token, source, _, printed = vendors.source_scope(db, category, version, house=house)
     model = printed.model
     years = _years(db, source, model)
-    scoped_year = year if year is not None else next(iter(years), None)
+    scoped_year = (
+        None if all_years else year if year is not None else next(iter(years), None)
+    )
     result = {
         "state": "unavailable",
         "version": token,
@@ -157,14 +160,16 @@ def read(
                 and (not campaign or r["campaign"] == campaign)
             ],
         )
-    if not source or scoped_year not in years:
+    if not source or (not all_years and scoped_year not in years):
         return result
 
     if category == "independent":
         registration, payer_name = model.spender_reg_num, model.spender
     else:
         registration, payer_name = model.committee_reg_num, model.committee_name
-    conditions = [model.snapshot_id == source.snapshot_id, model.year == scoped_year]
+    conditions = [model.snapshot_id == source.snapshot_id]
+    if not all_years:
+        conditions.append(model.year == scoped_year)
     if payer:
         conditions.append(registration == payer)
     if view == "vendors":

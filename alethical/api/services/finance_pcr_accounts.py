@@ -325,12 +325,44 @@ def read(db, *, tab, year, reg, q="", sort="amount", limit=25, offset=0):
     }
     if tab == "reported-contributions":
         return {**data, **_contributions(db, year, q, sort, limit, offset)}
-    if tab in ("overview", "sources-and-coverage", "trends"):
+    if tab == "sources-and-coverage":
+        release = committee_finance.current_release(db)
+        contribution_years = []
+        if release:
+            contributions = m.CampaignFinanceContributionRow
+            contribution_years = db.scalars(
+                select(contributions.year)
+                .where(contributions.snapshot_id == release.contributions.snapshot_id)
+                .distinct()
+                .order_by(contributions.year)
+            ).all()
+
+        def board_reports(kind):
+            return [
+                {"year": s.year, "source": s.source_url}
+                for s in sorted(summaries, key=lambda s: s.year)
+                if s.kind.value == kind
+            ]
+
+        coverage = {
+            "participation": [{"year": 2026, "source": AGREEMENTS}],
+            "contributions": [
+                {"year": y, "source": release.contributions.source_url}
+                for y in contribution_years
+                if y is not None and release
+            ],
+            "party": board_reports("party_unit"),
+            "candidate": board_reports("candidate"),
+            "revenue": [{"year": y, "source": u} for y, u in sorted(REVENUE.items())],
+        }
+        data["coverage"] = coverage
+    if tab in ("overview", "trends", "sources-and-coverage"):
         rows = [
             {
                 "year": s.year,
                 "report_key": str(s.id),
                 "kind": s.kind.value,
+                "row_count": s.row_count,
                 "source": s.source_url,
                 "amount": str(s.printed_total_amount)
                 if s.printed_total_amount is not None
@@ -350,6 +382,27 @@ def read(db, *, tab, year, reg, q="", sort="amount", limit=25, offset=0):
                     "count": sum(int(r["requests"]) for r in rr),
                 }
             )
+        if tab == "overview":
+            roster = _roster(db)
+            for party_year in sorted(
+                {
+                    *REVENUE,
+                    *(s.year for s in summaries if s.kind.value == "party_unit"),
+                },
+                reverse=True,
+            ):
+                party_rows = [
+                    r
+                    for r in _rows(db, party_year, summaries, roster)
+                    if r["kind"] == "party_unit" and r["amount"] is not None
+                ]
+                if party_rows:
+                    data["party_refunds"] = {
+                        "year": party_year,
+                        "rows": len(party_rows),
+                        "amount": str(sum(Decimal(r["amount"]) for r in party_rows)),
+                    }
+                    break
         return {
             **data,
             "rows": sorted(rows, key=lambda r: (-r["year"], r["kind"])),

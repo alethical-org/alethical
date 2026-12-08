@@ -158,3 +158,314 @@
     padding-inline-end: 1rem;
   }
 }
+
+/* Filed spelling, confirmed identity and the records behind the total. */
+.vn-intro {
+  max-width: 820px;
+  margin: 16px 0 14px;
+  color: var(--secondary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.vn-totals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.vendor-names-page .inv-card {
+  margin: 14px 0 0;
+  padding: 14px 18px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  min-width: 0;
+}
+.vendor-names-page .vn-figure {
+  margin: 0;
+  padding: 16px 18px;
+  border-top: 4px solid #8a97a2;
+}
+.vendor-names-page .vn-combined {
+  border-top-color: var(--fill);
+}
+.vendor-names-page h2:not(.f-visually-hidden) {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.vendor-names-page .vn-figure h2 {
+  font-size: 13px;
+  color: var(--secondary);
+  font-weight: 700;
+}
+.vn-amount {
+  display: block;
+  margin-top: 4px;
+  font-size: 28px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.vn-figure p {
+  margin: 4px 0 0;
+}
+.vn-figure details,
+.vn-selection {
+  margin-top: 8px;
+}
+.vn-selection label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.vn-selection input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--fill);
+}
+.vn-figure > a,
+.vn-figure summary,
+.vn-coverage summary {
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+}
+.vn-figure > a {
+  display: inline-flex;
+  align-items: center;
+}
+.vn-figure h4 {
+  margin: 8px 0 0;
+}
+.vn-table {
+  margin-top: 8px;
+  overflow-x: auto;
+}
+.vn-table table {
+  width: 100%;
+  min-width: 520px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.vn-table :is(th, td) {
+  padding: 8px 10px;
+  text-align: left;
+}
+.vn-table th {
+  background: var(--row-hover);
+}
+.vn-table tr {
+  border-bottom: 1px solid var(--hairline);
+}
+.vn-table :is(td, th):last-child {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.vn-coverage dl > div {
+  display: flex;
+  gap: 16px;
+  padding: 4px 0;
+}
+.vn-coverage dt {
+  min-width: 6em;
+  font-weight: 600;
+}
+.vn-coverage dd {
+  margin: 0;
+}
+.vn-pager {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.vj-overview {
+  width: min(100%, 900px);
+  gap: 0;
+}
+.vj-overview .vj-search {
+  margin: 2px 0 0;
+  gap: 10px;
+}
+.vj-overview .vj-search > label {
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 600;
+  gap: 12px;
+}
+.vj-overview .vj-search > label input,
+.vj-overview .vj-search > .f-btn,
+.vj-overview .vj-search .rf-trigger {
+  min-height: 52px;
+  border-radius: 8px;
+}
+.vj-overview .vj-search input[type='search'] {
+  font: inherit;
+  font-size: 17px;
+  font-weight: 400;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  width: 100%;
+}
+.vj-overview .vj-search input[type='search']:focus-visible {
+  outline: 2px solid var(--field-focus);
+  outline-offset: 2px;
+}
+.vj-overview .vj-services {
+  margin-top: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.vj-overview .vj-services h2,
+.vj-overview .vj-suggested h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--secondary);
+}
+.vj-overview .vj-services h2 {
+  flex-basis: 100%;
+}
+.vj-overview .vj-services button {
+  margin: 0;
+  font-weight: 600;
+  border-color: rgba(14, 106, 130, 0.45);
+  color: var(--link);
+}
+.vj-overview .vj-services button[aria-pressed='true'] {
+  color: white;
+  border-color: var(--fill);
+}
+.vj-overview .vj-suggested {
+  margin-top: 20px;
+}
+.vj-overview .vj-questions {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+}
+.vj-overview .vj-questions li {
+  border: 0;
+}
+.vj-overview .vj-questions a {
+  display: flex;
+  min-height: 48px;
+  padding: 10px 14px;
+  box-sizing: border-box;
+  border: 1px solid rgb(20 27 34 / 20%);
+  border-radius: 8px;
+  background: white;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.35;
+  font-weight: 600;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .vj-overview .vj-questions a:hover {
+    border-color: var(--fill);
+    background: #f3f7f9;
+  }
+  .vj-overview .vj-services button[aria-pressed='true']:hover {
+    background: var(--fill-hover);
+  }
+}
+.vj-overview .vj-questions a:active {
+  background: #eef2f5;
+}
+.vj-ranking .inv-table-wrap {
+  background: white;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+}
+.vj-ranking .inv-table-wrap td {
+  vertical-align: top;
+}
+.vj-ranking .vj-payment-total {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.vj-ranking .inv-table-wrap th:first-child,
+.vj-ranking .inv-table-wrap td[data-label='Rank'] {
+  width: 3em;
+}
+@media (max-width: 767px) {
+  .vn-totals {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vj-overview .vj-search {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .vj-overview .vj-search .rf-trigger {
+    width: 100%;
+  }
+  .vj-overview .vj-search > label {
+    font-size: 21px;
+  }
+  .vj-ranking .inv-table-wrap {
+    background: transparent;
+    border: 0;
+    overflow: visible;
+  }
+  .vj-ranking .inv-table-wrap table,
+  .vj-ranking .inv-table-wrap tbody {
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    gap: 8px;
+  }
+  .vj-ranking .inv-table-wrap thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .vj-ranking .inv-table-wrap tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 12px;
+    background: white;
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+    padding: 12px 14px;
+    min-width: 0;
+  }
+  .vj-ranking .inv-table-wrap tbody :is(th, td) {
+    padding: 0;
+    border: 0;
+    font-size: 14px;
+  }
+  .vj-ranking .inv-table-wrap tbody th {
+    flex: 1;
+    overflow-wrap: anywhere;
+  }
+  .vj-ranking .inv-table-wrap tbody a {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+  }
+  .vj-ranking .inv-table-wrap td[data-label='Rank'] {
+    width: auto;
+    align-self: baseline;
+    line-height: 44px;
+  }
+  .vj-ranking .inv-table-wrap td[data-label='Rank']::after {
+    content: '.';
+  }
+  .vj-ranking .inv-table-wrap td[data-label='Payments'] {
+    flex-basis: 100%;
+  }
+  .vj-ranking .inv-table-wrap td:nth-child(n + 4)::before {
+    content: attr(data-label) ' · ';
+    color: var(--secondary);
+  }
+}

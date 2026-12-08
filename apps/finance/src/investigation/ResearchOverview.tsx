@@ -26,6 +26,15 @@ const amount = (value: Scalar | undefined) =>
     ? (formatMoney(String(value)) ?? 'Not reported')
     : 'Not reported';
 const words = (value: string) => value.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
+export function electionResultsLabel(fields: Record<string, Scalar>) {
+  if (fields.races_with_votes == null || fields.held_races == null) return 'Not held';
+  const reporting = Number(fields.races_with_votes),
+    all = Number(fields.held_races);
+  if (reporting === 0) return 'Not reported';
+  return reporting === all
+    ? 'Votes reported'
+    : `Votes reported for ${count(reporting)} of ${count(all)} races`;
+}
 export function researchOverview(
   topic: string,
   rows: SummaryRow[],
@@ -112,6 +121,23 @@ export function researchOverview(
       .filter((r) => /^\d{4}$/.test(r.title))
       .sort((a, b) => b.title.localeCompare(a.title))[0];
     if (!latest) return null;
+    if ('registered_lobbyists' in latest.fields) {
+      const held = latest.fields;
+      return {
+        title: `Lobbyist register · spending in ${latest.title}`,
+        metrics: [
+          { label: 'Registered lobbyists', value: count(held.registered_lobbyists) },
+          { label: 'Organizations represented', value: count(held.represented_organizations) },
+          {
+            label: 'Organizations with reported spending',
+            value:
+              count(held.represented_with_spending) +
+              ' of ' +
+              count(held.represented_organizations),
+          },
+        ],
+      };
+    }
     return {
       title: `Reporting year ${latest.title}`,
       metrics: [
@@ -161,7 +187,13 @@ export function researchOverview(
           label: 'Election date',
           value: formatDay(String(latest.fields.election_date)) ?? 'Not reported',
         },
-        { label: 'Races held', value: count(latest.fields.held_races) },
+        { label: 'Races', value: count(latest.fields.held_races) },
+        ...('held_candidates' in latest.fields
+          ? [
+              { label: 'Candidates', value: count(latest.fields.held_candidates) },
+              { label: 'Results', value: electionResultsLabel(latest.fields) },
+            ]
+          : []),
       ],
     };
   }

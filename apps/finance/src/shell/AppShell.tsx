@@ -13,10 +13,7 @@ const FAMILIES: ReadonlyArray<{
   section: NavSection;
   label: string;
   route: RouteName;
-}> = [
-  { section: 'dashboard', label: 'Dashboard', route: 'home' },
-  { section: 'research', label: 'Research', route: 'research' },
-];
+}> = [{ section: 'dashboard', label: 'Dashboard', route: 'home' }];
 
 export function navItems() {
   return FAMILIES.filter((item) => isBuilt(item.route)).map((item) => ({

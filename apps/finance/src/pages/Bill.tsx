@@ -603,7 +603,7 @@ function Frame({
   children: ReactNode;
 }) {
   return (
-    <main id="main" className="f-page bl-page">
+    <main id="main" className="f-page f-record-page bl-page">
       <div className="f-content">
         {back && <BackLink to={back.to} name={back.name} />}
         {children}

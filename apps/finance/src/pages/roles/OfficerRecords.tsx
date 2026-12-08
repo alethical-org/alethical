@@ -9,6 +9,7 @@ import { returnTarget, withFrom } from '../../returnContext';
 import { hrefFor, type RouteMatch } from '../../routes';
 import { useAddressState } from '../../ui/addressState';
 import { BackLink } from '../../ui/parts';
+import { FilterIcon } from '../../ui/FilterIcon';
 import { formatDay, formatMoney } from '../../ui/money';
 import { WorkspaceSelect } from '../../workspace/WorkspaceSelect';
 import { KeepFindings, SaveSearch } from '../../workspace/actions';
@@ -710,6 +711,7 @@ function OfficerDirectory() {
             ref={trigger}
             onClick={() => setOpen(!open)}
           >
+            <FilterIcon />
             Filters{active.length ? ' · ' + active.length : ''}
           </button>
           {open && (
@@ -970,7 +972,7 @@ export function OfficerRecords({ match }: { match: RouteMatch }) {
   }, [legacyConnection, loc.search]);
   const person = match.params.id ?? '';
   return (
-    <main id="main" className="f-page">
+    <main id="main" className="f-page f-directory-page officer-page">
       <div className="f-content">
         <BackLink name={b.name} to={b.to} />
         {!person && (

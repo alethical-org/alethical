@@ -110,6 +110,57 @@ def test_vendor_year_choices_use_the_published_files_measurement(
     assert not any("select distinct cf_expenditure_row.year" in stmt for stmt in sql)
 
 
+def test_comparison_opens_exact_vendor_rows_across_years_without_transfers(
+    finance_api, finance_db, board
+):
+    from alethical.db import models as m
+
+    def row(number, **fields):
+        return m.CampaignFinanceExpenditureRow(
+            snapshot_id=board.expenditures_snapshot_id,
+            row_number=number,
+            vendor_name=VENDOR,
+            committee_name="Filed payer",
+            committee_reg_num="25252",
+            amount=Decimal("40"),
+            year=2024,
+            **fields,
+        )
+
+    finance_db.add_all(
+        [
+            row(53, purpose="Printing"),
+            row(
+                54,
+                type="Contribution",
+                purpose="Transfer to local party",
+                affected_committee_reg_num="32222",
+            ),
+        ]
+    )
+    finance_db.flush()
+    query = {"vendor": VENDOR, "all_years": "true"}
+    read = finance_api.get(URL + "/vendor-payments", params=query).json()["data"]
+    assert read["year"] is None
+    assert {r["number"] for r in read["rows"]} == {52, 53}
+    amount = finance_api.get(URL + "/vendor-names", params={"q": VENDOR}).json()[
+        "data"
+    ]["amount"]
+    assert Decimal(read["amount"]) == Decimal(amount) == Decimal("1240.5")
+    assert (
+        finance_api.get(
+            URL + "/vendor-payments", params={**query, "year": 2024}
+        ).status_code
+        == 422
+    )
+    assert (
+        finance_api.get(
+            URL + "/vendor-payments", params={"all_years": "true"}
+        ).status_code
+        == 422
+    )
+
+
 def test_rank_uses_the_whole_year_and_exact_name_comparison(
     finance_api, finance_db, board
 ):  # noqa: F811
@@ -155,3 +206,103 @@ def test_filed_purpose_search_can_use_its_substring_index(finance_db, board):
     )
     plan = finance_db.scalars(text("EXPLAIN " + str(rendered))).all()
     assert any("ix_cf_expenditure_row_purpose_trgm" in line for line in plan)
+
+
+def test_verified_vendor_payments_keep_the_exact_payer_and_source_row(
+    finance_api, finance_db, board
+):
+    from alethical.db import models as m
+    from alethical.tests.test_identity_confirmations import create, payee, rows_of
+
+    expense = finance_db.get(
+        m.CampaignFinanceExpenditureRow, (board.expenditures_snapshot_id, 52)
+    )
+    expense.committee_name = "Example for Senate"
+    finance_db.commit()
+    entity = create(
+        finance_api,
+        "organization",
+        "Example Media",
+        payee(board, [rows_of(finance_api)]),
+    )
+    finance_api.app.dependency_overrides[get_db]().connection()
+    response = finance_api.get(URL + "/vendor-names", params={"q": VENDOR}).json()[
+        "data"
+    ]
+    (group,) = response["verified"]
+    assert group["id"] == entity["id"]
+    assert group["payments"] == [
+        {
+            "row_number": 52,
+            "name": VENDOR,
+            "payer": "Example for Senate",
+            "registration": "18135",
+            "date": "2026-04-01",
+            "amount": "1200.5000",
+        }
+    ]
+    assert group["has_more"] is False
+    assert group["evidence"][0]["row_numbers"] == [52]
+    assert response["by_year"] == [{"year": 2026, "records": 1, "amount": "1200.5000"}]
+    past = finance_api.get(
+        URL + "/vendor-names",
+        params={"q": VENDOR, "year": 2025, "version": response["version"]},
+    ).json()["data"]
+    assert past["verified"] == [] and past["records"] == 0
+    assert past["by_year"] == response["by_year"]
+    page = finance_api.get(
+        URL + "/vendor-names",
+        params={
+            "q": VENDOR,
+            "payment_entity": entity["id"],
+            "payment_offset": 25,
+            "version": response["version"],
+        },
+    ).json()["data"]["verified"][0]
+    assert page["payments"] == [] and page["records"] == 1
+
+    from uuid import uuid4
+    from alethical.api.services.finance_large_evidence import source_pages
+
+    scope = {
+        "kind": "vendor_combined",
+        "term": VENDOR,
+        "entity": entity["id"],
+        "year": None,
+    }
+    draft = finance_api.post(
+        "/api/v1/finance/workspace/reports",
+        json={
+            "request_id": str(uuid4()),
+            "title": "Vendor comparison",
+            "groups": [
+                {
+                    "mode": "all_filtered",
+                    "source_version": response["version"],
+                    "context": {
+                        "scope": scope,
+                        "question": "Verified combined",
+                        "position": "/money/vendor-names",
+                    },
+                }
+            ],
+        },
+    )
+    assert draft.status_code == 200, draft.text
+    report = draft.json()["data"]
+    figure, payment = report["findings"]
+    assert figure["fields"]["amount"] == payment["fields"]["amount"] == "1200.5000"
+    assert report["totals"][0]["count"] == 1
+    assert figure["citations"][0]["locator"].endswith("52")
+    assert VENDOR in figure["qualifications"][0]
+    assert payment["citations"][0]["locator"].endswith("52")
+    finance_api.app.dependency_overrides[get_db]().connection()
+    batches = list(source_pages(finance_db, scope, response["version"], lambda _: None))
+    assert [f["id"] for batch in batches for f in batch] == [
+        f["source_id"] for f in report["findings"]
+    ]
+    with pytest.raises(HTTPException) as refused:
+        investigations.resolve_findings(
+            finance_db, scope, response["version"], ["foreign-row"]
+        )
+    assert refused.value.status_code == 422

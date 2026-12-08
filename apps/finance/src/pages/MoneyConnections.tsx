@@ -1,3 +1,4 @@
+import { ResearchFilterPanel } from '../investigation/ResearchFilterPanel';
 import { PrintedName, quotedSpelling } from './payments/printedName';
 import { RECORDS_CHANGED, useVersionedRead } from '../api/versionedRead';
 import { useFinanceSession } from '../auth/session';
@@ -61,11 +62,10 @@ function nodeLinkLabel(node: GraphNode) {
 export function MoneyConnections() {
   const location = useLocation(),
     here = location.pathname + location.search;
-  // With no usable earlier page, the drawn fallback: Home, named by its heading
-  // (contextual page-return rule; settled wording row 73).
+  // A direct visit returns to the dashboard.
   const back = returnTarget(location.search) ?? {
     to: hrefFor('home'),
-    name: 'Research public records',
+    name: 'Dashboard',
   };
   const band = useBand();
   const [address, setAddress] = useAddressState({
@@ -248,7 +248,7 @@ export function MoneyConnections() {
   ].sort((a, b) => b - a);
 
   return (
-    <main id="main" className="f-page">
+    <main id="main" className="f-page f-record-page">
       <div className="f-content mc-page">
         {back && <BackLink to={back.to} name={back.name} />}
         <h1 tabIndex={-1} className="f-page-title mc-title">
@@ -277,12 +277,13 @@ export function MoneyConnections() {
               band === 'phone' ? 'Name or committee' : 'Find a person, organization or committee'
             }
           />
-          <button type="submit" className="f-btn">
-            Search
-          </button>
-        </form>
-        <div className="mc-controls">
-          <div className="mc-filters">
+          <ResearchFilterPanel
+            clear={
+              year || relation
+                ? () => setAddress({ year: '', rel: '', focus: '', edge: '', pages: '' })
+                : undefined
+            }
+          >
             <Dropdown
               name="Year"
               value={year}
@@ -307,6 +308,33 @@ export function MoneyConnections() {
               ]}
               onChange={(value) => setAddress({ rel: value, focus: '', edge: '', pages: '' })}
             />
+          </ResearchFilterPanel>
+          <button type="submit" className="f-btn">
+            Search
+          </button>
+        </form>
+        <div className="mc-controls">
+          <div className="mc-filters">
+            {year && (
+              <button
+                type="button"
+                className="f-chip"
+                aria-label={'Remove year ' + year}
+                onClick={() => setAddress({ year: '', focus: '', edge: '', pages: '' })}
+              >
+                Year · {year} ×
+              </button>
+            )}
+            {relation && (
+              <button
+                type="button"
+                className="f-chip"
+                aria-label={'Remove ' + RELATIONSHIPS[relation]}
+                onClick={() => setAddress({ rel: '', focus: '', edge: '', pages: '' })}
+              >
+                {RELATIONSHIPS[relation]} ×
+              </button>
+            )}
             <button
               type="button"
               className="f-btn f-btn-secondary"
