@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 import { useResearchSession } from '../../auth/session';
 import { useRead } from '../../api/read';
 import { Link, useLocation } from '../../router';
@@ -113,21 +115,176 @@ function Row({ row, here }: { row: FileRow; here: string }) {
   );
 }
 
+/** The person a Campaign Finance Board candidate committee is named for, in the
+ * order station files print it ("Putnam, Aric Senate Committee" → "Aric Putnam"),
+ * or null for any other committee name. Only a search term, never an identity. */
+export function committeePersonName(name: string): string | null {
+  const match = /^\s*([^,]+),\s*([^\s,]+)\s.*\bcommittee\s*$/i.exec(name);
+  return match ? `${match[2]} ${match[1].trim()}` : null;
+}
+
+interface NameSearch {
+  total: number;
+  capped?: boolean;
+  page_size?: number;
+  rows: FileRow[];
+}
+
+const TEXT_MATCH = /^Matched the file text, page (\d+)$/;
+
+/** Why a held file matched the name, in the reader's words. */
+export function leadReason(row: FileRow): string {
+  const label = row.match_label ?? '';
+  const excerpt = (row.excerpt ?? '').replace(/\s+/g, ' ').trim();
+  const page = TEXT_MATCH.exec(label);
+  if (page) return excerpt ? `Page ${page[1]}: ${excerpt}` : `Page ${page[1]} prints the name`;
+  if (label === 'Matched the file name') return 'The file name prints the name';
+  if (label === 'Matched the folder label') {
+    return excerpt
+      ? `Filed in the station ${excerpt.replace(/^Folder/, 'folder')}`
+      : 'Filed in a station folder with the name';
+  }
+  return [label, excerpt].filter(Boolean).join(': ');
+}
+
+function LeadRow({ row, here }: { row: FileRow; here: string }) {
+  const page = TEXT_MATCH.exec(row.match_label ?? '');
+  const to = fileHref(row.key, row.version_id, page ? Number(page[1]) : undefined);
+  return (
+    <li>
+      <Link className="mb-link-row" to={withFrom(to, here)}>
+        <span>
+          <span className="mb-link-name mb-buys-lead">
+            <span>
+              {row.station} {row.label} ·
+            </span>
+            <span className="f-nowrap">
+              {row.uploaded_at ? day(row.uploaded_at) : 'upload date not given'}
+            </span>
+          </span>
+          <span className="mb-link-note">{leadReason(row)}</span>
+        </span>
+        <Arrow />
+      </Link>
+    </li>
+  );
+}
+
+const namePath = (q: string, page: number) =>
+  mediaPath(['browse'], { tab: 'folders', q, page: page > 1 ? page : undefined });
+const isNameSearch = (data: NameSearch | null) =>
+  !!data && Array.isArray(data.rows) && Number.isFinite(data.total);
+
+/** A later page of the name search, read only once the reader asks for it. */
+function MoreLeads({ q, page, here }: { q: string; page: number; here: string }) {
+  const read = useRead<NameSearch>(namePath(q, page), { acceptData: isNameSearch });
+  if (read.data) {
+    return (
+      <>
+        {read.data.rows.map((row) => (
+          <LeadRow key={row.key} row={row} here={here} />
+        ))}
+      </>
+    );
+  }
+  if (read.failed || read.notFound) {
+    return (
+      <li>
+        <Refused onRetry={read.retry} retrying={read.pending}>
+          Couldn’t load more station files
+        </Refused>
+      </li>
+    );
+  }
+  return (
+    <li>
+      <LoadingLine>Loading…</LoadingLine>
+    </li>
+  );
+}
+
+/**
+ * Held station files whose name, folder or machine-read text prints this name.
+ * Nobody has checked them: a printed name does not say who bought an ad, who it
+ * is about, or that it aired or was paid for, so they stay apart from checked
+ * connections and never count as one.
+ */
+function NameLeads({ q, here }: { q: string; here: string }) {
+  const { canEdit } = useResearchSession();
+  const [pages, setPages] = useState(1);
+  const read = useRead<NameSearch>(canEdit ? namePath(q, 1) : null, {
+    acceptData: isNameSearch,
+  });
+  const data = read.data;
+  const size = data?.page_size ?? 12;
+  const shown = data ? Math.min(data.total, pages * size) : 0;
+  return (
+    <div className="mb-buys-group">
+      <h3>Not checked: station files that print “{q}”</h3>
+      <p className="mb-card-line">
+        A printed name does not show who bought an ad, or that it aired or was paid for
+      </p>
+      {!canEdit && (
+        <p className="mb-card-empty">Your account can’t search the original station files</p>
+      )}
+      {canEdit && read.loading && !data && (
+        <LoadingLine>{`Searching station files for “${q}”…`}</LoadingLine>
+      )}
+      {canEdit && (read.failed || read.notFound) && !data && (
+        <Refused onRetry={read.retry} retrying={read.pending}>
+          Couldn’t search TV station files for “{q}”
+        </Refused>
+      )}
+      {data && data.total === 0 && (
+        <p className="mb-card-empty">No held station file prints “{q}”</p>
+      )}
+      {data && data.total > 0 && (
+        <>
+          <ul className="mb-link-list">
+            {data.rows.map((row) => (
+              <LeadRow key={row.key} row={row} here={here} />
+            ))}
+            {Array.from({ length: pages - 1 }, (_, index) => (
+              <MoreLeads key={index + 2} q={q} page={index + 2} here={here} />
+            ))}
+          </ul>
+          <p className="mb-card-line">
+            Showing {shown.toLocaleString('en-US')} of {data.capped ? 'more than ' : ''}
+            {data.total.toLocaleString('en-US')} matching files
+          </p>
+          {shown < data.total && (
+            <button
+              type="button"
+              className="f-btn f-btn-secondary f-btn-small mb-buys-more"
+              onClick={() => setPages((count) => count + 1)}
+            >
+              Show more
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 /**
  * Media buys on a record's own page (Media Buys Card drawing): the TV station
  * files with a checked connection to this record, each at its exact version.
- * TV station files are not part of any money total. Shown only once the TV
- * station file page is built.
+ * With a `searchName`, the held files that print that name follow, marked not
+ * checked. TV station files are not part of any money total. Shown only once
+ * the TV station file page is built.
  */
 export function MediaBuysCard({
   kind,
   target,
   name,
+  searchName,
   personIsCandidate = false,
 }: {
   kind: MediaBuysKind;
   target: string;
   name: string;
+  searchName?: string | null;
   personIsCandidate?: boolean;
 }) {
   const location = useLocation();
@@ -169,6 +326,9 @@ export function MediaBuysCard({
           </ul>
         </div>
       ))}
+      {searchName?.trim() && (
+        <NameLeads key={searchName.trim()} q={searchName.trim()} here={here} />
+      )}
     </section>
   );
 }
