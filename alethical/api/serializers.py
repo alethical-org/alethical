@@ -532,6 +532,16 @@ def normalize_legislator_profile_url(value: str | None) -> str | None:
     match = re.search(r"[?&]leg_id=(\d+)", text, re.IGNORECASE)
     if match:
         return f"https://www.senate.mn/members/member_bio.html?leg_id={match.group(1)}"
+    # The House's old address (members.asp?id=N) redirects to /members/profile/N,
+    # so both name 1 member page; the roster stores the old form.
+    match = re.fullmatch(
+        r"https?://(?:www\.)?house\.(?:leg\.state\.mn\.us|mn\.gov)"
+        r"/members/(?:members\.asp\?id=|profile/)(\d+)/?",
+        text,
+        re.IGNORECASE,
+    )
+    if match:
+        return f"https://www.house.mn.gov/members/profile/{match.group(1)}"
     return re.sub(r"^http:", "https:", text, flags=re.IGNORECASE) or None
 
 

@@ -59,6 +59,26 @@ def test_old_senate_links_are_normalized():
     )
 
 
+@pytest.mark.parametrize(
+    "stored",
+    [
+        "https://www.house.leg.state.mn.us/members/members.asp?id=15498",
+        "http://www.house.mn.gov/members/members.asp?id=15498",
+        "https://www.house.mn.gov/members/profile/15498",
+    ],
+)
+def test_old_house_links_are_normalized(stored):
+    assert (
+        normalize_legislator_profile_url(stored)
+        == "https://www.house.mn.gov/members/profile/15498"
+    )
+
+
+def test_house_lookalike_hosts_are_not_rewritten():
+    lookalike = "https://house.leg.state.mn.us.example.org/members/members.asp?id=1"
+    assert normalize_legislator_profile_url(lookalike) == lookalike
+
+
 def test_cleaner_replays_across_current_local_members(seed_database):
     with Session(get_engine()) as db:
         values = db.scalars(
