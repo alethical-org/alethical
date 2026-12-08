@@ -291,6 +291,30 @@ an unavailable source is not a no-match result.
   the earlier browsing choices. Empty groups keep filters that can recover matches,
   but omit empty tables, sorting and pagination. A failed group never reports zero
   or hides another group's results. Payments under a name remains a separate destination.
+- **Committee officers (`/money/officers`, `/money/officers/:id`)**: every chair,
+  treasurer and deputy treasurer that Minnesota's records name, searched by person or
+  committee, filtered by role, year and jurisdiction and paged 25 at a time. Rows come
+  from 4 records: hand-checked appointments (which keep their own dates and citations),
+  the Board's committee page for each registered committee (the officers on file the
+  day it was copied, never earlier ones), page 1 of each report we hold from 2022 on
+  (the treasurer the report was filed under) and parsed 24-hour notices. Each row names
+  its record, prints the name exactly as filed and links every original record it rests
+  on; repeated reports or notices for 1 committee, year and name are 1 row with all
+  their citations, and a listing that repeats a hand-checked appointment adds its
+  citation there. No row is a service term ("service dates unconfirmed"), and the same
+  name on 2 committees is never treated as 1 person. A year filter keeps listings from
+  records of that year and keeps hand-checked appointments whose dates are unknown.
+  Under the list, "Records searched" says which sources were read, how many committees
+  or reports could not be read (mostly scanned report pages without text) and that
+  reports before 2022 and committees no longer registered are not covered. On a
+  committee page the Officers section reads the same rows: Chair and Treasurer always
+  show for the chosen Officer year (the page's year unless another is picked), each
+  with its names, record and "View officer record" link, or "Unavailable for this
+  period" when no record for that year names one. Deputy treasurer shows only when a
+  record names one. The records are refreshed by
+  `alethical/pipeline/campaign_finance_officers.py` (`registration-pages` and
+  `report-covers`); each read replaces the previous one only when at most 5% of what it
+  asked for could not be reached.
 - **Committee (`/money/committees/:id`)**: the registration's status, the official report
   figures for the chosen report (beginning balance, total receipts, contributions, total
   expenditures and ending balance as filed; the report stays in the address), itemized

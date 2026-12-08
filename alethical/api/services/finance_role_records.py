@@ -4,7 +4,10 @@ from functools import lru_cache
 from datetime import date
 from pathlib import Path
 from typing import Literal
+import hashlib
 import json
+import re
+import threading
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -12,6 +15,7 @@ from sqlalchemy import func, select, or_
 
 from alethical.api.services import committee_finance, investigation_documents
 from alethical.api.services.finance_workspace_evidence import bounded_findings, digest
+from alethical.db import models as m
 from alethical.db.models import CampaignFinanceExpenditureRow as Payment
 
 
@@ -56,8 +60,399 @@ def citation(key):
     }
 
 
-def officer_profile(person):
-    appointments = catalog()["appointments"]
+RECORD_LABELS = {
+    "registration_page": "Board committee page",
+    "report_cover": "Report cover",
+    "notice": "24-hour notice",
+}
+_ROLE_SLUG = {"Chair": "chair", "Treasurer": "treasurer", "Deputy treasurer": "deputy"}
+_listings_lock = threading.Lock()
+_listings_cache: dict = {}
+
+
+def _name_key(name):
+    return " ".join((name or "").casefold().replace(".", " ").split())
+
+
+def _row_id(prefix, *parts):
+    """Stable, address-safe id: readable parts plus a short hash of the exact name."""
+    *readable, name = parts
+    tag = hashlib.sha256(name.encode()).hexdigest()[:8]
+    slug = re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-")[:40]
+    return "-".join([prefix, *map(str, readable), slug, tag])
+
+
+def _day_text(value):
+    return f"{value:%B} {value.day}, {value.year}"
+
+
+def _span(dates):
+    first, last = min(dates), max(dates)
+    if first == last:
+        return _day_text(first)
+    if first.year == last.year:
+        return f"{first:%B} {first.day} to {_day_text(last)}"
+    return f"{_day_text(first)} to {_day_text(last)}"
+
+
+def _strip_fragment(url):
+    return (url or "").split("#", 1)[0]
+
+
+def _latest_runs(db):
+    runs = {}
+    for run in db.scalars(
+        select(m.CampaignFinanceOfficerRun)
+        .where(m.CampaignFinanceOfficerRun.status == "published")
+        .order_by(m.CampaignFinanceOfficerRun.finished_at.desc())
+    ):
+        runs.setdefault(run.source_kind, run)
+    return runs
+
+
+def _notice_rows(db):
+    N = m.CampaignFinanceContributionNotice
+    return db.execute(
+        select(
+            N.registration_number,
+            N.filing_year,
+            N.notice_period,
+            N.special_election,
+            N.board_notice_id,
+            N.committee_name_as_filed,
+            N.committee_name_as_listed,
+            N.treasurer_name,
+            N.submitted_on,
+            N.listed_on,
+            N.document_hash,
+            N.fetched_at,
+        ).where(
+            N.parse_error.is_(None),
+            func.length(func.trim(func.coalesce(N.treasurer_name, ""))) > 0,
+        )
+    ).all()
+
+
+def _notice_url(row):
+    from alethical.pipeline.campaign_finance_notices import notice_pdf_url
+
+    return (
+        notice_pdf_url(
+            f"{row.filing_year % 100:02d}",
+            row.notice_period,
+            row.special_election,
+            row.registration_number,
+            row.board_notice_id,
+        )
+        + "#page=1"
+    )
+
+
+def _listing_row(prefix, key_parts, rows, *, role, committee, record, period, observed):
+    name = rows[0]["name"]
+    row_id = _row_id(prefix, *key_parts, name)
+    return {
+        "id": row_id,
+        "person_id": row_id,
+        "name_as_filed": name,
+        "registration": rows[0]["registration"],
+        "committee": committee,
+        "role": role,
+        "period": period,
+        "supported_start": None,
+        "supported_end": None,
+        "jurisdiction": "Minnesota",
+        "observation_date": observed.isoformat(),
+        "record": record,
+        "records": len(rows),
+        "listing_year": observed.year,
+        "citations": [r["citation"] for r in rows],
+    }
+
+
+def _group(items, key):
+    groups = {}
+    for item in items:
+        groups.setdefault(key(item), []).append(item)
+    return groups
+
+
+def _build_listings(db, runs, notices):
+    rows = []
+    registration = runs.get("registration_page")
+    covers = runs.get("report_cover")
+    by_run = {}
+    if registration or covers:
+        ids = [r.id for r in (registration, covers) if r]
+        for listing in db.scalars(
+            select(m.CampaignFinanceOfficerListing).where(
+                m.CampaignFinanceOfficerListing.run_id.in_(ids)
+            )
+        ):
+            by_run.setdefault(listing.source_kind, []).append(listing)
+    for listing in by_run.get("registration_page", []):
+        citation_ = {
+            "source": "Minnesota Campaign Finance Board",
+            "source_url": listing.source_url,
+            "locator": listing.locator,
+            "retrieved_at": listing.observed_on.isoformat(),
+            "source_version": "sha256:" + listing.source_hash,
+            "original_url": listing.source_url,
+        }
+        rows.append(
+            _listing_row(
+                "board-page",
+                (listing.registration_number, _ROLE_SLUG[listing.role]),
+                [
+                    {
+                        "name": listing.name_as_filed,
+                        "registration": listing.registration_number,
+                        "citation": citation_,
+                    }
+                ],
+                role=listing.role,
+                committee=listing.committee_name_as_filed
+                or "Registration " + listing.registration_number,
+                record=RECORD_LABELS["registration_page"],
+                period="Listed on the Board's committee page copied "
+                + _day_text(listing.observed_on)
+                + " · service dates unconfirmed",
+                observed=listing.observed_on,
+            )
+        )
+    cover_items = [
+        {
+            "name": listing.name_as_filed,
+            "registration": listing.registration_number,
+            "year": listing.filing_year,
+            "role": listing.role,
+            "committee": listing.committee_name_as_filed,
+            "end": listing.period_end or listing.observed_on,
+            "start": listing.period_start,
+            "citation": {
+                "source": "Minnesota Campaign Finance Board",
+                "source_url": listing.source_url,
+                "locator": "Report cover, page 1"
+                + (
+                    f", period {_day_text(listing.period_start)} to {_day_text(listing.period_end)}"
+                    if listing.period_start and listing.period_end
+                    else ""
+                ),
+                "retrieved_at": listing.fetched_at.date().isoformat(),
+                "source_version": "sha256:" + listing.source_hash,
+                "original_url": listing.source_url,
+                "pdf_page": 1,
+            },
+        }
+        for listing in by_run.get("report_cover", [])
+    ]
+    for (reg, year, role, _), items in _group(
+        cover_items,
+        lambda i: (i["registration"], i["year"], i["role"], _name_key(i["name"])),
+    ).items():
+        items.sort(key=lambda i: (i["end"], i["citation"]["source_url"]))
+        count = len(items)
+        rows.append(
+            _listing_row(
+                "board-cover",
+                (reg, year),
+                items,
+                role=role,
+                committee=items[-1]["committee"] or "Registration " + reg,
+                record=RECORD_LABELS["report_cover"],
+                period=(
+                    f"Listed on {count} reports for {year}"
+                    if count > 1
+                    else "Listed on the report for "
+                    + (
+                        f"{_day_text(items[0]['start'])} to {_day_text(items[0]['end'])}"
+                        if items[0]["start"]
+                        else str(year)
+                    )
+                )
+                + " · service dates unconfirmed",
+                observed=items[-1]["end"],
+            )
+        )
+    notice_items = [
+        {
+            "name": " ".join(n.treasurer_name.split()),
+            "registration": n.registration_number,
+            "year": n.filing_year,
+            "committee": n.committee_name_as_filed or n.committee_name_as_listed,
+            "day": n.submitted_on or n.listed_on or date(n.filing_year, 12, 31),
+            "citation": {
+                "source": "Minnesota Campaign Finance Board",
+                "source_url": _notice_url(n),
+                "locator": "24 Hour Notice, page 1",
+                "retrieved_at": n.fetched_at.date().isoformat()
+                if n.fetched_at
+                else None,
+                "source_version": "sha256:" + n.document_hash
+                if n.document_hash
+                else None,
+                "original_url": _notice_url(n),
+                "pdf_page": 1,
+            },
+        }
+        for n in notices
+    ]
+    for (reg, year, _), items in _group(
+        notice_items, lambda i: (i["registration"], i["year"], _name_key(i["name"]))
+    ).items():
+        items.sort(key=lambda i: (i["day"], i["citation"]["source_url"]))
+        days = [i["day"] for i in items]
+        rows.append(
+            _listing_row(
+                "board-notice",
+                (reg, year),
+                items,
+                role="Treasurer",
+                committee=items[-1]["committee"] or "Registration " + reg,
+                record=RECORD_LABELS["notice"],
+                period=(
+                    f"Listed on {len(items)} notices submitted {_span(days)}"
+                    if len(items) > 1
+                    else f"Listed on the notice submitted {_span(days)}"
+                )
+                + " · service dates unconfirmed",
+                observed=max(days),
+            )
+        )
+    return rows
+
+
+def _merge_with_reviewed(listings):
+    """Hand-checked appointments keep their ids and citations. A listing that repeats
+    one (same committee, role and year, and the same name or the same document) adds
+    its citations to that appointment instead of standing as a second appointment."""
+    reviewed = [dict(row) for row in catalog()["appointments"]]
+    for row in reviewed:
+        row["citations"] = [citation(row["source"])]
+    kept = []
+    for listing in listings:
+        urls = {_strip_fragment(c["source_url"]) for c in listing["citations"]}
+        match = next(
+            (
+                row
+                for row in reviewed
+                if row["registration"] == listing["registration"]
+                and row["role"] == listing["role"]
+                and (row.get("observation_date") or "")[:4]
+                == listing["observation_date"][:4]
+                and (
+                    _name_key(row["name_as_filed"])
+                    == _name_key(listing["name_as_filed"])
+                    or urls
+                    & {_strip_fragment(c["source_url"]) for c in row["citations"]}
+                )
+            ),
+            None,
+        )
+        if match is None:
+            kept.append(listing)
+            continue
+        held = {_strip_fragment(c["source_url"]) for c in match["citations"]}
+        match["citations"] += [
+            c
+            for c in listing["citations"]
+            if _strip_fragment(c["source_url"]) not in held
+        ]
+    kept.sort(
+        key=lambda r: (
+            _name_key(r["name_as_filed"]),
+            r["registration"] or "",
+            -int(r["observation_date"][:4]),
+            r["role"],
+            r["id"],
+        )
+    )
+    return reviewed + kept
+
+
+def _coverage(runs, notices):
+    lines = []
+    page = runs.get("registration_page")
+    if page:
+        lines.append(
+            f"Board committee pages copied {_day_text(page.finished_at.date())}: "
+            f"{page.read:,} of {page.requested:,} registered committees read"
+            + (f", {len(page.failures):,} could not be read" if page.failures else "")
+            + ". They name the officers on file that day, not earlier ones"
+        )
+    else:
+        lines.append("Board committee pages have not been read yet")
+    covers = runs.get("report_cover")
+    if covers:
+        years = covers.covered_years or []
+        span = f"{min(years)} to {max(years)}" if years else "no years"
+        lines.append(
+            f"Report covers {span}: {covers.read:,} of {covers.requested:,} reports we hold name a treasurer"
+            + (
+                f". {len(covers.failures):,} could not be read, most of them scanned pages without text"
+                if covers.failures
+                else ""
+            )
+        )
+    else:
+        lines.append("Report covers have not been read yet")
+    if notices:
+        years = sorted({n.filing_year for n in notices})
+        lines.append(
+            f"24-hour notices {years[0]}"
+            + (f" to {years[-1]}" if len(years) > 1 else "")
+            + f": {len(notices):,} name a treasurer"
+        )
+    lines.append(
+        "Reports filed before 2022 and committees no longer registered are not covered"
+    )
+    return lines
+
+
+def appointments(db=None):
+    """Every appointment row: hand-checked ones first, then each official listing.
+
+    Without a database only the hand-checked rows exist. With one, the newest
+    published read of each source and every parsed 24-hour notice are added, and the
+    result is kept until any of those changes.
+    """
+    if db is None:
+        rows = [dict(row) for row in catalog()["appointments"]]
+        for row in rows:
+            row["citations"] = [citation(row["source"])]
+        return rows, [], "reviewed-only"
+    runs = _latest_runs(db)
+    N = m.CampaignFinanceContributionNotice
+    notice_stamp = db.execute(
+        select(func.count(), func.max(N.updated_at)).where(
+            N.parse_error.is_(None),
+            func.length(func.trim(func.coalesce(N.treasurer_name, ""))) > 0,
+        )
+    ).one()
+    key = (
+        tuple(sorted((k, str(r.id)) for k, r in runs.items())),
+        notice_stamp[0],
+        str(notice_stamp[1]),
+    )
+    with _listings_lock:
+        if _listings_cache.get("key") == key:
+            return _listings_cache["value"]
+    notices = _notice_rows(db)
+    rows = _merge_with_reviewed(_build_listings(db, runs, notices))
+    value = (rows, _coverage(runs, notices), digest([key]))
+    with _listings_lock:
+        _listings_cache.update(key=key, value=value)
+    return value
+
+
+def find_appointment(db, person):
+    return next(
+        (row for row in appointments(db)[0] if row["person_id"] == person), None
+    )
+
+
+def officer_profile(person, rows=None):
+    appointments = rows if rows is not None else catalog()["appointments"]
     first = next((row for row in appointments if row["person_id"] == person), None)
     if first is None:
         return None
@@ -73,7 +468,9 @@ def officer_profile(person):
                     "committee": row["committee"],
                     "role": row["role"],
                     "period": row["period"],
-                    "source": citation(row["source"]),
+                    "source": row["citations"][0]
+                    if row.get("citations")
+                    else citation(row["source"]),
                 }
                 for row in appointments
                 if row["person_id"] != person
@@ -161,6 +558,11 @@ def appointed(s, row):
     ).casefold()
     if any(term not in haystack for term in terms):
         return False
+    # A listing is a record of 1 year, so a year filter keeps it only for that year.
+    # A hand-checked appointment without dates stays under every year, marked
+    # "Service dates unconfirmed".
+    if s.year and row.get("listing_year") and row["listing_year"] != s.year:
+        return False
     if (
         row["supported_start"]
         and s.year
@@ -182,7 +584,7 @@ def appointed(s, row):
     )
 
 
-def officers(s):
+def officers(s, db=None):
     source = catalog()
     if s.view == "connections":
         result = []
@@ -234,7 +636,8 @@ def officers(s):
         )
     else:
         result = []
-        for row in source["appointments"]:
+        rows, _, stamp = appointments(db)
+        for row in rows:
             if appointed(s, row):
                 fields = {
                     key: value
@@ -243,6 +646,8 @@ def officers(s):
                     not in (
                         "id",
                         "source",
+                        "citations",
+                        "listing_year",
                         "supported_start",
                         "supported_end",
                         "activity_start",
@@ -269,22 +674,39 @@ def officers(s):
                         "appointment",
                         row["name_as_filed"],
                         fields,
-                        [citation(row["source"])],
+                        row["citations"],
                     )
                 )
         gaps = [] if result else ["Officer information unavailable for this period"]
     versions = {
         key: citation(key)["source_version"] for key in source["document_sources"]
     }
-    return result, gaps, digest([source, versions])
+    if s.view == "connections":
+        return result, gaps, digest([source, versions])
+    return (
+        result,
+        gaps,
+        digest([source, versions])
+        if stamp == "reviewed-only"
+        else digest([source, versions, stamp]),
+    )
 
 
-def unavailable_officers(scope):
+def unavailable_officers(scope, rows=()):
     if scope.view != "officers" or scope.person or scope.jurisdiction == "Federal":
         return []
+    found = {
+        (r["registration"], r["role"], (r.get("observation_date") or "")[:4])
+        for r in rows
+    }
     missing = []
     for row in catalog()["unavailable_roles"]:
-        roles = [r for r in row["roles"] if not scope.role or scope.role == r]
+        roles = [
+            r
+            for r in row["roles"]
+            if (not scope.role or scope.role == r)
+            and (row["registration"], r, str(row["year"])) not in found
+        ]
         words = scope.q.lstrip("#").casefold().split()
         label = " ".join([row["committee"], row["registration"], *roles]).casefold()
         if (
@@ -426,7 +848,7 @@ def read(db, s, version=None, ids=None, offset=0, limit=25):
     if s.view == "transfers":
         findings, count, gaps, stamp = transfers(db, s, ids, offset, limit)
     else:
-        findings, gaps, stamp = officers(s)
+        findings, gaps, stamp = officers(s, db)
         if ids is not None:
             selected = set(ids)
             findings = [f for f in findings if f["id"] in selected]
@@ -446,12 +868,15 @@ def read(db, s, version=None, ids=None, offset=0, limit=25):
             else {}
         ),
         **(
-            {"unavailable_officers": unavailable_officers(s)}
+            {
+                "unavailable_officers": unavailable_officers(s, appointments(db)[0]),
+                "coverage": appointments(db)[1],
+            }
             if s.view == "officers"
             else {}
         ),
         **(
-            {"person_profile": officer_profile(s.person)}
+            {"person_profile": officer_profile(s.person, appointments(db)[0])}
             if s.view == "officers" and s.person
             else {}
         ),
