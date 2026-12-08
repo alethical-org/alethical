@@ -1163,13 +1163,15 @@ function Section({
     if (!eligible || !mode.active || !item.reportable) return null;
     const title = [spelling, item.committee, item.amount, item.date].filter(Boolean).join(' · ');
     return (
-      <input
-        type="checkbox"
-        data-report-choice={mode.choiceId}
-        aria-label={'Select ' + title}
-        checked={picks.some((pick) => pick.id === item.key)}
-        onChange={(event) => selection.toggle({ id: item.key, title }, event.target.checked)}
-      />
+      <label className="wk-payment-choice">
+        <input
+          type="checkbox"
+          data-report-choice={mode.choiceId}
+          aria-label={'Select ' + title}
+          checked={picks.some((pick) => pick.id === item.key)}
+          onChange={(event) => selection.toggle({ id: item.key, title }, event.target.checked)}
+        />
+      </label>
     );
   }
   const headingId = useId();

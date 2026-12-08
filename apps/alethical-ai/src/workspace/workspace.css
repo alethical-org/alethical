@@ -819,3 +819,20 @@
     padding-top: 32px;
   }
 }
+
+.wk-payment-choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-block: calc((1.5em - 44px) / 2);
+  cursor: pointer;
+}
+.wk-payment-choice input {
+  margin: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: #0e6a82;
+  cursor: pointer;
+}

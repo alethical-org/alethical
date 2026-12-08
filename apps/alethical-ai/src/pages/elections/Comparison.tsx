@@ -1693,13 +1693,15 @@ function Payments({
                   className={mode.active && ready ? 'ec-payment-selecting' : undefined}
                 >
                   {mode.active && ready && (
-                    <input
-                      type="checkbox"
-                      data-report-choice={mode.choiceId}
-                      aria-label={'Select ' + title}
-                      checked={picks.some((r) => r.id === id)}
-                      onChange={(e) => selection.toggle({ id, title }, e.target.checked)}
-                    />
+                    <label className="wk-payment-choice">
+                      <input
+                        type="checkbox"
+                        data-report-choice={mode.choiceId}
+                        aria-label={'Select ' + title}
+                        checked={picks.some((r) => r.id === id)}
+                        onChange={(e) => selection.toggle({ id, title }, e.target.checked)}
+                      />
+                    </label>
                   )}
                   <span>
                     <span className="ec-date">{dateLabel(row.fields.Date)}</span> ·{' '}
