@@ -201,13 +201,10 @@ async function waitForResults(page) {
 }
 async function submitFixture(page, from, method) {
   await page.goto(`${base}${from}`, { waitUntil: 'domcontentloaded' });
-  const field = page.getByRole(from === '/' ? 'textbox' : 'combobox', {
-    name: 'Full street address',
-    exact: true,
-  });
+  const field = page.getByRole('combobox', { name: 'Full street address', exact: true });
   await field.waitFor();
   // Wait for supported-election retrieval before replacing the field silently.
-  const findLabel = from === '/' ? 'Find my candidates' : 'Find';
+  const findLabel = 'Find';
   const button = page.getByRole('button', { name: findLabel, exact: true });
   await button.waitFor();
   await page.waitForFunction(
@@ -550,7 +547,8 @@ try {
       { viewport: { width: 320, height: 1000 } },
     );
   }
-  for (const from of ['/', '/candidates']) {
+  // Home has no address form; the candidate address search lives only on /candidates.
+  for (const from of ['/candidates']) {
     for (const method of ['keyboard', 'button', 'blur-button']) {
       await check(`${from} silent browser fill via ${method}`, async (state) => {
         await submitFixture(state.page, from, method);

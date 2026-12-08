@@ -33,7 +33,7 @@ export type RootStackParamList = {
     | undefined;
   Legislators:
     | {
-        /** The Money in politics route opens a chosen member on Campaign money. */
+        /** The Campaign finance and lobbying route opens a chosen member on Campaign money. */
         tab?: 'money';
         q?: string;
         chamber?: string;

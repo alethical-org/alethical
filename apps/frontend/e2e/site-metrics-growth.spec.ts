@@ -491,11 +491,11 @@ test('whole Money fallback remains one standalone destination at 390px', async (
   await loadProductionFonts(page);
   const panel = page.getByTestId('site-metrics-destinations');
   const money = page.getByTestId('site-metrics-destination-money-row');
-  await expect(money.getByText('Money in politics', { exact: true })).toBeVisible();
+  await expect(money.getByText('Campaign finance and lobbying', { exact: true })).toBeVisible();
   await expect(money.getByText('34%', { exact: true })).toBeVisible();
   await expect(
     panel.getByText(
-      'Detailed money-page counts are unavailable. Money in politics includes the whole money section.',
+      'Detailed money-page counts are unavailable. Campaign finance and lobbying includes the whole money section.',
       { exact: true },
     ),
   ).toBeVisible();

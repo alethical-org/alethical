@@ -991,7 +991,7 @@ describe('the piece snapshot serves the piece’s own writing, unchanged', () =>
   });
 
   it('links back to the list, out to each source, and nowhere the site cannot honour', () => {
-    expect(snapshot.links).toEqual([{ label: 'Back to Media', href: '/blog' }]);
+    expect(snapshot.links).toEqual([{ label: 'Back to Research & reports', href: '/blog' }]);
     // The 3 approved links in existing report sentences and 2 Related reading
     // links join the return and source links in the first response.
     expect(sourceAddresses.length).toBeGreaterThan(0);
@@ -1134,7 +1134,7 @@ describe('the guide snapshot serves the guide\u2019s own writing, unchanged', ()
     // existing forward links below the site's top bar.
     const pageBody = html.slice(html.indexOf('<main'));
     expect(pageBody.match(/href="/g)).toHaveLength(2 + hrefs.length + internal.length + 2);
-    expect(snapshot.links).toEqual([{ label: 'Back to Media', href: '/blog' }]);
+    expect(snapshot.links).toEqual([{ label: 'Back to Research & reports', href: '/blog' }]);
   });
 
   it('prints no piece number anywhere in the served page', () => {
@@ -1711,7 +1711,10 @@ describe('a committee’s record in the first response', () => {
   const moneyOut = committeeFixture.money_out;
 
   it('is headed by the register’s own name and its registration number', () => {
-    expect(snapshot.backLink).toEqual({ label: 'Back to Money in politics', href: '/money' });
+    expect(snapshot.backLink).toEqual({
+      label: 'Back to Campaign finance and lobbying',
+      href: '/money',
+    });
     expect(snapshot.heading).toBe('Jane Fonda Climate PAC');
     // Reads 'Political committee', not the register's broad 3-way kind: this fixture is
     // a `PC` filer and issue #1694 spells out all 6 of the Board's finer codes. The
@@ -2461,33 +2464,50 @@ describe('the money screens keep reading the helpers the server reads', () => {
 });
 
 describe('rendering', () => {
-  it('serves the current public home cards and real candidate destination', () => {
+  it('serves the 3 Home tasks, the mail card, Research & reports and services', () => {
     const snapshot = homePageSnapshot();
 
     expect(snapshot.links).toEqual([]);
     expect(snapshot.sections?.map((section) => section.heading)).toEqual([
-      'Follow the money',
-      'Legislature',
+      'Find candidates',
+      'Campaign finance and lobbying',
+      'Explore bills',
+      'Upload political mail',
+      'Research & reports',
       'Campaign services',
-      'Who’s running where you live?',
     ]);
     const html = renderPageSnapshot(snapshot);
-    expect(html).toContain('Search the money records');
-    expect(html).toContain('Bill summaries and progress, legislator profiles and votes');
-    expect(html).toContain('href="/money"');
-    expect(html).toContain('href="/bills"');
-    expect(html).toContain('href="/services"');
-    expect(html).toContain('Explore our services');
-    expect(html).toContain('href="/candidates"');
-    expect(html).toContain('Find my candidates');
-    expect(html).toContain(
-      'Explore the candidates in your Minnesota races, with links to official records',
-    );
-    expect(html).not.toContain('<form');
-    // These remain available in shared navigation, but are not extra Home body links.
     const body = html.slice(html.indexOf('<main'));
-    expect(body).toContain('href="/legislators"');
-    expect(body).not.toContain('href="/find-my-legislator"');
+    const hrefs = [...body.matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
+    expect(hrefs).toEqual([
+      '/candidates',
+      '/money',
+      '/bills',
+      '/mail-upload',
+      '/blog',
+      '/blog/events/forward-debate-2026',
+      '/blog/research/committee-officers-and-the-firms-they-pay',
+      '/blog/research/the-money-only-goes-one-way',
+      '/blog/sets/how-the-money-works',
+      '/services',
+    ]);
+    for (const words of [
+      'Search candidates',
+      'Explore records',
+      'Search bills',
+      'See who paid for your mailer and what public records show about them',
+      'Watch the debate',
+      'Explore our services',
+    ]) {
+      expect(html).toContain(words);
+    }
+    // The candidate finder searches by address only until Step 2 ships.
+    expect(html).toContain('Find your ballot by address');
+    expect(html).not.toMatch(/by name or district/i);
+    expect(html).not.toContain('Follow the money');
+    expect(html).not.toContain('<form');
+    // Each card is 1 link: no link or button inside another.
+    expect(body).not.toMatch(/<a [^>]*>(?:(?!<\/a>)[\s\S])*<a /);
   });
 
   it('escapes every stored string it prints', () => {
