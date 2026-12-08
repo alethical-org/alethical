@@ -29,6 +29,8 @@ import { useLocation } from '../router';
 
 vi.mock('../auth/session', () => ({
   useResearchSession: () => ({
+    canUseWorkspace: allowReportSelection,
+    userId: 'test-reader',
     apiBaseUrl: 'https://api.example.test',
     accessToken: 'token',
   }),
@@ -145,11 +147,13 @@ const NO_IDENTITY = {
   identities: [],
 };
 
+let allowReportSelection = false;
 let container: HTMLDivElement;
 let root: Root;
 let requests: URL[];
 
 beforeEach(() => {
+  allowReportSelection = false;
   clearReadCache();
   container = document.createElement('div');
   document.body.append(container);
@@ -1180,4 +1184,36 @@ it('keeps a dot-only typed name in the lookup instead of following a parent path
   expect(new URLSearchParams(location.search).get('q')).toBe('..');
   await typeLive('..Health');
   expect(input.value).toBe('..Health');
+});
+
+it('selects only cited rows from the chosen exact-name payment list', async () => {
+  allowReportSelection = true;
+  const evidence = {
+    dataset: 'expenditures',
+    snapshot_id: 'snapshot-1',
+    record_number: 11,
+    source_url: 'https://example.test/records',
+    copied_at: FETCHED,
+  };
+  await render(
+    '/money/names/Example%20Media%20LLC',
+    (url) =>
+      role(url) === 'vendor'
+        ? json(page('vendor', [spent({ evidence }), spent({ record_number: 12 })]))
+        : payee(url),
+    true,
+  );
+  expect(container.querySelector('input[data-report-choice]')).toBeNull();
+  const toggle = [...container.querySelectorAll('button')].find(
+    (b) => b.textContent === 'Select for Report',
+  )!;
+  await act(async () => toggle.click());
+  const choices = container.querySelectorAll<HTMLInputElement>('input[data-report-choice]');
+  expect(choices).toHaveLength(1);
+  expect(choices[0].getAttribute('aria-label')).toContain('Education Minn PAC');
+  await act(async () => choices[0].click());
+  expect(container.textContent).toContain('Add to My reports (1)');
+  await act(async () => toggle.click());
+  expect(container.querySelector('input[data-report-choice]')).toBeNull();
+  expect(document.activeElement).toBe(toggle);
 });

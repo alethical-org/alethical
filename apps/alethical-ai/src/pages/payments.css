@@ -731,3 +731,13 @@
     text-underline-offset: 3px;
   }
 }
+
+.pn-pick-name {
+  display: inline-grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.65rem;
+}
+.pn-pick-name input {
+  margin: 0;
+}

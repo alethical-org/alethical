@@ -1636,7 +1636,7 @@ function Payments({
     rows: FindingChoice[];
   } | null>(null);
   const picks = selection?.key === key ? selection.rows : [];
-  const mode = useReportSelection(key, () => setSelection(null));
+  const mode = useReportSelection(key, () => setSelection(null), JSON.stringify(reportScope));
   const file = read.data?.payment_source;
   const ready =
     file && read.data?.version === data.version && !read.changed && !read.failed && !read.pending;

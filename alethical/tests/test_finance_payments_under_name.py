@@ -6,6 +6,7 @@ from decimal import Decimal
 
 import pytest
 
+from alethical.api.services.finance_investigations import resolve_findings
 from alethical.db.session import get_db
 from alethical.tests.finance_fixtures import finance_api, finance_db  # noqa: F401
 from alethical.tests.test_identity_confirmations import (  # noqa: F401
@@ -280,3 +281,40 @@ def test_a_release_whose_files_are_gone_is_unavailable_and_a_pin_is_refused(
         role="contributor",
         release_id=str(board.id),
     )
+
+
+@pytest.mark.parametrize(
+    "name,role",
+    [
+        (DONOR, "contributor"),
+        (EMPLOYER, "employer"),
+        (VENDOR, "vendor"),
+        (VENDOR, "independent_vendor"),
+    ],
+)
+def test_report_preserves_exact_name_row_source_and_scoped_filters(
+    finance_api, finance_db, board, name, role
+):
+    data = read(finance_api, name=name, role=role)
+    payment = data["payments"][0]
+    evidence = payment["evidence"]
+    key = f"{evidence['dataset']}:{evidence['snapshot_id']}:{payment['record_number']}"
+    scope = {
+        "kind": "printed_payments",
+        "name": name,
+        "role": role,
+        "year": payment["year"],
+    }
+    result = resolve_findings(finance_db, scope, data["release_id"], [key])
+    assert result["source_version"] == data["release_id"]
+    (record,) = result["findings"]
+    assert record["id"] == key
+    assert record["fields"] == dict(payment["excerpt"])
+    assert record["citations"][0]["source_url"] == evidence["source_url"]
+    assert record["citations"][0]["locator"].endswith(str(payment["record_number"]))
+    assert record["citations"][0]["source_version"] == evidence["snapshot_id"]
+    assert record["export_rows"]["payment"][0]["amount"] == record["fields"]["Amount"]
+    for updates in ({"name": name[:-1]}, {"filer": "unrelated"}, {"year": 2099}):
+        assert not resolve_findings(
+            finance_db, {**scope, **updates}, data["release_id"], [key]
+        )["findings"]

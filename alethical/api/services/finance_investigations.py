@@ -272,6 +272,10 @@ def resolve_findings(
     source_version: str | None,
     ids: Sequence[str] | None = None,
 ) -> dict:
+    if scope.get("kind") == "printed_payments":
+        from alethical.api.services import printed_payment_findings
+
+        return printed_payment_findings.resolve(db, scope, source_version, ids)
     if scope.get("kind") == "race_payments":
         from alethical.api.services import election_payment_findings
 

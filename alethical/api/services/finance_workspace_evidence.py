@@ -174,7 +174,7 @@ def updated(db, draft):
             latest = investigation_research.read(
                 db, scope, ids=saved_ids[cid], freeze=True, checking_saved=True
             )
-        elif scope.get("kind") == "race_payments":
+        elif scope.get("kind") in {"race_payments", "printed_payments"}:
             latest = canonical(db, scope, None, saved_ids[cid])
         else:
             latest = canonical(db, scope, None, None)

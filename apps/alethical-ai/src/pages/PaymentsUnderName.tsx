@@ -1,3 +1,6 @@
+import { KeepFindings, type FindingChoice } from '../workspace/actions';
+import { useReportSelection } from '../workspace/useReportSelection';
+import { useResearchSession } from '../auth/session';
 import { DirectorySaveSearch } from '../workspace/SaveSearch';
 import { ResearchFilterPanel } from '../investigation/ResearchFilterPanel';
 import { FollowControl } from '../following/FollowControl';
@@ -133,6 +136,7 @@ export function sectionsFor(role: Role): SectionSpec[] {
 
 export interface PaymentRow {
   key: string;
+  reportable: boolean;
   /** "Jul 20, 2026", or null where the filing carries no date. */
   date: string | null;
   /** The committee whose filing carries the row. */
@@ -263,6 +267,12 @@ function row(
   const committee = fields.committee ?? UNNAMED_PAYMENT_PARTY;
   const kind = fields.kind ?? '';
   return {
+    reportable: Boolean(
+      fields.facts.evidence?.dataset &&
+      fields.facts.evidence.snapshot_id &&
+      fields.facts.evidence.record_number === fields.recordNumber &&
+      fields.facts.evidence.source_url,
+    ),
     key: `${fields.facts.evidence?.dataset ?? context.spec.file}:${fields.facts.evidence?.snapshot_id ?? 'current'}:${fields.recordNumber}`,
     date,
     committee,
@@ -1125,6 +1135,52 @@ function Section({
       ? countLine(rows.length, data.hasMore, data.total) +
         (earlier ? keptLabel(data.name, data.year) : '')
       : null;
+  const { userId } = useResearchSession();
+  const scope = {
+    kind: 'printed_payments',
+    name: spelling,
+    role: spec.serverRole,
+    year: view.year,
+    filer: view.filer,
+  };
+  const listKey = JSON.stringify([spec.serverRole, spelling, view.year, view.filer]);
+  const pickKey = JSON.stringify([userId, listKey, data?.releaseId]);
+  const [picked, setPicked] = useState<{ key: string; rows: FindingChoice[] } | null>(null);
+  const picks = picked?.key === pickKey ? picked.rows : [];
+  const mode = useReportSelection(pickKey, () => setPicked(null), listKey);
+  const eligible = Boolean(
+    data?.releaseId &&
+    !earlier &&
+    !read.changed &&
+    !read.failed &&
+    rows.some((row) => row.reportable),
+  );
+  const context = {
+    question: spec.title + ' · ' + spelling,
+    scope,
+    position: here,
+    trail: [{ label: 'Dashboard', path: '/home' }],
+  };
+  function choice(item: PaymentRow) {
+    if (!eligible || !mode.active || !item.reportable) return null;
+    const title = [spelling, item.committee, item.amount, item.date].filter(Boolean).join(' · ');
+    return (
+      <input
+        type="checkbox"
+        data-report-choice={mode.choiceId}
+        aria-label={'Select ' + title}
+        checked={picks.some((pick) => pick.id === item.key)}
+        onChange={(event) =>
+          setPicked({
+            key: pickKey,
+            rows: event.target.checked
+              ? [...picks, { id: item.key, title }]
+              : picks.filter((pick) => pick.id !== item.key),
+          })
+        }
+      />
+    );
+  }
   const headingId = useId();
   const reveal = useRevealFocus<HTMLElement>();
   return (
@@ -1135,6 +1191,15 @@ function Section({
         </h3>
         {count && <span className="pn-count f-num">{count}</span>}
       </div>
+      {eligible && mode.control}
+      {eligible && mode.active && picks.length > 0 && data && (
+        <KeepFindings
+          context={context}
+          findings={picks}
+          sourceVersion={data.releaseId}
+          onSaved={mode.onSaved}
+        />
+      )}
       {read.loading && (
         <div role="status" aria-busy="true" className="pn-loading pn-loading-section">
           <span className="f-spinner" aria-hidden="true" />
@@ -1180,7 +1245,14 @@ function Section({
               <div role="row" key={item.key} className="pn-phone-row">
                 <div className="pn-phone-top">
                   <span role="cell" className="pn-committee">
-                    <CommitteeName row={item} />
+                    <span
+                      className={
+                        eligible && mode.active && item.reportable ? 'pn-pick-name' : undefined
+                      }
+                    >
+                      {choice(item)}
+                      <CommitteeName row={item} />
+                    </span>
                   </span>
                   <span
                     role="cell"
@@ -1207,7 +1279,14 @@ function Section({
                   {item.date ?? DATE_MISSING}
                 </span>
                 <span role="cell" className="pn-committee">
-                  <CommitteeName row={item} />
+                  <span
+                    className={
+                      eligible && mode.active && item.reportable ? 'pn-pick-name' : undefined
+                    }
+                  >
+                    {choice(item)}
+                    <CommitteeName row={item} />
+                  </span>
                   {item.note && <span className="pn-note"> · {item.note}</span>}
                 </span>
                 <span
