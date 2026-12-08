@@ -638,8 +638,8 @@ def _name_group(
     dataset: Dataset,
     model,
     column,
-    held: int | None,
-    counted_up_to: int,
+    held: int | None = None,
+    counted_up_to: int = COUNTED_UP_TO,
     name_match=None,
 ) -> ResultGroup:
     """Distinct printed names in one download, with how many payments carry each.
