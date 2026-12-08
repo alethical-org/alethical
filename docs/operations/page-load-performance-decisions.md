@@ -2509,8 +2509,9 @@ The Campaign finance overview counts all account types in one query and totals
 payments in one pass per source. The API keeps those counts and totals in memory
 for each published release, register and year, and counts the current year when
 the server starts, so a reader opening the Overview does not wait for the
-170,000-row count. Published snapshots do not change in place, so a new publish
-starts a fresh count; a saved answer also expires after 30 minutes. The party-filing check behind "Between committees" changes
+170,000-row count. A new publish starts a fresh count. A saved answer also expires
+after 30 minutes, so a committee-year an operator restores into the live register
+shows within half an hour. The party-filing check behind "Between committees" changes
 apart from a release and still runs on every read. On production records the
 count took 0.6 to 3.9 seconds and a saved answer 0.22 seconds from a laptop, with
 identical figures. The donor pages use indexes on gift categories

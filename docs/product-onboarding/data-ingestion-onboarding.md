@@ -893,7 +893,7 @@ side of any of the 3 files. So a surface must not print one as an error or imply
 money went to a state filer.
 
 **What makes 2 people running the import at once safe**, since the answer is not
-obvious and 2 of the 3 mechanisms exist only because a review found the sequence that
+obvious and 3 of the 4 mechanisms exist only because a review found the sequence that
 breaks without them. One: publishing takes a single lock and moves a one-row pointer,
 so the sets queue instead of interleaving, and a run whose download started before the
 live set's is refused rather than allowed to replace newer data with older. Two:
@@ -901,7 +901,13 @@ live set's is refused rather than allowed to replace newer data with older. Two:
 first could delete the rows of a set a second run published a moment later, leaving
 the live set with no rows at all. Three: **the comparison checks run again inside the
 lock**, because passing them against the set that was live when a run started is not
-the same as passing them against the set that is live when it publishes.
+the same as passing them against the set that is live when it publishes. Four: **a
+totals run whose set is already live writes nothing**. 2 runs that read the same
+figures share 1 snapshot, so when one publishes it while the other is still running,
+the late one finds it live inside the lock and finishes as unchanged. Rewriting it would
+replace the rows readers are using and drop the committees kept from earlier registers,
+which are only carried forward when the live set and the new one differ. The payments
+loader already keeps the rows of a set it finds loaded.
 
 ### H2 — What each committee itself reported, and the filer directory
 

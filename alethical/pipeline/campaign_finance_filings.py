@@ -2907,6 +2907,14 @@ def publish_filings(
         if current_id
         else None
     )
+    # 2 runs that read the same figures share 1 snapshot. If the other one published it
+    # while this one ran, the figures are already live and rewriting them would replace
+    # the rows readers are using, and drop the filers kept from earlier registers,
+    # because retention below only runs when the live snapshot and this one differ.
+    if current is not None and current.id == run.snapshot_id:
+        run.unchanged = True
+        db.commit()
+        return current.id
     if current is not None and current.fetch_started_at > run.fetch_started_at:
         raise CampaignFinanceFilingsRefusal(
             "Refusing to publish: the live filings snapshot was fetched starting "
@@ -3848,6 +3856,10 @@ def load_campaign_finance_filings(
             waivers=waivers,
             expected_baseline_snapshot_id=live.id if live is not None else None,
         )
+        if run.unchanged:
+            log("another run published these figures first; nothing to do")
+            _finish_filings_run(db, ingestion_run_id, run, dry_run)
+            return run
         snapshots, rows = prune_filings(db)
         log(
             f"published filings snapshot {run.snapshot_id}; pruned {rows:,} rows from "
@@ -3965,6 +3977,9 @@ def publish_stored_filings(
             waivers=waivers,
             expected_baseline_snapshot_id=live.id if live is not None else None,
         )
+        if run.unchanged:
+            log("another run published this snapshot first; nothing to do")
+            return run
         snapshots, rows = prune_filings(db)
         log(
             f"published filings snapshot {snapshot.id} from its kept archive; pruned "
