@@ -808,12 +808,14 @@ def test_resumable_investigations_and_earlier_race_follows(api):
         {
             "context": {
                 **question,
+                "position": "/elections/race-watch?before=2026-05-31",
                 "scope": {"kind": "race_watch", "baseline": "2026-05-31"},
             }
         },
     )
     assert [x["id"] for x in api("GET", "/saved-searches").json()["data"]["items"]] == [
-        search["id"]
+        race["id"],
+        search["id"],
     ]
     assert [x["id"] for x in api("GET", "/followed-races").json()["data"]["items"]] == [
         race["id"]
@@ -822,11 +824,43 @@ def test_resumable_investigations_and_earlier_race_follows(api):
     assert [x["id"] for x in library] == [race["id"], second["id"], first["id"]]
     assert library[2]["first_pick"] == "First payment" and library[2]["twins"] == 2
     assert library[0]["context"]["scope"]["baseline"] == "2026-05-31"
-    assert api("GET", "/summary").json()["data"]["report_count"] == 3
+    summary = api("GET", "/summary").json()["data"]
+    assert (summary["report_count"], summary["saved_search_count"]) == (1, 2)
+    assert first["saved_search_id"] == second["saved_search_id"] == search["id"]
+    assert second["report_id"] is None
+    report_path = "/reports/" + first["report_id"]
+    draft = api("GET", report_path).json()["data"]
+    assert draft["title"] == question["question"]
+    assert draft["findings"][0]["title"] == first_body["picks"][0]["title"]
+    assert draft["findings"][0]["qualifications"] == [
+        "No public link held for this source"
+    ]
+    assert api("GET", report_path, who="B").status_code == 404
     assert api("DELETE", "/followed-races/" + race["id"], who="B").status_code == 204
-    assert api("GET", "/summary").json()["data"]["report_count"] == 3
+    assert api("GET", "/summary").json()["data"]["saved_search_count"] == 2
     assert api("DELETE", "/followed-races/" + race["id"]).status_code == 204
-    assert api("GET", "/summary").json()["data"]["report_count"] == 2
+    assert api("GET", "/summary").json()["data"]["saved_search_count"] == 1
+
+
+def test_saved_search_equivalence_and_owner_status(api):
+    from urllib.parse import urlencode
+
+    position = "/research/campaign-finance?tab=pacs&subtype=fund"
+    first = post(
+        api, "/saved-searches", {"context": {**context(), "position": position}}
+    )
+    second = post(
+        api,
+        "/saved-searches",
+        {"context": {**context(), "position": position + "&from=%2Fhome&offset=25"}},
+    )
+    assert first["id"] == second["id"]
+    path = "/saved-searches/status?" + urlencode({"position": position})
+    assert api("GET", path).json()["data"] == {"saved": True}
+    assert api("GET", path, who="B").json()["data"] == {"saved": False}
+    assert api("GET", path, who="shared").status_code == 401
+    assert api("DELETE", "/saved-searches/" + first["id"]).status_code == 204
+    assert api("GET", path).json()["data"] == {"saved": False}
 
 
 def test_report_assembly_previews_then_saves_one_dated_version_atomically(

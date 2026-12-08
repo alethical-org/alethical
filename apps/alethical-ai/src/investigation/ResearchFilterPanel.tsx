@@ -7,7 +7,7 @@ export function ResearchFilterPanel({
   children,
   clear,
 }: {
-  children: ReactNode;
+  children: ReactNode | ((open: boolean) => ReactNode);
   clear?: () => void;
 }) {
   const [open, setOpen] = useState(false),
@@ -77,7 +77,9 @@ export function ResearchFilterPanel({
         style={position}
       >
         <h3>Filters</h3>
-        <div className="rf-fields">{children}</div>
+        <div className="rf-fields">
+          {typeof children === 'function' ? children(open) : children}
+        </div>
         <div className="rf-actions">
           {clear && (
             <button type="button" onClick={clear}>

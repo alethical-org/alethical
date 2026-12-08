@@ -107,10 +107,10 @@ export const ROUTES: readonly RouteDefinition[] = [
     pattern: '/research/:topic',
     title: 'Research topic',
   },
-  { name: 'investigate', pattern: '/investigate', title: 'Investigation' },
+  { name: 'investigate', pattern: '/investigate', title: 'Search' },
   { name: 'research', pattern: '/research', title: 'Research' },
   { name: 'following', pattern: '/following', title: 'Following' },
-  { name: 'reports', pattern: '/reports', title: 'My Reports' },
+  { name: 'reports', pattern: '/reports', title: 'My reports' },
   { name: 'report', pattern: '/reports/:id', title: 'Report' },
   {
     name: 'saved-searches',

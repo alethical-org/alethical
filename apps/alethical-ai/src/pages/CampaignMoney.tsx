@@ -1,3 +1,4 @@
+import { DirectorySaveSearch } from '../workspace/SaveSearch';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import {
@@ -947,6 +948,9 @@ function RegisterGroup({
               <div aria-live="polite" className="f-count-line cm-count">
                 {count}
               </div>
+            )}
+            {!preview && !read.updating && !retainedFailure && (
+              <DirectorySaveSearch title="Committees and funds" />
             )}
             {rows.length === 0 ? (
               <p role="status" className="cm-empty">

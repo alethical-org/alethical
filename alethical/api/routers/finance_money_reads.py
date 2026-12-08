@@ -15,14 +15,34 @@ router = APIRouter(route_class=FinanceSourceRoute)
 TEXT = r"^[^\x00]*$"
 
 
-@router.get("/employers", response_model=DetailResponse)
-def employers(
-    q: str = Query(min_length=3, max_length=200, pattern=TEXT),
-    limit: int = Query(50, ge=1, le=100),
-    offset: int = Query(0, ge=0, le=2147483647),
+def employer_filters(
+    rcpt: str | None = Query(None, max_length=500, pattern=TEXT),
+    yr: int | None = Query(None, ge=1900, le=2200),
+    amt: Literal["lt1k", "1k", "10k", "missing"] | None = None,
+):
+    return money.EmployerFilters(rcpt, yr, amt)
+
+
+@router.get("/employers/filter-options", response_model=DetailResponse)
+def employer_filter_options(
+    q: str = Query("", max_length=200, pattern=TEXT),
+    name: str = Query("", max_length=200, pattern=TEXT),
     db: Session = Depends(get_db),
 ):
-    return DetailResponse(data=money.employers(db, q=q, limit=limit, offset=offset))
+    return DetailResponse(data=money.employer_filter_options(db, name, q))
+
+
+@router.get("/employers", response_model=DetailResponse)
+def employers(
+    q: str = Query("", max_length=200, pattern=TEXT),
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0, le=2147483647),
+    filters: money.EmployerFilters = Depends(employer_filters),
+    db: Session = Depends(get_db),
+):
+    return DetailResponse(
+        data=money.employers(db, q=q, limit=limit, offset=offset, filters=filters)
+    )
 
 
 @router.get("/employers/donors", response_model=DetailResponse)
@@ -32,6 +52,7 @@ def employer_donors(
     offset: int = Query(0, ge=0, le=2147483647),
     release_id: UUID | None = None,
     include_spellings: bool = False,
+    filters: money.EmployerFilters = Depends(employer_filters),
     db: Session = Depends(get_db),
 ):
     return DetailResponse(
@@ -42,6 +63,7 @@ def employer_donors(
             offset=offset,
             release_id=release_id,
             include_spellings=include_spellings,
+            filters=filters,
         )
     )
 
@@ -55,6 +77,7 @@ def employer_donor_payments(
     offset: int = Query(0, ge=0, le=2147483647),
     release_id: UUID | None = None,
     include_spellings: bool = False,
+    filters: money.EmployerFilters = Depends(employer_filters),
     db: Session = Depends(get_db),
 ):
     return DetailResponse(
@@ -67,6 +90,7 @@ def employer_donor_payments(
             offset=offset,
             release_id=release_id,
             include_spellings=include_spellings,
+            filters=filters,
         )
     )
 

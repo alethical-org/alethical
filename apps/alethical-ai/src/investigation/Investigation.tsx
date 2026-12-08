@@ -8,7 +8,7 @@ import { hrefFor } from '../routes';
 import { readDraft, saveDraft } from '../ui/drafts';
 import { BackLink } from '../ui/parts';
 import { formatDay, formatMoney } from '../ui/money';
-import { KeepFindings, SaveSearch, SaveInvestigation } from '../workspace/actions';
+import { KeepFindings, SaveSearch } from '../workspace/actions';
 import { DashboardRankings, rankingBack } from './DashboardRankings';
 import { ContributionQuestion } from './ContributionQuestion';
 import { CategoryResults } from './CategoryResults';
@@ -339,12 +339,6 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
           : new Map(readDraft<[string, SelectedFinding][]>(scopeKey) ?? []),
     [selection, scopeKey, restored, current, a?.source_version],
   );
-  const otherPicks =
-    restored && restored.source_version === a?.source_version
-      ? (readDraft<[string, SelectedFinding][]>(baseScopeKey) ?? [])
-          .filter(([id]) => !restored.picks.some((p) => p.id === id) && !selected.has(id))
-          .map(([, row]) => row)
-      : [];
   const scrolled = useRef('');
   useEffect(() => {
     if (
@@ -435,12 +429,12 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
       <div className="inv-content">
         <BackLink {...back} />
         {state.savedInvestigation && saved.loading && (
-          <p role="status">Reopening your saved investigation…</p>
+          <p role="status">Opening your saved search…</p>
         )}
         {state.savedInvestigation &&
           (saved.failed || saved.notFound || (saved.data && !restored && !saved.pending)) && (
             <section role="alert">
-              <p>Couldn’t reopen this saved investigation</p>
+              <p>Couldn’t open this saved search</p>
               {saved.failed && <button onClick={saved.retry}>Try again</button>}{' '}
               <button type="button" onClick={() => set({ savedInvestigation: '', version: '' })}>
                 Open current results
@@ -454,8 +448,8 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
               <h2>Saved selections</h2>
               <p>
                 {read.failed && !read.changed
-                  ? 'Couldn’t load the source version saved with this investigation'
-                  : 'The source version saved with this investigation is no longer available'}
+                  ? 'Couldn’t load the source version saved with these rows'
+                  : 'The source version saved with these rows is no longer available'}
               </p>
               {read.failed && !read.changed && <button onClick={read.retry}>Try again</button>}
               <ul>
@@ -682,23 +676,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                   ))}
                 {canUseWorkspace && !retained && (
                   <div className="inv-save-options">
-                    <div>
-                      <SaveSearch context={context} />
-                      <p>Run this question and its filters again on current records</p>
-                    </div>
-                    {a.source_version && (
-                      <div>
-                        <SaveInvestigation
-                          context={context}
-                          sourceVersion={a.source_version}
-                          picks={[...selected.values()]}
-                        />
-                        <p>
-                          Keep this question, its filters, selected findings and your place in My
-                          Reports
-                        </p>
-                      </div>
-                    )}
+                    <SaveSearch context={context} />
                   </div>
                 )}
               </>
@@ -932,7 +910,6 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                   sourceVersion={a.source_version}
                   findings={[...selected.values()]}
                   assembly
-                  setAside={restored ? otherPicks : undefined}
                   allFilteredCount={number}
                 />
               </section>

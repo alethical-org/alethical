@@ -719,7 +719,7 @@ describe('the record family order', () => {
       'button[aria-controls="account-menu"]',
     )!;
     await act(async () => account.click());
-    expect(labels('#account-menu a')).toEqual(['Following', 'Saved searches', 'My Reports']);
+    expect(labels('#account-menu a')).toEqual(['Following', 'Saved searches', 'My reports']);
     expect(container.querySelectorAll('main form[role="search"]')).toHaveLength(1);
   });
 
@@ -732,7 +732,7 @@ describe('the record family order', () => {
       'Dashboard',
       'Following',
       'Saved searches',
-      'My Reports',
+      'My reports',
     ]);
   });
 });

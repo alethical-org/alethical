@@ -7146,6 +7146,7 @@ class WorkspaceMatter(WorkspaceItem, Base):
 
 class WorkspaceSavedSearch(WorkspaceItem, Base):
     __tablename__ = "finance_saved_search"
+    scope_key: Mapped[str | None] = mapped_column(Text)
     context: Mapped[dict] = mapped_column(JSONB)
     matter_id: Mapped[uuid.UUID | None]
     __table_args__ = (
@@ -7153,6 +7154,7 @@ class WorkspaceSavedSearch(WorkspaceItem, Base):
             ["owner", "matter_id"],
             ["finance_workspace_matter.owner", "finance_workspace_matter.id"],
         ),
+        Index("ix_workspace_search_scope", "owner", "scope_key", unique=True),
         Index("ix_workspace_search_owner_date", "owner", "created_at", "id"),
         Index("ix_workspace_search_matter", "owner", "matter_id"),
     )
@@ -7160,6 +7162,8 @@ class WorkspaceSavedSearch(WorkspaceItem, Base):
 
 class WorkspaceInvestigation(WorkspaceItem, Base):
     __tablename__ = "finance_workspace_investigation"
+    saved_search_id: Mapped[uuid.UUID | None]
+    report_id: Mapped[uuid.UUID | None]
     context: Mapped[dict] = mapped_column(JSONB)
     source_version: Mapped[str] = mapped_column(Text)
     picks: Mapped[list] = mapped_column(JSONB)

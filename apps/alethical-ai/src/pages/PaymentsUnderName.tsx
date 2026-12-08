@@ -1,3 +1,4 @@
+import { DirectorySaveSearch } from '../workspace/SaveSearch';
 import { ResearchFilterPanel } from '../investigation/ResearchFilterPanel';
 import { FollowControl } from '../following/FollowControl';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -855,6 +856,7 @@ export function PaymentsUnderName({ match }: { match: RouteMatch }) {
               (!address.dataset || address.dataset === 'independent') && (
                 <OriginalFilingRows view="vendor" here={here} />
               )}
+            <DirectorySaveSearch title="Payments under this name" terms={name} />
             {!name && <p className="f-empty-box pn-gap">Enter a name as reported</p>}
             {sections.length === 0 && (
               <p className="f-empty-box pn-gap">

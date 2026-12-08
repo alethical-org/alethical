@@ -1,3 +1,4 @@
+import { DirectorySaveSearch } from '../workspace/SaveSearch';
 import { useEffect, useId, useRef, useState } from 'react';
 import { apiPath, useRead } from '../api/read';
 import { Link, navigate, useLocation } from '../router';
@@ -253,6 +254,7 @@ export function RecordLookup({ dashboard = false }: { dashboard?: boolean }) {
               for “{query}”
             </p>
           )}
+          {current && <DirectorySaveSearch title="Search all records" terms={query} />}
           {data.confirmed.length > 0 && data.printed.length > 0 && (
             <a
               className="lookup-jump"

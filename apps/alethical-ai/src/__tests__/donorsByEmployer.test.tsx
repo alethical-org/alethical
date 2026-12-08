@@ -221,14 +221,18 @@ function setWidth(width: number) {
 }
 
 describe('Donors by employer', () => {
-  it('holds only the search box at the start, and reads nothing', async () => {
+  it('lists employer spellings at the start', async () => {
     await render('/money/employers', answer());
     expect(container.querySelector('h1')?.textContent).toBe('Donors');
     expect(container.querySelector('[role=tab][aria-selected=true]')?.textContent).toBe(
       'Donors by employer',
     );
     expect(container.textContent).toContain('Employer name as printed');
-    expect(requests).toHaveLength(0);
+    expect(
+      requests.some(
+        (url) => url.pathname.endsWith('/finance/employers') && !url.searchParams.has('q'),
+      ),
+    ).toBe(true);
   });
 
   it('searches the employer directory and opens the first spelling beside the list', async () => {
@@ -273,9 +277,13 @@ describe('Donors by employer', () => {
     expect(back.getAttribute('href')).toBe('/money/employers?q=health');
   });
 
-  it('opens a typed spelling of under 3 characters exactly, since the directory needs 3', async () => {
+  it('searches short employer spellings as they are typed', async () => {
     await render('/money/employers?q=ab', answer());
-    expect(requests.some((url) => url.pathname.endsWith('/finance/employers'))).toBe(false);
+    expect(
+      requests.some(
+        (url) => url.pathname.endsWith('/finance/employers') && url.searchParams.get('q') === 'ab',
+      ),
+    ).toBe(true);
   });
 
   it('lists each donor spelling apart with its own payments, never a total', async () => {
@@ -697,7 +705,7 @@ it('updates employer spellings while typing and clears a chosen employer', async
   expect(location.pathname).toBe('/money/employers');
   expect(new URLSearchParams(location.search).has('q')).toBe(false);
   expect(new URLSearchParams(location.search).get('from')).toBe('/money');
-  expect(container.querySelector('.de-layout')).toBeNull();
+  expect(container.querySelector('.de-spellings')).toBeTruthy();
 });
 
 it('keeps a dot-only typed name in the lookup instead of following a parent path', async () => {
@@ -708,7 +716,7 @@ it('keeps a dot-only typed name in the lookup instead of following a parent path
     'Donors by employer',
   );
   expect(location.pathname).toBe('/money/employers');
-  expect(new URLSearchParams(location.search).get('name')).toBe('..');
+  expect(new URLSearchParams(location.search).get('q')).toBe('..');
   await typeLive('..Health');
   expect(input.value).toBe('..Health');
 });

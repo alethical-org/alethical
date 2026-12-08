@@ -1,3 +1,4 @@
+import { DirectorySaveSearch } from '../workspace/SaveSearch';
 import { ResearchFilterPanel } from '../investigation/ResearchFilterPanel';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { useRead, type Read } from '../api/read';
@@ -417,6 +418,7 @@ export function MediaBuys() {
               <ClearAll onClick={() => filter({ doctype: '', pdf: '' })} />
             </div>
           )}
+          <DirectorySaveSearch title="Media buys" />
           <FilingMatchNote tab={view.tab} />
           {read.failed && (
             <div className="mbf-alert">

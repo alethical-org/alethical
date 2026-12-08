@@ -1,3 +1,4 @@
+import { DirectorySaveSearch } from '../workspace/SaveSearch';
 import { useEffect, useRef, type FormEvent } from 'react';
 
 import {
@@ -338,6 +339,7 @@ function DirectoryGroup({
                 {shownQuery ? ` matching “${shownQuery}”` : query ? ' for all names' : ''}
               </div>
             )}
+            {!preview && !read.updating && <DirectorySaveSearch title={LABELS[tab]} />}
             {preview && shownQuery !== query && (read.failed || read.notFound || read.updating) && (
               <p className="lb-count" role="status">
                 {shownQuery

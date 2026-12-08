@@ -394,6 +394,9 @@ export function RecordResults({
             />
           )}
           {!data.findings.length && !data.gaps.length && <p>No matching records</p>}
+          {(a.query || a.officerRole || a.recordYear || a.asof || view === 'connections') && (
+            <SaveSearch context={context} />
+          )}
           {!!data.findings.length && (
             <ul className="role-list">
               {data.findings.map((f) => {
@@ -574,7 +577,6 @@ export function RecordResults({
             </nav>
           )}
           <div className="role-actions">
-            <SaveSearch context={context} />
             {data.total > 0 && (
               <KeepFindings
                 context={context}
@@ -787,6 +789,7 @@ function OfficerDirectory() {
             {!current ? (read.failed ? 'Previous results · ' : 'Updating results · ') : ''}
             {data.total} {data.total === 1 ? 'appointment' : 'appointments'}
           </p>
+          {current && (state.query || filters.length > 0) && <SaveSearch context={context} />}
           {groups.map(([key, title]) => {
             const rows = data.findings.filter((f) => f.fields.service_status === key);
             return rows.length ? (
@@ -931,7 +934,6 @@ function OfficerDirectory() {
           </p>
           {current && (
             <div className="role-actions">
-              <SaveSearch context={context} />
               {data.total > 0 && (
                 <KeepFindings
                   context={context}

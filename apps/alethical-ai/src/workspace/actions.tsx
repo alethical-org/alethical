@@ -18,8 +18,6 @@ import {
   type InvestigationContext,
   type ReportDetail,
   type ReportSummary,
-  type SavedSearch,
-  type SavedInvestigation,
   type Selection,
 } from './api';
 import './workspace.css';
@@ -31,7 +29,6 @@ export interface KeepProps {
   sourceVersion: string;
   findings: FindingChoice[];
   allFilteredCount?: number;
-  setAside?: FindingChoice[];
   assembly?: boolean;
 }
 interface KeptGroup {
@@ -45,86 +42,7 @@ function keyOf(context: InvestigationContext, version: string) {
   return JSON.stringify([context.position, context.scope, version]);
 }
 
-export function SaveSearch({
-  context,
-  matterId,
-}: {
-  context: InvestigationContext;
-  matterId?: string;
-}) {
-  const session = useResearchSession();
-  const { write, busy, error } = useWrite();
-  const [saved, setSaved] = useState('');
-  const key = JSON.stringify([session.accessToken, context, matterId]);
-  if (!session.canUseWorkspace) return null;
-  return (
-    <div className="wk-inline">
-      <button
-        type="button"
-        className="f-btn f-btn-secondary"
-        disabled={busy || key === saved}
-        onClick={async () => {
-          const result = await write<SavedSearch>('saved-searches', 'POST', {
-            context,
-            ...(matterId ? { matter_id: matterId } : {}),
-          });
-          if (result) setSaved(key);
-        }}
-      >
-        {busy ? 'Saving…' : key === saved ? 'Search saved' : 'Save search'}
-      </button>
-      {error && <span role="alert">{error}</span>}
-    </div>
-  );
-}
-
-export function SaveInvestigation({
-  context,
-  sourceVersion,
-  picks,
-  scrollY,
-}: {
-  context: InvestigationContext;
-  sourceVersion: string;
-  picks: FindingChoice[];
-  scrollY?: number;
-}) {
-  const { canUseWorkspace, accessToken } = useResearchSession();
-  const { write, busy, error } = useWrite();
-  const [saved, setSaved] = useState('');
-  const key = JSON.stringify([accessToken, context, sourceVersion, picks]);
-  const pendingScroll = useRef<{ key: string; value: number } | null>(null);
-  if (!canUseWorkspace) return null;
-  async function save() {
-    if (!error || pendingScroll.current?.key !== key) {
-      pendingScroll.current = {
-        key,
-        value: Math.max(0, Math.round(scrollY ?? window.scrollY)),
-      };
-    }
-    const result = await write<SavedInvestigation>('investigations', 'POST', {
-      context,
-      source_version: sourceVersion,
-      picks: picks.map(({ id, title, detail }) => ({ id, title, detail })),
-      scroll_y: pendingScroll.current.value,
-    });
-    if (result) setSaved(key);
-  }
-  return (
-    <div className="wk-inline">
-      <button
-        type="button"
-        className="f-btn f-btn-secondary"
-        disabled={busy}
-        onClick={() => void save()}
-      >
-        {busy ? 'Saving…' : error ? 'Try again' : 'Save investigation'}
-      </button>
-      {key === saved && <span role="status">Saved under Saved investigations in My Reports</span>}
-      {error && <span role="alert">{error}</span>}
-    </div>
-  );
-}
+export { SaveSearch } from './SaveSearch';
 
 export function KeepFindings(props: KeepProps) {
   return <ReportAction {...props} progress={false} />;
@@ -138,7 +56,6 @@ function ReportAction({
   sourceVersion,
   findings,
   allFilteredCount,
-  setAside,
   assembly,
   progress,
 }: KeepProps & { progress: boolean }) {
@@ -178,11 +95,7 @@ function ReportAction({
   if (!canUseWorkspace) return null;
   const older =
     keptOwner === accessToken
-      ? [...kept.entries()]
-          .filter(
-            ([k, group]) => k !== key && (!setAside || group.context.question !== context.question),
-          )
-          .map(([, group]) => group)
+      ? [...kept.entries()].filter(([k]) => k !== key).map(([, group]) => group)
       : [];
   const olderCount = older.reduce((count, group) => count + group.findings.length, 0);
   const current = { context, sourceVersion, findings };
@@ -193,7 +106,6 @@ function ReportAction({
         mode,
         current,
         older,
-        setAside,
         count: allFilteredCount ?? 0,
       };
       const draftKey = assemblyKey(userId, id);
@@ -232,7 +144,7 @@ function ReportAction({
     );
   return (
     <div className="wk-actions">
-      {(progress || findings.length > 0 || olderCount > 0 || (setAside?.length ?? 0) > 0) && (
+      {(progress || findings.length > 0 || olderCount > 0) && (
         <button
           type="button"
           ref={selectedButton}
@@ -242,10 +154,10 @@ function ReportAction({
           {progress
             ? 'Save progress'
             : findings.length
-              ? 'Add to My Reports (' + findings.length + ')'
+              ? 'Add to My reports (' + findings.length + ')'
               : olderCount
                 ? 'Add kept findings (' + olderCount.toLocaleString('en-US') + ')'
-                : 'Add to My Reports'}
+                : 'Add to My reports'}
         </button>
       )}
       {!progress &&
@@ -268,7 +180,6 @@ function ReportAction({
           current={current}
           assembly={assembly}
           older={older}
-          setAside={setAside}
           count={allFilteredCount ?? 0}
           progress={progress}
           close={close}
@@ -299,7 +210,6 @@ interface Assembly {
   mode: 'selected' | 'all_filtered';
   current: KeptGroup;
   older: KeptGroup[];
-  setAside?: FindingChoice[];
   count: number;
 }
 function assemblyKey(owner: string, id: string) {
@@ -316,7 +226,7 @@ export function AssemblyPage({ id }: { id: string }) {
   if (!state || !key)
     return (
       <>
-        <h1>Add to My Reports</h1>
+        <h1>Add to My reports</h1>
         <p>This selection is no longer available</p>
       </>
     );
@@ -349,7 +259,6 @@ function DraftPicker({
   mode,
   current,
   older,
-  setAside,
   assembly,
   changes,
   remember,
@@ -362,7 +271,6 @@ function DraftPicker({
   mode: 'selected' | 'all_filtered';
   current: KeptGroup;
   older: KeptGroup[];
-  setAside?: FindingChoice[];
   assembly?: boolean;
   changes?: AssemblyChanges;
   remember?: (changes: AssemblyChanges) => void;
@@ -388,12 +296,7 @@ function DraftPicker({
 
   const destination =
     chosenDraft || (list.length === 1 && !drafts.data?.next_cursor ? list[0].id : '');
-  const asideIndex = 1 + older.length;
-  const availableAside =
-    setAside?.filter((f) => !current.findings.some((item) => item.id === f.id)) ?? [];
-  const groups = availableAside.length
-    ? [current, ...older, { ...current, findings: availableAside }]
-    : [current, ...older];
+  const groups = [current, ...older];
   const [checked, setChecked] = useState<Set<string>>(
     () => new Set(changes?.checked ?? current.findings.map((f) => '0:' + f.id)),
   );
@@ -589,7 +492,7 @@ function DraftPicker({
   const form = (
     <form onSubmit={submit} className={inline ? 'wk-assembly-form' : undefined}>
       <h2 hidden={inline} ref={initial} tabIndex={-1} id={headingId}>
-        {progress ? 'Save progress' : 'Add to My Reports'}
+        {progress ? 'Save progress' : 'Add to My reports'}
       </h2>
       {inline && (
         <fieldset className="wk-choicegroup">
@@ -599,16 +502,11 @@ function DraftPicker({
       )}
       {groups.map((g, i) =>
         !g.findings.length && (i > 0 || mode !== 'all_filtered') ? null : (
-          <fieldset
-            className="wk-choicegroup"
-            key={(i === asideIndex ? 'aside:' : '') + keyOf(g.context, g.sourceVersion)}
-          >
+          <fieldset className="wk-choicegroup" key={keyOf(g.context, g.sourceVersion)}>
             <legend>
-              {i === asideIndex
-                ? 'Set aside, not in the reopened save'
-                : inline && i === firstGroup
-                  ? 'Selected findings · ' + num.toLocaleString('en-US')
-                  : g.context.question}
+              {inline && i === firstGroup
+                ? 'Selected findings · ' + num.toLocaleString('en-US')
+                : g.context.question}
             </legend>
             {inline && i === firstGroup && older.length > 0 && <p>{g.context.question}</p>}
             {i === 0 && mode === 'all_filtered' ? (
@@ -713,7 +611,7 @@ function DraftPicker({
   if (inline)
     return (
       <>
-        <h1 tabIndex={-1}>Add to My Reports</h1>
+        <h1 tabIndex={-1}>Add to My reports</h1>
         {form}
       </>
     );

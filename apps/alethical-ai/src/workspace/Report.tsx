@@ -1,4 +1,5 @@
 import { checkAccess } from '../api/client';
+import { rerunPosition } from './SaveSearch';
 import { hrefFor } from '../routes';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useResearchSession } from '../auth/session';
@@ -192,9 +193,7 @@ function ReportView({ report: r }: { report: ReportDetail }) {
                     ))}
                   </p>
                 )}
-                <LocalLink path={c.position}>
-                  {draft ? 'Return to where you left off' : 'Rerun this investigation'}
-                </LocalLink>
+                <LocalLink path={rerunPosition(c.position)}>Run again</LocalLink>
               </div>
             );
           })}

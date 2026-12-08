@@ -21,7 +21,7 @@ vi.mock('../auth/session', async (original) => ({
 vi.mock('../workspace/actions', () => ({
   KeepFindings: (props: KeepProps) => {
     keep(props);
-    return <button>Add to My Reports ({props.findings.length})</button>;
+    return <button>Add to My reports ({props.findings.length})</button>;
   },
 }));
 

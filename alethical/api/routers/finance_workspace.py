@@ -5,7 +5,7 @@ from uuid import UUID
 
 from alethical.api.finance_source_routes import FinanceSourceRoute
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from alethical.api import finance_workspace_schemas as schemas
@@ -44,10 +44,27 @@ def saved_searches(owner: Owner, db: DB, limit: Limit = 30, cursor: Cursor = Non
             limit,
             cursor,
             workspace.search_info,
-            filters=(workspace.is_followed_race().is_not(True),),
             tag="search",
         )
     }
+
+
+@router.get("/saved-searches/status")
+def search_status(
+    position: Annotated[str, Query(max_length=4096)],
+    owner: Owner,
+    db: DB,
+    matter_id: UUID | None = None,
+):
+    from alethical.api.services.workspace_saved_searches import search_key
+
+    key = search_key({"position": position}, matter_id)
+    ident = db.scalar(
+        select(workspace.Search.id).where(
+            workspace.Search.owner == owner, workspace.Search.scope_key == key
+        )
+    )
+    return {"data": {"saved": ident is not None}}
 
 
 @router.post("/saved-searches")

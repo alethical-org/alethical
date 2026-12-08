@@ -46,6 +46,10 @@ export function scopeText(context: InvestigationContext, report?: ReportDetail) 
   function words(value: unknown) {
     return typeof value === 'string' ? value.replaceAll('-', ' ').replaceAll('_', ' ') : '';
   }
+  if ('displayed_query' in s) {
+    const details = [s.displayed_query, ...(Array.isArray(s.filter_values) ? s.filter_values : [])];
+    return details.filter((v): v is string => typeof v === 'string' && !!v).join(' · ');
+  }
   if (s.kind === 'payee') add('Payee as filed', s.term);
   if (s.kind === 'purpose') add('Filed purpose', s.term);
   if (s.kind === 'vendor_names') add('Vendor name', s.term);

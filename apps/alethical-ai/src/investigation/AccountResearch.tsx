@@ -1,3 +1,4 @@
+import { DirectorySaveSearch } from '../workspace/SaveSearch';
 import { useResearchList } from './useResearchList';
 import { useAreaSearch } from './ResearchAreaHeader';
 import { hrefFor } from '../routes';
@@ -241,6 +242,15 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
     for (const filter of selected) Object.assign(changes, filter.remove);
     set(changes);
   }
+  const saveSearch = (
+    <DirectorySaveSearch
+      title={[pcr ? 'PCR program' : 'Campaign finance', tabs.find(([key]) => key === tab)?.[1]]
+        .filter(Boolean)
+        .join(' · ')}
+      eligible={!!(a.q.trim() || filters.length || a.sort || a.st || a.camp || a.filer)}
+      defaults={{ year: String(year) }}
+    />
+  );
   const keys = Object.keys(incoming);
   const summaryLink = (id: string) =>
     id === 'between'
@@ -410,6 +420,7 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
             )}
           </>
         )}
+        {(pcr || approved || flows) && saveSearch}
         {pcr ? (
           <PcrRecords
             version={a.version}
@@ -545,6 +556,7 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                       <p>
                         {d.total?.toLocaleString('en-US') ?? 'No'} registered accounts · {year}
                       </p>
+                      {saveSearch}
                       <DataGrid
                         columns={[
                           'Name',
@@ -599,6 +611,7 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                   {d && tab === 'contributions' && !kind && (
                     <>
                       <h2>By who gave</h2>
+                      {saveSearch}
                       <DataGrid
                         columns={['Contributor type', 'Filed records', 'Itemized amount']}
                         rows={keys
@@ -683,6 +696,7 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                         {d.measure?.amount != null ? ' · ' + usd(d.measure.amount) : ''}
                         {d.measure?.missing ? ' · ' + d.measure.missing + ' amounts missing' : ''}
                       </p>
+                      {saveSearch}
                       <DataGrid
                         columns={[
                           'Date',

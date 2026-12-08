@@ -1,3 +1,4 @@
+import { DirectorySaveSearch } from '../workspace/SaveSearch';
 import { ResearchFilterPanel } from './ResearchFilterPanel';
 import { apiPath, useRead } from '../api/read';
 import { FollowControl, FollowListAccess } from '../following/FollowControl';
@@ -115,6 +116,7 @@ export function DonorLookup({
           Donor records couldn’t load <button onClick={result.retry}>Try again</button>
         </p>
       )}
+      {rows && <DirectorySaveSearch title="Donors" />}
       {rows && rows.length > 0 && (
         <>
           {typeof result.data?.total === 'number' && (

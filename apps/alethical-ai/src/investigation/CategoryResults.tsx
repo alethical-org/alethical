@@ -1,3 +1,4 @@
+import { DirectorySaveSearch } from '../workspace/SaveSearch';
 import { apiPath, useFreshReadData, useRead } from '../api/read';
 import type { PeoplePage } from '../pages/People';
 import { Link } from '../router';
@@ -92,6 +93,7 @@ export function CategoryResults({
   return (
     <section className="inv-card" aria-label="Matching records">
       <h1 tabIndex={-1}>{heading}</h1>
+      <DirectorySaveSearch title={category} terms={q} />
       {read.loading && <p role="status">Finding matching records…</p>}
       {read.failed && <button onClick={read.retry}>Try matching records again</button>}
       {unavailable && <p>Some records couldn’t be checked</p>}

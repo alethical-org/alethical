@@ -1,3 +1,4 @@
+import { DirectorySaveSearch } from '../workspace/SaveSearch';
 import { ResearchFilterPanel } from '../investigation/ResearchFilterPanel';
 import { ResearchAreaHeader } from '../investigation/ResearchAreaHeader';
 import { RECORDS_CHANGED, useVersionedRead } from '../api/versionedRead';
@@ -646,6 +647,17 @@ export function People({
               <div aria-live="polite" className="f-count-line pp-count">
                 {count}
               </div>
+              {!read.updating && (
+                <DirectorySaveSearch
+                  title={
+                    type === 'legislators'
+                      ? 'Minnesota legislators'
+                      : type === 'candidates'
+                        ? 'Minnesota candidates'
+                        : 'People'
+                  }
+                />
+              )}
               {!rows.length && !read.updating ? (
                 // "Try another name" only answers a typed name; a filter alone gets the
                 // drawn first line.

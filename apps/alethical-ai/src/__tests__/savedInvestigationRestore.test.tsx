@@ -51,57 +51,43 @@ const wait = () =>
     await new Promise((resolve) => setTimeout(resolve, 12));
   });
 const ok = (data: unknown) => new Response(JSON.stringify({ data }));
-it('reopens only the saved rows from the pinned source, including switching between two saves of the same question', async () => {
-  let unblock: (x: Response) => void = () => {};
-  const sourceReads: string[] = [];
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (input: string) => {
-      const u = new URL(input);
-      if (u.pathname.endsWith('/workspace/investigations/first'))
-        return new Promise<Response>((r) => {
-          unblock = r;
-        });
-      if (u.pathname.endsWith('/workspace/investigations/second')) return ok(saved('second', 1));
-      if (u.pathname.endsWith('/finance/investigations')) {
-        sourceReads.push(u.searchParams.get('version') ?? '');
-        return ok({
-          state: 'reported',
-          scope,
-          findings: records,
-          source_version: 'held-version',
-          total: 2,
-          registrations: 1,
-          amount: '3.00',
-          amount_count: 2,
-        });
-      }
-      return ok({});
-    }),
-  );
-  await act(async () => {
-    navigate(home + '&savedInvestigation=first');
-    root.render(
-      <InvestigationEntry>{(req) => <Investigation request={req} />}</InvestigationEntry>,
+it.each([null, 'draft-1'])(
+  'reopens converted searches on current records, with or without a related draft',
+  async (report_id) => {
+    const versions: (string | null)[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        const url = new URL(input);
+        if (url.pathname.endsWith('/workspace/investigations/first')) {
+          return ok({ ...saved('first', 0), saved_search_id: 'search-1', report_id });
+        }
+        if (url.pathname.endsWith('/finance/investigations')) {
+          versions.push(url.searchParams.get('version'));
+          return ok({
+            state: 'reported',
+            scope,
+            findings: records,
+            source_version: 'current',
+            total: 2,
+          });
+        }
+        if (url.pathname.endsWith('/saved-searches/status')) return ok({ saved: true });
+        return ok({});
+      }),
     );
-  });
-  await wait();
-  expect(sourceReads).toEqual([]);
-  await act(async () => unblock(ok(saved('first', 0))));
-  await wait();
-  const checked = () =>
-    Array.from(
-      host.querySelectorAll<HTMLInputElement>('#investigation-evidence input[type=checkbox]'),
-    ).map((el) => el.checked);
-  expect(sourceReads).toEqual(['held-version']);
-  expect(checked()).toEqual([true, false]);
-  await act(async () =>
-    host.querySelector<HTMLInputElement>('#investigation-evidence input:checked')?.click(),
-  );
-  await act(async () => navigate(home + '&savedInvestigation=second'));
-  await wait();
-  expect(checked()).toEqual([false, true]);
-});
+    await act(async () => {
+      navigate(home + '&savedInvestigation=first');
+      root.render(
+        <InvestigationEntry>{(req) => <Investigation request={req} />}</InvestigationEntry>,
+      );
+    });
+    await wait();
+    expect(window.location.search).not.toContain('savedInvestigation');
+    expect(versions).toEqual([null]);
+    expect(host.textContent).toContain('Search saved');
+  },
+);
 it('retains original saved labels when the held source changes and requests current results only after the reader chooses them', async () => {
   const versions: (string | null)[] = [];
   vi.stubGlobal(

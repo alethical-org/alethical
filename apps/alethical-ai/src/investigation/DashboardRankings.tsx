@@ -11,7 +11,7 @@ import { Link, navigate, useLocation } from '../router';
 import { returnTarget, withFrom } from '../returnContext';
 import { readDraft, saveDraft } from '../ui/drafts';
 import { formatDay, formatMoney } from '../ui/money';
-import { SaveSearch, SaveInvestigation, KeepFindings } from '../workspace/actions';
+import { SaveSearch, KeepFindings } from '../workspace/actions';
 import type { FindingChoice, SavedInvestigation } from '../workspace/api';
 
 import { DashboardRankingsRecords } from './DashboardRankingsRecords';
@@ -391,22 +391,7 @@ export function DashboardRankings({
         {answer?.note && <p className="rank-note">{answer.note}</p>}
         {answer && !stale && canUseWorkspace && (
           <div className="rank-save">
-            <div>
-              <SaveSearch context={context} />
-              <small>
-                Adds this question and its filters to Saved searches, to run again later on current
-                records
-              </small>
-            </div>
-            {sourceVersion && (
-              <div>
-                <SaveInvestigation context={context} sourceVersion={sourceVersion} picks={picks} />
-                <small>
-                  Keeps the question, filters, selected rows and your place, under Saved
-                  investigations in My Reports
-                </small>
-              </div>
-            )}
+            <SaveSearch context={context} />
           </div>
         )}
       </header>

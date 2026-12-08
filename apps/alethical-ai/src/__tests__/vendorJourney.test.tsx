@@ -102,7 +102,7 @@ it('shows the filing period, payments and sources behind each confirmed vendor t
   expect(host.querySelector('a[href*="all_years=true"]')?.textContent).toBe('View payment rows');
   const combined = host.querySelector('input[type=checkbox]') as HTMLInputElement;
   await act(async () => combined.click());
-  expect(host.textContent).toContain('Add to My Reports (2)');
+  expect(host.textContent).toContain('Add to My reports (2)');
   const period = host.querySelector('select')!;
   await act(async () => {
     period.value = '2025';
