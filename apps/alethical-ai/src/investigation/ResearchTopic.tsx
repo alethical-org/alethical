@@ -1860,15 +1860,7 @@ function ResearchRows({
     );
   return (
     <div className="inv-table-wrap" role="region" aria-label="Research results" tabIndex={0}>
-      <table
-        className={
-          tab === 'individuals'
-            ? 'inv-research-individuals'
-            : tab === 'committees'
-              ? 'inv-research-committees'
-              : undefined
-        }
-      >
+      <table className={tab === 'individuals' ? 'inv-research-individuals' : undefined}>
         <thead>
           <tr>
             {canUseWorkspace && (

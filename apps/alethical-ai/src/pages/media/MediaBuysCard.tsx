@@ -123,6 +123,18 @@ export function committeePersonName(name: string): string | null {
   return match ? `${match[2]} ${match[1].trim()}` : null;
 }
 
+/**
+ * The people a candidate record names. A governor ticket is recorded as
+ * "Lisa Demuth and Ryan Wilson", a phrase no station file prints, so each
+ * person is searched for on their own.
+ */
+export function ticketPersonNames(name: string): string[] {
+  return name
+    .split(/\s+and\s+/i)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
 interface NameSearch {
   total: number;
   capped?: boolean;
@@ -284,10 +296,17 @@ export function MediaBuysCard({
   kind: MediaBuysKind;
   target: string;
   name: string;
-  searchName?: string | null;
+  searchName?: string | readonly string[] | null;
   personIsCandidate?: boolean;
 }) {
   const location = useLocation();
+  const searchNames = [
+    ...new Set(
+      (typeof searchName === 'string' ? [searchName] : (searchName ?? []))
+        .map((q) => q.trim())
+        .filter(Boolean),
+    ),
+  ];
   const here = location.pathname + location.search;
   const built = isBuilt('station-file');
   const read = useRead<Connected>(built ? mediaPath(['connections'], { kind, target }) : null, {
@@ -326,9 +345,9 @@ export function MediaBuysCard({
           </ul>
         </div>
       ))}
-      {searchName?.trim() && (
-        <NameLeads key={searchName.trim()} q={searchName.trim()} here={here} />
-      )}
+      {searchNames.map((q) => (
+        <NameLeads key={q} q={q} here={here} />
+      ))}
     </section>
   );
 }
