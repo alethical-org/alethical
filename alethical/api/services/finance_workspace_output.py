@@ -227,6 +227,17 @@ def scope_line(context, report):
             parts.append("Document type: Orders and contracts")
         if scope.get("pdf_only"):
             parts.append("Has filing PDF")
+    if kind == "advertising":
+        add("Committee registration", "registration")
+        group_names = {
+            "committee": "Committee’s own advertising expenses",
+            "independent": "Independent ads paid for by this committee",
+            "about": "Outside ads about this committee",
+            "gifts": "In-kind advertising",
+            "orders": "Orders and invoices",
+        }
+        if scope.get("group") in group_names:
+            parts.append(group_names[scope["group"]])
     if kind == "race_watch":
         add("Race", "race")
         add("Earlier filing cutoff", "baseline")

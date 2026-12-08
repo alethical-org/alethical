@@ -19,7 +19,7 @@ from alethical.api.finance_access import (
     require_finance_read,
 )
 from alethical.api.problems import problem_exception
-from alethical.api.services import finance_advertising
+from alethical.api.services import finance_advertising, finance_advertising_findings
 from alethical.api.services import finance_media_buys as media
 from alethical.api.services import finance_national_files as national
 from alethical.api.services import finance_national_search as search
@@ -201,6 +201,20 @@ def advertising(
             version=version,
             originals=account.can_edit,
         )
+    }
+
+
+@router.get("/advertising/documents")
+def advertising_documents(
+    registration: str = Query(min_length=1, max_length=20, pattern=r"^[^\x00]+$"),
+    year: int = Query(ge=1900, le=2200),
+    account: FinanceAccount = Depends(require_finance_access),
+):
+    return {
+        "data": {
+            group: finance_advertising_findings.documents_for(registration, year, group)
+            for group in ("orders", "gifts")
+        }
     }
 
 

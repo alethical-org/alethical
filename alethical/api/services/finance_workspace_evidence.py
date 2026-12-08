@@ -102,6 +102,9 @@ def add_groups(db, draft, groups, contexts, owner=None):
         for finding in findings:
             key = finding["evidence_key"]
             if key in known:
+                existing = known[key]
+                if existing.get("source_id") != finding["id"]:
+                    existing.setdefault("source_ids", {})[cid] = finding["id"]
                 if cid not in known[key]["context_ids"]:
                     known[key]["context_ids"].append(cid)
             else:
@@ -159,7 +162,9 @@ def updated(db, draft):
     saved_ids = defaultdict(set)
     for finding in draft["findings"]:
         for cid in finding["context_ids"]:
-            if source_id := finding.get("source_id"):
+            if source_id := finding.get("source_ids", {}).get(
+                cid, finding.get("source_id")
+            ):
                 saved_ids[cid].add(source_id)
     for group in draft["groups"]:
         cid = group["context_id"]
@@ -174,7 +179,7 @@ def updated(db, draft):
             latest = investigation_research.read(
                 db, scope, ids=saved_ids[cid], freeze=True, checking_saved=True
             )
-        elif scope.get("kind") in {"race_payments", "printed_payments"}:
+        elif scope.get("kind") in {"race_payments", "printed_payments", "advertising"}:
             latest = canonical(db, scope, None, saved_ids[cid])
         else:
             latest = canonical(db, scope, None, None)

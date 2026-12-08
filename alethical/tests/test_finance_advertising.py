@@ -88,6 +88,21 @@ def test_independent_advertising_has_a_separate_spender_affected_registration_an
         offset=1,
         version=first["version"],
     )
+    from alethical.api.services.finance_investigations import resolve_findings
+
+    key = f"independent:{first['file']['snapshot']}:{second['rows'][0]['number']}"
+    scope = {
+        "kind": "advertising",
+        "registration": "90001",
+        "year": 2026,
+        "group": "independent",
+    }
+    (finding,) = resolve_findings(finance_db, scope, first["version"], [key])[
+        "findings"
+    ]
+    assert finding["fields"]["position"] == second["rows"][0]["position"]
+    assert finding["fields"]["affected_registration"] == "90002"
+    assert finding["citations"][0]["locator"] == second["rows"][0]["locator"]
     assert first["records"] == 2 and Decimal(first["amount"]) == 1000
     assert first["has_more"] and not second["has_more"]
     assert first["rows"][0]["number"] != second["rows"][0]["number"]
@@ -192,3 +207,70 @@ def test_vendor_selection_reopens_the_exact_published_payment_in_the_report(
     assert finding["fields"]["payee_as_filed"] == row["payee"]
     assert Decimal(finding["fields"]["amount"]) == Decimal(row["amount"])
     assert finding["citations"] and finding["export_rows"]["payment"]
+
+
+def test_advertising_picks_belong_to_the_versioned_account_and_direction(
+    finance_api, finance_db, expenses
+):
+    from alethical.api.services.finance_investigations import resolve_findings
+
+    view = read(finance_api, "advertising", registration="19287", year=2026)
+    file = view["file"]
+    row = view["rows"][0]
+    key = f"{file['snapshot']}:{row['number']}"
+    scope = {
+        "kind": "advertising",
+        "registration": "19287",
+        "year": 2026,
+        "group": "committee",
+    }
+    saved = resolve_findings(finance_db, scope, view["version"], [key])
+    (finding,) = saved["findings"]
+    assert finding["fields"]["amount"] == row["amount"]
+    assert finding["citations"][0]["source_version"] == file["snapshot"]
+    assert finding["citations"][0]["locator"] == row["locator"]
+    assert (
+        resolve_findings(finance_db, {**scope, "group": "about"}, None, [key])[
+            "findings"
+        ]
+        == []
+    )
+    assert (
+        resolve_findings(finance_db, {**scope, "registration": "18334"}, None, [key])[
+            "findings"
+        ]
+        == []
+    )
+
+
+def test_station_buys_and_gifts_keep_their_sources_together(finance_api, finance_db):
+    from fastapi import HTTPException
+    import pytest
+    from alethical.api.services.finance_investigations import resolve_findings
+
+    lists = read(finance_api, "advertising/documents", registration="19287", year=2026)
+    assert len(lists["orders"]["findings"]) == 2
+    order = lists["orders"]["findings"][0]
+    assert order["fields"]["order_number"] == "511377"
+    assert order["fields"]["net_amount_due"] == "4228.75"
+    assert {c["pdf_page"] for c in order["citations"]} == {1, 2, 3, 4}
+    assert "No specific campaign payment" in " ".join(order["qualifications"])
+    assert "payment" not in order.get("export_rows", {})
+    (gift,) = lists["gifts"]["findings"]
+    assert [c["pdf_page"] for c in gift["citations"]] == [216, 225, 32]
+    assert gift["fields"]["in_kind"] == "501760.00"
+    for group in lists.values():
+        picked = group["findings"][0]
+        result = resolve_findings(
+            finance_db, group["scope"], group["source_version"], [picked["id"]]
+        )
+        assert result["findings"] == [picked]
+        with pytest.raises(HTTPException) as changed:
+            resolve_findings(finance_db, group["scope"], "older", [picked["id"]])
+        assert changed.value.status_code == 409
+    assert all(
+        not g["findings"]
+        for g in read(
+            finance_api, "advertising/documents", registration="18334", year=2026
+        ).values()
+    )

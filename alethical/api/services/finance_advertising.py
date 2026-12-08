@@ -74,7 +74,16 @@ def _payment_clue(purpose, case):
 
 
 def advertising(
-    db, *, registration, year, direction, offset, limit, version, originals
+    db,
+    *,
+    registration,
+    year,
+    direction,
+    offset,
+    limit,
+    version,
+    originals,
+    numbers=None,
 ):
     independent = direction != "committee"
     _, source, _, printed = vendors.source_scope(
@@ -112,6 +121,8 @@ def advertising(
         kinds.vendor_expense(model),
         kinds.service_group(model) == "advertising",
     ]
+    if numbers is not None:
+        conditions.append(model.row_number.in_(numbers))
     count, amount = db.execute(
         select(func.count(), vendors._net(model)).where(*conditions)
     ).one()
@@ -145,6 +156,12 @@ def advertising(
         records=count,
         amount=str(amount) if amount is not None else None,
         rows=rows,
+        file={
+            "dataset": source.dataset.value,
+            "snapshot": str(source.snapshot_id),
+            "source_url": source.source_url,
+            "copied_at": source.copied_at.isoformat() if source.copied_at else None,
+        },
         has_more=offset + len(rows) < count,
     )
     return result

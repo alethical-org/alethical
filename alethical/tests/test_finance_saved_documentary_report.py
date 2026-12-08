@@ -49,3 +49,48 @@ def test_saved_kstp_documentary_report_round_trip(api, tmp_path):  # noqa: F811
     assert detail["export_kinds"] == ["payment"]
     # Feed the generated snapshot to the accompanying browser/PDF validation.
     (tmp_path / "kstp-saved-report.json").write_text(json.dumps(detail))
+
+
+def test_advertising_order_and_gift_add_to_existing_draft_with_independent_sources(api):  # noqa: F811
+    from uuid import uuid4
+    from alethical.api.services.finance_advertising_findings import documents_for
+
+    draft = post(api, "/reports", {"title": "Campaign advertising"})
+    groups = []
+    for group in ("orders", "gifts"):
+        records = documents_for("19287", 2026, group)
+        groups.append(
+            {
+                "context": {
+                    "question": "Advertising",
+                    "position": "/money/committees/19287?tab=advertising&year=2026",
+                    "scope": records["scope"],
+                },
+                "mode": "selected",
+                "source_version": records["source_version"],
+                "ids": [records["findings"][0]["id"]],
+            }
+        )
+    path = "/reports/" + draft["id"]
+    params = {
+        "request_id": str(uuid4()),
+        "expected_revision": draft["revision"],
+        "add_groups": groups,
+    }
+    updated = api("PUT", path + "/draft", params)
+    assert updated.status_code == 200, updated.text
+    assert (
+        api("PUT", path + "/draft", params).json()["data"]["revision"]
+        == updated.json()["data"]["revision"]
+    )
+    detail = api("GET", path).json()["data"]
+    assert detail["finding_count"] == 2
+    buy, gift = detail["findings"]
+    assert buy["fields"]["net_amount_due"] == "4228.75"
+    assert {c["document_id"] for c in buy["citations"]} == {
+        c["document_id"]
+        for c in documents_for("19287", 2026, "orders")["findings"][0]["citations"]
+    }
+    assert gift["fields"]["in_kind"] == "501760.00"
+    assert {c["pdf_page"] for c in gift["citations"]} == {32, 216, 225}
+    assert api("GET", path, who="B").status_code == 404
