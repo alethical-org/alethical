@@ -183,16 +183,20 @@ describe('the Finance shell', () => {
     expect(links.some((link) => link.href.startsWith('/money/connections'))).toBe(false);
   });
 
-  it('preserves all four guided questions after name lookup and before private Following', async () => {
-    await renderAt('/home', fakeSupabase(SIGNED_IN));
+  it('ends the Dashboard with its four questions and keeps Following in the workspace links', async () => {
+    const fetcher = await renderAt('/home', fakeSupabase(SIGNED_IN));
     const headings = [...container.querySelectorAll('main h2')].map((h) => h.textContent);
     expect(headings).toEqual([
       'Minnesota',
       'United States',
       'Search all records',
       'Explore Minnesota campaign money',
-      'Following',
     ]);
+    const following = container.querySelector<HTMLAnchorElement>(
+      'nav[aria-label="Your workspace"] a[href^="/following"]',
+    );
+    expect(following?.textContent).toBe('Following');
+    expect(fetcher.mock.calls.some(([url]) => url.includes('/tracking/feed'))).toBe(false);
     const labels = [
       'Who gave the most to Minnesota’s DFL and Republican state parties in 2026?',
       'What did Minnesota House campaigns spend the most on in 2026?',

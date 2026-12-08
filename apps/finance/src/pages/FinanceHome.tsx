@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { useFinanceSession } from '../auth/session';
-import { FollowingSummary } from '../following/FollowingPage';
 import { examples } from '../investigation/dashboardMatches';
 import { investigate } from '../investigation/navigation';
 import { ResearchCards } from '../investigation/ResearchDirectory';
@@ -49,7 +48,6 @@ export function FinanceHome() {
             ))}
           </div>
         </section>
-        <FollowingSummary />
       </div>
     </main>
   );

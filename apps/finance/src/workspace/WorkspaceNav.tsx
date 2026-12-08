@@ -1,6 +1,8 @@
-import { Link, useLocation } from '../router';
+import { Link, useLocation, workspaceOrigin, workspaceView } from '../router';
 import { hrefFor } from '../routes';
-import { withFrom } from '../returnContext';
+import { namedReturn, returnTarget, withFrom } from '../returnContext';
+import { useBand } from '../ui/band';
+import { BackLink } from '../ui/parts';
 import { useWorkspace, type WorkspaceSummary } from './api';
 import './workspaceNav.css';
 
@@ -10,6 +12,31 @@ export const workspaceDestinations = [
   ['reports', 'My Reports', 'report_count'],
 ] as const;
 
+type WorkspaceSection = (typeof workspaceDestinations)[number][0];
+
+export function WorkspacePageNavigation({
+  active,
+  openReport = false,
+}: {
+  active: WorkspaceSection;
+  openReport?: boolean;
+}) {
+  const band = useBand();
+  const location = useLocation();
+  if (band !== 'phone') return <WorkspaceNav active={active} />;
+
+  const origin = workspaceOrigin();
+  const earlier = namedReturn(origin?.to ?? null) ?? returnTarget(location.search);
+  const fallback = openReport
+    ? { to: hrefFor('reports'), name: 'My Reports' }
+    : { to: hrefFor('home'), name: 'Dashboard' };
+  const target =
+    earlier && workspaceView(new URL(earlier.to, location)) !== workspaceView(location)
+      ? earlier
+      : fallback;
+  return <BackLink {...target} workspaceBack />;
+}
+
 export function WorkspaceNav({
   active,
   variant,
@@ -17,7 +44,7 @@ export function WorkspaceNav({
 }: {
   counts?: WorkspaceSummary;
   variant?: 'dashboard';
-  active?: 'following' | 'reports' | 'saved-searches';
+  active?: WorkspaceSection;
 }) {
   const location = useLocation();
   const summary = useWorkspace<WorkspaceSummary>(supplied ? null : 'summary');

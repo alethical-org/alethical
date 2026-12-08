@@ -2,7 +2,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FollowControl, FollowListAccess } from '../following/FollowControl';
-import { FollowingPage, FollowingSummary } from '../following/FollowingPage';
+import { SectionFollowing } from '../following/SectionFollowing';
+import { FollowingPage } from '../following/FollowingPage';
+import { FinanceHome } from '../pages/FinanceHome';
 import { clearReadCache } from '../api/read';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const user = vi.hoisted(() => ({
@@ -76,12 +78,33 @@ afterEach(async () => {
   host.remove();
   vi.unstubAllGlobals();
 });
+it.each([
+  [390, 0],
+  [768, 3],
+  [1100, 18],
+])(
+  'keeps the Following navigation count at %ipx without loading its feed',
+  async (width, count) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('max-width') ? width < 768 : width >= 1100,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    read.mockImplementation(async () => json({ following_count: count }));
+    await render(<FinanceHome />);
+    const nav = host.querySelector('nav[aria-label="Your workspace"]');
+    expect(nav?.querySelector('a[href^="/following"]')?.textContent).toBe(
+      count ? 'Following' + count : 'Following',
+    );
+    expect(host.querySelector('section[aria-label="Following"]')).toBeNull();
+    expect(read.mock.calls.some(([url]) => String(url).includes('/tracking/feed'))).toBe(false);
+  },
+);
 it('keeps all private content and requests behind the account boundary', async () => {
   Object.assign(user, { canUseWorkspace: false, status: 'signed-out' });
   await render(
     <>
       <FollowingPage />
-      <FollowingSummary />
       {control}
     </>,
   );
@@ -111,7 +134,9 @@ it('shows only the empty-state guidance when no one is followed', async () => {
     }),
   );
   await render(<FollowingPage />);
-  expect(host.textContent).toContain('Follow a person, committee or vendor from its profile.');
+  expect(host.querySelector('.fw-empty')?.textContent).toBe(
+    'Follow a person, committee or vendor from its profile',
+  );
   for (const copy of [
     'Private to you',
     'In-app alerts only',
@@ -137,7 +162,7 @@ it('dates each delayed file separately without offering a feed retry', async () 
       },
     }),
   );
-  await render(<FollowingSummary />);
+  await render(<FollowingPage />);
   expect(host.textContent).toContain('Contributions update delayed');
   expect(host.textContent).toContain('Last available copy Nov 16, 2026');
   expect(button('Try again')).toBeUndefined();
@@ -190,18 +215,18 @@ it('retains exact scope, announces mutations and restores keyboard focus', async
   await settle();
   expect(button('Follow')).toBe(document.activeElement);
 });
-it('reads private activity, keeps the Dashboard bounded and discards prior account data', async () => {
+it('reads full private activity and discards prior account data', async () => {
   read.mockImplementation(async (url: string) =>
     String(url).includes('tracking/subject') ? json({ watch: null }) : json(data),
   );
-  await render(<FollowingSummary />);
+  await render(<FollowingPage />);
   expect(host.textContent).toContain('Your follows · 1');
   expect(host.textContent).toContain('Tracking this exact name');
-  expect(host.querySelector('a[href="/following"]')).toBeTruthy();
-  expect(read.mock.calls.some(([url]) => String(url).includes('summary=true'))).toBe(true);
+  expect(host.querySelector('[aria-label="Show activity for"]')).toBeTruthy();
+  expect(read.mock.calls.some(([url]) => String(url).includes('summary=false'))).toBe(true);
   Object.assign(user, { userId: 'id-b', accessToken: 'token-b' });
   read.mockImplementation(() => new Promise(() => {}));
-  await render(<FollowingSummary />);
+  await render(<FollowingPage />);
   expect(host.textContent).not.toContain('Same Name Inc');
 });
 it('opens the allowed original page and retains a filing withdrawal notice for approved spending', async () => {
@@ -291,3 +316,50 @@ it('describes a list’s private account state once without reading individual w
   expect(host.textContent).toBe('Following is private to your account');
   expect(read).not.toHaveBeenCalled();
 });
+
+it.each([503, 404])(
+  'retries a failed Following feed (%i) without asking the source to update',
+  async (status) => {
+    let loads = 0;
+    read.mockImplementation(async (url: string) => {
+      if (!url.includes('tracking/feed')) return json({});
+      if (++loads === 1) return new Response(null, { status });
+      return json({
+        ...data,
+        sources: {
+          contributions: { checked_at: '2026-11-17T01:16:00Z', check_held: true },
+          expenditures: { checked_at: null, check_held: true },
+          independent_expenditures: { checked_at: '2026-12-08T08:00:00Z', check_held: false },
+        },
+      });
+    });
+    await render(<FollowingPage />);
+    const retry = button('Try again');
+    expect(retry?.parentElement?.textContent).toBe('Following couldn’t be loaded Try again');
+    await act(async () => retry.click());
+    await settle();
+    expect(loads).toBe(2);
+    expect(Array.from(host.querySelectorAll('.fw-delay > div'), (el) => el.textContent)).toEqual([
+      'Contributions update delayed · Last available copy Nov 16, 2026',
+      'Expenditures update delayed',
+    ]);
+    expect(host.textContent).toContain(sample.label);
+    expect(host.textContent).toContain('Last checked Dec 8, 2026');
+    expect(button('Try again')).toBeUndefined();
+  },
+);
+
+it.each([
+  ['donor', 'donors', '2 donor names'],
+  ['committee', 'accounts', '2 accounts'],
+] as const)(
+  'shows the %s research-area count and link without a privacy prefix',
+  async (role, group, label) => {
+    read.mockImplementation(async () => json({ total: 2, items: [] }));
+    await render(<SectionFollowing role={role} />);
+    expect(host.querySelector('.acct-following p')?.textContent).toBe(label);
+    const link = host.querySelector<HTMLAnchorElement>('a')!;
+    expect(link.textContent).toBe('See activity in Following');
+    expect(new URL(link.href).searchParams.get('ff')).toBe(group);
+  },
+);

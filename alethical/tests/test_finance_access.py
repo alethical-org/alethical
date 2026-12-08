@@ -549,6 +549,30 @@ def test_reader_can_remove_a_saved_search_without_a_response_body(api):
     assert api.get(searches, headers=headers).json()["data"]["items"] == []
 
 
+def test_ordinary_reader_can_delete_their_draft_but_an_editor_or_shared_login_cannot(
+    api, db
+):
+    base = "/api/v1/finance/workspace/reports"
+    created = api.post(
+        base,
+        headers=bearer("unlisted"),
+        json={"request_id": str(uuid.uuid4()), "title": "Disposable private draft"},
+    )
+    draft = created.json()["data"]
+    path = base + "/" + draft["id"]
+    body = {"request_id": str(uuid.uuid4()), "expected_revision": draft["revision"]}
+    for login, status in (
+        ("team", 404),
+        ("finance_research_shared", 401),
+        ("unlisted", 204),
+    ):
+        db.connection()
+        response = api.request("DELETE", path, headers=bearer(login), json=body)
+        assert response.status_code == status, response.text
+        assert_private(response)
+    assert response.content == b""
+
+
 def test_saved_workspace_report_and_export_enforce_todays_role(api, db):
     from io import BytesIO
     from pypdf import PdfReader

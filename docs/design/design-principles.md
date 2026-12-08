@@ -295,6 +295,10 @@ Character summary. **Exact values live in `tokens.ts`** — read it for hex, sca
   inactive items and black active/hover treatment. Supporting-text gray is not the default for
   ordinary action labels. Green remains available for brand fills, selected-state indicators,
   and destination links; it is not an exclusive signal for navigation across the whole interface.
+- **Row selection.** When a row offers a checkbox, align the box with the first line of
+  its label and leave room between them. In drawings and build review, check short and
+  wrapped names on phone, tablet and desktop. Selecting the box and opening a linked
+  name are separate actions.
 - **Optical centering for icon + label buttons.** Judge both the visible label and the
   whole icon-label group within the control. A mathematically centred group can still
   make its label look pushed aside, especially when a check appears only after selection.
@@ -632,11 +636,12 @@ new pages, edits to existing pages, loading/error states and the first HTML resp
   describe the same page. An earlier history entry alone does not establish its address
   or name. Restore that entry only when it is the presented destination; otherwise open
   the presented address. Native browser Back and Forward remain independent.
-- On **Following**, **Saved searches** and **My Reports**, show **Back to Dashboard**
-  linking directly to `/home` below 768px, regardless of how the reader arrived. At
-  768px and wider the Dashboard link is already visible, so omit the page-return link.
-  This applies to the 3 landing pages. Individual reports and records retain their
-  contextual returns. See [Feature discovery and navigation](https://github.com/euglopi/tool-settings/blob/main/shared/guides/design-information-hierarchy.md#feature-discovery-and-navigation).
+- On **Following**, **Saved searches**, **My Reports** and individual reports, show the
+  workspace sidebar at 768px and wider. Keep **My Reports** clickable inside a report
+  and omit the separate page-return link. Below 768px show a named link to the previous
+  safe in-app page and restore its filters and scroll position when available. For a
+  direct visit or unusable origin, use **Back to My Reports** inside a report and
+  **Back to Dashboard** on the 3 landing pages. See [Feature discovery and navigation](https://github.com/euglopi/tool-settings/blob/main/shared/guides/design-information-hierarchy.md#feature-discovery-and-navigation).
 - Existing contextual returns retain a known safe earlier Alethical page and its permitted
   search, filter, page and scroll context. Existing fixed returns keep their fixed
   destinations. Without usable context, use the screen's explicit named safe list or
@@ -708,9 +713,10 @@ The generic "make it striking" instinct pulls the wrong way for a civic-records 
 
 ## 5. Using this with a design tool
 
-- **Browser account:** use the Chrome profile signed in as `alethicaldev@gmail.com`
-  for Alethical drawing work. Verify the profile before sending, reuse the existing
-  project tab, and keep its existing Design account unless an account change is requested.
+- **Browser account:** use the visible Design chat in the Dev Team (Alethical) Chrome
+  window signed in as `alethicaldev@gmail.com`. Send every Alethical.AI UX update in the
+  pinned **Alethical.AI UX** chat. Verify the window and chat before sending.
+  Open any needed tab in that window and keep the drawing beside the conversation.
 - **At preview time (generation):** paste §1–§4 into the design tool prompt as the standing brief,
   then describe the specific page. This gives the design tool the editorial direction it otherwise
   averages away. Keep prompts definitive (state the design, don't ask it to decide scope).

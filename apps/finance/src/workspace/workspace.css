@@ -185,6 +185,12 @@
 .wk-dialog h2:focus {
   outline: none;
 }
+.wk-delete-report h2 {
+  overflow-wrap: anywhere;
+}
+.wk-confirm-delete {
+  min-inline-size: 8rem;
+}
 .wk-notice {
   background: #102a35;
   border-radius: 7px;
@@ -741,6 +747,11 @@
 }
 .wk-page.wk-report .wk-content {
   max-width: none;
+}
+@media (min-width: 768px) {
+  .wk-page.wk-report:has(.wk-shell) {
+    max-width: 1248px;
+  }
 }
 .wk-report .wk-content h1 {
   margin: 8px 0 0;

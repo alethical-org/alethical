@@ -209,6 +209,17 @@ def report(ident: UUID, owner: Owner, db: DB):
     }
 
 
+@router.delete("/reports/{ident}", status_code=204)
+def delete_draft(ident: UUID, body: schemas.DeleteDraft, owner: Owner, db: DB):
+    workspace.mutate(
+        db,
+        owner,
+        f"delete-draft/{ident}",
+        body,
+        lambda: workspace.delete_draft(db, owner, ident, body.expected_revision),
+    )
+
+
 @router.post("/reports/{ident}/draft")
 def copy_version_to_draft(ident: UUID, body: schemas.StartDraft, owner: Owner, db: DB):
     return {
