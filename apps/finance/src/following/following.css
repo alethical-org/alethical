@@ -150,7 +150,6 @@
 .fw-empty,
 .fw-record,
 .fw-watches li,
-.fw-columns,
 .fw-delay {
   margin-top: 12px;
   padding: 16px;
@@ -188,7 +187,6 @@
   color: white;
 }
 .fw-records,
-.fw-names,
 .fw-watches {
   list-style: none;
   margin: 8px 0 0;
@@ -212,24 +210,13 @@
   border-radius: 4px;
   font-size: 13px;
 }
-.fw-record-head strong,
-.fw-mini b {
+.fw-record-head strong {
   font-variant-numeric: tabular-nums;
 }
-.fw-full,
-.fw-columns {
+.fw-full {
   display: grid;
   gap: 18px;
   margin-top: 16px;
-}
-.fw-mini {
-  padding: 6px 0;
-  border-bottom: 1px solid #e3e8eb;
-}
-.fw-all {
-  display: inline-block;
-  padding: 12px 0;
-  min-height: 40px;
 }
 .fw-pages {
   margin: 10px 0;
@@ -263,9 +250,6 @@
   }
 }
 @media (min-width: 1100px) {
-  .fw-columns {
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  }
   .fw-watches {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -277,8 +261,7 @@
   .fw-record,
   .fw-panel,
   .fw-empty,
-  .fw-watches li,
-  .fw-columns {
+  .fw-watches li {
     padding: 14px;
   }
 }
@@ -295,63 +278,22 @@
   line-height: 1.2;
   letter-spacing: normal;
 }
-.following-page .fw-page,
-.fw-page.fw-summary {
+.following-page .fw-page {
   display: flex;
   align-content: flex-start;
   align-items: baseline;
   flex-wrap: wrap;
   column-gap: 16px;
 }
-.following-page .fw-page > *,
-.fw-page.fw-summary > * {
+.following-page .fw-page > * {
   flex: 1 1 100%;
   min-width: 0;
 }
-.following-page .fw-page h1,
-.fw-page.fw-summary > h2 {
+.following-page .fw-page h1 {
   flex: 1 1 auto;
 }
-.following-page .fw-page .fw-subtitle,
-.fw-page.fw-summary > .fw-all {
+.following-page .fw-page .fw-subtitle {
   flex: 0 1 auto;
-}
-.fw-summary > h2 {
-  font-size: 20px;
-}
-.fw-summary .fw-all {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  box-sizing: border-box;
-  padding: 0;
-  font-size: 15px;
-}
-.fw-summary .fw-all .f-arrow {
-  width: 16px;
-  height: 16px;
-}
-.fw-summary .fw-first-summary {
-  margin: 8px 0 0;
-  color: var(--secondary);
-  font-size: 15px;
-}
-.fw-page.fw-summary .fw-columns {
-  margin-top: 10px;
-  padding: 0;
-  border: 0;
-  background: none;
-  gap: 12px;
-}
-.fw-summary .fw-columns > section {
-  min-width: 0;
-  padding: 14px 16px;
-  background: var(--surface);
-  border: 1px solid var(--hairline);
-  border-radius: 10px;
-}
-.fw-summary .fw-columns h3 {
-  font-size: 15px;
 }
 @media (max-width: 1099px) {
   .following-page.f-page {

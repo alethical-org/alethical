@@ -295,6 +295,10 @@ Character summary. **Exact values live in `tokens.ts`** — read it for hex, sca
   inactive items and black active/hover treatment. Supporting-text gray is not the default for
   ordinary action labels. Green remains available for brand fills, selected-state indicators,
   and destination links; it is not an exclusive signal for navigation across the whole interface.
+- **Row selection.** When a row offers a checkbox, align the box with the first line of
+  its label and leave room between them. In drawings and build review, check short and
+  wrapped names on phone, tablet and desktop. Selecting the box and opening a linked
+  name are separate actions.
 - **Optical centering for icon + label buttons.** Judge both the visible label and the
   whole icon-label group within the control. A mathematically centred group can still
   make its label look pushed aside, especially when a check appears only after selection.
@@ -710,7 +714,8 @@ The generic "make it striking" instinct pulls the wrong way for a civic-records 
 ## 5. Using this with a design tool
 
 - **Browser account:** use the visible Design chat in the Dev Team (Alethical) Chrome
-  window signed in as `alethicaldev@gmail.com`. Verify the window before sending.
+  window signed in as `alethicaldev@gmail.com`. Send every Alethical.AI UX update in the
+  pinned **Alethical.AI UX** chat. Verify the window and chat before sending.
   Open any needed tab in that window and keep the drawing beside the conversation.
 - **At preview time (generation):** paste §1–§4 into the design tool prompt as the standing brief,
   then describe the specific page. This gives the design tool the editorial direction it otherwise

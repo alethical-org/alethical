@@ -24,7 +24,7 @@
 .dashboard-body > .record-lookup {
   margin-top: 32px;
 }
-.dashboard-body > :is(.inv-examples, .fw-summary) {
+.dashboard-body > .inv-examples {
   margin: 40px 0 0;
 }
 .dashboard-body .inv-examples h2 {

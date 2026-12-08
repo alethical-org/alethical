@@ -16,7 +16,7 @@ The full design also covers role- and office-specific directories, dated officer
 
 ## Research and Following release
 
-The [research and tracking release](https://github.com/alethical-org/alethical/issues/3056) covers the approved research drawings still missing from the live app. The Dashboard starts with research areas, followed by record lookup, the four preset questions and a short Following summary. Following, Saved searches and My Reports are reachable from each account menu. Record lookup uses confirmed identities, registered accounts and separately sourced filed names. Only the donor profile needs a recipient chart. The chart and gift list use the same confirmed records and filing year.
+The [research and tracking release](https://github.com/alethical-org/alethical/issues/3056) covers the approved research drawings still missing from the live app. The Dashboard starts with research areas, followed by record lookup and the four preset questions. Following activity appears on the Following page. Following, Saved searches and My Reports are reachable from each account menu. Record lookup uses confirmed identities, registered accounts and separately sourced filed names. Only the donor profile needs a recipient chart. The chart and gift list use the same confirmed records and filing year.
 
 Verify these paths against the deployed app:
 

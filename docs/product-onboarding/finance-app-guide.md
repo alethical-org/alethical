@@ -80,7 +80,7 @@ See [How sign-in works](sign-in-guide.md#alethicalai-sign-in) for account behavi
   hourly sign-in refresh, re-checks quietly and keeps the page; a failed re-check keeps the
   last answer, and a refusal replaces the page at once. Every request gives up after 10
   seconds and offers Try again.
-- **Dashboard** groups research areas by jurisdiction, followed by Search all records, 4 preset questions and a short Following summary.
+- **Dashboard** groups research areas by jurisdiction, followed by Search all records and 4 preset questions. Open Following to see activity for the people and accounts you follow.
 - **Navigation** opens Dashboard. The tablet and desktop sidebar keeps Following, Saved searches and My Reports one click away, including inside a report. On phones, the return link names the previous in-app page. A direct visit returns to My Reports from a report or Dashboard from a workspace landing page. Previous Research directory bookmarks open Dashboard. Existing client and watchlist bookmarks still open saved work.
 - **Search all records** finds people, organizations and registered accounts. An exact registration number opens its account. Confirmed results list supported roles and sources. Names printed on filings stay separate when their identity is unconfirmed. Arrow keys move through suggestions, Enter opens the selection and Escape closes the list.
 - **Not listed:** "This account doesn’t have access to Alethical.AI", the signed-in

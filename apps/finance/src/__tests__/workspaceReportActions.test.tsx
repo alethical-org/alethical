@@ -198,10 +198,27 @@ describe('private report actions', () => {
     expect(host.querySelector('dialog [role="alert"]')?.textContent).toContain(
       'This draft changed',
     );
-    await click('Cancel');
+    expect(document.activeElement).toBe(button('Close'));
+    await click('Close');
+    expect(host.querySelector('dialog[open]')).toBeNull();
+    expect(document.activeElement).toBe(button('Delete report'));
     await click('Delete report');
     expect(host.querySelector('dialog h2')?.textContent).toContain('Revised title');
     expect(confirm().disabled).toBe(false);
+  });
+  it('uses one Start research link for an empty draft and keeps its saved date', async () => {
+    history.replaceState(null, '', '/reports/first');
+    fetcher.mockImplementation(async () =>
+      json({ ...report, finding_count: 0, findings: [], contexts: [] }),
+    );
+    await act(async () => root.render(<WorkspacePage page="report" id={report.id} />));
+    await flush();
+    const empty = host.querySelector('.wk-card > p');
+    expect(empty?.textContent?.trim()).toBe('Start research');
+    expect(empty?.querySelector('a')?.pathname).toBe('/home');
+    expect(host.querySelector('.wk-head + p')?.textContent?.trim()).toBe(
+      'Draft · Saved Dec 5, 2026',
+    );
   });
   it.each([
     ['saved', 1, true],

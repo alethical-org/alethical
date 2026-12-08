@@ -6,7 +6,7 @@ import { useWrite, type ReportDetail } from './api';
 export function DeleteReport({ report, disabled }: { report: ReportDetail; disabled: boolean }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
-  const cancel = useRef<HTMLButtonElement>(null);
+  const dismiss = useRef<HTMLButtonElement>(null);
   const heading = useId();
   const [review, setReview] = useState<{ title: string; revision: number } | null>(null);
   const { write, error, clearError, busy } = useWrite({
@@ -16,7 +16,7 @@ export function DeleteReport({ report, disabled }: { report: ReportDetail; disab
     if (!review) return;
     const el = dialog.current;
     el?.showModal();
-    cancel.current?.focus();
+    dismiss.current?.focus();
     return () => el?.close();
   }, [review]);
 
@@ -26,6 +26,9 @@ export function DeleteReport({ report, disabled }: { report: ReportDetail; disab
     trigger.current?.focus();
   }
   const changed = review !== null && review.revision !== report.revision;
+  useEffect(() => {
+    if (changed && !busy) dismiss.current?.focus();
+  }, [changed, busy]);
   return (
     <>
       <button
@@ -55,13 +58,13 @@ export function DeleteReport({ report, disabled }: { report: ReportDetail; disab
           <p>This draft will be permanently removed from My Reports</p>
           <div className="wk-actions">
             <button
-              ref={cancel}
+              ref={dismiss}
               type="button"
               className="f-btn f-btn-secondary"
               disabled={busy}
               onClick={close}
             >
-              Cancel
+              {changed ? 'Close' : 'Cancel'}
             </button>
             <button
               type="button"
