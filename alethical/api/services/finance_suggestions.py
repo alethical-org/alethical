@@ -6,7 +6,7 @@ Counts, donation totals and bill-card details are not part of this projection.
 Every group reads the same pinned database view; missing sources stay unavailable.
 """
 
-from sqlalchemy import and_, func, literal, or_, select, union_all
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import load_only, selectinload
 
 from alethical.api.routers.public import (
@@ -154,49 +154,11 @@ def _committees(db, typed, limit):
 
 
 def _payment_names(db, release, typed, limit):
-    kinds = {
-        search.GAVE: "donor_name",
-        search.GOT_PAID: "payee_name",
-        search.GOT_PAID_INDEPENDENT: "independent_payee_name",
-    }
     if release is None:
         return [
             _group(kind, reason=search.NO_RELEASE) for kind, *_ in search._NAME_GROUPS
         ]
-    # Check all complete-build markers in one trip. Complete summaries retain the
-    # same per-file row-count guard as the full search, also in one statement.
-    built = summaries.complete(
-        db,
-        [
-            (release.file_for(dataset).snapshot_id, kinds[kind])
-            for kind, _, dataset, _, _ in search._NAME_GROUPS
-        ],
-    )
-    checks = [
-        (kind, release.file_for(dataset), model)
-        for kind, _, dataset, model, _ in search._NAME_GROUPS
-        if (release.file_for(dataset).snapshot_id, kinds[kind]) in built
-    ]
-    held = (
-        dict(
-            zip(
-                (kind for kind, _, _ in checks),
-                db.execute(
-                    select(
-                        *[
-                            select(func.count())
-                            .select_from(model)
-                            .where(model.snapshot_id == file.snapshot_id)
-                            .scalar_subquery()
-                            for _, file, model in checks
-                        ]
-                    )
-                ).one(),
-            )
-        )
-        if checks
-        else {}
-    )
+    held = search.summary_source_counts(db, release)
     name_match = prepare_discovery_match(db, typed)
     groups = []
     for kind, role, dataset, model, column in search._NAME_GROUPS:
@@ -207,41 +169,17 @@ def _payment_names(db, release, typed, limit):
                 continue
             summary = summaries.Summary
             column = summary.name
-            stmt = select(column).where(
+            stmt = select(column.label("name")).where(
                 summary.snapshot_id == file.snapshot_id,
-                summary.record_kind == kinds[kind],
+                summary.record_kind == search.SUMMARY_KINDS[kind],
             )
         else:
             stmt = (
-                select(column)
+                select(column.label("name"))
                 .where(model.snapshot_id == file.snapshot_id, column.is_not(None))
                 .group_by(column)
             )
-        direct_match = register.name_words_contain(column, typed)
-        # Direct names always lead. Once they fill the dropdown, spelling work
-        # cannot change its answer. The scalar count is a one-time SQL condition,
-        # so the expensive branch is not executed at all for that common case.
-        direct = (
-            stmt.where(direct_match, name_match(column, typed))
-            .order_by(column)
-            .limit(limit)
-            .cte("direct_names")
-        )
-        direct_count = select(func.count()).select_from(direct).scalar_subquery()
-        indirect = (
-            stmt.where(
-                direct_count < limit,
-                ~direct_match,
-                name_match(column, typed),
-            )
-            .order_by(column)
-            .limit(limit - direct_count)
-            .subquery()
-        )
-        candidates = union_all(
-            select(direct.c[0].label("name"), literal(True).label("direct")),
-            select(indirect.c[0].label("name"), literal(False).label("direct")),
-        ).subquery()
+        candidates = search.direct_names_first(stmt, column, typed, name_match, limit)
         names = db.scalars(
             select(candidates.c.name)
             .order_by(candidates.c.direct.desc(), candidates.c.name)

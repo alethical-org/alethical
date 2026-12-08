@@ -4,6 +4,8 @@
 from datetime import date
 from decimal import Decimal
 
+from sqlalchemy import select
+
 from alethical.api.services import finance_pcr_accounts as pcr
 from alethical.db import models as m
 from alethical.tests.finance_fixtures import finance_api, finance_db  # noqa: F401
@@ -210,3 +212,88 @@ def test_refund_match_requires_exact_candidate_name(finance_db):
     board_rows = {r["printed"]: r["registration"] for r in rows if r["printed"]}
     assert board_rows["Demuth, Lisa"] == "18334"
     assert board_rows["Demuth, Lisa Marie"] is None
+
+
+def test_overview_counts_the_register_once_and_skips_unrelated_party_detail(
+    finance_db, finance_api, board, expenses
+):
+    from alethical.tests.test_money_read_costs import Statements
+
+    snapshot = _filings_snapshot(finance_db, filer_count=1)
+    _filer(finance_db, snapshot, "12345")
+    # Include an undated filer through the same calendar-year rule as its directory.
+    year = date.today().year
+    directory = page(
+        finance_api, "account-research", tab="candidate-committees", year=year
+    )
+    with Statements() as reads:
+        overview = page(finance_api, "account-research", tab="overview", year=year)
+    assert overview["accounts"] == {
+        "candidate-committees": directory["total"],
+        "party-units": 0,
+        "pacs": 0,
+    }
+    assert (
+        len(
+            [
+                s
+                for s in reads.touching("FROM cf_filer LEFT OUTER JOIN")
+                if "cf_filing_report" in s
+            ]
+        )
+        == 1
+    )
+
+    # No recipient mirror in this year: paying-party lookup cannot affect the result.
+    with Statements() as reads:
+        empty = page(finance_api, "account-research", tab="overview", year=2001)
+    assert empty["metrics"]["purchases"] == {"records": 0, "missing": 0, "amount": None}
+    assert empty["metrics"]["all-expenses"] == empty["metrics"]["purchases"]
+    assert not reads.touching("cf_party_approved_report")
+
+
+def test_purchase_filter_matches_filed_classification_and_missing_amounts(
+    finance_db, finance_api, board
+):
+    from alethical.api.services import finance_payment_kinds as kinds
+
+    model = m.CampaignFinanceExpenditureRow
+    cases = [
+        (None, None, None, True),  # missing filed fields still have a record
+        (None, "No", "Wire transfer fee", True),
+        (None, "No", "Contribution processing fees", True),
+        (None, "No", "  LOAN REPAYMENT  ", False),
+        (None, "No", "Transfer from PAC", False),
+        (None, "No", "Contribution refund", False),
+        (None, "No", "Donation to registered committee", False),
+        ("Contribution", "No", None, False),
+        (None, "Yes", "Advertising", False),
+    ]
+    year = 2005
+    for i, (kind, in_kind, purpose, _) in enumerate(cases, 1):
+        finance_db.add(
+            model(
+                snapshot_id=board.expenditures_snapshot_id,
+                row_number=900 + i,
+                year=year,
+                type=kind,
+                in_kind=in_kind,
+                purpose=purpose,
+                amount=None if i == 1 else Decimal("2.25"),
+            )
+        )
+    finance_db.flush()
+    scope = [model.snapshot_id == board.expenditures_snapshot_id, model.year == year]
+    results = finance_db.execute(
+        select(kinds.vendor_expense(model), kinds.payment_kind(model))
+        .where(*scope)
+        .order_by(model.row_number)
+    ).all()
+    assert [(match, category == "vendor_expense") for match, category in results] == [
+        (expected, expected) for *_, expected in cases
+    ]
+    metrics = page(finance_api, "account-research", tab="overview", year=year)[
+        "metrics"
+    ]
+    assert metrics["purchases"] == {"records": 3, "missing": 1, "amount": "4.5000"}
+    assert metrics["all-expenses"] == {"records": 9, "missing": 1, "amount": "18.0000"}

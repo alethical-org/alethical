@@ -80,21 +80,27 @@ def sourced_in_kind_transfer(model):
     )
 
 
+# Match filed transaction descriptions. A wire transfer fee or contribution
+# processing fee describes a service and must stay with vendor purchases.
+_GIFT = (
+    r"^((direct |political |charitable |out-of-state )?contributions?($|:| (to|for) )"
+    r"|donation($|:| to )|other miscellaneous spending: contribution to )"
+)
+_LOAN = r"^(loan (repayment|payments?|principal)|repayment of loan)\M"
+_REFUND = r"^(refund($|:| of )|contribution refund\M|return of (prior|current) year contributions?\M)"
+_TRANSFER = r"^(transfer (to|from) |allocation transfer to )"
+
+
+def _purpose(model):
+    return func.lower(func.trim(func.coalesce(model.purpose, "")))
+
+
 def payment_kind(model):
-    purpose = func.lower(func.trim(func.coalesce(model.purpose, "")))
-    # Match a transaction description, not phrases such as "wire transfer fee"
-    # or "contribution processing fees" that describe a service.
-    gift = purpose.op("~")(
-        r"^((direct |political |charitable |out-of-state )?contributions?($|:| (to|for) )"
-        r"|donation($|:| to )|other miscellaneous spending: contribution to )"
-    )
-    loan = purpose.op("~")(
-        r"^(loan (repayment|payments?|principal)|repayment of loan)\M"
-    )
-    refund = purpose.op("~")(
-        r"^(refund($|:| of )|contribution refund\M|return of (prior|current) year contributions?\M)"
-    )
-    transfer = purpose.op("~")(r"^(transfer (to|from) |allocation transfer to )")
+    purpose = _purpose(model)
+    gift = purpose.op("~")(_GIFT)
+    loan = purpose.op("~")(_LOAN)
+    refund = purpose.op("~")(_REFUND)
+    transfer = purpose.op("~")(_TRANSFER)
     rules = [(loan, "loan_repayment"), (refund, "refund")]
     if model is m.CampaignFinanceExpenditureRow:
         rules.append((sourced_in_kind_transfer(model), "in_kind_transfer"))
@@ -117,7 +123,14 @@ def payment_kind(model):
 
 
 def vendor_expense(model):
-    return payment_kind(model) == "vendor_expense"
+    # A purchase excludes all non-vendor kinds. Committee transfers already
+    # match the gift rule, and the sourced in-kind transfers always have Yes.
+    # One pattern match per row avoids classifying every excluded payment.
+    return and_(
+        model.type.is_distinct_from("Contribution"),
+        model.in_kind.is_distinct_from("Yes"),
+        _purpose(model).op("!~")("|".join((_GIFT, _LOAN, _REFUND, _TRANSFER))),
+    )
 
 
 def reported_service(model):

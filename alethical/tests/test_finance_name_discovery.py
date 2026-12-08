@@ -350,6 +350,47 @@ def test_home_summary_preserves_direct_first_and_capped_count(
     assert group["results"][0]["payment_count"] == 3
 
 
+def test_record_lookup_matches_full_counted_search_when_a_page_fills(
+    finance_api, finance_db, board
+):
+    from alethical.api.routers.finance_name_discovery import search_data
+    from alethical.api.services.finance_record_lookup import lookup
+    from alethical.tests.test_finance_similar_names import build_summaries, sync_counts
+
+    for row, contributor in enumerate(
+        ["Chamber, Alpha", "Chamber, Beta", "Chamber, Zeta", "Chabmer, Aaron"], 100
+    ):
+        finance_db.add(
+            gift(board.contributions_snapshot_id, row, contributor=contributor)
+        )
+    finance_db.commit()
+    sync_counts(finance_db, board)
+    for built in (False, True):
+        if built:
+            build_summaries(finance_db, board)
+        # Direct matches fill a page, exactly fill it, or leave room for a typo.
+        for limit in (2, 3, 4, 5):
+            finance_db.connection()
+            full = search_data(finance_db, "Chamber", limit)
+            expected = lookup(finance_db, "Chamber", full, limit)
+            actual = get(finance_api, "finance/record-lookup", q="Chamber", limit=limit)
+            assert actual == expected
+            names = [
+                row["name"]
+                for row in actual["printed"]
+                if row["roles"][0]["role"] == "Donor name"
+            ]
+            assert (
+                names
+                == [
+                    "Chamber, Alpha",
+                    "Chamber, Beta",
+                    "Chamber, Zeta",
+                    "Chabmer, Aaron",
+                ][:limit]
+            )
+
+
 def test_home_summary_refuses_only_the_partially_removed_source(
     finance_api, finance_db, board
 ):

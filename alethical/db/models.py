@@ -3097,6 +3097,14 @@ class CampaignFinanceContributionRow(Base):
             postgresql_ops={"contrib_employer_name": "gin_trgm_ops"},
         ),
         Index(
+            "ix_cf_contribution_year_types",
+            "snapshot_id",
+            "year",
+            "contrib_type",
+            "receipt_type",
+            postgresql_include=["amount"],
+        ),
+        Index(
             "ix_cf_contribution_row_lobbyist_year",
             "snapshot_id",
             "year",
@@ -3114,6 +3122,15 @@ class CampaignFinanceContributionRow(Base):
             "contrib_reg_num",
             postgresql_where=text("contrib_reg_num IS NOT NULL"),
         ),
+    )
+
+
+def donor_refund_condition(registration, purpose, payment_type):
+    """Outgoing refunds as filed, used both to read the rows and to index them."""
+    reason = r"^(refund of contributions?|contribution refund|return of (prior|current) year contributions?)\M"
+    return registration.is_(None) & (
+        func.lower(func.trim(purpose)).op("~")(reason)
+        | func.lower(func.trim(payment_type)).op("~")(reason)
     )
 
 
@@ -3167,6 +3184,14 @@ class CampaignFinanceExpenditureRow(Base):
             "snapshot_id",
             "year",
             postgresql_include=["type", "affected_committee_reg_num"],
+        ),
+        Index(
+            "ix_cf_expenditure_donor_refunds",
+            "snapshot_id",
+            "year",
+            postgresql_where=donor_refund_condition(
+                affected_committee_reg_num, purpose, type
+            ),
         ),
         # See the contribution table above: exact by B-tree, substring by trigram.
         Index("ix_cf_expenditure_row_snapshot_vendor", "snapshot_id", "vendor_name"),

@@ -89,6 +89,7 @@ def _corroborated_party_purchases(db):
         candidate="19287",
         vendor="Strategic Media Services, Inc.",
         limit=100,
+        rows_only=True,
     )
     matches = {}
     for row in search["rows"]:

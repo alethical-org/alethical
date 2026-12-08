@@ -172,3 +172,23 @@ def test_same_spelling_confirmation_covers_only_its_fingerprinted_gifts(
         history["total"] == 1
         and Decimal(history["findings"][0]["fields"]["amount"]) == 55
     )
+
+    # The unfiltered all-year ranking reads in file order. Its page and saved
+    # rows must still split the confirmed gifts from the unconfirmed spelling.
+    broad_scope = {"topic": "donors", "tab": "individuals"}
+    broad = research.read(finance_db, broad_scope)
+    all_years = research.read(finance_db, {**broad_scope, "q": DONOR})["findings"]
+    facts_by_id = {r["id"]: r["fields"] for r in broad["findings"]}
+    assert [r["id"] for r in all_years] == [confirmed["id"], unresolved["id"]]
+    assert [facts_by_id[r["id"]] for r in all_years] == [r["fields"] for r in all_years]
+    assert Decimal(facts_by_id[unresolved["id"]]["total_giving"]) == 155
+    selected = research.read(
+        finance_db,
+        broad_scope,
+        version=broad["source_version"],
+        ids=[confirmed["id"], unresolved["id"]],
+        freeze=True,
+    )
+    assert [r["fields"] for r in selected["findings"]] == [
+        r["fields"] for r in all_years
+    ]

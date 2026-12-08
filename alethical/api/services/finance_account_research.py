@@ -44,15 +44,52 @@ def _group():
     return case(*[(G.contrib_type.in_(v), k) for k, v in GROUPS.items()], else_="other")
 
 
-def _summary(db, amount, where):
-    n, known, total = db.execute(
-        select(func.count(), func.count(amount), func.sum(amount)).where(*where)
-    ).one()
+def _measure(n, known, total):
     return {
         "records": n,
         "missing": n - known,
         "amount": str(total) if total is not None else None,
     }
+
+
+def _summary(db, amount, where):
+    return _measure(
+        *db.execute(
+            select(func.count(), func.count(amount), func.sum(amount)).where(*where)
+        ).one()
+    )
+
+
+def _overview_metrics(db, gw, ew, iw):
+    def totals(label, amount):
+        return select(label, func.count(), func.count(amount), func.sum(amount))
+
+    # ROLLUP returns the purchase subtotal and the total over all expenses from
+    # the same scan. The total survives even in a year with no expenses.
+    expense = (
+        select(E.amount, kinds.vendor_expense(E).label("purchase"))
+        .where(*ew)
+        .subquery()
+    )
+    purchase = expense.c.purchase
+    label = case(
+        (func.grouping(purchase) == 1, "all-expenses"),
+        (purchase, "purchases"),
+        else_="other",
+    )
+    query = (
+        totals(literal("contributions"), G.amount)
+        .where(*gw)
+        .union_all(
+            totals(literal("independent"), Independent.amount).where(*iw),
+            totals(label, expense.c.amount).group_by(func.rollup(purchase)),
+        )
+    )
+    metrics = {"purchases": _measure(0, 0, None)}
+    for key, n, known, total in db.execute(query):
+        if key != "other":
+            metrics[key] = _measure(n, known, total)
+    return metrics
 
 
 def _filters(q, *columns):
@@ -66,11 +103,7 @@ def _release(db):
         return None
 
 
-def _accounts(db, filings, release, year, kind, subtype, q, limit, offset):
-    if not filings:
-        return {"rows": [], "total": None, "more": False}
-    if kind and kind not in CATEGORIES:
-        return {"rows": [], "total": 0, "more": False}
+def _eligible_accounts(filings, year):
     catalogue = (
         select(R.registration_number.label("reg"), func.count().label("filings"))
         .where(
@@ -82,8 +115,6 @@ def _accounts(db, filings, release, year, kind, subtype, q, limit, offset):
         .subquery()
     )
     where = [F.snapshot_id == filings.id]
-    if kind:
-        where.append(F.kind == m.CampaignFinanceFilerKind(CATEGORIES[kind]))
     stmt = select(
         F.registration_number,
         F.name,
@@ -112,8 +143,33 @@ def _accounts(db, filings, release, year, kind, subtype, q, limit, offset):
             ),
         ]
     )
+    return stmt.where(*where)
+
+
+def _account_counts(db, filings, year):
+    if not filings:
+        return dict.fromkeys(CATEGORIES)
+    accounts = _eligible_accounts(filings, year).subquery()
+    counts = dict(
+        db.execute(
+            select(accounts.c.kind, func.count()).group_by(accounts.c.kind)
+        ).all()
+    )
+    return {
+        key: counts.get(m.CampaignFinanceFilerKind(kind), 0)
+        for key, kind in CATEGORIES.items()
+    }
+
+
+def _accounts(db, filings, release, year, kind, subtype, q, limit, offset):
+    if not filings:
+        return {"rows": [], "total": None, "more": False}
+    if kind and kind not in CATEGORIES:
+        return {"rows": [], "total": 0, "more": False}
+    stmt = _eligible_accounts(filings, year)
+    where = [F.kind == m.CampaignFinanceFilerKind(CATEGORIES[kind])] if kind else []
     sub = literal(None).label("subtype")
-    if release and (limit and kind == "pacs" or subtype or q):
+    if release and (kind == "pacs" or subtype or q):
         # The newest dated source row carrying the filer's subtype; undocumented codes stay unspecified.
         subquery = (
             select(E.entity_sub_type)
@@ -216,29 +272,24 @@ def read(
 
         return {**output, **transfers(db, release, year, q, offset, limit)}
     if tab == "overview":
-        counts = {
-            k: _accounts(db, filings, release, year, k, "", "", 0, 0)["total"]
-            for k in CATEGORIES
-        }
-        metrics = {
-            "contributions": _summary(db, G.amount, gw),
-            "all-expenses": _summary(db, E.amount, ew),
-            "purchases": _summary(db, E.amount, [*ew, kinds.vendor_expense(E)]),
-            "independent": _summary(db, Independent.amount, iw),
-        }
-        # The recipient's report identifies four in-kind gifts from the registered party. Another original is required for the combined figure.
-        from alethical.api.services.finance_vendor_research import (
-            _corroborated_party_purchases,
-        )
+        counts = _account_counts(db, filings, year)
+        metrics = _overview_metrics(db, gw, ew, iw)
+        # The recipient may mirror a receipt in an expense schedule. Corroborate
+        # only those distinct dated amounts, each against an effective party filing.
+        amounts = []
+        if year == 2026:
+            from alethical.api.services.finance_vendor_research import (
+                _corroborated_party_purchases,
+            )
 
-        held = _corroborated_party_purchases(db) if year == 2026 else {}
-        # A recipient may mirror a receipt in an expense schedule. Count the uniquely sourced party purchase once.
-        dated = db.execute(
-            select(E.transaction_date, E.amount)
-            .where(*ew, kinds.sourced_in_kind_transfer(E))
-            .distinct()
-        )
-        amounts = [amount for day, amount in dated if (day, amount) in held]
+            dated = db.execute(
+                select(E.transaction_date, E.amount)
+                .where(*ew, kinds.sourced_in_kind_transfer(E))
+                .distinct()
+            ).all()
+            if dated:
+                held = _corroborated_party_purchases(db)
+                amounts = [amount for day, amount in dated if (day, amount) in held]
         confirmed = {
             "records": len(amounts),
             "amount": str(sum(amounts)) if amounts else None,
