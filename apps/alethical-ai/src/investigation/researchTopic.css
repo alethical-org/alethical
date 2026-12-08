@@ -136,6 +136,20 @@
 .inv-research-topic .inv-table-wrap td {
   vertical-align: top;
 }
+/* A donor's name and its 256px "Track this filed spelling" button keep their room
+   beside a long employer column; names break between words, never letter by letter. */
+.inv-research-individuals tbody th {
+  min-width: 256px;
+}
+.inv-research-individuals .inv-research-row-title {
+  overflow-wrap: break-word;
+}
+.inv-employer-more {
+  display: flex;
+  width: fit-content;
+  margin-block: 8px;
+  white-space: nowrap;
+}
 .inv-research-topic .inv-table-wrap .inv-research-select-cell {
   box-sizing: border-box;
   width: 44px;
