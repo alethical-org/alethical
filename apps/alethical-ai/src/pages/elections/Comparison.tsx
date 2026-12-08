@@ -1,4 +1,7 @@
 import { ResearchAreaHeader } from '../../investigation/ResearchAreaHeader';
+import { KeepFindings, type FindingChoice } from '../../workspace/actions';
+import { useReportSelection } from '../../workspace/useReportSelection';
+import { useResearchSession } from '../../auth/session';
 import { ELECTION_DIRECTORY } from '../../sourceLinks';
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { useRead, type Read } from '../../api/read';
@@ -226,7 +229,7 @@ export function ElectionComparison() {
   const selected = elections.data?.elections.find((item) => item.election_key === address.election);
   const back = returnTarget(location.search) ?? {
     to: hrefFor('campaign-money'),
-    name: 'Campaign money',
+    name: 'Campaign finance',
   };
   const funderBack = funderReturnHref(location);
   const reportRace = useRead<d.RaceAnswer>(
@@ -1615,6 +1618,34 @@ function Payments({
     }),
     { revision },
   );
+  const location = useLocation();
+  const { userId } = useResearchSession();
+  const reportScope = {
+    kind: 'race_payments',
+    election_key: detail.election_key,
+    race_id: detail.race.id,
+    candidate_id: candidateId,
+    snapshot_id: detail.snapshot_id,
+    spender_type: category ?? null,
+    direction: direction ?? null,
+    scope,
+  };
+  const key = JSON.stringify([userId, reportScope, data.version]);
+  const [selection, setSelection] = useState<{
+    key: string;
+    rows: FindingChoice[];
+  } | null>(null);
+  const picks = selection?.key === key ? selection.rows : [];
+  const mode = useReportSelection(key, () => setSelection(null));
+  const file = read.data?.payment_source;
+  const ready =
+    file && read.data?.version === data.version && !read.changed && !read.failed && !read.pending;
+  const context = {
+    question: `Outside spending · ${raceName(detail.race)}`,
+    scope: reportScope,
+    position: location.pathname + location.search + location.hash,
+    trail: [{ label: 'Dashboard', path: '/home' }],
+  };
   useEffect(() => {
     const row = read.data?.rows.find((item) => source === `payment:${item.row_number}`);
     if (row) onRestore(row);
@@ -1645,34 +1676,66 @@ function Payments({
   return (
     <div className="ec-payments">
       <h5>Payments</h5>
+      {ready && (read.data?.rows.length || mode.active) ? mode.control : null}
+      {mode.active && ready && picks.length > 0 && (
+        <KeepFindings
+          context={context}
+          sourceVersion={data.version}
+          findings={picks}
+          onSaved={mode.onSaved}
+        />
+      )}
       <Notice read={read} message="Couldn’t load payments" reload={reload} />
       {read.data && (
         <>
           <ul>
-            {read.data.rows.map((row) => (
-              <li key={row.row_number}>
-                <span>
-                  <span className="ec-date">{dateLabel(row.fields.Date)}</span> ·{' '}
-                  <strong>{row.fields.Spender ?? 'Spender not reported'}</strong> ·{' '}
-                  <span className="ec-number">{moneyLabel(row.fields.Amount)}</span>
-                  {scope === 'outside_reviewed_period' && (
-                    <span className="ec-muted">
-                      {' '}
-                      ·{' '}
-                      {row.fields['Spender type'] === 'PTU'
-                        ? 'Party unit'
-                        : row.fields['Spender type'] === 'PCF'
-                          ? 'Political committee or fund'
-                          : (row.fields['Spender type'] ?? 'Filer type not reported')}{' '}
-                      · {row.fields['For /Against'] ?? 'Position not reported'}
-                    </span>
+            {read.data.rows.map((row) => {
+              const id = `independent:${file?.snapshot_id}:${row.row_number}`;
+              const title = `${row.fields.Spender ?? 'Spender not reported'} · ${dateLabel(row.fields.Date)} · ${moneyLabel(row.fields.Amount)}`;
+              return (
+                <li
+                  key={row.row_number}
+                  className={mode.active && ready ? 'ec-payment-selecting' : undefined}
+                >
+                  {mode.active && ready && (
+                    <input
+                      type="checkbox"
+                      data-report-choice={mode.choiceId}
+                      aria-label={'Select ' + title}
+                      checked={picks.some((r) => r.id === id)}
+                      onChange={(e) =>
+                        setSelection({
+                          key,
+                          rows: e.target.checked
+                            ? [...picks, { id, title }]
+                            : picks.filter((r) => r.id !== id),
+                        })
+                      }
+                    />
                   )}
-                </span>
-                <button className="ec-link" onClick={() => onRecord(row)}>
-                  View source
-                </button>
-              </li>
-            ))}
+                  <span>
+                    <span className="ec-date">{dateLabel(row.fields.Date)}</span> ·{' '}
+                    <strong>{row.fields.Spender ?? 'Spender not reported'}</strong> ·{' '}
+                    <span className="ec-number">{moneyLabel(row.fields.Amount)}</span>
+                    {scope === 'outside_reviewed_period' && (
+                      <span className="ec-muted">
+                        {' '}
+                        ·{' '}
+                        {row.fields['Spender type'] === 'PTU'
+                          ? 'Party unit'
+                          : row.fields['Spender type'] === 'PCF'
+                            ? 'Political committee or fund'
+                            : (row.fields['Spender type'] ?? 'Filer type not reported')}{' '}
+                        · {row.fields['For /Against'] ?? 'Position not reported'}
+                      </span>
+                    )}
+                  </span>
+                  <button className="ec-link" onClick={() => onRecord(row)}>
+                    View source
+                  </button>
+                </li>
+              );
+            })}
           </ul>
           <Pager
             label="Payment pages"

@@ -940,6 +940,7 @@ def outside_records(
     spender_type=None,
     direction=None,
     scope="attributed",
+    record_numbers=None,
 ):
     context, election, race, _, _, release, _ = _context(
         db, election_key, race_id, snapshot_id, version
@@ -970,6 +971,8 @@ def outside_records(
         filters.append(outside._category() == spender_type)
     if direction is not None:
         filters.append(outside._direction() == direction)
+    if record_numbers is not None:
+        filters.append(R.row_number.in_(record_numbers))
     total = db.execute(select(func.count()).select_from(R).where(*filters)).scalar_one()
     rows = db.scalars(
         select(R).where(*filters).order_by(R.row_number).limit(limit).offset(offset)

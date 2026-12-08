@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from alethical.api.services import election_finance_reads as reads
 from alethical.db import models as m
 from alethical.db.session import get_engine
-from alethical.api.services import finance_versions
+from alethical.api.services import finance_investigations, finance_versions
 from alethical.pipeline import election_account_reviews as reviews
 from alethical.pipeline.election_comparison import archive_source, ComparisonImportError
 from alethical.tests.test_election_comparison_storage import MemoryStore
@@ -410,6 +410,38 @@ def test_outside_money_requires_exact_account_dates_and_retains_missing_values(
         row["resolution"] == "checked_account_and_period" for row in page["rows"]
     )
     assert page["payment_source"] == data["payment_source"]
+
+
+def test_report_keeps_only_selected_payments_in_pinned_race_group(
+    finance_api, finance_db, comparison
+):
+    data = _data(finance_api)
+    source = data["payment_source"]
+    scope = {
+        "kind": "race_payments",
+        "election_key": KEY,
+        "race_id": RACE,
+        "candidate_id": "a",
+        "snapshot_id": data["snapshot_id"],
+        "scope": "attributed",
+        "spender_type": "PCF",
+        "direction": "For",
+    }
+    prefix = f"independent:{source['snapshot_id']}:"
+    found = finance_investigations.resolve_findings(
+        finance_db, scope, data["version"], [prefix + "9", prefix + "10"]
+    )
+    assert found["source_version"] == data["version"]
+    assert [item["id"] for item in found["findings"]] == [prefix + "9"]
+    record = found["findings"][0]
+    assert (
+        record["citations"][0]["locator"] == "Independent expenditure file · Record 9"
+    )
+    assert record["citations"][0]["source_version"] == source["content_hash"]
+    assert record["export_rows"]["payment"][0]["amount"] == record["fields"]["Amount"]
+    assert not finance_investigations.resolve_findings(
+        finance_db, scope, data["version"], ["independent:other:9"]
+    )["findings"]
 
 
 def test_withdrawal_invalidates_version_and_removes_attribution(
