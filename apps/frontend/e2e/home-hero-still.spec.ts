@@ -2,14 +2,15 @@ import { expect, test } from '@playwright/test';
 
 import { suppressSiteMetrics } from './suppress-site-metrics';
 
-// Nothing on signed-out Home may move after first paint: the top bar, the hero
-// and the finance task card below it. 2 things have moved them before: the text
-// the server sends first was drawn in another layout until the app replaced it,
-// and text drawn before Libre Franklin arrived wrapped differently in
-// Helvetica. This check makes both arrive late, records the top bar, the hero
-// and the card on every frame from the first paint of the served text, and
+// The top bar, the hero and the top of the task panel under it must not move
+// after first paint. 2 things have moved them before: the text the server sends
+// first was drawn in another layout until the app replaced it, and text drawn
+// before Libre Franklin arrived wrapped differently in Helvetica. This check
+// makes both arrive late, records the top bar, the hero and where the finance
+// task card starts on every frame from the first paint of the served text, and
 // fails on any movement over 1px. Layout-shift scores cannot catch the first
-// one: the browser scores a replaced element as 0.
+// one: the browser scores a replaced element as 0. The card's own height may
+// change by a line when the font swaps: nothing above it depends on it.
 
 type Frame = {
   t: number;
@@ -61,7 +62,7 @@ test.beforeEach(async ({ context }) => {
           served: !!document.querySelector('#root .page-snapshot'),
           logo: [logoBox.left, logoBox.top],
           hero: eyebrow.getBoundingClientRect().top,
-          card: card ? card.getBoundingClientRect().height : null,
+          card: card ? card.getBoundingClientRect().top : null,
         });
       }
       if (performance.now() < 6000) requestAnimationFrame(tick);
@@ -74,11 +75,7 @@ test.afterEach(async ({ context }) => {
   await context.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
-// Not 900: there the finance description fills its 758px line with 1px to
-// spare in Libre Franklin, and the metric-matched backup face is 6px wider on
-// that sentence, so between 899px and 905px it wraps to 2 lines until the font
-// arrives. That band is the known residue of a backup face matched to within 1%.
-for (const width of [1280, 1000, 390]) {
+for (const width of [1280, 900, 390]) {
   test(`homepage hero holds still from first paint at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');

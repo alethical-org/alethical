@@ -243,12 +243,14 @@ export async function runReaderChecks(options) {
       activeCheck = 'research-link-opens-article';
       await article.click();
       await expect(page).toHaveURL(/\/blog\/research\/[^/?]+(?:\?[^#]*)?$/);
-      activeCheck = 'research-article-has-title-and-return-link';
+      activeCheck = 'research-article-has-title';
       await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
       const returnLink = page
         .getByRole('link', { name: 'Back to Research reports', exact: true })
         .first();
+      activeCheck = 'research-article-has-return-link';
       await expect(returnLink).toBeVisible();
+      activeCheck = 'research-return-link-opens-collection';
       await returnLink.click();
       await expect(page).toHaveURL(/\/blog(?:\/research)?(?:\?[^#]*)?$/);
     });
