@@ -309,6 +309,11 @@ def test_report_preserves_exact_name_row_source_and_scoped_filters(
     assert result["source_version"] == data["release_id"]
     (record,) = result["findings"]
     assert record["id"] == key
+    prefix = "independent:" if role == "independent_vendor" else ""
+    assert (
+        record["evidence_key"]
+        == f"{prefix}{evidence['snapshot_id']}:{payment['record_number']}"
+    )
     assert record["fields"] == dict(payment["excerpt"])
     assert record["citations"][0]["source_url"] == evidence["source_url"]
     assert record["citations"][0]["locator"].endswith(str(payment["record_number"]))

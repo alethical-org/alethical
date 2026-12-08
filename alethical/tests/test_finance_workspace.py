@@ -976,3 +976,38 @@ def test_report_assembly_previews_then_saves_one_dated_version_atomically(
     listed = api("GET", "/reports?status=saved").json()["data"]["items"][0]
     assert [x["version"] for x in listed["versions"]] == [2, 1]
     assert api("GET", "/summary").json()["data"]["report_count"] == 1
+
+
+def test_same_payment_from_two_lists_keeps_each_lists_source_id(monkeypatch):
+    from alethical.api.finance_workspace_schemas import Selection
+
+    draft = evidence.empty()
+    requests = []
+
+    def resolve(db, scope, version, ids):
+        kind = scope["kind"]
+        requests.append((kind, set(ids)))
+        row = finding(kind + ":11", "203.86")
+        row["evidence_key"] = "shared-snapshot:11"
+        return {"scope": scope, "source_version": "held", "findings": [row], "gaps": []}
+
+    monkeypatch.setattr(evidence, "canonical", resolve)
+    groups = [
+        Selection.model_validate(
+            {
+                "context": {**context(kind), "scope": {"kind": kind}},
+                "mode": "selected",
+                "ids": [kind + ":11"],
+                "source_version": "held",
+            }
+        )
+        for kind in ("race_payments", "printed_payments")
+    ]
+    evidence.add_groups(None, draft, groups, [])
+    assert len(draft["findings"]) == 1
+    requests.clear()
+    evidence.updated(None, draft)
+    assert requests == [
+        ("race_payments", {"race_payments:11"}),
+        ("printed_payments", {"printed_payments:11"}),
+    ]

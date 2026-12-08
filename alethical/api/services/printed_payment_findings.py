@@ -73,6 +73,9 @@ def resolve(db, scope, version, ids):
         key = f"{printed.dataset.value}:{snapshot}:{row.row_number}"
         if requested is not None and key not in requested:
             continue
+        evidence_key = f"{snapshot}:{row.row_number}"
+        if selected.role == "independent_vendor":
+            evidence_key = f"independent:{evidence_key}"
         facts = dict(excerpt)
         receipt = selected.role in {"employer", "contributor"}
         payer = (
@@ -95,6 +98,7 @@ def resolve(db, scope, version, ids):
         if original:
             citations.append(original.model_dump(mode="json"))
         export = {
+            "evidence_key": evidence_key,
             "payer": payer,
             "payer_registration": facts.get("Contrib Reg Num")
             if receipt
@@ -114,7 +118,7 @@ def resolve(db, scope, version, ids):
         findings.append(
             {
                 "id": key,
-                "evidence_key": key,
+                "evidence_key": evidence_key,
                 "kind": "contribution" if receipt else "payment",
                 "title": f"{payer or 'Payer not reported'} → {payee or 'Payee not reported'}",
                 "fields": facts,
