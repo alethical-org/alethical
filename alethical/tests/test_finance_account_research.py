@@ -7,6 +7,7 @@ from decimal import Decimal
 from sqlalchemy import select
 
 from alethical.api.services import finance_pcr_accounts as pcr
+from alethical.api.services import investigation_research as research
 from alethical.db import models as m
 from alethical.tests.finance_fixtures import finance_api, finance_db  # noqa: F401
 from alethical.tests.test_identity_confirmations import board, gift  # noqa: F401
@@ -63,6 +64,26 @@ def test_board_source_categories_and_pinned_page(
         version=direct["source_version"],
     )
     assert next_page["rows"][0]["key"] != direct["rows"][0]["key"]
+    for tab, category, query in (
+        ("expenditures", "purchases", "Union Print"),
+        ("contributions", "pacs", "Fund as filed"),
+    ):
+        displayed = read(tab=tab, category=category, q=query)
+        scope = {
+            "kind": "research",
+            "topic": "campaign-finance",
+            "tab": tab,
+            "year": 2026,
+            "q": query,
+            "account_list": {"category": category},
+        }
+        frozen = research.resolve_findings(
+            finance_db, scope, displayed["source_version"]
+        )
+        assert {row["id"] for row in frozen["findings"]} == {
+            f"campaign-finance:{tab}:{row['key']}" for row in displayed["rows"]
+        }
+        assert all(row["citations"] for row in frozen["findings"])
     assert (
         finance_api.get(
             "/api/v1/finance/investigations/account-research",
@@ -70,6 +91,44 @@ def test_board_source_categories_and_pinned_page(
         ).status_code
         == 409
     )
+
+
+def test_report_directory_uses_the_same_year_category_and_name(
+    finance_db, finance_api, board
+):
+    snapshot = _filings_snapshot(finance_db, filer_count=3)
+    _filer(finance_db, snapshot, "10001", name="Shared candidate")
+    _filer(finance_db, snapshot, "10002", name="Other candidate")
+    _filer(
+        finance_db,
+        snapshot,
+        "20001",
+        name="Shared party",
+        kind=m.CampaignFinanceFilerKind.party_unit,
+    )
+    finance_db.flush()
+    year = date.today().year
+    displayed = page(
+        finance_api,
+        "account-research",
+        tab="candidate-committees",
+        year=year,
+        q="Shared",
+    )
+    assert [row["registration"] for row in displayed["rows"]] == ["10001"]
+    scope = {
+        "kind": "research",
+        "topic": "campaign-finance",
+        "tab": "committees-and-pacs",
+        "year": year,
+        "q": "Shared",
+        "account_list": {"category": "candidate-committees"},
+    }
+    frozen = research.resolve_findings(finance_db, scope, displayed["report_version"])
+    assert [row["id"] for row in frozen["findings"]] == [
+        "campaign-finance:committees-and-pacs:10001"
+    ]
+    assert frozen["findings"][0]["citations"]
 
 
 def test_possible_transfer_keeps_both_source_rows_out_of_confirmed_total(

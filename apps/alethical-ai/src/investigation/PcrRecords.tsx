@@ -138,7 +138,7 @@ export function PcrRecords({
   );
   const pick = (r: Row) =>
     sel.box(
-      gifts || r.report_key
+      (gifts ? r.key != null : r.report_key)
         ? reportTopic + ':' + reportTab + ':' + (gifts ? r.key : r.report_key)
         : undefined,
       r.name || r.printed || r.year + ' ' + label(r.kind),
@@ -319,11 +319,9 @@ export function PcrRecords({
               ]}
               rows={d.rows.map((r) => ({
                 key: r.year + r.kind,
+                pick: pick(r),
                 cells: [
-                  <>
-                    {pick(r)}
-                    {r.year}
-                  </>,
+                  <>{r.year}</>,
                   label(r.kind),
                   usd(r.amount),
                   r.count?.toLocaleString('en-US') ?? 'Not printed',
@@ -345,11 +343,9 @@ export function PcrRecords({
             columns={['Date', 'Contributor', 'Participating committee', 'Amount', 'Source']}
             rows={d.rows.map((r) => ({
               key: String(r.key),
+              pick: pick(r),
               cells: [
-                <>
-                  {pick(r)}
-                  {day(r.date)}
-                </>,
+                <>{day(r.date)}</>,
                 <RecordLink
                   to={
                     r.name
@@ -393,16 +389,15 @@ export function PcrRecords({
             ]}
             rows={d.rows.map((r, i) => ({
               key: [r.year, r.registration, r.row, i].join('-'),
+              pick: pick(r),
               cells: [
                 history ? (
                   <strong>
-                    {pick(r)}
                     {r.year}
                     {r.year === year ? ' · Selected year' : ''}
                   </strong>
                 ) : (
                   <>
-                    {pick(r)}
                     <RecordLink
                       to={r.registration ? committeePage(r.registration, d.year, 'pcr') : null}
                     >
@@ -445,6 +440,10 @@ export function PcrRecords({
         inert={read.retainedQuery !== null}
         aria-hidden={read.retainedQuery !== null || undefined}
       >
+        {tab !== 'overview' &&
+          !(tab === 'sources-and-coverage' && d?.coverage) &&
+          d?.rows.some((r) => (gifts ? r.key != null : r.report_key)) &&
+          sel.control}
         {body}
         {sel.bar}
         {d?.rows.length === 0 &&

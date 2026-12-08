@@ -1,3 +1,4 @@
+import { useReportSelection } from '../../workspace/useReportSelection';
 import { useId, useState } from 'react';
 import { useRead } from '../../api/read';
 import { useResearchSession } from '../../auth/session';
@@ -71,7 +72,7 @@ function Chart({
   here: string;
   showExpenditure: boolean;
 }) {
-  const { canUseWorkspace, email } = useResearchSession();
+  const { email } = useResearchSession();
   const selectionKey =
     'filing-flow-selection:' + JSON.stringify([email, here, chart.source_version]);
   const [choice, select] = useState<{ key: string; ids: string[] }>();
@@ -79,6 +80,14 @@ function Chart({
   const selected: string[] = Array.isArray(previous)
     ? previous.filter((v): v is string => typeof v === 'string')
     : [];
+  const mode = useReportSelection(
+    selectionKey,
+    () => {
+      saveDraft(selectionKey, []);
+      select({ key: selectionKey, ids: [] });
+    },
+    'filing-flow',
+  );
   const payment = chart.findings.find((r) => r.id === 'payment');
   const purpose = chart.findings.find((r) => r.id === 'purpose');
   const active = chart.findings.filter((r) => selected.includes(r.id));
@@ -91,14 +100,16 @@ function Chart({
   }
   return (
     <>
+      {!!chart.findings.length && mode.control}
       <ol className="filing-flow-edges" aria-label="Reported relationships">
         {chart.findings.map(({ id, fields: f, citations }) => {
           const cash = f.cash != null && f.in_kind != null;
           return (
-            <li className={canUseWorkspace ? 'has-picker' : ''} key={id}>
-              {canUseWorkspace && (
+            <li className={mode.active ? 'has-picker' : ''} key={id}>
+              {mode.active && (
                 <label className="filing-flow-pick">
                   <input
+                    data-report-choice={mode.choiceId}
                     type="checkbox"
                     aria-label={`Select ${f.from_name} · ${f.relationship} · ${f.to_name}`}
                     checked={selected.includes(id)}
@@ -156,9 +167,10 @@ function Chart({
           <p>One payment from Schedule B3</p>
           <div className="filing-flow-expense-row">
             <div>
-              {canUseWorkspace && (
+              {mode.active && (
                 <label className="filing-flow-pick">
                   <input
+                    data-report-choice={mode.choiceId}
                     type="checkbox"
                     aria-label="Select expenditure row"
                     checked={selected.includes(payment.id)}
@@ -211,9 +223,10 @@ function Chart({
           </div>
         </section>
       )}
-      {canUseWorkspace && active.length > 0 && (
+      {mode.active && active.length > 0 && (
         <div className="filing-flow-save">
           <KeepFindings
+            onSaved={mode.onSaved}
             context={{
               question: title,
               scope: chart.scope,

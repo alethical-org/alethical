@@ -154,6 +154,8 @@ it('keeps the two parties, periods and contributing rows distinct, down to the o
   await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
   expect(document.body.querySelector('[role=dialog]')).toBeNull();
   expect(document.activeElement).toBe(evidence);
+  expect(host.querySelector('input[type=checkbox]')).toBeNull();
+  await click(byText('button', 'Select for Report'));
   await click(host.querySelector('input[type=checkbox]')!);
   expect(host.textContent).toContain('1 selected');
   await click(byText('button', 'Clear'));

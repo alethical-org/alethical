@@ -1,5 +1,6 @@
 import { hrefFor } from '../routes';
 import type { ReactNode } from 'react';
+import type { AccountPick } from './AccountSelection';
 import { Link, useLocation } from '../router';
 import { withFrom } from '../returnContext';
 import { useLiveSearch } from '../search/useLiveSearch';
@@ -70,11 +71,6 @@ export function SearchNames({
         />
       </label>
       <button type="submit">Search</button>
-      {draft && (
-        <button type="button" onClick={() => now('')}>
-          Clear search
-        </button>
-      )}
     </form>
   );
 }
@@ -83,34 +79,63 @@ export function DataGrid({
   rows,
 }: {
   columns: string[];
-  rows: { key: string; cells: ReactNode[] }[];
+  rows: { key: string; pick?: AccountPick | null | false; cells: ReactNode[] }[];
 }) {
+  const picks = rows.flatMap((row) => (row.pick ? [row.pick] : []));
+  const selecting = picks.length > 0;
+  const checked = selecting && picks.every((pick) => pick.checked);
   return (
-    <table className="acct-grid">
-      <thead>
-        <tr>
-          {columns.map((c) => (
-            <th key={c} scope="col">
-              {c}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.key}>
-            {r.cells.map((cell, i) => (
-              <td key={columns[i]}>
-                <span className="acct-cell-label" aria-hidden="true">
-                  {columns[i]}
-                </span>
-                {cell}
-              </td>
+    <>
+      {selecting && (
+        <label className="inv-research-pick acct-page-select">
+          <input
+            type="checkbox"
+            checked={checked}
+            ref={(el) => {
+              if (el) el.indeterminate = !checked && picks.some((pick) => pick.checked);
+            }}
+            onChange={(event) =>
+              picks[0].select(
+                picks.map((pick) => pick.choice),
+                event.target.checked,
+              )
+            }
+          />
+          Select all on this page
+        </label>
+      )}
+      <table className={selecting ? 'acct-grid acct-selecting' : 'acct-grid'}>
+        <thead>
+          <tr>
+            {selecting && (
+              <th scope="col" className="acct-pick">
+                <span className="sr-only">Select</span>
+              </th>
+            )}
+            {columns.map((c) => (
+              <th key={c} scope="col">
+                {c}
+              </th>
             ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key}>
+              {selecting && <td className="acct-pick">{r.pick && r.pick.control}</td>}
+              {r.cells.map((cell, i) => (
+                <td key={columns[i]}>
+                  <span className="acct-cell-label" aria-hidden="true">
+                    {columns[i]}
+                  </span>
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   );
 }
 export function PageButtons({

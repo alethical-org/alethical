@@ -174,7 +174,11 @@
   margin: 0;
   min-width: 0;
 }
+.inv-mobile-record-title:has(.inv-research-pick) {
+  justify-content: flex-start;
+}
 .inv-mobile-record-title .inv-research-pick {
+  order: -1;
   box-sizing: border-box;
   min-width: 44px;
   height: 44px;

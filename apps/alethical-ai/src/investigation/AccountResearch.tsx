@@ -70,6 +70,7 @@ const subs: Record<string, string> = {
 type Measure = { records: number; amount: string | null; missing: number };
 type AR = {
   source_version?: string;
+  report_version?: string;
   rows: {
     key?: number;
     name?: string;
@@ -154,6 +155,7 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
   const all = a.view === 'all-accounts' && tab === 'overview';
   const isDirectory = all || ['pacs', 'candidate-committees', 'party-units'].includes(tab);
   const kind = a.kind || (tab === 'expenditures' ? 'purchases' : '');
+  const contributionRows = tab === 'contributions' && Boolean(kind || a.q.trim());
   const flows =
     tab === 'contributions' &&
     (kind === 'between' || a.view === 'out-of-state' || kind === 'out-of-state');
@@ -165,7 +167,7 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
       ? apiPath(['finance', 'investigations', 'account-research'], {
           tab: all ? 'all-accounts' : tab,
           year,
-          category: all ? a.account_type : kind,
+          category: all ? a.account_type : kind || (contributionRows ? 'all' : ''),
           version: offset ? a.version : undefined,
           subtype: a.subtype,
           q: a.q,
@@ -179,8 +181,15 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
   const selection = useAccountSelection(
     'campaign-finance',
     selectionTab,
-    d?.source_version,
-    isDirectory ? undefined : year,
+    d?.report_version || d?.source_version,
+    year,
+    {
+      category: isDirectory ? (all ? a.account_type : tab) : kind || 'all',
+      subtype: isDirectory ? a.subtype : '',
+      query: a.q,
+      sort: !isDirectory && sort === 'amount' ? sort : undefined,
+      total: d?.total ?? null,
+    },
   );
   const goPage = (n: number, version?: string) =>
     set(
@@ -386,8 +395,14 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                 (!isDirectory || pcr) &&
                 !approved &&
                 !flows &&
-                !!(pcr || kind) && (
-                  <label>
+                (pcr || kind || tab === 'contributions') && (
+                  <label
+                    className={
+                      !pcr && tab === 'contributions' && !contributionRows
+                        ? 'acct-sort-reserved'
+                        : undefined
+                    }
+                  >
                     Sort by
                     <select
                       value={sort}
@@ -557,6 +572,7 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                         {d.total?.toLocaleString('en-US') ?? 'No'} registered accounts · {year}
                       </p>
                       {saveSearch}
+                      {d.rows.some((r) => r.registration) && selection.control}
                       <DataGrid
                         columns={[
                           'Name',
@@ -567,20 +583,18 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                         ]}
                         rows={d.rows.map((r) => ({
                           key: r.registration!,
+                          pick: selection.box(
+                            r.registration
+                              ? 'campaign-finance:committees-and-pacs:' + r.registration
+                              : undefined,
+                            r.name || r.registration!,
+                          ),
                           cells: [
-                            <>
-                              {selection.box(
-                                'campaign-finance:committees-and-pacs:' + r.registration,
-                                r.name || r.registration!,
-                              )}
-                              <RecordLink
-                                to={
-                                  r.registration ? committeePage(r.registration, year) : undefined
-                                }
-                              >
-                                {r.name}
-                              </RecordLink>
-                            </>,
+                            <RecordLink
+                              to={r.registration ? committeePage(r.registration, year) : undefined}
+                            >
+                              {r.name}
+                            </RecordLink>,
                             r.registration,
                             ...(tab === 'pacs' || all
                               ? [
@@ -608,7 +622,7 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                       />
                     </>
                   )}
-                  {d && tab === 'contributions' && !kind && (
+                  {d && tab === 'contributions' && !contributionRows && (
                     <>
                       <h2>By who gave</h2>
                       {saveSearch}
@@ -682,7 +696,7 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                       />
                     </>
                   )}
-                  {d && (tab === 'expenditures' || (tab === 'contributions' && kind)) && (
+                  {d && (tab === 'expenditures' || contributionRows) && (
                     <>
                       <h2>
                         {incoming[kind] ||
@@ -697,6 +711,9 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                         {d.measure?.missing ? ' · ' + d.measure.missing + ' amounts missing' : ''}
                       </p>
                       {saveSearch}
+                      {kind !== 'independent' &&
+                        d.rows.some((r) => r.key != null) &&
+                        selection.control}
                       <DataGrid
                         columns={[
                           'Date',
@@ -707,15 +724,14 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                         ]}
                         rows={d.rows.map((r) => ({
                           key: String(r.key),
+                          pick:
+                            kind !== 'independent' &&
+                            selection.box(
+                              r.key != null ? 'campaign-finance:' + tab + ':' + r.key : undefined,
+                              r.payee || r.payer || 'Filed record',
+                            ),
                           cells: [
-                            <>
-                              {kind !== 'independent' &&
-                                selection.box(
-                                  'campaign-finance:' + tab + ':' + r.key,
-                                  r.payee || r.payer || 'Filed record',
-                                )}
-                              {day(r.date)}
-                            </>,
+                            day(r.date),
                             <RecordLink
                               to={
                                 r.payer_id

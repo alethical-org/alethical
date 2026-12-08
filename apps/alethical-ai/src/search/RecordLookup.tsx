@@ -216,21 +216,6 @@ export function RecordLookup({ dashboard = false }: { dashboard?: boolean }) {
           Search
         </button>
       </form>
-      {draft && (
-        <button
-          type="button"
-          className="f-link lookup-clear"
-          onClick={() => {
-            type('');
-            apply('');
-            setOpen(false);
-            document.getElementById(field)?.focus();
-            submitNumber('');
-          }}
-        >
-          Clear search
-        </button>
-      )}
       {path && (read.loading || read.updating) && <p role="status">Searching…</p>}
       {path && (read.failed || data?.partial) && (
         <p role="alert">

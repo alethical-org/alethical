@@ -98,18 +98,6 @@ export function DonorLookup({
           </label>
         </ResearchFilterPanel>
       </form>
-      {draft && (
-        <button
-          type="button"
-          className="f-link"
-          onClick={() => {
-            type('');
-            apply('');
-          }}
-        >
-          Clear search
-        </button>
-      )}
       {path && result.loading && <p role="status">Searching…</p>}
       {path && (result.failed || result.data?.state === 'unavailable') && (
         <p role="alert">

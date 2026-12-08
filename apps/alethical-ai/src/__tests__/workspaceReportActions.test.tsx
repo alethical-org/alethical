@@ -1,4 +1,5 @@
-import { act } from 'react';
+import { act, useState } from 'react';
+import { useReportSelection } from '../workspace/useReportSelection';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -392,6 +393,58 @@ describe('private report actions', () => {
     expect(requests[1].add_groups).toEqual([
       { context: ctx, source_version: 'release-2', mode: 'all_filtered' },
     ]);
+  });
+  it('keeps picks through a failed add, then closes selection and returns focus after retry', async () => {
+    let writes = 0;
+    fetcher.mockImplementation(async (_url, init) => {
+      if (init.method !== 'PUT') return json({ items: [report], next_cursor: null });
+      writes++;
+      return writes === 1 ? new Response(null, { status: 500 }) : json(report);
+    });
+    function Results() {
+      const [picked, change] = useState(false);
+      const mode = useReportSelection('retry-test', () => change(false));
+      return (
+        <section>
+          {mode.control}
+          {mode.active && (
+            <>
+              <input
+                type="checkbox"
+                data-report-choice={mode.choiceId}
+                aria-label="Select payment"
+                checked={picked}
+                onChange={(event) => change(event.target.checked)}
+              />
+              <KeepFindings
+                context={ctx}
+                sourceVersion="version"
+                findings={picked ? [{ id: 'payment', title: 'Payment' }] : []}
+                onSaved={mode.onSaved}
+              />
+            </>
+          )}
+        </section>
+      );
+    }
+    await act(async () => root.render(<Results />));
+    await click('Select for Report');
+    const row = host.querySelector<HTMLInputElement>('[aria-label="Select payment"]')!;
+    expect(document.activeElement).toBe(row);
+    await act(async () => row.click());
+    await click('Add to My reports (1)');
+    await click('Add 1 finding');
+    expect(host.querySelector('dialog')?.textContent).toContain('Couldn’t add findings');
+    expect(row.checked).toBe(true);
+    await click('Try again');
+    expect(writes).toBe(2);
+    expect(host.textContent).toContain('Saved to Printing June');
+    expect(host.querySelector('input[type=checkbox]')).toBeNull();
+    expect(document.activeElement?.textContent).toBe('Select for Report');
+    await click('Select for Report');
+    expect(host.querySelector<HTMLInputElement>('input[type=checkbox]')!.checked).toBe(false);
+    await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    expect(document.activeElement?.textContent).toBe('Select for Report');
   });
   it('keeps retry identity after an ambiguous failure', async () => {
     const keys: string[] = [];

@@ -1,3 +1,4 @@
+import { useReportSelection } from '../workspace/useReportSelection';
 import { useEffect, useRef, useState } from 'react';
 import {
   rankingPageSize as pageSize,
@@ -321,6 +322,7 @@ export function DashboardRankings({
     saveDraft(scopeKey, rows);
     setSelection({ scope: scopeKey, rows });
   };
+  const mode = useReportSelection(scopeKey, () => choose([]));
   const pageLink = (next: number) => {
     const p = new URLSearchParams(location.search);
     if (sourceVersion) p.set('rankVersion', sourceVersion);
@@ -420,6 +422,7 @@ export function DashboardRankings({
             {recordView ? (
               <section className="rank-group">
                 <h2>{answer.title || 'Underlying records'}</h2>
+                {!!answer.records?.length && sourceVersion && mode.control}
                 {answer.records.length ? (
                   <DashboardRankingsRecords
                     key={path}
@@ -427,7 +430,8 @@ export function DashboardRankings({
                     kind={kind}
                     group={group}
                     measure={measure}
-                    editable={canUseWorkspace && !!sourceVersion}
+                    editable={mode.active && !!sourceVersion}
+                    choiceId={mode.choiceId}
                     picks={new Set(picks.map((p) => p.id))}
                     toggle={(f, checked) =>
                       choose(
@@ -489,7 +493,7 @@ export function DashboardRankings({
                 {next && <Link to={pageLink(offset + pageSize)}>Next</Link>}
               </nav>
             )}
-            {recordView && canUseWorkspace && sourceVersion && answer.total > 0 && (
+            {recordView && mode.active && sourceVersion && answer.total > 0 && (
               <section
                 ref={bar}
                 className="discovery-selection"
@@ -514,10 +518,10 @@ export function DashboardRankings({
                   </>
                 )}
                 <KeepFindings
+                  onSaved={mode.onSaved}
                   context={context}
                   sourceVersion={sourceVersion}
                   findings={picks}
-                  assembly
                   allFilteredCount={answer.total}
                 />
               </section>

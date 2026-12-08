@@ -1,48 +1,85 @@
-import { useState } from 'react';
+import { useReportSelection } from '../workspace/useReportSelection';
+import { useState, type ReactNode } from 'react';
 import { useResearchSession } from '../auth/session';
 import { useLocation } from '../router';
 import { readDraft, saveDraft } from '../ui/drafts';
 import { KeepFindings, type FindingChoice } from '../workspace/actions';
+
+export interface AccountPick {
+  choice: FindingChoice;
+  checked: boolean;
+  control: ReactNode;
+  select: (choices: FindingChoice[], checked: boolean) => void;
+}
 
 export function useAccountSelection(
   topic: string,
   tab: string,
   version: string | undefined,
   year?: number,
+  list?: { category: string; subtype: string; query: string; sort?: string; total: number | null },
 ) {
-  const { canUseWorkspace, email } = useResearchSession();
+  const { email } = useResearchSession();
   const loc = useLocation();
   const params = new URLSearchParams(loc.search);
   params.delete('offset');
   params.delete('version');
+  params.delete('select');
   const position = loc.pathname + (params.size ? '?' + params : '');
-  const scope = { kind: 'research', topic, tab, ...(year ? { year } : {}) };
+  const scope = {
+    kind: 'research',
+    topic,
+    tab,
+    ...(year ? { year } : {}),
+    ...(list
+      ? {
+          account_list: { category: list.category, subtype: list.subtype },
+          q: list.query,
+          ...(list.sort ? { sort: list.sort } : {}),
+        }
+      : {}),
+  };
   const key = JSON.stringify(['account-selection', email, position, version]);
   const [draft, setDraft] = useState<{ key: string; rows: FindingChoice[] }>({ key: '', rows: [] });
   const rows = draft.key === key ? draft.rows : readDraft<FindingChoice[]>(key) || [];
-  function box(id: string | undefined, title: string) {
-    if (!canUseWorkspace || !version || !id) return null;
-    return (
-      <label className="inv-research-pick">
-        <input
-          type="checkbox"
-          aria-label={'Select ' + title}
-          checked={rows.some((r) => r.id === id)}
-          onChange={(e) => {
-            const picked = rows.filter((r) => r.id !== id);
-            if (e.target.checked) picked.push({ id, title });
-            saveDraft(key, picked);
-            setDraft({ key, rows: picked });
-          }}
-        />
-      </label>
-    );
+  const mode = useReportSelection(key, () => {
+    saveDraft(key, []);
+    setDraft({ key, rows: [] });
+  });
+  function apply(choices: FindingChoice[], checked: boolean) {
+    const ids = new Set(choices.map((choice) => choice.id));
+    const picked = rows.filter((row) => !ids.has(row.id));
+    if (checked) picked.push(...choices);
+    saveDraft(key, picked);
+    setDraft({ key, rows: picked });
+  }
+  function box(id: string | undefined, title: string): AccountPick | null {
+    if (!mode.active || !version || !id) return null;
+    const choice = { id, title };
+    const checked = rows.some((row) => row.id === id);
+    return {
+      choice,
+      checked,
+      select: apply,
+      control: (
+        <label className="inv-research-pick">
+          <input
+            data-report-choice={mode.choiceId}
+            type="checkbox"
+            aria-label={'Select ' + title}
+            checked={checked}
+            onChange={(event) => apply([choice], event.target.checked)}
+          />
+        </label>
+      ),
+    };
   }
   const bar =
-    canUseWorkspace && version && rows.length ? (
+    mode.active && version && (rows.length || list?.total) ? (
       <aside aria-label="Report actions" className="discovery-selection inv-topic-selection">
-        <p>{rows.length.toLocaleString('en-US')} selected</p>
+        {!!rows.length && <p>{rows.length.toLocaleString('en-US')} selected</p>}
         <KeepFindings
+          onSaved={mode.onSaved}
           context={{
             question: topic === 'pcr' ? 'PCR program' : 'Campaign finance',
             scope,
@@ -51,8 +88,9 @@ export function useAccountSelection(
           }}
           sourceVersion={version}
           findings={rows}
+          allFilteredCount={list?.total ?? undefined}
         />
       </aside>
     ) : null;
-  return { box, bar };
+  return { box, bar, control: version && mode.control };
 }

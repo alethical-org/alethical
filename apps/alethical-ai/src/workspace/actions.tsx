@@ -30,6 +30,7 @@ export interface KeepProps {
   findings: FindingChoice[];
   allFilteredCount?: number;
   assembly?: boolean;
+  onSaved?: (report: { id: string; title: string }) => void;
 }
 interface KeptGroup {
   context: InvestigationContext;
@@ -57,6 +58,7 @@ function ReportAction({
   findings,
   allFilteredCount,
   assembly,
+  onSaved,
   progress,
 }: KeepProps & { progress: boolean }) {
   const { canUseWorkspace, accessToken, userId } = useResearchSession();
@@ -88,13 +90,13 @@ function ReportAction({
       kept.clear();
       keptOwner = accessToken;
     }
-    if (!canUseWorkspace || progress) return;
+    if (!canUseWorkspace || progress || onSaved) return;
     if (findings.length) kept.set(key, { context, sourceVersion, findings });
     else kept.delete(key);
-  }, [accessToken, canUseWorkspace, context, findings, key, progress, sourceVersion]);
+  }, [accessToken, canUseWorkspace, context, findings, key, progress, onSaved, sourceVersion]);
   if (!canUseWorkspace) return null;
   const older =
-    keptOwner === accessToken
+    !onSaved && keptOwner === accessToken
       ? [...kept.entries()].filter(([k]) => k !== key).map(([, group]) => group)
       : [];
   const olderCount = older.reduce((count, group) => count + group.findings.length, 0);
@@ -184,6 +186,11 @@ function ReportAction({
           progress={progress}
           close={close}
           done={(r) => {
+            if (onSaved) {
+              setOpen(null);
+              onSaved(r);
+              return;
+            }
             setSaved({
               id: r.id,
               title: r.title,
@@ -584,7 +591,11 @@ function DraftPicker({
           )}
         </fieldset>
       )}
-      {(prepareError || error) && <p role="alert">{prepareError || error}</p>}
+      {(prepareError || error) && (
+        <p role="alert">
+          {!progress && !assembly ? 'Couldn’t add findings' : prepareError || error}
+        </p>
+      )}
       {preparing && <p role="status">Saving all filtered records…</p>}
       <div className="wk-actions">
         <button
@@ -596,11 +607,13 @@ function DraftPicker({
         >
           {busy
             ? 'Saving…'
-            : assembly
-              ? 'Save report'
-              : progress
-                ? 'Save progress'
-                : 'Add ' + num.toLocaleString('en-US') + (num === 1 ? ' finding' : ' findings')}
+            : (prepareError || error) && !progress && !assembly
+              ? 'Try again'
+              : assembly
+                ? 'Save report'
+                : progress
+                  ? 'Save progress'
+                  : 'Add ' + num.toLocaleString('en-US') + (num === 1 ? ' finding' : ' findings')}
         </button>
         <button type="button" className="f-btn f-btn-secondary" disabled={writing} onClick={close}>
           Cancel

@@ -40,6 +40,7 @@ export function DashboardRankingsRecords({
   group,
   measure,
   editable,
+  choiceId,
   picks,
   toggle,
 }: {
@@ -48,6 +49,7 @@ export function DashboardRankingsRecords({
   group: string;
   measure: string;
   editable: boolean;
+  choiceId?: string;
   picks: ReadonlySet<string>;
   toggle: (row: Finding, checked: boolean) => void;
 }) {
@@ -142,6 +144,7 @@ export function DashboardRankingsRecords({
                     <td role="cell" className="rank-select">
                       <label>
                         <input
+                          data-report-choice={choiceId}
                           type="checkbox"
                           aria-label={'Select ' + label}
                           checked={picks.has(finding.id)}

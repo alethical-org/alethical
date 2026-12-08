@@ -618,7 +618,7 @@ function CampaignMoneyOverview() {
         <header className="cm-header">
           <div className="cm-intro">
             <h1 tabIndex={-1} className="f-page-title">
-              Campaign money
+              Campaign finance
             </h1>
             <p className="cm-dek">
               Candidate committees, committees and funds, and party units registered in Minnesota,
@@ -708,13 +708,6 @@ function CampaignMoneyOverview() {
                   <h2 ref={resultsHeading} tabIndex={-1}>
                     Results for “{submitted}”
                   </h2>
-                  <button
-                    type="button"
-                    className="f-btn f-btn-secondary"
-                    onClick={() => applySearch('')}
-                  >
-                    Clear search
-                  </button>
                 </div>
               </div>
             )}

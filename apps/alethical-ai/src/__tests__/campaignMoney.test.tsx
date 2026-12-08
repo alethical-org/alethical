@@ -165,6 +165,16 @@ function matchingRegister(url: string) {
   });
 }
 
+async function deleteSearch(input: HTMLInputElement) {
+  input.focus();
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
+}
 describe('Campaign money search across browsing categories', () => {
   it.each(['', 'candidates'])(
     'hides a retained zero count after a missing response in view %s',
@@ -221,11 +231,12 @@ describe('Campaign money search across browsing categories', () => {
     await act(async () => back.click());
     await settle();
     expect(document.activeElement).toBe(container.querySelector('.cm-search-title h2'));
-    const clear = [...container.querySelectorAll<HTMLButtonElement>('button')].find(
-      (button) => button.textContent === 'Clear search',
-    )!;
-    clear.focus();
-    await act(async () => clear.click());
+    expect(
+      [...container.querySelectorAll('button')].some(
+        (button) => button.textContent === 'Clear search',
+      ),
+    ).toBe(false);
+    await deleteSearch(container.querySelector<HTMLInputElement>('#money-name')!);
     await settle();
     expect(document.activeElement).toBe(container.querySelector('#money-name'));
   });
@@ -432,10 +443,12 @@ describe('Campaign money search across browsing categories', () => {
     expect(push).toHaveBeenCalledTimes(1);
     await search('Examples');
     expect(push).toHaveBeenCalledTimes(1);
-    const clear = [...container.querySelectorAll<HTMLButtonElement>('button')].find(
-      (button) => button.textContent === 'Clear search',
-    )!;
-    await act(async () => clear.click());
+    expect(
+      [...container.querySelectorAll('button')].some(
+        (button) => button.textContent === 'Clear search',
+      ),
+    ).toBe(false);
+    await deleteSearch(container.querySelector<HTMLInputElement>('#money-name')!);
     await settle();
     expect(push).toHaveBeenCalledTimes(2);
     expect(location.pathname + location.search).toBe(path);
@@ -644,7 +657,7 @@ describe('Campaign money directory', () => {
   it('lists the register with counts, a committee link, a mark and its sources', async () => {
     await render('/money', () => json(register()));
     const text = container.textContent ?? '';
-    expect(container.querySelector('h1')?.textContent).toBe('Campaign money');
+    expect(container.querySelector('h1')?.textContent).toBe('Campaign finance');
     expect(registerRequests()[0]).toBe(
       `${API}/api/v1/finance/committees?kind=candidate_committee&limit=50&offset=0&status=all`,
     );

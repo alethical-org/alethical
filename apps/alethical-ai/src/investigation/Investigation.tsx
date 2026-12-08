@@ -1,3 +1,4 @@
+import { useReportSelection } from '../workspace/useReportSelection';
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { InvestigationRequest } from './answerRequest';
 import { useResearchSession } from '../auth/session';
@@ -386,8 +387,12 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
     saveDraft(scopeKey, [...rows]);
     setSelection({ scope: scopeKey, rows });
   }
+  const mode = useReportSelection(scopeKey, () => {
+    saveDraft(scopeKey, []);
+    setSelection({ scope: scopeKey, rows: new Map() });
+  });
   const selectionBar = useRef<HTMLElement>(null);
-  const showSelection = Boolean(canUseWorkspace && !retained && a?.source_version && selected.size);
+  const showSelection = Boolean(mode.active && !retained && a?.source_version && selected.size);
   useEffect(() => {
     const bar = selectionBar.current;
     if (!bar || !showSelection || typeof ResizeObserver === 'undefined') return;
@@ -738,6 +743,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                 <FilingMoneyFlow here={position} />
               </Suspense>
             )}
+            {!retained && !!current.length && a.source_version && mode.control}
             {(a.scope?.kind === 'payee' || a.scope?.kind === 'purpose') &&
             current.length > 0 &&
             current.every((f) => f.kind === 'payment') ? (
@@ -752,7 +758,8 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                     ? a.scope.term
                     : null
                 }
-                editable={canUseWorkspace}
+                editable={mode.active}
+                choiceId={mode.choiceId}
                 disabled={retained}
                 selected={selected}
                 toggle={toggleFinding}
@@ -768,9 +775,10 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                 {current.map((f) => (
                   <li className="inv-record" key={f.id}>
                     <header>
-                      {canUseWorkspace ? (
+                      {mode.active ? (
                         <label>
                           <input
+                            data-report-choice={mode.choiceId}
                             type="checkbox"
                             disabled={retained}
                             checked={selected.has(f.id)}
@@ -864,7 +872,7 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                 )}
               </nav>
             )}
-            {canUseWorkspace && !retained && a.source_version && (
+            {mode.active && !retained && a.source_version && (
               <section
                 ref={selectionBar}
                 className="discovery-selection"
@@ -906,10 +914,10 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
                   </>
                 )}
                 <KeepFindings
+                  onSaved={mode.onSaved}
                   context={context}
                   sourceVersion={a.source_version}
                   findings={[...selected.values()]}
-                  assembly
                   allFilteredCount={number}
                 />
               </section>

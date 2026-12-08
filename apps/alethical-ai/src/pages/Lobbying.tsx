@@ -805,16 +805,6 @@ export function Lobbying(_props: { match: RouteMatch }) {
               <h2 ref={resultsHeading} tabIndex={-1}>
                 Results for “{query}”
               </h2>
-              <button
-                type="button"
-                className="f-btn f-btn-secondary"
-                onClick={() => {
-                  changeQuery('');
-                  document.getElementById('lob-name')?.focus();
-                }}
-              >
-                Clear search
-              </button>
             </div>
           </div>
         )}

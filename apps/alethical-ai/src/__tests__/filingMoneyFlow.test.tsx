@@ -177,6 +177,14 @@ describe('source-backed spending chart', () => {
 
   it('keeps the chosen source version and row across Back and rejects stale choices after a source change', () => {
     act(() => root.render(<FilingMoneyFlow here={here} showExpenditure />));
+    expect(host.querySelector('input[type=checkbox]')).toBeNull();
+    act(() => {
+      const start = [...host.querySelectorAll('button')].find(
+        (button) => button.textContent === 'Select for Report',
+      );
+      expect(start).toBeTruthy();
+      start!.click();
+    });
     act(() =>
       host.querySelector<HTMLInputElement>('[aria-label="Select expenditure row"]')!.click(),
     );
