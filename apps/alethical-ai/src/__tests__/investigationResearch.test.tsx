@@ -659,6 +659,55 @@ it('ranks giving separately from refunds and shows incomplete filed amounts', as
   expect(table?.textContent).toContain('Filed-name records');
 });
 
+it("shows a donor's employer spellings 5 at a time and keeps the Donor column wide", async () => {
+  const scope = { ...result('donors', 'individuals'), total: 1, has_more: false };
+  const employers = Array.from(
+    { length: 12 },
+    (_, i) => `Employer ${String(i + 1).padStart(2, '0')}`,
+  );
+  const row = {
+    ...scope.findings[0],
+    title: 'Terry Example',
+    fields: {
+      total_giving: '40',
+      records: 4,
+      cash: '40',
+      cash_count: 4,
+      refunds_covered: true,
+      employer_as_filed: employers.join(' · '),
+      person_id: null,
+    },
+    employers_as_filed: employers,
+    path: '/research/donors?tab=giving-history&subject=Terry',
+  };
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      data: { ...scope, tabs: [{ id: 'individuals', label: 'Individuals' }], findings: [row] },
+    }),
+  );
+  await act(async () => {
+    navigate('/research/donors?tab=individuals&year=2026');
+    root.render(<ResearchTopic topic="donors" />);
+  });
+  await wait();
+  const table = host.querySelector('table');
+  expect(table?.classList.contains('inv-research-individuals')).toBe(true);
+  const cell = () =>
+    Array.from(table?.querySelectorAll('tbody td') ?? []).find((td) =>
+      td.textContent?.includes('Employer 01'),
+    )!;
+  const links = () => Array.from(cell().querySelectorAll('a')).map((a) => a.textContent);
+  expect(links()).toEqual(employers.slice(0, 5));
+  const more = () => cell().querySelector<HTMLButtonElement>('button.inv-employer-more');
+  expect(more()?.textContent).toBe('Show 5 more spellings');
+  await act(async () => more()!.click());
+  expect(links()).toEqual(employers.slice(0, 10));
+  expect(more()?.textContent).toBe('Show 2 more spellings');
+  await act(async () => more()!.click());
+  expect(links()).toEqual(employers);
+  expect(more()).toBeNull();
+});
+
 it('omits report actions on independent spending even when an old URL carries selection mode', async () => {
   vi.stubGlobal('fetch', async () => Response.json({ data: accountResult(0) }));
   await act(async () => {
