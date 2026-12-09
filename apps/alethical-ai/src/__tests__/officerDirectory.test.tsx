@@ -163,3 +163,39 @@ it('says which appointments the page shows and gives group headings no page-only
   expect(headings).toEqual(['Former', 'Service dates not confirmed']);
   expect(el.querySelectorAll('.officer-unconfirmed')).toHaveLength(2);
 });
+it('keeps the range of the rows on screen while the next page loads and after it fails', async () => {
+  let answer: (r: Response) => void = () => {};
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      const u = new URL(url);
+      requests.push(u);
+      if (u.searchParams.get('offset') === '25')
+        return new Promise<Response>((done) => {
+          answer = done;
+        });
+      return new Response(
+        JSON.stringify({
+          data: { findings: rows, scope: {}, source_version: 'test', gaps: [], total: 8481 },
+        }),
+      );
+    }),
+  );
+  await visit('/money/officers');
+  expect(el.textContent).toContain('1–3 of 8,481 appointments');
+  await act(() =>
+    buttons()
+      .find((b) => b.textContent === 'Next')!
+      .click(),
+  );
+  await settle();
+  expect(requests.at(-1)?.searchParams.get('offset')).toBe('25');
+  expect(el.textContent).toContain('Updating results · 1–3 of 8,481 appointments');
+  expect(el.textContent).not.toContain('26–');
+  await act(async () => {
+    answer(new Response('{"detail":"Server error"}', { status: 500 }));
+  });
+  await settle();
+  expect(el.textContent).toContain('Previous results · 1–3 of 8,481 appointments');
+  expect(el.textContent).not.toContain('26–');
+});
