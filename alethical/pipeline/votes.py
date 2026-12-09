@@ -497,6 +497,138 @@ def names_between(text: str, start: int, end_pattern: str) -> tuple[list[str], i
     return names, end
 
 
+# Lines the Senate journal prints at every page break, which pdftotext puts in
+# the middle of the running text: the page number, the "[78TH DAY" or
+# "78TH DAY]" header, "JOURNAL OF THE SENATE" and the sitting's date. None of
+# them is part of a motion, and reading one as the motion printed "10927" or
+# "[65TH DAY" as what a roll call decided.
+_SENATE_PAGE_FURNITURE = re.compile(
+    r"\d+"
+    r"|\[\d+(?:ST|ND|RD|TH) DAY\]?"
+    r"|\d+(?:ST|ND|RD|TH) DAY\]"
+    r"|JOURNAL OF THE SENATE"
+    r"|(?:MON|TUES|WEDNES|THURS|FRI|SATUR|SUN)DAY, [A-Z]+ \d{1,2}, \d{4}"
+)
+# How far back from a roll call its motion is looked for, in characters.
+_SENATE_MOTION_WINDOW = 6000
+_SENATE_PREVIOUS_ROLL_CALL = re.compile(
+    r"Those who voted in the (?:affirmative|negative) were:", flags=re.I
+)
+_SENATE_QUESTION = re.compile(
+    r"The question (?:was taken|recurred) on (?:the )?", flags=re.I
+)
+_SENATE_MOVED = re.compile(
+    r"Senator (?P<name>[A-Z][A-Za-z'.-]+(?: [A-Z][A-Za-z'.-]+)*?) moved\b"
+)
+# What the question sentence says when it only points back at a motion made
+# earlier: "the adoption of the motion", "the adoption of the Drazkowski motion".
+_SENATE_GENERIC_QUESTION = re.compile(
+    r"adoption of the (?:(?P<name>[A-Z][A-Za-z'-]+) )?motion", flags=re.I
+)
+# A sentence that settles a question by voice. When one sits between a
+# sentence and the roll call, that sentence was decided before the roll call.
+_SENATE_SETTLED = re.compile(
+    r"\b(?:prevailed|did not prevail|was adopted|was not adopted|was read the)\b",
+    flags=re.I,
+)
+_SENTENCE_ABBREVIATIONS = frozenset(
+    {"no", "nos", "mr", "mrs", "ms", "dr", "st", "sec", "secs", "subd", "subds"}
+    | {"art", "ch", "stat", "minn", "vs", "jr", "sr"}
+)
+
+
+def _senate_running_text(prefix: str) -> str:
+    """The text since the previous roll call, page furniture removed, in 1 line."""
+    window = prefix[-_SENATE_MOTION_WINDOW:]
+    previous = None
+    for previous in _SENATE_PREVIOUS_ROLL_CALL.finditer(window):
+        pass
+    if previous is not None:
+        window = window[previous.end() :]
+    joined = ""
+    for raw_line in window.splitlines():
+        line = normalize_space(raw_line)
+        if not line or _SENATE_PAGE_FURNITURE.fullmatch(line):
+            continue
+        if joined.endswith("-") and line[:1].islower():
+            joined += line
+        else:
+            joined = f"{joined} {line}" if joined else line
+    return joined
+
+
+def _sentence_end(text: str, start: int) -> int | None:
+    """Index just past the end of the sentence that starts at ``start``.
+
+    A sentence ends at a period, question mark or exclamation mark, with any
+    closing quote, before a capital letter or the end of the text. A period
+    after an abbreviation ("S.F. No.") or a single initial does not end one.
+    """
+    for match in re.finditer(
+        r"[.?!][\"\u201d]?(?=\s+[A-Z\[(\"\u201c]|\s*$)", text[start:]
+    ):
+        position = start + match.start()
+        word = re.search(r"([A-Za-z]+)$", text[:position])
+        if (
+            text[position] == "."
+            and word
+            and (
+                len(word.group(1)) == 1
+                or word.group(1).casefold() in _SENTENCE_ABBREVIATIONS
+            )
+        ):
+            continue
+        return start + match.end()
+    return None
+
+
+def _last_moved_sentence(text: str, senator: str | None = None) -> str | None:
+    """The last whole "Senator X moved ..." sentence not settled before the vote."""
+    for moved in reversed(list(_SENATE_MOVED.finditer(text))):
+        if senator and moved.group("name").split()[-1].casefold() != senator.casefold():
+            continue
+        end = _sentence_end(text, moved.start())
+        if end is None or _SENATE_SETTLED.search(text[end:]):
+            return None
+        sentence = text[moved.start() : end]
+        # "moved to amend S.F. No. 1832 as follows:" runs into the amendment's
+        # own text, so no whole sentence names the motion.
+        if re.search(r"as follows|:", sentence, flags=re.I):
+            return None
+        return sentence
+    return None
+
+
+def senate_motion_text(prefix: str) -> str | None:
+    """What a Senate roll call decided, read from the journal text before it.
+
+    Prefers the journal's own "The question was taken on <X>." sentence, read
+    across line and page breaks. When that sentence only points back at "the
+    motion", or is missing, the last whole "Senator X moved ..." sentence names
+    it. Otherwise None, so the caller uses the official action text: a stray
+    line of the page is never a motion.
+    """
+    text = _senate_running_text(prefix)
+    question: str | None = None
+    questions = list(_SENATE_QUESTION.finditer(text))
+    if questions:
+        last = questions[-1]
+        end = _sentence_end(text, last.start())
+        if end is not None and not _SENATE_SETTLED.search(text[end:]):
+            question = (
+                text[last.end() : end].strip().strip('"\u201c\u201d').rstrip(".")
+                or None
+            )
+    if question is not None:
+        generic = _SENATE_GENERIC_QUESTION.fullmatch(question)
+        if generic:
+            moved = _last_moved_sentence(text, generic.group("name"))
+            if moved:
+                return moved
+        return question[:1].upper() + question[1:]
+    return _last_moved_sentence(text)
+
+
 def _parse_senate_vote_at(
     text: str,
     count_match: re.Match[str],
@@ -504,29 +636,16 @@ def _parse_senate_vote_at(
     no_count: int,
     journal_page: str | None,
     official_url: str,
+    preceding_text: str = "",
 ) -> ParsedVote | None:
-    prefix = text[: count_match.start()]
-    motion_lines = [
-        normalize_space(line)
-        for line in prefix.splitlines()[-8:]
-        if normalize_space(line)
-    ]
-    # The "The question was taken on <X>." line right before the roll call names
-    # what this vote decided (e.g. "the final passage of S.F. No. 856"). Prefer
-    # it: falling back to an earlier line can quote a *prior* vote's outcome
-    # ("The motion did not prevail.") as this vote's motion.
-    motion_text: str | None = None
-    for line in reversed(motion_lines):
-        if re.search(r"question was taken on", line, flags=re.I):
-            stripped = (
-                re.sub(r"^.*question was taken on(?:\s+the)?\s+", "", line, flags=re.I)
-                .strip()
-                .rstrip(".")
-            )
-            motion_text = (stripped[:1].upper() + stripped[1:]) if stripped else line
-            break
-    if motion_text is None and motion_lines:
-        motion_text = motion_lines[-1]
+    # ``preceding_text`` is the journal before this slice: the motion a roll
+    # call decides is often moved before the bill number the slice starts at.
+    motion_text = senate_motion_text(
+        preceding_text[-_SENATE_MOTION_WINDOW:]
+        + text[
+            max(0, count_match.start() - _SENATE_MOTION_WINDOW) : count_match.start()
+        ]
+    )
 
     affirmative_marker = re.search(
         r"Those who voted in the affirmative were:",
@@ -591,7 +710,10 @@ def parse_senate_vote_from_pdf(
 
 
 def parse_senate_votes_from_pdf(
-    text: str, journal_page: str | None, official_url: str
+    text: str,
+    journal_page: str | None,
+    official_url: str,
+    preceding_text: str = "",
 ) -> list[ParsedVote]:
     """Parse every complete roll call in a Senate journal slice."""
     votes: list[ParsedVote] = []
@@ -603,6 +725,7 @@ def parse_senate_votes_from_pdf(
             int(count_match.group(2)),
             journal_page,
             official_url,
+            preceding_text,
         )
         if vote is not None:
             votes.append(vote)
@@ -634,7 +757,10 @@ def parse_senate_votes_scoped(
         )
         votes.extend(
             parse_senate_votes_from_pdf(
-                text[bill_hit.start() : end], None, official_url
+                text[bill_hit.start() : end],
+                None,
+                official_url,
+                preceding_text=text[: bill_hit.start()],
             )
         )
     return votes

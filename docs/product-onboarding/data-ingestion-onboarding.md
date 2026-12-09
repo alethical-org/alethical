@@ -378,6 +378,17 @@ votes need dedicated adapters (User-Agent `Alethical Vote Backfill/0.1`):
   at 1, so the page lookup above cannot reach it. A special-session roll call is found in that
   day's journal instead, from the Senate's journal list filtered to the session's `_ss` files.
 
+  The `senate.mn` addresses answer with a permanent redirect to `www.mnsenate.gov`; the page
+  API, the journal list and the PDFs all resolve through it. The largest 2026 journal PDF is
+  about 12 MB.
+
+  At every page break the journal prints a page number, a day header (`[78TH DAY` or
+  `78TH DAY]`), `JOURNAL OF THE SENATE` and the sitting's date, and `pdftotext` leaves them in
+  the running text. A roll call's motion is read with those lines removed and the lines joined:
+  the journal's own "The question was taken on …" sentence, or, when that sentence only says
+  "the adoption of the motion", the last whole "Senator X moved …" sentence before it. With
+  neither, the saved motion is the official action text, never a stray line of the page.
+
 When 2 roll calls on 1 bill share a tally (HF 2 on 9 June 2025: a 34-33 appeal of the chair's
 ruling and a 34-33 passage), a passage action takes the 1 vote the journal labels as passage;
 any other tie stays unmatched.
