@@ -72,6 +72,10 @@ class PolicyAdFile(Base):
     )
     __table_args__ = (
         CheckConstraint("kind IN ('supporting', 'video', 'captions')", name="kind"),
+        # Private customer files in their own bucket, never the public source
+        # archive; each upload is read back against its SHA-256 before this row is
+        # written. No second copy is kept yet (policy-ads-system-design.md §6).
+        {"info": {"object_store": "private_policy_ads"}},
     )
 
 
@@ -302,4 +306,6 @@ class ProfileOwnVideo(Base):
         CheckConstraint(
             "transcript IS NULL OR length(transcript) <= 20000", name="transcript"
         ),
+        # Same private bucket and read-back check as PolicyAdFile.
+        {"info": {"object_store": "private_policy_ads"}},
     )

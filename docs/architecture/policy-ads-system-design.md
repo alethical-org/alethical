@@ -188,6 +188,9 @@ safer side, and an unrecognised value falls back to the default.
 - Refunds or retries for a paid ad that never publishes: handled by hand, like payment.
 - Deleting replaced or removed own-video files from storage: only their public link goes
   away; the private objects stay.
+- A second copy of uploaded files. Each upload is checked against its SHA-256 when stored,
+  and both file tables are marked `object_store: private_policy_ads` so the public source
+  archive's copy job never reads them; a lost object means the customer uploads it again.
 - Protection against inflated counts: the counting route needs no sign-in and allows 120
   reports a minute from 1 address, so a determined visitor can raise "Times shown" and
   "Times opened".

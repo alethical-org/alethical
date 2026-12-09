@@ -483,8 +483,8 @@ def test_a_stored_body_missing_a_mirror_column_fails_this_test_by_name() -> None
     Discovery covers a future table for free, and only while its columns are named the
     same. A table that gains an ``object_key`` and no ``mirrored_at`` would be invisible
     to the copy job and to every count it prints, which is precisely the failure that
-    reads as success. Private mail names its separate store explicitly and must
-    carry its own hash/verification proof instead. National FCC originals carry a
+    reads as success. Private mail and private policy-ad files name their separate
+    stores explicitly and must carry their own hash/verification proof instead. National FCC originals carry a
     verified import receipt and a reference to the matching delivery manifest.
     Unknown storage policies fail;
     new source bodies still require the original mirror columns by default.
@@ -502,6 +502,7 @@ def test_a_stored_body_missing_a_mirror_column_fails_this_test_by_name() -> None
             "private_mail",
             "national_fcc_archive",
             "national_fcc_search",
+            "private_policy_ads",
         }, f"{table.name}: unknown object store"
         if policy == "private_mail":
             assert table.name == "mail_upload_image", (
@@ -525,6 +526,14 @@ def test_a_stored_body_missing_a_mirror_column_fails_this_test_by_name() -> None
             # A rebuildable search file in private R2, verified by both digests.
             assert mapper.class_ is schema.NationalFCCSearchRelease
             columns = ("object_key", "sqlite_sha256", "stored_sha256", "stored_bytes")
+            assert mapper.class_ not in body_tables()
+        elif policy == "private_policy_ads":
+            # Customers' private ad files: verified by SHA-256 on upload, never
+            # copied into the public source archive.
+            assert table.name in {"policy_ad_file", "profile_own_video"}, (
+                "New private storage needs its own verified backup path"
+            )
+            columns = ("object_key", "sha256", "size_bytes")
             assert mapper.class_ not in body_tables()
         else:
             columns = mirror_module.BODY_COLUMNS
