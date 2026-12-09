@@ -522,7 +522,12 @@ def test_legislators_sort_by_last_name_or_district_number_within_status(
 
     def member(name, code):
         row = service_member(finance_db, f"{marker}-{code.lower()}")
-        row.full_name = f"{name} {marker}"
+        # The search marker sits inside the name, never in last place.
+        row.full_name = (
+            name.replace(" ", f" {marker} ", 1)
+            if "," not in name
+            else f"{name} {marker}"
+        )
         district = m.District(
             jurisdiction_id=chamber.jurisdiction_id,
             chamber_id=chamber.id,
@@ -537,12 +542,12 @@ def test_legislators_sort_by_last_name_or_district_number_within_status(
         finance_db.flush()
         return row
 
-    # "Last, First" names: the last name is the part before the comma.
+    # "Last, First" names use the part before the comma; a suffix is not a last name.
     wu, xu, young, zed = (
         member("Wu, Di", "10A"),
         member("Xu, Cy", "9A"),
         member("Young, Bea", "2B"),
-        member("Zed, Ann", "2A"),
+        member("Ann Zed Jr.", "2A"),
     )
     finance_db.commit()
 

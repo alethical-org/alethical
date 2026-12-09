@@ -1211,6 +1211,17 @@ def test_bills_tab_names_the_referral_and_sorts_by_number_or_latest_action(finan
     bill("HF", 1014, "Referred to", 2, "Education Finance")
     bill("HF", 999, "Third reading Passed", 9)
     bill("SF", 5, "Referred to", 5)
+    # 2 same-day referrals naming different committees: neither is chosen.
+    split = bill("SF", 7, "Referred to", 1, "Taxes")
+    finance_db.add(
+        m.BillAction(
+            bill_id=split.id,
+            action_number=2,
+            action_text="Referred to",
+            committee_name="Finance",
+            action_at=datetime(2025, 3, 1, tzinfo=UTC),
+        )
+    )
     finance_db.commit()
     scope = {"topic": "bills", "tab": "bills", "q": marker}
 
@@ -1225,11 +1236,13 @@ def test_bills_tab_names_the_referral_and_sorts_by_number_or_latest_action(finan
         "Third reading Passed",
         "Referred to",
         "Referred to Education Finance",
+        "Referred to",
     ]
     by_number = research.read(finance_db, scope | {"sort": "num"})
     assert [r["fields"]["status"] for r in by_number["findings"]] == [
         "Third reading Passed",
         "Referred to Education Finance",
+        "Referred to",
         "Referred to",
     ]
     assert [u["label"] for u in latest["updates"]] == ["Bills"]

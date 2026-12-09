@@ -1188,3 +1188,31 @@ it('offers Save search for a filter or Every author, never a sort alone, and giv
   expect(host.textContent).toContain('Bills without a recorded roll call have none listed here');
   expect(host.textContent).toContain('Roll calls · session 2025–26 · updated');
 });
+
+it('drops the Bills sort when By author moves to Every author, which offers none', async () => {
+  const requests: URL[] = [];
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('/documented-authors'))
+      return Response.json({ data: { authors: [{ id: 'jane', name: 'Jane Author' }] } });
+    requests.push(url);
+    return Response.json({ data: result('bills', url.searchParams.get('tab') || 'bills') });
+  });
+  await act(async () => {
+    navigate('/research/bills?tab=bills&sort=num');
+    root.render(<ResearchTopic topic="bills" />);
+  });
+  await wait();
+  const by = [...host.querySelectorAll('select')].find((el) =>
+    el.textContent?.includes('Every author'),
+  )!;
+  await act(async () => {
+    by.value = 'any';
+    by.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await wait();
+  const address = new URLSearchParams(window.location.search);
+  expect(address.get('tab')).toBe('authors');
+  expect(address.has('sort')).toBe(false);
+  expect(requests.at(-1)?.searchParams.get('sort') ?? '').toBe('');
+});

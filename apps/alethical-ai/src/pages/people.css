@@ -793,7 +793,7 @@ a.pp-row:active,
 }
 /* Legislators (Design rule eug-165): Save search 32px beside the count and at
    least 12px above the list; Sort by sits under the count. */
-.f-directory-page .wk-search-count {
+.pp-legislators .wk-search-count {
   column-gap: 32px;
   margin-bottom: 12px;
 }

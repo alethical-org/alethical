@@ -1468,24 +1468,28 @@ def _bills(db, s):
             # Older rows stop at "referred to" or "See"; add what the current
             # action names from its own stored fields (see bill_status_text).
             action = m.BillAction
+            # Name the target only when every action with that text on the bill's
+            # latest action day names the same one; otherwise the status stays as
+            # written, so a referral is never given another chamber's committee.
+            target = case(
+                (func.lower(action.action_text) == "see", action.action_description),
+                else_=action.committee_name,
+            )
             named = (
                 select(
-                    func.coalesce(
-                        case(
-                            (
-                                func.lower(action.action_text) == "see",
-                                action.action_description,
-                            ),
-                            else_=action.committee_name,
-                        ),
-                        "",
+                    case(
+                        (func.count(func.distinct(target)) == 1, func.min(target)),
+                        else_=None,
                     )
                 )
-                .where(action.bill_id == b.id, action.action_text == b.current_status)
-                .order_by(
-                    action.action_at.desc().nulls_last(), action.action_number.desc()
+                .where(
+                    action.bill_id == b.id,
+                    action.action_text == b.current_status,
+                    action.action_at.is_not(None),
+                    func.date(func.timezone("America/Chicago", action.action_at))
+                    == func.date(func.timezone("America/Chicago", b.latest_action_at)),
+                    func.coalesce(target, "") != "",
                 )
-                .limit(1)
                 .correlate(b)
                 .scalar_subquery()
             )

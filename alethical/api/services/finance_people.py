@@ -143,13 +143,14 @@ def directory(
         literal(None, String),
     )
     # Last name: the part before a comma in "Last, First", else the last word.
+    # A trailing Jr., Sr., II, III or IV is not the last name.
+    plain_name = func.regexp_replace(
+        func.btrim(member.full_name), r"[\s,]+(jr|sr|ii|iii|iv)\.?$", "", "i"
+    )
     last_name = func.lower(
         case(
-            (
-                member.full_name.contains(","),
-                func.split_part(member.full_name, ",", 1),
-            ),
-            else_=func.regexp_replace(func.btrim(member.full_name), r"^.*\s", ""),
+            (plain_name.contains(","), func.split_part(plain_name, ",", 1)),
+            else_=func.regexp_replace(plain_name, r"^.*\s", ""),
         )
     )
     # District uses the latest held term: House before Senate, then the number
@@ -179,7 +180,8 @@ def directory(
         .select_from(period)
         .join(session, session.id == period.session_id)
         .join(m.Chamber, m.Chamber.id == period.chamber_id)
-        .join(m.District, m.District.id == period.district_id)
+        # The latest term decides; a latest term with no district sorts last.
+        .outerjoin(m.District, m.District.id == period.district_id)
         .where(period.legislator_id == member.id)
         .order_by(session.year_start.desc(), period.period_sequence.desc())
         .limit(1)

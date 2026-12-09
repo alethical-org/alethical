@@ -549,6 +549,8 @@ function RecordTopic({ topic }: { topic: string }) {
   // Only the list the reader picked may take focus back: moving on or a failed load cancels it.
   const sortMenu = useRef<HTMLSelectElement>(null);
   const refocusSort = useRef<'picked' | string | null>(null);
+  // Which control takes focus back: the sort menu, or the paging button pressed.
+  const refocusControl = useRef<'sort' | 'Previous' | 'Next'>('sort');
   useEffect(() => {
     if (refocusSort.current === 'picked') refocusSort.current = path;
     else if (refocusSort.current !== path) refocusSort.current = null;
@@ -560,7 +562,14 @@ function RecordTopic({ topic }: { topic: string }) {
     if (!data || refocusSort.current !== path) return;
     refocusSort.current = null;
     const focused = document.activeElement;
-    if (!focused || focused === document.body) sortMenu.current?.focus();
+    if (focused && focused !== document.body) return;
+    const control = refocusControl.current;
+    refocusControl.current = 'sort';
+    if (control === 'sort') sortMenu.current?.focus();
+    else
+      [...document.querySelectorAll<HTMLButtonElement>('.inv-topic-pages button')]
+        .find((button) => button.textContent?.trim() === control)
+        ?.focus();
   }, [data, path]);
   const visibleYear = topic !== 'lobbying' || ['overview', 'reported-spending'].includes(active);
   const [showFilters, toggleFilters] = useState(false);
@@ -675,7 +684,7 @@ function RecordTopic({ topic }: { topic: string }) {
   return (
     <main
       id="main"
-      className="f-page inv-main inv-research-topic"
+      className={'f-page inv-main inv-research-topic inv-topic-' + topic}
       onInputCapture={areaSearch.capture}
     >
       <div className="inv-content f-content">
@@ -904,6 +913,7 @@ function RecordTopic({ topic }: { topic: string }) {
                                 q: areaSearch.query(),
                                 subject: ['all', 'any'].includes(author) ? '' : author,
                                 subject_kind: ['all', 'any'].includes(author) ? '' : 'legislator',
+                                sort: '',
                               });
                             }}
                           >
@@ -1162,15 +1172,22 @@ function RecordTopic({ topic }: { topic: string }) {
                             ' ' +
                             (data.total === 1 ? rowLabel.singular : plural)}
                       </span>
+                      {topic !== 'bills' && eligibleList && mode.control}
                       {canUseWorkspace && hasSearch && <SaveSearch context={context} />}
-                      {eligibleList && <span className="inv-topic-report">{mode.control}</span>}
+                      {topic === 'bills' && eligibleList && (
+                        <span className="inv-topic-report">{mode.control}</span>
+                      )}
                     </div>
                     {data.sort_options && data.sort_options.length > 1 && (
                       // With fewer than 2 matches the place stays, unseen and unreachable.
                       <div
                         className="inv-controls inv-topic-sort"
-                        inert={(data.total ?? 0) < 2 || undefined}
-                        style={(data.total ?? 0) < 2 ? { visibility: 'hidden' } : undefined}
+                        inert={(topic === 'bills' && (data.total ?? 0) < 2) || undefined}
+                        style={
+                          topic === 'bills' && (data.total ?? 0) < 2
+                            ? { visibility: 'hidden' }
+                            : undefined
+                        }
                       >
                         <label>
                           Sort by
@@ -1180,6 +1197,7 @@ function RecordTopic({ topic }: { topic: string }) {
                             onChange={(e) => {
                               refocusSort.current =
                                 document.activeElement === e.currentTarget ? 'picked' : null;
+                              refocusControl.current = 'sort';
                               next({ sort: e.target.value });
                             }}
                           >
@@ -1199,16 +1217,22 @@ function RecordTopic({ topic }: { topic: string }) {
                       <nav className="inv-controls inv-topic-pages" aria-label="Result pages">
                         <button
                           className="f-btn f-btn-secondary"
-                          disabled={offset <= 0}
-                          onClick={() =>
+                          // Unavailable, never disabled: a disabled button drops the
+                          // keyboard focus the reader just pressed it with.
+                          aria-disabled={offset <= 0 || undefined}
+                          onClick={(e) => {
+                            if (offset <= 0) return;
+                            refocusSort.current =
+                              document.activeElement === e.currentTarget ? 'picked' : null;
+                            refocusControl.current = 'Previous';
                             set(
                               {
                                 offset: String(Math.max(0, offset - pageSize)),
                                 version: data.source_version ?? '',
                               },
                               { replace: false },
-                            )
-                          }
+                            );
+                          }}
                         >
                           Previous
                         </button>
@@ -1218,16 +1242,20 @@ function RecordTopic({ topic }: { topic: string }) {
                         </span>
                         <button
                           className="f-btn f-btn-secondary"
-                          disabled={!data.has_more}
-                          onClick={() =>
+                          aria-disabled={!data.has_more || undefined}
+                          onClick={(e) => {
+                            if (!data.has_more) return;
+                            refocusSort.current =
+                              document.activeElement === e.currentTarget ? 'picked' : null;
+                            refocusControl.current = 'Next';
                             set(
                               {
                                 offset: String(offset + pageSize),
                                 version: data.source_version ?? '',
                               },
                               { replace: false },
-                            )
-                          }
+                            );
+                          }}
                         >
                           Next
                         </button>

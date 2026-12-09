@@ -358,7 +358,7 @@ export function People({
         embeddedCandidates
           ? 'pp-embedded'
           : directoryType
-            ? 'f-page f-directory-page'
+            ? 'f-page f-directory-page' + (directoryType === 'legislators' ? ' pp-legislators' : '')
             : 'f-page pp-page'
       }
     >
