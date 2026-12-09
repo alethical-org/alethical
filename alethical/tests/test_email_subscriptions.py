@@ -321,27 +321,77 @@ def test_one_click_credentials_are_redacted_from_logs():
     assert "secret-value" not in rendered and "[redacted-token]" in rendered
 
 
-def test_subscription_migration_round_trip_preserves_accounts(client):
+def test_subscription_migration_round_trip_preserves_accounts():
+    """Downgrading past the subscription migrations and back keeps every account.
+
+    The round trip runs on a database of its own. Run on the worker's shared test
+    database, an upgrade that stopped partway left later tests on an old schema
+    (8 finance tests failed with it on GitHub), and its outcome depended on rows
+    earlier tests had left behind.
+    """
     import os
+    from pathlib import Path
     import subprocess
     import sys
-    from sqlalchemy import inspect
-    from alethical.db.session import get_engine
 
-    account_id = uuid.UUID(read(client)["account_id"])
-    # This pytest process owns its disposable server. No shared database is used.
-    for target in ("0063_cf_statement_report_period", "head"):
-        direction = "downgrade" if target != "head" else "upgrade"
+    from sqlalchemy import create_engine, inspect, text
+    from sqlalchemy.engine import make_url
+
+    from alethical.db.session import get_database_url
+    from alethical.tests.local_database_guard import assert_local_database
+
+    source_url = get_database_url()
+    assert_local_database(source_url, os.environ.get("ALETHICAL_DATABASE_TARGET"))
+    name = f"alethical_subscription_round_trip_{uuid.uuid4().hex[:12]}"
+    url = make_url(source_url).set(database=name)
+    admin = create_engine(
+        make_url(source_url).set(database="postgres"), isolation_level="AUTOCOMMIT"
+    )
+    isolated = create_engine(url)
+    root = Path(__file__).resolve().parents[2]
+
+    def migrate(direction, target):
         result = subprocess.run(
             [sys.executable, "-m", "alembic", "-c", "alembic.ini", direction, target],
+            cwd=root,
+            env={
+                **os.environ,
+                "DATABASE_URL": url.render_as_string(hide_password=False),
+                "ALETHICAL_DATABASE_TARGET": "local",
+            },
             capture_output=True,
             text=True,
-            env=os.environ.copy(),
+            check=False,
         )
         assert result.returncode == 0, f"alembic {direction} {target}:\n{result.stderr}"
-    assert "email_subscription" in inspect(get_engine()).get_table_names()
-    with get_session_factory()() as db:
-        assert db.get(UserAccount, account_id).primary_email == "ada@example.com"
+
+    account_id = uuid.uuid4()
+    with admin.connect() as db:
+        db.execute(text(f'CREATE DATABASE "{name}"'))
+    try:
+        migrate("upgrade", "head")
+        with isolated.begin() as db:
+            db.execute(
+                text(
+                    "INSERT INTO user_account(id, primary_email, is_active)"
+                    " VALUES (:id, 'ada@example.com', true)"
+                ),
+                {"id": account_id},
+            )
+        migrate("downgrade", "0063_cf_statement_report_period")
+        migrate("upgrade", "head")
+        with isolated.connect() as db:
+            assert "email_subscription" in inspect(db).get_table_names()
+            email = db.execute(
+                text("SELECT primary_email FROM user_account WHERE id = :id"),
+                {"id": account_id},
+            ).scalar_one()
+        assert email == "ada@example.com"
+    finally:
+        isolated.dispose()
+        with admin.connect() as db:
+            db.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        admin.dispose()
 
 
 def test_one_click_accepts_multipart_extensions_and_rejects_duplicate_action(client):
