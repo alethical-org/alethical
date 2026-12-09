@@ -56,6 +56,7 @@ def search_data(
         name_match=prepare_discovery_match(db, q),
         only_committees=only_committees,
         page_only=page_only,
+        exact_registration=True,
     )
     return {
         "current_claim_validated_at": current_claim_validated_at(),

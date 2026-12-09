@@ -126,17 +126,20 @@ def _committees(db, typed, limit):
     if summary.state != "reported":
         return _group(search.COMMITTEES, reason=summary.reason)
     filer = m.CampaignFinanceFiler
+    named = indexed_discovery_match(filer.name, typed)
+    number = register.exact_registration_number(typed)
+    if number is not None:
+        # Matches the complete committee search: a whole registration number names its
+        # current committee, and a partial number names nothing.
+        named = or_(named, filer.registration_number == number)
     rows = db.execute(
         select(filer.registration_number, filer.name, filer.kind)
         .where(
             filer.snapshot_id == summary.snapshot_id,
             filer.retained_from_snapshot_id.is_(None),
-            indexed_discovery_match(filer.name, typed),
+            named,
         )
-        .order_by(
-            register.name_words_contain(filer.name, typed).desc(),
-            *register._committee_order(filer, register.SORT_BY_NAME),
-        )
+        .order_by(*register._committee_order(filer, register.SORT_BY_NAME, typed))
         .limit(limit)
     ).all()
     return _group(

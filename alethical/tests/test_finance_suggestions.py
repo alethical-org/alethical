@@ -464,3 +464,46 @@ def test_full_search_keeps_lobbyist_counts_without_annual_donations(
         assert group["total"] == len(expected)
         if expected:
             assert group["results"][0]["principal_count"] >= 1
+
+
+def test_a_whole_registration_number_finds_its_committee(finance_api, finance_db):
+    from alethical.tests.test_campaign_finance_lists_and_search import _filer, _register
+
+    snapshot = _register(finance_db, filer_count=2)
+    _filer(finance_db, snapshot, "91287", name="Demuth for Governor")
+    _filer(finance_db, snapshot, "91288", name="Repinski committee")
+
+    def suggested(query):
+        finance_db.connection()
+        answer = finance_api.get(SUGGEST, params={"q": query, "request_id": "n"})
+        assert answer.status_code == 200, answer.text
+        group = next(
+            g
+            for g in answer.json()["data"]["money"]["groups"]
+            if g["kind"] == "committees"
+        )
+        return [row["registration_number"] for row in group["results"]]
+
+    def searched(query):
+        finance_db.connection()
+        answer = finance_api.get(
+            "/api/v1/finance/name-search",
+            params={"q": query, "limit": 5, "group": "committees"},
+        )
+        assert answer.status_code == 200, answer.text
+        return [
+            row["registration_number"]
+            for row in answer.json()["data"]["groups"][0]["results"]
+        ]
+
+    for query, expected in [
+        ("91287", ["91287"]),
+        (" #91287 ", ["91287"]),
+        ("9128", []),
+        ("912870", []),
+        ("99999", []),
+        ("Demuth", ["91287"]),
+        ("Repinski", ["91288"]),
+    ]:
+        assert suggested(query) == expected, query
+        assert searched(query) == expected, query
