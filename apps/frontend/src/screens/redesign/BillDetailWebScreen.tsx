@@ -138,7 +138,11 @@ export function BillDetailWebScreen() {
     navigation.push('BillDetail', { billId: nextBillId });
   };
   const askAboutBill = (question: string, suggestionIndex?: number) => {
-    navigation.navigate('Ask', { q: question || undefined, billId, suggestionIndex });
+    navigation.navigate('Ask', {
+      q: question || undefined,
+      billId: bill?.id ?? billId,
+      suggestionIndex,
+    });
   };
 
   const handleNavigate = (item: IaItem) => {

@@ -547,7 +547,11 @@ function BillDetailMobileScreen() {
 
   // --- ask ---
   const goAsk = (q?: string, suggestionIndex?: number) => {
-    navigation.navigate('Ask', q ? { q, billId, suggestionIndex } : { billId });
+    const askBillId = bill?.id ?? billId;
+    navigation.navigate(
+      'Ask',
+      q ? { q, billId: askBillId, suggestionIndex } : { billId: askBillId },
+    );
   };
 
   // Roll-call member chips link to the member's profile (grounded-answers rule 5 —

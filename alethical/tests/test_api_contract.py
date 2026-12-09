@@ -612,6 +612,25 @@ def test_bill_detail_and_action_endpoints_expose_live_action_dates(client):
     assert "action_at" in action_payload[0]
 
 
+def test_bill_reads_resolve_a_plain_bill_number_in_the_current_session(client):
+    # A shared or typed /bills/SF1832 link carries no session year, and the 94th
+    # Legislature stamps its bills 2025 or 2026, so the number alone cannot name
+    # the stored key. Public reads look the number up in the current session.
+    for typed in ("SF1832", "sf1832", "SF01832"):
+        response = client.get(f"/api/v1/bills/{typed}")
+        assert response.status_code == 200, typed
+        assert response.json()["data"]["id"] == "94-2025-SF1832"
+    assert client.get("/api/v1/bills/SF1832/actions").status_code == 200
+    by_number = client.get("/api/v1/bills/SF1832/votes")
+    assert by_number.status_code == 200
+    assert by_number.json() == client.get("/api/v1/bills/94-2025-SF1832/votes").json()
+    assert client.get("/api/v1/bills/SF999999/votes").status_code == 404
+
+    # Only a chamber-prefixed number is a bill number; a wrong year stays wrong.
+    for typed in ("1832", "HF1832", "SF999999", "94-2026-SF1832"):
+        assert client.get(f"/api/v1/bills/{typed}").status_code == 404, typed
+
+
 def test_bill_detail_serves_when_we_last_pulled_the_bill(client):
     """#861: the source line's "Updated {date}" is a claim about how current OUR
     copy is, so the detail payload carries `last_pulled_at` — the finish time of the
