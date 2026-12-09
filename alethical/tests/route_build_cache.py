@@ -1,58 +1,73 @@
-"""Build each API route's request inputs once per test process, not once per test.
+"""Build each API route's request and response descriptions once per test process.
 
 The `client` fixture creates a new application for every test, so no test can
 see another's dependency overrides, rate-limit counters or other app state.
 FastAPI 0.141 prepares an included router's routes the first time a request
-reaches it, separately for each application, and most of that work is
-`_build_dependant_with_parameterless_dependencies`: reading every endpoint's and
-dependency's signature into a description of the request inputs it takes. That
-description depends only on the route's path, its endpoint and its declared
-dependencies. It holds no reference to the application, whose dependency
-overrides FastAPI reads from the route when it serves a request. Rebuilding it
-for every test spent more than half of the backend suite's time on GitHub's
-runners and grew with every route added.
+reaches it, separately for each application. Most of that work is 2 pure
+calculations:
 
-This module remembers the description for identical inputs, so every new test
-application still gets its own routes, state and overrides, and only this pure
-calculation is shared. Production is unchanged: it builds 1 application per
+- `_build_dependant_with_parameterless_dependencies` reads every endpoint's and
+  dependency's signature into a description of the request inputs it takes.
+- `create_model_field` turns a route's response model into the validator that
+  shapes its answer.
+
+Each result depends only on the route's own declaration (path, endpoint,
+declared dependencies, response model and the route's generated name). Neither
+holds a reference to the application: FastAPI reads dependency overrides from
+the route when it serves a request. Rebuilding both for every test spent more
+than half of the backend suite's time on GitHub's runners and grew with every
+route added.
+
+This module remembers each result for identical inputs, so every new test
+application still gets its own routes, state and overrides, and only these
+calculations are shared. Production is unchanged: it builds 1 application per
 process. `test_route_build_cache.py` fails by name if a FastAPI release removes
-or renames the function, and proves 2 applications keep separate overrides.
+or renames either function, and proves 2 applications keep separate overrides.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from typing import Any
 
 import fastapi.routing
 
-_ORIGINAL_NAME = "_build_dependant_with_parameterless_dependencies"
-_cache: dict[tuple[str, Any, tuple[Any, ...]], Any] = {}
+BUILDERS = ("_build_dependant_with_parameterless_dependencies", "create_model_field")
+_cache: dict[tuple[Any, ...], Any] = {}
 
 
-def install() -> bool:
-    """Wrap FastAPI's route-input builder once; report whether it is wrapped."""
-    original = getattr(fastapi.routing, _ORIGINAL_NAME, None)
-    if original is None:
-        return False
-    if getattr(original, "_alethical_route_build_cache", False):
-        return True
-
-    def build_once(
-        *, path: str, call: Callable[..., Any], dependencies: Sequence[Any]
-    ) -> Any:
-        key = (path, call, tuple(dependencies))
+def _remember(name: str, original: Callable[..., Any]) -> Callable[..., Any]:
+    def build_once(*args: Any, **kwargs: Any) -> Any:
         try:
+            key = (
+                name,
+                args,
+                tuple(
+                    (k, tuple(v) if isinstance(v, list) else v)
+                    for k, v in sorted(kwargs.items())
+                ),
+            )
             return _cache[key]
         except TypeError:
-            # An unhashable declared dependency: build it fresh, as FastAPI does.
-            return original(path=path, call=call, dependencies=dependencies)
+            # An unhashable input: build it fresh, exactly as FastAPI does.
+            return original(*args, **kwargs)
         except KeyError:
-            result = original(path=path, call=call, dependencies=dependencies)
+            result = original(*args, **kwargs)
             _cache[key] = result
             return result
 
     build_once._alethical_route_build_cache = True  # type: ignore[attr-defined]
     build_once.__wrapped__ = original  # type: ignore[attr-defined]
-    setattr(fastapi.routing, _ORIGINAL_NAME, build_once)
-    return True
+    return build_once
+
+
+def install() -> bool:
+    """Wrap FastAPI's route builders once; report whether both are wrapped."""
+    installed = True
+    for name in BUILDERS:
+        original = getattr(fastapi.routing, name, None)
+        if original is None:
+            installed = False
+        elif not getattr(original, "_alethical_route_build_cache", False):
+            setattr(fastapi.routing, name, _remember(name, original))
+    return installed
