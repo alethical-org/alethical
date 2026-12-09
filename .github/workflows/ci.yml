@@ -363,6 +363,8 @@ jobs:
 
       - name: Test backend
         run: |
+          # Runner processors differ by up to 1.6x in speed; print it so timings compare.
+          grep -m1 'model name' /proc/cpuinfo || true
           uv run python -m unittest discover -s scripts/tests -p 'test_manual_test_database.py'
           uv run python -m unittest discover -s scripts/tests -p 'test_repeat_failure_runs_pytest.py'
           uv run --frozen python scripts/repeat_failure_runs.py run --scope backend --workers 6 --group "${{ matrix.group }}" --output .tmp/prevention-backend

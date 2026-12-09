@@ -523,7 +523,11 @@ def run(root, scope, output, workers=0, group=None):
             command.extend(files)
         if workers:
             prepare_worker_databases(root, env, workers)
-            command.extend(["-n", str(workers), "--max-worker-restart", "0"])
+            # Worksteal lets an idle worker take queued tests from a busy one, so
+            # a few slow tests no longer leave the other workers waiting at the end.
+            command.extend(
+                ["-n", str(workers), "--dist", "worksteal", "--max-worker-restart", "0"]
+            )
         if scope == "money":
             command.extend([f"{TEST_FILE}::{CHANGED}", f"{TEST_FILE}::{CARRIED}"])
         command.extend(

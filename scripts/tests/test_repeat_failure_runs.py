@@ -290,9 +290,9 @@ class RunEvidenceTests(unittest.TestCase):
                 runs.run(self.root, "money", self.root / ".tmp" / "money", workers=4)
         self.assertEqual(receipt["workers"], 4)
         self.assertEqual(prepare.call_args.args[2], 4)
-        self.assertIn(
-            ["-n", "4"], [commands[0][i : i + 2] for i in range(len(commands[0]))]
-        )
+        pairs = [commands[0][i : i + 2] for i in range(len(commands[0]))]
+        self.assertIn(["-n", "4"], pairs)
+        self.assertIn(["--dist", "worksteal"], pairs)
         with self.assertRaisesRegex(runs.ReviewError, "GitHub job database"):
             runs.prepare_worker_databases(self.root, {"PATH": ""}, 4)
 

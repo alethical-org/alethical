@@ -212,15 +212,39 @@ tests do not prove browser behavior or replace a real user-flow check.
 
 ### Backend runner count
 
-Keep 6 backend workers on 1 runner. The [2-runner trial](https://github.com/alethical-org/alethical/pull/2678)
-preserved all 5,175 test identities and outcomes in 3 runs, and deliberately skipped
-groups made its required gate fail. Backend gate time improved from a median
-281 seconds to 228 seconds, but full CI improved only from 281 to 271 seconds;
-frontend checks finished last in every split run. This did not meet the agreed
-useful-gain threshold of more than 30 seconds, so the split was not merged.
-These are warm-cache workflow-creation-to-gate times, including queue, setup and
-final gate overhead, not summed test durations. Reconsider extra backend runners
-when a matched trial establishes the full-run gain without dropping checks.
+GitHub runs the backend tests in 2 groups on 2 runners, each with 6 workers that
+share queued tests (`--dist worksteal`); the required `backend` gate combines them
+([CONTRIBUTING.md, manual server tests](../../CONTRIBUTING.md#manual-server-tests-use-a-temporary-postgres)
+owns how). Runner processors differ in speed: on identical code an AMD EPYC 7763
+runner took 955 seconds and an EPYC 9V74 runner 803, and the summed per-test time of
+2 same-day runs of identical code differed by 1.27 times. The `Test backend` step
+prints the processor; compare timings within a processor or across several runs.
+
+Measured on December 8, 2026, with 10,772 tests and identical test source; "pytest" is
+pytest's own reported duration, per runner:
+
+| Layout | Run | pytest |
+| --- | --- | --- |
+| 1 runner, before reusing route descriptions | [48189449956](https://github.com/alethical-org/alethical/actions/runs/48189449956), [48189445829](https://github.com/alethical-org/alethical/actions/runs/48189445829) | 803 s, 955 s |
+| 1 runner, route descriptions reused | [48194839826](https://github.com/alethical-org/alethical/actions/runs/48194839826), [48198741337](https://github.com/alethical-org/alethical/actions/runs/48198741337) | 512 s, 707 s |
+| 1 runner, reused and worksteal | [48200693506](https://github.com/alethical-org/alethical/actions/runs/48200693506) | 642 s |
+| 2 runners, reused, without worksteal | [48199704303](https://github.com/alethical-org/alethical/actions/runs/48199704303) | 275 s and 411 s |
+| 2 runners, reused and worksteal | [48200920522](https://github.com/alethical-org/alethical/actions/runs/48200920522) | 245 s and 239 s |
+
+The before rows ran 10,765 tests. Every 2-runner run covered the same 10,772 test
+names with the same outcomes as the 1-runner run on the same source, and a trial
+that ran only group 1 failed the `backend` gate
+([48197347439](https://github.com/alethical-org/alethical/actions/runs/48197347439)).
+In the 2-runner worksteal trial the backend gate finished 6 minutes 24 seconds
+after the run started; in a full 2-runner run the website checks finished after
+7 minutes 5 seconds. Each runner spends about 1 minute on setup and 1 to 2 minutes
+collecting tests, which do not shrink with the group size.
+
+The split adds 1 runner and 1 short gate job per run; its total runner time stays
+about the same as 1 runner (704 seconds against 744 to 812). GitHub's Free plan runs
+at most 20 jobs at once across the organization. Over the 180 jobs of the 40 most
+recent 1-runner runs, the median job waited 2 seconds for a runner, 90% waited at most
+69 seconds, and the longest wait was 185 seconds, during a burst of merges.
 
 ## GitHub description-check activation
 

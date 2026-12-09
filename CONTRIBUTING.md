@@ -184,7 +184,8 @@ The test runner selects its verified address before importing test modules, so
 application connections, migrations, and seeding use the same temporary server.
 
 GitHub runs the backend suite in 2 file groups, each on a separate runner with
-6 parallel workers (`pytest-xdist`). Each worker has its own copy of that runner's
+6 parallel workers (`pytest-xdist`) that take queued tests from each other
+(`--dist worksteal`). Each worker has its own copy of that runner's
 database (`alethical_gw0` to `alethical_gw5`), made and migrated by
 `scripts/repeat_failure_runs.py run --workers 6 --group 1` (or `--group 2`) before
 pytest starts. Measured file times in `.github/backend-test-durations.json` balance
