@@ -26,6 +26,7 @@ from alethical.api.rate_limit import (
     DEFAULT_PENDING_ACTION_PER_MINUTE,
     limiter_from_env,
 )
+from alethical.api.routers import policy_ads as policy_ad_routes
 from alethical.api.routers.mail_upload import (
     router as mail_upload_router,
     admin_router as mail_upload_admin_router,
@@ -268,6 +269,9 @@ def create_app() -> FastAPI:
         DEFAULT_PENDING_ACTION_PER_MINUTE,
     )
 
+    app.state.policy_ad_count_limiter = limiter_from_env(
+        "ALETHICAL_POLICY_AD_COUNT_RATE_PER_MIN", 120
+    )
     app.state.mail_upload_limiter = limiter_from_env(
         "ALETHICAL_MAIL_UPLOAD_RATE_PER_MIN", 60
     )
@@ -283,6 +287,8 @@ def create_app() -> FastAPI:
                 r"/api/v1/mail-upload/submissions/[0-9a-fA-F-]{36}/images/(front|back)",
                 request.url.path,
             )
+            # Policy ad files stream to storage under their own size limits.
+            and request.url.path != "/api/v1/finance/policy-ads/files"
             and request.url.path.startswith(
                 (
                     "/api/v1/mail-upload/",
@@ -373,6 +379,13 @@ def create_app() -> FastAPI:
 
     app.include_router(mail_upload_router, prefix="/api/v1")
     app.include_router(mail_upload_admin_router, prefix="/api/v1")
+    for policy_ad_router in (
+        policy_ad_routes.customer,
+        policy_ad_routes.admin,
+        policy_ad_routes.public,
+        policy_ad_routes.owner,
+    ):
+        app.include_router(policy_ad_router, prefix="/api/v1", tags=["policy-ads"])
     app.include_router(tv_ads_router, prefix="/api/v1")
     app.include_router(admin_router, prefix="/api/v1", tags=["admin"])
     app.include_router(research_topic_router, prefix="/api/v1", tags=["finance"])

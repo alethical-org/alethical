@@ -238,6 +238,16 @@ owns request fields, byte and attempt limits, retry behavior, private storage an
 activation. [Private analysis](../operations/political-mail-analysis.md) owns the
 separate local OCR worker, evidence rules and release status. Real mail collection is authorized; no retention duration is set.
 
+## Policy ads
+
+Ad requests from Alethical.AI customers (`/finance/policy-ads`), their review by the
+Alethical admin role (`/admin/policy-ads`), public bill and profile placements and
+placement records on alethical.com (`/bills/{bill_key}/policy-ads`,
+`/profiles/{kind}/{id}/policy-ads`, `/placements/{number}`), and claimed profile owners'
+own positions and video (`/me/profile-content`, `/profiles/{kind}/{id}/own-content`).
+[Policy ads system design](policy-ads-system-design.md) owns every route, field, status
+and open setting.
+
 ## Editorial comments
 
 The routes below live under `/api/v1`. Only article identifiers in the generated

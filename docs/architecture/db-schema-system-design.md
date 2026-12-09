@@ -258,6 +258,11 @@ The raw reference and a user id are never stored on the pending row.
 - `chat_session`
 - `chat_message`
 
+Policy ads add `policy_ad_request`, `policy_ad_revision`, `policy_ad_event`,
+`policy_ad_placement`, `policy_ad_daily_count`, `policy_ad_file`, `profile_position` and
+`profile_own_video`; [policy-ads-system-design.md](policy-ads-system-design.md) owns them.
+No other table reads paid ad content.
+
 `email_quota_warning_state` remembers whether each free email-plan warning point is
 currently crossed. It stores usage counts only, never a contact message or reader detail.
 

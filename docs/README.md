@@ -108,6 +108,7 @@ The words of every published reader-facing piece, one file each. Alethical calls
 - [How Alethical calls OpenAI and Anthropic, and when it retries](architecture/ai-provider-calls-and-retries.md): the accepted official-library plan, current failure risks, retry and deadline rules, honest reader states, work order, effort, and open questions
 - [Page metadata for search and sharing — decisions](architecture/page-metadata-for-search-and-sharing-decisions.md) — how public pages receive their own titles, descriptions and readable first responses; search access, page addresses, and the measured reasons for those choices
 - [Published writing — decisions](architecture/published-writing-decisions.md) — Alethical's Research, Guides, and Short posts: their stable addresses, source checks, topics, dates, and publication boundaries
+- [Policy ads system design](architecture/policy-ads-system-design.md) — ad requests and admin review on Alethical.AI, bill and profile placements and placement records on alethical.com, profile owners' own positions and video: the data model, every route, and the open choices built as settings
 - [Backend API system design](architecture/backend-api-system-design.md) — REST conventions, namespace layout, and the endpoint inventory
 - [Database schema system design](architecture/db-schema-system-design.md) — table groups, modeling decisions, and the query rubric
 - [Frontend screen system design](architecture/frontend-screen-system-design.md) — the original 16-screen plan; content rules and empty/error states still apply

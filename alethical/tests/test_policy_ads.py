@@ -1,0 +1,667 @@
+"""Policy ads: only held bills, own requests only, exact-revision approval, public only once running."""
+
+from datetime import date, datetime, timedelta, timezone
+
+from fastapi import Header, HTTPException
+import pytest
+from sqlalchemy import delete, select, update
+
+from alethical.api.auth import get_current_user
+from alethical.api.finance_access import require_finance_access
+from alethical.api.routers.admin import require_admin
+from alethical.api.services import policy_ad_files, policy_ads
+from alethical.api.services import profile_owner_content as owners
+from alethical.api.services.finance_access import FinanceAccount
+from alethical.db.models import (
+    Bill,
+    BillVersion,
+    BillVersionSection,
+    CandidateClaim,
+    CandidateRecord,
+    Chamber,
+    LegislativeSession,
+    Legislator,
+    UserAccount,
+)
+from alethical.db.policy_ads import (
+    PolicyAdFile,
+    PolicyAdRequest,
+    ProfileOwnVideo,
+    ProfilePosition,
+)
+from alethical.db.session import get_session_factory
+
+AI = "/api/v1/finance/policy-ads"
+ADMIN = "/api/v1/admin/policy-ads"
+BILL = "policy-ads-test-HF9999"
+CANDIDATE = "c" * 64
+CONTACT = "private-reviewer-contact@example.com"
+
+
+class MemoryStore:
+    def __init__(self):
+        self.objects: dict[str, bytes] = {}
+
+    def put_and_verify(self, key, path, expected_sha256):
+        with open(path, "rb") as handle:
+            self.objects[key] = handle.read()
+
+    def url(self, key, seconds):
+        assert key in self.objects
+        return f"https://files.test/{key}?expires={seconds}"
+
+
+@pytest.fixture
+def world(client, monkeypatch):
+    store = MemoryStore()
+    monkeypatch.setattr(policy_ad_files, "store", lambda: store)
+    for name in (
+        "POLICY_ADS_OWN_VIDEO_REVIEW",
+        "POLICY_ADS_OWN_VIDEO_CAPTIONS",
+        "POLICY_ADS_SHOW_SUSPENSION_REASON",
+        "POLICY_ADS_ENDED_PLACEMENT_PLAYABLE",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    with get_session_factory()() as db:
+        db.execute(delete(ProfilePosition))
+        db.execute(delete(ProfileOwnVideo))
+        db.execute(delete(PolicyAdRequest))
+        db.execute(delete(PolicyAdFile))
+        old = db.scalar(select(Bill).where(Bill.bill_key == BILL))
+        if old is not None:
+            versions = db.scalars(
+                select(BillVersion.id).where(BillVersion.bill_id == old.id)
+            ).all()
+            db.execute(
+                delete(BillVersionSection).where(
+                    BillVersionSection.bill_version_id.in_(versions)
+                )
+            )
+            db.execute(delete(BillVersion).where(BillVersion.bill_id == old.id))
+            db.delete(old)
+        db.execute(
+            delete(CandidateClaim).where(CandidateClaim.candidate_id == CANDIDATE)
+        )
+        db.execute(delete(CandidateRecord).where(CandidateRecord.id == CANDIDATE))
+        db.flush()
+        session = db.scalar(select(LegislativeSession).limit(1))
+        chamber = db.scalar(select(Chamber).limit(1))
+        bill = Bill(
+            session_id=session.id,
+            chamber_id=chamber.id,
+            bill_key=BILL,
+            file_type="HF",
+            file_number=99999,
+            title="A bill for an act relating to examples",
+            official_url="https://www.revisor.mn.gov/bills/example",
+        )
+        db.add(bill)
+        db.flush()
+        version = BillVersion(
+            bill_id=bill.id,
+            version_code="1",
+            sequence_number=1,
+            is_current=True,
+            html_url="https://www.revisor.mn.gov/bills/text.php?number=HF9999&version=1",
+        )
+        db.add(version)
+        db.flush()
+        for order in (1, 2, 3):
+            db.add(
+                BillVersionSection(
+                    bill_version_id=version.id,
+                    section_id_text=f"sec-{order}",
+                    source_order=order,
+                    section_heading=f"Heading {order}",
+                    raw_text=f"Section {order} text.",
+                )
+            )
+        db.add(
+            CandidateRecord(
+                id=CANDIDATE,
+                election_id="test",
+                election_date=date.today() + timedelta(days=30),
+                source_sha256="d" * 64,
+                checked_at=datetime.now(timezone.utc),
+                public_payload={"candidate": {"name": "Example Candidate"}},
+            )
+        )
+        users = {}
+        for name in ("owner", "stranger", "admin"):
+            email = f"policy-ads-{name}@example.test"
+            row = db.scalar(
+                select(UserAccount).where(UserAccount.primary_email == email)
+            )
+            if row is None:
+                row = UserAccount(primary_email=email)
+                db.add(row)
+            row.is_active = True
+            db.flush()
+            users[name] = row.id
+        legislator = db.scalar(select(Legislator).limit(1))
+        db.commit()
+
+    def finance(authorization: str | None = Header(None)):
+        if authorization not in {"Bearer A", "Bearer B"}:
+            raise HTTPException(401)
+        return FinanceAccount(
+            f"policy-ads-{authorization[-1]}", "x@example.test", False
+        )
+
+    def current(authorization: str | None = Header(None)):
+        name = (authorization or "").removeprefix("Bearer ")
+        if name not in users:
+            raise HTTPException(401)
+        with get_session_factory()() as db:
+            row = db.get(UserAccount, users[name])
+            db.expunge(row)
+            return row
+
+    overrides = client.app.dependency_overrides
+    overrides[require_finance_access] = finance
+    overrides[get_current_user] = current
+    overrides[require_admin] = lambda: None
+    yield {
+        "client": client,
+        "store": store,
+        "users": users,
+        "legislator": str(legislator.id),
+    }
+
+
+def ad(**changes):
+    body = {
+        "request_type": "bill_video",
+        "bill": {
+            "bill_key": BILL,
+            "version_code": "1",
+            "section_source_order": 2,
+            "position": "support",
+        },
+        "message": "Lower borrowing costs for families.",
+        "payer_name": "Example Families Committee",
+        "sponsor_type": "committee",
+        "review_contact": {"name": "Pat Reviewer", "email": CONTACT},
+    }
+    body.update(changes)
+    return body
+
+
+def submit(client, who="A", **changes):
+    result = client.post(
+        f"{AI}/requests", json=ad(**changes), headers={"Authorization": f"Bearer {who}"}
+    )
+    assert result.status_code == 201, result.text
+    return result.json()["data"]
+
+
+def decide(client, item, action="approve", **fields):
+    result = client.post(
+        f"{ADMIN}/requests/{item['id']}/review",
+        json={"expected_revision": item["revision_number"], "action": action, **fields},
+        headers=ADMIN_AUTH,
+    )
+    assert result.status_code == 200, result.text
+    return result.json()["data"]
+
+
+def approve_now(client, item, **fields):
+    return decide(client, item, runs_from=policy_ads.today().isoformat(), **fields)
+
+
+def bill_ads(client):
+    result = client.get(f"/api/v1/bills/{BILL}/policy-ads")
+    assert result.status_code == 200, result.text
+    return result.json()["data"]
+
+
+ADMIN_AUTH = {"Authorization": "Bearer admin"}
+A = {"Authorization": "Bearer A"}
+B = {"Authorization": "Bearer B"}
+
+
+def test_only_bills_versions_and_sections_we_hold_can_be_cited(world):
+    client = world["client"]
+    bill = ad()["bill"]
+    for change, slug in (
+        ({**bill, "bill_key": "missing"}, "policy-ads-bill"),
+        ({**bill, "version_code": "9"}, "policy-ads-bill"),
+        ({**bill, "section_source_order": 40}, "policy-ads-bill-section"),
+    ):
+        result = client.post(f"{AI}/requests", json=ad(bill=change), headers=A)
+        assert result.status_code == 422
+        assert result.json()["type"].endswith(slug)
+    # A written position never carries a video; a bill video needs a bill.
+    assert (
+        client.post(f"{AI}/requests", json=ad(bill=None), headers=A).status_code == 422
+    )
+    stored = submit(client)
+    assert stored["current"]["bill"]["source_url"].startswith("https://www.revisor")
+    assert stored["current"]["bill"]["section"] == "sec-2"
+    citable = client.get(f"{AI}/bills/{BILL}", headers=A).json()["data"]
+    assert [s["source_order"] for s in citable["versions"][0]["sections"]] == [1, 2, 3]
+
+
+def test_each_customer_sees_only_its_own_requests_and_files(world):
+    client = world["client"]
+    assert client.get(f"{AI}/requests").status_code == 401
+    upload = client.post(
+        f"{AI}/files?kind=supporting&filename=brief.pdf",
+        content=b"%PDF-1.4 example",
+        headers={**A, "Content-Type": "application/pdf"},
+    )
+    assert upload.status_code == 201, upload.text
+    file_id = upload.json()["data"]["id"]
+    item = submit(client, supporting_file_ids=[file_id])
+    assert client.get(f"{AI}/requests", headers=B).json()["data"] == []
+    assert client.get(f"{AI}/requests/{item['id']}", headers=B).status_code == 404
+    assert client.get(f"{AI}/files/{file_id}", headers=B).status_code == 404
+    assert client.get(f"{AI}/files/{file_id}", headers=A).json()["data"]["url"]
+    # Another customer cannot attach this file to its own request.
+    foreign = client.post(
+        f"{AI}/requests", json=ad(supporting_file_ids=[file_id]), headers=B
+    )
+    assert foreign.status_code == 422
+    revise = client.put(
+        f"{AI}/requests/{item['id']}", json={**ad(), "expected_revision": 1}, headers=B
+    )
+    assert revise.status_code == 404
+    wrong_type = client.post(
+        f"{AI}/files?kind=supporting",
+        content=b"#!/bin/sh",
+        headers={**A, "Content-Type": "application/x-sh"},
+    )
+    assert wrong_type.status_code == 415
+
+
+def test_review_cycle_approval_names_the_exact_revision(world):
+    client = world["client"]
+    first = submit(client)
+    second = submit(client, who="B", message="A second request")
+    queue = client.get(f"{ADMIN}/requests").json()
+    assert [row["id"] for row in queue["data"]] == [first["id"], second["id"]]
+    detail = client.get(f"{ADMIN}/requests/{first['id']}").json()["data"]
+    assert detail["current"]["review_contact"]["email"] == CONTACT
+    assert [s["section"] for s in detail["bill_text"]["sections"]] == [
+        "sec-1",
+        "sec-2",
+        "sec-3",
+    ]
+    assert [s["cited"] for s in detail["bill_text"]["sections"]] == [False, True, False]
+
+    note_missing = client.post(
+        f"{ADMIN}/requests/{first['id']}/review",
+        json={"expected_revision": 1, "action": "request_changes"},
+        headers=ADMIN_AUTH,
+    )
+    assert note_missing.status_code == 422
+    decide(client, first, "request_changes", note="Cite the rate limit section.")
+    mine = client.get(f"{AI}/requests/{first['id']}", headers=A).json()["data"]
+    assert mine["status"] == "changes_requested"
+    assert mine["history"][-1]["note"] == "Cite the rate limit section."
+
+    stale = client.put(
+        f"{AI}/requests/{first['id']}", json={**ad(), "expected_revision": 9}, headers=A
+    )
+    assert stale.status_code == 409
+    revised = client.put(
+        f"{AI}/requests/{first['id']}",
+        json={
+            **ad(bill={**ad()["bill"], "section_source_order": 3}),
+            "expected_revision": 1,
+        },
+        headers=A,
+    ).json()["data"]
+    assert revised["status"] == "in_review"
+    assert revised["revision_number"] == 2
+    # A decision against the old revision is refused.
+    old = client.post(
+        f"{ADMIN}/requests/{first['id']}/review",
+        json={"expected_revision": 1, "action": "approve"},
+        headers=ADMIN_AUTH,
+    )
+    assert old.status_code == 409
+    assert bill_ads(client)["support"] == []
+
+    approved = approve_now(client, revised)
+    assert approved["approved_revision_number"] == 2
+    support = bill_ads(client)["support"]
+    assert [row["payer_name"] for row in support] == ["Example Families Committee"]
+    number = support[0]["placement_number"]
+    record = client.get(f"/api/v1/placements/{number}").json()["data"]
+    assert record["is_fcc_filing"] is False
+    assert record["record_kind"] == "alethical_placement"
+    assert record["amount_paid_cents"] is None
+    assert record["bill"]["section"] == "sec-3"
+    assert record["profile"] is None
+
+    # The private contact and the paid message never reach public bill reads.
+    for path in (
+        f"/api/v1/bills/{BILL}/policy-ads",
+        f"/api/v1/placements/{number}",
+    ):
+        assert CONTACT not in client.get(path).text
+    bill_page = client.get(f"/api/v1/bills/{BILL}")
+    assert "Lower borrowing costs" not in bill_page.text
+    search = client.get("/api/v1/bills", params={"q": "borrowing"})
+    assert "Lower borrowing costs" not in search.text
+
+    declined = decide(client, second, "decline", note="Attacks a person.")
+    assert declined["status"] == "declined"
+    closed = client.put(
+        f"{AI}/requests/{second['id']}",
+        json={**ad(), "expected_revision": 1},
+        headers=B,
+    )
+    assert closed.status_code == 409
+
+
+def test_changing_an_approved_ad_takes_it_off_the_page_until_reviewed(world):
+    client = world["client"]
+    item = submit(client)
+    approve_now(client, item)
+    number = bill_ads(client)["support"][0]["placement_number"]
+    changed = client.put(
+        f"{AI}/requests/{item['id']}",
+        json={**ad(payer_name="A different payer"), "expected_revision": 1},
+        headers=A,
+    ).json()["data"]
+    assert changed["status"] == "in_review"
+    assert bill_ads(client)["support"] == []
+    record = client.get(f"/api/v1/placements/{number}").json()["data"]
+    assert record["state"] == "ended"
+    assert record["payer_name"] == "Example Families Committee"
+
+
+def test_suspension_removes_the_player_and_keeps_the_dated_record(world, monkeypatch):
+    client = world["client"]
+    upload = client.post(
+        f"{AI}/files?kind=video&filename=ad.mp4",
+        content=b"\x00\x00\x00\x18ftypmp42",
+        headers={**A, "Content-Type": "video/mp4"},
+    )
+    item = submit(client, video_file_id=upload.json()["data"]["id"])
+    approve_now(client, item, amount_paid_cents=250000)
+    number = bill_ads(client)["support"][0]["placement_number"]
+    assert (
+        client.get(f"/api/v1/placements/{number}/video", follow_redirects=False)
+        .headers["location"]
+        .startswith("https://files.test/policy-ads/")
+    )
+    result = client.post(
+        f"{ADMIN}/requests/{item['id']}/suspend",
+        json={"expected_revision": 1, "reason": "Misstates the bill."},
+        headers=ADMIN_AUTH,
+    )
+    assert result.status_code == 200, result.text
+    assert bill_ads(client)["support"] == []
+    record = client.get(f"/api/v1/placements/{number}").json()["data"]
+    assert record["state"] == "suspended"
+    assert record["amount_paid_cents"] == 250000
+    assert record["ad"]["has_video"] is True
+    assert record["ad"]["video_path"] is None
+    assert client.get(f"/api/v1/placements/{number}/video").status_code == 404
+
+    mine = client.get(f"{AI}/requests/{item['id']}", headers=A).json()["data"]
+    assert mine["status"] == "suspended"
+    assert "reason" not in mine["history"][-1]
+    monkeypatch.setenv("POLICY_ADS_SHOW_SUSPENSION_REASON", "true")
+    mine = client.get(f"{AI}/requests/{item['id']}", headers=A).json()["data"]
+    assert mine["history"][-1]["reason"] == "Misstates the bill."
+    monkeypatch.setenv("POLICY_ADS_ENDED_PLACEMENT_PLAYABLE", "true")
+    record = client.get(f"/api/v1/placements/{number}").json()["data"]
+    assert record["ad"]["video_path"] == f"/api/v1/placements/{number}/video"
+
+
+def test_nothing_is_public_before_its_start_date(world):
+    client = world["client"]
+    item = submit(client)
+    approved = decide(client, item)
+    number = approved["placements"][0]["placement_number"]
+    assert approved["placements"][0]["state"] == "scheduled"
+    assert bill_ads(client)["support"] == []
+    assert client.get(f"/api/v1/placements/{number}").status_code == 404
+    future = (policy_ads.today() + timedelta(days=3)).isoformat()
+    client.patch(
+        f"{ADMIN}/placements/{number}", json={"runs_from": future}, headers=ADMIN_AUTH
+    )
+    assert client.get(f"/api/v1/placements/{number}").status_code == 404
+    client.patch(
+        f"{ADMIN}/placements/{number}",
+        json={"runs_from": policy_ads.today().isoformat()},
+        headers=ADMIN_AUTH,
+    )
+    assert client.get(f"/api/v1/placements/{number}").status_code == 200
+    assert len(bill_ads(client)["support"]) == 1
+
+
+def test_counts_are_not_counted_yet_until_recorded(world):
+    client = world["client"]
+    item = submit(client)
+    approve_now(client, item)
+    number = bill_ads(client)["support"][0]["placement_number"]
+    results = client.get(f"{AI}/requests/{item['id']}", headers=A).json()["data"]
+    assert results["results"] == {
+        "times_shown": None,
+        "times_opened": None,
+        "counts_through": None,
+    }
+    for kind in ("shown", "shown", "opened"):
+        response = client.post(
+            f"/api/v1/placements/{number}/counts", json={"kind": kind}
+        )
+        assert response.status_code == 204, response.text
+    results = client.get(f"{AI}/requests/{item['id']}", headers=A).json()["data"]
+    assert results["results"] == {
+        "times_shown": 2,
+        "times_opened": 1,
+        "counts_through": policy_ads.today().isoformat(),
+    }
+    assert (
+        client.post("/api/v1/placements/1/counts", json={"kind": "shown"}).status_code
+        == 404
+    )
+
+
+def test_ended_record_identifies_the_ad_without_playing_it(world):
+    client = world["client"]
+    upload = client.post(
+        f"{AI}/files?kind=video",
+        content=b"video",
+        headers={**A, "Content-Type": "video/mp4"},
+    )
+    item = submit(client, video_file_id=upload.json()["data"]["id"])
+    start = policy_ads.today() - timedelta(days=5)
+    approved = decide(
+        client,
+        item,
+        runs_from=start.isoformat(),
+        runs_until=(start + timedelta(days=2)).isoformat(),
+    )
+    number = approved["placements"][0]["placement_number"]
+    assert bill_ads(client)["support"] == []
+    record = client.get(f"/api/v1/placements/{number}").json()["data"]
+    assert record["state"] == "ended"
+    assert record["ad"]["message"] == "Lower borrowing costs for families."
+    assert record["ad"]["video_path"] is None
+
+
+def test_written_positions_and_profile_ads_stay_in_their_own_lists(world):
+    client = world["client"]
+    written = submit(client, request_type="bill_written", message="Our position.")
+    profile = submit(
+        client,
+        request_type="profile_video",
+        bill=None,
+        profile={"kind": "candidate", "id": CANDIDATE},
+        message="Build more homes.",
+    )
+    oppose = submit(client, bill={**ad()["bill"], "position": "oppose"})
+    for item in (written, profile, oppose):
+        approve_now(client, item)
+    page = bill_ads(client)
+    assert [row["message"] for row in page["written_positions"]] == ["Our position."]
+    assert page["support"] == []
+    assert [row["position"] for row in page["oppose"]] == ["oppose"]
+    on_profile = client.get(
+        f"/api/v1/profiles/candidate/{CANDIDATE}/policy-ads"
+    ).json()["data"]["policy_ads"]
+    assert [row["message"] for row in on_profile] == ["Build more homes."]
+    assert on_profile[0]["bill"] is None
+    record = client.get(f"/api/v1/placements/{on_profile[0]['placement_number']}")
+    assert record.json()["data"]["profile"]["name"] == "Example Candidate"
+
+
+def test_a_newer_bill_version_is_flagged(world):
+    client = world["client"]
+    item = submit(client)
+    with get_session_factory()() as db:
+        bill = db.scalar(select(Bill).where(Bill.bill_key == BILL))
+        db.execute(
+            update(BillVersion)
+            .where(BillVersion.bill_id == bill.id)
+            .values(is_current=False)
+        )
+        db.add(
+            BillVersion(
+                bill_id=bill.id, version_code="2", sequence_number=2, is_current=True
+            )
+        )
+        db.commit()
+    queue = client.get(f"{ADMIN}/requests").json()["data"]
+    assert queue[0]["bill_version_changed"] is True
+    detail = client.get(f"{ADMIN}/requests/{item['id']}").json()["data"]
+    assert detail["bill_text"]["current_version"] == "2"
+    assert detail["bill_text"]["cited_version"] == "1"
+
+
+def _owner_claim(world):
+    with get_session_factory()() as db:
+        db.add(
+            CandidateClaim(
+                candidate_id=CANDIDATE,
+                user_id=world["users"]["owner"],
+                status="approved",
+                evidence_url="https://example.test/campaign",
+                request_note="Approved for this test.",
+            )
+        )
+        db.commit()
+
+
+OWNER = {"Authorization": "Bearer owner"}
+STRANGER = {"Authorization": "Bearer stranger"}
+
+
+def test_claimed_candidate_owner_writes_positions_by_issue(world):
+    client = world["client"]
+    base = f"/api/v1/me/profile-content/candidate/{CANDIDATE}"
+    body = {"issue": "Housing", "body": "Build more homes near transit."}
+    assert client.post(f"{base}/positions", json=body, headers=OWNER).status_code == 403
+    _owner_claim(world)
+    assert (
+        client.post(f"{base}/positions", json=body, headers=STRANGER).status_code == 403
+    )
+    created = client.post(f"{base}/positions", json=body, headers=OWNER)
+    assert created.status_code == 201, created.text
+    position = created.json()["data"]["positions"][0]
+    assert position["bill"] is None
+    assert position["edited_at"] is None
+    bad_bill = client.post(
+        f"{base}/positions", json={**body, "bill_key": "missing"}, headers=OWNER
+    )
+    assert bad_bill.status_code == 422
+    edited = client.put(
+        f"{base}/positions/{position['id']}",
+        json={**body, "bill_key": BILL, "expected_version": 1},
+        headers=OWNER,
+    ).json()["data"]["positions"][0]
+    assert edited["bill"]["bill_key"] == BILL
+    assert edited["edited_at"] is not None
+    public = client.get(f"/api/v1/profiles/candidate/{CANDIDATE}/own-content")
+    assert public.json()["data"]["positions"][0]["issue"] == "Housing"
+    assert public.json()["data"]["own_video"] is None
+    # Only legislators get the free own video.
+    video = client.put(
+        f"{base}/video", content=b"v", headers={**OWNER, "Content-Type": "video/mp4"}
+    )
+    assert video.status_code == 403
+    removed = client.request(
+        "DELETE",
+        f"{base}/positions/{position['id']}",
+        json={"expected_version": 2},
+        headers=OWNER,
+    )
+    assert removed.json()["data"]["positions"] == []
+
+
+def test_legislator_profiles_cannot_be_claimed_yet(world):
+    client = world["client"]
+    result = client.get(
+        f"/api/v1/me/profile-content/legislator/{world['legislator']}", headers=OWNER
+    )
+    assert result.status_code == 403
+    assert result.json()["type"].endswith("profile-claims-not-open")
+
+
+def test_legislator_own_video_is_held_until_an_admin_approves(world, monkeypatch):
+    client = world["client"]
+    monkeypatch.setattr(owners, "profile_owner", lambda *args: True)
+    legislator = world["legislator"]
+    base = f"/api/v1/me/profile-content/legislator/{legislator}"
+    uploaded = client.put(
+        f"{base}/video?filename=hello.mp4",
+        content=b"video bytes",
+        headers={**OWNER, "Content-Type": "video/mp4"},
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    video = uploaded.json()["data"]["own_video"]
+    assert video["review_status"] == "held"
+    assert video["is_public"] is False
+    public = f"/api/v1/profiles/legislator/{legislator}/own-content"
+    assert client.get(public).json()["data"]["own_video"] is None
+    assert (
+        client.get(
+            f"/api/v1/profiles/legislator/{legislator}/own-video/media"
+        ).status_code
+        == 404
+    )
+    captions = client.put(
+        f"{base}/video/captions",
+        content=b"WEBVTT\n",
+        headers={**OWNER, "Content-Type": "text/vtt"},
+    ).json()["data"]["own_video"]
+    transcript = client.put(
+        f"{base}/video/transcript",
+        json={"text": "Hello, neighbors.", "expected_version": captions["version"]},
+        headers=OWNER,
+    ).json()["data"]["own_video"]
+    held = client.get(f"{ADMIN}/own-videos").json()["data"]
+    assert [row["profile"]["id"] for row in held] == [legislator]
+    reviewed = client.post(
+        f"{ADMIN}/own-videos/legislator/{legislator}/review",
+        json={"action": "approve", "expected_version": transcript["version"]},
+    )
+    assert reviewed.status_code == 200, reviewed.text
+    shown = client.get(public).json()["data"]["own_video"]
+    assert shown["transcript"] == "Hello, neighbors."
+    assert "review_status" not in shown
+    media = client.get(shown["video_path"], follow_redirects=False)
+    assert media.status_code == 302
+    # A replacement starts its review over.
+    client.put(
+        f"{base}/video", content=b"new", headers={**OWNER, "Content-Type": "video/mp4"}
+    )
+    assert client.get(public).json()["data"]["own_video"] is None
+
+
+def test_settings_default_to_the_safer_side(world):
+    data = world["client"].get(f"{ADMIN}/settings").json()["data"]
+    assert data == {
+        "own_video_review": "required",
+        "own_video_captions": "optional_file",
+        "show_suspension_reason": False,
+        "ended_placement_playable": False,
+        "written_positions_from": "reviewed_requests",
+        "print_format": "free_text",
+    }
