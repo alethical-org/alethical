@@ -21,7 +21,7 @@ own source:
 | Part                                   | Lives in                                                        | Public address                                                                                                   | Normal release                                          |
 | -------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | Web app                                | Vercel project `alethical-web`                                  | `https://www.alethical.com`                                                                                      | Vercel watches `main`                                   |
-| Alethical.AI web app              | Vercel project `alethical-ai`, folder `apps/alethical-ai`            | `https://alethical.ai`; also `https://alethical-finance.vercel.app` | A person deploys from `main` ([§ Alethical.AI](#alethical-finance)) |
+| Alethical.AI web app              | Vercel project `alethical-ai`, folder `apps/alethical-ai`            | `https://alethical.ai`; also `https://alethical-finance.vercel.app` | Vercel releases each merge to `main` that changes it ([§ Alethical.AI](#alethicalai)) |
 | API                                    | Railway service `alethical-api`, `production` environment       | `https://api.alethical.com` through Cloudflare; Railway origin `https://alethical-api-production.up.railway.app` | Railway watches `main`, and sometimes misses a push      |
 | Database, sign-in, stored source files | Supabase project `naakzorbkqqgbsreulqi`                         | Supabase project URL                                                                                             | Settings and migrations, not a code release             |
 | Ingestion                              | GitHub's vote refresh plus commands run from a trusted computer | Writes to Supabase                                                                                               | Automatic vote refresh or deliberate production command |
@@ -544,9 +544,14 @@ The 6 build settings are public values: `VITE_SUPABASE_URL`,
 Email and Google sign-in use the shared Supabase project. Turn on `VITE_EMAIL_SIGN_IN` for email/password, signup, and recovery, and `VITE_GOOGLE_SIGN_IN` for Google. With `VITE_FINANCE_SCREENS=on`, eligible accounts open the requested research page. The landing page and sign-in also work when the research screens are off.
 
 The project's Root Directory setting is `apps/alethical-ai`, so Vercel builds that folder with
-its own `vercel.json`, which installs from the repository root. The project is not connected
-to GitHub yet: Vercel requires the account's own GitHub login connection first. Until it is,
-deploy from the repository root of a clean checkout of `main`, linked to the project with
+its own `vercel.json`, which installs from the repository root. The project is connected to
+`alethical-org/alethical` with production branch `main`, so every merge to `main` that changes
+`apps/alethical-ai` or the shared code its `ignoreCommand` lists goes live on its own; other
+merges skip the build. The merge queue's temporary `gh-readonly-queue/**` branches never build
+(`git.deploymentEnabled` in that `vercel.json`): they hold the commit `main` receives moments
+later. Linking a project to GitHub needs a GitHub login connection on the Vercel account doing
+the linking. To release again by hand (a retry or a redeploy of the same commit), use the
+repository root of a clean checkout of `main`, linked with
 `vercel link --project alethical-ai --scope alethical`, and let Vercel build it:
 
 ```bash

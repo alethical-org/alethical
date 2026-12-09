@@ -4,6 +4,11 @@
   "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
   "buildCommand": "pnpm run build",
   "outputDirectory": "dist",
+  "git": {
+    "deploymentEnabled": {
+      "gh-readonly-queue/**": false
+    }
+  },
   "ignoreCommand": "cd ../.. && bash scripts/vercel-ignore-build.sh -- apps/alethical-ai apps/frontend/src/lib/auth packages/shared pnpm-lock.yaml pnpm-workspace.yaml package.json patches",
   "trailingSlash": false,
   "rewrites": [
