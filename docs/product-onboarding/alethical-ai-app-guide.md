@@ -303,7 +303,10 @@ an unavailable source is not a no-match result.
   or hides another group's results. Payments under a name remains a separate destination.
 - **Committee officers (`/money/officers`, `/money/officers/:id`)**: every chair,
   treasurer and deputy treasurer that Minnesota's records name, searched by person or
-  committee, filtered by role, year and jurisdiction and paged 25 at a time. Rows come
+  committee, filtered by role, year and jurisdiction and paged 25 at a time, newest
+  record year first and then by name, with the line above the list saying which rows
+  the page shows ("26–50 of 8,481 appointments"). Within a page, rows sit under
+  Current, Former and Service dates not confirmed headings, which carry no counts. Rows come
   from 4 records: hand-checked appointments (which keep their own dates and citations),
   the Board's committee page for each registered committee (the officers on file the
   day it was copied, never earlier ones), page 1 of each report we hold from 2022 on

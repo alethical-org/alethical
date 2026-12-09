@@ -655,6 +655,9 @@ function OfficerDirectory() {
   const read = useRead<Result>(path, { keepPrevious: true });
   const data = read.data;
   const current = read.dataPath === path;
+  // The rows on screen belong to the response that drew them, which stays while the
+  // next page loads or after it fails, so their range comes from that response.
+  const shown = Number(new URLSearchParams(read.dataPath?.split('?')[1] ?? '').get('offset')) || 0;
   const version = JSON.stringify([data?.scope, data?.source_version]);
   const picks = useReportPicks(version);
   const mode = useReportSelection(version, () => picks.replace([]));
@@ -809,7 +812,9 @@ function OfficerDirectory() {
           <div className="wk-search-count">
             <p role="status">
               {!current ? (read.failed ? 'Previous results · ' : 'Updating results · ') : ''}
-              {data.total} {data.total === 1 ? 'appointment' : 'appointments'}
+              {data.total > 25 || shown > 0
+                ? `${data.findings.length ? `${shown + 1}–${shown + data.findings.length}` : 0} of ${data.total.toLocaleString('en-US')} appointments`
+                : `${data.total} ${data.total === 1 ? 'appointment' : 'appointments'}`}
             </p>
             {current && (state.query || filters.length > 0) && <SaveSearch context={context} />}
           </div>
@@ -818,9 +823,7 @@ function OfficerDirectory() {
             const rows = data.findings.filter((f) => f.fields.service_status === key);
             return rows.length ? (
               <section key={key} className="officer-group" aria-label={title}>
-                <h2>
-                  {title} · {rows.length}
-                </h2>
+                <h2>{title}</h2>
                 {key === 'listed' && year && (
                   <p className="f-scope">
                     Shown for every year because these records give no service interval
