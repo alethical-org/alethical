@@ -366,7 +366,7 @@ def search(
         groups, pair = [committee], None
     else:
         groups, pair = _all_groups(
-            db, release, typed, limit, name_match, committee, counted_up_to
+            db, release, typed, limit, name_match, committee, counted_up_to, page_only
         )
     return SearchAnswer(
         # The answer as a whole is reported whenever anything could be searched. Each
@@ -441,7 +441,9 @@ def direct_names_first(stmt, column, typed, name_match, limit):
     ).subquery()
 
 
-def _all_groups(db, release, typed, limit, name_match, committee, counted_up_to):
+def _all_groups(
+    db, release, typed, limit, name_match, committee, counted_up_to, page_only
+):
     groups = [
         _people_group(db, typed, limit=limit, name_match=name_match),
         committee,
@@ -479,7 +481,11 @@ def _all_groups(db, release, typed, limit, name_match, committee, counted_up_to)
         ),
         (
             PRINCIPALS,
-            lobbying.principals_page(
+            lobbying.principal_search_page(
+                db, pair, limit=limit, query=typed, name_match=name_match
+            )
+            if page_only
+            else lobbying.principals_page(
                 db,
                 pair,
                 limit=limit,

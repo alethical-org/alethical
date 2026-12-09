@@ -2521,3 +2521,16 @@ matching spellings once it has proved another page exists. The detailed name
 search still reports its counts. Both searches check the retained source rows
 against the published file. See [research page and record timings](https://github.com/alethical-org/alethical/issues/3064)
 for the browser results and comparisons.
+
+The all-record search reads lobbying principal names, their latest reporting year
+and whether the link opens a spending record or a registration. Count matches in
+the same query that chooses the visible names. The lobbying directory still needs
+amounts, alternate registered names and year filters. On December 8 the full
+25-per-group “Chamber” lookup used 17 database statements instead of 22. Two
+paired read-only runs returned the same 84 results in the same order. The earlier
+10-second browser timeouts have no per-request database trace, so this comparison
+cannot assign their cause.
+Completed lookup service calls at or above 3 seconds log the elapsed milliseconds
+for the grouped search, combining the matching records, and both steps together.
+The timer starts after access is granted and stops before response rendering.
+The log includes no search text or record or account identifiers.
