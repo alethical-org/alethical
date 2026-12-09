@@ -719,6 +719,15 @@ The generic "make it striking" instinct pulls the wrong way for a civic-records 
   Read and send each product's updates only in its own chat. Verify the window and chat
   before sending.
   Open any needed tab in that window and keep the drawing beside the conversation.
+- **Building from a Design chat (alethical.ai and alethical.com):** build from both
+  Design's newest dated fix list in its notes and the drawings themselves. Check off
+  every listed item, then compare every drawn element and state on the built page,
+  because a list cannot name a difference nobody has noticed yet. Design checks its own
+  drawings at phone, tablet and desktop widths. The coding agent checks the built page
+  at all 3 widths in its own browser, never by resizing the maintainer's window, and
+  repeats the check on the live site. After release it tells Design in the same chat
+  what went live, item by item, with any remaining difference and a live screenshot
+  for each width, so Design's notes and next review start from the real site.
 - **At preview time (generation):** paste §1–§4 into the design tool prompt as the standing brief,
   then describe the specific page. This gives the design tool the editorial direction it otherwise
   averages away. Keep prompts definitive (state the design, don't ask it to decide scope).
