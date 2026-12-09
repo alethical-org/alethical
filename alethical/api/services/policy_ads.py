@@ -517,19 +517,29 @@ def queue(db: Session, status: str, offset: int, limit: int) -> dict:
 
 
 def _surrounding(db: Session, revision: Revision) -> dict | None:
-    if revision.bill_version_section_id is None:
+    if revision.bill_id is None:
         return None
-    cited = db.get(BillVersionSection, revision.bill_version_section_id)
-    rows = db.scalars(
-        select(BillVersionSection)
-        .where(
-            BillVersionSection.bill_version_id == cited.bill_version_id,
-            BillVersionSection.source_order.between(
-                cited.source_order - 1, cited.source_order + 1
-            ),
-        )
-        .order_by(BillVersionSection.source_order)
-    ).all()
+    # A re-import can drop the cited section; the reviewer then sees no text and
+    # reads the cited version at its source link.
+    cited = (
+        db.get(BillVersionSection, revision.bill_version_section_id)
+        if revision.bill_version_section_id
+        else None
+    )
+    rows = (
+        db.scalars(
+            select(BillVersionSection)
+            .where(
+                BillVersionSection.bill_version_id == cited.bill_version_id,
+                BillVersionSection.source_order.between(
+                    cited.source_order - 1, cited.source_order + 1
+                ),
+            )
+            .order_by(BillVersionSection.source_order)
+        ).all()
+        if cited
+        else []
+    )
     current = db.scalar(
         select(BillVersion.version_code).where(
             BillVersion.bill_id == revision.bill_id, BillVersion.is_current.is_(True)
@@ -549,6 +559,7 @@ def _surrounding(db: Session, revision: Revision) -> dict | None:
         "cited_version": revision.version_code,
         "current_version": current,
         "source_url": revision.source_url,
+        "cited_section_held": cited is not None,
         "sections": [view(r) for r in rows],
     }
 
@@ -666,6 +677,17 @@ def update_placement(
     }:
         raise fail(
             409, "A stopped placement's dates stay as they ran", "policy-ads-closed"
+        )
+    if (
+        "runs_from" in changes
+        and runs_from != placement.runs_from
+        and has_begun(placement)
+    ):
+        # Moving the start of an ad that has already run would hide its record.
+        raise fail(
+            409,
+            "A placement that has started keeps its start date",
+            "policy-ads-closed",
         )
     _check_dates(runs_from, runs_until)
     for key, value in changes.items():

@@ -267,6 +267,14 @@ def _video(db, kind, stored) -> Video:
     return row
 
 
+def _back_to_review(row: Video) -> None:
+    """Changed words on a reviewed video go back to review before anyone sees them."""
+    if settings().own_video_review == "required":
+        row.review_status = "held"
+        row.review_note = None
+        row.reviewed_at = None
+
+
 def put_captions(db, user, kind, profile_id, received) -> dict:
     legislator_only(kind)
     stored = owned_profile(db, user, kind, profile_id)
@@ -274,6 +282,7 @@ def put_captions(db, user, kind, profile_id, received) -> dict:
     key = f"profile-videos/{kind}/{stored}/{uuid.uuid4()}-captions"
     keep(key, received)
     row.caption_object_key = key
+    _back_to_review(row)
     row.version += 1
     db.commit()
     return owner_content(db, user, kind, stored)
@@ -285,6 +294,7 @@ def put_transcript(db, user, kind, profile_id, text: str, expected: int) -> dict
     row = _video(db, kind, stored)
     _version(row.version, expected)
     row.transcript = text.strip() or None
+    _back_to_review(row)
     row.version += 1
     db.commit()
     return owner_content(db, user, kind, stored)

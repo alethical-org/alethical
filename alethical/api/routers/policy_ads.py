@@ -5,6 +5,7 @@ Design and every route: docs/architecture/policy-ads-system-design.md.
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import date
 from typing import Annotated, Literal
@@ -28,6 +29,9 @@ from alethical.api.services.policy_ad_files import fail, receive, settings_paylo
 from alethical.db.session import get_db
 
 
+logger = logging.getLogger(__name__)
+
+
 class PrivateRoute(APIRoute):
     """Never let a database exception carry a private review contact into the logs."""
 
@@ -39,7 +43,14 @@ class PrivateRoute(APIRoute):
                 return await handler(request)
             except (HTTPException, RequestValidationError):
                 raise
-            except Exception:
+            except Exception as error:
+                # The type and route only: the message may hold a private contact.
+                logger.error(
+                    "Policy ads route failed: %s %s %s",
+                    request.method,
+                    self.path,
+                    type(error).__name__,
+                )
                 raise fail(503, "Policy ads are unavailable right now") from None
 
         return private_handler

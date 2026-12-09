@@ -89,11 +89,15 @@ def upgrade() -> None:
         ),
         sa.Column("revision_number", sa.Integer(), nullable=False),
         sa.Column("bill_id", sa.UUID(), sa.ForeignKey("bill.id")),
-        sa.Column("bill_version_id", sa.UUID(), sa.ForeignKey("bill_version.id")),
+        sa.Column(
+            "bill_version_id",
+            sa.UUID(),
+            sa.ForeignKey("bill_version.id", ondelete="SET NULL"),
+        ),
         sa.Column(
             "bill_version_section_id",
             sa.UUID(),
-            sa.ForeignKey("bill_version_section.id"),
+            sa.ForeignKey("bill_version_section.id", ondelete="SET NULL"),
         ),
         sa.Column("jurisdiction", sa.String(200)),
         sa.Column("session_name", sa.String(200)),

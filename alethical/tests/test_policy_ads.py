@@ -1,6 +1,7 @@
 """Policy ads: only held bills, own requests only, exact-revision approval, public only once running."""
 
 from datetime import date, datetime, timedelta, timezone
+import uuid
 
 from fastapi import Header, HTTPException
 import pytest
@@ -8,7 +9,7 @@ from sqlalchemy import delete, select, update
 
 from alethical.api.auth import get_current_user
 from alethical.api.finance_access import require_finance_access
-from alethical.api.routers.admin import require_admin
+from alethical.api.routers.admin import administrator_access, require_admin
 from alethical.api.services import policy_ad_files, policy_ads
 from alethical.api.services import profile_owner_content as owners
 from alethical.api.services.finance_access import FinanceAccount
@@ -34,6 +35,7 @@ from alethical.db.session import get_session_factory
 AI = "/api/v1/finance/policy-ads"
 ADMIN = "/api/v1/admin/policy-ads"
 BILL = "policy-ads-test-HF9999"
+VERSION_URL = "https://www.revisor.mn.gov/bills/text.php?number=HF9999&version=1"
 CANDIDATE = "c" * 64
 CONTACT = "private-reviewer-contact@example.com"
 
@@ -102,7 +104,7 @@ def world(client, monkeypatch):
             version_code="1",
             sequence_number=1,
             is_current=True,
-            html_url="https://www.revisor.mn.gov/bills/text.php?number=HF9999&version=1",
+            html_url=VERSION_URL,
         )
         db.add(version)
         db.flush()
@@ -236,7 +238,8 @@ def test_only_bills_versions_and_sections_we_hold_can_be_cited(world):
         client.post(f"{AI}/requests", json=ad(bill=None), headers=A).status_code == 422
     )
     stored = submit(client)
-    assert stored["current"]["bill"]["source_url"].startswith("https://www.revisor")
+    # The citation links the exact version read, not the bill's general page.
+    assert stored["current"]["bill"]["source_url"] == VERSION_URL
     assert stored["current"]["bill"]["section"] == "sec-2"
     citable = client.get(f"{AI}/bills/{BILL}", headers=A).json()["data"]
     assert [s["source_order"] for s in citable["versions"][0]["sections"]] == [1, 2, 3]
@@ -433,6 +436,12 @@ def test_nothing_is_public_before_its_start_date(world):
     )
     assert client.get(f"/api/v1/placements/{number}").status_code == 200
     assert len(bill_ads(client)["support"]) == 1
+    # Once it has run, its start date stays, so its record cannot be hidden.
+    moved = client.patch(
+        f"{ADMIN}/placements/{number}", json={"runs_from": future}, headers=ADMIN_AUTH
+    )
+    assert moved.status_code == 409
+    assert client.get(f"/api/v1/placements/{number}").status_code == 200
 
 
 def test_counts_are_not_counted_yet_until_recorded(world):
@@ -533,6 +542,28 @@ def test_a_newer_bill_version_is_flagged(world):
     detail = client.get(f"{ADMIN}/requests/{item['id']}").json()["data"]
     assert detail["bill_text"]["current_version"] == "2"
     assert detail["bill_text"]["cited_version"] == "1"
+
+
+def test_a_reimport_that_drops_the_cited_section_still_succeeds(world):
+    client = world["client"]
+    item = submit(client)
+    # Re-importing a bill deletes sections the new text no longer has; an ad that
+    # cited one must never block that import.
+    with get_session_factory()() as db:
+        bill = db.scalar(select(Bill).where(Bill.bill_key == BILL))
+        version_ids = select(BillVersion.id).where(BillVersion.bill_id == bill.id)
+        db.execute(
+            delete(BillVersionSection).where(
+                BillVersionSection.bill_version_id.in_(version_ids),
+                BillVersionSection.source_order == 2,
+            )
+        )
+        db.commit()
+    detail = client.get(f"{ADMIN}/requests/{item['id']}").json()["data"]
+    assert detail["bill_text"]["cited_section_held"] is False
+    assert detail["bill_text"]["sections"] == []
+    assert detail["bill_text"]["source_url"] == VERSION_URL
+    assert detail["current"]["bill"]["section"] == "sec-2"
 
 
 def _owner_claim(world):
@@ -648,11 +679,59 @@ def test_legislator_own_video_is_held_until_an_admin_approves(world, monkeypatch
     assert "review_status" not in shown
     media = client.get(shown["video_path"], follow_redirects=False)
     assert media.status_code == 302
+    # Changed words on an approved video go back to review before anyone sees them.
+    edited = client.put(
+        f"{base}/video/transcript",
+        json={
+            "text": "Different words.",
+            "expected_version": reviewed.json()["data"]["version"],
+        },
+        headers=OWNER,
+    ).json()["data"]["own_video"]
+    assert edited["review_status"] == "held"
+    assert client.get(public).json()["data"]["own_video"] is None
+    client.post(
+        f"{ADMIN}/own-videos/legislator/{legislator}/review",
+        json={"action": "approve", "expected_version": edited["version"]},
+    )
+    client.put(
+        f"{base}/video/captions",
+        content=b"WEBVTT\n\nnew",
+        headers={**OWNER, "Content-Type": "text/vtt"},
+    )
+    assert client.get(public).json()["data"]["own_video"] is None
     # A replacement starts its review over.
     client.put(
         f"{base}/video", content=b"new", headers={**OWNER, "Content-Type": "video/mp4"}
     )
     assert client.get(public).json()["data"]["own_video"] is None
+
+
+def test_admin_routes_refuse_everyone_who_is_not_an_admin(world):
+    client = world["client"]
+    item = submit(client)
+    overrides = client.app.dependency_overrides
+    overrides.pop(require_admin)
+    routes = [
+        ("get", f"{ADMIN}/requests", None),
+        ("get", f"{ADMIN}/requests/{item['id']}", None),
+        ("post", f"{ADMIN}/requests/{item['id']}/review", {"action": "approve"}),
+        ("post", f"{ADMIN}/requests/{item['id']}/suspend", {"reason": "x"}),
+        ("patch", f"{ADMIN}/placements/1001", {"amount_paid_cents": 1}),
+        ("get", f"{ADMIN}/files/{uuid.uuid4()}", None),
+        ("get", f"{ADMIN}/settings", None),
+        ("get", f"{ADMIN}/own-videos", None),
+        ("post", f"{ADMIN}/own-videos/legislator/x/review", {"action": "approve"}),
+    ]
+    for method, path, body in routes:
+        unsigned = getattr(client, method)(path, **({"json": body} if body else {}))
+        assert unsigned.status_code == 401, path
+    overrides[administrator_access] = lambda: False
+    for method, path, body in routes:
+        kwargs = {"headers": STRANGER, **({"json": body} if body else {})}
+        refused = getattr(client, method)(path, **kwargs)
+        assert refused.status_code == 403, path
+        assert CONTACT not in refused.text
 
 
 def test_settings_default_to_the_safer_side(world):

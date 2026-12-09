@@ -112,13 +112,15 @@ class PolicyAdRevision(Base):
         ForeignKey("policy_ad_request.id", ondelete="CASCADE"), nullable=False
     )
     revision_number: Mapped[int] = mapped_column(Integer, nullable=False)
-    # The cited bill, version and section, all checked against our records.
+    # The cited bill, version and section, all checked against our records. A
+    # re-import may drop a section or version row; the link then clears and the
+    # text fields below still say what was cited.
     bill_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("bill.id"))
     bill_version_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        ForeignKey("bill_version.id")
+        ForeignKey("bill_version.id", ondelete="SET NULL")
     )
     bill_version_section_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        ForeignKey("bill_version_section.id")
+        ForeignKey("bill_version_section.id", ondelete="SET NULL")
     )
     jurisdiction: Mapped[Optional[str]] = mapped_column(String(200))
     session_name: Mapped[Optional[str]] = mapped_column(String(200))

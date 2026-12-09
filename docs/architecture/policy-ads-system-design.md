@@ -28,6 +28,12 @@ guide is written with the first screen that uses them (`.claude/rules/workflow.m
 - An approval belongs to 1 exact revision. Any change to the ad, payer, position, cited
   provision or files is a new revision and a new review. A newer current version of the cited
   bill is flagged on the request (`bill_version_changed`), for the reviewer to act on.
+- A bill refresh is never blocked by an ad. If a refresh drops the cited section or version,
+  the revision's link to that row clears and its stored text (bill key, version code,
+  section label, source link) still says what was cited; the admin view then reports
+  `cited_section_held: false` and shows no section text. A refresh that rewrites a section's
+  text in place under the same version is not flagged: the reviewer reads the version at its
+  source link.
 - Paid content lives only in the `policy_ad_*` tables and is read only by the routes in §4.
   Bill summaries, search, share previews and Ask never read those tables.
 - When several approved ads qualify for a list, every one is returned, in a fresh random
@@ -128,7 +134,7 @@ itself uses the existing bill search.
 | `GET /admin/policy-ads/requests/{id}` | Everything: current revision, review contact, cited section with the sections before and after it, cited and current version, source link, full history, placements, results |
 | `POST /admin/policy-ads/requests/{id}/review` | `approve` (optional first day, last day, amount paid), `request_changes` (note required), `decline` (reason required); needs `expected_revision` |
 | `POST /admin/policy-ads/requests/{id}/suspend` | Suspend a live ad with a recorded reason |
-| `PATCH /admin/policy-ads/placements/{number}` | Set first day, last day or amount paid; a stopped placement's dates stay as they ran |
+| `PATCH /admin/policy-ads/placements/{number}` | Set first day, last day or amount paid; a placement that has started keeps its first day, and a stopped placement's dates stay as they ran, so a record the public has seen cannot be hidden |
 | `GET /admin/policy-ads/files/{id}` | A 5-minute link to any request's file |
 | `GET /admin/policy-ads/settings` | The current value of every open setting (§5) |
 | `GET /admin/policy-ads/own-videos` | Legislators' own videos held for review, with a 5-minute review link |
@@ -166,7 +172,7 @@ safer side, and an unrecognised value falls back to the default.
 
 | Choice | Setting | Default | Other value |
 | --- | --- | --- | --- |
-| Whether Alethical checks a legislator's own video before it shows | `POLICY_ADS_OWN_VIDEO_REVIEW` | `required`: held until an admin approves | `none`: public on upload |
+| Whether Alethical checks a legislator's own video before it shows | `POLICY_ADS_OWN_VIDEO_REVIEW` | `required`: held until an admin approves, and held again whenever its file, caption file or transcript changes | `none`: public on upload |
 | How captions reach that video | `POLICY_ADS_OWN_VIDEO_CAPTIONS` | `optional_file`: the owner may add a caption file | `required_file`: not public until a caption file is added |
 | Whether a customer sees a suspension reason | `POLICY_ADS_SHOW_SUSPENSION_REASON` | `false`: status "Suspended" only | `true` |
 | Whether an ended or suspended placement's record keeps the ad playable | `POLICY_ADS_ENDED_PLACEMENT_PLAYABLE` | `false`: the record identifies the ad (message, payer, dates) without a player | `true` |
@@ -180,3 +186,8 @@ safer side, and an unrecognised value falls back to the default.
 - Legislator profile claims ([issue 2618](https://github.com/alethical-org/alethical/issues/2618)),
   so legislators cannot yet post positions or their own video.
 - Refunds or retries for a paid ad that never publishes: handled by hand, like payment.
+- Deleting replaced or removed own-video files from storage: only their public link goes
+  away; the private objects stay.
+- Protection against inflated counts: the counting route needs no sign-in and allows 120
+  reports a minute from 1 address, so a determined visitor can raise "Times shown" and
+  "Times opened".
