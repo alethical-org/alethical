@@ -727,7 +727,10 @@ updates and independently inspect the live behaviour before reporting completion
     requirement or approved decision directly. Name Alethical when the organization
     matters; otherwise omit the actor. Do not name internal individuals as the person who
     requested, decided, approved or wanted something. Use the responsible role only when
-    an outstanding approval or action needs an owner. Preserve the exact approval status,
+    an outstanding approval or action needs an owner. A review, approval, billing view or
+    other operating task that a requirement gives to a named team member belongs to the
+    **Alethical admin** role, which covers every team member with admin access, now and
+    later; build it as that role's capability, never as one person's. Preserve the exact approval status,
     scope, date when material, evidence, uncertainty and holds. This does not remove
     factual team biographies, event roles, source attribution, required credits,
     public-record identities or functional account identifiers.
