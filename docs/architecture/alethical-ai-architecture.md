@@ -76,7 +76,11 @@ without remounting healthy in-place searches.
 
 Candidate/profile headline figures and campaign account cards share only identical
 pending year requests. This is opt-in in `useAccountYear`; other reads remain
-independent. Sharing is scoped to API, token, exact path, revision and response shape.
+independent. Sharing is scoped to API, account, exact path, revision and response shape.
+Held and pending reads belong to the signed-in account, not to its sign-in token: the token
+renews about every hour, and a renewal never cancels a read or loads the page again. Each
+request sends the newest token, and a refusal for a token renewed while the request was
+out is asked again once with the new token.
 Each subscriber keeps its own validation, state and retry; the last subscriber leaving
 cancels the transport. A retry starts fresh. Completed-answer lifetime stays 60 seconds;
 older pending work cannot replace a newer cached answer or refill a cleared cache.

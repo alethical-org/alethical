@@ -9,6 +9,7 @@ import { matchRoute } from '../routes';
 const session = {
   apiBaseUrl: 'https://api.example.test',
   accessToken: 'token',
+  userId: 'account',
   retry: vi.fn(),
 };
 vi.mock('../auth/session', () => ({ useResearchSession: () => session }));
@@ -94,6 +95,7 @@ beforeEach(() => {
   clearReadCache();
   HTMLElement.prototype.scrollIntoView = vi.fn();
   session.accessToken = 'token';
+  session.userId = 'account';
   session.retry.mockClear();
   requests = [];
   container = document.createElement('div');
@@ -224,10 +226,17 @@ it('keeps zero results distinct from failure and clears prior-account results im
   expect(card().textContent).toContain('None found');
   await render('/money/names/Example?year=2024');
   expect(card().textContent).toContain('“ Example ”');
-  session.accessToken = 'another-account';
+  Object.assign(session, { accessToken: 'another-token', userId: 'another-account' });
   await render('/money/names/Example', () => new Response(null, { status: 500 }));
   expect(card().textContent).not.toContain('Example Zero');
   expect(card().textContent).not.toContain('None found');
+});
+it('keeps the list on screen when only the sign-in token is renewed', async () => {
+  await render('/money/names/Example', (url) => json(similar(url, { rows: [] })));
+  expect(card().textContent).toContain('None found');
+  session.accessToken = 'renewed-token';
+  await render('/money/names/Example', () => new Response(null, { status: 500 }));
+  expect(card().textContent).toContain('None found');
 });
 it('returns to the starting spelling and Similar names heading without building a chain of hops', async () => {
   await render('/money/names/Example?role=donor&year=2024');

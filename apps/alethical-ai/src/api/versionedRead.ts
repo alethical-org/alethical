@@ -21,14 +21,15 @@ export function useVersionedRead<T>(
     refresh?: number;
   },
 ): Read<T> & { listKey: string } {
-  const { apiBaseUrl, accessToken } = useResearchSession();
+  const { apiBaseUrl, userId } = useResearchSession();
   const [cycle, setCycle] = useState(0);
   const restart = useRef(onRestart);
   restart.current = onRestart;
   const parsed = path ? new URL(path, 'https://list.invalid/') : null;
   parsed?.searchParams.delete('offset');
   parsed?.searchParams.delete('page');
-  const scope = `${apiBaseUrl}|${accessToken}|${parsed?.pathname}${parsed?.search}|${refresh}|${cycle}`;
+  // An account's list, not a token's: a renewed token keeps the list's pages.
+  const scope = `${apiBaseUrl}|${userId ?? null}|${parsed?.pathname}${parsed?.search}|${refresh}|${cycle}`;
   const [pin, setPin] = useState<{
     scope: string;
     path: string;

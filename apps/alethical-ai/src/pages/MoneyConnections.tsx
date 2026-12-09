@@ -93,8 +93,9 @@ export function MoneyConnections() {
       : '';
   const relation = RELATION_KEYS.includes(address.rel) ? address.rel : '';
   const focus = address.focus;
-  const { apiBaseUrl, accessToken, canEdit } = useResearchSession();
-  const authScope = `${apiBaseUrl}|${accessToken}`;
+  const { apiBaseUrl, userId, canEdit } = useResearchSession();
+  // The account's loaded pages, kept when the sign-in token is renewed.
+  const authScope = `${apiBaseUrl}|${userId ?? null}`;
   const scope = JSON.stringify([authScope, q, year, relation, focus]);
   const [wanted, setWanted] = useState({ scope, count: 1 });
   if (wanted.scope !== scope) setWanted({ scope, count: 1 });

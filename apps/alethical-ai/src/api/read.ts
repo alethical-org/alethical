@@ -207,6 +207,8 @@ let readOrder = 0;
 
 interface PendingRead {
   controller: AbortController;
+  /** The token this request was sent with. */
+  accessToken: string | null;
   promise: Promise<ReadAnswer<unknown>>;
   subscribers: number;
   epoch: number;
@@ -227,6 +229,7 @@ function readTransport<T>(
     const controller = new AbortController();
     const created: PendingRead = {
       controller,
+      accessToken,
       promise: apiGet<unknown>(
         apiBaseUrl,
         path,
@@ -252,6 +255,7 @@ function readTransport<T>(
   let released = false;
   return {
     promise: current.promise as Promise<ReadAnswer<T>>,
+    accessToken: current.accessToken,
     epoch: current.epoch,
     order: current.order,
     release() {
@@ -277,12 +281,20 @@ function readKey(scope: string, path: string, revision: number | string) {
   return `${scope}|${path}|${revision}`;
 }
 
+/** Held reads belong to 1 account, not to 1 token. The sign-in service renews the
+ * token about every hour and sometimes while a page loads, and a renewal never
+ * cancels a read in flight or loads the page again. An account change, sign-out
+ * or refused access still clears what was held. */
+function readScope(apiBaseUrl: string, userId: string | null | undefined) {
+  return `${apiBaseUrl}|${userId ?? null}`;
+}
+
 /** Reuse a completed read if it is still fresh for this API and account.
  * A direct visit, cache clear or expired entry never initiates a speculative request. */
 export function useFreshReadData<T>(path: string | null, ...newerThan: string[]): T | null {
-  const { apiBaseUrl, accessToken } = useResearchSession();
+  const { apiBaseUrl, userId } = useResearchSession();
   if (!path) return null;
-  const scope = `${apiBaseUrl}|${accessToken}`;
+  const scope = readScope(apiBaseUrl, userId);
   const held = freshEntry(readKey(scope, path, 0));
   if (!held) return null;
   const hasNewer = newerThan.some((path) => {
@@ -348,16 +360,21 @@ export function useRead<T>(
     acceptData?: (data: T) => boolean;
   } = {},
 ): Read<T> {
-  const { apiBaseUrl, accessToken, retry: checkAccess } = useResearchSession();
+  const { apiBaseUrl, accessToken, userId, retry: checkAccess } = useResearchSession();
   const accessCheck = useRef(checkAccess);
   accessCheck.current = checkAccess;
   const accept = useRef(acceptData);
   accept.current = acceptData;
-  const scope = `${apiBaseUrl}|${accessToken}`;
+  // Each request sends the newest token; a renewed token never restarts a read.
+  const token = useRef(accessToken);
+  token.current = accessToken;
+  const scope = readScope(apiBaseUrl, userId);
   const key = path ? readKey(scope, path, revision) : null;
   const [answer, setAnswer] = useState<{
     key: string;
     answer: ReadAnswer<T>;
+    /** The token a refusal was answered for. */
+    token?: string | null;
   } | null>(() => {
     const held = key ? freshEntry(key)?.answer : null;
     return held && key ? { key, answer: held as ReadAnswer<T> } : null;
@@ -372,7 +389,7 @@ export function useRead<T>(
   const [pending, setPending] = useState(false);
   const latest = useRef(0);
   const sharingKey = sharePending
-    ? JSON.stringify([apiBaseUrl, accessToken, path, revision, unwrapped])
+    ? JSON.stringify([apiBaseUrl, userId ?? null, path, revision, unwrapped])
     : null;
 
   useEffect(() => {
@@ -398,7 +415,7 @@ export function useRead<T>(
     const transport = readTransport<T>(
       apiBaseUrl,
       path,
-      accessToken,
+      token.current,
       unwrapped,
       attempt === 0 ? sharingKey : null,
     );
@@ -413,6 +430,12 @@ export function useRead<T>(
           next = { state: 'failed' };
         }
       }
+      if (next.state === 'failed' && next.accessDenied && transport.accessToken !== token.current) {
+        // Refused for a token renewed while it was in flight: ask again with the
+        // new one rather than tell the reader the account has no access.
+        retry();
+        return;
+      }
       setPending(false);
       if (next.state === 'failed' && next.accessDenied) {
         clearReadCache();
@@ -425,7 +448,7 @@ export function useRead<T>(
         transport.order >= (cache.get(key)?.order ?? 0)
       )
         cache.set(key, { at: Date.now(), answer: next, order: transport.order });
-      setAnswer({ key, answer: next });
+      setAnswer({ key, answer: next, token: transport.accessToken });
       if (next.state === 'ok')
         setLastData({ data: next.data, path, page: next.page ?? null, scope });
     });
@@ -435,7 +458,17 @@ export function useRead<T>(
       latest.current += 1;
       transport.release();
     };
-  }, [apiBaseUrl, accessToken, key, path, attempt, unwrapped, scope, enabled, sharingKey]);
+  }, [apiBaseUrl, key, path, attempt, unwrapped, scope, enabled, sharingKey, retry]);
+
+  // A refusal answered just before the token was renewed is asked again once with
+  // the new token, which ends the expired token's refusal without a reload.
+  const refusedWith =
+    answer && answer.key === key && answer.answer.state === 'failed' && answer.answer.accessDenied
+      ? answer.token
+      : undefined;
+  useEffect(() => {
+    if (refusedWith !== undefined && accessToken && refusedWith !== accessToken) retry();
+  }, [refusedWith, accessToken, retry]);
 
   const current = answer && answer.key === key ? answer.answer : null;
   const own =
