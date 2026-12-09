@@ -14,6 +14,7 @@ import {
 const session = vi.hoisted(() => ({
   apiBaseUrl: 'https://api.test',
   accessToken: 'account-a',
+  userId: 'account-a',
   retry: vi.fn(),
 }));
 vi.mock('../auth/session', () => ({ useResearchSession: () => session }));
@@ -36,6 +37,7 @@ function Probe({ id, path = 'finance/profile/year?year=2026', ...options }: Prop
 type Request = {
   url: string;
   signal?: AbortSignal | null;
+  token?: string;
   done: boolean;
   resolve: (response: Response) => void;
 };
@@ -52,6 +54,7 @@ beforeEach(() => {
   clearReadCache();
   session.apiBaseUrl = 'https://api.test';
   session.accessToken = 'account-a';
+  session.userId = 'account-a';
   session.retry.mockClear();
   reads.clear();
   requests = [];
@@ -67,6 +70,7 @@ beforeEach(() => {
           const request: Request = {
             url,
             signal: init?.signal,
+            token: (init?.headers as Record<string, string> | undefined)?.Authorization,
             done: false,
             resolve(response) {
               request.done = true;
@@ -147,13 +151,14 @@ it.each([
   expect(requests).toHaveLength(2);
 });
 
-it.each(['accessToken', 'apiBaseUrl'] as const)(
+it.each(['userId', 'apiBaseUrl'] as const)(
   'never shares or displays data across a changed %s',
   async (field) => {
     await show({ id: 'a' });
     await finish(0, answer('Private old result'));
     await show({ id: 'a', revision: 1 });
-    session[field] = field === 'accessToken' ? 'account-b' : 'https://another.test';
+    if (field === 'userId') Object.assign(session, { userId: 'account-b', accessToken: 'b' });
+    else session.apiBaseUrl = 'https://another.test';
     await show({ id: 'a', revision: 1 }, { id: 'b', revision: 1 });
     expect(value('a')).toBe('none');
     expect(value('b')).toBe('none');
@@ -396,4 +401,50 @@ it('opens the newest held year and keeps header and account figures on the selec
   // the URL year. Sharing transport must not change that selection policy.
   for (const card of container.querySelectorAll('.cf-account'))
     expect(card.querySelector('button[aria-pressed="true"]')?.textContent).toBe('2024');
+});
+
+it('keeps reads in flight and results on screen when only the sign-in token is renewed', async () => {
+  await show({ id: 'a' });
+  await finish(0, answer('Shown'));
+  await show({ id: 'a', revision: 1 });
+  expect(requests).toHaveLength(2);
+  session.accessToken = 'renewed';
+  await show({ id: 'a', revision: 1 });
+  expect(requests).toHaveLength(2);
+  expect(requests[1].signal?.aborted).toBe(false);
+  expect(value('a')).toBe('Shown');
+  await finish(1, answer('Next'));
+  expect(value('a')).toBe('Next');
+  await show({ id: 'b', revision: 1 });
+  expect(value('b')).toBe('Next');
+  expect(requests).toHaveLength(2);
+  expect(session.retry).not.toHaveBeenCalled();
+});
+
+it('asks again with the renewed token when the token it was sent with is refused', async () => {
+  await show({ id: 'a' });
+  expect(requests[0].token).toBe('Bearer account-a');
+  session.accessToken = 'renewed';
+  await show({ id: 'a' });
+  await finish(0, new Response(null, { status: 401 }));
+  expect(requests).toHaveLength(2);
+  expect(requests[1].token).toBe('Bearer renewed');
+  expect(session.retry).not.toHaveBeenCalled();
+  await finish(1, answer('Allowed'));
+  expect(value('a')).toBe('Allowed');
+});
+
+it('asks again once a token arrives after a refusal, and only once', async () => {
+  await show({ id: 'a' });
+  await finish(0, new Response(null, { status: 401 }));
+  expect(session.retry).toHaveBeenCalledOnce();
+  expect(value('a')).toBe('none');
+  session.accessToken = 'renewed';
+  await show({ id: 'a' });
+  expect(requests).toHaveLength(2);
+  expect(requests[1].token).toBe('Bearer renewed');
+  await finish(1, new Response(null, { status: 401 }));
+  await show({ id: 'a' });
+  expect(requests).toHaveLength(2);
+  expect(value('a')).toBe('none');
 });

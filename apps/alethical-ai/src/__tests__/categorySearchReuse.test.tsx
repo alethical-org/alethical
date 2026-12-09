@@ -11,6 +11,7 @@ import { useInvestigationMatches } from '../investigation/useInvestigationMatche
 const session = vi.hoisted(() => ({
   apiBaseUrl: 'https://api.test',
   accessToken: 'one',
+  userId: 'one',
 }));
 vi.mock('../auth/session', () => ({ useResearchSession: () => session }));
 let container: HTMLDivElement, root: Root;
@@ -47,6 +48,7 @@ beforeEach(() => {
   paths = [];
   fullGroups = undefined;
   session.accessToken = 'one';
+  session.userId = 'one';
   container = document.createElement('div');
   root = createRoot(container);
   vi.stubGlobal(
@@ -117,7 +119,7 @@ it.each(['direct', 'truncated', 'legacy', 'expired', 'account', 'query', 'cleare
     if (condition === 'truncated') complete = false;
     if (condition !== 'direct') await warm();
     const previous = paths.length;
-    if (condition === 'account') session.accessToken = 'two';
+    if (condition === 'account') Object.assign(session, { accessToken: 'two', userId: 'two' });
     if (condition === 'cleared') clearReadCache();
     if (condition === 'expired') {
       vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000);

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { clearReadCache, useRead } from '../api/read';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const session = vi.hoisted(() => ({ accessToken: 'first-account' }));
+const session = vi.hoisted(() => ({ accessToken: 'first-token', userId: 'first-account' }));
 vi.mock('../auth/session', () => ({
   useResearchSession: () => ({ ...session, apiBaseUrl: 'https://api.test', retry: vi.fn() }),
 }));
@@ -21,7 +21,7 @@ async function show(path: string, enabled = true, revision = 0) {
 const answer = (name: string) => new Response(JSON.stringify({ data: { name } }));
 beforeEach(() => {
   clearReadCache();
-  session.accessToken = 'first-account';
+  Object.assign(session, { accessToken: 'first-token', userId: 'first-account' });
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -41,7 +41,7 @@ it('holds dependent requests and same-account results until enabled, across path
   expect(fetcher).toHaveBeenCalledTimes(1);
   expect(container.textContent).toBe('Earlier');
   expect(container.querySelector('p')?.getAttribute('aria-busy')).toBe('false');
-  session.accessToken = 'second-account';
+  Object.assign(session, { accessToken: 'second-token', userId: 'second-account' });
   await show('two', false, 1);
   expect(container.textContent).toBe('none');
   expect(fetcher).toHaveBeenCalledTimes(1);

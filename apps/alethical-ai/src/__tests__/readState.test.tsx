@@ -5,6 +5,7 @@ import { clearReadCache, useRead } from '../api/read';
 const session = vi.hoisted(() => ({
   apiBaseUrl: 'https://api.example.test',
   accessToken: 'account-a',
+  userId: 'account-a',
   retry: vi.fn(),
 }));
 vi.mock('../auth/session', () => ({ useResearchSession: () => session }));
@@ -17,6 +18,7 @@ function View({ path }: { path: string | null }) {
 beforeEach(() => {
   clearReadCache();
   session.accessToken = 'account-a';
+  session.userId = 'account-a';
   session.retry.mockClear();
   container = document.createElement('div');
   document.body.append(container);
@@ -38,7 +40,7 @@ it('does not carry prior private results across an account change', async () => 
   );
   await act(async () => root.render(<View path="finance/example" />));
   expect(container.textContent).toBe('Private old answer');
-  session.accessToken = 'account-b';
+  Object.assign(session, { accessToken: 'account-b', userId: 'account-b' });
   vi.stubGlobal(
     'fetch',
     vi.fn(() => new Promise(() => {})),
