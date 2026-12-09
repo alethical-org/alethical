@@ -39,13 +39,13 @@ export function AgencySimilarNames({
   sourceVersion?: string | null;
   onRefreshSource?: () => void;
 }) {
-  const { apiBaseUrl, accessToken } = useResearchSession();
+  const { apiBaseUrl, userId } = useResearchSession();
   const exclusions = sourceVersion ? [...new Set(excludedKeys)].sort() : [];
   const exclusionsKey = JSON.stringify(exclusions);
   const exclusionsQuery = new URLSearchParams(
     exclusions.map((value) => ['exclude_key', value]),
   ).toString();
-  const auth = `${apiBaseUrl}|${accessToken}`,
+  const auth = `${apiBaseUrl}|${userId ?? null}`,
     scope = `${auth}|${agencyKey}|${exclusionsKey}|${sourceVersion ?? ''}`;
   const [wanted, setWanted] = useState({ scope, page: 1 });
   useEffect(() => {

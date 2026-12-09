@@ -74,8 +74,9 @@ export function SimilarNames({
   onRefreshSource?: () => void;
 }) {
   const location = useLocation();
-  const { apiBaseUrl, accessToken } = useResearchSession();
-  const auth = `${apiBaseUrl}|${accessToken}`;
+  const { apiBaseUrl, userId } = useResearchSession();
+  // The account's list: a renewed sign-in token keeps its pages.
+  const auth = `${apiBaseUrl}|${userId ?? null}`;
   const exclusions = sourceReleaseId ? [...new Set(excludedNames)].sort() : [];
   const exclusionsKey = JSON.stringify(exclusions);
   const exclusionsQuery = new URLSearchParams(
