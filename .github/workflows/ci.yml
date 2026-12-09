@@ -721,6 +721,10 @@ jobs:
         working-directory: apps/alethical-ai
         run: node --test scripts/test-research-directory.mjs
 
+      - name: Check that toggles inside research tables sit level with their row
+        working-directory: apps/alethical-ai
+        run: node --test scripts/test-table-toggle-alignment.mjs
+
       - name: Verify an Alethical.AI member can save the displayed original PDF
         working-directory: apps/alethical-ai
         run: pnpm run check:original-pdf

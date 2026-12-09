@@ -534,6 +534,10 @@ an unavailable source is not a no-match result.
   the smallest gap between recorded yes and no first (ties, then 1 apart), newest first
   within a gap; a roll call recorded as 0 yes and 0 no has no counts and comes last. A non-default choice stays in the address
   (`sort=num`, `sort=close`) and returns to the first page.
+- **Legislation research, Committees tab (`/research/bills?tab=committees`)**: each
+  committee with its Chamber, Members, Bills referred and View source. Up to 3 referred
+  bills show as bill-number links; more show as an "N bills" toggle on the row's first
+  line that opens the numbers several to a line. A committee with none reads "None held".
 - **Bill (`/bills/:id`)**: the plain-language title, Summary (with passages from the bill
   text), Actions (each with its date and chamber), Votes, Bill Text and Versions, chief
   author and co-authors, companion bill, the committee, official page, and each author's
