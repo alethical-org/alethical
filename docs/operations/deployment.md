@@ -21,7 +21,7 @@ own source:
 | Part                                   | Lives in                                                        | Public address                                                                                                   | Normal release                                          |
 | -------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | Web app                                | Vercel project `alethical-web`                                  | `https://www.alethical.com`                                                                                      | Vercel watches `main`                                   |
-| Alethical.AI web app              | Vercel project `alethical-finance`, folder `apps/alethical-ai`       | `https://alethical.ai`; also `https://alethical-finance.vercel.app` | A person deploys from `main` ([§ Alethical.AI](#alethical-finance)) |
+| Alethical.AI web app              | Vercel project `alethical-ai`, folder `apps/alethical-ai`            | `https://alethical.ai`; also `https://alethical-finance.vercel.app` | A person deploys from `main` ([§ Alethical.AI](#alethical-finance)) |
 | API                                    | Railway service `alethical-api`, `production` environment       | `https://api.alethical.com` through Cloudflare; Railway origin `https://alethical-api-production.up.railway.app` | Railway watches `main`, and sometimes misses a push      |
 | Database, sign-in, stored source files | Supabase project `naakzorbkqqgbsreulqi`                         | Supabase project URL                                                                                             | Settings and migrations, not a code release             |
 | Ingestion                              | GitHub's vote refresh plus commands run from a trusted computer | Writes to Supabase                                                                                               | Automatic vote refresh or deliberate production command |
@@ -529,7 +529,7 @@ retired one is removed on start (`apps/frontend/src/lib/serviceWorkerCleanup.ts`
 
 ## Alethical.AI
 
-Alethical.AI's web app is the `alethical-finance` Vercel project in the `alethical`
+Alethical.AI's web app is the `alethical-ai` Vercel project in the `alethical`
 team, built from `apps/alethical-ai` with that folder's `vercel.json`. Its primary address is
 `https://alethical.ai`. Porkbun is its registrar and DNS provider. The root uses the 2 addresses
 recommended by Vercel, and `www` uses the project's Vercel `CNAME`. Vercel permanently
@@ -547,7 +547,7 @@ The project's Root Directory setting is `apps/alethical-ai`, so Vercel builds th
 its own `vercel.json`, which installs from the repository root. The project is not connected
 to GitHub yet: Vercel requires the account's own GitHub login connection first. Until it is,
 deploy from the repository root of a clean checkout of `main`, linked to the project with
-`vercel link --project alethical-finance --scope alethical`, and let Vercel build it:
+`vercel link --project alethical-ai --scope alethical`, and let Vercel build it:
 
 ```bash
 vercel deploy --prod --scope alethical
