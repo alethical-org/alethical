@@ -222,8 +222,11 @@ build than phase 1, so it ships second rather than holding the claim back.
 ### Never
 
 Editing, hiding or reordering any record (votes, bills, money, summaries, photo, party,
-district); donation or fundraising buttons; seeing who follows them; paid placement or
-priority; replying to individual readers through Alethical.
+district); donation or fundraising buttons; seeing who follows them; paying for placement or
+priority of the owner's own words or records; replying to individual readers through
+Alethical. Sponsored policy ads on a profile are a separate, admin-reviewed section that names
+each ad's own payer and never supports or opposes the person; owning a profile neither buys
+nor blocks them ([policy-ads-system-design.md](../architecture/policy-ads-system-design.md)).
 
 ## 7. The survey
 

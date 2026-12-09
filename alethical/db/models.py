@@ -7459,3 +7459,4 @@ class WorkspaceEvidenceMember(Base):
 
 # Keep the complete table registry available to metadata consumers and create_all.
 from alethical.db import approved_spending as _approved_spending  # noqa: E402,F401
+from alethical.db import policy_ads as _policy_ads  # noqa: E402,F401
