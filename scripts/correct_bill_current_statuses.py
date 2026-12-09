@@ -52,7 +52,7 @@ from alethical.db.session import (
     NO_PREPARED_STATEMENTS,
     database_url_for_target,
 )
-from alethical.pipeline.minnesota import select_current_bill_action
+from alethical.pipeline.minnesota import bill_status_text, select_current_bill_action
 
 
 @dataclass(frozen=True)
@@ -97,6 +97,8 @@ def derive_status_changes(
             Chamber.slug,
             BillAction.action_number,
             BillAction.action_text,
+            BillAction.action_description,
+            BillAction.committee_name,
             BillAction.action_at,
         )
         .join(Chamber, Chamber.id == BillAction.chamber_id)
@@ -108,6 +110,8 @@ def derive_status_changes(
             {
                 "action_number": row.action_number,
                 "action_text": row.action_text,
+                "action_description": row.action_description,
+                "committee_name": row.committee_name,
                 "action_at": row.action_at,
                 "_chamber": row.slug,
             }
@@ -124,7 +128,7 @@ def derive_status_changes(
         selected = select_current_bill_action(ordered_actions)
         if selected is None:
             continue
-        selected_status = str(selected.get("action_text") or "")
+        selected_status = bill_status_text(selected) or ""
         if selected_status == (bill.current_status or ""):
             continue
         changes.append(

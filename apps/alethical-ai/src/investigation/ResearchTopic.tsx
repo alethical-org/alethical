@@ -107,6 +107,8 @@ type Result = {
   scope: Record<string, unknown>;
   total: number | null;
   session_name?: string | null;
+  /** What each source date covers, for the tabs that report one. */
+  updates?: { label: string; verb: string; date: string | null }[];
   filing_about?: FilingAbout;
   source_version: string | null;
   findings: RecordRow[];
@@ -317,9 +319,18 @@ const notes: Record<string, string[]> = {
   elections: [
     'Candidate records come from the Secretary of State. A candidate’s campaign account is linked only when its registration names that candidate.',
   ],
-  bills: ['Legislative service is a separate record from candidacy and campaign accounts'],
   pcr: ['Individual refund claims are not a public dataset and are not held'],
 };
+/** Each Legislation tab explains only its own records; the service note lives on Legislators. */
+function aboutNotes(topic: string, tab: string): string[] | undefined {
+  if (topic !== 'bills') return notes[topic];
+  if (tab === 'authors')
+    return [
+      'A campaign account appears only when it is confirmed for that legislator; a matching name is not enough',
+    ];
+  if (tab === 'votes') return ['Bills without a recorded roll call have none listed here'];
+  return undefined;
+}
 function researchSourceGroups(items: RecordRow[]) {
   const bySource = new Map<string, Set<string>>();
   for (const { citations } of items) {
@@ -503,12 +514,15 @@ function RecordTopic({ topic }: { topic: string }) {
     trail: [{ label: 'Dashboard', path: '/home' }],
     position,
   };
+  // A sort or page change alone is not a search; Bills → Every author is a filter.
   const hasSearch =
     Object.entries(state).some(
       ([key, value]) =>
-        !['tab', 'offset', 'version'].includes(key) &&
+        !['tab', 'offset', 'version', 'sort'].includes(key) &&
         value !== defaults[key as keyof typeof defaults],
-    ) || !!local.firm;
+    ) ||
+    !!local.firm ||
+    (topic === 'bills' && active === 'authors');
   const next = (v: Partial<typeof defaults>) =>
     set({ ...v, offset: '', version: '' }, { replace: false });
   const recipients = (data?.recipients ?? []).map((r) => ({
@@ -535,6 +549,8 @@ function RecordTopic({ topic }: { topic: string }) {
   // Only the list the reader picked may take focus back: moving on or a failed load cancels it.
   const sortMenu = useRef<HTMLSelectElement>(null);
   const refocusSort = useRef<'picked' | string | null>(null);
+  // Which control takes focus back: the sort menu, or the paging button pressed.
+  const refocusControl = useRef<'sort' | 'Previous' | 'Next'>('sort');
   useEffect(() => {
     if (refocusSort.current === 'picked') refocusSort.current = path;
     else if (refocusSort.current !== path) refocusSort.current = null;
@@ -546,7 +562,14 @@ function RecordTopic({ topic }: { topic: string }) {
     if (!data || refocusSort.current !== path) return;
     refocusSort.current = null;
     const focused = document.activeElement;
-    if (!focused || focused === document.body) sortMenu.current?.focus();
+    if (focused && focused !== document.body) return;
+    const control = refocusControl.current;
+    refocusControl.current = 'sort';
+    if (control === 'sort') sortMenu.current?.focus();
+    else
+      [...document.querySelectorAll<HTMLButtonElement>('.inv-topic-pages button')]
+        .find((button) => button.textContent?.trim() === control)
+        ?.focus();
   }, [data, path]);
   const visibleYear = topic !== 'lobbying' || ['overview', 'reported-spending'].includes(active);
   const [showFilters, toggleFilters] = useState(false);
@@ -661,7 +684,7 @@ function RecordTopic({ topic }: { topic: string }) {
   return (
     <main
       id="main"
-      className="f-page inv-main inv-research-topic"
+      className={'f-page inv-main inv-research-topic inv-topic-' + topic}
       onInputCapture={areaSearch.capture}
     >
       <div className="inv-content f-content">
@@ -853,7 +876,7 @@ function RecordTopic({ topic }: { topic: string }) {
                         apply();
                       }}
                     >
-                      <label>
+                      <label className="inv-topic-search-field">
                         {topic === 'lobbying' && active === 'overview'
                           ? 'Search by organization'
                           : authorMode
@@ -888,9 +911,9 @@ function RecordTopic({ topic }: { topic: string }) {
                               next({
                                 tab: author === 'all' ? 'bills' : 'authors',
                                 q: areaSearch.query(),
-                                chamber: '',
                                 subject: ['all', 'any'].includes(author) ? '' : author,
                                 subject_kind: ['all', 'any'].includes(author) ? '' : 'legislator',
+                                sort: '',
                               });
                             }}
                           >
@@ -989,6 +1012,7 @@ function RecordTopic({ topic }: { topic: string }) {
                           state.payer,
                           state.doctype,
                           state.pdf_only,
+                          state.chamber,
                         ].join(':')}
                         state={state}
                         topic={topic}
@@ -1130,6 +1154,13 @@ function RecordTopic({ topic }: { topic: string }) {
                         )}
                       </section>
                     )}
+                    {topic === 'bills' &&
+                      active === 'votes' &&
+                      data.updates?.[0]?.label.startsWith('Roll calls') && (
+                        <p className="inv-topic-scope">
+                          {data.updates[0].label.replace(/^Roll calls/, 'Recorded roll calls')}
+                        </p>
+                      )}
                     <div className="inv-topic-results-bar">
                       <span role="status">
                         {data.total === 0
@@ -1141,11 +1172,23 @@ function RecordTopic({ topic }: { topic: string }) {
                             ' ' +
                             (data.total === 1 ? rowLabel.singular : plural)}
                       </span>
-                      {eligibleList && mode.control}
+                      {topic !== 'bills' && eligibleList && mode.control}
                       {canUseWorkspace && hasSearch && <SaveSearch context={context} />}
+                      {topic === 'bills' && eligibleList && (
+                        <span className="inv-topic-report">{mode.control}</span>
+                      )}
                     </div>
                     {data.sort_options && data.sort_options.length > 1 && (
-                      <div className="inv-controls">
+                      // With fewer than 2 matches the place stays, unseen and unreachable.
+                      <div
+                        className="inv-controls inv-topic-sort"
+                        inert={(topic === 'bills' && (data.total ?? 0) < 2) || undefined}
+                        style={
+                          topic === 'bills' && (data.total ?? 0) < 2
+                            ? { visibility: 'hidden' }
+                            : undefined
+                        }
+                      >
                         <label>
                           Sort by
                           <select
@@ -1154,6 +1197,7 @@ function RecordTopic({ topic }: { topic: string }) {
                             onChange={(e) => {
                               refocusSort.current =
                                 document.activeElement === e.currentTarget ? 'picked' : null;
+                              refocusControl.current = 'sort';
                               next({ sort: e.target.value });
                             }}
                           >
@@ -1169,41 +1213,90 @@ function RecordTopic({ topic }: { topic: string }) {
                     {topic === 'media-buys' && <FilingMatchNote tab={active} />}
                     {topic === 'donors' && active === 'individuals' && <FollowListAccess />}
                     <ResearchRows key={scopeKey} {...rowProps} />
-                    {(data.has_more || offset > 0) && (
-                      <nav className="inv-controls" aria-label="Result pages">
-                        {offset > 0 && (
-                          <button
-                            className="f-btn f-btn-secondary"
-                            onClick={() =>
-                              set(
-                                {
-                                  offset: String(Math.max(0, offset - pageSize)),
-                                  version: data.source_version ?? '',
-                                },
-                                { replace: false },
-                              )
-                            }
-                          >
-                            Previous
-                          </button>
-                        )}
-                        {data.has_more && (
-                          <button
-                            className="f-btn f-btn-secondary"
-                            onClick={() =>
-                              set(
-                                {
-                                  offset: String(offset + pageSize),
-                                  version: data.source_version ?? '',
-                                },
-                                { replace: false },
-                              )
-                            }
-                          >
-                            Next
-                          </button>
-                        )}
+                    {topic === 'bills' && data.total != null && data.total > pageSize ? (
+                      <nav className="inv-controls inv-topic-pages" aria-label="Result pages">
+                        <button
+                          className="f-btn f-btn-secondary"
+                          // Unavailable, never disabled: a disabled button drops the
+                          // keyboard focus the reader just pressed it with.
+                          aria-disabled={offset <= 0 || undefined}
+                          onClick={(e) => {
+                            if (offset <= 0) return;
+                            refocusSort.current =
+                              document.activeElement === e.currentTarget ? 'picked' : null;
+                            refocusControl.current = 'Previous';
+                            set(
+                              {
+                                offset: String(Math.max(0, offset - pageSize)),
+                                version: data.source_version ?? '',
+                              },
+                              { replace: false },
+                            );
+                          }}
+                        >
+                          Previous
+                        </button>
+                        <span className="f-num" aria-live="polite">
+                          Page {Math.floor(offset / pageSize) + 1} of{' '}
+                          {Math.ceil(data.total / pageSize)}
+                        </span>
+                        <button
+                          className="f-btn f-btn-secondary"
+                          aria-disabled={!data.has_more || undefined}
+                          onClick={(e) => {
+                            if (!data.has_more) return;
+                            refocusSort.current =
+                              document.activeElement === e.currentTarget ? 'picked' : null;
+                            refocusControl.current = 'Next';
+                            set(
+                              {
+                                offset: String(offset + pageSize),
+                                version: data.source_version ?? '',
+                              },
+                              { replace: false },
+                            );
+                          }}
+                        >
+                          Next
+                        </button>
                       </nav>
+                    ) : (
+                      (data.has_more || offset > 0) && (
+                        <nav className="inv-controls" aria-label="Result pages">
+                          {offset > 0 && (
+                            <button
+                              className="f-btn f-btn-secondary"
+                              onClick={() =>
+                                set(
+                                  {
+                                    offset: String(Math.max(0, offset - pageSize)),
+                                    version: data.source_version ?? '',
+                                  },
+                                  { replace: false },
+                                )
+                              }
+                            >
+                              Previous
+                            </button>
+                          )}
+                          {data.has_more && (
+                            <button
+                              className="f-btn f-btn-secondary"
+                              onClick={() =>
+                                set(
+                                  {
+                                    offset: String(offset + pageSize),
+                                    version: data.source_version ?? '',
+                                  },
+                                  { replace: false },
+                                )
+                              }
+                            >
+                              Next
+                            </button>
+                          )}
+                        </nav>
+                      )
                     )}
                     {mode.active && eligibleList && data.source_version && !!data.total && (
                       <aside
@@ -1250,11 +1343,11 @@ function RecordTopic({ topic }: { topic: string }) {
         {active === 'overview' && (topic === 'vendors' || topic === 'donors') && (
           <SectionFollowing role={topic === 'vendors' ? 'vendor' : 'donor'} />
         )}
-        {notes[topic] && (
+        {aboutNotes(topic, active) && (
           <section className="inv-topic-about" aria-labelledby="topic-about-heading">
             <h2 id="topic-about-heading">About these records</h2>
             <ul>
-              {notes[topic].map((note) => (
+              {aboutNotes(topic, active)!.map((note) => (
                 <li key={note}>{note}</li>
               ))}
             </ul>
@@ -1262,7 +1355,20 @@ function RecordTopic({ topic }: { topic: string }) {
         )}
       </div>
       {data?.state === 'ready' && !(active === 'all-filings' && data.filing_about) && (
-        <SourcesAndUpdates groups={researchSourceGroups(data.findings)} />
+        <SourcesAndUpdates
+          groups={
+            data.updates?.length
+              ? [
+                  {
+                    source: 'Minnesota Legislature',
+                    items: data.updates.map((u) =>
+                      u.date ? `${u.label} · ${u.verb} ${formatDay(u.date)}` : u.label,
+                    ),
+                  },
+                ]
+              : researchSourceGroups(data.findings)
+          }
+        />
       )}
     </main>
   );
@@ -1382,6 +1488,8 @@ function ResearchRows({
           : common.length
             ? common
             : keys.slice(0, 4);
+  /** Vote counts read right-aligned, bold and in equal-width digits. */
+  const figure = (key: string) => tab === 'votes' && (key === 'yes' || key === 'no');
   function columnLabel(key: string) {
     if (topic === 'elections') {
       if (key === 'election_date') return 'Date';
@@ -1892,7 +2000,7 @@ function ResearchRows({
             )}
             <th scope="col">{heading}</th>
             {columns.map((k) => (
-              <th key={k} scope="col">
+              <th key={k} scope="col" className={figure(k) ? 'inv-figure' : undefined}>
                 {columnLabel(k)}
               </th>
             ))}
@@ -1906,7 +2014,9 @@ function ResearchRows({
                 {canUseWorkspace && <td className="inv-research-select-cell">{selectionBox(r)}</td>}
                 <th scope="row">{identity(r)}</th>
                 {columns.map((k) => (
-                  <td key={k}>{fact(r, k)}</td>
+                  <td key={k} className={figure(k) ? 'inv-figure' : undefined}>
+                    {fact(r, k)}
+                  </td>
                 ))}
                 <td>
                   {tab === 'all-filings' ? (
@@ -1954,6 +2064,8 @@ function ResearchFilters({
   const [kind, setKind] = useState(state.account_type);
   const [doc, setDoc] = useState(state.doctype);
   const [pdf, setPdf] = useState(!!state.pdf_only);
+  const [chamber, setChamber] = useState(state.chamber);
+  const chamberFilter = topic === 'bills' && ['bills', 'authors'].includes(tab);
   return (
     <form
       className="inv-controls"
@@ -1965,6 +2077,7 @@ function ResearchFilters({
           account_type: kind,
           doctype: doc,
           pdf_only: pdf ? 'true' : '',
+          ...(chamberFilter ? { chamber } : {}),
         });
       }}
     >
@@ -1977,10 +2090,21 @@ function ResearchFilters({
           placeholder={
             topic === 'media-buys' && defaultYear ? String(defaultYear) : 'All held years'
           }
+          className="inv-year-field"
           value={year}
           onChange={(e) => setYear(e.target.value)}
         />
       </label>
+      {chamberFilter && (
+        <label>
+          Chamber
+          <select value={chamber} onChange={(e) => setChamber(e.target.value)}>
+            <option value="">All</option>
+            <option value="house">House</option>
+            <option value="senate">Senate</option>
+          </select>
+        </label>
+      )}
       {['expenditures', 'payments'].includes(tab) && (
         <label>
           Payer registration

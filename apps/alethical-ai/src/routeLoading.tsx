@@ -128,7 +128,12 @@ function AssetsReady({ children }: { children: ReactNode }) {
 export function useScreenFocus(page: string) {
   const historyVisit = useHistoryNavigationKey();
   const screen = page + '|' + historyVisit;
-  const request = useRef({ screen, pending: false, preserve: false, scroll: 0 });
+  const request = useRef({
+    screen,
+    pending: false,
+    preserve: false,
+    scroll: 0,
+  });
   if (request.current.screen !== screen) {
     request.current = {
       screen,
@@ -145,9 +150,11 @@ export function useScreenFocus(page: string) {
     window.scrollTo(0, current.scroll);
     const previous = cameByHistory() ? savedReturnControl() : null;
     const focusHeading = () =>
-      document
-        .querySelector<HTMLElement>('main h1, .lp-hero h1, main[tabindex="-1"]')
-        ?.focus({ preventScroll: true });
+      (
+        (window.history.state?.focusTab &&
+          document.querySelector<HTMLElement>('main [role="tab"][aria-selected="true"]')) ||
+        document.querySelector<HTMLElement>('main h1, .lp-hero h1, main[tabindex="-1"]')
+      )?.focus({ preventScroll: true });
     if (previous || window.scrollY < current.scroll) {
       let focused: HTMLAnchorElement | null = null;
       const restore = () => {
@@ -221,7 +228,12 @@ function reloadPage() {
 }
 
 class ScreenError extends Component<
-  { children: ReactNode; onReady: () => void; reload: () => void; resetKey: string },
+  {
+    children: ReactNode;
+    onReady: () => void;
+    reload: () => void;
+    resetKey: string;
+  },
   { failed: boolean; resetKey: string }
 > {
   state = { failed: false, resetKey: this.props.resetKey };

@@ -2993,3 +2993,24 @@ def test_database_blocks_a_repeated_authorship_on_the_same_chamber_list() -> Non
         assert "uq_sponsorship_bill_author_role_chamber" in str(raised.value)
 
         session.rollback()
+
+
+def test_bill_status_names_where_a_bill_was_referred() -> None:
+    from alethical.pipeline.minnesota import bill_status_text
+
+    def action(text, committee=None, description=None):
+        return {
+            "action_text": text,
+            "committee_name": committee,
+            "action_description": description,
+        }
+
+    assert (
+        bill_status_text(action("Referred to", "Education Finance"))
+        == "Referred to Education Finance"
+    )
+    assert bill_status_text(action("See", description="SF 1832")) == "See SF 1832"
+    # A complete action, or a referral with no named destination, stays as written.
+    assert bill_status_text(action("Third reading Passed")) == "Third reading Passed"
+    assert bill_status_text(action("Referred to")) == "Referred to"
+    assert bill_status_text(None) is None

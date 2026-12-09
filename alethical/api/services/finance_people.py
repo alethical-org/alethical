@@ -34,7 +34,7 @@ from alethical.db import models as m
 
 PeopleType = Literal["all", "candidates", "legislators", "persons"]
 PeopleScope = Literal["all", "past"]
-PeopleSort = Literal["name", "election_year"]
+PeopleSort = Literal["name", "election_year", "district"]
 Service = Literal["current", "former"]
 Chamber = Literal["house", "senate"]
 
@@ -129,6 +129,8 @@ def directory(
         cast(extract("year", candidate.election_date), Integer).label("year"),
         candidate.election_date.label("election_date"),
         literal(None, String).label("service_status"),
+        literal(None, String).label("last_name"),
+        literal(None, String).label("district_order"),
     )
     people = select(
         literal("person"),
@@ -137,6 +139,54 @@ def directory(
         literal(None, Integer),
         literal(None, candidate.election_date.type),
         literal(None, String),
+        literal(None, String),
+        literal(None, String),
+    )
+    # Last name: the part before a comma in "Last, First", else the last word.
+    # A trailing Jr., Sr., II, III or IV is not the last name.
+    plain_name = func.regexp_replace(
+        func.btrim(member.full_name), r"[\s,]+(jr|sr|ii|iii|iv)\.?$", "", "i"
+    )
+    last_name = func.lower(
+        case(
+            (plain_name.contains(","), func.split_part(plain_name, ",", 1)),
+            else_=func.regexp_replace(plain_name, r"^.*\s", ""),
+        )
+    )
+    # District uses the latest held term: House before Senate, then the number
+    # as a number, then its letter. No district held sorts last (NULL).
+    digits = func.substring(m.District.code, r"\d+")
+    district_order = (
+        select(
+            case(
+                (
+                    digits.is_not(None),
+                    func.concat(
+                        case(
+                            (m.Chamber.chamber_type == m.ChamberType.house, "0"),
+                            else_="1",
+                        ),
+                        func.lpad(digits, 4, "0"),
+                        func.upper(
+                            func.coalesce(
+                                func.substring(m.District.code, r"[A-Za-z]+"), ""
+                            )
+                        ),
+                    ),
+                ),
+                else_=None,
+            )
+        )
+        .select_from(period)
+        .join(session, session.id == period.session_id)
+        .join(m.Chamber, m.Chamber.id == period.chamber_id)
+        # The latest term decides; a latest term with no district sorts last.
+        .outerjoin(m.District, m.District.id == period.district_id)
+        .where(period.legislator_id == member.id)
+        .order_by(session.year_start.desc(), period.period_sequence.desc())
+        .limit(1)
+        .correlate(member)
+        .scalar_subquery()
     )
     members = select(
         literal("legislator"),
@@ -145,6 +195,8 @@ def directory(
         literal(None, Integer),
         literal(None, candidate.election_date.type),
         status,
+        last_name,
+        district_order,
     )
     typed = query.strip()
     # Only a complete district expression changes interpretation. Ordinary name
@@ -299,11 +351,21 @@ def directory(
         }
     )
     total = sum(counts.values())
-    order = (
-        (rows.c.year.desc().nulls_last(),)
-        if type == "candidates" and sort == "election_year"
-        else ()
-    )
+    if type == "candidates" and sort == "election_year":
+        order = (rows.c.year.desc().nulls_last(),)
+    elif type == "legislators":
+        # Each sort orders legislators inside their service status group.
+        order = (
+            case(
+                (rows.c.service_status == "current", 0),
+                (rows.c.service_status == "former", 1),
+                else_=2,
+            ),
+            *((rows.c.district_order.nulls_last(),) if sort == "district" else ()),
+            rows.c.last_name,
+        )
+    else:
+        order = ()
     selected = db.execute(
         select(rows)
         .where(*where)
@@ -453,6 +515,8 @@ def directory(
         "total": total,
         "counts": counts,
         "has_more": offset + len(result) < total,
+        # The Minnesota day Current and Former were judged on.
+        "status_as_of": today.isoformat(),
         "limit": limit,
         "offset": offset,
         "years": years,

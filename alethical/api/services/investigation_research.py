@@ -7,6 +7,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from enum import Enum
 from typing import Annotated, Literal
 from urllib.parse import quote, urlencode
@@ -153,6 +154,16 @@ def sort_options(s):
             {"id": "amount", "label": "Largest amount"},
             {"id": "name", "label": "Name A–Z"},
         ]
+    if (s.topic, s.tab) == ("bills", "bills"):
+        return [
+            {"id": "", "label": "Latest action first"},
+            {"id": "num", "label": "Bill number"},
+        ]
+    if (s.topic, s.tab) == ("bills", "committees"):
+        return [
+            {"id": "", "label": "Committee name A–Z"},
+            {"id": "referred", "label": "Most bills referred"},
+        ]
     if s.tab == "votes":
         return [
             {"id": "", "label": "Newest first"},
@@ -203,7 +214,9 @@ def check(scope: ResearchScope) -> ResearchScope:
     if scope.kind != "research" or tab not in {t["id"] for t in choices}:
         raise HTTPException(422, "Choose an available Research tab")
     if (scope.session and scope.topic != "bills") or (
-        scope.chamber and (scope.topic, tab) != ("bills", "bills")
+        # Chamber stays in Filters on every Bills view, By author included.
+        scope.chamber
+        and (scope.topic, tab) not in {("bills", "bills"), ("bills", "authors")}
     ):
         raise HTTPException(422, "This legislative filter is unavailable here")
     if (scope.client_type or scope.industry) and (scope.topic, tab) != (
@@ -308,6 +321,8 @@ class SourceList:
     kind: str = "record"
     session_name: str | None = None
     source_id: str | None = None
+    # What each source date on the page covers: (label, verb, date).
+    updates: list = field(default_factory=list)
 
 
 def _columns(key, title, **fields):
@@ -1259,6 +1274,31 @@ def _bills(db, s):
     session_name = parts.pop() if s.session else None
     if not parts[0] or not parts[2]:
         return None
+    # Each tab names only the sources its own records come from.
+    latest = dict(zip((b, session, *tables), parts[1::2]))
+    updates = []
+    if s.tab == "overview":
+        updates.append(("Bills", "updated", latest[b]))
+        updates.append(("Committee rosters", "copied", latest[m.CommitteeMembership]))
+    if s.tab in {"votes", "overview"}:
+        years = db.execute(
+            select(func.min(session.year_start), func.max(session.year_end))
+            .join(b, b.session_id == session.id)
+            .join(v, v.bill_id == b.id)
+            .where(session.id.in_(period))
+        ).one()
+        if years[0]:
+            span = (
+                f"{years[0]}–{str(years[1])[-2:]}"
+                if years[1] and years[1] != years[0]
+                else str(years[0])
+            )
+            updates.append((f"Roll calls · session {span}", "updated", latest[v]))
+    elif s.tab == "committees":
+        updates.append(("Committee rosters", "copied", latest[m.CommitteeMembership]))
+        updates.append(("Bills", "updated", latest[b]))
+    elif s.tab in {"bills", "authors"}:
+        updates.append(("Bills", "updated", latest[b]))
     if s.year:
         period = period.where(session.year_start <= s.year, session.year_end >= s.year)
     if s.tab == "committees":
@@ -1296,6 +1336,8 @@ def _bills(db, s):
                     .where(m.CommitteeMembership.committee_id == committee.id)
                     .scalar_subquery(),
                     _referred_bills=referrals.c.bills,
+                    # No held referral is unknown, never zero, so it sorts last.
+                    _referred_count=func.cardinality(referrals.c.bills),
                     _path=func.concat(
                         "/legislature/committees/", committee.id, "/members"
                     ),
@@ -1423,9 +1465,45 @@ def _bills(db, s):
                 )
             stmt = _search(stmt, query, b.bill_key, v.motion_text, label)
         else:
+            # Older rows stop at "referred to" or "See"; add what the current
+            # action names from its own stored fields (see bill_status_text).
+            action = m.BillAction
+            # Name the target only when every action with that text on the bill's
+            # latest action day names the same one; otherwise the status stays as
+            # written, so a referral is never given another chamber's committee.
+            target = case(
+                (func.lower(action.action_text) == "see", action.action_description),
+                else_=action.committee_name,
+            )
+            named = (
+                select(
+                    case(
+                        (func.count(func.distinct(target)) == 1, func.min(target)),
+                        else_=None,
+                    )
+                )
+                .where(
+                    action.bill_id == b.id,
+                    action.action_text == b.current_status,
+                    action.action_at.is_not(None),
+                    func.date(func.timezone("America/Chicago", action.action_at))
+                    == func.date(func.timezone("America/Chicago", b.latest_action_at)),
+                    func.coalesce(target, "") != "",
+                )
+                .correlate(b)
+                .scalar_subquery()
+            )
             fields.update(
                 latest_action=b.latest_action_at,
-                status=b.current_status,
+                status=case(
+                    (
+                        b.current_status.op("~*")(r"(\mto|^see)$"),
+                        func.btrim(func.concat(b.current_status, " ", named)),
+                    ),
+                    else_=b.current_status,
+                ),
+                _file_type=b.file_type,
+                _file_number=b.file_number,
                 chamber=select(m.Chamber.chamber_type)
                 .where(m.Chamber.id == b.chamber_id)
                 .scalar_subquery(),
@@ -1473,6 +1551,14 @@ def _bills(db, s):
     elif s.tab == "votes":
         # Roll calls carry a date without a time, so same-day rows read in bill order.
         order = ("-occurred_at", "_file_type", "_file_number", "key")
+    elif s.tab == "bills" and s.sort == "num":
+        # House before Senate, then the number as a number (HF 999 before HF 1014).
+        order = ("_file_type", "_file_number", "key")
+    elif s.tab == "bills":
+        # Every matching bill, newest action first; bills without a dated action last.
+        order = ("-latest_action", "_file_type", "_file_number", "key")
+    elif s.tab == "committees" and s.sort == "referred":
+        order = ("-_referred_count", "title", "key")
     else:
         order = ("title", "key")
     return SourceList(
@@ -1482,6 +1568,7 @@ def _bills(db, s):
         "https://www.leg.mn.gov/leg/legis",
         order=order,
         session_name=session_name,
+        updates=updates,
     )
 
 
@@ -2234,6 +2321,19 @@ def read(
         page["client_filters"] = lobbying.classification_options()
     if s.session:
         page["session_name"] = src.session_name
+    if src.updates:
+        page["updates"] = [
+            {
+                "label": label,
+                "verb": verb,
+                "date": (
+                    when.astimezone(ZoneInfo("America/Chicago")).date().isoformat()
+                    if when
+                    else None
+                ),
+            }
+            for label, verb, when in src.updates
+        ]
     return page
 
 

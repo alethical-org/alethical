@@ -1160,3 +1160,91 @@ def test_donor_overview_refund_is_an_outgoing_payment_and_matches_its_drilldown(
             },
         )["findings"][0]["citations"][0]["source_url"]
     )
+
+
+def test_legislation_overview_totals_match_the_tabs_and_name_their_sources(finance_db):
+    overview = research.read(finance_db, {"topic": "bills", "tab": "overview"})
+    rows = [f["fields"] for f in overview["findings"]]
+    assert not overview["has_more"]
+    # Summed over every held session, each figure counts the records its tab lists.
+    bills = research.read(finance_db, {"topic": "bills", "tab": "bills"})
+    votes = research.read(finance_db, {"topic": "bills", "tab": "votes"})
+    assert sum(r["bills"] for r in rows) == bills["total"]
+    assert sum(r["recorded_roll_calls"] for r in rows) == votes["total"]
+    labels = [u["label"] for u in overview["updates"]]
+    assert labels[:2] == ["Bills", "Committee rosters"]
+    assert all(u["verb"] in {"updated", "copied"} for u in overview["updates"])
+
+
+def test_bills_tab_names_the_referral_and_sorts_by_number_or_latest_action(finance_db):
+    from datetime import UTC, datetime
+
+    from alethical.tests.test_finance_legislative_reads import _bill
+
+    base = _bill(finance_db)
+    marker = "Status check " + str(uuid4())
+
+    def bill(file_type, number, status, day, committee=None):
+        row = m.Bill(
+            session_id=base.session_id,
+            chamber_id=base.chamber_id,
+            bill_key=f"94-2025-{file_type}{number}-{uuid4().hex[:6]}",
+            file_type=file_type,
+            file_number=number,
+            title=f"{marker} {file_type} {number}",
+            current_status=status,
+            latest_action_at=datetime(2025, 3, day, tzinfo=UTC),
+        )
+        finance_db.add(row)
+        finance_db.flush()
+        finance_db.add(
+            m.BillAction(
+                bill_id=row.id,
+                action_number=1,
+                action_text=status,
+                committee_name=committee,
+                action_at=datetime(2025, 3, day, tzinfo=UTC),
+            )
+        )
+        return row
+
+    bill("HF", 1014, "Referred to", 2, "Education Finance")
+    bill("HF", 999, "Third reading Passed", 9)
+    bill("SF", 5, "Referred to", 5)
+    # 2 same-day referrals naming different committees: neither is chosen.
+    split = bill("SF", 7, "Referred to", 1, "Taxes")
+    finance_db.add(
+        m.BillAction(
+            bill_id=split.id,
+            action_number=2,
+            action_text="Referred to",
+            committee_name="Finance",
+            action_at=datetime(2025, 3, 1, tzinfo=UTC),
+        )
+    )
+    finance_db.commit()
+    scope = {"topic": "bills", "tab": "bills", "q": marker}
+
+    latest = research.read(finance_db, scope)
+    assert latest["sort_options"] == [
+        {"id": "", "label": "Latest action first"},
+        {"id": "num", "label": "Bill number"},
+    ]
+    statuses = [r["fields"]["status"] for r in latest["findings"]]
+    # The referral names its committee; a missing name is never invented.
+    assert statuses == [
+        "Third reading Passed",
+        "Referred to",
+        "Referred to Education Finance",
+        "Referred to",
+    ]
+    by_number = research.read(finance_db, scope | {"sort": "num"})
+    assert [r["fields"]["status"] for r in by_number["findings"]] == [
+        "Third reading Passed",
+        "Referred to Education Finance",
+        "Referred to",
+        "Referred to",
+    ]
+    assert [u["label"] for u in latest["updates"]] == ["Bills"]
+    committees = research.read(finance_db, {"topic": "bills", "tab": "committees"})
+    assert [o["id"] for o in committees["sort_options"]] == ["", "referred"]

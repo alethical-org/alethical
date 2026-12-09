@@ -254,6 +254,14 @@ an unavailable source is not a no-match result.
   name their source.
   Each row still opens its own record, without choosing between multiple linked people.
   Record-type definitions sit under "About these records" below the results.
+- **Legislators (`/legislators`)**, reached from Legislation's Legislators tab: "Status as of
+  {date}, from dated service records. An election result alone never ends a term." names the
+  Minnesota day Current and Former were judged on. Sort by sits under the count with 2 or more
+  matches: Last name A–Z (the default; the part before the comma in "Last, First", else the
+  last word) or District (House before Senate, the number as a number, then its letter; no
+  held district goes last), ordered inside each service group. Save search appears for typed
+  text, Former, All or another filter, never on the untouched Current list or for a sort or
+  page change alone.
 - **Legislator profile (`/legislators/:id`)**: current or former service (a former legislator
   carries no current title, party, district or committees), each confirmed campaign account
   with its own year and figures (its link opens that report on the committee page),
@@ -529,7 +537,27 @@ an unavailable source is not a no-match result.
 - **Legislation (`/bills`)**: bills searched by words or number, with Session, Chamber and
   Status menus, 20 a page. The Session menu lists the sessions the server holds, the
   current one first; with 1 session held it shows 1 option.
-- **Legislation research, Votes tab (`/research/bills?tab=votes`)**: recorded roll calls,
+- **Legislation research (`/research/bills`)**: Overview names the session once ("Session
+  2025–26") above Bills (with House and Senate links), Recorded roll calls and Committees with
+  rosters, each summed over every held session, so a figure matches the unfiltered count on its
+  tab; report eligibility never changes a count. Tabs carry only the page the reader entered
+  from, so Back names that page on every tab, including Legislators; arriving through a tab
+  keeps keyboard focus on that tab. Each list shows Sort by under its count once 2 or more
+  records match (with fewer its place stays, unseen), applied to every matching record, and
+  pages with Previous, "Page X of Y" and Next. Save search appears for typed text, a filter away
+  from its default (By author: Every author counts), never for a sort or page change alone.
+  Each tab names its own sources with their dates ("Bills · updated Dec 9, 2026"; "Committee
+  rosters · copied …"; "Roll calls · session 2025–26 · updated …"); a source with no held
+  date prints its name alone. About notes belong to their tab: By author says a campaign
+  account appears only when confirmed for that legislator; Votes says bills without a
+  recorded roll call have none listed.
+- **Legislation research, Bills tab (`/research/bills?tab=bills`)**: Sort by is Latest action
+  first (the default) or Bill number (House before Senate, numbers in numeric order). Filters
+  holds Chamber. A status the Legislature's file ends at "Referred to" or "See" prints the
+  committee or bill its own action names ("Referred to Education Finance"); with no name held
+  it stays as written.
+- **Legislation research, Votes tab (`/research/bills?tab=votes`)**: "Recorded roll calls ·
+  session 2025–26" names the session; Yes and No read right-aligned in bold. Recorded roll calls,
   newest first, same-day roll calls in bill order. Sort by also offers Bill number and
   Closest vote first. Bill number puts House before Senate, each number in numeric order
   (HF 999 before HF 1014), the same bill's roll calls newest first. Closest vote first puts
@@ -539,7 +567,9 @@ an unavailable source is not a no-match result.
 - **Legislation research, Committees tab (`/research/bills?tab=committees`)**: each
   committee with its Chamber, Members, Bills referred and View source. Up to 3 referred
   bills show as bill-number links; more show as an "N bills" toggle on the row's first
-  line that opens the numbers several to a line. A committee with none reads "None held".
+  line that opens the numbers several to a line. A committee with none reads "None held". Sort by
+  is Committee name A–Z (the default) or Most bills referred, where "None held" goes last,
+  never counted as zero.
 - **Bill (`/bills/:id`)**: the plain-language title, Summary (with passages from the bill
   text), Actions (each with its date and chamber), Votes, Bill Text and Versions, chief
   author and co-authors, companion bill, the committee, official page, and each author's

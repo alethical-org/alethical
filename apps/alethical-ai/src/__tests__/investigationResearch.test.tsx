@@ -396,7 +396,8 @@ it('keeps a just-typed bill search across sections and clears the prior year, au
   expect(address.has('subject')).toBe(false);
   expect(address.has('year')).toBe(false);
   expect(address.has('offset')).toBe(false);
-  expect(address.get('from')).toContain('subject=jane');
+  // Legislation tabs carry only the page the reader entered from, never the previous tab.
+  expect(address.has('from')).toBe(false);
 });
 
 it('switches Bills from All bills to every author and a specific documented author', async () => {
@@ -1137,4 +1138,81 @@ it('does not pull focus to Sort by when the reader leaves before the picked orde
   await wait();
   expect(menu()?.value).toBe('');
   expect(document.activeElement).not.toBe(menu());
+});
+
+it('offers Save search for a filter or Every author, never a sort alone, and gives each Legislation tab its own notes and sources', async () => {
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('/documented-authors'))
+      return Response.json({ data: { authors: [{ id: 'jane', name: 'Jane Author' }] } });
+    if (!url.pathname.endsWith('/research/bills')) return Response.json({ data: { saved: false } });
+    const tab = url.searchParams.get('tab') || 'overview';
+    return Response.json({
+      data: {
+        ...result('bills', tab),
+        sort_options:
+          tab === 'bills'
+            ? [
+                { id: '', label: 'Latest action first' },
+                { id: 'num', label: 'Bill number' },
+              ]
+            : [],
+        updates:
+          tab === 'votes'
+            ? [{ label: 'Roll calls · session 2025–26', verb: 'updated', date: '2026-12-08' }]
+            : [{ label: 'Bills', verb: 'updated', date: '2026-12-08' }],
+      },
+    });
+  });
+  const saveButton = () =>
+    [...host.querySelectorAll('button')].some((b) => b.textContent?.includes('Save search'));
+  await act(async () => {
+    navigate('/research/bills?tab=bills&sort=num');
+    root.render(<ResearchTopic topic="bills" />);
+  });
+  await wait();
+  const sort = [...host.querySelectorAll('label')].find((l) =>
+    l.textContent?.startsWith('Sort by'),
+  );
+  expect(sort?.querySelector('select')?.value).toBe('num');
+  expect(saveButton()).toBe(false);
+  expect(host.textContent).not.toContain('Legislative service is a separate record');
+  expect(document.body.textContent).toContain('Bills · updated');
+  await act(async () => navigate('/research/bills?tab=authors'));
+  await wait();
+  expect(saveButton()).toBe(true);
+  expect(host.textContent).toContain('a matching name is not enough');
+  await act(async () => navigate('/research/bills?tab=votes'));
+  await wait();
+  expect(host.textContent).toContain('Recorded roll calls · session 2025–26');
+  expect(host.textContent).toContain('Bills without a recorded roll call have none listed here');
+  expect(host.textContent).toContain('Roll calls · session 2025–26 · updated');
+});
+
+it('drops the Bills sort when By author moves to Every author, which offers none', async () => {
+  const requests: URL[] = [];
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('/documented-authors'))
+      return Response.json({ data: { authors: [{ id: 'jane', name: 'Jane Author' }] } });
+    requests.push(url);
+    return Response.json({ data: result('bills', url.searchParams.get('tab') || 'bills') });
+  });
+  await act(async () => {
+    navigate('/research/bills?tab=bills&sort=num');
+    root.render(<ResearchTopic topic="bills" />);
+  });
+  await wait();
+  const by = [...host.querySelectorAll('select')].find((el) =>
+    el.textContent?.includes('Every author'),
+  )!;
+  await act(async () => {
+    by.value = 'any';
+    by.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await wait();
+  const address = new URLSearchParams(window.location.search);
+  expect(address.get('tab')).toBe('authors');
+  expect(address.has('sort')).toBe(false);
+  expect(requests.at(-1)?.searchParams.get('sort') ?? '').toBe('');
 });

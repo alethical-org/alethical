@@ -42,36 +42,41 @@ export function researchOverview(
 ): Summary | null {
   if (!rows.length) return null;
   if (topic === 'bills') {
-    const row = rows.find((r) => r.fields.session_type === 'regular') ?? rows[0];
-    if (!('recorded_roll_calls' in row.fields) || !('house_bills' in row.fields)) return null;
-    const { fields } = row;
+    // Count every held session, the same records the Bills, Committees and Votes
+    // tabs list, so a figure here always matches its tab.
+    if (!complete) return null;
+    if (rows.some((r) => !('recorded_roll_calls' in r.fields) || !('house_bills' in r.fields)))
+      return null;
+    const sum = (key: string) =>
+      rows.some((r) => !/^\d+$/.test(String(r.fields[key])))
+        ? undefined
+        : String(rows.reduce((total, r) => total + BigInt(String(r.fields[key])), 0n));
+    const years = rows.flatMap((r) =>
+      [r.fields.first_year, r.fields.last_year].filter((y): y is number => typeof y === 'number'),
+    );
+    const first = Math.min(...years),
+      last = Math.max(...years);
     return {
-      title: row.title,
+      title: years.length
+        ? `Session ${first}${last !== first ? '–' + String(last).slice(-2) : ''}`
+        : 'Held sessions',
       metrics: [
         {
           label: 'Bills',
-          value: count(fields.bills),
+          value: count(sum('bills')),
           breakdown: ['house', 'senate'].map((chamber) => ({
             label: words(chamber),
-            value: count(fields[chamber + '_bills']),
-            href:
-              typeof fields.session_id === 'string'
-                ? '/research/bills?' +
-                  new URLSearchParams({
-                    tab: 'bills',
-                    session: fields.session_id,
-                    chamber,
-                  }).toString()
-                : undefined,
+            value: count(sum(chamber + '_bills')),
+            href: '/research/bills?' + new URLSearchParams({ tab: 'bills', chamber }).toString(),
           })),
         },
         {
           label: 'Recorded roll calls',
-          value: count(fields.recorded_roll_calls),
+          value: count(sum('recorded_roll_calls')),
         },
         {
           label: 'Committees with rosters',
-          value: count(fields.committees_with_roster),
+          value: count(sum('committees_with_roster')),
         },
       ],
     };
@@ -126,8 +131,14 @@ export function researchOverview(
       return {
         title: `Lobbyist register · spending in ${latest.title}`,
         metrics: [
-          { label: 'Registered lobbyists', value: count(held.registered_lobbyists) },
-          { label: 'Organizations represented', value: count(held.represented_organizations) },
+          {
+            label: 'Registered lobbyists',
+            value: count(held.registered_lobbyists),
+          },
+          {
+            label: 'Organizations represented',
+            value: count(held.represented_organizations),
+          },
           {
             label: 'Organizations with reported spending',
             value:
@@ -190,7 +201,10 @@ export function researchOverview(
         { label: 'Races', value: count(latest.fields.held_races) },
         ...('held_candidates' in latest.fields
           ? [
-              { label: 'Candidates', value: count(latest.fields.held_candidates) },
+              {
+                label: 'Candidates',
+                value: count(latest.fields.held_candidates),
+              },
               { label: 'Results', value: electionResultsLabel(latest.fields) },
             ]
           : []),
