@@ -627,7 +627,7 @@ def test_bill_reads_resolve_a_plain_bill_number_in_the_current_session(client):
     assert client.get("/api/v1/bills/SF999999/votes").status_code == 404
 
     # Only a chamber-prefixed number is a bill number; a wrong year stays wrong.
-    for typed in ("1832", "HF1832", "SF999999", "94-2026-SF1832"):
+    for typed in ("1832", "HF1832", "SF999999", "94-2026-SF1832", "hf" + "0" * 50000):
         assert client.get(f"/api/v1/bills/{typed}").status_code == 404, typed
 
 

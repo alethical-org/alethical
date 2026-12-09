@@ -788,8 +788,9 @@ def get_session_by_slug(db: Session, slug: str | None):
 
 
 # "SF1832", "hf 4138", "SF01832": a chamber-prefixed bill number. A bare number
-# is not one, because the House and Senate each have a bill 1832.
-_BILL_NUMBER = re.compile(r"^\s*(HF|SF)\s*0*(\d+)\s*$", re.IGNORECASE)
+# is not one, because the House and Senate each have a bill 1832. No two
+# quantifiers can match the same characters, so a long address cannot make it slow.
+_BILL_NUMBER = re.compile(r"(HF|SF) ?(\d{1,6})", re.IGNORECASE)
 
 
 def get_bill_by_key(db: Session, bill_key: str):
@@ -800,7 +801,7 @@ def get_bill_by_key(db: Session, bill_key: str):
     the single current session. Signed-in writes keep the exact key (me.py).
     """
     bill = db.scalar(select(Bill).where(Bill.bill_key == bill_key))
-    number = _BILL_NUMBER.match(bill_key) if bill is None else None
+    number = _BILL_NUMBER.fullmatch(bill_key.strip()) if bill is None else None
     if number is not None:
         current = db.scalars(
             select(LegislativeSession.id).where(LegislativeSession.is_current.is_(True))
