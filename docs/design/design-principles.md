@@ -719,15 +719,36 @@ The generic "make it striking" instinct pulls the wrong way for a civic-records 
   Read and send each product's updates only in its own chat. Verify the window and chat
   before sending.
   Open any needed tab in that window and keep the drawing beside the conversation.
-- **Building from a Design chat (alethical.ai and alethical.com):** build from both
-  Design's newest dated fix list in its notes and the drawings themselves. Check off
-  every listed item, then compare every drawn element and state on the built page,
-  because a list cannot name a difference nobody has noticed yet. Design checks its own
-  drawings at phone, tablet and desktop widths. The coding agent checks the built page
-  at all 3 widths in its own browser, never by resizing the maintainer's window, and
-  repeats the check on the live site. After release it tells Design in the same chat
-  what went live, item by item, with any remaining difference and a live screenshot
-  for each width, so Design's notes and next review start from the real site.
+- **Building from a Design chat (alethical.ai and alethical.com):** this applies to
+  every coding agent (Claude Code, Codex or another) and to Design.
+  1. **Build from the list and the drawings.** Build from Design's newest dated fix list
+     in its notes and from the drawings themselves. Check off every listed item, then
+     compare every drawn element and state on the built page, because a list cannot name
+     a difference nobody has noticed yet.
+  2. **Check every width without touching the maintainer's screen.** Design checks its own
+     drawings at phone, tablet and desktop widths. The coding agent checks the built page,
+     then the live site, at all 3 widths in a separate test browser that runs in the
+     background or on another machine. Resizing, typing, reloading and screenshots never
+     happen in the maintainer's Chrome windows, which are only for the Design chat and
+     pages the maintainer asked to see.
+  3. **Send the live result to Design.** After release the coding agent posts in the same
+     Design chat what went live, item by item, with any remaining difference and a live
+     screenshot for each width.
+  4. **Design reviews what shipped.** Design compares each live screenshot with the
+     agreed drawing and lists every visual difference. Sending screenshots and receiving
+     that completed review are 2 separate steps; a build is not accepted on the first
+     alone.
+  5. **The coding agent tests what a picture cannot show** (keyboard focus, hover, saving,
+     sorting across pages, return links, open menus, loading and errors) and judges each
+     of Design's findings: a build mistake gets fixed; where the drawing itself is wrong
+     (cannot be built, conflicts with the data or these rules, or is harder to read or
+     use) it brings that evidence back to Design to correct the drawing.
+  6. **Repeat until both agree.** Each corrected live result is rechecked and reviewed
+     again until Design and the coding agent agree the live page matches the agreed
+     drawing. A remaining choice that changes what the product should do goes to the
+     maintainer.
+
+  Design keeps its own duties (steps 2, 4 and 6) in its saved project rules too.
 - **At preview time (generation):** paste §1–§4 into the design tool prompt as the standing brief,
   then describe the specific page. This gives the design tool the editorial direction it otherwise
   averages away. Keep prompts definitive (state the design, don't ask it to decide scope).
