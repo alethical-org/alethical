@@ -5,6 +5,7 @@ from __future__ import annotations
 import fastapi.routing
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.testclient import TestClient
+from pydantic import BaseModel
 
 from alethical.tests import route_build_cache
 
@@ -17,12 +18,17 @@ def needs_a_name(name: str = Depends(who_is_asking)) -> str:
     return name
 
 
+class NamedPage(BaseModel):
+    name: str
+    page: int
+
+
 router = APIRouter()
 
 
-@router.get("/name")
+@router.get("/name", response_model=NamedPage)
 def read_name(name: str = Depends(needs_a_name), page: int = 1) -> dict:
-    return {"name": name, "page": page}
+    return {"name": name, "page": page, "not_in_the_answer": True}
 
 
 def _app(answer: str) -> FastAPI:
@@ -36,8 +42,8 @@ def test_fastapi_still_has_the_route_builder_the_test_suite_reuses():
     # If this fails after a FastAPI upgrade, the suite still passes but every
     # test pays to rebuild every route again: update route_build_cache.py.
     assert route_build_cache.install()
-    builder = fastapi.routing._build_dependant_with_parameterless_dependencies
-    assert builder._alethical_route_build_cache
+    for name in route_build_cache.BUILDERS:
+        assert getattr(fastapi.routing, name)._alethical_route_build_cache, name
 
 
 def test_2_applications_reuse_1_route_description_and_keep_their_own_overrides():
@@ -61,6 +67,9 @@ def test_2_applications_reuse_1_route_description_and_keep_their_own_overrides()
             r for r in app.router.routes if hasattr(r, "effective_candidates")
         ]
         [route] = included.effective_candidates()
-        return route.dependant
+        return route
 
-    assert prepared(first) is prepared(second) is prepared(plain)
+    a, b, c = prepared(first), prepared(second), prepared(plain)
+    assert a is not b
+    assert a.dependant is b.dependant is c.dependant
+    assert a.response_field is b.response_field is c.response_field
