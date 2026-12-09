@@ -215,8 +215,8 @@ tests do not prove browser behavior or replace a real user-flow check.
 GitHub runs the backend tests in 2 groups on 2 runners, each with 6 workers that
 share queued tests (`--dist worksteal`); the required `backend` gate combines them
 ([CONTRIBUTING.md, manual server tests](../../CONTRIBUTING.md#manual-server-tests-use-a-temporary-postgres)
-owns how). Runner processors differ in speed: on 1 commit an AMD EPYC 7763 runner's
-pytest took 955 seconds and an EPYC 9V74 runner's 803. The `Test backend` step
+owns how). Runner processors differ in speed: the same test group took 423 seconds
+of pytest on an AMD EPYC 7763 runner and 289 seconds on an EPYC 9V74 runner. The `Test backend` step
 prints the processor; compare timings within a processor or across several runs.
 
 Measured on December 8, 2026; "pytest" is pytest's own reported duration, per runner.
@@ -229,16 +229,17 @@ from identical test source except 1 file in run 48194839826:
 | 1 runner, route descriptions reused | [48194839826](https://github.com/alethical-org/alethical/actions/runs/48194839826), [48198741337](https://github.com/alethical-org/alethical/actions/runs/48198741337) | 512 s, 707 s |
 | 1 runner, reused and worksteal | [48200693506](https://github.com/alethical-org/alethical/actions/runs/48200693506) | 642 s |
 | 2 runners, reused, without worksteal | [48199704303](https://github.com/alethical-org/alethical/actions/runs/48199704303) | 275 s and 411 s |
-| 2 runners, reused and worksteal | [48200920522](https://github.com/alethical-org/alethical/actions/runs/48200920522), [48203152818](https://github.com/alethical-org/alethical/actions/runs/48203152818) | 245 s and 239 s; 337 s and 381 s |
+| 2 runners, reused and worksteal | [48200920522](https://github.com/alethical-org/alethical/actions/runs/48200920522), [48203152818](https://github.com/alethical-org/alethical/actions/runs/48203152818), [48204968849](https://github.com/alethical-org/alethical/actions/runs/48204968849) | 245 s and 239 s; 337 s and 381 s; 289 s and 289 s |
 
-The 3 complete 2-runner runs (48199704303, 48200920522, 48203152818) each covered
+The 4 complete 2-runner runs (48199704303, 48200920522, 48203152818, 48204968849) each covered
 the same 10,772 test names with the same outcomes as the 1-runner run 48200693506 on
-identical test source. A trial that ran only group 1 failed the `backend` gate
-([48197347439](https://github.com/alethical-org/alethical/actions/runs/48197347439)).
-With 2 runners and worksteal the backend gate finished 6 minutes 24 seconds and
-8 minutes 43 seconds after the run started, against 11 minutes 43 seconds and
-13 minutes 47 seconds with 1 runner. The website checks finish after about 6.5 to
-7 minutes, so the backend gate was still the last required check in both runs.
+identical test source. A trial that ran only group 1 failed the `backend` gate with
+"Backend group 2 results are missing from this run attempt"
+([48205197591](https://github.com/alethical-org/alethical/actions/runs/48205197591)).
+With 2 runners and worksteal the backend gate finished 6 minutes 24 seconds,
+7 minutes 14 seconds and 8 minutes 43 seconds after the run started, against 11 minutes 43 seconds and
+13 minutes 47 seconds with 1 runner. The website checks finished after 5.5 to
+7 minutes, so the backend gate was still the last required check in each run.
 Each runner spends about 1 minute on setup and 1 to 2 minutes collecting tests,
 which do not shrink with the group size.
 
