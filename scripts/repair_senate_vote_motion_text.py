@@ -70,6 +70,13 @@ NOT_A_MOTION = re.compile(
     r"|[HS]\.F\. No\. \d+\."  # a bare bill number
     r"|[HS]\.F\. No\. \d+ be now adopted, .*"  # a clause without its subject
 )
+# Actions whose roll call decided a motion rather than a passage. The Revisor
+# records a conference report as 2 actions, "Senate adopted CC report and
+# repassed bill" then "Third Reading Repassed", and the first carries the
+# motion's tally: on HF 1141, HF 2438, SF 2077 and SF 4476 each tally matches
+# only 1 roll call, the motion for the first action and the repassage for the
+# second. "Senate concurred and repassed bill" carries the concurrence motion
+# the same way (SF 1750: 59-8 motion, then 56-9 repassage).
 MOTION_ACTION = re.compile(
     r"CC report|concurred|motion|urgency|suspend|table|re-?referred", flags=re.I
 )

@@ -191,3 +191,28 @@ def test_scoped_parse_reads_a_motion_moved_before_the_bill_slice():
         "Senator Murphy moved that an urgency be declared"
     )
     assert parsed[0].motion_text.endswith("and place it on its final passage.")
+
+
+def test_repair_tie_break_pairs_a_conference_report_like_the_journal():
+    # SF 4612, Senate Journal p. 11363: 2 roll calls, both 35-32. The Revisor's
+    # "adopted CC report" action carries the Wiklund motion's tally and "Third
+    # Reading Repassed" the repassage's, the pairing every conference report
+    # with distinct tallies shows (HF 1141: 39-27 motion, 42-25 repassage).
+    from types import SimpleNamespace
+
+    from alethical.pipeline.votes import ParsedVote
+    from scripts.repair_senate_vote_motion_text import _pick
+
+    def vote(motion: str) -> ParsedVote:
+        return ParsedVote(motion, None, "11363", 35, 32, [], [], "https://example")
+
+    motion = vote("Senator Wiklund moved that the foregoing recommendations ...")
+    repassage = vote("Repassage of the bill, as amended by the Conference Committee")
+    both = [motion, repassage]
+
+    adopted = SimpleNamespace(action_text="Senate adopted CC report and repassed bill")
+    repassed = SimpleNamespace(action_text="Third Reading Repassed")
+
+    assert _pick(both, adopted)[0] is motion
+    assert _pick(both, repassed)[0] is repassage
+    assert _pick([repassage, vote("Passage of the bill")], repassed)[0] is None
