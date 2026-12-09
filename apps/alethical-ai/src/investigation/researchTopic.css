@@ -361,3 +361,43 @@
 .inv-donor-lookup .inv-topic-search > label {
   max-width: none;
 }
+/* Legislation lists (Design rule eug-165): Save search 32px beside the count,
+   Select for Report held at the right, at least 12px above what follows. */
+.inv-topic-results-bar {
+  justify-content: flex-start;
+  column-gap: 32px;
+  margin-bottom: 12px;
+}
+.inv-topic-report {
+  margin-left: auto;
+}
+.inv-topic-sort,
+.inv-topic-sort select {
+  font-size: 15px;
+}
+.inv-topic-sort {
+  margin-bottom: 12px;
+}
+.inv-topic-search label:not(.inv-topic-search-field) {
+  flex: 0 0 auto;
+}
+.inv-year-field {
+  min-width: calc(15ch + 24px);
+}
+.inv-topic-scope {
+  margin: 18px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.inv-topic-pages {
+  align-items: center;
+}
+.inv-research-topic .inv-table-wrap th.inv-figure,
+.inv-research-topic .inv-table-wrap td.inv-figure {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.inv-research-topic .inv-table-wrap td.inv-figure {
+  font-weight: 700;
+}

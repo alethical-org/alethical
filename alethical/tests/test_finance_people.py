@@ -511,3 +511,55 @@ def test_people_note_service_status_follows_the_profile_after_a_term_ends(
         for s in served
         if s["status"] == "unknown"
     )
+
+
+def test_legislators_sort_by_last_name_or_district_number_within_status(
+    finance_api, finance_db
+):
+    marker = "sortcheck"
+    base = finance_db.scalar(select(m.LegislatorServicePeriod))
+    chamber = finance_db.get(m.Chamber, base.chamber_id)
+
+    def member(name, code):
+        row = service_member(finance_db, f"{marker}-{code.lower()}")
+        row.full_name = f"{name} {marker}"
+        district = m.District(
+            jurisdiction_id=chamber.jurisdiction_id,
+            chamber_id=chamber.id,
+            code=code,
+            label=f"District {code}",
+        )
+        finance_db.add(district)
+        finance_db.flush()
+        row.service_periods[0].district_id = district.id
+        # A recorded end date makes the member Former; a missing one never does.
+        row.service_periods[0].end_date = date(2025, 1, 1)
+        finance_db.flush()
+        return row
+
+    # "Last, First" names: the last name is the part before the comma.
+    wu, xu, young, zed = (
+        member("Wu, Di", "10A"),
+        member("Xu, Cy", "9A"),
+        member("Young, Bea", "2B"),
+        member("Zed, Ann", "2A"),
+    )
+    finance_db.commit()
+
+    def order(sort):
+        data = get(
+            finance_api, type="legislators", q=marker, service="former", sort=sort
+        )
+        return [row["id"] for row in data["rows"]]
+
+    # District number reads as a number (2 before 9 before 10), then its letter.
+    assert order("district") == [str(r.id) for r in (zed, young, xu, wu)]
+    assert order("name") == [str(r.id) for r in (wu, xu, young, zed)]
+    # The page prints the day Current and Former were judged on.
+    data = get(finance_api, type="legislators", q=marker)
+    assert len(data["status_as_of"]) == 10
+
+
+def test_people_sort_rejects_an_unknown_value(finance_api):
+    response = finance_api.get(BASE, params={"type": "legislators", "sort": "amount"})
+    assert response.status_code == 422

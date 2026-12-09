@@ -20,17 +20,22 @@ const special = {
 };
 
 describe('Research overview figures', () => {
-  it('keeps each bill chamber tied to the same source session and preserves missing versus zero', () => {
-    const summary = researchOverview('bills', [special, regular], true)!;
-    expect(summary.title).toBe(regular.title);
-    expect(summary.metrics.map((m) => m.value)).toEqual(['10,472', '0', 'Not reported']);
+  it('counts every held session, the same records the tabs list, and preserves missing versus zero', () => {
+    const years = { first_year: 2025, last_year: 2026 };
+    const rows = [
+      { ...special, fields: { ...special.fields, first_year: 2025, last_year: 2025 } },
+      { ...regular, fields: { ...regular.fields, ...years } },
+    ];
+    const summary = researchOverview('bills', rows, true)!;
+    // The session is named once, above the figures.
+    expect(summary.title).toBe('Session 2025–26');
+    expect(summary.metrics.map((m) => m.value)).toEqual(['10,473', '0', 'Not reported']);
+    expect(summary.metrics[0].breakdown?.map((b) => b.value)).toEqual(['5,001', '5,472']);
     expect(summary.metrics[0].breakdown?.map((b) => b.href)).toEqual(
-      ['house', 'senate'].map(
-        (chamber) =>
-          '/research/bills?tab=bills&session=' + regular.fields.session_id + '&chamber=' + chamber,
-      ),
+      ['house', 'senate'].map((chamber) => '/research/bills?tab=bills&chamber=' + chamber),
     );
-    expect(researchOverview('bills', [special], true)?.title).toBe(special.title);
+    // A partial answer never supplies a total.
+    expect(researchOverview('bills', rows, false)).toBeNull();
   });
   it('avoids partial totals and keeps a lone category once', () => {
     const groups = [{ title: 'candidate_committee', fields: { registrations: 1200 } }];

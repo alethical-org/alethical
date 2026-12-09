@@ -315,6 +315,31 @@ def _candidate_order(candidate: _CurrentStatusCandidate) -> tuple[datetime, int]
     )
 
 
+def bill_status_text(action: dict[str, Any] | None) -> str | None:
+    """The status line for a bill's current action, with what the action points at.
+
+    The status file ends ``ACTION_TEXT`` at "referred to" or "See"; the committee
+    or bill it names arrives in ``COMMITTEE_NAME`` or ``ACTION_DESCRIPTION``. Join
+    them so a status never stops at a dangling word. Nothing is added when the
+    record does not hold the object.
+    """
+    if not action:
+        return None
+    text = str(action.get("action_text") or "").strip()
+    if not text:
+        return None
+    tail = re.search(r"(?:\bto|^See)$", text, re.IGNORECASE)
+    if not tail:
+        return text
+    target = (
+        action.get("action_description")
+        if text.lower() == "see"
+        else action.get("committee_name")
+    )
+    target = str(target or "").strip()
+    return f"{text} {target}" if target else text
+
+
 def select_current_bill_action(
     actions_by_chamber: dict[str, list[dict[str, Any]]],
 ) -> dict[str, Any] | None:
@@ -3509,9 +3534,7 @@ class MinnesotaIngestionPipeline:
         bill.revisor_number = str(canonical.get("revisor_number") or "") or None
         description = str(canonical.get("description") or "").strip()
         bill.description = description or bill.description
-        bill.current_status = (
-            latest_action.get("action_text") if latest_action else None
-        )
+        bill.current_status = bill_status_text(latest_action)
         bill.latest_action_at = latest_action_at
         bill.introduced_at = introduced_at
         bill.official_url = str(bill_text.get("source_url") or "") or None

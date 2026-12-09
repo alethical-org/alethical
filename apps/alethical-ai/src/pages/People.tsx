@@ -100,6 +100,7 @@ export interface PeoplePage {
   limit: number;
   offset: number;
   has_more: boolean;
+  status_as_of?: string;
   q?: string;
   type?: string;
   scope?: string;
@@ -263,7 +264,12 @@ export function People({
     (q) => setState({ q, page: '1' }),
     (value) => value.trim().slice(0, 200).trimEnd(),
   );
-  const sort = type === 'candidates' && state.sort === 'election_year' ? 'election_year' : 'name';
+  const sort =
+    type === 'candidates' && state.sort === 'election_year'
+      ? 'election_year'
+      : type === 'legislators' && state.sort === 'district'
+        ? 'district'
+        : 'name';
   // Only values the server accepts reach it, so a hand-edited address reads as
   // the unfiltered view rather than as a failure on our side.
   const service =
@@ -367,6 +373,12 @@ export function People({
             <h2 className="f-section-title">
               {directoryType === 'legislators' ? 'Legislators' : 'Candidates'}
             </h2>
+            {directoryType === 'legislators' && dayLabel(data?.status_as_of) && (
+              <p className="pp-status-as-of">
+                Status as of {dayLabel(data?.status_as_of)}, from dated service records. An election
+                result alone never ends a term.
+              </p>
+            )}
           </>
         ) : embeddedCandidates ? (
           <h2 className="f-section-title">Candidates</h2>
@@ -596,17 +608,19 @@ export function People({
                   onChange={(service) => setState({ service, page: '1' })}
                 />
               )}
-              <Dropdown
-                name="Sort by"
-                value={sort}
-                options={[
-                  { value: 'name', label: 'Name A–Z' },
-                  ...(type === 'candidates'
-                    ? [{ value: 'election_year', label: 'Election year' }]
-                    : []),
-                ]}
-                onChange={(sort) => setState({ sort, page: '1' })}
-              />
+              {directoryType !== 'legislators' && (
+                <Dropdown
+                  name="Sort by"
+                  value={sort}
+                  options={[
+                    { value: 'name', label: 'Name A–Z' },
+                    ...(type === 'candidates'
+                      ? [{ value: 'election_year', label: 'Election year' }]
+                      : []),
+                  ]}
+                  onChange={(sort) => setState({ sort, page: '1' })}
+                />
+              )}
               {filtered && (
                 <ClearAll
                   onClick={() =>
@@ -650,6 +664,12 @@ export function People({
                 </div>
                 {!read.updating && (
                   <DirectorySaveSearch
+                    // The untouched Current list and a sort or page change alone are not searches.
+                    eligible={
+                      directoryType === 'legislators'
+                        ? Boolean(query) || service !== 'current' || chamber !== '' || party !== ''
+                        : undefined
+                    }
                     title={
                       type === 'legislators'
                         ? 'Minnesota legislators'
@@ -660,6 +680,25 @@ export function People({
                   />
                 )}
               </div>
+              {directoryType === 'legislators' && (
+                // Under the count, as on every live list; with fewer than 2 matches its
+                // place stays, unseen and unreachable.
+                <div
+                  className="pp-sort"
+                  inert={(data.total ?? 0) < 2 || undefined}
+                  style={(data.total ?? 0) < 2 ? { visibility: 'hidden' } : undefined}
+                >
+                  <Dropdown
+                    name="Sort by"
+                    value={sort}
+                    options={[
+                      { value: 'name', label: 'Last name A–Z' },
+                      { value: 'district', label: 'District' },
+                    ]}
+                    onChange={(sort) => setState({ sort, page: '1' })}
+                  />
+                </div>
+              )}
               {!rows.length && !read.updating ? (
                 // "Try another name" only answers a typed name; a filter alone gets the
                 // drawn first line.
@@ -748,6 +787,9 @@ export function People({
               </dd>
             </div>
           </dl>
+          {directoryType === 'legislators' && (
+            <p>Legislative service is a separate record from candidacy and campaign accounts</p>
+          )}
           <p>Minnesota records only; candidate lookup is not a complete national directory</p>
         </section>
       </div>
