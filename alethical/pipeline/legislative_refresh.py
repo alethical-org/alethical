@@ -261,8 +261,17 @@ def refresh_roster(engine: Any, *, session_code: str, target: str) -> dict[str, 
                     chamber=None,
                     source_session=source,
                 )
+            from alethical.pipeline.legislator_service_end import (
+                backfill as service_end_backfill,
+            )
+
+            # The roster says who left; only the official record says when.
+            with Session(engine) as db:
+                service_end = service_end_backfill(db, dry_run=False, sess=source)
+            service_end.proposals = []
             return {
                 "promoted_current_session": promoted,
+                "service_end": vars(service_end),
                 "session_slug": definition.slug,
                 "bio": vars(bio),
                 "roster": stats,

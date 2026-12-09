@@ -796,13 +796,17 @@ class LegislatorServicePeriod(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # official LRL legislator record (#551). Powers the Bill Profile author card's
     # "{City} (SD 51)" line; stays null when the source states no residence.
     represented_city: Mapped[Optional[str]] = mapped_column(String(120))
-    # start_date/end_date are intentionally unpopulated (#343): the roster/profile
-    # source carries no per-member service dates, and a period's session start/end
-    # must not be copied here as person-level dates (members can join or leave
-    # mid-session). Tenure is served from the election-history table (#486), so
-    # these are unneeded; kept nullable for a future multi-period model.
+    # The roster/profile source carries no per-member service dates (#343), and a
+    # period's session start/end must never be copied here as person-level dates
+    # (members join and leave mid-session). start_date stays unpopulated; tenure
+    # is served from the election-history table (#486). end_date holds only the
+    # "Term of Office" end the Legislative Reference Library record states for a
+    # period that is no longer current and has already ended
+    # (alethical/pipeline/legislator_service_end.py), with that record's address
+    # in end_date_source_url. Never derive it from an election or roster absence.
     start_date: Mapped[Optional[date]] = mapped_column(Date)
     end_date: Mapped[Optional[date]] = mapped_column(Date)
+    end_date_source_url: Mapped[Optional[str]] = mapped_column(Text)
     is_current: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     legislator: Mapped["Legislator"] = relationship(back_populates="service_periods")
