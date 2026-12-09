@@ -598,7 +598,7 @@ none.
 - Ordinary Alethical.AI accounts are Supabase accounts in alethical.com's sign-in project,
   so those sign-ins and Google users appear among alethical.com's accounts and sign-up
   figures. Shared investor codes cannot sign in.
-- The site runs at https://alethical.ai, the `alethical-finance` Vercel project.
+- The site runs at https://alethical.ai, the `alethical-ai` Vercel project.
   Old links at https://alethicalfinance.com and https://finance.alethical.com redirect
   to the same page on the primary address
   ([deployment.md § Alethical.AI](../operations/deployment.md#alethicalai)).
