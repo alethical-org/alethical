@@ -1243,10 +1243,12 @@ function normalizeBillIdForApi(billId: string) {
     return billId.toUpperCase();
   }
 
+  // An old bill-hf4138 link names no year. The server finds a plain number in
+  // the current session, so send that rather than guess the year.
   const legacy = billId.match(/^bill-(sf|hf)(\d+)$/i);
   if (legacy) {
     const [, fileType, fileNumber] = legacy;
-    return `94-2025-${fileType.toUpperCase()}${fileNumber}`;
+    return `${fileType.toUpperCase()}${fileNumber}`;
   }
 
   return billId;

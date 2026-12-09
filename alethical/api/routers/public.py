@@ -787,8 +787,33 @@ def get_session_by_slug(db: Session, slug: str | None):
     return session_row
 
 
+# "SF1832", "hf 4138", "SF01832": a chamber-prefixed bill number. A bare number
+# is not one, because the House and Senate each have a bill 1832. No two
+# quantifiers can match the same characters, so a long address cannot make it slow.
+_BILL_NUMBER = re.compile(r"(HF|SF) ?(\d{1,6})", re.IGNORECASE)
+
+
 def get_bill_by_key(db: Session, bill_key: str):
+    """Find a bill by its stored key, or by its number in the current session.
+
+    A shared or typed /bills/HF4138 link carries no year, and the 94th Legislature
+    stamps its bills 94-2025- or 94-2026-, so a number names a bill only within
+    the single current session. Signed-in writes keep the exact key (me.py).
+    """
     bill = db.scalar(select(Bill).where(Bill.bill_key == bill_key))
+    number = _BILL_NUMBER.fullmatch(bill_key.strip()) if bill is None else None
+    if number is not None:
+        current = db.scalars(
+            select(LegislativeSession.id).where(LegislativeSession.is_current.is_(True))
+        ).all()
+        if len(current) == 1:
+            bill = db.scalar(
+                select(Bill).where(
+                    Bill.session_id == current[0],
+                    func.upper(Bill.file_type) == number.group(1).upper(),
+                    Bill.file_number == int(number.group(2)),
+                )
+            )
     if bill is None:
         raise HTTPException(status_code=404, detail="bill not found")
     return bill
@@ -2961,16 +2986,15 @@ def bill_votes(
     response: Response = None,  # type: ignore[assignment]
 ):
     response.headers["Cache-Control"] = PUBLIC_CACHE_CONTROL
-    row = db.scalar(
-        select(Bill)
-        .where(Bill.bill_key == bill_id)
-        .options(
-            joinedload(Bill.session),
-            selectinload(Bill.vote_events).selectinload(schema.VoteEvent.records),
-        )
+    with_votes = select(Bill).options(
+        joinedload(Bill.session),
+        selectinload(Bill.vote_events).selectinload(schema.VoteEvent.records),
     )
+    row = db.scalar(with_votes.where(Bill.bill_key == bill_id))
     if row is None:
-        raise HTTPException(status_code=404, detail="bill not found")
+        # A plain bill number ("HF4138"); 404 when it names no current bill.
+        key = get_bill_by_key(db, bill_id).bill_key
+        row = db.scalar(with_votes.where(Bill.bill_key == key))
     data = vote_payloads(db, row, row.vote_events)
     return CollectionResponse(
         data=data, page={"limit": len(data), "next_cursor": None, "has_more": False}

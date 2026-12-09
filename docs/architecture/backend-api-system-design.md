@@ -746,6 +746,11 @@ Purpose:
 
 - main bill detail screen
 
+`bill_id` is the stored key (`94-2026-HF4138`) or a chamber-prefixed bill number
+(`HF4138`, `sf 1832`), which every public `/bills/{bill_id}` read resolves within the
+single current session. A bare number is not a bill number, because the House and Senate
+each number their own bills. Signed-in tracking writes take the stored key only.
+
 Optional includes:
 
 - `include=all_sponsors,actions,versions,progress,tracking`

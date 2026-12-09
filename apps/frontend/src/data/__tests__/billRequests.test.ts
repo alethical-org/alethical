@@ -44,6 +44,17 @@ describe('bill detail requests', () => {
     expect(fetchMock.mock.calls[0][0]).not.toContain('/votes');
   });
 
+  it('sends an old bill-hf link as a plain number, never a guessed year', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ data: { id: BILL_ID, title: 'Test bill', chief_sponsors: [] } }),
+    );
+
+    const { getBillFromApi } = await import('../api');
+    await getBillFromApi('bill-hf4138');
+
+    expect(fetchMock.mock.calls[0][0]).toContain('/bills/HF4138?include=');
+  });
+
   it('loads votes in their own request only when a reader asks for them', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ data: [] }));
 

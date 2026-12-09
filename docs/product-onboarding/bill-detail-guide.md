@@ -17,6 +17,8 @@ On a wide screen, Bill Detail uses 5 addressable tabs in this order:
 5. Versions
 
 The active tab stays in the web address, so a shared link can open the same view.
+A link may also name a bill by its number alone, such as `/bills/HF4138`; it opens that
+bill in the current legislative session.
 Bill Text comes before Versions because cited passages lead there and Versions is the
 lower-priority archive.
 
