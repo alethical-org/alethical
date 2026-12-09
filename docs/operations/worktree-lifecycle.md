@@ -20,9 +20,21 @@ just maintenance-status
 Installation needs Python 3 outside a temporary worktree, Git, the GitHub command
 line tool with access to Alethical, and the Mac's open-file inspection tool
 (`lsof`). It saves versioned programs under
-`~/Library/Application Support/alethical-worktree-maintenance/runtime/`.
-The scheduled programs do not depend on the branch or working folder used to
-install them. Existing scheduled-job settings are saved before replacement.
+`~/Library/Application Support/alethical-worktree-maintenance/runtime/`, and
+`runtime/current` points at the copy in use. The scheduled programs and chat
+hooks run `runtime/current`, so they do not depend on the branch or working folder
+used to install them. Existing scheduled-job settings are saved before replacement.
+
+The daily and login cleanup run keeps that copy in step with main. It reads the
+last fetched `origin/main` of the Alethical checkout the programs were installed
+from, with no network access, and points `runtime/current` at main's newer
+programs. CommercialDeals installations update from Alethical too. Programs that
+are missing on main or fail to compile are refused and the previous copy stays in
+use; the refusal is written to the cleanup errors log and never stops cleanup.
+A program already running finishes on the copy it started with. Changes to
+scheduled-job settings, hook events or the installer itself still need
+`just maintenance-install`, which is also how an installation made before
+`runtime/current` existed moves over.
 
 The free Mac helpers run at login, when the release queue changes, and once a day
 to retry held removals and remove empty external container folders. The empty-folder
