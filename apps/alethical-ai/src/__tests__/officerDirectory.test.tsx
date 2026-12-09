@@ -37,7 +37,13 @@ const rows = [
     period: id === 'a' ? 'December 2021 to July 2022 · exact dates unknown' : 'Named on the filing',
   },
   qualifications: [],
-  citations: [{ locator: 'Official filing', source_url: 'https://cfb.mn.gov/', pdf_page: 1 }],
+  citations: [
+    {
+      locator: 'Official filing',
+      source_url: 'https://cfb.mn.gov/',
+      pdf_page: 1,
+    },
+  ],
 }));
 const settle = () =>
   act(async () => {
@@ -131,4 +137,29 @@ it('keeps the selected year and separates a conflicting search year until the re
   await settle();
   expect(requests.at(-1)?.searchParams.get('year')).toBe('2022');
   expect(el.textContent).not.toContain('Search says');
+});
+it('says which appointments the page shows and gives group headings no page-only counts', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      requests.push(new URL(url));
+      return new Response(
+        JSON.stringify({
+          data: {
+            findings: rows,
+            scope: {},
+            source_version: 'test',
+            gaps: [],
+            total: 8481,
+          },
+        }),
+      );
+    }),
+  );
+  await visit('/money/officers?rowpage=2');
+  expect(requests.at(-1)?.searchParams.get('offset')).toBe('25');
+  expect(el.textContent).toContain('26–28 of 8,481 appointments');
+  const headings = Array.from(el.querySelectorAll('.officer-group h2')).map((h) => h.textContent);
+  expect(headings).toEqual(['Former', 'Service dates not confirmed']);
+  expect(el.querySelectorAll('.officer-unconfirmed')).toHaveLength(2);
 });

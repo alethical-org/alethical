@@ -809,7 +809,9 @@ function OfficerDirectory() {
           <div className="wk-search-count">
             <p role="status">
               {!current ? (read.failed ? 'Previous results · ' : 'Updating results · ') : ''}
-              {data.total} {data.total === 1 ? 'appointment' : 'appointments'}
+              {data.total > 25 || page > 1
+                ? `${data.findings.length ? `${(page - 1) * 25 + 1}–${(page - 1) * 25 + data.findings.length}` : 0} of ${data.total.toLocaleString('en-US')} appointments`
+                : `${data.total} ${data.total === 1 ? 'appointment' : 'appointments'}`}
             </p>
             {current && (state.query || filters.length > 0) && <SaveSearch context={context} />}
           </div>
@@ -818,9 +820,7 @@ function OfficerDirectory() {
             const rows = data.findings.filter((f) => f.fields.service_status === key);
             return rows.length ? (
               <section key={key} className="officer-group" aria-label={title}>
-                <h2>
-                  {title} · {rows.length}
-                </h2>
+                <h2>{title}</h2>
                 {key === 'listed' && year && (
                   <p className="f-scope">
                     Shown for every year because these records give no service interval
