@@ -469,9 +469,21 @@ def test_full_search_keeps_lobbyist_counts_without_annual_donations(
 def test_a_whole_registration_number_finds_its_committee(finance_api, finance_db):
     from alethical.tests.test_campaign_finance_lists_and_search import _filer, _register
 
+    previous = _register(finance_db)
     snapshot = _register(finance_db, filer_count=2)
     _filer(finance_db, snapshot, "91287", name="Demuth for Governor")
     _filer(finance_db, snapshot, "91288", name="Repinski committee")
+    # Kept from an earlier register only: not a current registration.
+    finance_db.add(
+        m.CampaignFinanceFiler(
+            snapshot_id=snapshot.id,
+            registration_number="91289",
+            name="Former committee",
+            kind=m.CampaignFinanceFilerKind.candidate_committee,
+            retained_from_snapshot_id=previous.id,
+        )
+    )
+    finance_db.commit()
 
     def suggested(query):
         finance_db.connection()
@@ -502,6 +514,7 @@ def test_a_whole_registration_number_finds_its_committee(finance_api, finance_db
         ("9128", []),
         ("912870", []),
         ("99999", []),
+        ("91289", []),
         ("Demuth", ["91287"]),
         ("Repinski", ["91288"]),
     ]:
