@@ -714,8 +714,10 @@ The generic "make it striking" instinct pulls the wrong way for a civic-records 
 ## 5. Using this with a design tool
 
 - **Browser account:** use the visible Design chat in the Dev Team (Alethical) Chrome
-  window signed in as `alethicaldev@gmail.com`. Send every Alethical.AI UX update in the
-  pinned **Alethical.AI UX** chat. Verify the window and chat before sending.
+  window signed in as `alethicaldev@gmail.com`. Pick the pinned chat for the product being
+  built: **Alethical.AI UX** for alethical.ai and **Alethical.com UX** for alethical.com.
+  Read and send each product's updates only in its own chat. Verify the window and chat
+  before sending.
   Open any needed tab in that window and keep the drawing beside the conversation.
 - **At preview time (generation):** paste §1–§4 into the design tool prompt as the standing brief,
   then describe the specific page. This gives the design tool the editorial direction it otherwise
