@@ -874,6 +874,16 @@ def name_contains(column, typed: str):
     return column.ilike(f"%{escaped}%", escape="\\")
 
 
+def exact_registration_number(typed: str) -> str | None:
+    """The registration number a reader typed whole, such as "19287" or "#19287".
+
+    Only an exact number names a committee: a partial number or any other text returns
+    ``None``, so "1928" never offers committee 19287.
+    """
+    number = typed.strip().removeprefix("#")
+    return number if number.isascii() and number.isdigit() else None
+
+
 def name_words_contain(column, typed: str):
     """Literal name words in any order, for Alethical.AI discovery's direct ranking."""
     if any(char in typed for char in "%_\\"):
@@ -1068,6 +1078,7 @@ def committees(
     filed_type: str | None = None,
     earlier_names: bool = False,
     prefer_direct: bool = False,
+    exact_registration: bool = False,
 ) -> CommitteesPage:
     """One page of the register, ordered by the filed name, A to Z, unless ``sort`` says
     otherwise.
@@ -1231,11 +1242,12 @@ def committees(
             )
             matched_earlier_name = earlier_matches.c.name
             named = or_(named, matched_earlier_name.is_not(None))
-        filters.append(
-            or_(named, name_contains(filer.registration_number, query))
-            if search_registration
-            else named
-        )
+        number = exact_registration_number(query) if exact_registration else None
+        if search_registration:
+            named = or_(named, name_contains(filer.registration_number, query))
+        elif number is not None:
+            named = or_(named, filer.registration_number == number)
+        filters.append(named)
     matching_filers = select(
         filer.registration_number,
         filer.name,
@@ -1350,6 +1362,9 @@ def _committee_order(
         if preferred_name
         else ()
     )
+    number = exact_registration_number(preferred_name or "")
+    if number is not None:
+        direct = ((filer.registration_number == number).desc(), *direct)
     if sort == SORT_BY_REGISTRATION:
         number = filer.registration_number
         return (

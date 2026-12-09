@@ -336,6 +336,7 @@ def search(
     name_match=None,
     only_committees: bool = False,
     page_only: bool = False,
+    exact_registration: bool = False,
 ) -> SearchAnswer:
     """Search one typed name across the 4 kinds of record, grouped by what each one is.
 
@@ -358,6 +359,7 @@ def search(
         release=release,
         name_match=name_match,
         prefer_direct=name_match is not None,
+        exact_registration=exact_registration,
     )
     committee = _committees_group(register)
     # Record lookup renders the returned rows and only asks whether more exist.

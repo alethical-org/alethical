@@ -85,7 +85,7 @@ See [How sign-in works](sign-in-guide.md#alethicalai-sign-in) for account behavi
 - **Save search** keeps the current search and filters in Saved searches. Run again opens them on current records.
 - **Select for Report** shows checkboxes beside findings that have a source. Open a name to read its record. Choose **Add to My reports** to save selected findings and their citations to an existing draft, or **Cancel** to leave selection.
 - **Following** beside a followed profile opens Following. **Unfollow** ends that follow. A filed spelling tracks records under that exact name.
-- **Search all records** finds people, organizations and registered accounts. An exact registration number opens its account. Confirmed results list supported roles and sources. Names printed on filings stay separate when their identity is unconfirmed. Arrow keys move through suggestions, Enter opens the selection and Escape closes the list.
+- **Search all records** finds people, organizations and registered accounts. An exact registration number opens its account, and the suggestions under the box list that committee too; a partial number matches no committee. Confirmed results list supported roles and sources. Names printed on filings stay separate when their identity is unconfirmed. Arrow keys move through suggestions, Enter opens the selection and Escape closes the list.
 - **Not listed:** "This account doesn’t have access to Alethical.AI", the signed-in
   address, Switch account and Contact us (an email to ask@alethical.com). The page never
   says why, because the server never says. An account refused after having access in this
@@ -712,8 +712,9 @@ one names its exact saved version and page.
 - **Check TV station files (`/media-buys/check`)**: a queue of current versions with each
   file's reason and an "Unsaved draft" tag; the chosen file's page and machine-read text;
   suggestions read from that version (Use suggestion fills the form; Dismiss and Restore
-  are local); Check a fact and Check a connection (committee, lobbying principal, printed
-  issue or related TV station file, each previewed before saving); and the checks on this
+  are local); Check a fact and Check a connection (committee, found by name or exact
+  registration number, lobbying principal, printed issue or related TV station file, each
+  previewed before saving); and the checks on this
   version, each with View evidence and withdrawal inside its row. A save is refused field
   by field before and after the server checks it, an exact duplicate reads "Already
   saved", "Saved" appears only after the write succeeds, and a failed write reads "Not
