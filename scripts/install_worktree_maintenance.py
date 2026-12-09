@@ -114,23 +114,18 @@ def install_locked(
             )
     sources = Path(__file__).parent
     interpreter = durable_python(repo)
-    names = ("worktree_cleanup.py", "worktree_backup.py", "worktree_inventory.py")
-    data = {name: (sources / name).read_bytes() for name in names}
-    # A regular package must win over unrelated packages named scripts later on
-    # Python's search path; a namespace directory alone does not provide that.
-    data["__init__.py"] = b""
-    digest = hashlib.sha256(
-        b"".join(name.encode() + content for name, content in data.items())
-    ).hexdigest()[:20]
-    runtime = state / "runtime" / digest / "scripts"
-    runtime.mkdir(parents=True, exist_ok=True, mode=0o700)
-    for name, content in data.items():
-        target = runtime / name
-        if target.exists() and (target.is_symlink() or target.read_bytes() != content):
-            raise cleanup.CleanupError("installed runtime has unexpected contents")
-        if not target.exists():
-            target.write_bytes(content)
-        target.chmod(0o700)
+    programs = {name: (sources / name).read_bytes() for name in cleanup.RUNTIME_FILES}
+    runtime = cleanup.place_runtime(state, programs)
+    # The scheduled sweep refreshes `runtime/current` from this repository's main.
+    source_repository = (
+        Path(
+            cleanup.git(
+                sources, "rev-parse", "--path-format=absolute", "--git-common-dir"
+            )
+        )
+        .resolve()
+        .parent
+    )
     queue = state / "released"
     queue.mkdir(parents=True, exist_ok=True, mode=0o700)
     logs = home / "Library/Logs"
@@ -174,6 +169,7 @@ def install_locked(
     backup_dir = home / f"Library/Application Support/{project}-wip-backups"
     result = {
         "runtime": str(runtime),
+        "source_repository": str(source_repository),
         "python": interpreter,
         "repository": str(shared),
         "project": project,

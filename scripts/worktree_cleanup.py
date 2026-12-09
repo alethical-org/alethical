@@ -152,6 +152,69 @@ def locked(state: Path, wait: bool = False, timeout: float = 0):
         yield
 
 
+RUNTIME_FILES = ("worktree_cleanup.py", "worktree_backup.py", "worktree_inventory.py")
+
+
+def place_runtime(state: Path, programs: dict[str, bytes]) -> Path:
+    """Save these programs once, then point `runtime/current` at them atomically.
+
+    Hooks and scheduled jobs name `runtime/current`, so a newer copy reaches
+    them without rewriting their settings. A running program keeps the copy it
+    started with, because Python resolves the link when it starts.
+    """
+    data = dict(programs)
+    # A regular package must win over unrelated packages named scripts later on
+    # Python's search path; a namespace directory alone does not provide that.
+    data["__init__.py"] = b""
+    digest = hashlib.sha256(
+        b"".join(name.encode() + content for name, content in data.items())
+    ).hexdigest()[:20]
+    runtime = state / "runtime" / digest / "scripts"
+    runtime.mkdir(parents=True, exist_ok=True, mode=0o700)
+    for name, content in data.items():
+        target = runtime / name
+        if target.exists() and (target.is_symlink() or target.read_bytes() != content):
+            raise CleanupError("installed runtime has unexpected contents")
+        if not target.exists():
+            target.write_bytes(content)
+        target.chmod(0o700)
+    current = state / "runtime" / "current"
+    if not (current.is_symlink() and os.readlink(current) == digest):
+        temporary = state / "runtime" / f".current-{uuid.uuid4().hex}"
+        temporary.symlink_to(digest)
+        os.replace(temporary, current)
+    return current / "scripts"
+
+
+def refresh_runtime(state: Path) -> bool:
+    """Install main's newer maintenance programs; settings changes still need setup.
+
+    Reads the last fetched `origin/main` of the repository the programs were
+    installed from, without network access. Returns whether a newer copy is now
+    current; programs that fail to compile are refused.
+    """
+    installed = state / "installation.json"
+    if not (state / "runtime" / "current").is_symlink() or not installed.exists():
+        return False  # Installed before `runtime/current`; setup moves it over.
+    source = json.loads(installed.read_text()).get("source_repository")
+    if not source:
+        return False
+    programs = {}
+    for name in RUNTIME_FILES:
+        result = subprocess.run(
+            ["git", "-C", source, "show", f"origin/main:scripts/{name}"],
+            capture_output=True,
+            check=False,
+        )
+        if result.returncode:
+            raise CleanupError(f"could not read {name} from origin/main")
+        compile(result.stdout, name, "exec")
+        programs[name] = result.stdout
+    before = os.readlink(state / "runtime" / "current")
+    place_runtime(state, programs)
+    return os.readlink(state / "runtime" / "current") != before
+
+
 def registrations(repo: Path) -> list[dict]:
     # -z preserves whitespace/newlines in paths and lock reasons.
     raw = run(["git", "worktree", "list", "--porcelain", "-z"], repo)
@@ -1185,6 +1248,15 @@ def main() -> int:
                 if result:
                     print(json.dumps(result))
             elif args.command == "sweep":
+                if args.apply:
+                    # The scheduled run keeps every installed hook current with main.
+                    try:
+                        if refresh_runtime(args.state):
+                            print("Maintenance programs updated from main.")
+                    except (CleanupError, OSError, SyntaxError, ValueError) as error:
+                        print(
+                            f"Maintenance program update held: {error}", file=sys.stderr
+                        )
                 print(json.dumps(sweep(args.repo, args.state, args.apply)))
             elif args.command == "restore":
                 restore(args.state, args.id, args.destination)

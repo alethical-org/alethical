@@ -140,5 +140,122 @@ class InstallSafetyTest(unittest.TestCase):
         self.assertEqual(saved["admitted_paths"], [])
 
 
+class RuntimeRefreshTest(unittest.TestCase):
+    """The scheduled sweep keeps installed hooks on main's maintenance programs."""
+
+    setUp = fixtures.CleanupTest.setUp
+    git = fixtures.CleanupTest.git
+    installer = InstallSafetyTest.installer
+
+    def publish(self, programs):
+        """Put maintenance programs on the fixture's origin/main and fetch it."""
+        (self.repo / "scripts").mkdir(exist_ok=True)
+        for name, text in programs.items():
+            (self.repo / "scripts" / name).write_text(text)
+        self.git("add", "scripts")
+        self.git("commit", "-qm", "Maintenance programs")
+        self.git("push", "-q", "origin", "main")
+        self.git("fetch", "-q", "origin", "main")
+
+    def install_from_fixture(self):
+        home = self.base / "home"
+        result = self.installer().install(self.repo, self.state, home, activate=False)
+        saved = json.loads((self.state / "installation.json").read_text())
+        saved["source_repository"] = str(self.repo)
+        self.cleanup.write_json(self.state / "installation.json", saved)
+        return home, result
+
+    def current_text(self, name="worktree_cleanup.py"):
+        return (self.state / "runtime/current/scripts" / name).read_text()
+
+    def programs(self, marker):
+        return {name: f"VERSION = {marker!r}\n" for name in self.cleanup.RUNTIME_FILES}
+
+    def test_hooks_and_jobs_name_the_current_copy(self):
+        home, result = self.install_from_fixture()
+        current = str(self.state / "runtime/current/scripts")
+        self.assertEqual(result["runtime"], current)
+        self.assertTrue((self.state / "runtime/current").is_symlink())
+        hooks = (home / ".claude/skills/alethical-worktree-maintenance").joinpath(
+            "hooks/hooks.json"
+        )
+        self.assertIn(current + "/worktree_cleanup.py", hooks.read_text())
+        import plistlib
+
+        for label in ("worktree-cleanup", "wip-backup"):
+            job = plistlib.loads(
+                (
+                    home / f"Library/LaunchAgents/com.alethical.{label}.plist"
+                ).read_bytes()
+            )
+            self.assertTrue(job["ProgramArguments"][1].startswith(current + "/"))
+
+    def test_newer_main_programs_become_current_once(self):
+        self.install_from_fixture()
+        self.publish(self.programs("newer"))
+        self.assertTrue(self.cleanup.refresh_runtime(self.state))
+        self.assertEqual(self.current_text(), "VERSION = 'newer'\n")
+        self.assertEqual(self.current_text("__init__.py"), "")
+        self.assertFalse(self.cleanup.refresh_runtime(self.state))
+
+    def test_main_programs_that_do_not_compile_are_refused(self):
+        self.install_from_fixture()
+        before = self.current_text()
+        broken = self.programs("broken")
+        broken["worktree_backup.py"] = "def broken(:\n"
+        self.publish(broken)
+        with self.assertRaises(SyntaxError):
+            self.cleanup.refresh_runtime(self.state)
+        self.assertEqual(self.current_text(), before)
+
+    def test_missing_program_on_main_keeps_the_current_copy(self):
+        self.install_from_fixture()
+        before = self.current_text()
+        partial = self.programs("partial")
+        del partial["worktree_inventory.py"]
+        self.publish(partial)
+        with self.assertRaises(self.cleanup.CleanupError):
+            self.cleanup.refresh_runtime(self.state)
+        self.assertEqual(self.current_text(), before)
+
+    def test_installation_without_current_copy_is_left_for_setup(self):
+        self.install_from_fixture()
+        (self.state / "runtime/current").unlink()
+        self.publish(self.programs("newer"))
+        self.assertFalse(self.cleanup.refresh_runtime(self.state))
+        self.assertFalse((self.state / "runtime/current").exists())
+
+    def test_failed_update_never_stops_the_scheduled_sweep(self):
+        swept = []
+        argv = ["cleanup", "--repo", str(self.repo), "--state", str(self.state)]
+        with (
+            patch.object(sys, "argv", [*argv, "sweep", "--apply"]),
+            patch.object(
+                self.cleanup,
+                "refresh_runtime",
+                side_effect=self.cleanup.CleanupError("no main"),
+            ),
+            patch.object(
+                self.cleanup, "sweep", side_effect=lambda *a: swept.append(a) or []
+            ),
+            redirect_stdout(io.StringIO()),
+            patch("sys.stderr", new_callable=io.StringIO) as errors,
+        ):
+            self.assertEqual(self.cleanup.main(), 0)
+        self.assertEqual(len(swept), 1)
+        self.assertIn("Maintenance program update held: no main", errors.getvalue())
+
+    def test_preview_sweep_changes_no_programs(self):
+        argv = ["cleanup", "--repo", str(self.repo), "--state", str(self.state)]
+        with (
+            patch.object(sys, "argv", [*argv, "sweep"]),
+            patch.object(self.cleanup, "refresh_runtime") as refresh,
+            patch.object(self.cleanup, "sweep", return_value=[]),
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(self.cleanup.main(), 0)
+        refresh.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
