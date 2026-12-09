@@ -495,6 +495,7 @@ def test_roster_owes_clearing_before_its_first_and_after_its_last_commit(
         committee_memberships,
         legislator_bio_backfill,
         legislator_service,
+        legislator_service_end,
         roster_pdf,
         roster_rollover,
     )
@@ -535,6 +536,13 @@ def test_roster_owes_clearing_before_its_first_and_after_its_last_commit(
 
     monkeypatch.setattr(legislator_bio_backfill, "backfill", bio)
     monkeypatch.setattr(
+        legislator_service_end,
+        "backfill",
+        lambda *a, **k: (
+            order.append("end date commit") or legislator_service_end.EndDateStats()
+        ),
+    )
+    monkeypatch.setattr(
         refresh, "stage_source_clearing", lambda db, family: order.append(family)
     )
     if bio_fails:
@@ -542,7 +550,10 @@ def test_roster_owes_clearing_before_its_first_and_after_its_last_commit(
             refresh.refresh_roster(Mock(), session_code="0942025", target="production")
     else:
         refresh.refresh_roster(Mock(), session_code="0942025", target="production")
-    assert order == ["legislative", "roster commit", "bio commit", "legislative"]
+    expected = ["legislative", "roster commit", "bio commit"]
+    if not bio_fails:
+        expected.append("end date commit")
+    assert order == [*expected, "legislative"]
 
 
 SPEAKER_PAGE = (

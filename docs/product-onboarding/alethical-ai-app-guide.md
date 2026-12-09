@@ -243,7 +243,9 @@ an unavailable source is not a no-match result.
   party prints only from the candidacy's filed record. A legislator's party comes only
   from the Legislature record. A district search shows the matching held service period,
   with its own seat, party and dates or session, not an unrelated latest seat. Former
-  service requires a held service end; missing current membership never establishes it.
+  service requires a held service end, the Term of Office end that the Legislative
+  Reference Library legislator record states; missing current membership, an election or
+  a session's dates never establish it.
   A Person row shows its count of validated candidacy, service and lobbying records,
   including 0, never a count of payment records. Its note uses only the served newest
   candidacy year, first service and lobbyist link. Former, elected and unconfirmed service
