@@ -4,9 +4,11 @@ name: CI
 # and `frontend` jobs are required status checks on `main`. Filtering at the
 # workflow level would stop this workflow from running at all on unrelated PRs,
 # so those checks would never report and every such PR would block forever. Filter
-# per job instead — the `select` job runs `dorny/paths-filter` and `backend` and
-# `frontend` read its answer — because a job skipped by `if:` reports `skipped`,
-# which GitHub counts as a passing required check.
+# per job instead: the `select` job runs `dorny/paths-filter` and the test jobs
+# read its answer. A job skipped by `if:` reports `skipped`, which GitHub counts as
+# a passing required check; `frontend` passes that way, while `backend` is a gate
+# that always runs and succeeds only when backend work was not selected or both
+# backend groups proved the full collection.
 #
 # `select` is its own small first job so the test jobs start as soon as the answer
 # exists, not after `changes` finishes its document and security checks. A job
@@ -363,7 +365,7 @@ jobs:
 
       - name: Test backend
         run: |
-          # Runner processors differ by up to 1.6x in speed; print it so timings compare.
+          # Runner processors differ in speed; print it so timings compare.
           grep -m1 'model name' /proc/cpuinfo || true
           uv run python -m unittest discover -s scripts/tests -p 'test_manual_test_database.py'
           uv run python -m unittest discover -s scripts/tests -p 'test_repeat_failure_runs_pytest.py'
@@ -406,6 +408,16 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               print(f"needed={str(needed).lower()}", file=output)
           PY_BACKEND_GATE
+      - name: Require both backend group result files
+        if: steps.selected.outputs.needed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREFIX: prevention-backend-${{ github.run_id }}-${{ github.run_attempt }}-group-
+        run: |
+          names=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?per_page=100" --paginate --jq '.artifacts[].name')
+          for group in 1 2; do
+            grep -qx "$PREFIX$group" <<< "$names" || { echo "::error::Backend group $group results are missing from this run attempt."; exit 1; }
+          done
       - name: Download both backend result files
         if: steps.selected.outputs.needed == 'true'
         uses: actions/download-artifact@v8

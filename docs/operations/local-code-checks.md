@@ -215,13 +215,13 @@ tests do not prove browser behavior or replace a real user-flow check.
 GitHub runs the backend tests in 2 groups on 2 runners, each with 6 workers that
 share queued tests (`--dist worksteal`); the required `backend` gate combines them
 ([CONTRIBUTING.md, manual server tests](../../CONTRIBUTING.md#manual-server-tests-use-a-temporary-postgres)
-owns how). Runner processors differ in speed: on identical code an AMD EPYC 7763
-runner took 955 seconds and an EPYC 9V74 runner 803, and the summed per-test time of
-2 same-day runs of identical code differed by 1.27 times. The `Test backend` step
+owns how). Runner processors differ in speed: on 1 commit an AMD EPYC 7763 runner's
+pytest took 955 seconds and an EPYC 9V74 runner's 803. The `Test backend` step
 prints the processor; compare timings within a processor or across several runs.
 
-Measured on December 8, 2026, with 10,772 tests and identical test source; "pytest" is
-pytest's own reported duration, per runner:
+Measured on December 8, 2026; "pytest" is pytest's own reported duration, per runner.
+The before rows ran 10,763 tests from an earlier commit; the other rows ran 10,772,
+from identical test source except 1 file in run 48194839826:
 
 | Layout | Run | pytest |
 | --- | --- | --- |
@@ -229,19 +229,22 @@ pytest's own reported duration, per runner:
 | 1 runner, route descriptions reused | [48194839826](https://github.com/alethical-org/alethical/actions/runs/48194839826), [48198741337](https://github.com/alethical-org/alethical/actions/runs/48198741337) | 512 s, 707 s |
 | 1 runner, reused and worksteal | [48200693506](https://github.com/alethical-org/alethical/actions/runs/48200693506) | 642 s |
 | 2 runners, reused, without worksteal | [48199704303](https://github.com/alethical-org/alethical/actions/runs/48199704303) | 275 s and 411 s |
-| 2 runners, reused and worksteal | [48200920522](https://github.com/alethical-org/alethical/actions/runs/48200920522) | 245 s and 239 s |
+| 2 runners, reused and worksteal | [48200920522](https://github.com/alethical-org/alethical/actions/runs/48200920522), [48203152818](https://github.com/alethical-org/alethical/actions/runs/48203152818) | 245 s and 239 s; 337 s and 381 s |
 
-The before rows ran 10,765 tests. Every 2-runner run covered the same 10,772 test
-names with the same outcomes as the 1-runner run on the same source, and a trial
-that ran only group 1 failed the `backend` gate
+The 3 complete 2-runner runs (48199704303, 48200920522, 48203152818) each covered
+the same 10,772 test names with the same outcomes as the 1-runner run 48200693506 on
+identical test source. A trial that ran only group 1 failed the `backend` gate
 ([48197347439](https://github.com/alethical-org/alethical/actions/runs/48197347439)).
-In the 2-runner worksteal trial the backend gate finished 6 minutes 24 seconds
-after the run started; in a full 2-runner run the website checks finished after
-7 minutes 5 seconds. Each runner spends about 1 minute on setup and 1 to 2 minutes
-collecting tests, which do not shrink with the group size.
+With 2 runners and worksteal the backend gate finished 6 minutes 24 seconds and
+8 minutes 43 seconds after the run started, against 11 minutes 43 seconds and
+13 minutes 47 seconds with 1 runner. The website checks finish after about 6.5 to
+7 minutes, so the backend gate was still the last required check in both runs.
+Each runner spends about 1 minute on setup and 1 to 2 minutes collecting tests,
+which do not shrink with the group size.
 
-The split adds 1 runner and 1 short gate job per run; its total runner time stays
-about the same as 1 runner (704 seconds against 744 to 812). GitHub's Free plan runs
+The split adds 1 runner and 1 short gate job per run and repeats setup, lint,
+format and type checks on both runners: its total runner time was 704 to 954 seconds
+per run, against 607 to 812 for 1 runner. GitHub's Free plan runs
 at most 20 jobs at once across the organization. Over the 180 jobs of the 40 most
 recent 1-runner runs, the median job waited 2 seconds for a runner, 90% waited at most
 69 seconds, and the longest wait was 185 seconds, during a burst of merges.
