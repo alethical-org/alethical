@@ -358,16 +358,28 @@ def _merge_with_reviewed(listings):
             for c in listing["citations"]
             if _strip_fragment(c["source_url"]) not in held
         ]
-    kept.sort(
-        key=lambda r: (
-            _name_key(r["name_as_filed"]),
-            r["registration"] or "",
-            -int(r["observation_date"][:4]),
-            r["role"],
-            r["id"],
-        )
+    rows = reviewed + kept
+    rows.sort(key=_newest_first)
+    return rows
+
+
+def _newest_first(row):
+    """1 order for every appointment: newest record year first, then name. Hand-checked
+    rows take their place by their own date, so the directory opens on current officers."""
+    day = (
+        row.get("observation_date")
+        or row.get("supported_end")
+        or row.get("supported_start")
+        or ""
     )
-    return reviewed + kept
+    year = int(day[:4]) if day[:4].isdigit() else 0
+    return (
+        -year,
+        _name_key(row["name_as_filed"]),
+        row["registration"] or "",
+        row["role"],
+        row["id"],
+    )
 
 
 def _coverage(runs, notices):
@@ -410,7 +422,7 @@ def _coverage(runs, notices):
 
 
 def appointments(db=None):
-    """Every appointment row: hand-checked ones first, then each official listing.
+    """Every appointment row, hand-checked and listed, newest record year first.
 
     Without a database only the hand-checked rows exist. With one, the newest
     published read of each source and every parsed 24-hour notice are added, and the

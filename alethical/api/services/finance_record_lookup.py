@@ -408,7 +408,7 @@ def lookup(db, query, money, limit):
             listed += 1
             if listed > limit:
                 officers_more = True
-                break
+                continue
         confirmed = finance_role_records.confirmed_person(row["person_id"])
         card(
             registered if confirmed else printed,

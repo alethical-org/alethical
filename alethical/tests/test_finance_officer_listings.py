@@ -467,3 +467,25 @@ def test_paging_past_the_first_page_and_held_findings_resolve(held):
     assert person["total"] == 1 and person["person_profile"] == {
         "name": picked["title"]
     }
+
+
+def test_the_directory_opens_on_the_newest_records_not_the_hand_checked_sample(held):
+    db = held
+
+    def year(f):
+        day = (
+            f["fields"].get("observation_date")
+            or f["fields"].get("supported_end")
+            or f["fields"].get("supported_start")
+            or ""
+        )
+        return int(day[:4]) if day[:4].isdigit() else 0
+
+    everything = roles.read(db, roles.RoleScope(), limit=None)
+    years = [year(f) for f in everything["findings"]]
+    assert years == sorted(years, reverse=True)
+    first_page = roles.read(db, roles.RoleScope())["findings"]
+    reviewed = {"appointment:" + a["id"] for a in roles.catalog()["appointments"]}
+    assert everything["total"] > 25
+    assert len({f["id"] for f in first_page} & reviewed) < len(reviewed)
+    assert first_page[0]["id"] not in reviewed
