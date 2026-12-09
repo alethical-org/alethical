@@ -15,7 +15,7 @@ from uuid import UUID
 from types import SimpleNamespace
 from urllib.parse import quote
 
-from sqlalchemy import func, select, text, true, tuple_
+from sqlalchemy import func, literal_column, select, text, true, tuple_
 from sqlalchemy.orm import Session
 
 from alethical.db import models as m
@@ -845,6 +845,10 @@ def agency_key(name):
     return hashlib.sha256(name.encode()).hexdigest()
 
 
+def _like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 @projection
 def browse(
     db,
@@ -906,23 +910,35 @@ def browse(
                     m.FCCPage.version == EXTRACTOR_VERSION,
                 )
                 if q.isascii():
-                    # A conservative indexed candidate search; Python below still
-                    # owns exact Unicode casefold matching and excerpt selection.
-                    # These letters can be produced by non-ASCII casefold
-                    # expansions (e.g. ß -> ss, ﬂ -> fl). Search the longest
-                    # unaffected run so those matches cannot be discarded.
+                    # An indexed candidate search; Python below still owns exact
+                    # Unicode casefold matching and excerpt selection. A page
+                    # without a casefold-expanding character matches only if it
+                    # holds the whole name, which the trigram index finds at
+                    # once. The few pages holding one (ß -> ss, ﬂ -> fl) come
+                    # from their own small index, narrowed by the longest run of
+                    # the name those characters cannot produce.
                     needle = max(re.split("[afhijklnstwy]", q.casefold()), key=len)
-                    if needle:
-                        escaped = (
-                            needle.replace("\\", "\\\\")
-                            .replace("%", "\\%")
-                            .replace("_", "\\_")
-                        )
-                        page_query = page_query.where(
-                            m.FCCPage.text.ilike("%" + escaped + "%", escape="\\")
-                        )
-                for part in db.execute(page_query.order_by(m.FCCPage.page)):
-                    page_cache[part.content_hash].append(part)
+                    expanding = m.FCCPage.text.op("~")(
+                        literal_column(f"'{m.FCC_CASEFOLD_EXPANSION_PATTERN}'")
+                    )
+                    candidates = [
+                        page_query.where(
+                            m.FCCPage.text.ilike(f"%{_like(q)}%", escape="\\")
+                        ),
+                        page_query.where(expanding).where(
+                            m.FCCPage.text.ilike(f"%{_like(needle)}%", escape="\\")
+                        ),
+                    ]
+                else:
+                    candidates = [page_query]
+                seen = set()
+                for candidate in candidates:
+                    for part in db.execute(candidate):
+                        if (part.content_hash, part.page) not in seen:
+                            seen.add((part.content_hash, part.page))
+                            page_cache[part.content_hash].append(part)
+                for parts in page_cache.values():
+                    parts.sort(key=lambda part: part.page)
             db.info["tv_projection"]["source_pages"] = page_cache
         query = q.casefold()
         for p in selected:

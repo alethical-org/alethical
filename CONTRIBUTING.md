@@ -157,10 +157,10 @@ and why local checks do not replace GitHub's production build.
 
 Changes made directly through GitHub do not run local Git hooks. That is a supported
 editing route, not a local hook-skip setting. They still need the 4 required GitHub
-checks (`changes`, `backend`, `frontend`, `description-checks`) on a branch that
-includes current `main` before merging. The merge queue is off; strict up-to-date
-protection stays on for everyone, including admins. If main moves, update your own
-branch and let its new checks finish before squash auto-merge.
+checks (`changes`, `backend`, `frontend`, `description-checks`) and
+then merge through GitHub's merge queue, which tests each change on top of current
+`main` and every change ahead of it. Strict up-to-date protection stays on for
+everyone, including admins; there is no need to merge `main` in by hand to keep up.
 
 **`just lint` and `just format` pin the same tool versions CI runs** (`ruff@0.15.0`,
 `ty@0.0.72` — see the justfile and `.github/workflows/ci.yml`). If you ever call
