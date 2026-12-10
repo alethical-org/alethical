@@ -26,7 +26,7 @@ import {
   moneyText,
   publicWording,
   reviewList,
-  staffChanged,
+  isVideoAd,
   type AdminView,
 } from '../pages/policyAds/admin';
 import { versionLine } from '../pages/policyAds/form';
@@ -212,10 +212,14 @@ describe('Policy ad studio words', () => {
     expect(publicWording(view({ public_message: 'Ask about HF 5162.' }))).toBe(
       'Ask about HF 5162.',
     );
-    // Empty wording sets nothing, so it needs no buyer OK; staff's own words do.
-    expect(staffChanged(view(null), '', null)).toBe(false);
-    expect(staffChanged(view(null), 'Ask about HF 5162.', null)).toBe(true);
-    expect(staffChanged(view(null), '', 'video-1')).toBe(true);
+  });
+
+  it('asks for the buyer’s OK above Approve on every paid video ad, never on a written position', () => {
+    // The line shows whatever the wording holds: empty, typed, or a saved video.
+    expect(isVideoAd({ request_type: 'bill_video' })).toBe(true);
+    expect(isVideoAd({ request_type: 'profile_video' })).toBe(true);
+    expect(isVideoAd({ request_type: 'bill_written' })).toBe(false);
+    expect(isVideoAd({ request_type: 'print' })).toBe(false);
   });
 
   it('reads the amount paid as whole dollars and sends cents', () => {

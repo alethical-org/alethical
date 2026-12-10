@@ -94,10 +94,10 @@ surrounding bill text labels each section the way alethical.com's bill page numb
 from current law. A video ad's Public wording starts empty, never as the buyer's message:
 staff type the words that will run, and Approve stays unavailable while it is empty. The
 saved wording shows again whenever the request is reopened. Staff also attach the video;
-with no video the page says "No video attached. This ad will appear as text only." When
-staff set wording that differs from the buyer's message, or attach a video, "Before
-approving, get the buyer’s OK on this exact wording and video by private email" shows above
-Approve. A written position has no Public wording: it publishes the author's own words. Changing the wording or
+with no video the page says "No video attached. This ad will appear as text only." On every
+video ad awaiting a decision, "Before approving, get the buyer’s OK on this exact wording
+and video by private email" shows directly above Approve. A written position has no Public
+wording and no such line: it publishes the author's own words. Changing the wording or
 video of an approved ad that is not live shows "Changing approved wording or video starts
 a new review".
 

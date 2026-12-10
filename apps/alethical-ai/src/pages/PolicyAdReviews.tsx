@@ -19,7 +19,7 @@ import {
   publicWording,
   queuePath,
   reviewList,
-  staffChanged,
+  isVideoAd,
   useAdminAccess,
   type AdminView,
   type QueueItem,
@@ -375,7 +375,7 @@ function Detail({
   const request = shown;
   const current = request.current;
   const written = isWritten(request);
-  const videoAd = request.request_type === 'bill_video' || request.request_type === 'profile_video';
+  const videoAd = isVideoAd(request);
   const live = reviewList(request) === 'live';
   const savedWording = publicWording(request);
   const shownWording = wording ?? savedWording;
@@ -410,7 +410,6 @@ function Detail({
       : '';
   const shownDecision = decisionText || suspendedNote;
   const chip = headChip(request, reopened);
-  const needsOk = videoAd && open && staffChanged(request, shownWording, shownVideo?.id ?? null);
   const approveOk = !videoAd || !!shownWording.trim();
   const versionFlag = !!current.bill_version_changed;
   const version = citedVersion(
@@ -802,7 +801,7 @@ function Detail({
       )}
       {open && (
         <section aria-labelledby="ad-h" className="ar-actions">
-          {needsOk && (
+          {videoAd && (
             <p className="ar-ok">
               Before approving, get the buyer’s OK on this exact wording and video by private email
             </p>

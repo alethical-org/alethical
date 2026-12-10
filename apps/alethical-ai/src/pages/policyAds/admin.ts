@@ -142,11 +142,11 @@ export function publicWording(view: AdminView): string {
   return view.current.prepared?.public_message ?? '';
 }
 
-/** Whether staff set wording or a video that differs from what the buyer sent, so
- * the buyer must OK it by email. Empty wording sets nothing. */
-export function staffChanged(view: AdminView, wording: string, video: string | null): boolean {
-  const typed = wording.trim();
-  return !!video || (!!typed && typed !== (view.current.message ?? '').trim());
+/** Whether a request carries Public wording and a video: a paid video ad. Only these
+ * show Public wording, and the line asking staff to get the buyer's OK by email
+ * always sits above their Approve. Written positions and print ads have neither. */
+export function isVideoAd(view: Pick<AdminView, 'request_type'>): boolean {
+  return view.request_type === 'bill_video' || view.request_type === 'profile_video';
 }
 
 /** The org or person a request is from, as the queue names it: who paid for an

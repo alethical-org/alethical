@@ -1030,6 +1030,27 @@ test('Staff decline with a reason: it leaves Waiting for review and the buyer se
   }
 });
 
+const OK_LINE =
+  'Before approving, get the buyer’s OK on this exact wording and video by private email';
+
+/** Whether the buyer-OK line shows directly above Approve: the very next element
+ * holds the button, and the line ends above it. */
+async function okAboveApprove(page) {
+  const line = page.getByText(OK_LINE, { exact: true });
+  if ((await line.count()) !== 1 || !(await line.isVisible())) return false;
+  return line.evaluate((el) => {
+    const button = [...document.querySelectorAll('button')].find(
+      (b) => b.textContent.trim() === 'Approve',
+    );
+    const next = el.nextElementSibling;
+    return (
+      !!button &&
+      !!next?.contains(button) &&
+      el.getBoundingClientRect().bottom <= button.getBoundingClientRect().top
+    );
+  });
+}
+
 test('A paid ad’s Public wording starts empty until staff type it; a written position keeps its author’s words', async (t) => {
   const { browser, origin } = await openBrowser(t);
   const BUYER = 'Section 1 caps credit card interest at ten percent a year.';
@@ -1091,9 +1112,9 @@ test('A paid ad’s Public wording starts empty until staff type it; a written p
     await approve.click({ force: true });
     assert.equal(writes.length, 0, `${width}: an empty wording is never sent`);
     assert.equal(
-      await page.getByText('Before approving, get the buyer’s OK', { exact: false }).count(),
-      0,
-      `${width}: empty wording asks no buyer OK`,
+      await okAboveApprove(page),
+      true,
+      `${width}: the buyer-OK line sits above Approve`,
     );
     await noSidewaysScroll(page, `Public wording at ${width}`);
     await shoot(page, `public-wording-empty-${width}`);
@@ -1102,6 +1123,7 @@ test('A paid ad’s Public wording starts empty until staff type it; a written p
     // the request shows the saved words.
     await wording.fill(STAFF);
     assert.equal(await approve.getAttribute('aria-disabled'), null);
+    assert.equal(await okAboveApprove(page), true, `${width}: the line stays once typed`);
     await approve.click();
     await page.getByText('Approved', { exact: true }).first().waitFor();
     assert.deepEqual(writes[0].body, {
@@ -1118,6 +1140,11 @@ test('A paid ad’s Public wording starts empty until staff type it; a written p
     await page.goto(`${origin}/admin/policy-ads?request=${WRITTEN}`);
     await page.getByText(AUTHOR).first().waitFor();
     assert.equal(await page.getByLabel('Public wording', { exact: true }).count(), 0);
+    assert.equal(
+      await page.getByText(OK_LINE).count(),
+      0,
+      `${width}: a written position asks no buyer OK`,
+    );
     assert.equal(
       await page
         .getByRole('button', { name: 'Approve', exact: true })
