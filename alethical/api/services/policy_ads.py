@@ -681,6 +681,16 @@ def review(
     if action in {"request_changes", "decline"} and not (note or "").strip():
         raise fail(422, "Write the note the customer will read", "policy-ads-note")
     if action == "approve":
+        if request.request_type == "bill_written":
+            # A written position is free: it publishes on approval, with no
+            # schedule and no payment.
+            if runs_from or runs_until or amount_paid_cents is not None:
+                raise fail(
+                    422,
+                    "A written position has no schedule or payment",
+                    "policy-ads-shape",
+                )
+            runs_from = today()
         _check_dates(runs_from, runs_until)
         revision = _revision(db, request)
         problem = _approval_problem(revision, request.request_type)
@@ -838,6 +848,10 @@ def update_placement(
     )
     if placement is None:
         raise fail(404, "Placement not found", "policy-ads-not-found")
+    if db.get(Request, placement.request_id).request_type == "bill_written":
+        raise fail(
+            409, "A written position has no schedule or payment", "policy-ads-closed"
+        )
     runs_from = changes.get("runs_from", placement.runs_from)
     runs_until = changes.get("runs_until", placement.runs_until)
     if {"runs_from", "runs_until"} & changes.keys() and placement_state(placement) in {
@@ -891,7 +905,11 @@ def _media_path(placement: Placement, part: str = "video") -> str:
 def _public_ad(placement: Placement, revision: Revision, request: Request) -> dict:
     return {
         "placement_number": placement.placement_number,
-        "record_path": f"/placements/{placement.placement_number}",
+        "record_path": (
+            None
+            if request.request_type == "bill_written"
+            else f"/placements/{placement.placement_number}"
+        ),
         "request_type": request.request_type,
         "position": revision.position,
         "message": published_message(revision, request.request_type),
@@ -954,7 +972,8 @@ def _public_placement(db: Session, number: int) -> tuple[Placement, Revision, Re
         .join(Request, Request.id == Placement.request_id)
         .where(Placement.placement_number == number)
     ).first()
-    if row is None or not has_begun(row[0]):
+    # A written position is free, not an ad, so it has no placement record.
+    if row is None or not has_begun(row[0]) or row[2].request_type == "bill_written":
         raise fail(404, "Placement not found", "policy-ads-not-found")
     return row
 
@@ -1024,7 +1043,15 @@ def placement_video_url(db: Session, number: int, part: str = "video") -> str:
 
 
 def count(db: Session, number: int, kind: str) -> None:
-    placement = db.scalar(select(Placement).where(Placement.placement_number == number))
+    placement = db.scalar(
+        select(Placement)
+        .join(Request, Request.id == Placement.request_id)
+        .where(
+            Placement.placement_number == number,
+            # Written positions are free and never counted as ads.
+            Request.request_type != "bill_written",
+        )
+    )
     if placement is None or placement_state(placement) != "running":
         raise fail(404, "Placement not found", "policy-ads-not-found")
     shown, opened = (1, 0) if kind == "shown" else (0, 1)

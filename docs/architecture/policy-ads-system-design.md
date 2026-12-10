@@ -45,7 +45,10 @@ guide is written with the first screen that uses them (`.claude/rules/workflow.m
   customer types.
 - Every paid ad names its payer ("Paid for by") and sponsor type: individual, company,
   committee, party, PAC or legislator's committee. A written position is free: it has no
-  payer and names who it is by instead ("By {name}, {organization}", or "By {name}").
+  payer and names who it is by instead ("By {name}, {organization}", or "By {name}"). It is
+  never an ad: it publishes on its bill's "Written positions" as soon as staff approve it,
+  with its side and byline and no schedule, payment, placement record or counts, and never
+  in the support or oppose ad lists. Staff take it down with Suspend; it stays in admin.
 - Private contact details stay out of public output by structure. "Email" and "Another way
   to reach you (optional)" are stored only on the revision's review contact, which admins
   and the customer read; no public page or public route returns them.
@@ -188,7 +191,7 @@ the existing bill search. Each list row and the request itself carry `placement`
 | `POST /admin/policy-ads/requests/{id}/files?kind=video\|captions&filename=` | Upload the prepared video or caption file for a customer's video ad, as the raw request body (201) |
 | `POST /admin/policy-ads/requests/{id}/prepare` | Set a video ad's public wording, with an optional video and caption file (no video: text only); a new revision that goes back to review; refused with 409 `policy-ads-live` once the placement has started; needs `expected_revision` |
 | `POST /admin/policy-ads/requests/{id}/suspend` | Suspend a scheduled or running ad with a recorded reason; refused with 409 once it has ended, so its record keeps its own status and stopped date |
-| `PATCH /admin/policy-ads/placements/{number}` | Set first day, last day or amount paid; approval never starts an ad, because price and payment are arranged after approval, so an approved ad stays scheduled until staff set its first day here; a placement that has started keeps its first day, and a stopped placement's dates stay as they ran, so a record the public has seen cannot be hidden |
+| `PATCH /admin/policy-ads/placements/{number}` | Set first day, last day or amount paid (refused for a written position, which has none); approval never starts a paid ad, because price and payment are arranged after approval, so an approved ad stays scheduled until staff set its first day here; a placement that has started keeps its first day, and a stopped placement's dates stay as they ran, so a record the public has seen cannot be hidden |
 | `GET /admin/policy-ads/files/{id}` | A 5-minute link to any request's file |
 | `GET /admin/policy-ads/settings` | The current value of every open setting (§5) |
 | `GET /admin/policy-ads/own-videos` | Legislators' own videos held for review, with a 5-minute review link |
@@ -203,9 +206,9 @@ the existing bill search. Each list row and the request itself carry `placement`
 | --- | --- |
 | `GET /bills/{bill_key}/policy-ads` | Running ads in `support` and `oppose` lists, and running `written_positions` |
 | `GET /profiles/{kind}/{profile_id}/policy-ads` | The profile's running policy ads (legislators accept the slug or the id) |
-| `GET /placements/{number}` | The placement record: number, `record_kind: alethical_placement`, `is_fcc_filing: false`, location, bill with its title (only when cited), profile (only for profile ads), position, payer, sponsor type, written-position byline, the ad, first and last day, state, stopped date, amount paid (`null` when not recorded) |
+| `GET /placements/{number}` | 404 for a written position, which is not an ad. The placement record: number, `record_kind: alethical_placement`, `is_fcc_filing: false`, location, bill with its title (only when cited), profile (only for profile ads), position, payer, sponsor type, written-position byline, the ad, first and last day, state, stopped date, amount paid (`null` when not recorded) |
 | `GET /placements/{number}/video` and `/captions` | 302 to a short-lived link while the ad may play |
-| `POST /placements/{number}/counts` | `{"kind": "shown"\|"opened"}` for a running placement (204, rate-limited by address) |
+| `POST /placements/{number}/counts` | `{"kind": "shown"\|"opened"}` for a running paid placement; a written position is never counted (204, rate-limited by address) |
 | `GET /profiles/{kind}/{profile_id}/own-content` | The owner's positions by issue and, once public, the legislator's own video |
 | `GET /profiles/{kind}/{profile_id}/own-video/media` and `/captions` | 302 to a short-lived link to a public own video or its captions |
 
