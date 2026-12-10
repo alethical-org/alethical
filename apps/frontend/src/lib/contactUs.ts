@@ -3,6 +3,7 @@ import { PUBLISHED_PIECE_INDEX, piecePath } from './researchIndex';
 import { PUBLISHED_EVENT_INDEX } from './eventsIndex';
 import { SOCIAL_ACCOUNTS } from './socialLinks';
 import { contactPurpose, type ContactPurpose } from './contactPurposes';
+import { profileContentDate } from './profileContent';
 
 export const CONTACT_PAGE_HEADING = 'Contact us';
 export const CONTACT_PAGE_SUBTITLE =
@@ -68,7 +69,10 @@ export function correctionContactValues(article?: string): ContactValues {
 }
 
 /** Only known purposes choose trusted local copy; query text never becomes form content. */
-const PURPOSE_PREFILL: Record<ContactPurpose, Pick<ContactValues, 'subject' | 'message'>> = {
+const PURPOSE_PREFILL: Record<
+  Exclude<ContactPurpose, 'legislator-profile' | 'report-position'>,
+  Pick<ContactValues, 'subject' | 'message'>
+> = {
   'host-debate': {
     subject: 'Host a debate',
     message: 'I’d like Alethical to host a debate in my community.\n\nCommunity:\n',
@@ -83,20 +87,76 @@ const PURPOSE_PREFILL: Record<ContactPurpose, Pick<ContactValues, 'subject' | 'm
   },
 };
 
-export function contactPrefillValues(article?: string, purpose?: string): ContactValues {
+/**
+ * A profile named by its public record, as the form reads it: the name its
+ * sections print and its address. For `report-position` it also holds the
+ * position, or null when that position could not be read.
+ */
+export type ContactProfile = {
+  titleName: string;
+  path: string;
+  position?: { body: string; issue: string; publishedAt: string | null } | null;
+};
+
+/** A legislator asking Alethical to post their positions or video, from the profile's Contact us. */
+export function legislatorProfileContactValues(
+  profile: ContactProfile,
+): Pick<ContactValues, 'subject' | 'message'> {
+  return {
+    subject: `Positions or video for ${profile.titleName}’s profile`,
+    message: `I’d like to add positions or a video to ${profile.titleName}’s profile: https://alethical.com${profile.path}. I’m writing from the official legislative email address.`,
+  };
+}
+
+/** A position's opening words: all of it when short, else cut at a word near 80 characters. */
+export function positionOpening(body: string, limit = 80): string {
+  const text = body.replace(/\s+/g, ' ').trim();
+  if (text.length <= limit) return text;
+  const cut = text.lastIndexOf(' ', limit);
+  return `${text.slice(0, cut > 0 ? cut : limit).replace(/[\s,;:.]+$/, '')}…`;
+}
+
+/** A reader reporting 1 published position, from that position's Report this. */
+export function reportPositionContactValues(
+  profile: ContactProfile,
+): Pick<ContactValues, 'subject' | 'message'> | null {
+  const position = profile.position;
+  const published = profileContentDate(position?.publishedAt);
+  if (!position || !position.body.trim() || !position.issue.trim() || !published) return null;
+  const opening = positionOpening(position.body);
+  return {
+    subject: `Report a position on ${profile.titleName}’s profile`,
+    message: `I’m reporting this position on ${profile.titleName}’s profile (https://alethical.com${profile.path}): “${opening}” under ${position.issue.trim()}, published ${published}. What’s wrong: `,
+  };
+}
+
+export function contactPrefillValues(
+  article?: string,
+  purpose?: string,
+  profile?: ContactProfile,
+): ContactValues {
   const known = contactPurpose(purpose);
-  if (known) return { ...initialContactFormState.values, ...PURPOSE_PREFILL[known] };
-  return purpose ? { ...initialContactFormState.values } : correctionContactValues(article);
+  const blank = { ...initialContactFormState.values };
+  // The records are read after the form opens. Until they arrive, or when they cannot
+  // be read, the fields stay blank rather than guess.
+  if (known === 'legislator-profile')
+    return profile ? { ...blank, ...legislatorProfileContactValues(profile) } : blank;
+  if (known === 'report-position') {
+    const words = profile ? reportPositionContactValues(profile) : null;
+    return words ? { ...blank, ...words } : blank;
+  }
+  if (known) return { ...blank, ...PURPOSE_PREFILL[known] };
+  return purpose ? blank : correctionContactValues(article);
 }
 
 /**
  * One in-memory draft survives screen unmounts and pending sends. Nothing is
  * written to browser storage; closing/reloading the app discards the draft.
  */
-export function createContactDraft(article?: string, purpose?: string) {
+export function createContactDraft(article?: string, purpose?: string, profile?: ContactProfile) {
   let state: ContactFormState = {
     ...initialContactFormState,
-    values: contactPrefillValues(article, purpose),
+    values: contactPrefillValues(article, purpose, profile),
   };
   let currentAccount: ContactAccountEmail | null = null;
   let automaticEmailAccountId: string | null = null;
@@ -119,8 +179,8 @@ export function createContactDraft(article?: string, purpose?: string) {
         listeners.delete(listener);
       };
     },
-    prefill(article?: string, purpose?: string) {
-      const values = contactPrefillValues(article, purpose);
+    prefill(article?: string, purpose?: string, profile?: ContactProfile) {
+      const values = contactPrefillValues(article, purpose, profile);
       if (state.status !== 'editing' || editedFields.has('subject') || editedFields.has('message'))
         return;
       const additions = (['subject', 'message'] as const).filter(

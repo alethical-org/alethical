@@ -1,4 +1,4 @@
-<!-- describes: apps/frontend/src/screens/redesign/ContactUsScreen.tsx, apps/frontend/src/components/SocialIconLink.tsx, apps/frontend/src/lib/contactUs.ts, apps/frontend/src/lib/socialLinks.ts, apps/frontend/src/theme/primitives.tsx, apps/frontend/src/data/api.ts, apps/frontend/src/navigation/webRoutes.ts, alethical/api/main.py, alethical/api/routers/contact.py, alethical/api/services/contact.py, alethical/db/models.py, alethical/logging.py, alethical/alembic/versions/0027_email_quota_warning_state.py -->
+<!-- describes: apps/frontend/src/screens/redesign/ContactUsScreen.tsx, apps/frontend/src/components/SocialIconLink.tsx, apps/frontend/src/lib/contactUs.ts, apps/frontend/src/lib/contactPurposes.ts, apps/frontend/src/hooks/useContactProfile.ts, apps/frontend/src/lib/socialLinks.ts, apps/frontend/src/theme/primitives.tsx, apps/frontend/src/data/api.ts, apps/frontend/src/navigation/webRoutes.ts, alethical/api/main.py, alethical/api/routers/contact.py, alethical/api/services/contact.py, alethical/db/models.py, alethical/logging.py, alethical/alembic/versions/0027_email_quota_warning_state.py -->
 
 # How Contact us works
 
@@ -76,6 +76,25 @@ and the message as:
 What would you like to research or try with Alethical.AI?
 
 ```
+
+2 links on profiles name records rather than carrying words. The legislator profile's
+**Contact us** opens `/about/contact?purpose=legislator-profile&legislator=<id>`, and a
+position's **Report this** opens
+`/about/contact?purpose=report-position&legislator=<id>&position=<id>` (or `candidate=<id>`
+on a candidate profile). The form reads the name, address, issue, date and words from the
+public profile records, never from the address, and fills:
+
+- Legislator profile: subject **Positions or video for {Title Name}’s profile**, message
+  "I’d like to add positions or a video to {Title Name}’s profile: {profile address}. I’m
+  writing from the official legislative email address."
+- Report a position: subject **Report a position on {Name}’s profile**, message "I’m
+  reporting this position on {Name}’s profile ({profile address}): “{opening words}…”
+  under {Issue}, published {date}. What’s wrong: ", with the opening words cut at a word
+  near 80 characters.
+
+Until the records arrive, and when they cannot be read (an unknown id, a removed position
+or a failed load), the form stays blank. An id with anything but letters, digits and hyphens
+is ignored.
 
 Generic navigation stays blank apart from account email,
 and article-correction links retain their own template. All templates share the

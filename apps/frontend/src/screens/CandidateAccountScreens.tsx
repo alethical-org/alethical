@@ -21,6 +21,7 @@ import {
   candidateAccountStyles,
 } from '../components/candidates/CandidateAccountControls';
 import { CandidateCampaignStatement } from '../components/candidates/CandidateClaimPanel';
+import { CandidatePositionsEditor } from '../components/policyAds/PositionsEditor';
 import {
   CandidateButton,
   CandidateLink,
@@ -2019,6 +2020,7 @@ function ManageContent({
           </View>
         ) : null}
       </View>
+      <CandidatePositionsEditor candidateId={candidateId} token={token} />
       <View
         style={{
           borderTopWidth: 1,
@@ -2379,7 +2381,12 @@ function CandidateAccountScreen({
   return (
     <PageBackground>
       <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
-        <TopNav onHome={() => navigation.navigate('Tabs', { screen: 'Home' })} />
+        {/* The manage page's top bar is the candidate pages' bar, so a phone shows the
+            account initial beside the menu (the claim page keeps the site bar). */}
+        <TopNav
+          candidateSurface={mode === 'manage'}
+          onHome={() => navigation.navigate('Tabs', { screen: 'Home' })}
+        />
         <View
           style={{
             paddingHorizontal: isMobile ? 20 : isDesktop ? 40 : 32,

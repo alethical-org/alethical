@@ -22,6 +22,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { GoBackLink } from '../../components/GoBackLink';
 import { sendContactMessageFromApi } from '../../data/api';
+import { useContactProfile } from '../../hooks/useContactProfile';
 import { useResponsive } from '../../hooks/useResponsive';
 import { useAuth } from '../../providers/AuthProvider';
 import {
@@ -313,10 +314,17 @@ export function ContactUsScreen({ navigation, route }: RootScreenProps<'ContactU
   const { isMobile } = useResponsive();
   const { isLoading: isAuthLoading, isSignedIn, user } = useAuth();
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
+  // A profile purpose names records by id; their words come from the records themselves.
+  const profile = useContactProfile(route.params?.purpose, {
+    legislator: route.params?.legislator,
+    candidate: route.params?.candidate,
+    position: route.params?.position,
+  });
   const [draft] = useState(() => {
     const retainedDraft = (currentDraft ??= createContactDraft(
       route.params?.article,
       route.params?.purpose,
+      profile,
     ));
     retainedDraft.setAccount(
       isAuthLoading ? undefined : isSignedIn && user ? { id: user.id, email: user.email } : null,
@@ -329,8 +337,8 @@ export function ContactUsScreen({ navigation, route }: RootScreenProps<'ContactU
   const hasDraft = draft.hasDraft();
 
   useEffect(() => {
-    draft.prefill(route.params?.article, route.params?.purpose);
-  }, [draft, route.params?.article, route.params?.purpose]);
+    draft.prefill(route.params?.article, route.params?.purpose, profile);
+  }, [draft, route.params?.article, route.params?.purpose, profile]);
 
   useLayoutEffect(() => {
     draft.setAccount(

@@ -8,6 +8,7 @@ import {
   homePageMetadata,
   legislatorListPageMetadata,
   notFoundPageMetadata,
+  placementPageMetadata,
   SITE_NAME,
   titleFor,
 } from '../lib/share';
@@ -94,6 +95,8 @@ function titleWithoutRecord(route: TitledRoute): string | null {
     }
     case 'NotFound':
       return notFoundPageMetadata().title;
+    case 'PlacementRecord':
+      return route.params?.number ? placementPageMetadata(String(route.params.number)).title : null;
     case 'Guide':
     case 'Research': {
       const slug = route.params?.slug ? String(route.params.slug) : '';

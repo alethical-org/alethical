@@ -58,6 +58,12 @@ import {
   splitOfficeAddress,
 } from '../../lib/legislatorProfile';
 import { SearchPageShell } from '../../components/search/searchPieces';
+import {
+  LegislatorContactBox,
+  ProfileOwnSections,
+  ProfilePolicyAdsSection,
+} from '../../components/policyAds/ProfileSections';
+import { legislatorTitleName } from '../../lib/profileContent';
 import { useHover, isWeb } from '../../components/billDetail/interactions';
 import { SharePopover } from '../../components/billDetail/SharePopover';
 import { publicPageUrl } from '../../lib/share';
@@ -115,6 +121,13 @@ export function LegislatorProfileWebScreen() {
 
   const legislatorQuery = useLegislator(legislatorId);
   const legislator = legislatorQuery.data;
+  // Back restores the saved reading position only once the legislator's own positions
+  // and video, above the bills list, are drawn; restoring first lands a returning
+  // reader as far below their bill as those sections are tall.
+  const [ownSettledFor, setOwnSettledFor] = useState<string | null>(null);
+  const scrollReady =
+    !legislatorQuery.isLoading &&
+    (!legislator || activeTab === 'money' || ownSettledFor === legislator.id);
   useEntityReturnPageNames(
     legislatorId ? `/legislators/${legislatorId}` : null,
     legislator ? `/legislators/${legislator.slug ?? legislator.id}` : null,
@@ -210,6 +223,7 @@ export function LegislatorProfileWebScreen() {
       onPrivacy={() => navigation.navigate('Privacy')}
       onTerms={() => navigation.navigate('Terms')}
       hero={hero}
+      scrollReady={scrollReady}
     >
       {/* Every state of this page holds a screenful, so the footer below it
           starts under the fold and nothing a reader can see moves when the
@@ -323,6 +337,20 @@ export function LegislatorProfileWebScreen() {
           </View>
         ) : null}
 
+        <ProfileOwnSections
+          profile={{
+            kind: 'legislator',
+            id: legislator.id,
+            titleName: legislatorTitleName(legislator.name, chamberWord),
+            shortName: displayName,
+          }}
+          onSettled={setOwnSettledFor}
+        />
+
+        {/* Right after Positions and video, or after the official facts when there are none;
+            the column's 24px gap plus 4 makes the drawn 28px above and below. */}
+        <LegislatorContactBox legislatorId={legislatorId} edgeGap={4} />
+
         <View>
           <View style={styles.authoredHead}>
             <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
@@ -361,6 +389,8 @@ export function LegislatorProfileWebScreen() {
             )}
           </View>
         </View>
+
+        <ProfilePolicyAdsSection kind="legislator" id={legislator.id} />
 
         <RoadmapZone legislatorName={displayName} vote={previewVote} />
       </View>

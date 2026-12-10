@@ -67,6 +67,12 @@ import { publicPageUrl } from '../../lib/share';
 import { buildLegislatorShareContent, legislatorPageMetadata } from '../../lib/screenPageMetadata';
 import { useDocumentTitle } from '../../navigation/documentTitle';
 import { useResponsive } from '../../hooks/useResponsive';
+import {
+  LegislatorContactBox,
+  ProfileOwnSections,
+  ProfilePolicyAdsSection,
+} from '../../components/policyAds/ProfileSections';
+import { legislatorTitleName } from '../../lib/profileContent';
 
 const isWeb = Platform.OS === 'web';
 const COLUMN_MAX = 640;
@@ -397,7 +403,15 @@ export function LegislatorProfileMobileScreen() {
   const legislatorId = typeof params.legislatorId === 'string' ? params.legislatorId : '';
 
   const legQuery = useLegislator(legislatorId);
-  const scrollRestoration = useHistoryScrollRestoration(!legQuery.isLoading, legislatorId);
+  // Back restores the saved reading position only once the legislator's own positions
+  // and video, above the bills list, are drawn; restoring first lands a returning
+  // reader as far below their bill as those sections are tall.
+  const [ownSettledFor, setOwnSettledFor] = useState<string | null>(null);
+  const overviewTab = params.tab !== 'money';
+  const scrollRestoration = useHistoryScrollRestoration(
+    !legQuery.isLoading && (!legQuery.data || !overviewTab || ownSettledFor === legQuery.data.id),
+    legislatorId,
+  );
   const billsQuery = useLegislatorBills(legislatorId, { limit: 100, role: 'chief_author' });
   const votesQuery = useLegislatorVotes(legislatorId, 1);
   const sessionsQuery = useSessions();
@@ -767,6 +781,26 @@ export function LegislatorProfileMobileScreen() {
                     </View>
                   ) : null}
 
+                  <ProfileOwnSections
+                    frame={sectionFrame}
+                    profile={{
+                      kind: 'legislator',
+                      id: leg.id,
+                      titleName: legislatorTitleName(leg.name, leg.chamber),
+                      shortName: legislatorDisplayName(leg.name, leg.chamber),
+                    }}
+                    onSettled={setOwnSettledFor}
+                  />
+
+                  {/* Right after Positions and video, or after the official facts when there
+                      are none; the sections' 16px plus 12 makes the drawn 28px above and
+                      below. */}
+                  <LegislatorContactBox
+                    legislatorId={legislatorId}
+                    frame={sectionFrame}
+                    edgeGap={12}
+                  />
+
                   {/* CHIEF-AUTHORED BILLS */}
                   <View style={styles.section}>
                     <View style={styles.column}>
@@ -902,6 +936,8 @@ export function LegislatorProfileMobileScreen() {
                     </View>
                   </View>
 
+                  <ProfilePolicyAdsSection kind="legislator" id={leg.id} frame={sectionFrame} />
+
                   {/* ON THE ROADMAP */}
                   <View style={styles.section}>
                     <View style={styles.column}>
@@ -998,6 +1034,15 @@ export function LegislatorProfileMobileScreen() {
         content={shareContent}
       />
     </PageBackground>
+  );
+}
+
+/** A profile section in the phone and tablet column, drawn only when it has content. */
+function sectionFrame(children: React.ReactNode) {
+  return (
+    <View style={styles.section}>
+      <View style={styles.column}>{children}</View>
+    </View>
   );
 }
 

@@ -34,6 +34,9 @@ things work in practice and are the place to start if you're new.
 - [How Home works](product-onboarding/home-screen-guide.md) — the signed-out and signed-in opening sections, bill activity, editorial news picks, and phone layout
 - [How Bill Detail works](product-onboarding/bill-detail-guide.md) — the summary, actions, votes, versions, Bill Text, source line, and phone order
 - [How legislator profiles work](product-onboarding/legislator-profile-guide.md) — identity, committees, bills, service history, public money records, and planned features
+- [How policy ads work on a bill page](product-onboarding/bill-page-policy-ads-guide.md) — paid support and oppose ads, free written positions, the HF 5162 explainers, section addresses and counting
+- [How a placement record works](product-onboarding/placement-record-guide.md) — each paid ad's public record page at `/placements/{number}`: who paid, where, when and for how much
+- [How positions, own videos and policy ads work on profiles](product-onboarding/profile-positions-and-ads-guide.md) — a legislator's staff-posted positions and video, a candidate campaign's own positions editor, and paid ads on profiles
 - [Legislator profile claims and the candidate survey](product-onboarding/legislator-profile-claims-spec.md) — proposed: how a sitting legislator or their office claims a profile with their official email and admin approval, what claiming unlocks, and the legislator survey. Nothing built yet
 - [Bill Text tab spec](product-onboarding/bill-text-tab-spec.md) — how a bill's official text is parsed, marked up, and rendered, plus the section-index rail and citation anchors
 - [Answer quality bar](product-onboarding/answer-quality-bar.md) — what a good generated answer is, how the eval measures it, and the judge calibration behind the scores

@@ -168,6 +168,10 @@ export const screenChunks = {
     import('../screens/redesign/MailUploadScreen').then((m) => ({ default: m.MailUploadScreen })),
   ContactUs: () =>
     import('../screens/redesign/ContactUsScreen').then((m) => ({ default: m.ContactUsScreen })),
+  PlacementRecord: () =>
+    import('../screens/redesign/PlacementRecordScreen').then((m) => ({
+      default: m.PlacementRecordScreen,
+    })),
   NotFound: () =>
     import('../screens/redesign/NotFoundScreen').then((m) => ({ default: m.NotFoundScreen })),
   VoteDetail: () =>

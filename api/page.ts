@@ -170,6 +170,7 @@ import {
   NOT_FOUND_DESCRIPTION,
   NOT_FOUND_HEADING,
   notFoundPageMetadata,
+  placementPageMetadata,
   publicPageUrl,
   type PageMetadata,
 } from "../apps/frontend/src/lib/share";
@@ -2207,6 +2208,10 @@ async function contentFor(
       };
     case "mailUpload":
       return headOnly(STATIC_PAGE_METADATA["/mail-upload"]);
+    case "placement":
+      // Head only and noindex: the record's facts load in the browser, and its
+      // metadata names the record without any amount, payer or claim.
+      return headOnly(placementPageMetadata(target.number));
     case "contactUs":
       return {
         metadata: STATIC_PAGE_METADATA["/about/contact"],

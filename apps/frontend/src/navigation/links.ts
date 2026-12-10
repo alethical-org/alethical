@@ -96,6 +96,8 @@ export const routePath = {
   aboutUs: () => pathForRoute({ name: 'AboutUs' }),
   services: () => pathForRoute({ name: 'Services' }),
   mailUpload: () => pathForRoute({ name: 'MailUpload' }),
+  placement: (number: number | string) =>
+    pathForRoute({ name: 'PlacementRecord', params: { number: String(number) } }),
   contactUs: (params?: RootStackParamList['ContactUs']) =>
     pathForRoute({ name: 'ContactUs', params }),
 };

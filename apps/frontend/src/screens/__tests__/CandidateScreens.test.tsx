@@ -19,7 +19,10 @@ vi.mock('../../providers/AuthProvider', () => ({
   }),
 }));
 vi.mock('../../hooks/useAdminAccess', () => ({ useAdminAccess: () => admin }));
-vi.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
+vi.mock('@react-navigation/native', async () => ({
+  useIsFocused: () => true,
+  NavigationContext: (await import('react')).createContext(undefined),
+}));
 vi.mock('../../data/candidateClaims', () => ({
   getCandidateStatement: statement,
   getMyCandidateClaims: vi.fn(),

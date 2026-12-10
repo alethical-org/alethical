@@ -26,6 +26,7 @@ import { BillNotFound } from '../../components/billDetail/BillNotFound';
 import { isNotFoundError } from '../../data/api';
 import { Skeleton, useOneScreenTall } from '../../components/Skeleton';
 import { GoBackLink } from '../../components/GoBackLink';
+import { BillPolicyAdsBand } from '../../components/policyAds/BillPolicyAdsBand';
 import { routePath } from '../../navigation/links';
 import { billDescriptionLines } from '../../lib/billSummaryText';
 import { billPageMetadata, buildBillShareContent, publicPageUrl } from '../../lib/share';
@@ -166,7 +167,11 @@ export function BillDetailWebScreen() {
 
   const goToBillList = () => navigation.navigate('Bills');
 
-  const shell = (children: React.ReactNode, hero: React.ReactNode) => (
+  const shell = (
+    children: React.ReactNode,
+    hero: React.ReactNode,
+    afterContent?: React.ReactNode,
+  ) => (
     <SearchPageShell
       // Pinned outside the scroll, so the confirmation stays put while the page
       // moves under it. Only ever set by a return from sign-in (#1015).
@@ -188,6 +193,7 @@ export function BillDetailWebScreen() {
       // padding is the whole gap below it — one source for that space, matching
       // the design's 40px panel padding (design_handoff_bill_profile_web).
       heroEndsWithRule
+      afterContent={afterContent}
     >
       {/* Every state of this page holds a screenful, so the footer below it
           starts under the fold and nothing a reader can see moves when the
@@ -368,6 +374,8 @@ export function BillDetailWebScreen() {
       {body}
     </View>,
     hero,
+    // Policy ads and Alethical's own explainers sit under the Summary view only.
+    activeTab === 'summary' ? <BillPolicyAdsBand billId={bill.id} /> : null,
   );
 }
 
