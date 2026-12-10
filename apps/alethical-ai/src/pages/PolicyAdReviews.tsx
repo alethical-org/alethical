@@ -153,8 +153,10 @@ function Reviews() {
   function pick(id: string) {
     const params = new URLSearchParams(location.search);
     params.set('request', id);
+    // On a phone or tablet opening a request is a step Back undoes, returning to the
+    // list where the reader left it; beside the list on a computer it is not.
     navigate(location.pathname + '?' + params.toString(), {
-      replace: true,
+      replace: wide,
       preserveFocus: true,
     });
     // Below computer width the detail sits under the lists; move to its heading once
@@ -654,7 +656,21 @@ function Detail({
                     {sectionOption({ section: null, heading: section.heading })}
                   </div>
                 )}
-                <div className="ar-text-body">{section.text}</div>
+                {section.paragraphs.map((runs, p) => (
+                  <p key={p} className="ar-text-body">
+                    {runs.map((run, r) =>
+                      run.deleted ? (
+                        // Struck through as the bill page does; the label keeps it for screen readers.
+                        <del key={r}>
+                          <span className="f-visually-hidden">removed from current law: </span>
+                          {run.text}
+                        </del>
+                      ) : (
+                        run.text
+                      ),
+                    )}
+                  </p>
+                ))}
               </div>
             ))}
           </div>

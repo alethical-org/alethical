@@ -82,8 +82,16 @@ Policy ad reviews lists requests in 3 groups:
 - **Live**: running ads, approved written positions and suspended requests, which stay
   reachable here.
 
+On a computer the request opens beside the lists. On a tablet or phone it opens below
+them: the page moves to the request's name once it loads, and Back returns to the list
+where the reader left it.
+
 Opening a request shows its message, facts, How we reach you, the surrounding bill text
-and, for a video ad, its Public wording and Video. Staff may write the public wording and
+and, for a video ad, its Public wording and Video. The Bill version reads as alethical.com
+names it ("As introduced · May 17, 2026") and links to that version on revisor.mn.gov. The
+surrounding bill text labels each section the way alethical.com's bill page numbers it
+("SEC. 1"), shows each paragraph on its own, and strikes through wording the bill removes
+from current law. Staff may write the public wording and
 attach the video; with no video the page says "No video attached. This ad will appear as
 text only." When staff set the wording or video, "Before approving, get the buyer’s OK on
 this exact wording and video by private email" shows above Approve. Changing the wording or

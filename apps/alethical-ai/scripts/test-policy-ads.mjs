@@ -73,7 +73,14 @@ function adminView(id, extra = {}, current = {}) {
           section: 'laws.0.1.0',
           source_order: 1,
           heading: 'Section 1. FINANCE CHARGE FOR LOANS.',
-          text: 'A lender may not charge more than ten percent a year.',
+          paragraphs: [
+            [
+              { text: 'A lender may not charge more than ', deleted: false },
+              { text: 'eighteen', deleted: true },
+              { text: ' ten percent a year.', deleted: false },
+            ],
+            [{ text: 'EFFECTIVE DATE. This section is effective August 1, 2026.', deleted: false }],
+          ],
           cited: true,
         },
       ],
@@ -895,15 +902,34 @@ test('On a phone, picking a request moves to its detail once it loads, labelled 
   await page.goto(origin + '/admin/policy-ads');
   const rows = page.getByRole('region', { name: 'Waiting for review' }).getByRole('button');
   await rows.nth(29).waitFor();
+  await rows.nth(24).scrollIntoViewIfNeeded();
+  await page.evaluate(() => (window.__listY = window.scrollY));
   await rows.nth(24).click();
   await page.waitForFunction(
     () => document.activeElement?.id === 'ad-h' && document.activeElement.textContent?.trim(),
   );
   const heading = await page.evaluate(() => {
     const head = document.getElementById('ad-h');
-    return { top: head.getBoundingClientRect().top, text: document.body.innerText };
+    const box = head.getBoundingClientRect();
+    // Nothing (such as a top bar) covers the heading's first line.
+    const seen = head.contains(document.elementFromPoint(box.left + 8, box.top + 4));
+    return { top: box.top, seen, text: document.body.innerText };
   });
   assert.ok(heading.top >= 0 && heading.top < 120, `detail heading sits at ${heading.top}`);
+  assert.equal(heading.seen, true);
   assert.equal(heading.text.includes('laws.0.1.0'), false);
   assert.match(heading.text, /Surrounding bill text\s+SEC\. 1 · FINANCE CHARGE FOR LOANS/);
+  // Each paragraph is its own block, and struck wording is marked for every reader.
+  const text = page.locator('.ar-text [data-cited]');
+  assert.equal(await text.locator('p').count(), 2);
+  assert.equal(await text.locator('del').textContent(), 'removed from current law: eighteen');
+  assert.equal(
+    await text.locator('del').evaluate((el) => getComputedStyle(el).textDecorationLine),
+    'line-through',
+  );
+
+  // Back returns to the list where the reader left it.
+  const listY = await page.evaluate(() => window.__listY);
+  await page.goBack();
+  await page.waitForFunction((y) => Math.abs(window.scrollY - y) < 4, listY, { timeout: 5000 });
 });

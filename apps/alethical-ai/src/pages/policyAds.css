@@ -1069,8 +1069,14 @@
   color: #5f6b76;
 }
 .ar-text-body {
-  margin-top: 4px;
-  white-space: pre-wrap;
+  margin: 4px 0 0;
+}
+.ar-text-body + .ar-text-body {
+  margin-top: 8px;
+}
+.ar-text-body del {
+  text-decoration: line-through;
+  color: #5f6b76;
 }
 .ar-run,
 .ar-actions {
