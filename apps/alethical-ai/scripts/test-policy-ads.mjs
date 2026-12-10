@@ -936,3 +936,78 @@ test('On a phone, picking a request moves to its detail once it loads, labelled 
   await page.goBack();
   await page.waitForFunction((y) => Math.abs(window.scrollY - y) < 4, listY, { timeout: 5000 });
 });
+
+const DECLINED = '55555555-5555-4555-8555-555555555555';
+
+test('Staff decline with a reason: it leaves Waiting for review and the buyer sees the reason', async (t) => {
+  const { browser, origin } = await openBrowser(t);
+  const reason = 'We do not run ads that name a candidate on a bill page.';
+  let request = adminView(DECLINED);
+  const { page, writes } = await stubbedPage(browser, origin, {
+    admin: true,
+    answer: (method, path, body) => {
+      if (path === `/admin/policy-ads/requests/${DECLINED}`) return { data: request };
+      if (path === `/admin/policy-ads/requests/${DECLINED}/review`) {
+        request = {
+          ...request,
+          status: 'declined',
+          history: [
+            ...request.history,
+            { kind: 'declined', revision_number: 1, at: '2026-12-09T17:00:00Z', note: body.note },
+          ],
+        };
+        return { data: request };
+      }
+      if (path === '/finance/policy-ads/requests') return { data: [request] };
+      if (path === `/finance/policy-ads/requests/${DECLINED}`) return { data: request };
+    },
+  });
+  await page.route(isQueue, (route) => {
+    const status = new URL(route.request().url()).searchParams.get('status');
+    const items = status === request.status ? [request] : [];
+    return route.fulfill({ json: { data: items, total: items.length } });
+  });
+  await page.goto(origin + '/admin/policy-ads');
+  const waiting = page.getByRole('region', { name: 'Waiting for review' });
+  await waiting.getByRole('button', { name: /Example Policy Group/ }).waitFor();
+  await page.getByRole('heading', { name: 'Example Policy Group' }).waitFor();
+
+  // Decline waits for a reason.
+  await page.getByRole('button', { name: 'Decline' }).click({ force: true });
+  assert.equal(writes.length, 0, 'Decline waits for a reason');
+  await page.getByLabel('Reason the customer sees').fill(reason);
+  await page.getByRole('button', { name: 'Decline' }).click();
+  await page.getByText('Declined', { exact: true }).first().waitFor();
+  assert.deepEqual(
+    writes.map((write) => [write.method, write.path]),
+    [['POST', `/admin/policy-ads/requests/${DECLINED}/review`]],
+  );
+  assert.deepEqual(writes[0].body, { expected_revision: 1, action: 'decline', note: reason });
+  assert.equal(await page.getByRole('button', { name: 'Decline', exact: true }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'Approve', exact: true }).count(), 0);
+
+  // On a fresh visit it is no longer waiting, and nothing counts as pending.
+  await page.reload();
+  await page.getByRole('heading', { name: 'Policy ad reviews' }).waitFor();
+  await page.getByText('No requests waiting for review').waitFor();
+  assert.equal(await page.getByText(/pending/).count(), 0);
+
+  // The buyer's list and the request itself say Declined with the reason, and
+  // offer no way to see it on alethical.com.
+  for (const address of ['/policy-ads', `/policy-ads/${DECLINED}`]) {
+    await page.goto(origin + address);
+    await page.getByText(reason).waitFor();
+    await page.getByText('Declined', { exact: true }).first().waitFor();
+    assert.equal(
+      await page.getByRole('link', { name: /View on Alethical.com/ }).count(),
+      0,
+      address,
+    );
+    const hrefs = await page.locator('a').evaluateAll((as) => as.map((a) => a.href));
+    assert.equal(
+      hrefs.some((href) => href.includes('alethical.com/')),
+      false,
+      address,
+    );
+  }
+});

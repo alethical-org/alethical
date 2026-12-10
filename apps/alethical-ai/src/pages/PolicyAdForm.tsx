@@ -6,8 +6,8 @@ import { returnTarget, withFrom } from '../returnContext';
 import { navigate, useLocation } from '../router';
 import { hrefFor } from '../routes';
 import { useBand } from '../ui/band';
-import { Refused } from '../ui/controls';
-import { BackLink, LoadingLine } from '../ui/parts';
+import { LoadingRows, Refused } from '../ui/controls';
+import { BackLink } from '../ui/parts';
 import { billsApi, type BillDetail, type BillListItem } from './legislationRecords';
 import { rowNote, type PeoplePage } from './People';
 import {
@@ -99,7 +99,7 @@ export function PolicyAdForm() {
     return (
       <main id="main" className="f-page f-record-page pa-page">
         <BackLink to={back.to} name={back.name} />
-        <LoadingLine>Loading…</LoadingLine>
+        <LoadingRows />
       </main>
     );
   if (revising && !original.data)
@@ -449,7 +449,7 @@ function RequestForm({
                     </div>
                   )}
                 </dl>
-                {citable.loading && <LoadingLine>Loading…</LoadingLine>}
+                {citable.loading && <LoadingRows />}
                 {citable.data && (
                   <div>
                     <label className="ra-lab" htmlFor="ra-sec">
