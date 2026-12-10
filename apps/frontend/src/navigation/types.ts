@@ -174,6 +174,7 @@ export type RootStackParamList = {
   AboutUs: undefined;
   Services: undefined;
   MailUpload: undefined;
+  PlacementRecord: { number: string };
   ContactUs: { article?: string; purpose?: ContactPurpose } | undefined;
   ConfirmEmail: undefined;
   ResetPassword: undefined;

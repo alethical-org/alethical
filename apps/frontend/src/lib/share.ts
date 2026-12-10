@@ -34,6 +34,7 @@ export type ShareSubject =
   | 'committee'
   | 'principal'
   | 'lobbyist'
+  | 'record'
   | 'results';
 
 export type ShareResultsKind = 'search' | 'payments' | 'race' | 'outside-spending';
@@ -233,6 +234,24 @@ export function notFoundPageMetadata(): PageMetadata {
     description: NOT_FOUND_DESCRIPTION,
     // A missing page is not a copy of a real page.
     canonicalPath: '',
+    noindex: true,
+  });
+}
+
+/** Words the placement record prints under its heading; the page's description too. */
+export const PLACEMENT_RECORD_LINE = 'This is Alethical’s own record, not a filing with the FCC';
+
+/**
+ * A placement record's head: its number and what kind of record it is, never an
+ * amount, payer or claim. Kept out of search and out of the sitemap.
+ */
+export function placementPageMetadata(number: string): PageMetadata {
+  const subject = `Alethical placement record ${number}`;
+  return pageMetadata({
+    title: titleFor(subject),
+    socialTitle: subject,
+    description: PLACEMENT_RECORD_LINE,
+    canonicalPath: `/placements/${number}`,
     noindex: true,
   });
 }

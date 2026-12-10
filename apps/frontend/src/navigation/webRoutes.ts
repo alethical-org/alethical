@@ -4,6 +4,7 @@ import { contactPurpose, type ContactPurpose } from '../lib/contactPurposes';
 import { campaignMoneyYear } from '../lib/campaignMoneyYears';
 import { registrationNumberFromSlug } from '../lib/committeeRoute';
 import { paymentNameRole } from '../lib/paymentNameRoute';
+import { placementNumberFromSegment } from '../lib/policyAds';
 import {
   PUBLISHED_PIECE_INDEX,
   SHORT_POST_PAGE_SIZE,
@@ -94,6 +95,7 @@ type WebRouteTarget =
   | { kind: 'aboutUs' }
   | { kind: 'services' }
   | { kind: 'mailUpload' }
+  | { kind: 'placement'; number: string }
   | { kind: 'contactUs'; article?: string; purpose?: ContactPurpose }
   | { kind: 'confirmEmail' }
   | { kind: 'resetPassword' }
@@ -418,6 +420,15 @@ export function targetFromPathname(pathname: string): WebRouteTarget {
   }
 
   if (segments.length === 1 && segments[0] === 'mail-upload') return { kind: 'mailUpload' };
+
+  // Alethical's own record of 1 paid policy-ad placement. Only a whole placement
+  // number is an address; anything else is not found.
+  if (segments[0] === 'placements' && segments.length === 2) {
+    const number = placementNumberFromSegment(segments[1]);
+    return number === null
+      ? { kind: 'notFound', path: pathname }
+      : { kind: 'placement', number: String(number) };
+  }
 
   if (segments.length === 2 && segments[0] === 'about' && segments[1] === 'contact') {
     const article = searchParams.get('article') || undefined;
@@ -1091,6 +1102,8 @@ export function pathForRoute(activeRoute: {
       return '/services';
     case 'MailUpload':
       return '/mail-upload';
+    case 'PlacementRecord':
+      return `/placements/${encodeURIComponent(String(activeRoute.params?.number ?? ''))}`;
     case 'ContactUs': {
       const article = activeRoute.params?.article;
       const query: string[] = [];
@@ -1333,6 +1346,8 @@ export function stateFromPathname(pathname: string): WebNavigationState {
       return pageState({ name: 'Services' });
     case 'mailUpload':
       return pageState({ name: 'MailUpload' });
+    case 'placement':
+      return pageState({ name: 'PlacementRecord', params: { number: target.number } });
     case 'contactUs':
       return pageState(
         target.article || target.purpose
