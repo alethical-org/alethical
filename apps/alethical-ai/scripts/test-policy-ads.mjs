@@ -859,3 +859,51 @@ test('The buyer sees an approved written position as Live, never a placement rec
     );
   }
 });
+
+test('On a phone, picking a request moves to its detail once it loads, labelled by section heading', async (t) => {
+  const { browser, origin } = await openBrowser(t);
+  const ids = Array.from(
+    { length: 30 },
+    (_, i) => `00000000-0000-4000-8000-${String(100 + i).padStart(12, '0')}`,
+  );
+  const views = Object.fromEntries(
+    ids.map((id, i) => [
+      id,
+      adminView(
+        id,
+        { payer_name: `Example Group ${i + 1}` },
+        { payer_name: `Example Group ${i + 1}` },
+      ),
+    ]),
+  );
+  const { page } = await stubbedPage(browser, origin, { admin: true });
+  await page.route(isQueue, (route) => {
+    const status = new URL(route.request().url()).searchParams.get('status');
+    const items = status === 'in_review' ? ids.map((id) => views[id]) : [];
+    return route.fulfill({ json: { data: items, total: items.length } });
+  });
+  // The detail answers late, as a real server does, so the jump must wait for it.
+  await page.route(
+    (url) => url.pathname.startsWith('/api/v1/admin/policy-ads/requests/'),
+    async (route) => {
+      const id = new URL(route.request().url()).pathname.split('/').pop();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return route.fulfill({ json: { data: views[id] } });
+    },
+  );
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(origin + '/admin/policy-ads');
+  const rows = page.getByRole('region', { name: 'Waiting for review' }).getByRole('button');
+  await rows.nth(29).waitFor();
+  await rows.nth(24).click();
+  await page.waitForFunction(
+    () => document.activeElement?.id === 'ad-h' && document.activeElement.textContent?.trim(),
+  );
+  const heading = await page.evaluate(() => {
+    const head = document.getElementById('ad-h');
+    return { top: head.getBoundingClientRect().top, text: document.body.innerText };
+  });
+  assert.ok(heading.top >= 0 && heading.top < 120, `detail heading sits at ${heading.top}`);
+  assert.equal(heading.text.includes('laws.0.1.0'), false);
+  assert.match(heading.text, /Surrounding bill text\s+SEC\. 1 · FINANCE CHARGE FOR LOANS/);
+});
