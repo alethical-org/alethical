@@ -7,7 +7,10 @@
  * docs/product-onboarding/placement-record-guide.md.
  */
 import { formatDay, formatMoney } from './moneyFormat';
+import { placementNumberFromSegment } from './placementRoute';
 import { billNumberFromId } from './share';
+
+export { placementNumberFromSegment };
 
 export type PolicyAdPosition = 'support' | 'oppose';
 export type PolicyAdRequestType = 'bill_video' | 'profile_video' | 'bill_written' | 'print';
@@ -66,13 +69,6 @@ export interface PlacementRecord {
   state: PlacementState;
   stopped_on: string | null;
   amount_paid_cents: number | null;
-}
-
-/** Placement numbers are whole numbers; anything else is not a record address. */
-export function placementNumberFromSegment(segment: string): number | null {
-  if (!/^[1-9]\d{0,15}$/.test(segment)) return null;
-  const value = Number(segment);
-  return Number.isSafeInteger(value) ? value : null;
 }
 
 // --- Alethical's own explainers -------------------------------------------------

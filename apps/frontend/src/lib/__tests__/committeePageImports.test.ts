@@ -158,3 +158,30 @@ describe('committee-only words download with their own screen', () => {
     expect(imports(source, true)).toEqual(['./screen']);
   });
 });
+
+// The startup route table reads a placement number from `/placements/{n}`. Importing
+// that helper from `policyAds.ts` once put all policy ad code in every page's first
+// download and failed the first-load size check, so it lives in `placementRoute.ts`.
+describe('policy ad code downloads with the screens that show it', () => {
+  const POLICY_AD_MODULES = ['lib/policyAds.ts', 'lib/profileContent.ts', 'data/policyAds.ts'];
+
+  it('keeps policy ad modules outside the initial program', () => {
+    const initial = graph(ENTRY);
+    for (const module of POLICY_AD_MODULES) {
+      expect(initial.has(resolve(ROOT, module)), module).toBe(false);
+    }
+  });
+
+  it('catches the route table importing the placement helper from policyAds', () => {
+    const initial = graph(
+      ENTRY,
+      new Map([
+        [
+          resolve(ROOT, 'navigation/webRoutes.ts'),
+          "import { placementNumberFromSegment } from '../lib/policyAds';",
+        ],
+      ]),
+    );
+    expect(initial.has(resolve(ROOT, 'lib/policyAds.ts'))).toBe(true);
+  });
+});
