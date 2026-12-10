@@ -13,13 +13,13 @@ import {
   placementNumberFromSegment,
   placementReturn,
   playLabel,
-  policyAdSections,
   recordLinkNumber,
   separateWrittenPositions,
   type BillPolicyAds,
   type PlacementRecord,
   type PublicPolicyAd,
 } from '../policyAds';
+import { billBandParts } from '../paidAdRequests';
 
 function record(overrides: Partial<PlacementRecord> = {}): PlacementRecord {
   return {
@@ -235,17 +235,22 @@ describe('bill band sections', () => {
     expect(alethicalExplainers('toString')).toBeNull();
   });
 
-  it('leaves out every empty section, and a failed or loading list', () => {
-    expect(policyAdSections('94-2026-HF5162', undefined)).toEqual(['explainers']);
-    expect(policyAdSections('94-2026-HF1', empty)).toEqual([]);
-    expect(policyAdSections('94-2026-HF1', { ...empty, oppose: [ad(1001)] })).toEqual(['oppose']);
+  it('always offers Request a paid ad: after the paid ads, in their place, before written positions', () => {
+    expect(billBandParts(undefined)).toEqual(['request']);
+    expect(billBandParts(null)).toEqual(['request']);
+    expect(billBandParts(empty)).toEqual(['request']);
+    expect(billBandParts({ ...empty, oppose: [ad(1001)] })).toEqual(['oppose', 'request']);
     expect(
-      policyAdSections('94-2026-HF5162', {
+      billBandParts({
         ...empty,
         support: [ad(1001)],
+        oppose: [ad(1003)],
         written_positions: [ad(1002, { request_type: 'bill_written' })],
       }),
-    ).toEqual(['explainers', 'support', 'written']);
+    ).toEqual(['support', 'oppose', 'request', 'written']);
+    expect(
+      billBandParts({ ...empty, written_positions: [ad(1002, { request_type: 'bill_written' })] }),
+    ).toEqual(['request', 'written']);
   });
 
   it('keeps written positions out of the paid lists, whatever list they arrive in', () => {

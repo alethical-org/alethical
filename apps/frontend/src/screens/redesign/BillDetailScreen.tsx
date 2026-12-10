@@ -88,6 +88,8 @@ import { FullTextTab } from '../../components/billDetail/FullTextTab';
 import { SuggestedQuestionChip } from '../../components/billDetail/CitationCard';
 import { BillDetailWebScreen } from './BillDetailWebScreen';
 import { BAND_SECTION_IDS, BillPolicyAdsBand } from '../../components/policyAds/BillPolicyAdsBand';
+import { BillExplainers, EXPLAINERS_SECTION_ID } from '../../components/policyAds/BillExplainers';
+import { alethicalExplainers } from '../../lib/policyAds';
 import { usePageView } from '../../components/policyAds/usePageView';
 
 // Bill Detail — mobile-first, single scrolling page
@@ -527,7 +529,7 @@ function BillDetailMobileScreen() {
   const bandHash =
     isWeb &&
     typeof window !== 'undefined' &&
-    (BAND_SECTION_IDS as readonly string[]).includes(window.location.hash.slice(1));
+    [...BAND_SECTION_IDS, EXPLAINERS_SECTION_ID].includes(window.location.hash.slice(1));
   useInitialBillSectionJump(
     !billQuery.isLoading && !billQuery.isError ? bill?.id : undefined,
     bandHash ? null : initialTab,
@@ -933,6 +935,13 @@ function BillDetailMobileScreen() {
                   </>
                 ) : null}
 
+                {/* Alethical's own explainers (HF 5162), right under Key points. */}
+                {alethicalExplainers(bill.id) ? (
+                  <View style={styles.explainersUnderPoints}>
+                    <BillExplainers billId={bill.id} />
+                  </View>
+                ) : null}
+
                 {/* CITED SECTIONS strip (renders when the record carries citations;
                   empty until traceable key-point citations ship, #377). */}
                 {vm.citations.length > 0 ? (
@@ -1126,9 +1135,10 @@ function BillDetailMobileScreen() {
                 />
               </Section>
 
-              {/* Policy ads and Alethical's own explainers, after the summary. */}
+              {/* Policy ads and "Request a paid ad", after the summary. */}
               <BillPolicyAdsBand
                 billId={bill.id}
+                billNumber={bill.identifier}
                 column={{ maxWidth: COLUMN_MAX, padding: 20, gap: PANEL_GAP }}
               />
 
@@ -2216,6 +2226,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  explainersUnderPoints: { marginTop: 36 },
   pillDot: { width: 10, height: 10, borderRadius: 5 },
   pillLabel: {
     fontFamily: t.typography.ui,

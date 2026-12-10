@@ -307,9 +307,9 @@ describe('profile contact purposes', () => {
   it('starts a legislator’s request with editable words naming their profile', () => {
     expect(contactPrefillValues(undefined, 'legislator-profile', legislator)).toEqual({
       ...initialContactFormState.values,
-      subject: 'Positions or video for Representative Example Member A’s profile',
+      subject: 'Claim or update Representative Example Member A’s profile',
       message:
-        'I’d like to add positions or a video to Representative Example Member A’s profile: https://alethical.com/legislators/example-member-a. I’m writing from the official legislative email address.',
+        'I’m writing from Representative Example Member A’s official legislative email address about this profile: https://alethical.com/legislators/example-member-a. I’d like to:',
     });
     // Until the profile is read, or when it cannot be, the form stays blank.
     expect(contactPrefillValues(undefined, 'legislator-profile')).toEqual(
@@ -373,6 +373,84 @@ describe('profile contact purposes', () => {
       'Report a position on Representative Example Member A’s profile',
     );
     expect(draft.getSnapshot().values.email).toBe('account-a@example.test');
+  });
+
+  it('starts a paid ad request naming the profile or the bill page', () => {
+    expect(contactPrefillValues(undefined, 'profile-ad', legislator)).toEqual({
+      ...initialContactFormState.values,
+      subject: 'Paid ad on Representative Example Member A’s profile',
+      message:
+        'I’d like to place a paid ad on Representative Example Member A’s profile: https://alethical.com/legislators/example-member-a.',
+    });
+    expect(
+      contactPrefillValues(undefined, 'bill-ad', {
+        titleName: 'HF 5162',
+        path: '/bills/94-2026-HF5162',
+      }),
+    ).toEqual({
+      ...initialContactFormState.values,
+      subject: 'Paid ad on HF 5162',
+      message:
+        'I’d like to place a paid ad on the HF 5162 page: https://alethical.com/bills/94-2026-HF5162.',
+    });
+    // Until the record is read, or when it cannot be, the form stays blank.
+    expect(contactPrefillValues(undefined, 'profile-ad')).toEqual(initialContactFormState.values);
+    expect(contactPrefillValues(undefined, 'bill-ad')).toEqual(initialContactFormState.values);
+  });
+
+  it('swaps in another action’s words only while Subject and Message are untouched', () => {
+    const bill = { titleName: 'HF 5162', path: '/bills/94-2026-HF5162' };
+    const draft = createContactDraft(undefined, 'bill-ad', bill, 'bill-ad|94-2026-HF5162');
+    expect(draft.getSnapshot().values.subject).toBe('Paid ad on HF 5162');
+    // Opened again from a profile's action, with nothing written: the new words replace
+    // the old ones, blank first while the profile is read.
+    draft.prefill(undefined, 'profile-ad', undefined, 'profile-ad|example-member-a');
+    expect(draft.getSnapshot().values.subject).toBe('');
+    draft.prefill(undefined, 'profile-ad', legislator, 'profile-ad|example-member-a');
+    expect(draft.getSnapshot().values.subject).toBe(
+      'Paid ad on Representative Example Member A’s profile',
+    );
+    // A cleared Subject stays cleared, and written words stay, whatever opens next.
+    draft.dispatch({ type: 'change', field: 'subject', value: '' });
+    draft.dispatch({ type: 'change', field: 'name', value: 'Sam Reader' });
+    draft.prefill(undefined, 'bill-ad', bill, 'bill-ad|94-2026-HF5162');
+    expect(draft.getSnapshot().values.subject).toBe('');
+    expect(draft.getSnapshot().values.message).toBe(
+      'I’d like to place a paid ad on Representative Example Member A’s profile: https://alethical.com/legislators/example-member-a.',
+    );
+    expect(draft.getSnapshot().values.name).toBe('Sam Reader');
+    // Name and Phone never start filled.
+    const fresh = createContactDraft(undefined, 'bill-ad', bill, 'bill-ad|94-2026-HF5162');
+    expect(fresh.getSnapshot().values.name).toBe('');
+    expect(fresh.getSnapshot().values.phone).toBe('');
+  });
+
+  it('carries a paid ad request’s purpose and record id, and drops anything else', () => {
+    expect(
+      pathForRoute({ name: 'ContactUs', params: { purpose: 'bill-ad', bill: '94-2026-HF5162' } }),
+    ).toBe('/about/contact?purpose=bill-ad&bill=94-2026-HF5162');
+    expect(
+      pathForRoute({
+        name: 'ContactUs',
+        params: { purpose: 'profile-ad', candidate: 'naomi-brekke' },
+      }),
+    ).toBe('/about/contact?purpose=profile-ad&candidate=naomi-brekke');
+    const ids: Record<string, string> = { bill: '94-2026-HF5162', legislator: 'example-member-a' };
+    expect(contactRecordIds('bill-ad', (name) => ids[name])).toEqual({ bill: '94-2026-HF5162' });
+    expect(contactRecordIds('profile-ad', (name) => ids[name])).toEqual({
+      legislator: 'example-member-a',
+    });
+    expect(
+      contactRecordIds('profile-ad', (name) => (name === 'candidate' ? 'naomi-brekke' : undefined)),
+    ).toEqual({
+      candidate: 'naomi-brekke',
+    });
+    // A bill id on a profile purpose, or words in place of an id, never travel.
+    expect(contactRecordIds('profile-ad', (name) => (name === 'bill' ? 'x' : undefined))).toEqual(
+      {},
+    );
+    expect(contactRecordIds('bill-ad', () => 'HF 5162 <b>')).toEqual({});
+    expect(contactRecordIds('host-debate', (name) => ids[name])).toEqual({});
   });
 
   it('carries only the trusted purpose and public record ids in the address', () => {

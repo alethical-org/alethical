@@ -1,7 +1,7 @@
 import { isNotFoundError } from '../../data/api';
 import { useEntityReturnPageNames } from '../../hooks/useEntityReturnPageNames';
 import { LegislatorPersonLink } from '../../components/candidates/LegislatorPersonLink';
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -59,11 +59,12 @@ import {
 } from '../../lib/legislatorProfile';
 import { SearchPageShell } from '../../components/search/searchPieces';
 import {
-  LegislatorContactBox,
   ProfileOwnSections,
   ProfilePolicyAdsSection,
 } from '../../components/policyAds/ProfileSections';
 import { legislatorTitleName } from '../../lib/profileContent';
+import { LegislatorClaimCard } from '../../components/policyAds/RequestPaidAd';
+import { CLAIMED_PROFILES_BODY, CLAIMED_PROFILES_TITLE } from '../../lib/paidAdRequests';
 import { useHover, isWeb } from '../../components/billDetail/interactions';
 import { SharePopover } from '../../components/billDetail/SharePopover';
 import { publicPageUrl } from '../../lib/share';
@@ -349,9 +350,8 @@ export function LegislatorProfileWebScreen() {
           onSettled={setOwnSettledFor}
         />
 
-        {/* Right after Positions and video, or after the official facts when there are none;
-            the column's 24px gap plus 4 makes the drawn 28px above and below. */}
-        <LegislatorContactBox legislatorId={legislatorId} edgeGap={4} />
+        {/* Right after Positions and video, or after Committees when there are none. */}
+        <LegislatorClaimCard legislatorId={legislatorId} titleName={displayName} />
 
         <View>
           <View style={styles.authoredHead}>
@@ -964,19 +964,8 @@ function RoadmapZone({ legislatorName, vote }: { legislatorName: string; vote?: 
       <Text accessibilityRole="header" aria-level={2} style={styles.roadmapEyebrow}>
         ON THE ROADMAP
       </Text>
-      <Text style={styles.roadmapSubtitle}>Features we plan to build.</Text>
+      <Text style={styles.roadmapSubtitle}>Features we plan to build</Text>
       <View style={[styles.roadmapGrid, isDesktop && styles.roadmapGridDesktop]}>
-        <View style={styles.dashedCard}>
-          <Text accessibilityRole="header" aria-level={3} style={styles.roadmapH3}>
-            Claim this profile
-          </Text>
-          <Text style={styles.roadmapBody}>
-            Are you {legislatorName}? Claiming links you to this existing record, so you can manage
-            your biography, write up the bills you’ve worked on, and add your own context. Verified
-            against official legislative records.
-          </Text>
-          <ClaimPreview />
-        </View>
         <View style={styles.dashedCard}>
           <Text accessibilityRole="header" aria-level={3} style={styles.roadmapH3}>
             Why the votes?
@@ -988,31 +977,14 @@ function RoadmapZone({ legislatorName, vote }: { legislatorName: string; vote?: 
           </Text>
           {vote ? <VoteExplanationPreview vote={vote} /> : null}
         </View>
+        <View style={styles.dashedCard}>
+          <Text accessibilityRole="header" aria-level={3} style={styles.roadmapH3}>
+            {CLAIMED_PROFILES_TITLE}
+          </Text>
+          <Text style={styles.roadmapBody}>{CLAIMED_PROFILES_BODY}</Text>
+        </View>
       </View>
     </View>
-  );
-}
-
-function ClaimPreview() {
-  return (
-    <span aria-disabled={true} style={claimPreviewStyle}>
-      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-        <Path
-          d="M12 3 L20 6 V11 c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10 V6 Z"
-          stroke={t.colors.brand.deep}
-          strokeWidth={2}
-          strokeLinejoin="round"
-        />
-        <Path
-          d="M8.5 12 L11 14.5 L15.5 9.5"
-          stroke={t.colors.brand.deep}
-          strokeWidth={2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
-      <Text style={styles.claimBtnText}>Claim this profile</Text>
-    </span>
   );
 }
 
@@ -1042,22 +1014,6 @@ function VoteExplanationPreview({ vote }: { vote: LegislatorVote }) {
 
 const CODE_BADGE_FILL = t.colors.omnibus.fill;
 const CODE_BADGE_BORDER = t.colors.omnibus.border;
-const claimPreviewStyle: CSSProperties = {
-  alignSelf: 'flex-start',
-  alignItems: 'center',
-  backgroundColor: t.colors.tint.t150,
-  border: `1px solid ${t.colors.tint.border}`,
-  borderRadius: t.radii.md,
-  color: t.colors.brand.deep,
-  cursor: 'default',
-  display: 'inline-flex',
-  fontFamily: t.typography.ui,
-  fontSize: 15,
-  fontWeight: t.fontWeights.bold,
-  gap: 9,
-  marginTop: 18,
-  padding: '12px 20px 12px 17px',
-};
 
 // Loading skeletons — mirror the hero (breadcrumb · portrait + identity) and the
 // two-column body (record cards + contact sidebar), rendered inside the same
@@ -1581,12 +1537,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 28,
     color: t.colors.text.secondary,
-  },
-  claimBtnText: {
-    fontFamily: t.typography.ui,
-    fontSize: 15,
-    fontWeight: t.fontWeights.bold,
-    color: t.colors.brand.deep,
   },
   // vote-explanation preview (real vote facts, illustrative explanation)
   votePreview: {

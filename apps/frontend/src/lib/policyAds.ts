@@ -81,6 +81,8 @@ export interface AlethicalExplainer {
   video: string;
   poster: string;
   captions: string;
+  /** The video's length as printed beside its title ("0:30"). */
+  duration: string;
 }
 
 const HF_5162_SOURCE = 'https://www.revisor.mn.gov/bills/94/2026/0/HF/5162/';
@@ -103,6 +105,7 @@ const EXPLAINERS: Record<string, { source: string; items: AlethicalExplainer[] }
         video: '/media/hf-5162/borrowing-costs.mp4',
         poster: '/media/hf-5162/borrowing-costs.jpg',
         captions: '/media/hf-5162/borrowing-costs.vtt',
+        duration: '0:30',
       },
       {
         key: 'access-to-credit',
@@ -113,6 +116,7 @@ const EXPLAINERS: Record<string, { source: string; items: AlethicalExplainer[] }
         video: '/media/hf-5162/access-to-credit.mp4',
         poster: '/media/hf-5162/access-to-credit.jpg',
         captions: '/media/hf-5162/access-to-credit.vtt',
+        duration: '0:30',
       },
     ],
   },
@@ -160,19 +164,6 @@ export function separateWrittenPositions(
       ...oppose.filter(isWrittenPosition),
     ],
   };
-}
-
-/** Which band sections have something to show, in drawing order. */
-export function policyAdSections(
-  billId: string,
-  ads: BillPolicyAds | null | undefined,
-): Array<'explainers' | 'support' | 'oppose' | 'written'> {
-  const sections: Array<'explainers' | 'support' | 'oppose' | 'written'> = [];
-  if (alethicalExplainers(billId)) sections.push('explainers');
-  if (ads?.support?.length) sections.push('support');
-  if (ads?.oppose?.length) sections.push('oppose');
-  if (ads?.written_positions?.length) sections.push('written');
-  return sections;
 }
 
 export function bylineParts(author: PolicyAdAuthor | null | undefined): {

@@ -1,6 +1,7 @@
 import { eventIndexBySlug, PUBLISHED_EVENT_INDEX } from '../lib/eventsIndex';
 import { candidatePreviewEnabled } from '../lib/candidateLookupAvailability';
 import {
+  CONTACT_RECORD_ID_NAMES,
   contactPurpose,
   contactRecordIds,
   type ContactPurpose,
@@ -1122,8 +1123,8 @@ export function pathForRoute(activeRoute: {
       const purpose = contactPurpose(String(activeRoute.params?.purpose ?? ''));
       if (purpose) query.push(`purpose=${purpose}`);
       const ids = contactRecordIds(purpose, (name) => activeRoute.params?.[name]);
-      for (const name of ['legislator', 'candidate', 'position'] as const)
-        if (ids[name]) query.push(`${name}=${ids[name]}`);
+      for (const name of CONTACT_RECORD_ID_NAMES)
+        if (ids[name]) query.push(`${name}=${encodeURIComponent(ids[name])}`);
       return `/about/contact${query.length ? `?${query.join('&')}` : ''}`;
     }
     case 'ConfirmEmail':

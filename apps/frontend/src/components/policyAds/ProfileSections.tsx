@@ -8,7 +8,6 @@ import { isWrittenPosition, recordLinkNumber, type PublicPolicyAd } from '../../
 import {
   candidateAuthorityLine,
   groupPositions,
-  LEGISLATOR_CONTACT_LINE,
   legislatorSourceLine,
   positionDateLine,
   profileAdSubject,
@@ -19,7 +18,6 @@ import {
 } from '../../lib/profileContent';
 import { billNumberFromId } from '../../lib/share';
 import { routePath } from '../../navigation/links';
-import { theme } from '../../theme/tokens';
 import { useKeepReaderInPlace } from './keepReaderInPlace';
 import {
   ArrowLinkText,
@@ -378,61 +376,6 @@ function ProfileAd({ ad }: { ad: PublicPolicyAd }) {
     </article>
   );
 }
-
-/**
- * On a legislator profile, right after the Positions and video section (or where it
- * would be): how a legislator gets their own positions or video posted. Staff post
- * them by hand; there is no editor. A plain box; only the link inside it acts.
- */
-export function LegislatorContactBox({
-  legislatorId,
-  edgeGap = 0,
-  frame = bare,
-}: {
-  legislatorId: string;
-  /**
-   * Space added above and below the box on top of the page's own spacing, so the box
-   * has the drawn 28px on both sides without changing the page's section spacing.
-   */
-  edgeGap?: number;
-  frame?: Frame;
-}) {
-  const navigation = useNavigation<any>();
-  // The form starts with editable words naming this profile; the address carries only
-  // the trusted purpose and the profile's public id.
-  const params = { purpose: 'legislator-profile' as const, legislator: legislatorId };
-  return frame(
-    <div
-      className="pa-root"
-      style={edgeGap ? { marginTop: edgeGap, marginBottom: edgeGap } : undefined}
-    >
-      <style>{POLICY_AD_CSS + CONTACT_CSS}</style>
-      <div className="pc-box">
-        <p className="pc-line">{LEGISLATOR_CONTACT_LINE}</p>
-        <div className="pc-link-row">
-          <a
-            className="pa-link pc-link"
-            href={routePath.contactUs(params)}
-            onClick={(event) => inAppClick(event, () => navigation.navigate('ContactUs', params))}
-          >
-            <ArrowLinkText first="Contact" last="us" />
-          </a>
-        </div>
-      </div>
-    </div>,
-  );
-}
-
-// Drawn values (Alethical.com v72, LIVE Legislator profile). The fill and border come
-// from the theme and the link is the shared one; the radius, padding, width and text
-// colour have no token.
-const CONTACT_CSS = `
-.pc-box{max-width:720px;box-sizing:border-box;padding:18px 22px 10px;background:${theme.colors.surfaces.base};border:1px solid ${theme.colors.alpha.ink14};border-radius:14px}
-.pc-line{margin:0;font-size:17px;line-height:1.55;color:#2c322c;text-wrap:pretty}
-.pc-link-row{margin-top:6px}
-.pc-box .pc-link{font-size:17px}
-@media(max-width:767.98px){.pc-box{padding:16px 17px 8px}.pc-line{font-size:16px}.pc-box .pc-link{font-size:16px}}
-`;
 
 const PROFILE_CSS = `
 .ps-root{display:flex;flex-direction:column;gap:28px}

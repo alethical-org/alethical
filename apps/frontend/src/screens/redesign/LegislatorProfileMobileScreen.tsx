@@ -2,7 +2,7 @@ import { isNotFoundError } from '../../data/api';
 import { useEntityReturnPageNames } from '../../hooks/useEntityReturnPageNames';
 import { useHistoryScrollRestoration } from '../../hooks/useHistoryScrollRestoration';
 import { LegislatorPersonLink } from '../../components/candidates/LegislatorPersonLink';
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -68,10 +68,11 @@ import { buildLegislatorShareContent, legislatorPageMetadata } from '../../lib/s
 import { useDocumentTitle } from '../../navigation/documentTitle';
 import { useResponsive } from '../../hooks/useResponsive';
 import {
-  LegislatorContactBox,
   ProfileOwnSections,
   ProfilePolicyAdsSection,
 } from '../../components/policyAds/ProfileSections';
+import { LegislatorClaimCard } from '../../components/policyAds/RequestPaidAd';
+import { CLAIMED_PROFILES_BODY, CLAIMED_PROFILES_TITLE } from '../../lib/paidAdRequests';
 import { legislatorTitleName } from '../../lib/profileContent';
 
 const isWeb = Platform.OS === 'web';
@@ -82,22 +83,6 @@ const COLUMN_MAX = 640;
 const AMBER_TEXT = t.colors.omnibus.text;
 const CODE_BADGE_FILL = t.colors.omnibus.fill;
 const CODE_BADGE_BORDER = t.colors.omnibus.border;
-const claimPreviewStyle: CSSProperties = {
-  alignSelf: 'flex-start',
-  alignItems: 'center',
-  backgroundColor: t.colors.tint.t150,
-  border: `1px solid ${t.colors.tint.border}`,
-  borderRadius: 12,
-  color: t.colors.brand.deep,
-  cursor: 'default',
-  display: 'inline-flex',
-  fontFamily: t.typography.ui,
-  fontSize: 15,
-  fontWeight: t.fontWeights.bold,
-  gap: 9,
-  marginTop: 16,
-  padding: '12px 20px 12px 17px',
-};
 
 // ── small helpers ─────────────────────────────────────────────────────────────
 function useHover(): [boolean, { onHoverIn: () => void; onHoverOut: () => void }] {
@@ -180,26 +165,6 @@ function ShareIcon({
         stroke={color}
         strokeWidth={2}
         strokeLinecap="round"
-      />
-    </Svg>
-  );
-}
-
-function ShieldCheck({ color, size = 17 }: { color: string; size?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M12 3 L20 6 V11 c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10 V6 Z"
-        stroke={color}
-        strokeWidth={2}
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M8.5 12 L11 14.5 L15.5 9.5"
-        stroke={color}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
       />
     </Svg>
   );
@@ -796,13 +761,11 @@ export function LegislatorProfileMobileScreen() {
                     onSettled={setOwnSettledFor}
                   />
 
-                  {/* Right after Positions and video, or after the official facts when there
-                      are none; the sections' 16px plus 12 makes the drawn 28px above and
-                      below. */}
-                  <LegislatorContactBox
+                  {/* Right after Positions and video, or after Contact when there are none. */}
+                  <LegislatorClaimCard
                     legislatorId={legislatorId}
+                    titleName={legislatorDisplayName(leg.name, leg.chamber)}
                     frame={sectionFrame}
-                    edgeGap={12}
                   />
 
                   {/* CHIEF-AUTHORED BILLS */}
@@ -953,27 +916,7 @@ export function LegislatorProfileMobileScreen() {
                         >
                           ON THE ROADMAP
                         </Text>
-                        <Text style={styles.roadmapSub}>Features we plan to build.</Text>
-
-                        <View style={styles.roadmapCard}>
-                          <Text
-                            accessibilityRole="header"
-                            aria-level={3}
-                            style={styles.roadmapCardTitle}
-                          >
-                            Claim this profile
-                          </Text>
-                          <Text style={styles.roadmapCardBody}>
-                            Are you {legislatorDisplayName(leg.name, leg.chamber)}? Claiming links
-                            you to this existing record, so you can manage your biography, write up
-                            the bills you’ve worked on, and add your own context. Verified against
-                            official legislative records.
-                          </Text>
-                          <span aria-disabled={true} style={claimPreviewStyle}>
-                            <ShieldCheck color={t.colors.brand.deep} />
-                            <Text style={styles.claimBtnText}>Claim this profile</Text>
-                          </span>
-                        </View>
+                        <Text style={styles.roadmapSub}>Features we plan to build</Text>
 
                         <View style={styles.roadmapCard}>
                           <Text
@@ -1010,6 +953,17 @@ export function LegislatorProfileMobileScreen() {
                               <Text style={styles.votePreviewLabel}>LEGISLATOR’S EXPLANATION</Text>
                             </View>
                           ) : null}
+                        </View>
+
+                        <View style={styles.roadmapCard}>
+                          <Text
+                            accessibilityRole="header"
+                            aria-level={3}
+                            style={styles.roadmapCardTitle}
+                          >
+                            {CLAIMED_PROFILES_TITLE}
+                          </Text>
+                          <Text style={styles.roadmapCardBody}>{CLAIMED_PROFILES_BODY}</Text>
                         </View>
                       </View>
                     </View>
@@ -1498,12 +1452,6 @@ const styles = StyleSheet.create({
     fontSize: t.fontSizes.body,
     lineHeight: 25,
     color: t.colors.text.secondary,
-  },
-  claimBtnText: {
-    fontFamily: t.typography.ui,
-    fontSize: 15,
-    fontWeight: t.fontWeights.bold,
-    color: t.colors.brand.deep,
   },
 
   // co-author link + companion chip

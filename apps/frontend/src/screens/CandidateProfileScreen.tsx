@@ -24,6 +24,8 @@ import {
   ProfileOwnSections,
   ProfilePolicyAdsSection,
 } from '../components/policyAds/ProfileSections';
+import { AdRequestBox } from '../components/policyAds/RequestPaidAd';
+import { CANDIDATE_AD_REQUEST_LINE, profileAdContactParams } from '../lib/paidAdRequests';
 
 const Preview = __DEV__
   ? lazy(() =>
@@ -126,17 +128,28 @@ export function CandidateProfileScreen(props: RootScreenProps<'CandidateProfile'
                   fromProfile: true,
                 })
               }
-            />
-            <ProfileOwnSections
-              topGap={28}
-              profile={{
-                kind: 'candidate',
-                id: current.record.candidate.id,
-                titleName: current.record.candidate.name,
-                shortName: current.record.candidate.name,
-              }}
-            />
-            <ProfilePolicyAdsSection kind="candidate" id={current.record.candidate.id} />
+            >
+              <ProfileOwnSections
+                topGap={28}
+                profile={{
+                  kind: 'candidate',
+                  id: current.record.candidate.id,
+                  titleName: current.record.candidate.name,
+                  shortName: current.record.candidate.name,
+                }}
+              />
+              <ProfilePolicyAdsSection kind="candidate" id={current.record.candidate.id} />
+              {/* After Policy ads, or in their place, above the claim area. */}
+              <div className="rq-candidate-wrap">
+                <style>{CANDIDATE_REQUEST_CSS}</style>
+                <AdRequestBox
+                  layout="profile"
+                  line={CANDIDATE_AD_REQUEST_LINE}
+                  params={profileAdContactParams('candidate', current.record.candidate.id)}
+                  returnName={current.record.candidate.name}
+                />
+              </div>
+            </CandidateClaimPanel>
           </CandidateProfileContent>
         ) : (
           <View
@@ -182,3 +195,9 @@ export function CandidateProfileScreen(props: RootScreenProps<'CandidateProfile'
     </PageBackground>
   );
 }
+
+// Drawn: 36px under the record when no ads run, 28px under Policy ads.
+const CANDIDATE_REQUEST_CSS = `
+.rq-candidate-wrap{margin-top:36px}
+.pa-root:has(>.ps-ads)~.rq-candidate-wrap{margin-top:28px}
+`;
