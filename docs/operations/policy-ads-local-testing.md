@@ -66,6 +66,9 @@ email, background refresh jobs, AI calls and error reporting are switched off. T
 apps on ports 19006, 8081, 8082 and 5174 may call it from a browser. Stop it with
 Ctrl+C.
 
+`scripts/tests/test_policy_ads_local_server.py` checks those file limits without a
+database or server, and CI runs it on every change.
+
 ### A second, separate copy
 
 When one tester is using the test data, a second tester runs a separate copy so neither
