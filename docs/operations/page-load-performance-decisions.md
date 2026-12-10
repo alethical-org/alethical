@@ -863,7 +863,7 @@ identically on the built site before and after.
 
 **When the app replaces the served text, the passage the reader was looking at stays where it
 was on screen.** The served text scrolls inside its own box, and the app draws a new scroller
-that starts at the top, so a reader who scrolled in the first moments of a visit used to be
+that starts at the top; without this, a reader who scrolls in the first moments of a visit is
 sent back up a page or more. `apps/frontend/src/lib/snapshotReadingPosition.ts` records the
 reader's place on every scroll of the served text: the links and headings nearest the middle
 of the window, with where each sat. When the app draws, it finds the app's own copy of the
