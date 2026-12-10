@@ -122,10 +122,11 @@ export async function apiGet<T>(
       const signals = [signal, timeout].filter(Boolean) as AbortSignal[];
       try {
         return await fetcher(`${apiBaseUrl}/api/v1/${route}`, {
-          // Only Alethical.AI's own routes need the account; a public read carries no
-          // token, so it stays cacheable and never depends on sign-in.
+          // Only Alethical.AI's own routes and the Alethical admin routes need the
+          // account; a public read carries no token, so it stays cacheable and never
+          // depends on sign-in.
           headers:
-            accessToken && route.startsWith('finance/')
+            accessToken && (route.startsWith('finance/') || route.startsWith('admin/'))
               ? { Authorization: `Bearer ${accessToken}` }
               : {},
           signal:
@@ -447,7 +448,11 @@ export function useRead<T>(
         transport.epoch === cacheEpoch &&
         transport.order >= (cache.get(key)?.order ?? 0)
       )
-        cache.set(key, { at: Date.now(), answer: next, order: transport.order });
+        cache.set(key, {
+          at: Date.now(),
+          answer: next,
+          order: transport.order,
+        });
       setAnswer({ key, answer: next, token: transport.accessToken });
       if (next.state === 'ok')
         setLastData({ data: next.data, path, page: next.page ?? null, scope });

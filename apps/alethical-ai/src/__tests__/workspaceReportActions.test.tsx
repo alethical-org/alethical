@@ -572,7 +572,7 @@ describe('private report actions', () => {
     const nav = host.querySelector('nav[aria-label="Your workspace"]');
     expect(
       [...nav!.querySelectorAll<HTMLAnchorElement>('a')].map((a) => new URL(a.href).pathname),
-    ).toEqual(['/following', '/saved-searches', '/reports']);
+    ).toEqual(['/following', '/saved-searches', '/reports', '/policy-ads']);
     expect(nav?.querySelector('a[href^="/saved-searches"]')?.textContent).toContain('2');
   });
   it('shows the saved question once and keeps the source link visible beside a collapsed citation', async () => {

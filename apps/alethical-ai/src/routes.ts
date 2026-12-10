@@ -56,6 +56,10 @@ export type RouteName =
   | 'printed-agency-name'
   | 'station'
   | 'check-station-files'
+  | 'policy-ads'
+  | 'policy-ad-new'
+  | 'policy-ad'
+  | 'policy-ad-reviews'
   | 'people'
   | 'person'
   | 'candidate'
@@ -294,6 +298,18 @@ export const ROUTES: readonly RouteDefinition[] = [
     title: 'Check TV station files',
     section: 'media-buys',
   },
+  // Policy ad studio (docs/architecture/policy-ads-system-design.md §4.1): the
+  // customer's own ad requests. The request form is listed before the request
+  // page so `/policy-ads/new` is never read as a request id.
+  { name: 'policy-ads', pattern: '/policy-ads', title: 'Policy ad studio' },
+  { name: 'policy-ad-new', pattern: '/policy-ads/new', title: 'Request an ad' },
+  { name: 'policy-ad', pattern: '/policy-ads/:id', title: 'Policy ad studio' },
+  // Alethical admins only; every other account gets Page not found (App.tsx).
+  {
+    name: 'policy-ad-reviews',
+    pattern: '/admin/policy-ads',
+    title: 'Policy ad reviews',
+  },
   { name: 'people', pattern: '/people', title: 'People', section: 'people' },
   {
     name: 'person',
@@ -384,6 +400,10 @@ export const BUILT: ReadonlySet<RouteName> = new Set<RouteName>([
   'printed-agency-name',
   'station',
   'check-station-files',
+  'policy-ads',
+  'policy-ad-new',
+  'policy-ad',
+  'policy-ad-reviews',
   'payments-under-name',
   'payments-name-search',
   'money-by-race',
