@@ -519,3 +519,343 @@ test('Staff request changes with a note the customer sees', async (t) => {
   });
   assert.equal(await page.getByRole('button', { name: 'Decline' }).count(), 0);
 });
+
+const SCHEDULED = '44444444-4444-4444-8444-444444444444';
+
+/** Where the Schedule section ends and Save schedule sits: neither may move
+ * when "Schedule saved" or the error appears. */
+async function scheduleBox(page) {
+  return page.evaluate(() => {
+    const section = document.querySelector('section[aria-label="Schedule"]');
+    const button = document.getElementById('ad-save');
+    const b = button.getBoundingClientRect();
+    return {
+      bottom: Math.round(section.getBoundingClientRect().bottom + scrollY),
+      button: [
+        Math.round(b.left),
+        Math.round(b.top + scrollY),
+        Math.round(b.width),
+        Math.round(b.height),
+      ],
+    };
+  });
+}
+
+async function boxesAtEachWidth(page) {
+  const boxes = {};
+  for (const width of [375, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+    boxes[width] = await scheduleBox(page);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  return boxes;
+}
+
+/** Full-page screenshots at phone, tablet and computer widths, written only
+ * when POLICY_AD_SHOTS names a folder. */
+async function shoot(page, name) {
+  const dir = process.env.POLICY_AD_SHOTS;
+  if (!dir) return;
+  for (const width of [375, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+    await page.screenshot({ path: `${dir}/${name}-${width}.png`, fullPage: true });
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+}
+
+test('Staff schedule an approved ad: dates in order, only changes sent, saved or kept on failure', async (t) => {
+  const { browser, origin } = await openBrowser(t);
+  const placement = {
+    placement_number: 1005,
+    record_path: null,
+    state: 'scheduled',
+    runs_from: null,
+    runs_until: null,
+    amount_paid_cents: null,
+    suspended_on: null,
+  };
+  let view = adminView(SCHEDULED, {
+    status: 'approved',
+    approved_revision_number: 1,
+    placement: { placement_number: 1005, record_path: null, state: 'scheduled' },
+    placements: [placement],
+  });
+  let fail = true;
+  const { page, writes } = await stubbedPage(browser, origin, {
+    admin: true,
+    answer: (method, path, body) => {
+      if (path === `/admin/policy-ads/requests/${SCHEDULED}`) return { data: view };
+      if (method === 'PATCH' && path === '/admin/policy-ads/placements/1005') {
+        if (fail) {
+          fail = false;
+          return { status: 503 };
+        }
+        Object.assign(placement, body);
+        view = { ...view, placements: [{ ...placement }] };
+        return { data: view };
+      }
+    },
+  });
+  await page.route(isQueue, (route) => {
+    const status = new URL(route.request().url()).searchParams.get('status');
+    const items = status === 'approved' ? [view] : [];
+    return route.fulfill({ json: { data: items, total: items.length } });
+  });
+  await page.goto(origin + '/admin/policy-ads');
+  await page.getByRole('heading', { name: 'Approved', exact: true }).waitFor();
+  await page.getByText('No requests waiting for review').waitFor();
+  await page.getByRole('region', { name: 'Schedule' }).waitFor();
+  const save = page.locator('#ad-save');
+  assert.equal(await save.getAttribute('aria-disabled'), 'true', 'Save waits for a change');
+  await shoot(page, 'schedule-empty');
+  const quiet = await boxesAtEachWidth(page);
+
+  await page.getByLabel('First day').fill('2026-12-20');
+  await page.getByLabel('Last day (optional)').fill('2026-12-10');
+  await page.getByLabel('Amount paid (optional)').fill('1,500');
+  await save.click();
+  await page.getByText('The last day can’t be before the first day').waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'ad-last');
+  assert.equal(await page.getByLabel('Last day (optional)').getAttribute('aria-invalid'), 'true');
+  assert.equal(writes.length, 0, 'Dates out of order are never sent');
+  await shoot(page, 'schedule-order-error');
+
+  await page.getByLabel('Last day (optional)').fill('2026-12-31');
+  await save.click();
+  await page.getByRole('alert').getByText('Couldn’t save the schedule. Try again').waitFor();
+  assert.equal(await save.getAttribute('aria-disabled'), null);
+  assert.equal(await save.evaluate((button) => button.textContent.includes('Try again')), true);
+  assert.equal(await page.getByRole('button', { name: 'Try again' }).count(), 1);
+  assert.equal(await page.getByLabel('First day').inputValue(), '2026-12-20');
+  assert.equal(await page.getByLabel('Last day (optional)').inputValue(), '2026-12-31');
+  assert.equal(await page.getByLabel('Amount paid (optional)').inputValue(), '1,500');
+  assert.deepEqual(await boxesAtEachWidth(page), quiet, 'The error moves nothing');
+  await shoot(page, 'schedule-failed');
+
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await page.getByRole('status').getByText('Schedule saved').waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Save schedule' }).count(), 1);
+  assert.equal(await save.getAttribute('aria-disabled'), 'true', 'Save is unavailable again');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'ad-save');
+  assert.deepEqual(await boxesAtEachWidth(page), quiet, 'Schedule saved moves nothing');
+  await shoot(page, 'schedule-saved');
+  const expected = {
+    runs_from: '2026-12-20',
+    runs_until: '2026-12-31',
+    amount_paid_cents: 150000,
+  };
+  assert.deepEqual(
+    writes.map((write) => [write.method, write.path, write.body]),
+    [
+      ['PATCH', '/admin/policy-ads/placements/1005', expected],
+      ['PATCH', '/admin/policy-ads/placements/1005', expected],
+    ],
+  );
+
+  // A later change sends only the field that changed.
+  await page.getByLabel('Amount paid (optional)').fill('2,000');
+  assert.equal(await page.getByText('Schedule saved').count(), 0);
+  await save.click();
+  await page.getByText('Schedule saved').waitFor();
+  assert.deepEqual(writes[2].body, { amount_paid_cents: 200000 });
+  await noSidewaysScroll(page, 'The schedule');
+});
+
+test('A suspended ad’s schedule reads only, with a missing amount Not recorded', async (t) => {
+  const { browser, origin } = await openBrowser(t);
+  const view = adminView(SCHEDULED, {
+    status: 'suspended',
+    placement: { placement_number: 1005, record_path: '/placements/1005', state: 'suspended' },
+    placements: [
+      {
+        placement_number: 1005,
+        record_path: '/placements/1005',
+        state: 'suspended',
+        runs_from: '2026-11-26',
+        runs_until: null,
+        amount_paid_cents: null,
+        suspended_on: '2026-12-01',
+      },
+    ],
+  });
+  const { page } = await stubbedPage(browser, origin, {
+    admin: true,
+    answer: (method, path) => {
+      if (path === `/admin/policy-ads/requests/${SCHEDULED}`) return { data: view };
+    },
+  });
+  await page.route(isQueue, (route) => {
+    const status = new URL(route.request().url()).searchParams.get('status');
+    const items = status === 'suspended' ? [view] : [];
+    return route.fulfill({ json: { data: items, total: items.length } });
+  });
+  await page.goto(origin + '/admin/policy-ads');
+  const schedule = page.getByRole('region', { name: 'Schedule' });
+  await schedule.waitFor();
+  assert.equal(await schedule.innerText().then((text) => text.includes('Nov 26, 2026')), true);
+  await schedule.getByText('Not recorded').waitFor();
+  assert.equal(await schedule.locator('input, button').count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'Suspend' }).count(), 0);
+  await shoot(page, 'schedule-suspended');
+});
+
+test('A written position goes Live on approval with no schedule, and stays listed once taken down', async (t) => {
+  const { browser, origin } = await openBrowser(t);
+  let view = adminView(
+    WRITTEN,
+    {
+      request_type: 'bill_written',
+      payer_name: null,
+      author: { name: 'Sam Example', organization: 'Example Group' },
+    },
+    { payer_name: null, sponsor_type: null },
+  );
+  const { page, writes } = await stubbedPage(browser, origin, {
+    admin: true,
+    answer: (method, path) => {
+      if (path === `/admin/policy-ads/requests/${WRITTEN}`) return { data: view };
+      if (path === `/admin/policy-ads/requests/${WRITTEN}/review`) {
+        // The server publishes a written position on approval: running, no record.
+        view = {
+          ...view,
+          status: 'approved',
+          approved_revision_number: 1,
+          placement: { placement_number: 1006, record_path: null, state: 'running' },
+          placements: [
+            {
+              placement_number: 1006,
+              record_path: null,
+              state: 'running',
+              runs_from: '2026-12-09',
+              runs_until: null,
+              amount_paid_cents: null,
+              suspended_on: null,
+            },
+          ],
+        };
+        return { data: view };
+      }
+      if (path === `/admin/policy-ads/requests/${WRITTEN}/suspend`) {
+        view = {
+          ...view,
+          status: 'suspended',
+          placement: { placement_number: 1006, record_path: null, state: 'suspended' },
+        };
+        return { data: view };
+      }
+    },
+  });
+  await page.route(isQueue, (route) => {
+    const status = new URL(route.request().url()).searchParams.get('status');
+    const items = view.status === status ? [view] : [];
+    return route.fulfill({ json: { data: items, total: items.length } });
+  });
+  await page.goto(origin + '/admin/policy-ads');
+  await page.getByRole('heading', { name: 'Waiting for review' }).waitFor();
+  await page.getByRole('button', { name: 'Approve' }).click();
+
+  // It moves to Live at once, with its byline and side and no paid-ad parts.
+  const live = page.getByRole('region', { name: 'Live' });
+  await live.getByText('Example Group').waitFor();
+  await page.getByText('By Sam Example, Example Group').first().waitFor();
+  assert.equal(await page.getByRole('region', { name: 'Schedule' }).count(), 0);
+  assert.equal(await page.getByText('Amount paid').count(), 0);
+  assert.equal(await page.getByText('Paid for by').count(), 0);
+  assert.equal(
+    await page.getByRole('link', { name: /View on Alethical.com/ }).getAttribute('href'),
+    `https://alethical.com/bills/${BILL_KEY}#written-positions`,
+  );
+  const hrefs = await page.locator('a').evaluateAll((as) => as.map((a) => a.href));
+  assert.equal(
+    hrefs.some((href) => href.includes('/placements/')),
+    false,
+  );
+  await shoot(page, 'written-live');
+
+  await page.getByLabel('Reason for suspending').fill('The author asked us to take it down.');
+  await page.getByRole('button', { name: 'Suspend' }).click();
+  await live.getByText('Suspended', { exact: true }).waitFor();
+  assert.equal(await live.getByText('Example Group').count(), 1, 'It stays in admin');
+  assert.deepEqual(
+    writes.map((write) => [write.path, write.body]),
+    [
+      [`/admin/policy-ads/requests/${WRITTEN}/review`, { expected_revision: 1, action: 'approve' }],
+      [
+        `/admin/policy-ads/requests/${WRITTEN}/suspend`,
+        { expected_revision: 1, reason: 'The author asked us to take it down.' },
+      ],
+    ],
+  );
+  // Reloading keeps it reachable under Live as Suspended.
+  await page.reload();
+  await page.getByRole('region', { name: 'Live' }).getByText('Example Group').waitFor();
+  assert.equal(await page.getByRole('region', { name: 'Schedule' }).count(), 0);
+});
+
+test('The buyer sees an approved written position as Live, never a placement record or a suspension reason', async (t) => {
+  const { browser, origin } = await openBrowser(t);
+  const reason = 'The author asked us to take it down.';
+  let written = adminView(
+    WRITTEN,
+    {
+      status: 'approved',
+      request_type: 'bill_written',
+      payer_name: null,
+      author: { name: 'Sam Example', organization: null },
+      placement: { placement_number: 1006, record_path: null, state: 'running' },
+    },
+    { payer_name: null, sponsor_type: null },
+  );
+  const { page } = await stubbedPage(browser, origin, {
+    answer: (method, path) => {
+      if (path === '/finance/policy-ads/requests') return { data: [written] };
+      if (path === `/finance/policy-ads/requests/${WRITTEN}`)
+        return {
+          data: { ...written, placement: { ...written.placement, runs_from: '2026-12-09' } },
+        };
+    },
+  });
+  for (const address of ['/policy-ads', `/policy-ads/${WRITTEN}`]) {
+    await page.goto(origin + address);
+    await page.getByText('Live', { exact: true }).first().waitFor();
+    assert.equal(await page.getByText('Approved', { exact: true }).count(), 0, address);
+    assert.equal(
+      await page.getByRole('link', { name: /View on Alethical.com/ }).getAttribute('href'),
+      `https://alethical.com/bills/${BILL_KEY}#written-positions`,
+    );
+    const hrefs = await page.locator('a').evaluateAll((as) => as.map((a) => a.href));
+    assert.equal(
+      hrefs.some((href) => href.includes('/placements/')),
+      false,
+      address,
+    );
+  }
+
+  // Once suspended, both buyer screens say Suspended and never show the staff reason,
+  // even if a server sent it.
+  written = {
+    ...written,
+    status: 'suspended',
+    placement: { placement_number: 1006, record_path: null, state: 'suspended' },
+    history: [
+      ...written.history,
+      { kind: 'approved', revision_number: 1, at: '2026-12-09T16:00:00Z', note: null },
+      { kind: 'suspended', revision_number: 1, at: '2026-12-10T16:00:00Z', note: reason },
+    ],
+  };
+  for (const address of ['/policy-ads', `/policy-ads/${WRITTEN}`]) {
+    await page.goto(origin + address);
+    await page.getByText('Suspended', { exact: true }).first().waitFor();
+    assert.equal(
+      await page.evaluate((text) => document.body.innerText.includes(text), reason),
+      false,
+      address,
+    );
+  }
+});
