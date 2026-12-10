@@ -15,10 +15,17 @@ function normalized(text: string | null) {
   return (text ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
+/**
+ * The scroller that moves this passage, or null when nothing does: a passage in a
+ * column pinned on screen (a wide bill page's side column) stays put while the page
+ * scrolls, so lining it up would only throw the reader's text out of place.
+ */
 function scrollOwner(node: Element): HTMLElement | null {
-  for (let el = node.parentElement; el; el = el.parentElement) {
-    if (/^(auto|scroll)$/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight)
-      return el;
+  for (let el: Element | null = node; el; el = el.parentElement) {
+    const style = getComputedStyle(el);
+    if (style.position === 'sticky' || style.position === 'fixed') return null;
+    if (el !== node && /^(auto|scroll)$/.test(style.overflowY) && el.scrollHeight > el.clientHeight)
+      return el as HTMLElement;
   }
   return null;
 }
