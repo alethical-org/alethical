@@ -10,6 +10,7 @@ Rules carried here (docs/architecture/policy-ads-system-design.md):
 from __future__ import annotations
 
 import random
+import re
 import uuid
 from datetime import date, datetime, timezone
 from typing import Any, Iterable
@@ -480,11 +481,20 @@ def results(db: Session, placement: Placement | None) -> dict:
     }
 
 
-def _placement_view(row: Placement | None) -> dict | None:
+def record_path(placement: Placement, request_type: str) -> str | None:
+    """The public placement record's address; a written position is free, not
+    an ad, and an ad that has not begun has no public record."""
+    if request_type == "bill_written" or not has_begun(placement):
+        return None
+    return f"/placements/{placement.placement_number}"
+
+
+def _placement_view(row: Placement | None, request_type: str) -> dict | None:
     if row is None:
         return None
     return {
         "placement_number": row.placement_number,
+        "record_path": record_path(row, request_type),
         "state": placement_state(row),
         "runs_from": _iso(row.runs_from),
         "runs_until": _iso(row.runs_until),
@@ -494,7 +504,6 @@ def _placement_view(row: Placement | None) -> dict | None:
 
 
 def _history(db: Session, request: Request, *, admin: bool) -> list[dict]:
-    reveal = admin or settings().show_suspension_reason
     query = select(Event).where(Event.request_id == request.id)
     if not admin:
         # Staff work on the ad (dates, wording, video) is not a review decision.
@@ -506,7 +515,7 @@ def _history(db: Session, request: Request, *, admin: bool) -> list[dict]:
             "revision_number": e.revision_number,
             "at": _iso(e.created_at),
             "note": e.customer_note,
-            **({"reason": e.private_note} if reveal and e.private_note else {}),
+            **({"reason": e.private_note} if admin and e.private_note else {}),
         }
         for e in rows
     ]
@@ -544,6 +553,7 @@ def _summary(db: Session, request: Request) -> dict:
         "placement": (
             {
                 "placement_number": placement.placement_number,
+                "record_path": record_path(placement, request.request_type),
                 "state": placement_state(placement),
             }
             if placement is not None
@@ -559,7 +569,7 @@ def customer_view(db: Session, request: Request) -> dict:
         "updated_at": _iso(request.updated_at),
         "current": _content_view(db, _revision(db, request), private=True),
         "history": _history(db, request, admin=False),
-        "placement": _placement_view(placement),
+        "placement": _placement_view(placement, request.request_type),
         "results": results(db, placement),
     }
 
@@ -586,6 +596,34 @@ def queue(db: Session, status: str, offset: int, limit: int) -> dict:
             }
         )
     return {"data": items, "total": total}
+
+
+_REDLINE = re.compile(r"deleted text begin\s*(.*?)\s*deleted text end", re.I | re.S)
+_INSERTED = re.compile(r"\s*new text (?:begin|end)\s*", re.I)
+
+
+def reading_paragraphs(raw_text: str) -> list[list[dict]]:
+    """A section's text for the reviewer: paragraphs of runs, with the Revisor's
+    "deleted text begin … end" words turned into a `deleted` run the screen
+    strikes through (as the bill page does) and blank runs dropped."""
+    paragraphs = []
+    for block in re.split(r"\n\s*\n", raw_text.replace("\r", "")):
+        runs, at = [], 0
+        for match in _REDLINE.finditer(block):
+            runs.append({"text": block[at : match.start()], "deleted": False})
+            runs.append({"text": match.group(1), "deleted": True})
+            at = match.end()
+        runs.append({"text": block[at:], "deleted": False})
+        cleaned = []
+        for run in runs:
+            text = re.sub(r"\s+", " ", _INSERTED.sub(" ", run["text"]))
+            if text.strip():
+                cleaned.append({"text": text, "deleted": run["deleted"]})
+        if cleaned:
+            cleaned[0]["text"] = cleaned[0]["text"].lstrip()
+            cleaned[-1]["text"] = cleaned[-1]["text"].rstrip()
+            paragraphs.append(cleaned)
+    return paragraphs
 
 
 def _surrounding(db: Session, revision: Revision) -> dict | None:
@@ -623,7 +661,7 @@ def _surrounding(db: Session, revision: Revision) -> dict | None:
             "section": row.section_id_text,
             "source_order": row.source_order,
             "heading": row.section_heading,
-            "text": row.raw_text,
+            "paragraphs": reading_paragraphs(row.raw_text),
             "cited": row.id == cited.id,
         }
 
@@ -657,7 +695,7 @@ def admin_view(db: Session, request_id: uuid.UUID) -> dict:
         "current": content,
         "bill_text": _surrounding(db, revision),
         "history": _history(db, request, admin=True),
-        "placements": [_placement_view(p) for p in placements],
+        "placements": [_placement_view(p, request.request_type) for p in placements],
         "results": results(db, current),
     }
 
@@ -681,6 +719,16 @@ def review(
     if action in {"request_changes", "decline"} and not (note or "").strip():
         raise fail(422, "Write the note the customer will read", "policy-ads-note")
     if action == "approve":
+        if request.request_type == "bill_written":
+            # A written position is free: it publishes on approval, with no
+            # schedule and no payment.
+            if runs_from or runs_until or amount_paid_cents is not None:
+                raise fail(
+                    422,
+                    "A written position has no schedule or payment",
+                    "policy-ads-shape",
+                )
+            runs_from = today()
         _check_dates(runs_from, runs_until)
         revision = _revision(db, request)
         problem = _approval_problem(revision, request.request_type)
@@ -838,6 +886,10 @@ def update_placement(
     )
     if placement is None:
         raise fail(404, "Placement not found", "policy-ads-not-found")
+    if db.get(Request, placement.request_id).request_type == "bill_written":
+        raise fail(
+            409, "A written position has no schedule or payment", "policy-ads-closed"
+        )
     runs_from = changes.get("runs_from", placement.runs_from)
     runs_until = changes.get("runs_until", placement.runs_until)
     if {"runs_from", "runs_until"} & changes.keys() and placement_state(placement) in {
@@ -891,7 +943,7 @@ def _media_path(placement: Placement, part: str = "video") -> str:
 def _public_ad(placement: Placement, revision: Revision, request: Request) -> dict:
     return {
         "placement_number": placement.placement_number,
-        "record_path": f"/placements/{placement.placement_number}",
+        "record_path": record_path(placement, request.request_type),
         "request_type": request.request_type,
         "position": revision.position,
         "message": published_message(revision, request.request_type),
@@ -954,7 +1006,8 @@ def _public_placement(db: Session, number: int) -> tuple[Placement, Revision, Re
         .join(Request, Request.id == Placement.request_id)
         .where(Placement.placement_number == number)
     ).first()
-    if row is None or not has_begun(row[0]):
+    # A written position is free, not an ad, so it has no placement record.
+    if row is None or not has_begun(row[0]) or row[2].request_type == "bill_written":
         raise fail(404, "Placement not found", "policy-ads-not-found")
     return row
 
@@ -1024,7 +1077,15 @@ def placement_video_url(db: Session, number: int, part: str = "video") -> str:
 
 
 def count(db: Session, number: int, kind: str) -> None:
-    placement = db.scalar(select(Placement).where(Placement.placement_number == number))
+    placement = db.scalar(
+        select(Placement)
+        .join(Request, Request.id == Placement.request_id)
+        .where(
+            Placement.placement_number == number,
+            # Written positions are free and never counted as ads.
+            Request.request_type != "bill_written",
+        )
+    )
     if placement is None or placement_state(placement) != "running":
         raise fail(404, "Placement not found", "policy-ads-not-found")
     shown, opened = (1, 0) if kind == "shown" else (0, 1)

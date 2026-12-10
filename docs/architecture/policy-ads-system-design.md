@@ -45,7 +45,12 @@ guide is written with the first screen that uses them (`.claude/rules/workflow.m
   customer types.
 - Every paid ad names its payer ("Paid for by") and sponsor type: individual, company,
   committee, party, PAC or legislator's committee. A written position is free: it has no
-  payer and names who it is by instead ("By {name}, {organization}", or "By {name}").
+  payer and names who it is by instead ("By {name}, {organization}", or "By {name}"). It is
+  never an ad: it publishes on its bill's "Written positions" as soon as staff approve it,
+  with its side and byline and no schedule, payment, placement record or counts, and never
+  in the support or oppose ad lists. Staff take it down with Suspend; it stays in admin. Every
+  reply carries `record_path` (the public placement record's address, `null` for a written
+  position and for an ad that has not begun), so no screen builds a record link itself.
 - Private contact details stay out of public output by structure. "Email" and "Another way
   to reach you (optional)" are stored only on the revision's review contact, which admins
   and the customer read; no public page or public route returns them.
@@ -94,7 +99,7 @@ fills a written position's payer from its author, as an individual).
 | --- | --- |
 | `policy_ad_request` | 1 customer request: owner (the Alethical.AI account's verified subject), type, status, current revision number, approved revision number |
 | `policy_ad_revision` | 1 immutable submitted version: cited bill, version, section, jurisdiction, session, source link, position; or profile; message; print format; payer and sponsor type; written-position byline (name, organization); private review contact and its optional other way to reach them; attached file ids; for a video ad prepared by an admin, the public wording, video, caption file and time it was prepared |
-| `policy_ad_event` | The review history, append-only: submitted, resubmitted, approved, changes requested (note the customer reads), declined (reason the customer reads), suspended (reason recorded for admins), placement updated, prepared (an admin set a video ad's wording and video). The customer's history leaves out placement updated and prepared |
+| `policy_ad_event` | The review history, append-only: submitted, resubmitted, approved, changes requested (note the customer reads), declined (reason the customer reads), suspended (reason recorded for admins only: the customer sees the status "Suspended", and staff follow up by email), placement updated, prepared (an admin set a video ad's wording and video). The customer's history leaves out placement updated and prepared |
 | `policy_ad_placement` | The dated public record of 1 approved revision: placement number (starts at 1001), first and last day, amount paid (cents, empty until recorded), suspended or withdrawn time |
 | `policy_ad_daily_count` | Times shown and times opened, per placement per Minnesota day |
 | `policy_ad_file` | A customer's uploaded file: kind (supporting, video), name, type, size, SHA-256, private storage key |
@@ -183,12 +188,12 @@ the existing bill search. Each list row and the request itself carry `placement`
 | Method and path | Does |
 | --- | --- |
 | `GET /admin/policy-ads/requests?status=in_review` | The queue, oldest first, with `bill_version_changed`; `status=all` lists everything |
-| `GET /admin/policy-ads/requests/{id}` | Everything: current revision, review contact, prepared wording and files, the wording a public page would print (`published_message`) and why it cannot be approved yet (`approval_problem`), cited section with the sections before and after it, cited and current version, source link, full history, placements, results |
+| `GET /admin/policy-ads/requests/{id}` | Everything: current revision, review contact, prepared wording and files, the wording a public page would print (`published_message`) and why it cannot be approved yet (`approval_problem`), cited section with the sections before and after it (as `paragraphs` of runs for reading: blank runs dropped, and the Revisor's "deleted text begin … end" words turned into runs marked `deleted`, which the screen strikes through as the bill page does), cited and current version, source link, full history, placements, results |
 | `POST /admin/policy-ads/requests/{id}/review` | `approve` (optional first day, last day, amount paid), `request_changes` (note required), `decline` (reason required); needs `expected_revision` |
 | `POST /admin/policy-ads/requests/{id}/files?kind=video\|captions&filename=` | Upload the prepared video or caption file for a customer's video ad, as the raw request body (201) |
 | `POST /admin/policy-ads/requests/{id}/prepare` | Set a video ad's public wording, with an optional video and caption file (no video: text only); a new revision that goes back to review; refused with 409 `policy-ads-live` once the placement has started; needs `expected_revision` |
-| `POST /admin/policy-ads/requests/{id}/suspend` | Suspend a scheduled or running ad with a recorded reason; refused with 409 once it has ended, so its record keeps its own status and stopped date |
-| `PATCH /admin/policy-ads/placements/{number}` | Set first day, last day or amount paid; approval never starts an ad, because price and payment are arranged after approval, so an approved ad stays scheduled until staff set its first day here; a placement that has started keeps its first day, and a stopped placement's dates stay as they ran, so a record the public has seen cannot be hidden |
+| `POST /admin/policy-ads/requests/{id}/suspend` | Suspend a scheduled or running ad with a reason only admins read; refused with 409 once it has ended, so its record keeps its own status and stopped date |
+| `PATCH /admin/policy-ads/placements/{number}` | Set first day, last day or amount paid (refused for a written position, which has none); approval never starts a paid ad, because price and payment are arranged after approval, so an approved ad stays scheduled until staff set its first day here; a placement that has started keeps its first day, and a stopped placement's dates stay as they ran, so a record the public has seen cannot be hidden |
 | `GET /admin/policy-ads/files/{id}` | A 5-minute link to any request's file |
 | `GET /admin/policy-ads/settings` | The current value of every open setting (§5) |
 | `GET /admin/policy-ads/own-videos` | Legislators' own videos held for review, with a 5-minute review link |
@@ -203,9 +208,9 @@ the existing bill search. Each list row and the request itself carry `placement`
 | --- | --- |
 | `GET /bills/{bill_key}/policy-ads` | Running ads in `support` and `oppose` lists, and running `written_positions` |
 | `GET /profiles/{kind}/{profile_id}/policy-ads` | The profile's running policy ads (legislators accept the slug or the id) |
-| `GET /placements/{number}` | The placement record: number, `record_kind: alethical_placement`, `is_fcc_filing: false`, location, bill with its title (only when cited), profile (only for profile ads), position, payer, sponsor type, written-position byline, the ad, first and last day, state, stopped date, amount paid (`null` when not recorded) |
+| `GET /placements/{number}` | 404 for a written position, which is not an ad. The placement record: number, `record_kind: alethical_placement`, `is_fcc_filing: false`, location, bill with its title (only when cited), profile (only for profile ads), position, payer, sponsor type, written-position byline, the ad, first and last day, state, stopped date, amount paid (`null` when not recorded) |
 | `GET /placements/{number}/video` and `/captions` | 302 to a short-lived link while the ad may play |
-| `POST /placements/{number}/counts` | `{"kind": "shown"\|"opened"}` for a running placement (204, rate-limited by address) |
+| `POST /placements/{number}/counts` | `{"kind": "shown"\|"opened"}` for a running paid placement; a written position is never counted (204, rate-limited by address) |
 | `GET /profiles/{kind}/{profile_id}/own-content` | The owner's positions by issue and, once public, the legislator's own video |
 | `GET /profiles/{kind}/{profile_id}/own-video/media` and `/captions` | 302 to a short-lived link to a public own video or its captions |
 
@@ -231,7 +236,6 @@ safer side, and an unrecognised value falls back to the default.
 | --- | --- | --- | --- |
 | Whether Alethical checks a legislator's own video before it shows | `POLICY_ADS_OWN_VIDEO_REVIEW` | `required`: held until an admin approves, and held again whenever its file, caption file or transcript changes | `none`: public on upload |
 | How captions reach that video | `POLICY_ADS_OWN_VIDEO_CAPTIONS` | `optional_file`: the owner may add a caption file | `required_file`: not public until a caption file is added |
-| Whether a customer sees a suspension reason | `POLICY_ADS_SHOW_SUSPENSION_REASON` | `false`: status "Suspended" only | `true` |
 | Whether an ended or suspended placement's record keeps the ad playable | `POLICY_ADS_ENDED_PLACEMENT_PLAYABLE` | `false`: the record identifies the ad (message, payer, dates) without a player | `true` |
 | Print ad format | none | Free text on the request (`print_format`) | A structured format once chosen |
 | Who may submit free written positions | `POLICY_ADS_WRITTEN_POSITIONS_FROM` | `reviewed_requests`: Alethical.AI requests through admin review | Any other source needs its own submission route first |

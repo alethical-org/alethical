@@ -60,7 +60,6 @@ def world(client, monkeypatch):
     for name in (
         "POLICY_ADS_OWN_VIDEO_REVIEW",
         "POLICY_ADS_OWN_VIDEO_CAPTIONS",
-        "POLICY_ADS_SHOW_SUSPENSION_REASON",
         "POLICY_ADS_ENDED_PLACEMENT_PLAYABLE",
     ):
         monkeypatch.delenv(name, raising=False)
@@ -115,7 +114,11 @@ def world(client, monkeypatch):
                     section_id_text=f"sec-{order}",
                     source_order=order,
                     section_heading=f"Heading {order}",
-                    raw_text=f"Section {order} text.",
+                    # The Revisor's raw shape: blank runs and an inline redline.
+                    raw_text=(
+                        f"Section {order} text at deleted text begin 18deleted "
+                        "text end new text begin ten new text end percent.\n\n\n\n\nMore."
+                    ),
                 )
             )
         db.add(
@@ -245,6 +248,9 @@ def decide(client, item, action="approve", **fields):
 
 
 def approve_now(client, item, **fields):
+    if item["request_type"] == "bill_written":
+        # Free written positions publish on approval, with no schedule.
+        return decide(client, item, **fields)
     return decide(client, item, runs_from=policy_ads.today().isoformat(), **fields)
 
 
@@ -328,6 +334,15 @@ def test_review_cycle_approval_names_the_exact_revision(world):
         "sec-3",
     ]
     assert [s["cited"] for s in detail["bill_text"]["sections"]] == [False, True, False]
+    # The reviewer reads clean text: no redline words, no blank runs.
+    assert detail["bill_text"]["sections"][1]["paragraphs"] == [
+        [
+            {"text": "Section 2 text at ", "deleted": False},
+            {"text": "18", "deleted": True},
+            {"text": " ten percent.", "deleted": False},
+        ],
+        [{"text": "More.", "deleted": False}],
+    ]
 
     note_missing = client.post(
         f"{ADMIN}/requests/{first['id']}/review",
@@ -485,9 +500,6 @@ def test_suspension_removes_the_player_and_keeps_the_dated_record(world, monkeyp
     mine = client.get(f"{AI}/requests/{item['id']}", headers=A).json()["data"]
     assert mine["status"] == "suspended"
     assert "reason" not in mine["history"][-1]
-    monkeypatch.setenv("POLICY_ADS_SHOW_SUSPENSION_REASON", "true")
-    mine = client.get(f"{AI}/requests/{item['id']}", headers=A).json()["data"]
-    assert mine["history"][-1]["reason"] == "Misstates the bill."
     monkeypatch.setenv("POLICY_ADS_ENDED_PLACEMENT_PLAYABLE", "true")
     record = client.get(f"/api/v1/placements/{number}").json()["data"]
     assert record["ad"]["video_path"] == f"/api/v1/placements/{number}/video"
@@ -827,7 +839,6 @@ def test_settings_default_to_the_safer_side(world):
     assert data == {
         "own_video_review": "required",
         "own_video_captions": "optional_file",
-        "show_suspension_reason": False,
         "ended_placement_playable": False,
         "written_positions_from": "reviewed_requests",
         "print_format": "free_text",
@@ -897,7 +908,11 @@ def test_a_video_ad_publishes_only_the_wording_and_video_an_admin_prepared(world
     assert [e["kind"] for e in mine["history"]] == ["submitted", "approved"]
     assert mine["placement"]["state"] == "running"
     listed = client.get(f"{AI}/requests", headers=A).json()["data"]
-    assert listed[0]["placement"] == {"placement_number": number, "state": "running"}
+    assert listed[0]["placement"] == {
+        "placement_number": number,
+        "record_path": f"/placements/{number}",
+        "state": "running",
+    }
 
 
 def test_a_video_ad_with_no_video_shows_as_text_only(world):
@@ -1152,3 +1167,115 @@ def test_an_ended_ad_cannot_be_suspended_and_keeps_its_record(world):
     record = client.get(f"/api/v1/placements/{number}").json()["data"]
     assert record["state"] == "ended"
     assert record["stopped_on"] is None
+
+
+def test_a_written_position_publishes_on_approval_and_is_never_an_ad(world):
+    client = world["client"]
+    item = submit(
+        client,
+        request_type="bill_written",
+        bill={**ad()["bill"], "position": "oppose"},
+        message="We oppose it.",
+        author={"name": "Dana Sample", "organization": "Sample Network"},
+    )
+    scheduled = client.post(
+        f"{ADMIN}/requests/{item['id']}/review",
+        json={
+            "expected_revision": 1,
+            "action": "approve",
+            "runs_from": policy_ads.today().isoformat(),
+        },
+        headers=ADMIN_AUTH,
+    )
+    assert scheduled.status_code == 422
+    approved = decide(client, item)
+    (placement,) = approved["placements"]
+    assert placement["state"] == "running"
+    page = bill_ads(client)
+    (row,) = page["written_positions"]
+    assert (row["position"], row["author"]["name"]) == ("oppose", "Dana Sample")
+    assert row["record_path"] is None
+    assert page["support"] == [] and page["oppose"] == []
+    # No screen can link it to a placement record: buyer, admin and public
+    # replies all carry no record address.
+    mine = client.get(f"{AI}/requests/{item['id']}", headers=A).json()["data"]
+    assert mine["placement"]["record_path"] is None
+    listed = client.get(f"{AI}/requests", headers=A).json()["data"]
+    assert [r["placement"]["record_path"] for r in listed if r["id"] == item["id"]] == [
+        None
+    ]
+    staff = client.get(f"{ADMIN}/requests/{item['id']}", headers=ADMIN_AUTH).json()
+    assert [p["record_path"] for p in staff["data"]["placements"]] == [None]
+    assert "/placements/" not in str(bill_ads(client)["written_positions"]).replace(
+        "/api/v1/placements/", ""
+    )
+    number = placement["placement_number"]
+    assert client.get(f"/api/v1/placements/{number}").status_code == 404
+    counted = client.post(f"/api/v1/placements/{number}/counts", json={"kind": "shown"})
+    assert counted.status_code == 404
+    patched = client.patch(
+        f"{ADMIN}/placements/{number}",
+        json={"amount_paid_cents": 100},
+        headers=ADMIN_AUTH,
+    )
+    assert patched.status_code == 409
+    # Staff take it down; it leaves the page and stays in admin.
+    taken = client.post(
+        f"{ADMIN}/requests/{item['id']}/suspend",
+        json={"expected_revision": 1, "reason": "Taken down."},
+        headers=ADMIN_AUTH,
+    )
+    assert taken.status_code == 200, taken.text
+    assert bill_ads(client)["written_positions"] == []
+    queue = client.get(f"{ADMIN}/requests?status=all", headers=ADMIN_AUTH).json()[
+        "data"
+    ]
+    assert [r["status"] for r in queue if r["id"] == item["id"]] == ["suspended"]
+
+
+def test_a_paid_ad_with_no_first_day_never_shows(world):
+    client = world["client"]
+    approved = decide(client, submit(client))
+    number = approved["placements"][0]["placement_number"]
+    assert bill_ads(client)["support"] == []
+    assert client.get(f"/api/v1/placements/{number}").status_code == 404
+    counted = client.post(f"/api/v1/placements/{number}/counts", json={"kind": "shown"})
+    assert counted.status_code == 404
+
+
+def test_a_studio_customer_submits_a_written_position_for_review(world):
+    client = world["client"]
+    item = submit(
+        client,
+        request_type="bill_written",
+        message="We support it.",
+        author={"name": "Dana Sample"},
+    )
+    assert item["status"] == "in_review"
+    waiting = client.get(f"{ADMIN}/requests", headers=ADMIN_AUTH).json()["data"]
+    assert [r["status"] for r in waiting if r["id"] == item["id"]] == ["in_review"]
+    assert bill_ads(client)["written_positions"] == []
+
+
+def test_no_buyer_reply_carries_the_suspension_reason(world):
+    client = world["client"]
+    reason = "Staff-only suspension reason text."
+    approved = approve_now(client, ready(client, submit(client)))
+    suspended = client.post(
+        f"{ADMIN}/requests/{approved['id']}/suspend",
+        json={"expected_revision": approved["revision_number"], "reason": reason},
+        headers=ADMIN_AUTH,
+    )
+    assert suspended.status_code == 200, suspended.text
+    assert reason in suspended.text  # staff read it
+    replies = [
+        client.get(f"{AI}/requests", headers=A),
+        client.get(f"{AI}/requests/{approved['id']}", headers=A),
+        # alethical.com's signed-in answers, for any account.
+        client.get("/api/v1/me", headers=OWNER),
+    ]
+    for reply in replies:
+        assert reply.status_code == 200, reply.text
+        assert reason not in reply.text
+    mine = replies[1].json()["data"]
+    assert mine["status"] == "suspended"
