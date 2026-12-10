@@ -480,11 +480,20 @@ def results(db: Session, placement: Placement | None) -> dict:
     }
 
 
-def _placement_view(row: Placement | None) -> dict | None:
+def record_path(placement: Placement, request_type: str) -> str | None:
+    """The public placement record's address; a written position is free, not
+    an ad, and an ad that has not begun has no public record."""
+    if request_type == "bill_written" or not has_begun(placement):
+        return None
+    return f"/placements/{placement.placement_number}"
+
+
+def _placement_view(row: Placement | None, request_type: str) -> dict | None:
     if row is None:
         return None
     return {
         "placement_number": row.placement_number,
+        "record_path": record_path(row, request_type),
         "state": placement_state(row),
         "runs_from": _iso(row.runs_from),
         "runs_until": _iso(row.runs_until),
@@ -544,6 +553,7 @@ def _summary(db: Session, request: Request) -> dict:
         "placement": (
             {
                 "placement_number": placement.placement_number,
+                "record_path": record_path(placement, request.request_type),
                 "state": placement_state(placement),
             }
             if placement is not None
@@ -559,7 +569,7 @@ def customer_view(db: Session, request: Request) -> dict:
         "updated_at": _iso(request.updated_at),
         "current": _content_view(db, _revision(db, request), private=True),
         "history": _history(db, request, admin=False),
-        "placement": _placement_view(placement),
+        "placement": _placement_view(placement, request.request_type),
         "results": results(db, placement),
     }
 
@@ -657,7 +667,7 @@ def admin_view(db: Session, request_id: uuid.UUID) -> dict:
         "current": content,
         "bill_text": _surrounding(db, revision),
         "history": _history(db, request, admin=True),
-        "placements": [_placement_view(p) for p in placements],
+        "placements": [_placement_view(p, request.request_type) for p in placements],
         "results": results(db, current),
     }
 
@@ -905,11 +915,7 @@ def _media_path(placement: Placement, part: str = "video") -> str:
 def _public_ad(placement: Placement, revision: Revision, request: Request) -> dict:
     return {
         "placement_number": placement.placement_number,
-        "record_path": (
-            None
-            if request.request_type == "bill_written"
-            else f"/placements/{placement.placement_number}"
-        ),
+        "record_path": record_path(placement, request.request_type),
         "request_type": request.request_type,
         "position": revision.position,
         "message": published_message(revision, request.request_type),

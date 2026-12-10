@@ -900,7 +900,11 @@ def test_a_video_ad_publishes_only_the_wording_and_video_an_admin_prepared(world
     assert [e["kind"] for e in mine["history"]] == ["submitted", "approved"]
     assert mine["placement"]["state"] == "running"
     listed = client.get(f"{AI}/requests", headers=A).json()["data"]
-    assert listed[0]["placement"] == {"placement_number": number, "state": "running"}
+    assert listed[0]["placement"] == {
+        "placement_number": number,
+        "record_path": f"/placements/{number}",
+        "state": "running",
+    }
 
 
 def test_a_video_ad_with_no_video_shows_as_text_only(world):
@@ -1184,6 +1188,19 @@ def test_a_written_position_publishes_on_approval_and_is_never_an_ad(world):
     assert (row["position"], row["author"]["name"]) == ("oppose", "Dana Sample")
     assert row["record_path"] is None
     assert page["support"] == [] and page["oppose"] == []
+    # No screen can link it to a placement record: buyer, admin and public
+    # replies all carry no record address.
+    mine = client.get(f"{AI}/requests/{item['id']}", headers=A).json()["data"]
+    assert mine["placement"]["record_path"] is None
+    listed = client.get(f"{AI}/requests", headers=A).json()["data"]
+    assert [r["placement"]["record_path"] for r in listed if r["id"] == item["id"]] == [
+        None
+    ]
+    staff = client.get(f"{ADMIN}/requests/{item['id']}", headers=ADMIN_AUTH).json()
+    assert [p["record_path"] for p in staff["data"]["placements"]] == [None]
+    assert "/placements/" not in str(bill_ads(client)["written_positions"]).replace(
+        "/api/v1/placements/", ""
+    )
     number = placement["placement_number"]
     assert client.get(f"/api/v1/placements/{number}").status_code == 404
     counted = client.post(f"/api/v1/placements/{number}/counts", json={"kind": "shown"})

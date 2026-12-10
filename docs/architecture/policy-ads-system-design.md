@@ -48,7 +48,9 @@ guide is written with the first screen that uses them (`.claude/rules/workflow.m
   payer and names who it is by instead ("By {name}, {organization}", or "By {name}"). It is
   never an ad: it publishes on its bill's "Written positions" as soon as staff approve it,
   with its side and byline and no schedule, payment, placement record or counts, and never
-  in the support or oppose ad lists. Staff take it down with Suspend; it stays in admin.
+  in the support or oppose ad lists. Staff take it down with Suspend; it stays in admin. Every
+  reply carries `record_path` (the public placement record's address, `null` for a written
+  position and for an ad that has not begun), so no screen builds a record link itself.
 - Private contact details stay out of public output by structure. "Email" and "Another way
   to reach you (optional)" are stored only on the revision's review contact, which admins
   and the customer read; no public page or public route returns them.
