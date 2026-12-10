@@ -9,7 +9,7 @@ import {
 import { campaignMoneyYear } from '../lib/campaignMoneyYears';
 import { registrationNumberFromSlug } from '../lib/committeeRoute';
 import { paymentNameRole } from '../lib/paymentNameRoute';
-import { placementNumberFromSegment } from '../lib/policyAds';
+import { placementNumberFromSegment } from '../lib/placementRoute';
 import {
   PUBLISHED_PIECE_INDEX,
   SHORT_POST_PAGE_SIZE,
