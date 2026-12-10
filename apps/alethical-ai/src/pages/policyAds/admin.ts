@@ -59,7 +59,8 @@ export interface SurroundingText {
     section: string | null;
     source_order: number;
     heading: string | null;
-    text: string | null;
+    /** Paragraphs of runs; a `deleted` run is wording the bill strikes from current law. */
+    paragraphs: Array<Array<{ text: string; deleted: boolean }>>;
     cited: boolean;
   }>;
 }
