@@ -52,7 +52,8 @@ def test_manual_mvp_migration_round_trips():
                 return {
                     c["name"]: c["nullable"]
                     for c in inspect(engine).get_columns("policy_ad_revision")
-                    if c["name"] in {"payer_name", "sponsor_type"}
+                    if c["name"]
+                    in {"payer_name", "sponsor_type", "review_contact_name"}
                 }
 
             def event_kinds():
@@ -67,11 +68,11 @@ def test_manual_mvp_migration_round_trips():
             migrate("upgrade", "0118_policy_ad_manual_mvp")
             assert ADDED <= columns()
             assert "prepared" in event_kinds()
-            assert payer_nullable() == {"payer_name": True, "sponsor_type": True}
+            assert set(payer_nullable().values()) == {True}
             migrate("downgrade", "0117_policy_ads")
             assert not (ADDED & columns())
             assert "prepared" not in event_kinds()
-            assert payer_nullable() == {"payer_name": False, "sponsor_type": False}
+            assert set(payer_nullable().values()) == {False}
             migrate("upgrade", "0118_policy_ad_manual_mvp")
             assert ADDED <= columns()
             assert "prepared" in event_kinds()

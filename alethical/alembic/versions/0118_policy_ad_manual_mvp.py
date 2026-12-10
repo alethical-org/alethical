@@ -2,8 +2,9 @@
 admin-prepared video ads.
 
 Additive only: 6 nullable columns on `policy_ad_revision`, 1 more allowed review
-event kind, and `payer_name` / `sponsor_type` become nullable because a written
-position is free and has no payer. Design: docs/architecture/policy-ads-system-design.md.
+event kind, `payer_name` / `sponsor_type` become nullable because a written position is
+free and has no payer, and `review_contact_name` becomes nullable because the form asks
+only for an email and another way to reach the buyer. Design: docs/architecture/policy-ads-system-design.md.
 """
 
 from alembic import op
@@ -51,6 +52,7 @@ def upgrade() -> None:
     op.create_check_constraint(op.f(_EVENT_KIND), "policy_ad_event", _NEW_KINDS)
     op.alter_column("policy_ad_revision", "payer_name", nullable=True)
     op.alter_column("policy_ad_revision", "sponsor_type", nullable=True)
+    op.alter_column("policy_ad_revision", "review_contact_name", nullable=True)
 
 
 def downgrade() -> None:
@@ -61,6 +63,11 @@ def downgrade() -> None:
         " sponsor_type = coalesce(sponsor_type, 'individual')"
         " WHERE payer_name IS NULL OR sponsor_type IS NULL"
     )
+    op.execute(
+        "UPDATE policy_ad_revision SET review_contact_name = ''"
+        " WHERE review_contact_name IS NULL"
+    )
+    op.alter_column("policy_ad_revision", "review_contact_name", nullable=False)
     op.alter_column("policy_ad_revision", "sponsor_type", nullable=False)
     op.alter_column("policy_ad_revision", "payer_name", nullable=False)
     op.execute("DELETE FROM policy_ad_event WHERE kind = 'prepared'")

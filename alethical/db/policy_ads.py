@@ -141,7 +141,7 @@ class PolicyAdRevision(Base):
     payer_name: Mapped[str | None] = mapped_column(String(300))
     sponsor_type: Mapped[str | None] = mapped_column(String(24))
     # Private: reviewers only, never public, never on a placement.
-    review_contact_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    review_contact_name: Mapped[Optional[str]] = mapped_column(String(200))
     review_contact_email: Mapped[str] = mapped_column(String(320), nullable=False)
     review_contact_phone: Mapped[Optional[str]] = mapped_column(String(40))
     supporting_file_ids: Mapped[list] = mapped_column(

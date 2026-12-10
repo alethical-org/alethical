@@ -97,7 +97,8 @@ class Profile(Strict):
 
 
 class Contact(Strict):
-    name: str = Field(min_length=1, max_length=200)
+    # The signed-off form asks only for Email and "Another way to reach you".
+    name: str | None = Field(default=None, min_length=1, max_length=200)
     email: EmailStr
     phone: str | None = Field(default=None, max_length=40)
     # "Another way to reach you (optional)": private, multiline, never public.

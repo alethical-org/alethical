@@ -183,7 +183,7 @@ def ad(**changes):
         "message": "Lower borrowing costs for families.",
         "payer_name": "Example Families Committee",
         "sponsor_type": "committee",
-        "review_contact": {"name": "Pat Reviewer", "email": CONTACT},
+        "review_contact": {"email": CONTACT},
     }
     body.update(changes)
     if body["request_type"] == "bill_written":

@@ -85,7 +85,9 @@ guide is written with the first screen that uses them (`.claude/rules/workflow.m
 
 All tables are new (migration `0117_policy_ads`, additive only). Migration
 `0118_policy_ad_manual_mvp` adds 6 nullable revision columns and the `prepared` event kind,
-and makes `payer_name` and `sponsor_type` nullable for free written positions (its downgrade
+makes `payer_name` and `sponsor_type` nullable for free written positions, and makes
+`review_contact_name` nullable because the form asks only for "Email" and "Another way to
+reach you (optional)" (its downgrade
 fills a written position's payer from its author, as an individual).
 
 | Table | Holds |
@@ -168,8 +170,8 @@ All under `/api/v1`. Errors are problem documents with a `type` ending in a
 Request body: `request_type`; `bill` {`bill_key`, `version_code`, `section_source_order`,
 `position`: `support`\|`oppose`}; `profile` {`kind`: `legislator`\|`candidate`, `id`};
 `message`; `print_format`; `payer_name` and `sponsor_type` (required on paid ads, absent on
-a written position); `review_contact` {`name`,
-`email`, `phone`, `other`}; `author` {`name`, `organization`} (written positions only, name
+a written position); `review_contact` {`email`,
+`other`, and optional `name` and `phone`, which the form does not ask for}; `author` {`name`, `organization`} (written positions only, name
 required); `supporting_file_ids` (up to 10); `video_file_id`. Finding the bill itself uses
 the existing bill search. Each list row and the request itself carry `placement`
 {`placement_number`, `state`} once approved, so the screen can say Live or Ended.

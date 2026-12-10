@@ -175,7 +175,7 @@ def _content(db: Session, owner: str, request_type: str, body: dict) -> dict:
         "print_format": body.get("print_format"),
         "payer_name": body.get("payer_name") or None,
         "sponsor_type": body.get("sponsor_type") if body.get("payer_name") else None,
-        "review_contact_name": body["review_contact"]["name"],
+        "review_contact_name": body["review_contact"].get("name") or None,
         "review_contact_email": body["review_contact"]["email"],
         "review_contact_phone": body["review_contact"].get("phone"),
         "review_contact_other": body["review_contact"].get("other") or None,
