@@ -848,6 +848,14 @@ function apiUrl(path: string) {
   return `${API_BASE_URL}${path}`;
 }
 
+/**
+ * A served media address such as `/api/v1/placements/1001/video`, on the API's own
+ * origin. Null when this deployment has no API configured.
+ */
+export function apiMediaUrl(path: string): string | null {
+  return configuredApiOrigin && path.startsWith('/api/') ? `${configuredApiOrigin}${path}` : null;
+}
+
 function publicApiUrl(path: string) {
   if (!API_BASE_URL) {
     throw new Error('Public API is not configured for this deployment.');

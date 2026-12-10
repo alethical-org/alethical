@@ -21,6 +21,7 @@ import {
   candidateAccountStyles,
 } from '../components/candidates/CandidateAccountControls';
 import { CandidateCampaignStatement } from '../components/candidates/CandidateClaimPanel';
+import { CandidatePositionsEditor } from '../components/policyAds/PositionsEditor';
 import {
   CandidateButton,
   CandidateLink,
@@ -2019,6 +2020,7 @@ function ManageContent({
           </View>
         ) : null}
       </View>
+      <CandidatePositionsEditor candidateId={candidateId} token={token} />
       <View
         style={{
           borderTopWidth: 1,

@@ -18,6 +18,10 @@ import { useDocumentTitle } from '../navigation/documentTitle';
 import type { RootScreenProps } from '../navigation/types';
 import { Footer, PageBackground, TopNav } from '../theme/primitives';
 import { NotFoundScreen } from './redesign/NotFoundScreen';
+import {
+  ProfileOwnSections,
+  ProfilePolicyAdsSection,
+} from '../components/policyAds/ProfileSections';
 
 const Preview = __DEV__
   ? lazy(() =>
@@ -120,6 +124,16 @@ export function CandidateProfileScreen(props: RootScreenProps<'CandidateProfile'
                 })
               }
             />
+            <ProfileOwnSections
+              topGap={28}
+              profile={{
+                kind: 'candidate',
+                id: current.record.candidate.id,
+                titleName: current.record.candidate.name,
+                shortName: current.record.candidate.name,
+              }}
+            />
+            <ProfilePolicyAdsSection kind="candidate" id={current.record.candidate.id} />
           </CandidateProfileContent>
         ) : (
           <View style={{ padding: 32, maxWidth: 760, width: '100%', alignSelf: 'center', flex: 1 }}>

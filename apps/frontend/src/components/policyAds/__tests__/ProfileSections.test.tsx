@@ -1,0 +1,172 @@
+// @vitest-environment jsdom
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.hoisted(() => {
+  (globalThis as { __DEV__?: boolean }).__DEV__ = false;
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+});
+const mocks = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  getProfileOwnContent: vi.fn(),
+  getProfilePolicyAds: vi.fn(),
+}));
+vi.mock('@react-navigation/native', () => ({
+  useNavigation: () => ({ navigate: mocks.navigate }),
+}));
+vi.mock('../../../data/profileContent', () => ({
+  getProfileOwnContent: mocks.getProfileOwnContent,
+  getProfilePolicyAds: mocks.getProfilePolicyAds,
+}));
+vi.mock('../../../data/api', () => ({
+  apiMediaUrl: (path: string) => `https://api.example.test${path}`,
+}));
+vi.mock('../../../data/policyAds', () => ({ countPlacementOnce: vi.fn() }));
+
+import {
+  LEGISLATOR_CONTACT_LINE,
+  LEGISLATOR_SOURCE_LINE,
+  legislatorSourceLine,
+} from '../../../lib/profileContent';
+import { LegislatorContactLine, ProfileOwnSections } from '../ProfileSections';
+
+let host: HTMLElement;
+let root: Root;
+
+beforeEach(() => {
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  mocks.getProfileOwnContent.mockReset();
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+async function render(node: React.ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  await act(async () => {
+    root.render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+const POSITION = {
+  id: 'p1',
+  issue: 'Consumer credit',
+  body: 'A position in the legislator’s own words.',
+  bill: { bill_key: '94-2026-HF5162', title: 'Credit card interest cap' },
+  published_at: '2026-10-20T15:00:00Z',
+  edited_at: null,
+  version: 1,
+};
+
+const VIDEO = {
+  filename: 'video.mp4',
+  posted_at: '2026-11-02T15:00:00Z',
+  transcript: 'Hello from the Capitol.',
+  has_captions: false,
+  video_path: '/api/v1/profiles/legislator/abc/own-video/media',
+  captions_path: null,
+  version: 1,
+};
+
+const LEGISLATOR = {
+  kind: 'legislator' as const,
+  id: 'abc',
+  titleName: 'Representative Example Member A',
+  shortName: 'Rep. Example Member A',
+};
+
+describe('staff-posted legislator content', () => {
+  it('keeps the source line in 1 template', () => {
+    expect(LEGISLATOR_SOURCE_LINE).toContain('{name}');
+    expect(legislatorSourceLine('Senator Example')).toBe(
+      'Confirmed as sent from Senator Example’s official legislative email. Its accuracy was not checked.',
+    );
+  });
+
+  it('prints the source line once under Positions and once under the video', async () => {
+    mocks.getProfileOwnContent.mockResolvedValue({
+      profile: { kind: 'legislator', id: 'abc' },
+      positions: [POSITION, { ...POSITION, id: 'p2', bill: null }],
+      own_video: VIDEO,
+    });
+    await render(<ProfileOwnSections profile={LEGISLATOR} />);
+    const line = legislatorSourceLine(LEGISLATOR.titleName);
+    const text = (selector: string) =>
+      [...host.querySelectorAll(selector)].map((node) => node.textContent);
+    const sectionText = (id: string) =>
+      host.querySelector(`#${id}`)?.closest('section')?.textContent ?? '';
+    expect(sectionText('positions').split(line).length - 1).toBe(1);
+    expect(sectionText('own-video').split(line).length - 1).toBe(1);
+    expect(text('#positions ~ div .ps-item p').filter((value) => value === line)).toEqual([]);
+    expect(host.textContent?.split(line).length).toBe(3);
+    expect(host.textContent).not.toContain('Managed by');
+    expect(host.textContent).not.toContain('authority to represent');
+    expect(host.querySelector('#positions')?.textContent).toBe('Positions');
+    expect(host.querySelector('#own-video')?.textContent).toBe(
+      'Video from Representative Example Member A',
+    );
+    expect(host.querySelector('.ps-bill')?.textContent).toBe('HF 5162');
+    expect(host.textContent).toContain('Published October 20, 2026');
+  });
+
+  it('shows nothing when the legislator has no own content', async () => {
+    mocks.getProfileOwnContent.mockResolvedValue({
+      profile: { kind: 'legislator', id: 'abc' },
+      positions: [],
+      own_video: null,
+    });
+    await render(<ProfileOwnSections profile={LEGISLATOR} />);
+    expect(host.textContent).toBe('');
+  });
+
+  it('offers a retry when positions fail to load', async () => {
+    mocks.getProfileOwnContent.mockRejectedValue(new Error('down'));
+    await render(<ProfileOwnSections profile={LEGISLATOR} />);
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      'Positions are unavailable',
+    );
+  });
+});
+
+describe('candidate owner content', () => {
+  it('keeps the authority line and never the legislator source line', async () => {
+    mocks.getProfileOwnContent.mockResolvedValue({
+      profile: { kind: 'candidate', id: 'c1' },
+      positions: [{ ...POSITION, bill: null }],
+      own_video: VIDEO,
+    });
+    await render(
+      <ProfileOwnSections
+        profile={{
+          kind: 'candidate',
+          id: 'c1',
+          titleName: 'Naomi Brekke',
+          shortName: 'Naomi Brekke',
+        }}
+      />,
+    );
+    expect(host.querySelector('.ps-foot p')?.textContent).toBe(
+      'Alethical verified this account’s authority to represent Naomi Brekke, not the accuracy of what it writes',
+    );
+    expect(host.textContent).not.toContain('official legislative email');
+    expect(host.textContent).toContain('Proposal, no bill');
+    // Candidates do not get the free video.
+    expect(host.querySelector('#own-video')).toBeNull();
+  });
+});
+
+it('the claim card names how a legislator adds their own words', async () => {
+  await render(<LegislatorContactLine />);
+  expect(host.querySelector('.pc-line')?.textContent).toBe(LEGISLATOR_CONTACT_LINE);
+  expect(host.querySelector('a')?.getAttribute('href')).toBe('/about/contact');
+});

@@ -75,9 +75,12 @@ export function SearchPageShell({
   onTerms,
   heroEndsWithRule,
   heroBottomPadding,
+  afterContent,
 }: {
   hero: ReactNode;
   children: ReactNode;
+  /** A full-width band between the white results panel and the footer. */
+  afterContent?: ReactNode;
   /** Modal/toast overlays, rendered outside the scroll so they stay pinned. */
   overlay?: ReactNode;
   openMenu: MenuKey | null;
@@ -167,6 +170,8 @@ export function SearchPageShell({
           <View style={styles.resultsSection}>
             <Container>{children}</Container>
           </View>
+
+          {afterContent}
 
           <Footer onPrivacy={onPrivacy} onTerms={onTerms} />
         </ScrollView>

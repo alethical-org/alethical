@@ -67,6 +67,12 @@ import { publicPageUrl } from '../../lib/share';
 import { buildLegislatorShareContent, legislatorPageMetadata } from '../../lib/screenPageMetadata';
 import { useDocumentTitle } from '../../navigation/documentTitle';
 import { useResponsive } from '../../hooks/useResponsive';
+import {
+  LegislatorContactLine,
+  ProfileOwnSections,
+  ProfilePolicyAdsSection,
+} from '../../components/policyAds/ProfileSections';
+import { legislatorTitleName } from '../../lib/profileContent';
 
 const isWeb = Platform.OS === 'web';
 const COLUMN_MAX = 640;
@@ -767,6 +773,16 @@ export function LegislatorProfileMobileScreen() {
                     </View>
                   ) : null}
 
+                  <ProfileOwnSections
+                    frame={sectionFrame}
+                    profile={{
+                      kind: 'legislator',
+                      id: leg.id,
+                      titleName: legislatorTitleName(leg.name, leg.chamber),
+                      shortName: legislatorDisplayName(leg.name, leg.chamber),
+                    }}
+                  />
+
                   {/* CHIEF-AUTHORED BILLS */}
                   <View style={styles.section}>
                     <View style={styles.column}>
@@ -902,6 +918,8 @@ export function LegislatorProfileMobileScreen() {
                     </View>
                   </View>
 
+                  <ProfilePolicyAdsSection kind="legislator" id={leg.id} frame={sectionFrame} />
+
                   {/* ON THE ROADMAP */}
                   <View style={styles.section}>
                     <View style={styles.column}>
@@ -929,6 +947,7 @@ export function LegislatorProfileMobileScreen() {
                             the bills you’ve worked on, and add your own context. Verified against
                             official legislative records.
                           </Text>
+                          <LegislatorContactLine />
                           <span aria-disabled={true} style={claimPreviewStyle}>
                             <ShieldCheck color={t.colors.brand.deep} />
                             <Text style={styles.claimBtnText}>Claim this profile</Text>
@@ -998,6 +1017,15 @@ export function LegislatorProfileMobileScreen() {
         content={shareContent}
       />
     </PageBackground>
+  );
+}
+
+/** A profile section in the phone and tablet column, drawn only when it has content. */
+function sectionFrame(children: React.ReactNode) {
+  return (
+    <View style={styles.section}>
+      <View style={styles.column}>{children}</View>
+    </View>
   );
 }
 

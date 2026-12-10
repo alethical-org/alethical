@@ -87,6 +87,7 @@ import { useFineHover } from '../../components/billDetail/interactions';
 import { FullTextTab } from '../../components/billDetail/FullTextTab';
 import { SuggestedQuestionChip } from '../../components/billDetail/CitationCard';
 import { BillDetailWebScreen } from './BillDetailWebScreen';
+import { BAND_SECTION_IDS, BillPolicyAdsBand } from '../../components/policyAds/BillPolicyAdsBand';
 
 // Bill Detail — mobile-first, single scrolling page
 // (docs/product-onboarding/bill-detail-guide.md).
@@ -308,6 +309,22 @@ function TextLink({
 
 // Section wrapper: full-bleed (so the sticky chip bar spans the width) with an
 // inner column capped for comfortable reading on wide viewports.
+/**
+ * A section's top in the scrolled content. On the web it is read from the page:
+ * content that arrives later above a section (the policy ads band) moves it
+ * without resizing it, so the offset its layout event reported goes stale.
+ */
+function sectionOffset(id: SectionId, reported: number, scrollY: number): number {
+  if (!isWeb || typeof document === 'undefined') return reported;
+  const node = document.getElementById(`sec-${id}`);
+  let scroller = node?.parentElement ?? null;
+  while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) {
+    scroller = scroller.parentElement;
+  }
+  if (!node || !scroller) return reported;
+  return node.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scrollY;
+}
+
 function Section({
   id,
   onLayout,
@@ -476,7 +493,9 @@ function BillDetailMobileScreen() {
     const y = e.nativeEvent.contentOffset.y + STICKY_OFFSET + 8;
     let current: SectionId = 'summary';
     for (const s of SECTIONS) {
-      if (offsets.current[s.id] <= y) current = s.id;
+      if (sectionOffset(s.id, offsets.current[s.id], e.nativeEvent.contentOffset.y) <= y) {
+        current = s.id;
+      }
     }
     setActive((prev) => (prev === current ? prev : current));
   }, []);
@@ -499,9 +518,15 @@ function BillDetailMobileScreen() {
 
   // The loading branch stays up until the separate votes request settles too.
   // A bill ID alone does not mean the destination sections are on the page.
+  // An address naming a policy ads section (#written-positions, #ads-support,
+  // #ads-oppose) is more exact than its ?tab=, and the band lands there itself.
+  const bandHash =
+    isWeb &&
+    typeof window !== 'undefined' &&
+    (BAND_SECTION_IDS as readonly string[]).includes(window.location.hash.slice(1));
   useInitialBillSectionJump(
     !billQuery.isLoading && !billQuery.isError ? bill?.id : undefined,
-    initialTab,
+    bandHash ? null : initialTab,
     jumpTo,
   );
 
@@ -1096,6 +1121,12 @@ function BillDetailMobileScreen() {
                   onAsk={goAsk}
                 />
               </Section>
+
+              {/* Policy ads and Alethical's own explainers, after the summary. */}
+              <BillPolicyAdsBand
+                billId={bill.id}
+                column={{ maxWidth: COLUMN_MAX, padding: 20, gap: PANEL_GAP }}
+              />
 
               {/* 4 — Actions */}
               <Section id="actions" onLayout={onSectionLayout}>

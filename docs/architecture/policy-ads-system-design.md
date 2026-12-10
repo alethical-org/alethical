@@ -30,9 +30,13 @@ shows a private contact path instead. Candidate owner access is unchanged.
 
 **Status:** backend built; the private bucket `policy-ad-files` exists and the API names
 it in `POLICY_AD_SUPABASE_BUCKET`. The root `vercel.json` allows video from the site itself,
-the API and that storage (`media-src`). Alethical.AI's screens are drawn and signed off; alethical.com's
-profile drawings are under review. No frontend calls these routes yet, so the reader-facing
-guide is written with the first screen that uses them (`.claude/rules/workflow.md` rule 6).
+the API and that storage (`media-src`). Alethical.AI's screens are drawn and signed off.
+On alethical.com the bill page's ads, the placement record page, the profile Positions,
+own video and Policy ads sections, and a candidate campaign's positions editor are built
+from the signed-off drawings; each has a plain-English guide:
+[bill pages](../product-onboarding/bill-page-policy-ads-guide.md),
+[placement records](../product-onboarding/placement-record-guide.md) and
+[profiles](../product-onboarding/profile-positions-and-ads-guide.md).
 
 ## 1. Rules every ad follows
 
@@ -242,8 +246,10 @@ safer side, and an unrecognised value falls back to the default.
 
 ## 6. Not built yet
 
-- The Alethical.AI request form and admin review screens, and the alethical.com profile
-  sections.
+- The Alethical.AI request form and admin review screens.
+- A **Policy** row on the placement record for a profile ad about a proposal with no bill.
+  A request carries no proposal name, so such a record shows neither a Bill nor a Policy
+  row.
 - Legislator profile claims ([issue 2618](https://github.com/alethical-org/alethical/issues/2618)):
   staff post legislators' content by hand (above), so legislators do not post it themselves.
 - Refunds or retries for a paid ad that never publishes: handled by hand, like payment.

@@ -96,6 +96,7 @@ const SearchBillsScreen = loadOnDemand(screenChunks.Bills, { kind: 'screen' });
 const SearchLegislatorsScreen = loadOnDemand(screenChunks.Legislators, { kind: 'screen' });
 const TrackedScreen = loadOnDemand(screenChunks.Tracked, { kind: 'screen' });
 const MailUploadScreen = loadOnDemand(screenChunks.MailUpload, { kind: 'screen' });
+const PlacementRecordScreen = loadOnDemand(screenChunks.PlacementRecord, { kind: 'screen' });
 const ContactUsScreen = loadOnDemand(screenChunks.ContactUs, { kind: 'screen' });
 type RailRouteName =
   | keyof MainTabParamList
@@ -638,6 +639,11 @@ export function RootNavigator() {
                 name="ContactUs"
                 component={ContactUsScreen}
                 options={{ headerShown: false, title: 'Contact us' }}
+              />
+              <Stack.Screen
+                name="PlacementRecord"
+                component={PlacementRecordScreen}
+                options={{ headerShown: false, title: 'Alethical placement record' }}
               />
               <Stack.Screen
                 name="NotFound"

@@ -58,6 +58,12 @@ import {
   splitOfficeAddress,
 } from '../../lib/legislatorProfile';
 import { SearchPageShell } from '../../components/search/searchPieces';
+import {
+  LegislatorContactLine,
+  ProfileOwnSections,
+  ProfilePolicyAdsSection,
+} from '../../components/policyAds/ProfileSections';
+import { legislatorTitleName } from '../../lib/profileContent';
 import { useHover, isWeb } from '../../components/billDetail/interactions';
 import { SharePopover } from '../../components/billDetail/SharePopover';
 import { publicPageUrl } from '../../lib/share';
@@ -323,6 +329,15 @@ export function LegislatorProfileWebScreen() {
           </View>
         ) : null}
 
+        <ProfileOwnSections
+          profile={{
+            kind: 'legislator',
+            id: legislator.id,
+            titleName: legislatorTitleName(legislator.name, chamberWord),
+            shortName: displayName,
+          }}
+        />
+
         <View>
           <View style={styles.authoredHead}>
             <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
@@ -361,6 +376,8 @@ export function LegislatorProfileWebScreen() {
             )}
           </View>
         </View>
+
+        <ProfilePolicyAdsSection kind="legislator" id={legislator.id} />
 
         <RoadmapZone legislatorName={displayName} vote={previewVote} />
       </View>
@@ -943,6 +960,7 @@ function RoadmapZone({ legislatorName, vote }: { legislatorName: string; vote?: 
             your biography, write up the bills you’ve worked on, and add your own context. Verified
             against official legislative records.
           </Text>
+          <LegislatorContactLine />
           <ClaimPreview />
         </View>
         <View style={styles.dashedCard}>
