@@ -701,7 +701,7 @@ test('A suspended ad’s schedule reads only, with a missing amount Not recorded
   assert.equal(await schedule.innerText().then((text) => text.includes('Nov 26, 2026')), true);
   await schedule.getByText('Not recorded').waitFor();
   assert.equal(await schedule.locator('input, button').count(), 0);
-  assert.equal(await page.getByRole('button', { name: 'Suspend' }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'Suspend', exact: true }).count(), 0);
   await shoot(page, 'schedule-suspended');
 });
 
