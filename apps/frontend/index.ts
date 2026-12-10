@@ -30,8 +30,17 @@ if (typeof document === 'undefined') {
   const prepare = isMailUpload
     ? import('./src/data/mailUpload').then(({ captureMailInvitation }) => captureMailInvitation())
     : Promise.resolve();
+  // A reader may scroll the served text before the app replaces it. Keep their
+  // place, in its own small file so the first download does not grow. It is
+  // ready before React draws; if it cannot load, the page draws without it.
+  const keepPlace = document.querySelector('#root > .page-snapshot')
+    ? import('./src/lib/snapshotReadingPosition')
+        .then(({ retainSnapshotReadingPosition }) => retainSnapshotReadingPosition())
+        .catch(() => undefined)
+    : undefined;
   void Promise.all([
     prepare,
+    keepPlace,
     preloadScreenForPath(isMailUpload ? pathname : `${pathname}${search}`),
   ]).then(() => registerRootComponent(App));
 }
