@@ -62,12 +62,16 @@ and every video on a profile pauses when the reader leaves or hides the page; se
 
 ## How a legislator adds their own words
 
-There is no legislator editor or upload. The **Claim this profile** card says: "To add your
-positions or a video to this profile, contact us from your official legislative email
-address. We confirm it with you and post your own words." with a **Contact us** link. The
-link opens the contact form with editable words naming the profile: subject "Positions or
-video for {Title Name}’s profile" and message "I’d like to add positions or a video to
-{Title Name}’s profile: {profile address}. I’m writing from the official legislative email
+There is no legislator editor or upload. Every legislator profile has its own white box
+saying: "To add your positions or a video to this profile, contact us from your official
+legislative email address. We confirm it with you and post your own words." with a
+**Contact us** link. The box sits right after the Positions and video sections. On a
+profile with neither, it sits in the same place: right after the official facts, such as
+Biography and Committees. Only the link inside it can be clicked. The **Claim this
+profile** card on the roadmap keeps its own words and has no contact sentence. The link
+opens the contact form with editable words naming the profile: subject "Positions or video
+for {Title Name}’s profile" and message "I’d like to add positions or a video to {Title
+Name}’s profile: {profile address}. I’m writing from the official legislative email
 address." The address carries only the purpose and the legislator's id.
 
 ## How a candidate campaign manages positions

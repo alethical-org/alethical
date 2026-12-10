@@ -44,7 +44,7 @@ import {
 } from '../../../lib/profileContent';
 import { BillPolicyAdsBand } from '../BillPolicyAdsBand';
 import {
-  LegislatorContactLine,
+  LegislatorContactBox,
   ProfileOwnSections,
   ProfilePolicyAdsSection,
 } from '../ProfileSections';
@@ -181,13 +181,17 @@ describe('candidate owner content', () => {
   });
 });
 
-it('the claim card names how a legislator adds their own words', async () => {
-  await render(<LegislatorContactLine legislatorId="example-member-a" />);
+it('the contact box names how a legislator adds their own words, and only its link acts', async () => {
+  await render(<LegislatorContactBox legislatorId="example-member-a" />);
   expect(host.querySelector('.pc-line')?.textContent).toBe(LEGISLATOR_CONTACT_LINE);
   // Only the trusted purpose and the profile's public id travel in the address.
   expect(host.querySelector('a')?.getAttribute('href')).toBe(
     '/about/contact?purpose=legislator-profile&legislator=example-member-a',
   );
+  // The box is a plain container: 1 link, no button role, no click handler of its own.
+  const box = host.querySelector('.pc-box')!;
+  expect(box.querySelectorAll('a, button, [role="button"], [tabindex]')).toHaveLength(1);
+  expect(box.getAttribute('role')).toBeNull();
 });
 
 describe('how a stance reads on each page', () => {

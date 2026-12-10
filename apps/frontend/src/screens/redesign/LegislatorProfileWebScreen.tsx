@@ -59,7 +59,7 @@ import {
 } from '../../lib/legislatorProfile';
 import { SearchPageShell } from '../../components/search/searchPieces';
 import {
-  LegislatorContactLine,
+  LegislatorContactBox,
   ProfileOwnSections,
   ProfilePolicyAdsSection,
 } from '../../components/policyAds/ProfileSections';
@@ -338,6 +338,10 @@ export function LegislatorProfileWebScreen() {
           }}
         />
 
+        {/* Right after Positions and video, or after the official facts when there are none;
+            the column's 24px gap plus 4 makes the drawn 28px above and below. */}
+        <LegislatorContactBox legislatorId={legislatorId} edgeGap={4} />
+
         <View>
           <View style={styles.authoredHead}>
             <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
@@ -379,7 +383,7 @@ export function LegislatorProfileWebScreen() {
 
         <ProfilePolicyAdsSection kind="legislator" id={legislator.id} />
 
-        <RoadmapZone legislatorId={legislatorId} legislatorName={displayName} vote={previewVote} />
+        <RoadmapZone legislatorName={displayName} vote={previewVote} />
       </View>
 
       {/* RIGHT COLUMN — contact / source of record */}
@@ -942,15 +946,7 @@ function SourceLink({
 }
 
 // --- On the roadmap zone (clearly not-live) ---
-function RoadmapZone({
-  legislatorId,
-  legislatorName,
-  vote,
-}: {
-  legislatorId: string;
-  legislatorName: string;
-  vote?: LegislatorVote;
-}) {
+function RoadmapZone({ legislatorName, vote }: { legislatorName: string; vote?: LegislatorVote }) {
   const { isDesktop } = useResponsive();
   return (
     <View style={styles.roadmap}>
@@ -968,7 +964,6 @@ function RoadmapZone({
             your biography, write up the bills you’ve worked on, and add your own context. Verified
             against official legislative records.
           </Text>
-          <LegislatorContactLine legislatorId={legislatorId} />
           <ClaimPreview />
         </View>
         <View style={styles.dashedCard}>

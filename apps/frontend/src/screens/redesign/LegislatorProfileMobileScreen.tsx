@@ -68,7 +68,7 @@ import { buildLegislatorShareContent, legislatorPageMetadata } from '../../lib/s
 import { useDocumentTitle } from '../../navigation/documentTitle';
 import { useResponsive } from '../../hooks/useResponsive';
 import {
-  LegislatorContactLine,
+  LegislatorContactBox,
   ProfileOwnSections,
   ProfilePolicyAdsSection,
 } from '../../components/policyAds/ProfileSections';
@@ -783,6 +783,15 @@ export function LegislatorProfileMobileScreen() {
                     }}
                   />
 
+                  {/* Right after Positions and video, or after the official facts when there
+                      are none; the sections' 16px plus 12 makes the drawn 28px above and
+                      below. */}
+                  <LegislatorContactBox
+                    legislatorId={legislatorId}
+                    frame={sectionFrame}
+                    edgeGap={12}
+                  />
+
                   {/* CHIEF-AUTHORED BILLS */}
                   <View style={styles.section}>
                     <View style={styles.column}>
@@ -947,7 +956,6 @@ export function LegislatorProfileMobileScreen() {
                             the bills you’ve worked on, and add your own context. Verified against
                             official legislative records.
                           </Text>
-                          <LegislatorContactLine legislatorId={legislatorId} />
                           <span aria-disabled={true} style={claimPreviewStyle}>
                             <ShieldCheck color={t.colors.brand.deep} />
                             <Text style={styles.claimBtnText}>Claim this profile</Text>
