@@ -1044,7 +1044,6 @@ def placement_record(db: Session, number: int) -> dict:
         "position": revision.position,
         "payer_name": revision.payer_name,
         "sponsor_type": revision.sponsor_type,
-        "author": _author(revision) if request.request_type == "bill_written" else None,
         "ad": {
             "message": published_message(revision, request.request_type),
             "print_format": revision.print_format,
