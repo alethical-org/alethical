@@ -120,7 +120,10 @@ spacing remains 36px, and phone suggestions push content down. Neither position
 changes with suggestion count. The introductory line is **See who’s running where
 you live in Minnesota**.
 
-Entry is 1 column on every band, at most 840px wide and centred. The address box,
+Entry is 1 column on every band, at most 840px wide and centred. Candidate profiles and
+person pages use the same 840px column inside the same gutters, so their edges line up
+with the entry form on computer and tablet; long research text inside them stays at most
+620px wide so lines remain readable. The address box,
 **Find** and **Use my location** share 1 row on computer and tablet; on phones they
 stack, each full width. The decorative Minnesota outline sits below the source line,
 centred, 40px below it: 200 × 220 on computer and tablet, 160 × 176 on phones.
