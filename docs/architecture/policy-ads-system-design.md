@@ -186,7 +186,7 @@ the existing bill search. Each list row and the request itself carry `placement`
 | `POST /admin/policy-ads/requests/{id}/files?kind=video\|captions&filename=` | Upload the prepared video or caption file for a customer's video ad, as the raw request body (201) |
 | `POST /admin/policy-ads/requests/{id}/prepare` | Set a video ad's public wording, with an optional video and caption file (no video: text only); a new revision that goes back to review; refused with 409 `policy-ads-live` once the placement has started; needs `expected_revision` |
 | `POST /admin/policy-ads/requests/{id}/suspend` | Suspend a live ad with a recorded reason |
-| `PATCH /admin/policy-ads/placements/{number}` | Set first day, last day or amount paid; a placement that has started keeps its first day, and a stopped placement's dates stay as they ran, so a record the public has seen cannot be hidden |
+| `PATCH /admin/policy-ads/placements/{number}` | Set first day, last day or amount paid; approval never starts an ad, because price and payment are arranged after approval, so an approved ad stays scheduled until staff set its first day here; a placement that has started keeps its first day, and a stopped placement's dates stay as they ran, so a record the public has seen cannot be hidden |
 | `GET /admin/policy-ads/files/{id}` | A 5-minute link to any request's file |
 | `GET /admin/policy-ads/settings` | The current value of every open setting (§5) |
 | `GET /admin/policy-ads/own-videos` | Legislators' own videos held for review, with a 5-minute review link |

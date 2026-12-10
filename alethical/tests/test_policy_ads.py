@@ -1073,3 +1073,61 @@ def test_staff_post_a_legislators_own_words_and_no_one_else_can(world):
         headers=OWNER,
     )
     assert own.status_code == 201, own.text
+
+
+def test_staff_schedule_an_approved_ad_and_live_terms_stay_put(world):
+    client = world["client"]
+    approved = decide(client, submit(client))
+    (placement,) = approved["placements"]
+    number = placement["placement_number"]
+    # Approval alone never starts an ad: payment is arranged after approval.
+    assert placement["state"] == "scheduled"
+    assert bill_ads(client)["support"] == []
+    path = f"{ADMIN}/placements/{number}"
+    today = policy_ads.today()
+    backwards = client.patch(
+        path,
+        json={
+            "runs_from": today.isoformat(),
+            "runs_until": (today - timedelta(days=1)).isoformat(),
+        },
+        headers=ADMIN_AUTH,
+    )
+    assert backwards.status_code == 422
+    scheduled = client.patch(
+        path,
+        json={
+            "runs_from": today.isoformat(),
+            "runs_until": (today + timedelta(days=30)).isoformat(),
+            "amount_paid_cents": 240000,
+        },
+        headers=ADMIN_AUTH,
+    )
+    assert scheduled.status_code == 200, scheduled.text
+    record = client.get(f"/api/v1/placements/{number}").json()["data"]
+    assert record["state"] == "running"
+    assert record["runs_until"] == (today + timedelta(days=30)).isoformat()
+    assert record["amount_paid_cents"] == 240000
+    # Running: the start stays; the last day and amount can still be recorded.
+    moved = client.patch(
+        path,
+        json={"runs_from": (today + timedelta(days=2)).isoformat()},
+        headers=ADMIN_AUTH,
+    )
+    assert moved.status_code == 409
+    paid = client.patch(path, json={"amount_paid_cents": 250000}, headers=ADMIN_AUTH)
+    assert paid.status_code == 200, paid.text
+    client.post(
+        f"{ADMIN}/requests/{approved['id']}/suspend",
+        json={"expected_revision": approved["revision_number"], "reason": "Stop."},
+        headers=ADMIN_AUTH,
+    )
+    stopped = client.patch(
+        path,
+        json={"runs_until": (today + timedelta(days=60)).isoformat()},
+        headers=ADMIN_AUTH,
+    )
+    assert stopped.status_code == 409
+    record = client.get(f"/api/v1/placements/{number}").json()["data"]
+    assert record["state"] == "suspended"
+    assert record["runs_until"] == (today + timedelta(days=30)).isoformat()
