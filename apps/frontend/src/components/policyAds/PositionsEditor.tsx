@@ -49,7 +49,7 @@ export function CandidatePositionsEditor({
   const billRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
-  const issues = useIssueNames(editing?.issue);
+  const { names: issues, failed: issuesFailed, retry: retryIssues } = useIssueNames(editing?.issue);
   const chosenIssue = issue || issues[0] || '';
 
   const load = useCallback(
@@ -100,7 +100,8 @@ export function CandidatePositionsEditor({
   };
 
   const save = async () => {
-    if (busy) return;
+    // Nothing saves without an issue; the list may still be loading or have failed.
+    if (busy || !chosenIssue) return;
     const text = body.trim();
     if (!text) {
       setBodyError(true);
@@ -115,7 +116,14 @@ export function CandidatePositionsEditor({
       let billKey: string | null = null;
       if (bill.trim()) {
         const number = billNumberFromInput(bill);
-        billKey = number ? await findBillKey(number) : null;
+        // An unchanged Bill keeps the bill the position already names: a bare number
+        // looks up the current regular session, which would move a position about an
+        // older Legislature's or a special session's bill.
+        const kept =
+          editing?.bill && number === billNumberFromId(editing.bill.bill_key)
+            ? editing.bill.bill_key
+            : null;
+        billKey = kept ?? (number ? await findBillKey(number) : null);
         if (!billKey) {
           setBillError(true);
           billRef.current?.focus();
@@ -283,6 +291,16 @@ export function CandidatePositionsEditor({
                   />
                 </svg>
               </div>
+              {issuesFailed ? (
+                <div role="alert" className="pe-alert">
+                  <span className="pe-alert-text pe-alert-small">
+                    We couldn’t complete this request
+                  </span>
+                  <button type="button" className="pe-btn" onClick={retryIssues}>
+                    Try again
+                  </button>
+                </div>
+              ) : null}
             </div>
             <div className="pe-field">
               <label htmlFor={`${ids}-bill`} className="pe-label">
@@ -341,7 +359,7 @@ export function CandidatePositionsEditor({
               <button
                 type="button"
                 className="pe-btn pe-primary"
-                aria-disabled={busy ? true : undefined}
+                aria-disabled={busy || !chosenIssue ? true : undefined}
                 onClick={() => void save()}
               >
                 {saving ? <span className="pe-spinner pe-spinner-dark" aria-hidden="true" /> : null}
@@ -381,22 +399,25 @@ function FieldError({ id, message }: { id: string; message: string }) {
 }
 
 /** The site's own issue names (the /bills issue list), plus the one being edited if it is not among them. */
-function useIssueNames(current: string | undefined): string[] {
+function useIssueNames(current: string | undefined) {
   const [areas, setAreas] = useState<PolicyArea[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
+    setFailed(false);
     listPolicyAreasFromApi(undefined, 'legislature').then(
       (list) => live && setAreas(list),
-      () => {},
+      () => live && setFailed(true),
     );
     return () => {
       live = false;
     };
-  }, []);
+  }, [attempt]);
   const names = areas.map((area) => titleCaseIssue(area.name));
   const unique = [...new Set(names)].sort((a, b) => a.localeCompare(b));
   if (current && !unique.includes(current)) unique.unshift(current);
-  return unique;
+  return { names: unique, failed, retry: () => setAttempt((count) => count + 1) };
 }
 
 const EDITOR_CSS = `

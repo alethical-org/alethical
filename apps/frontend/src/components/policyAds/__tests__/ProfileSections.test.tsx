@@ -13,10 +13,17 @@ const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   getProfileOwnContent: vi.fn(),
   getProfilePolicyAds: vi.fn(),
+  useBillPolicyAds: vi.fn(),
 }));
-vi.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ navigate: mocks.navigate }),
-}));
+vi.mock('@react-navigation/native', async () => {
+  const { createContext } = await import('react');
+  // Outside a navigator the players have no screen to follow, as on a plain page.
+  return {
+    useNavigation: () => ({ navigate: mocks.navigate }),
+    NavigationContext: createContext(undefined),
+    NavigationRouteContext: createContext(undefined),
+  };
+});
 vi.mock('../../../data/profileContent', () => ({
   getProfileOwnContent: mocks.getProfileOwnContent,
   getProfilePolicyAds: mocks.getProfilePolicyAds,
@@ -24,14 +31,23 @@ vi.mock('../../../data/profileContent', () => ({
 vi.mock('../../../data/api', () => ({
   apiMediaUrl: (path: string) => `https://api.example.test${path}`,
 }));
-vi.mock('../../../data/policyAds', () => ({ countPlacementOnce: vi.fn() }));
+vi.mock('../../../data/policyAds', () => ({
+  countPlacementOnce: vi.fn(),
+  pageViews: { current: () => 0, subscribe: () => () => {} },
+}));
+vi.mock('../../../hooks/usePolicyAds', () => ({ useBillPolicyAds: mocks.useBillPolicyAds }));
 
 import {
   LEGISLATOR_CONTACT_LINE,
   LEGISLATOR_SOURCE_LINE,
   legislatorSourceLine,
 } from '../../../lib/profileContent';
-import { LegislatorContactLine, ProfileOwnSections } from '../ProfileSections';
+import { BillPolicyAdsBand } from '../BillPolicyAdsBand';
+import {
+  LegislatorContactLine,
+  ProfileOwnSections,
+  ProfilePolicyAdsSection,
+} from '../ProfileSections';
 
 let host: HTMLElement;
 let root: Root;
@@ -166,7 +182,77 @@ describe('candidate owner content', () => {
 });
 
 it('the claim card names how a legislator adds their own words', async () => {
-  await render(<LegislatorContactLine />);
+  await render(<LegislatorContactLine legislatorId="example-member-a" />);
   expect(host.querySelector('.pc-line')?.textContent).toBe(LEGISLATOR_CONTACT_LINE);
-  expect(host.querySelector('a')?.getAttribute('href')).toBe('/about/contact');
+  // Only the trusted purpose and the profile's public id travel in the address.
+  expect(host.querySelector('a')?.getAttribute('href')).toBe(
+    '/about/contact?purpose=legislator-profile&legislator=example-member-a',
+  );
+});
+
+describe('how a stance reads on each page', () => {
+  const ad = (number: number, position: 'support' | 'oppose', requestType = 'bill_video') => ({
+    placement_number: number,
+    record_path: requestType === 'bill_written' ? null : `/placements/${number}`,
+    request_type: requestType,
+    position,
+    message: 'Words of the ad.',
+    payer_name: 'Sample Payer',
+    author: requestType === 'bill_written' ? { name: 'A Writer', organization: null } : null,
+    bill: { bill_key: '94-2026-HF5162' },
+    video_path: null,
+    captions_path: null,
+  });
+
+  it('a profile ad card reads "Ad supports HF 5162" or "Ad opposes HF 5162"', async () => {
+    mocks.getProfilePolicyAds.mockResolvedValue({
+      profile: { kind: 'legislator', id: 'example-member-a' },
+      policy_ads: [ad(1001, 'support'), ad(1002, 'oppose')],
+    });
+    await render(<ProfilePolicyAdsSection kind="legislator" id="example-member-a" />);
+    expect([...host.querySelectorAll('.ps-ad-subject')].map((node) => node.textContent)).toEqual([
+      'Ad supports HF 5162',
+      'Ad opposes HF 5162',
+    ]);
+  });
+
+  it('bill page cards keep their wording, with no "Ad supports" line', async () => {
+    mocks.useBillPolicyAds.mockReturnValue({
+      isSuccess: true,
+      data: {
+        bill_key: '94-2026-HF1',
+        support: [ad(1001, 'support')],
+        oppose: [ad(1002, 'oppose')],
+        written_positions: [
+          ad(1004, 'support', 'bill_written'),
+          ad(1005, 'oppose', 'bill_written'),
+        ],
+      },
+    });
+    await render(<BillPolicyAdsBand billId="94-2026-HF1" />);
+    const headings = [...host.querySelectorAll('h2, h3')].map((node) => node.textContent);
+    expect(headings).toEqual(
+      expect.arrayContaining(['Ads that support this bill', 'Ads that oppose this bill']),
+    );
+    expect(
+      [...host.querySelectorAll('.pa-written .pa-pill')].map((node) => node.textContent),
+    ).toEqual(['Supports', 'Opposes']);
+    expect(host.textContent).not.toContain('Ad supports');
+    expect(host.textContent).not.toContain('Ad opposes');
+  });
+
+  it('prints an address in a written position as plain text, never a link', async () => {
+    const written = {
+      ...ad(1006, 'support', 'bill_written'),
+      message: 'Read more at https://example.com/rates or www.example.org today.',
+    };
+    mocks.useBillPolicyAds.mockReturnValue({
+      isSuccess: true,
+      data: { bill_key: '94-2026-HF1', support: [], oppose: [], written_positions: [written] },
+    });
+    await render(<BillPolicyAdsBand billId="94-2026-HF1" />);
+    const box = host.querySelector('.pa-written')!;
+    expect(box.querySelector('.pa-message')?.textContent).toBe(written.message);
+    expect(box.querySelectorAll('a')).toHaveLength(0);
+  });
 });

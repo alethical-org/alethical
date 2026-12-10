@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { countPlacementOnce } from '../../data/policyAds';
+import { beginPageView, countPlacementOnce } from '../../data/policyAds';
 import { pathForRoute, stateFromPathname } from '../../navigation/webRoutes';
 import {
   alethicalExplainers,
+  createLeftPositions,
   createPlaybackRegistry,
   formatAmountPaid,
   formatPlacementStatus,
@@ -298,17 +299,48 @@ describe('1 video at a time', () => {
 describe('counting', () => {
   it('reports shown and opened once per page view', () => {
     const report = vi.fn();
-    countPlacementOnce(1001, 'shown', '/bills/94-2026-HF5162', report);
-    countPlacementOnce(1001, 'shown', '/bills/94-2026-HF5162', report);
-    countPlacementOnce(1001, 'opened', '/bills/94-2026-HF5162', report);
-    countPlacementOnce(1002, 'shown', '/bills/94-2026-HF5162', report);
+    beginPageView();
+    countPlacementOnce(1001, 'shown', report);
+    countPlacementOnce(1001, 'shown', report);
+    countPlacementOnce(1001, 'opened', report);
+    countPlacementOnce(1002, 'shown', report);
     expect(report.mock.calls).toEqual([
       [1001, 'shown'],
       [1001, 'opened'],
       [1002, 'shown'],
     ]);
-    countPlacementOnce(1001, 'shown', '/placements/1001', report);
-    countPlacementOnce(1001, 'shown', '/bills/94-2026-HF5162', report);
-    expect(report).toHaveBeenCalledTimes(5);
+  });
+
+  it('counts a bill again when the reader comes back to it from a page with no ads', () => {
+    const report = vi.fn();
+    // The bill page, then Home (which counts nothing), then the same bill again.
+    beginPageView();
+    countPlacementOnce(1001, 'shown', report);
+    beginPageView();
+    countPlacementOnce(1001, 'shown', report);
+    expect(report.mock.calls).toEqual([
+      [1001, 'shown'],
+      [1001, 'shown'],
+    ]);
+  });
+});
+
+describe('where a video was left', () => {
+  it('hands the place back once, to the same video on the same page', () => {
+    const left = createLeftPositions();
+    left.remember('/bills/94-2026-HF5162', 'borrowing-costs.mp4', 12.5);
+    expect(left.take('/bills/94-2026-HF5162', 'other.mp4')).toBeNull();
+    expect(left.take('/legislators/a', 'borrowing-costs.mp4')).toBeNull();
+    expect(left.take('/bills/94-2026-HF5162', 'borrowing-costs.mp4')).toBe(12.5);
+    // Once used, a later visit starts from the beginning.
+    expect(left.take('/bills/94-2026-HF5162', 'borrowing-costs.mp4')).toBeNull();
+  });
+
+  it('keeps nothing for a video that never started', () => {
+    const left = createLeftPositions();
+    left.remember('/bills/x', 'a.mp4', 0);
+    left.remember('/bills/x', 'b.mp4', Number.NaN);
+    expect(left.take('/bills/x', 'a.mp4')).toBeNull();
+    expect(left.take('/bills/x', 'b.mp4')).toBeNull();
   });
 });

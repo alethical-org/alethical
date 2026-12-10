@@ -1,4 +1,4 @@
-<!-- describes: apps/frontend/src/components/policyAds/ProfileSections.tsx, apps/frontend/src/components/policyAds/PositionsEditor.tsx, apps/frontend/src/lib/profileContent.ts, apps/frontend/src/data/profileContent.ts, apps/frontend/src/screens/redesign/LegislatorProfileWebScreen.tsx, apps/frontend/src/screens/redesign/LegislatorProfileMobileScreen.tsx, apps/frontend/src/screens/CandidateProfileScreen.tsx, apps/frontend/src/screens/CandidateAccountScreens.tsx -->
+<!-- describes: apps/frontend/src/components/policyAds/ProfileSections.tsx, apps/frontend/src/components/policyAds/PositionsEditor.tsx, apps/frontend/src/lib/profileContent.ts, apps/frontend/src/data/profileContent.ts, apps/frontend/src/screens/redesign/LegislatorProfileWebScreen.tsx, apps/frontend/src/screens/redesign/LegislatorProfileMobileScreen.tsx, apps/frontend/src/screens/CandidateProfileScreen.tsx, apps/frontend/src/screens/CandidateAccountScreens.tsx, apps/frontend/src/hooks/useContactProfile.ts -->
 
 # How positions, own videos and policy ads work on profiles
 
@@ -16,14 +16,13 @@ positions on its manage page.
 - **Candidate profile** (`/candidates/{id}`): after the official facts and the campaign
   statement come **Positions**, then **Policy ads** last. Candidates have no own video.
 - Each section is left out when it has nothing to show.
-- Addresses: `#positions`, `#own-video` and `#policy-ads` jump to each section.
 
 ## Positions
 
 Positions are grouped under their issue. Each shows a bill label such as **HF 5162** (a
 link to the bill) or **Proposal, no bill**, the date ("Published October 20, 2026", or
-"Edited {date}" once changed), the words, and **Report this**, which opens the Contact us
-page. One line closes the section, once, under all the positions:
+"Edited {date}" once changed), the words, and **Report this**. One line closes the section, once, under all the
+positions:
 
 - Legislator: "Confirmed as sent from {Title Name}’s official legislative email. Its
   accuracy was not checked." There is no "Managed by" line. The wording lives in 1
@@ -33,6 +32,16 @@ page. One line closes the section, once, under all the positions:
 
 While positions load, grey bars show. If they cannot load, the page says "Positions are
 unavailable" with **Try again**.
+
+**Report this** opens the Contact us form with editable words about that one position. The
+address carries only the purpose, the profile's id and the position's id; the form reads the
+words from the profile's own records. The subject is "Report a position on {Name}’s
+profile" and the message is "I’m reporting this position on {Name}’s profile ({profile
+address}): “{opening words}…” under {Issue}, published {date}. What’s wrong: ". The opening
+words stop at a word near 80 characters; a shorter position is quoted whole, with no "…".
+If the profile or the position cannot be read (a removed position, an unknown id or a failed
+load), the form opens blank, as the footer's Contact us does. See
+[the Contact us guide](contact-us-guide.md).
 
 ## Video from {Title Name}
 
@@ -44,17 +53,22 @@ it.
 ## Policy ads
 
 Paid ads booked on the profile, 1 column on a phone and 2 from tablet up. Each card shows
-the ad (a video, or the ad's message in a bordered box with no player), "Supports HF 5162"
-or "Opposes HF 5162" when the ad names a bill, **Paid for by** and the payer, and
-**Placement record**. They are counted as shown and opened exactly like bill-page ads; see
+the ad (a video, or the ad's message in a bordered box with no player), "Ad supports HF 5162"
+or "Ad opposes HF 5162" when the ad names a bill (the word "Ad" keeps it from reading as the
+profile's own stance), **Paid for by** and the payer, and
+**Placement record**. They are counted as shown and opened exactly like bill-page ads,
+and every video on a profile pauses when the reader leaves or hides the page; see
 [the bill page guide](bill-page-policy-ads-guide.md).
 
 ## How a legislator adds their own words
 
 There is no legislator editor or upload. The **Claim this profile** card says: "To add your
 positions or a video to this profile, contact us from your official legislative email
-address. We confirm it with you and post your own words." with a **Contact us** link to the
-general contact form.
+address. We confirm it with you and post your own words." with a **Contact us** link. The
+link opens the contact form with editable words naming the profile: subject "Positions or
+video for {Title Name}’s profile" and message "I’d like to add positions or a video to
+{Title Name}’s profile: {profile address}. I’m writing from the official legislative email
+address." The address carries only the purpose and the legislator's id.
 
 ## How a candidate campaign manages positions
 
@@ -63,8 +77,13 @@ the approved profile claim, the **Positions** section sits after the campaign st
 
 - The list of current positions, each with **Edit** and **Remove**, or "No positions yet".
 - **Add a position** (or **Edit position** while editing): **Issue**, chosen from the
-  site's issue list on `/bills`; **Bill (optional)**, a House or Senate file number such as
+  site's issue list on `/bills` (if that list cannot load, the field shows "We couldn’t
+  complete this request" with **Try again**, and **Save position** does nothing until an
+  issue can be chosen); **Bill (optional)**, a House or Senate file number such as
   HF 5162; **Position**, up to 2,000 characters; **Save position** and **Cancel**.
+- Editing a position with its Bill left unchanged keeps the exact bill it names, even
+  one from an earlier Legislature or a special session; a changed Bill is looked up again
+  in the current Legislature's regular session.
 - A bill Alethical does not hold shows "We don’t hold that bill. Check the number or leave
   Bill empty" under the Bill field, and nothing is saved.
 - While saving, the button reads "Saving position…". A failed save keeps the text and shows

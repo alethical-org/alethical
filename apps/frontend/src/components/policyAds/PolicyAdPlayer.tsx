@@ -1,14 +1,25 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { NavigationContext, NavigationRouteContext } from '@react-navigation/native';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
-import { countPlacementOnce } from '../../data/policyAds';
-import { pagePlayback, playLabel, type PlaySubject } from '../../lib/policyAds';
+import { countPlacementOnce, pageViews } from '../../data/policyAds';
+import { leftPositions, pagePlayback, playLabel, type PlaySubject } from '../../lib/policyAds';
+import { pathForRoute } from '../../navigation/webRoutes';
 
 /**
  * The shared video player for policy ads and Alethical's own explainers
  * (docs/product-onboarding/bill-page-policy-ads-guide.md). A native video with
  * the drawn control bar: Play or Pause, progress, Captions and Full screen. It
  * never plays on its own, loads only the video's details until asked, and only
- * 1 video on the page plays at a time.
+ * 1 video on the page plays at a time. Leaving the page or hiding it pauses the
+ * video; coming Back finds it paused at the same place.
  */
 export function PolicyAdPlayer({
   video,
@@ -44,6 +55,48 @@ export function PolicyAdPlayer({
       }),
     [id],
   );
+
+  // The app keeps a page drawn under the next one, so a video there would play on
+  // out of sight. The screen's blur pauses it; Back draws the page again, so the
+  // place is kept by page address and handed to the new player.
+  const navigation = useContext(NavigationContext);
+  const route = useContext(NavigationRouteContext);
+  const page = route
+    ? pathForRoute({ name: route.name as never, params: route.params as Record<string, unknown> })
+    : null;
+  const resumeAt = useRef<number | null>(null);
+  if (page !== null && resumeAt.current === null)
+    resumeAt.current = leftPositions.take(page, video) ?? -1;
+  useEffect(() => {
+    if (!navigation || page === null) return;
+    const leave = () => {
+      const node = videoRef.current;
+      if (!node) return;
+      if (!node.ended) leftPositions.remember(page, video, node.currentTime);
+      node.pause();
+    };
+    const unsubscribe = navigation.addListener('blur', leave);
+    // Shown again without a redraw, the player still holds its place itself.
+    const unsubscribeFocus = navigation.addListener('focus', () => {
+      leftPositions.take(page, video);
+    });
+    return () => {
+      unsubscribe();
+      unsubscribeFocus();
+      // Leaving by redrawing the whole app (as Back does) removes the page without a blur.
+      if (videoRef.current && !videoRef.current.paused) leave();
+    };
+  }, [navigation, page, video]);
+
+  // A hidden browser tab or window pauses it too; showing it again does not play.
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const hide = () => {
+      if (document.visibilityState === 'hidden') videoRef.current?.pause();
+    };
+    document.addEventListener('visibilitychange', hide);
+    return () => document.removeEventListener('visibilitychange', hide);
+  }, []);
 
   // A track starts "disabled" in some browsers until it is told otherwise.
   const applyCaptions = useCallback((on: boolean) => {
@@ -126,7 +179,16 @@ export function PolicyAdPlayer({
           onPause={() => setStatus((now) => (now === 'error' ? now : 'idle'))}
           onEnded={() => setStatus('idle')}
           onError={() => setStatus('error')}
-          onLoadedMetadata={() => applyCaptions(captionsOn)}
+          onLoadedMetadata={(event) => {
+            applyCaptions(captionsOn);
+            const node = event.currentTarget;
+            const at = resumeAt.current ?? -1;
+            if (at > 0 && at < node.duration) {
+              node.currentTime = at;
+              setProgress(at / node.duration);
+            }
+            resumeAt.current = -1;
+          }}
           onTimeUpdate={(event) => {
             const node = event.currentTarget;
             setProgress(node.duration > 0 ? Math.min(1, node.currentTime / node.duration) : 0);
@@ -223,9 +285,14 @@ export function PolicyAdPlayer({
 /** Report a paid ad as shown once at least half of its card is on screen. */
 export function useShownCount(number: number | null) {
   const ref = useRef<HTMLElement | null>(null);
+  // A new page view looks at every card again.
+  const view = useSyncExternalStore(pageViews.subscribe, pageViews.current, pageViews.current);
+  // A page drawn underneath another one is not being shown.
+  const navigation = useContext(NavigationContext);
   useEffect(() => {
     const node = ref.current;
     if (number === null || !node || typeof IntersectionObserver === 'undefined') return;
+    if (navigation && !navigation.isFocused()) return;
     const observer = new IntersectionObserver(
       (entries) => {
         // isIntersecting alone is true for a thin edge on the first observation; a
@@ -239,7 +306,7 @@ export function useShownCount(number: number | null) {
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [number]);
+  }, [number, view, navigation]);
   return ref;
 }
 

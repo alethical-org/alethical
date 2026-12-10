@@ -123,15 +123,31 @@ export function ProfileOwnSections({
           </button>
         </div>
       ) : null}
-      {positions.length ? <Positions positions={positions} footer={footer} /> : null}
+      {positions.length ? (
+        <Positions positions={positions} footer={footer} profile={profile} />
+      ) : null}
       {video ? <OwnVideo video={video} profile={profile} footer={footer} /> : null}
     </div>,
   );
 }
 
 /** The box ends with 1 footer line: the source line, or the candidate's authority line. */
-function Positions({ positions, footer }: { positions: ProfilePosition[]; footer: string }) {
+function Positions({
+  positions,
+  footer,
+  profile,
+}: {
+  positions: ProfilePosition[];
+  footer: string;
+  profile: ProfileIdentity;
+}) {
   const navigation = useNavigation<any>();
+  // Each Report this names its own position by id; the form reads the words itself.
+  const reportParams = (position: ProfilePosition) => ({
+    purpose: 'report-position' as const,
+    [profile.kind]: profile.id,
+    position: position.id,
+  });
   return (
     <section aria-labelledby="positions" className="ps-box">
       <div className="ps-pad">
@@ -170,10 +186,12 @@ function Positions({ positions, footer }: { positions: ProfilePosition[]; footer
                     <div>
                       <a
                         className="ps-report"
-                        href={routePath.contactUs()}
+                        href={routePath.contactUs(reportParams(position))}
                         aria-label={`Report this position on ${group.issue.toLowerCase()}`}
                         onClick={(event) =>
-                          inAppClick(event, () => navigation.navigate('ContactUs'))
+                          inAppClick(event, () =>
+                            navigation.navigate('ContactUs', reportParams(position)),
+                          )
                         }
                       >
                         Report this
@@ -332,8 +350,11 @@ function ProfileAd({ ad }: { ad: PublicPolicyAd }) {
  * Inside the legislator profile's "Claim this profile" card: how a legislator gets
  * their own positions or video posted. Staff post them by hand; there is no editor.
  */
-export function LegislatorContactLine() {
+export function LegislatorContactLine({ legislatorId }: { legislatorId: string }) {
   const navigation = useNavigation<any>();
+  // The form starts with editable words naming this profile; the address carries only
+  // the trusted purpose and the profile's public id.
+  const params = { purpose: 'legislator-profile' as const, legislator: legislatorId };
   return (
     <div className="pa-root">
       <style>{POLICY_AD_CSS + CONTACT_CSS}</style>
@@ -341,8 +362,8 @@ export function LegislatorContactLine() {
       <div className="pc-link-row">
         <a
           className="pa-link pc-link"
-          href={routePath.contactUs()}
-          onClick={(event) => inAppClick(event, () => navigation.navigate('ContactUs'))}
+          href={routePath.contactUs(params)}
+          onClick={(event) => inAppClick(event, () => navigation.navigate('ContactUs', params))}
         >
           <ArrowLinkText first="Contact" last="us" />
         </a>

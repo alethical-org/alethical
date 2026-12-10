@@ -1,6 +1,11 @@
 import { eventIndexBySlug, PUBLISHED_EVENT_INDEX } from '../lib/eventsIndex';
 import { candidatePreviewEnabled } from '../lib/candidateLookupAvailability';
-import { contactPurpose, type ContactPurpose } from '../lib/contactPurposes';
+import {
+  contactPurpose,
+  contactRecordIds,
+  type ContactPurpose,
+  type ContactRecordIds,
+} from '../lib/contactPurposes';
 import { campaignMoneyYear } from '../lib/campaignMoneyYears';
 import { registrationNumberFromSlug } from '../lib/committeeRoute';
 import { paymentNameRole } from '../lib/paymentNameRoute';
@@ -96,7 +101,7 @@ type WebRouteTarget =
   | { kind: 'services' }
   | { kind: 'mailUpload' }
   | { kind: 'placement'; number: string }
-  | { kind: 'contactUs'; article?: string; purpose?: ContactPurpose }
+  | ({ kind: 'contactUs'; article?: string; purpose?: ContactPurpose } & ContactRecordIds)
   | { kind: 'confirmEmail' }
   | { kind: 'resetPassword' }
   | { kind: 'chatSession'; params: RootStackParamList['ChatSession'] }
@@ -433,7 +438,12 @@ export function targetFromPathname(pathname: string): WebRouteTarget {
   if (segments.length === 2 && segments[0] === 'about' && segments[1] === 'contact') {
     const article = searchParams.get('article') || undefined;
     const purpose = contactPurpose(searchParams.get('purpose'));
-    return { kind: 'contactUs', ...(article ? { article } : {}), ...(purpose ? { purpose } : {}) };
+    return {
+      kind: 'contactUs',
+      ...(article ? { article } : {}),
+      ...(purpose ? { purpose } : {}),
+      ...contactRecordIds(purpose, (name) => searchParams.get(name)),
+    };
   }
 
   if (segments[0] === 'blog' && segments[1] === 'events') {
@@ -1111,6 +1121,9 @@ export function pathForRoute(activeRoute: {
         query.push(`article=${encodeURIComponent(article)}`);
       const purpose = contactPurpose(String(activeRoute.params?.purpose ?? ''));
       if (purpose) query.push(`purpose=${purpose}`);
+      const ids = contactRecordIds(purpose, (name) => activeRoute.params?.[name]);
+      for (const name of ['legislator', 'candidate', 'position'] as const)
+        if (ids[name]) query.push(`${name}=${ids[name]}`);
       return `/about/contact${query.length ? `?${query.join('&')}` : ''}`;
     }
     case 'ConfirmEmail':
@@ -1356,6 +1369,7 @@ export function stateFromPathname(pathname: string): WebNavigationState {
               params: {
                 ...(target.article ? { article: target.article } : {}),
                 ...(target.purpose ? { purpose: target.purpose } : {}),
+                ...contactRecordIds(target.purpose, (name) => target[name]),
               },
             }
           : { name: 'ContactUs' },

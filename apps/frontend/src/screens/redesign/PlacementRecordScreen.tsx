@@ -1,6 +1,7 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { GoBackLink } from '../../components/GoBackLink';
+import { usePageView } from '../../components/policyAds/usePageView';
 import { Skeleton } from '../../components/Skeleton';
 import { SharePopover } from '../../components/billDetail/SharePopover';
 import {
@@ -38,6 +39,7 @@ import { NotFoundScreen } from './NotFoundScreen';
 export function PlacementRecordScreen({ navigation, route }: RootScreenProps<'PlacementRecord'>) {
   const raw = String(route.params?.number ?? '');
   const number = placementNumberFromSegment(raw);
+  usePageView(raw);
   const path = number === null ? null : `/placements/${number}`;
   const query = usePlacementRecord(number);
   const record = query.data;

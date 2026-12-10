@@ -2,6 +2,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { RootStackParamList } from '../navigation/types';
 import { useResponsive } from '../hooks/useResponsive';
+import { usePageView } from '../components/policyAds/usePageView';
 import { prefetchCampaignMoneyTab } from '../components/campaignMoney/CampaignMoneyTabOnDemand';
 import { loadAndRemember } from '../lib/loadOnDemand';
 import { LegislatorProfileWebScreen } from './redesign/LegislatorProfileWebScreen';
@@ -45,7 +46,9 @@ type Props = NativeStackScreenProps<RootStackParamList, 'LegislatorProfile'>;
 // Responsive dispatcher (same pattern as BillDetailScreen): the redesigned web
 // Legislator Profile on desktop; the redesigned mobile screen on phones. Both
 // read the route (legislatorId) themselves, so no props are threaded through.
-export function LegislatorProfileScreen(_props: Props) {
+export function LegislatorProfileScreen(props: Props) {
+  // Each arrival at a profile counts its paid ads again; switching layout does not.
+  usePageView(String(props.route.params?.legislatorId ?? ''));
   const { isDesktop } = useResponsive();
   return isDesktop ? <LegislatorProfileWebScreen /> : <LegislatorProfileMobileScreen />;
 }

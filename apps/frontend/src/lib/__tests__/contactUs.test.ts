@@ -7,8 +7,11 @@ import {
   correctionContactValues,
   createContactDraft,
   initialContactFormState,
+  positionOpening,
   validateContactForm,
 } from '../contactUs';
+import { contactRecordIds } from '../contactPurposes';
+import { pathForRoute } from '../../navigation/webRoutes';
 
 it('uses trusted hosting copy without filling personal information or accepting query text', () => {
   expect(contactPrefillValues(undefined, 'host-debate')).toEqual({
@@ -291,3 +294,102 @@ it.each([null, { id: 'account-b', email: 'b@example.test' }])(
     expect(draft.getSnapshot().values.message).toBe('');
   },
 );
+
+describe('profile contact purposes', () => {
+  const legislator = {
+    titleName: 'Representative Example Member A',
+    path: '/legislators/example-member-a',
+  };
+  const longBody =
+    'Rural hospitals need a steady state payment so emergency rooms stay open through the winter months and beyond.';
+  const position = { body: longBody, issue: 'Health care', publishedAt: '2026-10-20T15:00:00Z' };
+
+  it('starts a legislator’s request with editable words naming their profile', () => {
+    expect(contactPrefillValues(undefined, 'legislator-profile', legislator)).toEqual({
+      ...initialContactFormState.values,
+      subject: 'Positions or video for Representative Example Member A’s profile',
+      message:
+        'I’d like to add positions or a video to Representative Example Member A’s profile: https://alethical.com/legislators/example-member-a. I’m writing from the official legislative email address.',
+    });
+    // Until the profile is read, or when it cannot be, the form stays blank.
+    expect(contactPrefillValues(undefined, 'legislator-profile')).toEqual(
+      initialContactFormState.values,
+    );
+  });
+
+  it('starts a report naming the position, its issue and its published date', () => {
+    expect(contactPrefillValues(undefined, 'report-position', { ...legislator, position })).toEqual(
+      {
+        ...initialContactFormState.values,
+        subject: 'Report a position on Representative Example Member A’s profile',
+        message:
+          'I’m reporting this position on Representative Example Member A’s profile (https://alethical.com/legislators/example-member-a): “Rural hospitals need a steady state payment so emergency rooms stay open through…” under Health care, published October 20, 2026. What’s wrong: ',
+      },
+    );
+  });
+
+  it('cuts the opening words at a word near 80 characters and keeps a short position whole', () => {
+    const opening = positionOpening(longBody);
+    expect(opening).toBe(
+      'Rural hospitals need a steady state payment so emergency rooms stay open through…',
+    );
+    expect(opening.length - 1).toBeLessThanOrEqual(80);
+    expect(longBody.startsWith(opening.slice(0, -1))).toBe(true);
+    expect(positionOpening('Fund rural hospitals.')).toBe('Fund rural hospitals.');
+    expect(positionOpening('  Fund\n rural   hospitals. ')).toBe('Fund rural hospitals.');
+  });
+
+  it('leaves a report blank when the profile or the position cannot be read', () => {
+    const blank = initialContactFormState.values;
+    expect(contactPrefillValues(undefined, 'report-position')).toEqual(blank);
+    expect(
+      contactPrefillValues(undefined, 'report-position', { ...legislator, position: null }),
+    ).toEqual(blank);
+    expect(contactPrefillValues(undefined, 'report-position', legislator)).toEqual(blank);
+    expect(
+      contactPrefillValues(undefined, 'report-position', {
+        ...legislator,
+        position: { ...position, publishedAt: null },
+      }),
+    ).toEqual(blank);
+  });
+
+  it('never overwrites an unfinished message, keeps text after a failed send and the account email', () => {
+    const draft = createContactDraft();
+    draft.setAccount({ id: 'account-a', email: 'account-a@example.test' });
+    draft.prefill(undefined, 'report-position', { ...legislator, position });
+    expect(draft.getSnapshot().values.subject).toBe(
+      'Report a position on Representative Example Member A’s profile',
+    );
+    expect(draft.getSnapshot().values.email).toBe('account-a@example.test');
+    draft.dispatch({ type: 'change', field: 'message', value: 'My own words' });
+    draft.dispatch({ type: 'submit' });
+    draft.dispatch({ type: 'failed' });
+    // A new purpose, or the same one read again, leaves the reader's words alone.
+    draft.prefill(undefined, 'legislator-profile', legislator);
+    draft.prefill(undefined, 'report-position', { ...legislator, position });
+    expect(draft.getSnapshot().values.message).toBe('My own words');
+    expect(draft.getSnapshot().values.subject).toBe(
+      'Report a position on Representative Example Member A’s profile',
+    );
+    expect(draft.getSnapshot().values.email).toBe('account-a@example.test');
+  });
+
+  it('carries only the trusted purpose and public record ids in the address', () => {
+    const candidate = 'a'.repeat(64);
+    expect(
+      pathForRoute({
+        name: 'ContactUs',
+        params: { purpose: 'report-position', candidate, position: 'pos-1' },
+      }),
+    ).toBe(`/about/contact?purpose=report-position&candidate=${candidate}&position=pos-1`);
+    const ids: Record<string, string> = { legislator: 'example-member-a', position: 'pos-1' };
+    expect(contactRecordIds('report-position', (name) => ids[name])).toEqual(ids);
+    // Words, a missing position, or ids on another purpose are dropped.
+    expect(
+      contactRecordIds('report-position', (name) => (name === 'legislator' ? 'x' : 'a b')),
+    ).toEqual({});
+    expect(contactRecordIds('correction', () => 'example-member-a')).toEqual({});
+    expect(contactRecordIds('legislator-profile', () => 'Representative <b>')).toEqual({});
+  });
+});

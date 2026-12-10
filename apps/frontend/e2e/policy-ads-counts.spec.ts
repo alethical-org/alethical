@@ -119,6 +119,31 @@ for (const [name, viewport] of [
       await checkEachCard(page, PROFILE, PROFILE_CARDS, 2);
     });
 
+    test('a bill reached again in the app, after Home, counts its ads again', async ({ page }) => {
+      const counts = recordCounts(page);
+      await page.goto(BILL);
+      const number = (await cardNumbers(page, BILL_CARDS))[0];
+      const card = `${BILL_CARDS}:has(a[href="/placements/${number}"])`;
+      await showFraction(page, card, 0.7);
+      await expect.poll(() => shown(counts, number)).toBe(1);
+      // A mark on the window survives in-app moves and is lost on a full reload.
+      await page.evaluate(
+        () => ((window as unknown as { e2eSameLoad: boolean }).e2eSameLoad = true),
+      );
+      await page.locator('a[href="/"]:visible').first().click();
+      await page.waitForURL((url) => url.pathname === '/');
+      await page.goBack();
+      await page.waitForURL((url) => url.pathname === BILL);
+      await page.locator(card).waitFor();
+      await showFraction(page, card, 0.7);
+      await expect.poll(() => shown(counts, number), 'counted again on the return').toBe(2);
+      expect(
+        await page.evaluate(() => (window as unknown as { e2eSameLoad?: boolean }).e2eSameLoad),
+        'the return happened inside the app, with no reload',
+      ).toBe(true);
+      console.log(`${name}: placement ${number} counted on arrival and again after Home and Back`);
+    });
+
     test('the support and oppose lists take the same full width', async ({ page }) => {
       await page.goto(BILL);
       const lists = page.locator('.pa-paid-section .pa-paid-list');

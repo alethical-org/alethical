@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { CandidateProfileContent } from '../components/candidates/CandidateProfileContent';
 import { GoBackLink } from '../components/GoBackLink';
+import { usePageView } from '../components/policyAds/usePageView';
 import {
   CandidateButton,
   CandidateNotice,
@@ -36,6 +37,7 @@ export function CandidateProfileScreen(props: RootScreenProps<'CandidateProfile'
   const { isMobile } = useResponsive();
   const { navigation, route } = props;
   const id = route.params.candidateId;
+  usePageView(id);
   const fromSearch = Boolean(
     candidateFlow
       .getState()

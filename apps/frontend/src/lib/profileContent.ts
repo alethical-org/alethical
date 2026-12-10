@@ -109,13 +109,17 @@ export function groupPositions(
   return [...groups].map(([issue, list]) => ({ issue, positions: list }));
 }
 
-/** The line above a profile ad's payer: what it supports or opposes, when it names a bill. */
+/**
+ * The line above a profile ad's payer, when the ad names a bill: "Ad supports HF 5162".
+ * It says "Ad" so it never reads as the profile's own stance. Bill page cards and the
+ * placement record keep their own wording.
+ */
 export function profileAdSubject(
   ad: Pick<PublicPolicyAd, 'bill' | 'position'>,
-): { verb: 'Supports' | 'Opposes'; identifier: string; href: string } | null {
+): { verb: 'Ad supports' | 'Ad opposes'; identifier: string; href: string } | null {
   if (!ad.bill || !ad.position) return null;
   return {
-    verb: ad.position === 'support' ? 'Supports' : 'Opposes',
+    verb: ad.position === 'support' ? 'Ad supports' : 'Ad opposes',
     identifier: billNumberFromId(ad.bill.bill_key),
     href: `/bills/${encodeURIComponent(ad.bill.bill_key)}`,
   };

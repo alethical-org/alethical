@@ -87,9 +87,9 @@ async function landed(page: Page, id: string) {
 }
 
 for (const [name, viewport] of [
-  ['phone', { width: 390, height: 844 }],
-  ['tablet', { width: 820, height: 1180 }],
-  ['desktop', { width: 1280, height: 800 }],
+  ['phone', { width: 375, height: 812 }],
+  ['tablet', { width: 768, height: 1024 }],
+  ['desktop', { width: 1440, height: 900 }],
 ] as const) {
   test.describe(`${name} ${viewport.width}`, () => {
     test.use({ viewport });

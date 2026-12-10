@@ -1,4 +1,4 @@
-<!-- describes: apps/frontend/src/components/policyAds/BillPolicyAdsBand.tsx, apps/frontend/src/components/policyAds/PolicyAdPlayer.tsx, apps/frontend/src/components/policyAds/useSectionLanding.ts, apps/frontend/src/lib/policyAds.ts, apps/frontend/src/data/policyAds.ts, apps/frontend/src/hooks/usePolicyAds.ts, apps/frontend/src/screens/redesign/BillDetailWebScreen.tsx, apps/frontend/src/screens/redesign/BillDetailScreen.tsx, apps/frontend/public/media/hf-5162/* -->
+<!-- describes: apps/frontend/src/components/policyAds/BillPolicyAdsBand.tsx, apps/frontend/src/components/policyAds/PolicyAdPlayer.tsx, apps/frontend/src/components/policyAds/usePageView.ts, apps/frontend/src/components/policyAds/useSectionLanding.ts, apps/frontend/src/lib/policyAds.ts, apps/frontend/src/data/policyAds.ts, apps/frontend/src/hooks/usePolicyAds.ts, apps/frontend/src/screens/redesign/BillDetailWebScreen.tsx, apps/frontend/src/screens/redesign/BillDetailScreen.tsx, apps/frontend/public/media/hf-5162/* -->
 
 # How policy ads work on a bill page
 
@@ -41,7 +41,10 @@ admin approves an ad and its first day arrives.
 ## Controls
 
 - **Play** and **Pause**. The button names what it plays ("Play ad paid for by {payer}",
-  "Play {title}"). Starting 1 video pauses any other on the page.
+  "Play {title}"). Starting 1 video pauses any other on the page. Leaving the page, for
+  example to open a placement record, or hiding it (another tab, a minimized window)
+  pauses the video where it is. Going Back finds it paused at the same place, and it
+  plays again only when the reader presses **Play**.
 - **CC** turns captions on and off. It shows only when the ad has a caption file.
 - **Full screen** opens the video full screen, where the browser's own controls appear.
 - **Transcript** opens and closes the words of the video below it.
@@ -51,7 +54,9 @@ admin approves an ad and its first day arrives.
 ## Counting
 
 Alethical counts each paid ad once as shown when at least half of it is on screen during a
-page visit, and once as opened the first time someone plays it. A text-only ad is counted
+page visit, and once as opened the first time someone plays it. Each arrival at the page
+is a new visit, including coming back to the same bill from another page; switching the
+bill page's own views is not. A text-only ad is counted
 as shown only. Explainers and written positions are never counted. The counts go to
 `POST /api/v1/placements/{number}/counts` and carry no reader identity; a lost count never
 interrupts the reader.

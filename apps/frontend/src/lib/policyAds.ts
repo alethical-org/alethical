@@ -128,7 +128,6 @@ export function alethicalExplainers(
   return Object.prototype.hasOwnProperty.call(EXPLAINERS, billId) ? EXPLAINERS[billId] : null;
 }
 
-/** Which band sections have something to show, in drawing order. */
 /**
  * The placement number of a "Placement record" link, read only from the reply's
  * `record_path`, never from `placement_number`, so a reply without a record path
@@ -167,6 +166,7 @@ export function separateWrittenPositions(
   };
 }
 
+/** Which band sections have something to show, in drawing order. */
 export function policyAdSections(
   billId: string,
   ads: BillPolicyAds | null | undefined,
@@ -346,3 +346,25 @@ export function createPlaybackRegistry(): PlaybackRegistry {
 }
 
 export const pagePlayback = createPlaybackRegistry();
+
+/**
+ * Where a video stood when the reader left its page. Going Back draws the page
+ * again with new players, so the place is kept here, in memory only, by page
+ * address and video, and handed back once to the player drawn there next.
+ */
+export function createLeftPositions() {
+  const positions = new Map<string, number>();
+  const key = (page: string, video: string) => `${page}\n${video}`;
+  return {
+    remember(page: string, video: string, seconds: number) {
+      if (Number.isFinite(seconds) && seconds > 0) positions.set(key(page, video), seconds);
+    },
+    take(page: string, video: string): number | null {
+      const seconds = positions.get(key(page, video));
+      positions.delete(key(page, video));
+      return seconds ?? null;
+    },
+  };
+}
+
+export const leftPositions = createLeftPositions();

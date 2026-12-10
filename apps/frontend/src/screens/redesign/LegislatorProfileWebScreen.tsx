@@ -379,7 +379,7 @@ export function LegislatorProfileWebScreen() {
 
         <ProfilePolicyAdsSection kind="legislator" id={legislator.id} />
 
-        <RoadmapZone legislatorName={displayName} vote={previewVote} />
+        <RoadmapZone legislatorId={legislatorId} legislatorName={displayName} vote={previewVote} />
       </View>
 
       {/* RIGHT COLUMN — contact / source of record */}
@@ -942,7 +942,15 @@ function SourceLink({
 }
 
 // --- On the roadmap zone (clearly not-live) ---
-function RoadmapZone({ legislatorName, vote }: { legislatorName: string; vote?: LegislatorVote }) {
+function RoadmapZone({
+  legislatorId,
+  legislatorName,
+  vote,
+}: {
+  legislatorId: string;
+  legislatorName: string;
+  vote?: LegislatorVote;
+}) {
   const { isDesktop } = useResponsive();
   return (
     <View style={styles.roadmap}>
@@ -960,7 +968,7 @@ function RoadmapZone({ legislatorName, vote }: { legislatorName: string; vote?: 
             your biography, write up the bills you’ve worked on, and add your own context. Verified
             against official legislative records.
           </Text>
-          <LegislatorContactLine />
+          <LegislatorContactLine legislatorId={legislatorId} />
           <ClaimPreview />
         </View>
         <View style={styles.dashedCard}>

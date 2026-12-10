@@ -947,7 +947,7 @@ export function LegislatorProfileMobileScreen() {
                             the bills you’ve worked on, and add your own context. Verified against
                             official legislative records.
                           </Text>
-                          <LegislatorContactLine />
+                          <LegislatorContactLine legislatorId={legislatorId} />
                           <span aria-disabled={true} style={claimPreviewStyle}>
                             <ShieldCheck color={t.colors.brand.deep} />
                             <Text style={styles.claimBtnText}>Claim this profile</Text>

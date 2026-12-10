@@ -56,7 +56,7 @@ describe('profile content helpers', () => {
   it('names what a profile ad supports or opposes only when it names a bill', () => {
     expect(
       profileAdSubject({ bill: { bill_key: '94-2026-HF5162', title: 'x' }, position: 'oppose' }),
-    ).toEqual({ verb: 'Opposes', identifier: 'HF 5162', href: '/bills/94-2026-HF5162' });
+    ).toEqual({ verb: 'Ad opposes', identifier: 'HF 5162', href: '/bills/94-2026-HF5162' });
     expect(profileAdSubject({ bill: null, position: null })).toBeNull();
   });
 

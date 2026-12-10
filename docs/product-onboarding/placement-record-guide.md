@@ -1,4 +1,4 @@
-<!-- describes: apps/frontend/src/screens/redesign/PlacementRecordScreen.tsx, apps/frontend/src/lib/policyAds.ts, apps/frontend/src/lib/share.ts, apps/frontend/src/navigation/webRoutes.ts, apps/frontend/src/navigation/links.ts, apps/frontend/src/navigation/documentTitle.ts, apps/frontend/api/page.ts -->
+<!-- describes: apps/frontend/src/screens/redesign/PlacementRecordScreen.tsx, apps/frontend/src/lib/policyAds.ts, apps/frontend/src/lib/share.ts, apps/frontend/src/navigation/webRoutes.ts, apps/frontend/src/navigation/links.ts, apps/frontend/src/navigation/documentTitle.ts, api/page.ts -->
 
 # How a placement record works
 

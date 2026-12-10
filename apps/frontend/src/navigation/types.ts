@@ -1,4 +1,4 @@
-import type { ContactPurpose } from '../lib/contactPurposes';
+import type { ContactPurpose, ContactRecordIds } from '../lib/contactPurposes';
 import { CompositeScreenProps, NavigatorScreenParams } from '@react-navigation/native';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -175,7 +175,7 @@ export type RootStackParamList = {
   Services: undefined;
   MailUpload: undefined;
   PlacementRecord: { number: string };
-  ContactUs: { article?: string; purpose?: ContactPurpose } | undefined;
+  ContactUs: ({ article?: string; purpose?: ContactPurpose } & ContactRecordIds) | undefined;
   ConfirmEmail: undefined;
   ResetPassword: undefined;
   NotFound: { path: string };

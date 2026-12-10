@@ -88,6 +88,7 @@ import { FullTextTab } from '../../components/billDetail/FullTextTab';
 import { SuggestedQuestionChip } from '../../components/billDetail/CitationCard';
 import { BillDetailWebScreen } from './BillDetailWebScreen';
 import { BAND_SECTION_IDS, BillPolicyAdsBand } from '../../components/policyAds/BillPolicyAdsBand';
+import { usePageView } from '../../components/policyAds/usePageView';
 
 // Bill Detail — mobile-first, single scrolling page
 // (docs/product-onboarding/bill-detail-guide.md).
@@ -384,6 +385,9 @@ function CitedSectionChip({
 // page (design_handoff_bill_profile_mobile). Same pattern as HomeSignedOut.
 export function BillDetailScreen() {
   const { isDesktop } = useResponsive();
+  // Each arrival at a bill counts its paid ads again; switching layout does not.
+  const billId = useRoute<any>().params?.billId;
+  usePageView(typeof billId === 'string' ? billId : '');
   return isDesktop ? <BillDetailWebScreen /> : <BillDetailMobileScreen />;
 }
 
