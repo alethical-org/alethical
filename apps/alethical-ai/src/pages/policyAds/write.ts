@@ -17,7 +17,7 @@ const UPLOAD_TIMEOUT_MS = 10 * 60_000;
 async function send<T>(
   apiBaseUrl: string,
   accessToken: string | null,
-  method: 'POST' | 'PUT',
+  method: 'POST' | 'PUT' | 'PATCH',
   path: string,
   body: BodyInit,
   contentType: string,
@@ -62,7 +62,7 @@ async function send<T>(
 export function writeJson<T>(
   apiBaseUrl: string,
   accessToken: string | null,
-  method: 'POST' | 'PUT',
+  method: 'POST' | 'PUT' | 'PATCH',
   path: string,
   body: unknown,
   fetcher: typeof fetch = fetch,

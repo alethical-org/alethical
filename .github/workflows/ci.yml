@@ -739,6 +739,10 @@ jobs:
         working-directory: apps/alethical-ai
         run: node --test scripts/test-table-toggle-alignment.mjs
 
+      - name: Check the policy ad request form and Policy ad reviews send and show the right things
+        working-directory: apps/alethical-ai
+        run: node --test scripts/test-policy-ads.mjs
+
       - name: Verify an Alethical.AI member can save the displayed original PDF
         working-directory: apps/alethical-ai
         run: pnpm run check:original-pdf

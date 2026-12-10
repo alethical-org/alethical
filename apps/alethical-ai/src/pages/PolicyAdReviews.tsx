@@ -8,20 +8,30 @@ import { hrefFor } from '../routes';
 import { useBand } from '../ui/band';
 import { Refused } from '../ui/controls';
 import { BackLink } from '../ui/parts';
-import { billsApi, type BillDetail } from './legislationRecords';
+import { billsApi, dayLabel, type BillDetail } from './legislationRecords';
 import {
   adminRequestPath,
+  centsFromField,
+  currentPlacement,
+  dollarsField,
   fromLine,
-  isRunning,
+  moneyText,
   publicWording,
   queuePath,
+  reviewList,
   staffChanged,
   useAdminAccess,
   type AdminView,
   type QueueItem,
   type QueuePage,
 } from './policyAds/admin';
-import { sectionOption, versionLine, citedVersion, type CitableBill } from './policyAds/form';
+import {
+  billPageHref,
+  citedVersion,
+  sectionOption,
+  versionLine,
+  type CitableBill,
+} from './policyAds/form';
 import {
   billNumber,
   byline,
@@ -102,22 +112,46 @@ function Reviews() {
     to: hrefFor('home'),
     name: 'Dashboard',
   };
-  const waiting = useRead<QueuePage>(queuePath('in_review'), {
-    unwrapped: true,
-  });
-  const approved = useRead<QueuePage>(queuePath('approved'), {
-    unwrapped: true,
-  });
-  // Decisions made on this visit: the request stays in its list with its new status.
-  const [decided, setDecided] = useState<Record<string, StatusWord>>({});
-  const queue = waiting.data?.data ?? [];
-  const live = (approved.data?.data ?? []).filter(isRunning);
-  const loading = waiting.loading || approved.loading;
-  const failed = !loading && (!waiting.data || !approved.data);
+  const waiting = useRead<QueuePage>(queuePath('in_review'), { unwrapped: true });
+  const approved = useRead<QueuePage>(queuePath('approved'), { unwrapped: true });
+  const suspended = useRead<QueuePage>(queuePath('suspended'), { unwrapped: true });
+  const reads = [waiting, approved, suspended];
+  // What staff did on this visit: each request's latest state, so it moves to
+  // its new list (or keeps its place with its new status) without a reload.
+  const [changed, setChanged] = useState<Record<string, QueueItem>>({});
+  // Approved ads whose wording or video staff are changing wait for review again.
+  const [reopened, setReopened] = useState<Record<string, boolean>>({});
+  const loading = reads.some((read) => read.loading);
+  const failed = !loading && reads.some((read) => !read.data);
+
+  const seen = new Set<string>();
+  const items: Array<{ item: QueueItem; from: 'waiting' | 'other' }> = [];
+  for (const [read, from] of [
+    [waiting, 'waiting'],
+    [approved, 'other'],
+    [suspended, 'other'],
+  ] as const)
+    for (const item of read.data?.data ?? [])
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        items.push({ item: changed[item.id] ?? item, from });
+      }
+  const listOf = (item: QueueItem, from: 'waiting' | 'other') => {
+    if (reopened[item.id]) return 'waiting';
+    const list = reviewList(item);
+    // A request decided on this visit keeps its place in Waiting for review.
+    if (list === null && from === 'waiting') return 'waiting';
+    return list;
+  };
+  const queue = items.filter(({ item, from }) => listOf(item, from) === 'waiting');
+  const approvedAds = items.filter(({ item, from }) => listOf(item, from) === 'approved');
+  const live = items.filter(({ item, from }) => listOf(item, from) === 'live');
   const picked = new URLSearchParams(location.search).get('request') ?? '';
-  const all = [...queue, ...live];
+  const all = [...queue, ...approvedAds, ...live].map(({ item }) => item);
   const current = all.find((item) => item.id === picked) ?? all[0] ?? null;
-  const pending = queue.filter((item) => !decided[item.id]).length;
+  const pending = queue.filter(
+    ({ item }) => item.status === 'in_review' || reopened[item.id],
+  ).length;
 
   function pick(id: string) {
     const params = new URLSearchParams(location.search);
@@ -133,6 +167,26 @@ function Reviews() {
         head?.scrollIntoView({ block: 'start' });
       });
   }
+
+  const group = (id: string, title: string, list: typeof queue) =>
+    list.length > 0 && (
+      <section aria-labelledby={id} className="ar-group">
+        <h2 id={id} className="ar-h2">
+          {title}
+        </h2>
+        <ol>
+          {list.map(({ item }) => (
+            <QueueRow
+              key={item.id}
+              item={item}
+              on={item.id === current?.id}
+              chip={reopened[item.id] ? undefined : listChip(item)}
+              onPick={() => pick(item.id)}
+            />
+          ))}
+        </ol>
+      </section>
+    );
 
   let body: ReactNode;
   if (loading)
@@ -153,11 +207,8 @@ function Reviews() {
     body = (
       <div className="pa-list-top">
         <Refused
-          onRetry={() => {
-            waiting.retry();
-            approved.retry();
-          }}
-          retrying={waiting.pending || approved.pending}
+          onRetry={() => reads.forEach((read) => read.retry())}
+          retrying={reads.some((read) => read.pending)}
         >
           Couldn’t load requests
         </Refused>
@@ -170,56 +221,24 @@ function Reviews() {
           {queue.length === 0 ? (
             <p className="ar-empty">No requests waiting for review</p>
           ) : (
-            <section aria-labelledby="ad-wait-h" className="ar-group">
-              <h2 id="ad-wait-h" className="ar-h2">
-                Waiting for review
-              </h2>
-              <ol>
-                {queue.map((item) => (
-                  <QueueRow
-                    key={item.id}
-                    item={item}
-                    on={item.id === current?.id}
-                    decided={decided[item.id]}
-                    onPick={() => pick(item.id)}
-                  />
-                ))}
-              </ol>
-            </section>
+            group('ad-wait-h', 'Waiting for review', queue)
           )}
-          {live.length > 0 && (
-            <section aria-labelledby="ad-live-h" className="ar-group">
-              <h2 id="ad-live-h" className="ar-h2">
-                Live
-              </h2>
-              <ol>
-                {live.map((item) => (
-                  <QueueRow
-                    key={item.id}
-                    item={item}
-                    on={item.id === current?.id}
-                    decided={decided[item.id]}
-                    onPick={() => pick(item.id)}
-                  />
-                ))}
-              </ol>
-            </section>
-          )}
+          {group('ad-appr-h', 'Approved', approvedAds)}
+          {group('ad-live-h', 'Live', live)}
         </div>
         {current && (
           <Detail
             key={current.id}
             id={current.id}
-            decided={decided[current.id]}
-            onReopened={() =>
-              setDecided((earlier) => {
-                const next = { ...earlier };
-                delete next[current.id];
-                return next;
-              })
+            reopened={!!reopened[current.id]}
+            onReopened={(on) =>
+              setReopened((earlier) =>
+                !!earlier[current.id] === on ? earlier : { ...earlier, [current.id]: on },
+              )
             }
-            onDecided={(word) => {
-              setDecided((earlier) => ({ ...earlier, [current.id]: word }));
+            onChanged={(view) => {
+              setChanged((earlier) => ({ ...earlier, [view.id]: view }));
+              setReopened((earlier) => ({ ...earlier, [view.id]: false }));
               // The Admin count and the customer's pages read fresh next time.
               clearReadCache();
             }}
@@ -244,15 +263,31 @@ function Reviews() {
   );
 }
 
+/** The status a list row shows: a decision or a suspension, never In review,
+ * Approved or Live (the list heading already says those). */
+function listChip(item: QueueItem): StatusWord | undefined {
+  if (item.status === 'changes_requested') return 'Changes requested';
+  if (item.status === 'declined') return 'Declined';
+  if (item.status === 'suspended') return 'Suspended';
+  return undefined;
+}
+
+/** The status beside an opened request's name; a live ad shows none. */
+function headChip(item: QueueItem, reopened: boolean): StatusWord | undefined {
+  if (reopened) return undefined;
+  if (item.status === 'approved') return reviewList(item) === 'live' ? undefined : 'Approved';
+  return listChip(item);
+}
+
 function QueueRow({
   item,
   on,
-  decided,
+  chip,
   onPick,
 }: {
   item: QueueItem;
   on: boolean;
-  decided?: StatusWord;
+  chip?: StatusWord;
   onPick: () => void;
 }) {
   const shortTitle = useShortTitle(item.bill?.bill_key);
@@ -267,7 +302,7 @@ function QueueRow({
         <span className="ar-item-tags">
           <span>{optionLabel(item.request_type)}</span>
           {item.bill_version_changed && <VersionFlag />}
-          {decided && <Chip word={decided} />}
+          {chip && <Chip word={chip} />}
         </span>
       </button>
     </li>
@@ -278,14 +313,14 @@ const NOT_SAVED = 'Not saved. Your entries are kept.';
 
 function Detail({
   id,
-  decided,
-  onDecided,
+  reopened,
   onReopened,
+  onChanged,
 }: {
   id: string;
-  decided?: StatusWord;
-  onDecided: (word: StatusWord) => void;
-  onReopened: () => void;
+  reopened: boolean;
+  onReopened: (on: boolean) => void;
+  onChanged: (view: AdminView) => void;
 }) {
   const { apiBaseUrl, accessToken } = useResearchSession();
   const read = useRead<AdminView>(adminRequestPath(id));
@@ -308,13 +343,15 @@ function Detail({
   const fileInput = useRef<HTMLInputElement>(null);
   const head = useRef<HTMLHeadingElement>(null);
 
-  const reopened =
+  // Changing the wording or video of an approved ad that is not live reopens its review.
+  const editing =
     !!shown &&
     shown.status === 'approved' &&
+    reviewList(shown) === 'approved' &&
     ((wording !== null && wording.trim() !== publicWording(shown).trim()) || !!video);
   useEffect(() => {
-    if (reopened && decided === 'Approved') onReopened();
-  }, [reopened, decided, onReopened]);
+    if (editing !== reopened) onReopened(editing);
+  }, [editing, reopened, onReopened]);
 
   if (read.loading && !shown) return <div aria-busy="true" className="ar-skeleton-detail" />;
   if (!shown)
@@ -330,7 +367,7 @@ function Detail({
   const current = request.current;
   const written = isWritten(request);
   const videoAd = request.request_type === 'bill_video' || request.request_type === 'profile_video';
-  const running = isRunning(request);
+  const live = reviewList(request) === 'live';
   const savedWording = publicWording(request);
   const shownWording = wording ?? savedWording;
   const savedVideo = current.video_file ?? null;
@@ -338,17 +375,32 @@ function Detail({
   const prepared = !!current.prepared?.prepared_at;
   const dirty = wording !== null && wording.trim() !== savedWording.trim();
   const changed = dirty || !!video;
-  const approvedNotLive = request.status === 'approved' && !running;
-  // An approved ad that has not started can still change; doing so starts a new review.
+  const approvedNotLive = request.status === 'approved' && !live;
   // Changing an approved ad that has not started reopens it for a new review.
   const restarted = approvedNotLive && changed;
-  const open = !running && (request.status === 'in_review' || restarted);
-  const canEdit =
-    videoAd &&
-    !running &&
-    (request.status === 'in_review' || approvedNotLive) &&
-    (!decided || decided === 'Approved');
-  const readOnly = videoAd && running;
+  const open = !live && (request.status === 'in_review' || restarted);
+  const canEdit = videoAd && !live && (request.status === 'in_review' || approvedNotLive);
+  const readOnly = videoAd && live;
+  const liveOpen = request.status === 'approved' && live;
+  // A paid ad's schedule: set once approved, then only the amount while it runs;
+  // a suspended ad's reads only. A written position is free and has none.
+  const scheduleMode: ScheduleMode | null =
+    written || restarted
+      ? null
+      : approvedNotLive
+        ? 'approved'
+        : liveOpen
+          ? 'running'
+          : request.status === 'suspended'
+            ? 'suspended'
+            : null;
+  const suspendedNote =
+    request.status === 'suspended'
+      ? ([...(request.history ?? [])].reverse().find((event) => event.kind === 'suspended')?.note ??
+        '')
+      : '';
+  const shownDecision = decisionText || suspendedNote;
+  const chip = headChip(request, reopened);
   const needsOk = videoAd && open && staffChanged(request, shownWording, shownVideo?.id ?? null);
   const approveOk = !videoAd || !!shownWording.trim();
   const versionFlag = !!current.bill_version_changed;
@@ -367,6 +419,13 @@ function Detail({
   const other = contact?.other?.trim();
   const sourceUrl = safeExternal(version?.source_url ?? bill?.source_url);
   const placementNumber = request.placement?.placement_number;
+  // A written position has no placement record; it shows in its bill page's Written positions.
+  const viewHref =
+    written && bill
+      ? billPageHref(bill.bill_key, 'written-positions')
+      : placementNumber !== undefined
+        ? placementHref(placementNumber)
+        : null;
 
   const facts: Array<{
     k: string;
@@ -451,6 +510,7 @@ function Detail({
       }
       latest = saved.data;
       setView(latest);
+      onChanged(latest);
       setWording(null);
       setVideo(null);
     }
@@ -471,12 +531,10 @@ function Detail({
       return;
     }
     setView(answer.data);
+    onChanged(answer.data);
     setDecisionText(text);
     setNote('');
     setReason('');
-    onDecided(
-      action === 'approve' ? 'Approved' : action === 'decline' ? 'Declined' : 'Changes requested',
-    );
     requestAnimationFrame(focusHead);
   }
 
@@ -498,9 +556,9 @@ function Detail({
       return;
     }
     setView(answer.data);
+    onChanged(answer.data);
     setDecisionText(why);
     setSuspendWhy('');
-    onDecided('Suspended');
     requestAnimationFrame(focusHead);
   }
 
@@ -513,7 +571,7 @@ function Detail({
           <h2 id="ad-h" ref={head} tabIndex={-1}>
             {fromLine(request)}
           </h2>
-          {decided && <Chip word={decided} small={false} />}
+          {chip && <Chip word={chip} small={false} />}
         </div>
         <div className="ar-muted f-num">{minnesotaDay(request.submitted_at)}</div>
         {by && <div className="ar-by">{by}</div>}
@@ -663,12 +721,23 @@ function Detail({
           )}
         </section>
       )}
-      {running && (
+      {scheduleMode && (
+        <Schedule
+          key={request.revision_number + ':' + (request.placement?.placement_number ?? '')}
+          request={request}
+          mode={scheduleMode}
+          onSaved={(saved) => {
+            setView(saved);
+            onChanged(saved);
+          }}
+        />
+      )}
+      {liveOpen && (
         <section aria-labelledby="ad-h" className="ar-actions">
-          {placementNumber !== undefined && (
+          {viewHref && (
             <div>
               <a
-                href={placementHref(placementNumber)}
+                href={viewHref}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="ra-link ar-view"
@@ -776,8 +845,188 @@ function Detail({
           {problem}
         </p>
       )}
-      {decided && decisionText && <p className="ar-decision">{decisionText}</p>}
+      {request.status !== 'in_review' && !reopened && shownDecision && (
+        <p className="ar-decision">{shownDecision}</p>
+      )}
     </article>
+  );
+}
+
+type ScheduleMode = 'approved' | 'running' | 'suspended';
+
+/** First day, Last day (optional) and Amount paid (optional) for a paid ad.
+ * Approving never starts an ad: it waits under Approved until staff set its
+ * first day here. Saving sends only what changed. */
+function Schedule({
+  request,
+  mode,
+  onSaved,
+}: {
+  request: AdminView;
+  mode: ScheduleMode;
+  onSaved: (view: AdminView) => void;
+}) {
+  const { apiBaseUrl, accessToken } = useResearchSession();
+  const placement = currentPlacement(request);
+  const base = {
+    first: placement?.runs_from ?? '',
+    last: placement?.runs_until ?? '',
+    paid: dollarsField(placement?.amount_paid_cents),
+  };
+  const [draft, setDraft] = useState(base);
+  const [orderError, setOrderError] = useState(false);
+  const [result, setResult] = useState<'' | 'saved' | 'failed'>('');
+  const [busy, setBusy] = useState(false);
+  const lastField = useRef<HTMLInputElement>(null);
+  const number = placement?.placement_number ?? request.placement?.placement_number;
+
+  const datesOpen = mode === 'approved';
+  const dirty = datesOpen
+    ? draft.first !== base.first || draft.last !== base.last || draft.paid !== base.paid
+    : draft.paid !== base.paid;
+  const ready = (dirty || result === 'failed') && !busy && number !== undefined;
+
+  function change(patch: Partial<typeof draft>) {
+    setDraft((earlier) => ({ ...earlier, ...patch }));
+    setOrderError(false);
+    if (result === 'saved') setResult('');
+  }
+
+  async function save() {
+    if (!ready || number === undefined) return;
+    if (datesOpen && draft.first && draft.last && draft.last < draft.first) {
+      setOrderError(true);
+      lastField.current?.focus();
+      return;
+    }
+    const changes: Record<string, string | number | null> = {};
+    if (datesOpen && draft.first !== base.first) changes.runs_from = draft.first || null;
+    if (datesOpen && draft.last !== base.last) changes.runs_until = draft.last || null;
+    if (draft.paid !== base.paid) changes.amount_paid_cents = centsFromField(draft.paid);
+    setBusy(true);
+    const answer = await writeJson<AdminView>(
+      apiBaseUrl,
+      accessToken,
+      'PATCH',
+      apiPath(['admin', 'policy-ads', 'placements', String(number)]),
+      changes,
+    );
+    setBusy(false);
+    if (!answer.ok) {
+      setResult('failed');
+      return;
+    }
+    const saved = currentPlacement(answer.data);
+    setDraft({
+      first: saved?.runs_from ?? '',
+      last: saved?.runs_until ?? '',
+      paid: dollarsField(saved?.amount_paid_cents),
+    });
+    setResult('saved');
+    onSaved(answer.data);
+  }
+
+  const readOnlyDay = (label: string, value: string) => (
+    <div className="ar-sched-ro">
+      <div className="ar-sched-k">{label}</div>
+      <div className="ar-sched-v f-num">{dayLabel(value) ?? value}</div>
+    </div>
+  );
+
+  return (
+    <section aria-label="Schedule" className="ar-run">
+      <div className="ar-sched">
+        {datesOpen ? (
+          <div>
+            <label htmlFor="ad-first" className="ar-lab ar-sched-lab">
+              First day
+            </label>
+            <input
+              id="ad-first"
+              type="date"
+              className="ra-in ar-sched-in"
+              value={draft.first}
+              onChange={(event) => change({ first: event.target.value })}
+            />
+          </div>
+        ) : (
+          base.first && readOnlyDay('First day', base.first)
+        )}
+        {datesOpen ? (
+          <div>
+            <label htmlFor="ad-last" className="ar-lab ar-sched-lab">
+              Last day (optional)
+            </label>
+            <input
+              id="ad-last"
+              ref={lastField}
+              type="date"
+              className="ra-in ar-sched-in"
+              value={draft.last}
+              aria-invalid={orderError || undefined}
+              aria-describedby={orderError ? 'ad-last-err' : undefined}
+              onChange={(event) => change({ last: event.target.value })}
+            />
+            {orderError && (
+              <p id="ad-last-err" role="alert" className="ar-field-error">
+                The last day can’t be before the first day
+              </p>
+            )}
+          </div>
+        ) : (
+          base.last && readOnlyDay('Last day (optional)', base.last)
+        )}
+        {mode === 'suspended' ? (
+          <div className="ar-sched-ro">
+            <div className="ar-sched-k">Amount paid (optional)</div>
+            <div className="ar-sched-v f-num">
+              {placement?.amount_paid_cents == null
+                ? 'Not recorded'
+                : moneyText(placement.amount_paid_cents)}
+            </div>
+          </div>
+        ) : (
+          <div>
+            <label htmlFor="ad-paid" className="ar-lab ar-sched-lab">
+              Amount paid (optional)
+            </label>
+            <div className="ar-money">
+              <span aria-hidden="true">$</span>
+              <input
+                id="ad-paid"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                className="ra-in ar-sched-in f-num"
+                value={draft.paid}
+                onChange={(event) => change({ paid: event.target.value.replace(/[^0-9,]/g, '') })}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+      {mode !== 'suspended' && (
+        <div className="ar-save">
+          <button
+            id="ad-save"
+            type="button"
+            className="ar-btn ar-btn-quiet ar-save-btn"
+            aria-disabled={!ready || undefined}
+            onClick={() => void save()}
+          >
+            {result === 'failed' ? 'Try again' : 'Save schedule'}
+          </button>
+          <div className="ar-save-note">
+            <p role="status" className="ar-saved">
+              {result === 'saved' ? 'Schedule saved' : ''}
+            </p>
+            <p role="alert" className="ar-save-failed">
+              {result === 'failed' ? 'Couldn’t save the schedule. Try again' : ''}
+            </p>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 
