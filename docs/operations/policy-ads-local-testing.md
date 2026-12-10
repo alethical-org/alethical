@@ -42,11 +42,13 @@ owner can manage the candidate's profile. It then files requests through the rea
 each state exists: running bill videos (with and without captions, paid and unpaid), a
 text-only video ad, written positions (published on approval with no run dates or
 payment, with and without an organization, 1 citing the Revisor's bill page, 1 sent back
-for a file-transfer link), a legislator profile video,
-a candidate profile video, a print request, a declined request, a suspended ad with its
-running replacement, a scheduled ad, an ended ad, requests waiting for review, the
-legislator's own positions and video added by an admin, and the candidate owner's own
-positions. Buyer A owns almost all of them and buyer B owns 1. Run it again any time to
+for a file-transfer link), a legislator profile video and 2 text-only legislator
+profile ads (1 tied to the bill, 1 not), a candidate profile video, a print request, a
+declined request, a suspended ad with its running replacement, a scheduled ad, an ended
+ad, requests waiting for review, the legislator's own 3 positions and video added by an
+admin, and the candidate owner's own 3 positions. On both profiles 2 of the 3 positions
+share the issue "E2E test Consumer credit". Buyer A owns almost all of them and buyer B
+owns 1. Run it again any time to
 start over; uploaded test files live in `.tmp/policy-ads-e2e-files/` and are replaced
 too.
 
@@ -121,6 +123,24 @@ named "Example.com Inc", view counts, posting to legislator and candidate profil
 401 for signed-out calls to private routes. The checks add their own requests (marked
 "E2E check") and suspend the ones still running when they finish, so public pages show
 only the seeded ads. Fill the database again for a clean start.
+
+### The browser checks
+
+8 Playwright checks in `apps/frontend/e2e/` run against the test backend and freshly
+filled test data, with no further setup: `policy-ads-contact`, `policy-ads-contact-box`,
+`policy-ads-counts`, `policy-ads-playback`, `policy-ads-player`,
+`policy-ads-profile-late-sections`, `policy-ads-profile-return` and
+`policy-ads-section-links`. They are skipped unless `POLICY_ADS_E2E=1`, and the GitHub
+checks do not set it. Fill the database, start the test backend and the Alethical.com
+web app (section 5), then from `apps/frontend`:
+
+```bash
+POLICY_ADS_E2E=1 E2E_BASE_URL=http://localhost:19006 \
+  pnpm exec playwright test e2e/policy-ads-contact.spec.ts --project=chromium --workers=1
+```
+
+Name another check file, or several, in place of the contact one. Start each round of
+browser and API checks from freshly filled data.
 
 ## 5. Point a web app at the test backend
 

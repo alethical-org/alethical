@@ -3,8 +3,8 @@ import { expect, test, type Page } from '@playwright/test';
 // Paid ad "shown" counts, the bill page's #written-positions address, and the rule that
 // a written position never links to a placement record. Runs against the policy ads
 // test backend and its seeded data (scripts/policy_ads_local_test_data.py), with
-// the web app started on that backend. The test legislator needs 2 or more running
-// paid ads on its profile. Nothing here reaches production.
+// the web app started on that backend, which gives the test legislator 3 running paid
+// ads on its profile. Nothing here reaches production.
 test.skip(
   process.env.POLICY_ADS_E2E !== '1',
   'Set POLICY_ADS_E2E=1 with the test backend running.',

@@ -717,13 +717,40 @@ def seed_requests(api: Api, files: dict, legislator_id: str) -> list[str]:
     )
     note("Buyer B, in review", item)
 
+    # 2 more running text-only profile ads on the legislator, 1 tied to a bill and 1
+    # not, so the profile shows 3 paid ads. They come last so the earlier placement
+    # numbers stay as the end-to-end checks expect.
+    for extra, wording in (
+        (
+            {"bill": bill(2, "oppose")},
+            "E2E test: tell Robin Example a 10% cap would cut off credit.",
+        ),
+        ({}, "E2E test: thank Robin Example for meeting renters."),
+    ):
+        item = submit(
+            "e2e-buyer-a",
+            request_type="profile_video",
+            profile={"kind": "legislator", "id": LEGISLATOR_SLUG},
+            message="E2E test brief: profile text ad.",
+            payer_name="E2E test Profile Payer",
+            **extra,
+        )
+        item = prepare(item, wording, None)
+        note("Profile text ad on the legislator", review(item, **running))
+
     # A legislator's own words and video, posted by staff through the admin routes.
+    # 2 positions share 1 issue, so each one's Report this can be told apart.
     staff = f"{ADMIN}/legislators/{legislator_id}"
     for issue, text, bill_key in (
         (
             "E2E test Consumer credit",
             "E2E test: I wrote HF 5162 to cap card rates at 10%.",
             BILL_KEY,
+        ),
+        (
+            "E2E test Consumer credit",
+            "E2E test second position: payday lenders need the same cap.",
+            None,
         ),
         ("E2E test Housing", "E2E test: build more homes near transit.", None),
     ):
@@ -761,14 +788,18 @@ def seed_requests(api: Api, files: dict, legislator_id: str) -> list[str]:
         json={"action": "approve", "expected_version": video["version"]},
     )
     log.append(
-        f"Legislator own content: 2 positions, own video {reviewed['review_status']}"
+        f"Legislator own content: 3 positions, own video {reviewed['review_status']}"
     )
 
-    # The candidate owner's own positions.
+    # The candidate owner's own positions, 2 of them under 1 issue.
     owner = f"{ME}/candidate/{CANDIDATE_ID}"
     for issue, text in (
         ("E2E test Housing", "E2E test: more homes near transit."),
         ("E2E test Consumer credit", "E2E test: lower card rates for families."),
+        (
+            "E2E test Consumer credit",
+            "E2E test second position: no fees for paying a card on time.",
+        ),
     ):
         api.call(
             "POST",
@@ -776,7 +807,7 @@ def seed_requests(api: Api, files: dict, legislator_id: str) -> list[str]:
             "e2e-candidate-owner",
             json={"issue": issue, "body": text},
         )
-    log.append("Candidate owner: 2 positions")
+    log.append("Candidate owner: 3 positions")
     return log
 
 
