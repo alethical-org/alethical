@@ -17,7 +17,8 @@ export type HomeTask = {
 export const HOME_TASKS: readonly HomeTask[] = [
   {
     key: 'candidates',
-    title: 'Find candidates',
+    // Not "running": after an election the finder shows the most recent past one.
+    title: 'See the candidates where you live',
     // No supporting line: the title and button already say what the card does, and
     // the address lookup is the only search /candidates answers (grounded-answers.md
     // rule 2), so the card promises nothing more.

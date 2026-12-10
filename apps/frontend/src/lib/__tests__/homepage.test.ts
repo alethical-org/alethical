@@ -31,7 +31,7 @@ describe('signed-out Home copy', () => {
 
   it('prints the 3 tasks in the approved order and wording', () => {
     expect(HOME_TASKS.map((task) => [task.title, task.cta, task.href])).toEqual([
-      ['Find candidates', 'Find candidates', '/candidates'],
+      ['See the candidates where you live', 'Find candidates', '/candidates'],
       ['Campaign finance and lobbying', 'Explore records', '/money'],
       ['Explore bills', 'Search bills', '/bills'],
     ]);

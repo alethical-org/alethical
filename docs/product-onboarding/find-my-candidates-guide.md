@@ -7,8 +7,8 @@
 Anyone can use `/candidates` without signing in. Its first response includes the
 existing lookup instructions and privacy explanation, and its address appears in
 the public pages sitemap. It does not publish a catalogue of saved candidate profiles. **Find candidates** in Search
-and the homepage task of the same name open the empty form. The address is never put in a
-link or saved browser storage.
+and the homepage task **See the candidates where you live** open the empty form. The
+address is never put in a link or saved browser storage.
 
 The full street address identifies the official street range, including house number,
 odd/even side, street direction, city, ZIP and any source-defined unit boundaries.

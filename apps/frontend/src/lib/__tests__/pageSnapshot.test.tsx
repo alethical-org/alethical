@@ -2469,7 +2469,7 @@ describe('rendering', () => {
 
     expect(snapshot.links).toEqual([]);
     expect(snapshot.sections?.map((section) => section.heading)).toEqual([
-      'Find candidates',
+      'See the candidates where you live',
       'Campaign finance and lobbying',
       'Explore bills',
       'Upload political mail',
