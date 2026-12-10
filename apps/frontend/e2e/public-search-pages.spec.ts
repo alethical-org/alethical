@@ -78,7 +78,7 @@ for (const width of [390, 1400]) {
   }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto('/candidates');
-    await expect(page.getByRole('heading', { name: 'Find my candidates', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Find candidates', level: 1 })).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Full street address' })).toBeVisible();
     await expectNoHorizontalOverflow(page);
     await expect(page.getByText('Candidate results are unavailable', { exact: true })).toHaveCount(
@@ -90,7 +90,9 @@ for (const width of [390, 1400]) {
     await expect(page.getByText('Official candidate record', { exact: true })).toBeVisible();
     await expect(page.getByText(/Minnesota Secretary of State/).first()).toBeVisible();
     await expect(page.getByText(/Checked /).first()).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Find my candidates', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Back to Find candidates', exact: true }),
+    ).toBeVisible();
     await expect(page.getByText('Candidate record is unavailable', { exact: true })).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
   });
@@ -165,7 +167,7 @@ test('phone browser reads public candidate facts and taps back without an addres
     await expect(page.getByText(/Minnesota Secretary of State/).first()).toBeVisible();
     await expect(page.getByText(/Checked /).first()).toBeVisible();
     await expectNoHorizontalOverflow(page);
-    await page.getByRole('link', { name: 'Find my candidates', exact: true }).tap();
+    await page.getByRole('link', { name: 'Back to Find candidates', exact: true }).tap();
     await expect(page).toHaveURL(/\/candidates$/);
     await expect(page.getByRole('combobox', { name: 'Full street address' })).toBeVisible();
     await expectNoHorizontalOverflow(page);

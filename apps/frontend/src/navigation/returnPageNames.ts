@@ -18,7 +18,7 @@ export const staticNames: Record<string, string> = {
   '/ask': 'Ask',
   '/bills': 'Search bills',
   '/legislators': 'Search legislators',
-  '/candidates': 'Find my candidates',
+  '/candidates': 'Find candidates',
   '/candidates/features': 'Candidate profile features',
   '/find-my-legislator': 'Find my legislator',
   '/money': 'Campaign finance and lobbying',

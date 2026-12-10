@@ -9,6 +9,7 @@ import {
   HOME_MAIL_HREF,
   HOME_MAIL_TITLE,
   HOME_TASKS,
+  type HomeTask,
   type HomeTaskKey,
 } from '../../lib/homepage';
 import { linkProps } from '../../navigation/links';
@@ -80,7 +81,7 @@ function GreenButton({
   );
 }
 
-function Task({ task, index }: { task: (typeof HOME_TASKS)[number]; index: number }) {
+function Task({ task, index }: { task: HomeTask; index: number }) {
   const navigation = useNavigation<any>();
   const { isMobile: phone, isDesktop: desktop } = useResponsive();
   const [hovered, hover] = useFineHover();
@@ -116,7 +117,9 @@ function Task({ task, index }: { task: (typeof HOME_TASKS)[number]; index: numbe
       >
         {task.title}
       </Text>
-      <Text style={[s.taskBody, phone && { fontSize: 19, lineHeight: 29.5 }]}>{task.body}</Text>
+      {task.body ? (
+        <Text style={[s.taskBody, phone && { fontSize: 19, lineHeight: 29.5 }]}>{task.body}</Text>
+      ) : null}
       <View style={[s.taskAction, { paddingTop: phone ? 18 : desktop ? 24 : 20 }]}>
         <GreenButton label={task.cta} hovered={hovered} phone={phone} />
       </View>

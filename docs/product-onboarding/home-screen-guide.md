@@ -26,12 +26,17 @@ questions are not a live feature.
 ## The 3 tasks
 
 One white panel holds 3 equally prominent tasks, side by side on computer and stacked
-on tablet and phone. Each task has a title, 1 line of description (kept on phone) and a
-filled green button. The titles carry no arrow or icon.
+on tablet and phone. Each task has a title and a filled green button; **Campaign finance
+and lobbying** and **Explore bills** also carry 1 line of description (kept on phone).
+**See the candidates where you live** has none, because its title and its **Find
+candidates** button already say what it does. Its title avoids "running" because after
+an election the finder shows the most recent past one. The titles carry no arrow or
+icon. On computer the 3 buttons share 1 line, so the candidate task keeps the panel's
+height and its button sits level with the others.
 
 | Task | Description | Button | Opens |
 | --- | --- | --- | --- |
-| **Find candidates** | Find your ballot by address | **Search candidates** | `/candidates` |
+| **See the candidates where you live** | None | **Find candidates** | `/candidates` |
 | **Campaign finance and lobbying** | See who gives to Minnesota campaigns, who gets paid, and who spends money on lobbying | **Explore records** | `/money` |
 | **Explore bills** | Read bill summaries, check their status, and see how legislators voted | **Search bills** | `/bills` |
 
@@ -39,10 +44,10 @@ filled green button. The titles carry no arrow or icon.
   never a second one. Pointer hover tints the task light grey and darkens the green
   button; the task does not lift, because the 3 share 1 panel. Keyboard focus outlines
   the task. Touch actions do not depend on hovering.
-- The approved drawing describes Find candidates as **Search by name or district, or
+- The approved drawing describes the candidate task as **Search by name or district, or
   find your ballot by address**. `/candidates` searches by full street address only, so
-  Home and the Search menu print only the address half until name and district search
-  ships (Step 2 of the candidate finder, design only).
+  the Search menu prints only the address half until name and district search ships
+  (Step 2 of the candidate finder, design only), and Home prints no description for it.
 - Home shows no filer count. The count of registered campaigns, parties and funds
   appears only in the committee directory at `/money/committees`.
 

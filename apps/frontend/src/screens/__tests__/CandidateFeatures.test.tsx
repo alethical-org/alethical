@@ -75,9 +75,9 @@ it('labels every feature as on the roadmap and lists all twelve under four headi
 it('treats a direct visit as having no candidate: return to /candidates and Find candidates', async () => {
   await render();
   expect(mocks.getProfile).not.toHaveBeenCalled();
-  expect(
-    host.querySelector('a[aria-label="Back to Find my candidates"]')?.getAttribute('href'),
-  ).toBe('/candidates');
+  expect(host.querySelector('a[aria-label="Back to Find candidates"]')?.getAttribute('href')).toBe(
+    '/candidates',
+  );
   expect(host.querySelector('a[href="/candidates"]:not([aria-label])')?.textContent).toBe(
     'Find candidates',
   );

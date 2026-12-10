@@ -157,7 +157,7 @@ function PreviewFrame({
 }
 export function CandidatesScreen({ navigation }: RootScreenProps<'Candidates'>) {
   const preview = usePreview();
-  useDocumentTitle('/candidates', 'Find My Candidates | Alethical');
+  useDocumentTitle('/candidates', 'Find candidates | Alethical');
   if (!candidatePreviewEnabled())
     return (
       <NotFoundScreen

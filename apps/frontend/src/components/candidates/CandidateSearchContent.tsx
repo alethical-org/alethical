@@ -21,6 +21,7 @@ import {
   candidateDate,
   candidateText,
   sampleBallotUrl,
+  CANDIDATE_PAGE_MAX_WIDTH,
 } from './CandidateControls';
 import {
   CandidateCoverage,
@@ -937,7 +938,7 @@ function ElectionMenu({
 const styles = StyleSheet.create({
   page: { width: '100%', paddingBottom: 64 },
   // 1 centred column on every band; the outline sits below the source line.
-  entryLayout: { maxWidth: 840, width: '100%', alignSelf: 'center' },
+  entryLayout: { maxWidth: CANDIDATE_PAGE_MAX_WIDTH, width: '100%', alignSelf: 'center' },
   // RNW gives every View a stacking context: lift the form above the later outline
   // so an open suggestion list covers it and takes every click.
   entryWords: { flex: 1, minWidth: 0, width: '100%', zIndex: 1 },

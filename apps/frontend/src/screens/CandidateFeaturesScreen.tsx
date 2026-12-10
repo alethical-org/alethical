@@ -130,7 +130,7 @@ export function CandidateFeaturesScreen({
           >
             <GoBackLink
               destinationName={
-                record ? `${record.candidate.name}’s profile claim` : 'Find my candidates'
+                record ? `${record.candidate.name}’s profile claim` : 'Find candidates'
               }
               href={claimPath ?? '/candidates'}
               // Opened directly, there is no prior entry: return to the claim step in the app,

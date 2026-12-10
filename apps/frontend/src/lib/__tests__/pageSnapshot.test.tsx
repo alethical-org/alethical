@@ -2469,7 +2469,7 @@ describe('rendering', () => {
 
     expect(snapshot.links).toEqual([]);
     expect(snapshot.sections?.map((section) => section.heading)).toEqual([
-      'Find candidates',
+      'See the candidates where you live',
       'Campaign finance and lobbying',
       'Explore bills',
       'Upload political mail',
@@ -2492,7 +2492,7 @@ describe('rendering', () => {
       '/services',
     ]);
     for (const words of [
-      'Search candidates',
+      '<span>Find candidates</span>',
       'Explore records',
       'Search bills',
       'See who paid for your mailer and what public records show about them',
@@ -2501,9 +2501,11 @@ describe('rendering', () => {
     ]) {
       expect(html).toContain(words);
     }
-    // The candidate finder searches by address only until Step 2 ships.
-    expect(html).toContain('Find your ballot by address');
+    // The candidate card has no supporting line: its title and button say it.
+    expect(html).not.toContain('Find your ballot by address');
+    expect(html).not.toContain('Search candidates');
     expect(html).not.toMatch(/by name or district/i);
+    expect(html.match(/class="ph-task-body"/g)).toHaveLength(2);
     expect(html).not.toContain('Follow the money');
     expect(html).not.toContain('<form');
     // Each card is 1 link: no link or button inside another.

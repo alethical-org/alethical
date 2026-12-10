@@ -14,7 +14,7 @@ try {
     await page.goto(`${base}/candidates`);
     await page.getByLabel('Review state', { exact: true }).waitFor();
     await page.getByLabel('Full street address', { exact: true }).fill('100 Example Street');
-    await page.getByRole('button', { name: 'Find my candidates', exact: true }).click();
+    await page.getByRole('button', { name: 'Find', exact: true }).click();
     const notice = page.getByRole('region', { name: 'About these results', exact: true });
     await notice.waitFor();
     assert.equal(await notice.count(), 1);

@@ -15,11 +15,11 @@ affected uses and acceptance evidence are in
 
 ## Candidate profile return link
 
-Public candidate profiles use the grey **Back to <destination name>** control, with **Back to Find my candidates** on direct entry. Apply [contextual page-return links](../design/design-principles.md#contextual-page-return-links). Candidate-specific
-green “Back to candidates” and “Find my candidates” links do not occupy the return slot.
+Public candidate profiles use the grey **Back to <destination name>** control, with **Back to Find candidates** on direct entry. Apply [contextual page-return links](../design/design-principles.md#contextual-page-return-links). Candidate-specific
+green “Back to candidates” and “Find candidates” links do not occupy the return slot.
 A green right arrow suggests moving onward in the slot used for return navigation.
 A normal click opens the safe earlier destination named by the link, restoring its
-permitted context only when it matches; otherwise **Back to Find my candidates**
+permitted context only when it matches; otherwise **Back to Find candidates**
 opens `/candidates`. Copied and new-tab addresses name that same destination. Apply the same control
 to loading and error states and the initial page snapshot. Keep search results and
 its address, election, open groups, and scroll position when returning from a
@@ -117,7 +117,7 @@ Source abbreviations: S = `Candidates search.dc.html`; P = `Candidates profile.d
 
 | ID | Role / start / action | Expected result and source | Current gap / verification |
 |---|---|---|---|
-| S01 | Visitor, direct/menu `/candidates` | Empty form, no account requirement. Heading “Find my candidates” and button “Find”. Support “See who’s running where you live in Minnesota”. S/BF. | Existing heading/button capitalization and support differ. Compare text and order at 3 widths. |
+| S01 | Visitor, direct/menu `/candidates` | Empty form, no account requirement. Heading “Find candidates” and button “Find”. Support “See who’s running where you live in Minnesota”. S/BF. | Existing heading/button capitalization and support differ. Compare text and order at 3 widths. |
 | S02 | Visitor, homepage search block | Exact approved support: “Explore the candidates in your Minnesota races, with links to official records”. Keep heading “Who’s running where you live?” and existing homepage behavior. Preserve truthful injected privacy disclosure. | Replace the old “Enter your Minnesota street address to see who is running for office in your area” support. Parent has reconciled the exact homepage copy. |
 | S03 | Visitor, homepage handoff | Typed address carried in temporary memory, `/candidates` address bar stays clean. Drawn arrival has populated field and finding feedback. Direct visits remain empty. | Existing homepage waits for search before navigating; scope is homepage copy, so report any timing difference explicitly rather than silently broadening. Verify actual route handoff and no address in URL. |
 | S04 | Visitor, entry layout | Desktop max1168, remaining-width form +300 outline, gap64; tablet200 outline/gap40; phone160×176 decorative outline centered below the address notes with40px above, superseding the beside-title outline under the approved October2 isolated mobile change. H1 48/42/32; lead19/18/16.5; page top padding64/48/32, superseding S's36/32/24 under the approved October1 live-review correction. The same outer padding applies to results. Input/button top-aligned; desktop button248, tablet220, phone full width, height60. S plus the approved corrections. | Existing entry cap1080/form700/gap80 and map placement differ. Decorative outline excluded from accessibility tree. |
@@ -175,7 +175,7 @@ Group colors (tint / edge / square / pressed): State `e8f6ee/a8dcbf/15834a/d6efe
 | ID | Role / start / action | Expected result and source | Current gap / verification |
 |---|---|---|---|
 | P01 | Visitor, valid profile | Back/find → portrait/name → legislator panel when known → official candidate record → campaign statement when available → account action → footer.760px max; padding40/32/20;top24/22/16;name44/40/32. | Current name48/34 and identity outside record; whole profile restructuring needed. |
-| P02 | Visitor, entry from search/direct | Both show a grey **Back to <destination name>** link naming a known safe earlier page; direct visits use **Back to Find my candidates** at `/candidates`. Its visible/accessible words, copied/new-tab address and ordinary click agree. The named return stays reachable in loading/unavailable states. | Test cold URL, refresh, app back and browser back. |
+| P02 | Visitor, entry from search/direct | Both show a grey **Back to <destination name>** link naming a known safe earlier page; direct visits use **Back to Find candidates** at `/candidates`. Its visible/accessible words, copied/new-tab address and ordinary click agree. The named return stays reachable in loading/unavailable states. | Test cold URL, refresh, app back and browser back. |
 | P03 | Visitor, confirmed portrait | Real confirmed image beside name, entire image with its own ratio; width120/112/84,gap22/20/14,1px edge. No crop/circle/retouch/link or substitute illustration. Credit12 only when supplied/required. | Profile types/rendering currently have no portrait. Sitting legislator image may be used only for confirmed same person. Credible data source and valid URL required. |
 | P04 | Visitor, portrait loading/failure/missing | Loading holds image-sized space with drawn light placeholder; failure/missing cleanly omit image/frame, no broken symbol or empty permanent box. | Exercise successful, slow and broken image with long name. Joint ticket does not receive a misleading one-person hero portrait. |
 | P05 | Visitor, confirmed legislator connection | Near name, visible without opening anything. Existing same person's `/legislators/<slug>` link labeled “View legislator profile”; support “See their bills, votes, and work in office”. Panel white1px/r14,no shadow,padding18 20 8 /phone16 16 8. | No current connection data/rendering. Never match by name alone. Existing API must supply grounded association or no addition. |
@@ -235,7 +235,7 @@ Account state coverage: public, approved owner, pending, loading, failure. Campa
 2. Resolve data-backed conditional behavior through actual held fields: joint ticket name, source seat count, current/former service, verified legislator ID, portrait provenance, saved check time. A fixture makes a layout testable, not a production fact.
 3. Preserve current real production limitations. Current official election list may expose only general election; named local gaps must remain generic when records lack identifiers. Claim/manage are existing staff-reviewed flows, not the old prototype.
 4. For every row, append: implementation location; tested role/start/action; actual result; desktop/tablet/phone screenshot or measurement; keyboard/touch/error evidence; live result or approved exception. Use the evidence coverage table below; do not interpret the starting-code column as current behavior.
-5. Minimum realistic journeys: homepage→search→suggestion→results→profile→legislator→back; direct empty→ambiguous→choice; editing address failure with old results; election rapid changes/failure/retry; closed group jump/find/print; direct profile→Back to Find my candidates→`/candidates`; account role entrances; campaign/report all feedback outcomes.
+5. Minimum realistic journeys: homepage→search→suggestion→results→profile→legislator→back; direct empty→ambiguous→choice; editing address failure with old results; election rapid changes/failure/retry; closed group jump/find/print; direct profile→Back to Find candidates→`/candidates`; account role entrances; campaign/report all feedback outcomes.
 6. Browser tests must inspect every whole authorized screen including reused header/footer and every hover state. Test long text, large text, phone keyboard, focus return, slow and instant responses. Check parent coordinates independent final review from drawings and live release evidence.
 7. Safe tests use controlled service responses for report submissions and source-dependent states. Actual production read-only navigation/data/portrait links can be inspected without writes. Do not send emails or create production claims/reports solely to prove appearance.
 8. Carry exact settled copy/source corrections and approved arrow precedence into saved implementation/design-update notes. A returned drawing is not a dependency for objective settled corrections.
@@ -400,13 +400,13 @@ trackrgba(6,35,26,0.25), arc#06231a and2.4px stroke,0.8s linear animation stoppe
 under reduced motion; print “Finding candidates…” exactly; retain focus with
 aria-disabled, progress cursor and guarded pointer/keyboard activation; suppress
 busy hover/press changes; keep22px error slot, margin12 entry/10 compact; retain1
-hidden polite announcement; restore “Find my candidates” on result/error. Preserve
+hidden polite announcement; restore the ready label (**Find**) on result/error. Preserve
 existing notes, retained results and election “Updating candidates…” status.
 The tablet drawing permits wrapped waiting text inside the fixed button.
 
 Objective bundle discrepancy: the idle entry drawing prints “Finding candidates…”
 with its search icon. The explicit rest column and restore instruction require
-“Find my candidates”; implementation preserves that settled ready label.
+the ready label (**Find**); implementation preserves that settled ready label.
 
 Impact and prevention: both affected submits share CandidateAddressForm and
 CandidateButton. An optional busyLabel changes cursor and spinner treatment

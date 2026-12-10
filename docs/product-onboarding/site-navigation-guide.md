@@ -72,7 +72,7 @@ a failed count read leaves the destination usable. Reopening the menu, returning
 to the website and a saved profile claim change refresh the count. Account or
 permission changes clear the previous account's private count. This admin link
 opens the shared review list; a candidate profile's admin action filters that list
-to the candidate. See [How Find My Candidates works](find-my-candidates-guide.md#claiming-and-managing-a-profile).
+to the candidate. See [How the Find candidates page works](find-my-candidates-guide.md#claiming-and-managing-a-profile).
 
 The password dialog keeps its own larger lock and success check mark.
 

@@ -2,16 +2,27 @@
 export const HOME_PUBLIC_INTRO =
   'We turn scattered public records into clear information you can use. Understand what’s happening, check the evidence, and get practical support to act on what you learn.';
 
+export type HomeTaskKey = 'candidates' | 'money' | 'bills';
+
+/** 1 public Home task: a title, an optional supporting line and 1 green button. */
+export type HomeTask = {
+  key: HomeTaskKey;
+  title: string;
+  body?: string;
+  cta: string;
+  href: string;
+};
+
 /** The 3 public tasks, in the approved order, each 1 link with 1 green button. */
-export const HOME_TASKS = [
+export const HOME_TASKS: readonly HomeTask[] = [
   {
     key: 'candidates',
-    title: 'Find candidates',
-    // The approved line also offers a search by name or district. That search is
-    // the candidate finder (Step 2), which has no design yet, so the card promises
-    // only the address lookup /candidates answers (grounded-answers.md rule 2).
-    body: 'Find your ballot by address',
-    cta: 'Search candidates',
+    // Not "running": after an election the finder shows the most recent past one.
+    title: 'See the candidates where you live',
+    // No supporting line: the title and button already say what the card does, and
+    // the address lookup is the only search /candidates answers (grounded-answers.md
+    // rule 2), so the card promises nothing more.
+    cta: 'Find candidates',
     href: '/candidates',
   },
   {
@@ -28,9 +39,7 @@ export const HOME_TASKS = [
     cta: 'Search bills',
     href: '/bills',
   },
-] as const;
-
-export type HomeTaskKey = (typeof HOME_TASKS)[number]['key'];
+];
 
 /** The finance task, also drawn as its own card on signed-in Home. */
 export const HOME_FINANCE_TASK = HOME_TASKS[1];

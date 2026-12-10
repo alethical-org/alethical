@@ -1553,7 +1553,7 @@ export function AdminCandidateClaimsScreen({
                 >
                   {candidateId && fromProfile ? (
                     <GoBackLink
-                      destinationName={candidateReturnName ?? 'Find my candidates'}
+                      destinationName={candidateReturnName ?? 'Find candidates'}
                       href={candidateReturnName ? `/candidates/${candidateId}` : '/candidates'}
                       onPress={() =>
                         candidateReturnName

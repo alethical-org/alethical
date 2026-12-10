@@ -31,7 +31,7 @@ describe('signed-out Home copy', () => {
 
   it('prints the 3 tasks in the approved order and wording', () => {
     expect(HOME_TASKS.map((task) => [task.title, task.cta, task.href])).toEqual([
-      ['Find candidates', 'Search candidates', '/candidates'],
+      ['See the candidates where you live', 'Find candidates', '/candidates'],
       ['Campaign finance and lobbying', 'Explore records', '/money'],
       ['Explore bills', 'Search bills', '/bills'],
     ]);
@@ -47,10 +47,8 @@ describe('signed-out Home copy', () => {
     );
   });
 
-  it('promises only the candidate search /candidates answers today', () => {
-    // Name and district search is the undesigned candidate finder (Step 2).
-    expect(HOME_TASKS[0].body).toBe('Find your ballot by address');
-    expect(HOME_TASKS[0].body).not.toMatch(/name|district/i);
+  it('gives the candidate task no supporting line, since its title and button say it', () => {
+    expect(HOME_TASKS[0].body).toBeUndefined();
   });
 });
 

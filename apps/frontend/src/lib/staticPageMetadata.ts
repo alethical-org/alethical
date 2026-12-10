@@ -96,8 +96,8 @@ export const STATIC_PAGE_METADATA: Record<string, PageMetadata> = {
     noindex: true,
   }),
   '/candidates': pageMetadata({
-    title: titleFor('Find My Candidates'),
-    socialTitle: 'Find My Candidates',
+    title: titleFor('Find candidates'),
+    socialTitle: 'Find candidates',
     description:
       'Enter a Minnesota street address to see source-backed candidates for state and local offices.',
     canonicalPath: '/candidates',

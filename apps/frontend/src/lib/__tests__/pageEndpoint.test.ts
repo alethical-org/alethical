@@ -165,7 +165,7 @@ it('serves the public candidates destination without example records or data-ser
   stubNetwork(() => ({ status: 500 }));
   const { body, status, headers } = await serve({ path: '/candidates' });
   expect(status).toBe(200);
-  expect(body).toContain('<title>Find My Candidates | Alethical</title>');
+  expect(body).toContain('<title>Find candidates | Alethical</title>');
   expect(body).toContain('Enter a Minnesota street address');
   expect(body).toContain('href="https://www.alethical.com/candidates"');
   expect(headers.get('Vercel-Cache-Tag')).toBe('alethical-public-records');
@@ -173,7 +173,7 @@ it('serves the public candidates destination without example records or data-ser
   const snapshot = body
     .split('<!--alethical:page-snapshot-->')[1]
     .split('<!--/alethical:page-snapshot-->')[0];
-  expect(snapshot).toContain('<h1>Find my candidates</h1>');
+  expect(snapshot).toContain('<h1>Find candidates</h1>');
   expect(snapshot).toContain('Full street address');
   expect(snapshot).toContain('A city or ZIP code alone cannot identify your local races');
   expect(snapshot).toContain(

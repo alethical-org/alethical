@@ -142,14 +142,14 @@ describe('protected context and missing records', () => {
     window.history.replaceState(window.history.state, '', claimPath);
     rememberReturnPageName(claimPath, 'Example Candidate’s profile claim');
     pushWebHistory('/candidates/features');
-    expect(resolveReturnDestination('/candidates', 'Find my candidates')).toMatchObject({
+    expect(resolveReturnDestination('/candidates', 'Find candidates')).toMatchObject({
       href: claimPath,
       name: 'Example Candidate’s profile claim',
     });
     setReturnAccess('test-account-a', false);
-    expect(resolveReturnDestination('/candidates', 'Find my candidates')).toEqual({
+    expect(resolveReturnDestination('/candidates', 'Find candidates')).toEqual({
       href: '/candidates',
-      name: 'Find my candidates',
+      name: 'Find candidates',
     });
   });
   it('retains recognized admin identifiers and profile context through the owning route', () => {

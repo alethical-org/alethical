@@ -13,7 +13,13 @@ import {
   serviceDateLines,
   serviceStatusLabel,
 } from '../../lib/personRecords';
-import { CandidateButton, CandidateLink, candidateDate, candidateText } from './CandidateControls';
+import {
+  CANDIDATE_PAGE_MAX_WIDTH,
+  CandidateButton,
+  CandidateLink,
+  candidateDate,
+  candidateText,
+} from './CandidateControls';
 import { ElectionOutcome, ElectionResultStatus } from './ElectionResult';
 import { PersonResearch } from './PersonResearch';
 import { ProfileContextLabel } from '../ProfileContextLabel';
@@ -59,7 +65,7 @@ export function PersonOverviewContent({
         paddingBottom: 56,
       }}
     >
-      <View style={{ maxWidth: 760, width: '100%', alignSelf: 'center' }}>
+      <View style={{ maxWidth: CANDIDATE_PAGE_MAX_WIDTH, width: '100%', alignSelf: 'center' }}>
         <GoBackLink
           destinationName={returnName}
           href={returnUrl}

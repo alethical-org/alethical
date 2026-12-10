@@ -24,6 +24,15 @@ import {
 import { ballotCheckedLabel } from '../../lib/personRecords';
 export { candidateDate, safeCandidateUrl, sampleBallotUrl } from '../../lib/candidatePublicCopy';
 
+/**
+ * The outer column of the candidate pages: the finder's entry form, a candidate
+ * profile and a person's page share 1 edge at every band, with each page's own
+ * gutters outside it.
+ */
+export const CANDIDATE_PAGE_MAX_WIDTH = 840;
+/** A readable measure (about 70 to 80 characters) for long text inside that column. */
+export const CANDIDATE_PROSE_MAX_WIDTH = 620;
+
 export const candidateColors = {
   ink: '#11150f',
   muted: '#4f5651',

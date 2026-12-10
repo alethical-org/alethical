@@ -1,4 +1,4 @@
-# How Find My Candidates works
+# How the Find candidates page works
 
 <!-- describes: alethical/api/services/address_format.py, apps/frontend/src/lib/currentAddressInput.ts, apps/frontend/src/lib/addressSuggestion.ts, apps/frontend/src/components/address/*.tsx, apps/frontend/src/components/home/HomeCandidateFinder.tsx, apps/frontend/src/screens/CandidatesScreen.tsx, apps/frontend/src/screens/CandidateProfileScreen.tsx, apps/frontend/src/screens/CandidateAccountScreens.tsx, apps/frontend/src/screens/AdminCandidateClaimsScreen.tsx, apps/frontend/src/components/candidates/*.tsx, apps/frontend/src/components/candidates/candidateFlow.ts, apps/frontend/src/lib/candidateAddressUnit.ts, apps/frontend/src/data/candidates.ts, apps/frontend/src/data/candidateClaims.ts, apps/frontend/src/hooks/useCandidatePrivacyBoundary.ts, apps/frontend/src/lib/candidatePrivacy.ts, apps/frontend/src/lib/candidatePageSnapshot.ts, apps/frontend/src/lib/candidatePublicCopy.ts, alethical/api/routers/candidates.py, alethical/api/routers/candidate_claims.py, alethical/api/services/candidate_lookup.py, alethical/api/services/candidate_historical_geography.py, alethical/api/services/candidate_historical_races.py, scripts/build_2026_candidate_geography.py, scripts/build_2026_candidate_streets.py, scripts/build_2026_candidate_county_addresses.py, scripts/build_2026_candidate_address_points.py, alethical/api/services/candidate_historical_county_addresses.py, alethical/api/services/candidate_historical_points.py, alethical/api/services/candidate_historical_streets.py, alethical/api/services/candidate_legislators.py, alethical/api/data/candidate_legislator_links.json, alethical/api/services/candidate_claims.py, alethical/api/services/admin_access.py, alethical/api/services/candidate_claim_identity.py, alethical/api/services/candidate_claim_events.py, alethical/api/services/candidate_claim_email.py, alethical/api/services/candidate_claim_recheck.py, alethical/api/services/candidate_recheck.py, alethical/api/services/person_records.py, alethical/api/routers/people.py, alethical/api/data/candidate_person_records.json, alethical/pipeline/candidate_person_records.py, alethical/pipeline/data/candidate_recheck_references_2026_v1.json, alethical/alembic/versions/0068_profile_claim_review.py, alethical/alembic/versions/0069_candidate_person_records.py, apps/frontend/src/screens/PersonOverviewScreen.tsx, apps/frontend/src/components/candidates/PersonOverviewContent.tsx, apps/frontend/src/components/candidates/PersonResearch.tsx, apps/frontend/src/data/personRecords.ts, apps/frontend/src/lib/personRecords.ts, alethical/pipeline/candidate_ballot.py, alethical/db/models.py, alethical/alembic/versions/0066_candidate_lookup.py, apps/frontend/src/navigation/webRoutes.ts, apps/frontend/src/lib/staticPageMetadata.ts, api/page.ts, apps/frontend/src/screens/CandidateFeaturesScreen.tsx, apps/frontend/src/lib/candidateFeatures.ts, apps/frontend/src/lib/profileClaimDraft.ts, apps/frontend/src/components/GoBackLink.tsx -->
 
@@ -7,8 +7,8 @@
 Anyone can use `/candidates` without signing in. Its first response includes the
 existing lookup instructions and privacy explanation, and its address appears in
 the public pages sitemap. It does not publish a catalogue of saved candidate profiles. **Find candidates** in Search
-and the homepage task of the same name open the empty form. The address is never put in a
-link or saved browser storage.
+and the homepage task **See the candidates where you live** open the empty form. The
+address is never put in a link or saved browser storage.
 
 The full street address identifies the official street range, including house number,
 odd/even side, street direction, city, ZIP and any source-defined unit boundaries.
@@ -120,15 +120,18 @@ spacing remains 36px, and phone suggestions push content down. Neither position
 changes with suggestion count. The introductory line is **See who’s running where
 you live in Minnesota**.
 
-Entry is 1 column on every band, at most 840px wide and centred. The address box,
+Entry is 1 column on every band, at most 840px wide and centred. Candidate profiles and
+person pages use the same 840px column inside the same gutters, so their edges line up
+with the entry form on computer and tablet; long research text inside them stays at most
+620px wide so lines remain readable. The address box,
 **Find** and **Use my location** share 1 row on computer and tablet; on phones they
 stack, each full width. The decorative Minnesota outline sits below the source line,
 centred, 40px below it: 200 × 220 on computer and tablet, 160 × 176 on phones.
 
 The submit button says **Find** on entry and in **Change address**, matching
-`/find-my-legislator`; the page heading supplies the search context. The menu row and
-homepage task say **Find candidates**; the page keeps the name **Find my candidates**. Candidate profiles use **Back to <destination name>**
-for a known safe earlier Alethical page, or **Back to Find my candidates** at
+`/find-my-legislator`; the page heading supplies the search context. The page heading,
+browser title, menu row and homepage button all say **Find candidates**. Candidate profiles use **Back to <destination name>**
+for a known safe earlier Alethical page, or **Back to Find candidates** at
 `/candidates` on a direct visit. Keep 1 stable finder name with or without results.
 The visible and accessible words, copied address and click name the same page,
 following [contextual page-return links](../design/design-principles.md#contextual-page-return-links).
@@ -684,7 +687,7 @@ Reached from the claim page, the address carries only the public candidate id; a
 under the introduction shows the candidate's name and office beside **Continue claiming
 this candidate profile** (no card once that election has ended), and **Back to <name>’s profile claim** returns
 to that claim step, including its closed-election status when claims have ended. A direct visit has
-no candidate name or claim action, **Back to Find my candidates** opens `/candidates`, and the page
+no candidate name or claim action, **Back to Find candidates** opens `/candidates`, and the page
 ends with **Find candidates**. The page has no comments, rankings, promise scores,
 donations, follower lists, paid placement or prices. The plain `/candidates/features`
 address is an ordinary public page that search engines may list; an address carrying a
