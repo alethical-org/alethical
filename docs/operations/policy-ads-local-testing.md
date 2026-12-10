@@ -60,7 +60,8 @@ uv run python scripts/policy_ads_local_server.py --port 8770  # another port
 ```
 
 It is the normal backend with these differences: sign-in accepts only the test tokens
-below, uploaded files are kept on this computer and served from `/e2e-files/`, and
+below, uploaded files are kept on this computer and served from `/e2e-files/` (only
+files the folder holds, looked up by their stored names, never through a link), and
 email, background refresh jobs, AI calls and error reporting are switched off. The web
 apps on ports 19006, 8081, 8082 and 5174 may call it from a browser. Stop it with
 Ctrl+C.
@@ -119,8 +120,10 @@ buyer A's requests or files, approve, request changes, decline and suspend, prep
 video ad with and without a video, edits before and after an ad starts, suspend and
 replace, written positions with a Revisor link and with a file-transfer link (and with
 no placement record and no run dates), a payer
-named "Example.com Inc", view counts, posting to legislator and candidate profiles, and
-401 for signed-out calls to private routes. The checks add their own requests (marked
+named "Example.com Inc", view counts, posting to legislator and candidate profiles, the
+test file address refusing `..`, absolute paths and unknown files, and 401 for signed-out
+calls to private routes. The output names checks, status codes, counts and record ids
+only, never a test sign-in, email, contact line or file link. The checks add their own requests (marked
 "E2E check") and suspend the ones still running when they finish, so public pages show
 only the seeded ads. Fill the database again for a clean start.
 
