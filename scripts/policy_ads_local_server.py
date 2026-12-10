@@ -140,29 +140,61 @@ def prepare_environment(port: int = DEFAULT_PORT) -> str:
     return url
 
 
+# The keys the API gives stored files: "policy-ads/<id>" (policy_ads.save_file) and
+# "profile-videos/<kind>/<profile>/<id>" with "-captions" for captions
+# (profile_owner_content). Lowercase letters, digits and dashes only, so never `..`.
+_PART = r"[0-9a-z][0-9a-z-]{0,99}"
+FILE_KEY = re.compile(rf"(policy-ads/{_PART}|profile-videos/{_PART}/{_PART}/{_PART})")
+
+
 class LocalFileStore:
-    """Policy ad files in a folder on this machine, played back from this server."""
+    """Policy ad and profile video files in a folder on this machine.
+
+    Reading never turns a key into a path: it looks the key up among the files the
+    folder holds, skipping links. Writing accepts only the API's own key shapes and
+    a path that stays inside the folder with no link on the way, so `..`, an absolute
+    path or a link out of the folder never reaches a file.
+    """
 
     def __init__(self, folder: Path) -> None:
-        self.folder = folder
-
-    def path(self, key: str) -> Path:
-        target = (self.folder / key).resolve()
-        if self.folder.resolve() not in target.parents:
-            raise ValueError("File key outside the test folder")
-        return target
+        self.root = os.path.realpath(folder)
 
     def put_and_verify(self, key: str, path: str, expected_sha256: str) -> None:
-        target = self.path(key)
-        target.parent.mkdir(parents=True, exist_ok=True)
+        if not FILE_KEY.fullmatch(key):
+            raise ValueError("Not a stored file key")
+        target = os.path.normpath(os.path.join(self.root, key))
+        if not target.startswith(self.root + os.sep):
+            raise ValueError("File key outside the test folder")
+        # Checked before any folder is made: a link on the way would lead out.
+        if os.path.realpath(target) != target:
+            raise ValueError("File key leads through a link")
+        os.makedirs(os.path.dirname(target), exist_ok=True)
         shutil.copyfile(path, target)
-        if hashlib.sha256(target.read_bytes()).hexdigest() != expected_sha256:
-            target.unlink()
+        with open(target, "rb") as stored:
+            matches = hashlib.sha256(stored.read()).hexdigest() == expected_sha256
+        if not matches:
+            os.remove(target)
             raise OSError("Stored file does not match its checksum")
 
+    def held(self) -> dict[str, Path]:
+        """Every stored file by its key, links left out."""
+        found = {}
+        for folder, _, names in os.walk(self.root):
+            for name in names:
+                path = Path(folder, name)
+                if not path.is_symlink():
+                    found[path.relative_to(self.root).as_posix()] = path
+        return found
+
+    def find(self, key: str) -> Path | None:
+        """The stored file for a key, or None when the folder holds no such file."""
+        if not FILE_KEY.fullmatch(key):
+            return None
+        return self.held().get(key)
+
     def url(self, key: str, seconds: int) -> str:
-        if not self.path(key).is_file():
-            raise FileNotFoundError(key)
+        if self.find(key) is None:
+            raise FileNotFoundError("No stored file for that key")
         base = os.environ["POLICY_ADS_E2E_PUBLIC_BASE"].rstrip("/")
         return f"{base}/e2e-files/{key}?expires={seconds}"
 
@@ -271,11 +303,8 @@ def build_app():
 
     @app.get("/e2e-files/{key:path}", include_in_schema=False)
     def local_file(key: str):
-        try:
-            path = store.path(key)
-        except ValueError:
-            raise problem_exception(404, "Not Found", "File not found") from None
-        if not path.is_file():
+        path = store.find(key)
+        if path is None:
             raise problem_exception(404, "Not Found", "File not found")
         return FileResponse(path, media_type=_media_type(path))
 
@@ -292,7 +321,7 @@ def main() -> None:
 
     app = build_app()
     print(f"Policy ads test API on http://{args.host}:{args.port} using {url}")
-    print("Test tokens:", ", ".join(ROLES))
+    print("Test sign-ins: docs/operations/policy-ads-local-testing.md, section 3")
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
 
 

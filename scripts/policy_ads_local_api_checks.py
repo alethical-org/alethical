@@ -18,7 +18,8 @@ import sys
 import time
 import traceback
 from datetime import date, datetime, timedelta
-from urllib.parse import urlparse
+from pathlib import Path
+from urllib.parse import quote, urlparse
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -42,6 +43,11 @@ def today() -> date:
 
 
 def record(name: str, ok: bool, detail: str = "") -> bool:
+    """Print PASS or FAIL for 1 check.
+
+    `detail` holds only status codes, counts, states, dates and record ids: never a
+    test sign-in, an email, a contact line, a file link or a response body.
+    """
     RESULTS.append((ok, name, detail))
     print(f"{'PASS' if ok else 'FAIL'}  {name}" + (f"  ({detail})" if detail else ""))
     return ok
@@ -72,10 +78,7 @@ class Api:
     def ok(self, method: str, path: str, token: str | None = None, **kwargs):
         response = self.raw(method, path, token, **kwargs)
         if response.status_code >= 400:
-            raise Failed(
-                f"{method} {path} as {token}: {response.status_code} "
-                f"{response.text[:300]}"
-            )
+            raise Failed(f"{method} {path}: {response.status_code}")
         return response.json()["data"] if response.content else None
 
     # --- building blocks ---------------------------------------------------------
@@ -172,8 +175,9 @@ def scenario(name: str):
             except Failed as error:
                 record(name, False, str(error))
             except Exception as error:  # a check that crashed is a failed check
-                record(name, False, f"{type(error).__name__}: {error}")
-                traceback.print_exc()
+                # The type and line only: an error's own words can quote a request.
+                where = traceback.extract_tb(error.__traceback__)[-1]
+                record(name, False, f"{type(error).__name__} at line {where.lineno}")
 
         run.__name__ = function.__name__
         return run
@@ -308,7 +312,9 @@ def isolation(api: Api) -> None:
         json=api.body(supporting_file_ids=[upload["id"]]),
     )
     record(
-        "buyer B cannot attach buyer A's file", attach.status_code == 422, attach.text
+        "buyer B cannot attach buyer A's file",
+        attach.status_code == 422,
+        str(attach.status_code),
     )
     own = api.raw("GET", f"{AI}/files/{upload['id']}", "e2e-buyer-a")
     record(
@@ -316,8 +322,8 @@ def isolation(api: Api) -> None:
         own.status_code == 200 and "url" in own.json()["data"],
     )
     others = {
-        token: api.raw("GET", f"{AI}/requests", token).status_code
-        for token in ("e2e-stranger", "e2e-candidate-owner")
+        who: api.raw("GET", f"{AI}/requests", f"e2e-{who}").status_code
+        for who in ("stranger", "candidate-owner")
     }
     record(
         "accounts without Alethical.AI access are refused (403)",
@@ -401,7 +407,8 @@ def prepare_with_and_without_video(api: Api) -> None:
         and played is not None
         and played.status_code == 200
         and played.headers.get("content-type") == "video/mp4",
-        f"redirect {redirect.status_code} -> {target}",
+        f"redirect {redirect.status_code}, "
+        f"played {played.status_code if played is not None else 'nothing'}",
     )
     text_only = f"E2E check {api.run}: text only."
     item = api.prepare(api.submit(), text_only, video=False)
@@ -600,6 +607,28 @@ def payer_names(api: Api) -> None:
     api.approve_running(api.submit(payer_name="Example.com Inc"))
     payers = [r["payer_name"] for r in api.bill_ads()["support"]]
     record("payer 'Example.com Inc' is approved and shown", "Example.com Inc" in payers)
+
+
+@scenario("file paths")
+def file_paths(api: Api) -> None:
+    # Real files outside the test file folder; the slashes are sent encoded, so the
+    # server receives `..` and absolute paths exactly as written here.
+    here = Path(__file__).resolve()
+    tries = {
+        "up out of the folder": "..%2F..%2Fscripts%2Fpolicy_ads_local_api_checks.py",
+        "up from a file key": "policy-ads%2F..%2F..%2F..%2Fscripts%2F" + here.name,
+        "absolute path": quote(str(here), safe=""),
+        "unknown file id": "policy-ads/00000000-0000-4000-8000-000000000000",
+    }
+    codes = {
+        name: api.raw("GET", f"/e2e-files/{path}").status_code
+        for name, path in tries.items()
+    }
+    record(
+        "the test file route refuses ../, absolute paths and unknown ids (404)",
+        all(code == 404 for code in codes.values()),
+        ", ".join(f"{name} {code}" for name, code in codes.items()),
+    )
 
 
 @scenario("counts")
@@ -802,9 +831,8 @@ def privacy(api: Api) -> None:
     for path in paths:
         response = api.raw("GET", path)
         text = response.text + " " + response.headers.get("location", "")
-        for secret in secrets:
-            if secret in text:
-                leaks.append(f"{path} carries {secret!r}")
+        if any(secret in text for secret in secrets):
+            leaks.append(f"{path} carries a private contact detail")
     record(
         "no private email or 'Another way to reach you' in any public response",
         not leaks,
@@ -834,7 +862,9 @@ def main() -> None:
     try:
         api.http.get("/healthz").raise_for_status()
     except httpx.HTTPError as error:
-        raise SystemExit(f"The harness is not answering at {args.base}: {error}")
+        raise SystemExit(
+            f"The harness is not answering at {args.base}: {type(error).__name__}"
+        )
     for step in (
         setup,
         signed_out,
@@ -848,6 +878,7 @@ def main() -> None:
         written_positions,
         payer_names,
         counts,
+        file_paths,
         legislator_content,
         candidate_owner,
         privacy,
