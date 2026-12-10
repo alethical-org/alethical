@@ -23,12 +23,16 @@ function scrollOwner(node: Element): HTMLElement | null {
   return null;
 }
 
-/** The passages on screen, nearest the middle of the window first. */
-function passagesOnScreen(snapshot: HTMLElement): Passage[] {
+/**
+ * The passages nearest the middle of the window, nearest first. Some served
+ * passages have no twin in the app (a heading worded differently), so ones just
+ * off screen count too: lining one of those up still keeps the reader close.
+ */
+function passagesNearby(snapshot: HTMLElement): Passage[] {
   const middle = innerHeight / 2;
   return [...snapshot.querySelectorAll<HTMLElement>(`main ${PASSAGES.split(',').join(',main ')}`)]
     .map((node) => ({ node, rect: node.getBoundingClientRect() }))
-    .filter(({ rect }) => rect.height && rect.bottom > 0 && rect.top < innerHeight)
+    .filter(({ rect }) => rect.height && rect.bottom > -innerHeight && rect.top < 2 * innerHeight)
     .sort(
       (a, b) =>
         Math.abs(a.rect.top + a.rect.height / 2 - middle) -
@@ -40,6 +44,12 @@ function passagesOnScreen(snapshot: HTMLElement): Passage[] {
       top: rect.top,
     }))
     .filter((passage) => passage.href || passage.heading);
+}
+
+interface Match {
+  target: HTMLElement;
+  owner: HTMLElement;
+  passage: Passage;
 }
 
 /** The app's copy of a passage, when there is exactly 1 of it outside the top bar. */
@@ -75,7 +85,7 @@ export function retainSnapshotReadingPosition() {
   const record = () => {
     if (!snapshot.isConnected) return;
     offset = snapshot.scrollTop;
-    passages = offset > 0 ? passagesOnScreen(snapshot) : [];
+    passages = offset > 0 ? passagesNearby(snapshot) : [];
   };
   record();
 
@@ -84,11 +94,19 @@ export function retainSnapshotReadingPosition() {
   let deadline: ReturnType<typeof setTimeout> | undefined;
   let resized: ResizeObserver | null = null;
   let watched: Element | null = null;
+  let scroller: HTMLElement | null = null;
+  let placed: number | null = null;
+  let changedAt = 0;
   const stop = () => {
     controller.abort();
     observer.disconnect();
     resized?.disconnect();
     clearTimeout(deadline);
+  };
+
+  const changed = () => {
+    changedAt = performance.now();
+    restore();
   };
 
   const restore = () => {
@@ -99,27 +117,56 @@ export function retainSnapshotReadingPosition() {
       deadline = setTimeout(stop, 10_000);
       for (const type of READER_INPUT) window.addEventListener(type, stop, listen);
     }
+    // The nearest passage the app can put back where it was. One the app draws
+    // somewhere else, such as a link a wide screen shows beside the text at the
+    // top, would need a position the page cannot scroll to; skip it.
+    let fallback: Match | null = null;
+    let chosen: Match | null = null;
     for (const passage of passages) {
       const target = findInApp(root, passage);
       const owner = target && scrollOwner(target);
       if (!target || !owner) continue;
-      // Content that arrives later above the passage moves it without a mutation
-      // here, so watch the scrolled content's size as well.
-      if (owner.firstElementChild && owner.firstElementChild !== watched) {
-        watched = owner.firstElementChild;
-        resized ??= new ResizeObserver(restore);
-        resized.disconnect();
-        resized.observe(watched);
+      const wanted = owner.scrollTop + target.getBoundingClientRect().top - passage.top;
+      if (wanted >= 0 && wanted <= owner.scrollHeight - owner.clientHeight) {
+        chosen = { target, owner, passage };
+        break;
       }
-      const shift = target.getBoundingClientRect().top - passage.top;
-      if (Math.abs(shift) > 0.5) owner.scrollTop += shift;
-      // The page's own Back restore reads this, so it agrees with the reader's place.
-      saveCurrentScrollPosition(owner.scrollTop);
-      return;
+      fallback ??= { target, owner, passage };
     }
+    chosen ??= fallback;
+    if (!chosen) return;
+    const { target, owner, passage } = chosen;
+    // Content that arrives later above the passage moves it without a mutation
+    // here, so watch the scrolled content's size as well.
+    if (owner.firstElementChild && owner.firstElementChild !== watched) {
+      watched = owner.firstElementChild;
+      resized ??= new ResizeObserver(changed);
+      resized.disconnect();
+      resized.observe(watched);
+    }
+    if (owner !== scroller) {
+      scroller = owner;
+      // A scroll this did not make, right after the page changed, is the browser
+      // keeping its own place through that change: line the passage up again.
+      // Any other (a find in the page, a screen reader, the reader) is theirs.
+      owner.addEventListener(
+        'scroll',
+        () => {
+          if (placed === null || Math.abs(owner.scrollTop - placed) <= 1) return;
+          if (performance.now() - changedAt < 200) restore();
+          else stop();
+        },
+        listen,
+      );
+    }
+    const shift = target.getBoundingClientRect().top - passage.top;
+    if (Math.abs(shift) > 0.5) owner.scrollTop += shift;
+    placed = owner.scrollTop;
+    // The page's own Back restore reads this, so it agrees with the reader's place.
+    saveCurrentScrollPosition(owner.scrollTop);
   };
 
-  const observer = new MutationObserver(restore);
+  const observer = new MutationObserver(changed);
   observer.observe(root, { childList: true, subtree: true });
   snapshot.addEventListener('scroll', record, listen);
   window.addEventListener('resize', record, listen);
