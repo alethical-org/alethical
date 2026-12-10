@@ -1,4 +1,4 @@
-<!-- describes: apps/frontend/public/index.html, apps/frontend/src/lib/releaseReload.ts, apps/frontend/src/components/AppErrorBoundary.tsx, .github/workflows/production-release-failed.yml, apps/frontend/App.tsx, apps/frontend/package.json, vercel.json, apps/frontend/src/data/api.ts, apps/frontend/src/lib/appQueryClient.ts, apps/frontend/src/lib/billFreshness.ts, apps/frontend/src/navigation/RootNavigator.tsx, apps/frontend/src/providers/AppProviders.tsx, apps/frontend/src/providers/AuthProvider.tsx, apps/frontend/src/screens/redesign/AskAnswerScreen.tsx, apps/frontend/src/screens/redesign/LegislatorProfileMobileScreen.tsx, alethical/api/routers/ask.py, alethical/api/routers/public.py, alethical/api/services/outside_spending.py, alethical/api/services/campaign_finance_races.py, alethical/api/services/committee_finance.py, alethical/api/services/campaign_finance_search.py, alethical/pipeline/campaign_finance_filings.py, api/page.ts, .github/workflows/warm-money-pages.yml, apps/frontend/src/providers/AuthProvider.web.tsx, apps/frontend/src/providers/SignInModalProvider.tsx, apps/frontend/src/providers/SignInMachinery.tsx, apps/frontend/src/lib/auth/loadSignInBundle.ts, apps/frontend/src/lib/auth/signInBundle.ts, apps/frontend/src/lib/auth/signInWorkPending.ts, apps/frontend/src/lib/supabaseConfig.ts, apps/frontend/src/components/auth/accountControls.tsx, apps/frontend/scripts/check-first-load-budget.mjs, apps/frontend/scripts/report-page-load-stages.mjs, apps/frontend/src/lib/loadOnDemand.tsx, apps/frontend/src/navigation/screenPreload.ts, apps/frontend/src/lib/currentClaimFreshness.ts, apps/frontend/src/lib/pageData.ts, apps/frontend/src/hooks/useCurrentClaimExpiry.ts, alethical/api/main.py, scripts/report_origin_share_by_address.py, apps/frontend/src/lib/committeeConfirmation.ts, apps/frontend/src/lib/initialWindowMetrics.ts, apps/frontend/src/navigation/screenChunks.ts, apps/frontend/src/lib/moneyFormat.ts, apps/frontend/src/lib/researchIndex.ts, apps/frontend/src/lib/billStatus.ts, apps/frontend/src/data/campaignMoneyDetails.ts, apps/frontend/src/hooks/useCampaignMoneyYearStates.ts -->
+<!-- describes: apps/frontend/public/index.html, apps/frontend/src/lib/releaseReload.ts, apps/frontend/src/components/AppErrorBoundary.tsx, .github/workflows/production-release-failed.yml, apps/frontend/App.tsx, apps/frontend/package.json, vercel.json, apps/frontend/src/data/api.ts, apps/frontend/src/lib/appQueryClient.ts, apps/frontend/src/lib/billFreshness.ts, apps/frontend/src/navigation/RootNavigator.tsx, apps/frontend/src/providers/AppProviders.tsx, apps/frontend/src/providers/AuthProvider.tsx, apps/frontend/src/screens/redesign/AskAnswerScreen.tsx, apps/frontend/src/screens/redesign/LegislatorProfileMobileScreen.tsx, alethical/api/routers/ask.py, alethical/api/routers/public.py, alethical/api/services/outside_spending.py, alethical/api/services/campaign_finance_races.py, alethical/api/services/committee_finance.py, alethical/api/services/campaign_finance_search.py, alethical/pipeline/campaign_finance_filings.py, api/page.ts, .github/workflows/warm-money-pages.yml, apps/frontend/src/providers/AuthProvider.web.tsx, apps/frontend/src/providers/SignInModalProvider.tsx, apps/frontend/src/providers/SignInMachinery.tsx, apps/frontend/src/lib/auth/loadSignInBundle.ts, apps/frontend/src/lib/auth/signInBundle.ts, apps/frontend/src/lib/auth/signInWorkPending.ts, apps/frontend/src/lib/supabaseConfig.ts, apps/frontend/src/components/auth/accountControls.tsx, apps/frontend/scripts/check-first-load-budget.mjs, apps/frontend/scripts/report-page-load-stages.mjs, apps/frontend/src/lib/loadOnDemand.tsx, apps/frontend/src/navigation/screenPreload.ts, apps/frontend/src/lib/currentClaimFreshness.ts, apps/frontend/src/lib/pageData.ts, apps/frontend/src/hooks/useCurrentClaimExpiry.ts, alethical/api/main.py, scripts/report_origin_share_by_address.py, apps/frontend/src/lib/committeeConfirmation.ts, apps/frontend/src/lib/initialWindowMetrics.ts, apps/frontend/src/navigation/screenChunks.ts, apps/frontend/src/lib/moneyFormat.ts, apps/frontend/src/lib/researchIndex.ts, apps/frontend/src/lib/billStatus.ts, apps/frontend/src/data/campaignMoneyDetails.ts, apps/frontend/src/hooks/useCampaignMoneyYearStates.ts, apps/frontend/src/lib/snapshotReadingPosition.ts -->
 
 <!-- describes: apps/frontend/metro.config.js, patches/@expo__metro-config@57.0.7.patch, pnpm-workspace.yaml, pnpm-lock.yaml, apps/frontend/scripts/__tests__/sharedScreenChunks.test.ts, apps/frontend/src/lib/committeeMoney.ts, apps/frontend/src/lib/committeePaymentsPage.ts, apps/frontend/src/lib/committeeMoneyShared.ts, apps/frontend/src/components/campaignMoney/MoneyDetailsBundle.ts, apps/frontend/src/components/campaignMoney/MoneyDetailsOnDemand.tsx, apps/frontend/src/lib/committeeOutsideSpending.ts -->
 
@@ -858,6 +858,47 @@ scroll position restored on the way back, a reload mid-journey keeping its place
 working after that reload, a shared link opened cold with nothing behind it, and the named
 return link on a spender's page landing back on the filtered browse view. All 8 behave
 identically on the built site before and after.
+
+## A reader who scrolls the served text keeps their place, 10 December 2026
+
+**When the app replaces the served text, the passage the reader was looking at stays where it
+was on screen.** The served text scrolls inside its own box, and the app draws a new scroller
+that starts at the top; without this, a reader who scrolls in the first moments of a visit is
+sent back up a page or more. `apps/frontend/src/lib/snapshotReadingPosition.ts` records the
+reader's place on every scroll of the served text: the links and headings nearest the middle
+of the window, with where each sat. When the app draws, it finds the app's own copy of the
+nearest one (exactly 1 match outside the top bar), skips any the app draws where the page
+cannot scroll to, and scrolls the app so that passage sits where it was. Content that arrives
+later moves it again; the browser's own scroll adjustments within 200 ms of a change are lined
+up again too. The reader's own wheel, touch, click or key, any other scroll, a change of
+address, or 10 seconds ends it. An address with a section (`#…`) goes to that section instead.
+The position it settles on is saved for Back, so Back returns to the same place.
+
+The code loads as its own small file, requested only when served text is on the page and
+finished before the app draws, so the first download grows by 115 bytes (296,112 against
+295,997 on the same local build). If the file fails to load, the app draws without it.
+
+**Measured** against live served pages with the app's code held 400 ms, a 900 px scroll at
+0.2, 0.6 and 1 second, and the movement of the passage nearest the window's middle:
+
+| Page | Width | Before | After |
+|---|---:|---:|---:|
+| Bill (`/bills/94-2025-HF1596`) | 390 | 1,094 px | 0 px |
+| Bill | 820 | 1,900 px | 0 px for the held heading; 57 px 1 screen down |
+| Bill | 1280 | 1,009 px | 0 px |
+| Profile (`/legislators/patty-acomb`) | 390, 820, 1280 | 446 to 540 px | 0 px |
+| Money (`/money/committees/wilson-dan-house-committee-19228`) | 390, 820, 1280 | 1,008 to 2,094 px | 0 px |
+
+The 57 px on the tablet bill page is the app laying out the space between 2 headings
+differently from the served text, not a lost place. Where the app had already drawn before
+the 1 second scroll, neither version moved more than 11 px, except the profile at 1280,
+which grows 916 px below the top after it draws on both versions.
+
+`apps/frontend/e2e/snapshot-reading-position.spec.ts` runs in CI's built-site browser specs at
+390, 820 and 1280: a scroll before the app draws keeps the same link within 2 px, a reader
+still scrolling when the app arrives keeps their latest place, a later wheel wins, and a
+reader who has not scrolled starts at the top. On a build without the fix the first check
+moves 1,222 to 2,041 px.
 
 ## The deepest money pages draw from their first response, 17 September 2026
 
