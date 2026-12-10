@@ -34,7 +34,7 @@ export interface QueuePage {
   total: number;
 }
 
-export function queuePath(status: 'in_review' | 'approved'): string {
+export function queuePath(status: 'in_review' | 'approved' | 'suspended'): string {
   return apiPath(['admin', 'policy-ads', 'requests'], { status, limit: 100 });
 }
 
@@ -82,6 +82,7 @@ export interface AdminView extends Omit<RequestDetail, 'current'> {
     PlacementSummary & {
       runs_from?: string | null;
       runs_until?: string | null;
+      amount_paid_cents?: number | null;
       suspended_on?: string | null;
     }
   >;
@@ -90,6 +91,48 @@ export interface AdminView extends Omit<RequestDetail, 'current'> {
 /** A Live ad is one whose placement is running now. */
 export function isRunning(request: Pick<RequestSummary, 'status' | 'placement'>): boolean {
   return request.status === 'approved' && request.placement?.state === 'running';
+}
+
+/** Where an admin lists a request: Waiting for review, Approved (a paid ad that
+ * waits for staff to set its first day), Live (a running ad, an approved written
+ * position, which is public once approved, or a suspended ad), or nowhere (an
+ * ended ad). */
+export function reviewList(
+  request: Pick<RequestSummary, 'status' | 'placement' | 'request_type'>,
+): 'waiting' | 'approved' | 'live' | null {
+  if (request.status === 'in_review') return 'waiting';
+  if (request.status === 'suspended') return 'live';
+  if (request.status !== 'approved') return null;
+  if (request.request_type === 'bill_written' || isRunning(request)) return 'live';
+  return request.placement?.state === 'ended' ? null : 'approved';
+}
+
+/** The placement a request runs under now, with its dates and amount. */
+export function currentPlacement(view: AdminView) {
+  const number = view.placement?.placement_number;
+  return (
+    view.placements?.find((p) => p.placement_number === number) ??
+    view.placements?.[view.placements.length - 1] ??
+    null
+  );
+}
+
+/** Whole dollars as staff type them ("1,500"), from cents. */
+export function dollarsField(cents: number | null | undefined): string {
+  if (cents == null) return '';
+  return (cents / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
+}
+
+/** Cents from the amount field: digits and commas only; empty is no amount. */
+export function centsFromField(text: string): number | null {
+  const digits = text.replace(/[,\s]/g, '');
+  if (!digits) return null;
+  const value = Number(digits);
+  return Number.isFinite(value) ? Math.round(value * 100) : null;
+}
+
+export function moneyText(cents: number): string {
+  return '$' + dollarsField(cents);
 }
 
 /** The wording staff set last, or the buyer's message before anyone set one. */

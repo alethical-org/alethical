@@ -539,6 +539,8 @@
 .ra-option input {
   width: 20px;
   height: 20px;
+  min-height: 0;
+  padding: 0;
   margin: 1px 0 0;
   accent-color: #0e6a82;
   flex: none;
@@ -758,8 +760,11 @@
 .ra-positions .ra-option input {
   margin: 0;
 }
+.ra-card.ra-where-card {
+  gap: 6px;
+}
 .ra-where {
-  margin: 6px 0 0;
+  margin: 0;
   font-size: 15px;
   line-height: 1.5;
 }
