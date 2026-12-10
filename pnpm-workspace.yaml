@@ -44,6 +44,11 @@ overrides:
   # 1-line query-string patch reads the fixed decoder's default export.
   "query-string@7.1.3>decode-uri-component": 0.5.0
   "minimatch@3.1.5>brace-expansion": 2.1.7 # the 2.x line of the same DoS
+  # react-native-svg's CSS helper, absent from the web export's source maps:
+  # iterative selector parsing and escaped delimiters (GHSA-2xp8-p559-r942,
+  # GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff). 8.x is ES-module only;
+  # check-css-what-security.mjs loads it through css-select's CommonJS entry.
+  "css-select@5.2.2>css-what": 8.1.0
   nanoid: 3.3.18 # React Navigation and build tools — infinite loop when a generator size is 0 (GHSA-2v37-7h3g-55p8)
   postcss: 8.5.23 # @expo/metro-config — source-map arbitrary file read
   source-map-js: 1.2.2 # CSS parsers — bounded indexed-map offsets

@@ -977,6 +977,13 @@ def run_security_audits(root: Path) -> list[str]:
             problems.append("The installed glob security checks did not pass")
         else:
             print(glob.stdout.strip())
+        css_what = _run(
+            ["node", "apps/frontend/scripts/check-css-what-security.mjs"], root
+        )
+        if css_what.returncode:
+            problems.append("The installed css-what security checks did not pass")
+        else:
+            print(css_what.stdout.strip())
     print("Raw JavaScript audit report:")
     print(audited.stdout)
     problems.extend(

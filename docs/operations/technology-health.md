@@ -1,4 +1,4 @@
-<!-- describes: .github/dependabot.yml .github/workflows/ci.yml .github/workflows/technology-health.yml .github/workflows/*deploy.yml Dockerfile.backend docker-compose.yml package.json apps/frontend/package.json pnpm-workspace.yaml pyproject.toml .python-version justfile scripts/check_technology_health.py apps/frontend/scripts/check-picomatch-security.mjs patches/picomatch@*.patch scripts/check_pillow_advisory.py apps/frontend/scripts/check-build-tool-security.mjs apps/frontend/scripts/check-node-forge-security.mjs apps/frontend/scripts/node-forge-advisory-probes.mjs apps/frontend/scripts/test-node-forge-security.mjs apps/frontend/scripts/check-braces-security.mjs apps/frontend/scripts/check-deepmerge-security.mjs apps/frontend/scripts/check-decode-uri-security.mjs apps/frontend/scripts/test-decode-uri-security.mjs apps/frontend/scripts/check-glob-security.mjs apps/frontend/scripts/check-minimatch-security.mjs apps/frontend/scripts/check-source-map-security.mjs apps/frontend/scripts/test-source-map-security.mjs apps/frontend/scripts/test-compression-security.mjs patches/metro@0.84.4.patch patches/node-forge@1.4.4.patch patches/braces@3.0.3.patch patches/deepmerge@4.3.1.patch patches/decode-uri-component@0.5.0.patch patches/minimatch@11.0.9.patch pnpm-lock.yaml uv.lock alethical/tests/test_multidict_security.py -->
+<!-- describes: .github/dependabot.yml .github/workflows/ci.yml .github/workflows/technology-health.yml .github/workflows/*deploy.yml Dockerfile.backend docker-compose.yml package.json apps/frontend/package.json pnpm-workspace.yaml pyproject.toml .python-version justfile scripts/check_technology_health.py apps/frontend/scripts/check-picomatch-security.mjs patches/picomatch@*.patch scripts/check_pillow_advisory.py apps/frontend/scripts/check-build-tool-security.mjs apps/frontend/scripts/check-node-forge-security.mjs apps/frontend/scripts/node-forge-advisory-probes.mjs apps/frontend/scripts/test-node-forge-security.mjs apps/frontend/scripts/check-braces-security.mjs apps/frontend/scripts/check-deepmerge-security.mjs apps/frontend/scripts/check-decode-uri-security.mjs apps/frontend/scripts/test-decode-uri-security.mjs apps/frontend/scripts/check-glob-security.mjs apps/frontend/scripts/check-css-what-security.mjs apps/frontend/scripts/check-minimatch-security.mjs apps/frontend/scripts/check-source-map-security.mjs apps/frontend/scripts/test-source-map-security.mjs apps/frontend/scripts/test-compression-security.mjs patches/metro@0.84.4.patch patches/node-forge@1.4.4.patch patches/braces@3.0.3.patch patches/deepmerge@4.3.1.patch patches/decode-uri-component@0.5.0.patch patches/minimatch@11.0.9.patch pnpm-lock.yaml uv.lock alethical/tests/test_multidict_security.py -->
 <!-- last-major-tool-review: 2026-08-15 -->
 
 # Keeping every tool supported and useful
@@ -357,6 +357,21 @@ audit warning stays visible; only the exact advisory, package, version, range
 and reported dependency path can be classified as repaired after these checks
 pass. Replace the backport with 11.0.10 once its package age and compatibility
 checks pass; never bypass the waiting period.
+
+react-native-svg's CSS helper uses css-select 5.2.2, which asks for css-what 6.
+An override in `pnpm-workspace.yaml` installs css-what 8.1.0, the published fix for
+[deeply nested selectors that overflow the parser](https://github.com/advisories/GHSA-2xp8-p559-r942),
+[the same overflow when turning a parsed selector back into text](https://github.com/advisories/GHSA-9j36-46c5-8qff)
+and [CSS delimiters re-emitted unescaped](https://github.com/advisories/GHSA-4x64-245j-54h4).
+It was published on 2 December 2026 at 01:40 UTC, so the unchanged 7-day gate
+admits it. The website does not ship this code: the web export's source maps list
+no file from css-what, css-select or react-native-svg's CSS helper. css-what 8 is
+an ES module only, so `check-css-what-security.mjs` runs in the security check
+without any audit classification. It loads css-select through both its CommonJS
+and ES module entries and requires ordinary selectors to match, a 20,000-level
+nested selector to parse and print back unchanged, `a;b` to print as `a\;b`, and
+`a{}` to be rejected. Remove the override once react-native-svg asks for a fixed
+css-select.
 
 Expo's development server and React Native's development tools use ws 8.23.1
 and 7.5.14, the published fixes for
