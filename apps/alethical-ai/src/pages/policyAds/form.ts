@@ -1,6 +1,6 @@
 import { splitSectionLabel } from '@alethical/shared/billText';
 
-import { dayLabel } from '../legislationRecords';
+import { dayLabel, versionLabel } from '../legislationRecords';
 import type { Position, RequestDetail, RequestType } from './model';
 
 /**
@@ -139,10 +139,17 @@ export function citedVersion(citable: CitableBill | null | undefined) {
   );
 }
 
-/** "Introduction · May 17, 2026". */
-export function versionLine(version: ReturnType<typeof citedVersion>): string {
+/** "As introduced · May 17, 2026". */
+export function versionLine(
+  version: Pick<
+    CitableBill['versions'][number],
+    'version_code' | 'version_name' | 'document_date'
+  > | null,
+): string {
   if (!version) return '';
-  const name = version.version_name?.trim() || version.version_code;
+  // The reader-facing name alethical.com prints (owner: apps/frontend/src/data/api.ts
+  // versionDisplayName, repeated in ../legislationRecords.ts versionLabel).
+  const name = versionLabel(version.version_code, version.version_name);
   const date = dayLabel(version.document_date);
   return date ? name + ' · ' + date : name;
 }

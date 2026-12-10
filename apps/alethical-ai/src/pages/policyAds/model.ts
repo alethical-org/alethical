@@ -1,6 +1,6 @@
 import { withFrom } from '../../returnContext';
 import { hrefFor, isBuilt as builtRoute, type RouteName } from '../../routes';
-import { billCode, dayLabel } from '../legislationRecords';
+import { billCode, dayLabel, versionLabel } from '../legislationRecords';
 
 /**
  * Policy ad studio's words and rules (Policy ad studio drawing and its data
@@ -403,7 +403,7 @@ export function requestFormHref(
 }
 
 /** The cited version and section in the drawing's words, from the bill's held
- * versions: "Introduction · May 17, 2026" and "Section 1 · FINANCE CHARGE FOR
+ * versions: "As introduced · May 17, 2026" and "Section 1 · FINANCE CHARGE FOR
  * LOANS". A section label that names more than 1 section stays unresolved. */
 export function citedParts(
   bill: BillRef | null | undefined,
@@ -416,9 +416,11 @@ export function citedParts(
   if (!bill || !citable) return { version: null, section: null };
   const version = citable.versions.find((v) => v.version_code === bill.version_code);
   if (!version) return { version: null, section: null };
-  const name = version.version_name?.trim();
+  // The reader-facing name alethical.com prints (owner: apps/frontend/src/data/api.ts
+  // versionDisplayName, repeated in ../legislationRecords.ts versionLabel).
+  const name = versionLabel(version.version_code, version.version_name);
   const date = dayLabel(version.document_date);
-  const versionText = name ? [name, date].filter(Boolean).join(' · ') : null;
+  const versionText = [name, date].filter(Boolean).join(' · ');
   const matches = bill.section
     ? version.sections.filter((section) => section.section === bill.section)
     : [];
