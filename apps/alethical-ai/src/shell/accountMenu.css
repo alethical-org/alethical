@@ -7,3 +7,13 @@
 .f-nav-account-menu > .f-nav-menuitem {
   box-sizing: border-box;
 }
+.f-nav-admin-label {
+  padding: 10px 14px 2px;
+  color: #5f6b76;
+  font-size: 13px;
+  font-weight: 600;
+}
+.f-nav-admin-label-dark {
+  padding: 6px 15px 2px;
+  color: #9db3bf;
+}
