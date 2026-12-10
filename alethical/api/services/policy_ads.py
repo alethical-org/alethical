@@ -29,6 +29,7 @@ from alethical.db.models import (
     LegislativeSession,
     Legislator,
 )
+from alethical.pipeline.rag import clean_section_text
 from alethical.db.policy_ads import (
     PolicyAdDailyCount as Count,
     PolicyAdEvent as Event,
@@ -632,7 +633,10 @@ def _surrounding(db: Session, revision: Revision) -> dict | None:
             "section": row.section_id_text,
             "source_order": row.source_order,
             "heading": row.section_heading,
-            "text": row.raw_text,
+            # Readable for the reviewer: blank runs collapsed and the Revisor's
+            # "deleted text begin … end" redline shown as "[deleted: …]", the same
+            # cleaning the bill-text search index uses.
+            "text": clean_section_text(row.raw_text)[0],
             "cited": row.id == cited.id,
         }
 

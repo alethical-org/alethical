@@ -188,7 +188,7 @@ the existing bill search. Each list row and the request itself carry `placement`
 | Method and path | Does |
 | --- | --- |
 | `GET /admin/policy-ads/requests?status=in_review` | The queue, oldest first, with `bill_version_changed`; `status=all` lists everything |
-| `GET /admin/policy-ads/requests/{id}` | Everything: current revision, review contact, prepared wording and files, the wording a public page would print (`published_message`) and why it cannot be approved yet (`approval_problem`), cited section with the sections before and after it, cited and current version, source link, full history, placements, results |
+| `GET /admin/policy-ads/requests/{id}` | Everything: current revision, review contact, prepared wording and files, the wording a public page would print (`published_message`) and why it cannot be approved yet (`approval_problem`), cited section with the sections before and after it (cleaned for reading: blank runs collapsed, the Revisor's redline shown as "[deleted: …]"), cited and current version, source link, full history, placements, results |
 | `POST /admin/policy-ads/requests/{id}/review` | `approve` (optional first day, last day, amount paid), `request_changes` (note required), `decline` (reason required); needs `expected_revision` |
 | `POST /admin/policy-ads/requests/{id}/files?kind=video\|captions&filename=` | Upload the prepared video or caption file for a customer's video ad, as the raw request body (201) |
 | `POST /admin/policy-ads/requests/{id}/prepare` | Set a video ad's public wording, with an optional video and caption file (no video: text only); a new revision that goes back to review; refused with 409 `policy-ads-live` once the placement has started; needs `expected_revision` |

@@ -114,7 +114,11 @@ def world(client, monkeypatch):
                     section_id_text=f"sec-{order}",
                     source_order=order,
                     section_heading=f"Heading {order}",
-                    raw_text=f"Section {order} text.",
+                    # The Revisor's raw shape: blank runs and an inline redline.
+                    raw_text=(
+                        f"Section {order} text at deleted text begin 18deleted "
+                        "text end new text begin ten new text end percent.\n\n\n\n\nMore."
+                    ),
                 )
             )
         db.add(
@@ -330,6 +334,10 @@ def test_review_cycle_approval_names_the_exact_revision(world):
         "sec-3",
     ]
     assert [s["cited"] for s in detail["bill_text"]["sections"]] == [False, True, False]
+    # The reviewer reads clean text: no redline words, no blank runs.
+    assert detail["bill_text"]["sections"][1]["text"] == (
+        "Section 2 text at [deleted: 18] ten percent.\n\nMore."
+    )
 
     note_missing = client.post(
         f"{ADMIN}/requests/{first['id']}/review",
