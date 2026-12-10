@@ -224,7 +224,7 @@ test('A video ad on a bill sends its bill, section, sponsor and private contact'
     .fill('5162');
   await page.getByRole('button', { name: /HF 5162/ }).click();
   await page.getByLabel('Cited section').waitFor();
-  await page.getByText('Introduction · May 17, 2026').waitFor();
+  await page.getByText('As introduced · May 17, 2026').waitFor();
   await page.getByLabel('Cited section').selectOption('2');
   await page.getByRole('radio', { name: 'Oppose this bill' }).check();
   await page.getByText('HF 5162 bill page, in Ads that oppose this bill').waitFor();

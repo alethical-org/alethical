@@ -633,7 +633,12 @@ function Detail({
           <div className="ar-text">
             {request.bill_text.sections.map((section) => (
               <div key={section.source_order} data-cited={section.cited || undefined}>
-                <div className="ar-text-label">{section.section}</div>
+                {/* The section's own heading, as the cited section reads; never its internal id. */}
+                {sectionOption({ section: null, heading: section.heading }) && (
+                  <div className="ar-text-label">
+                    {sectionOption({ section: null, heading: section.heading })}
+                  </div>
+                )}
                 <div className="ar-text-body">{section.text}</div>
               </div>
             ))}

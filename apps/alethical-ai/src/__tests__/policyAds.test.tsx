@@ -19,6 +19,7 @@ import {
   type RequestSummary,
 } from '../pages/policyAds/model';
 import { centsFromField, dollarsField, moneyText, reviewList } from '../pages/policyAds/admin';
+import { versionLine } from '../pages/policyAds/form';
 import { isBuilt, matchRoute } from '../routes';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -176,6 +177,19 @@ describe('Policy ad studio words', () => {
     expect(at('approved', 'running', 'bill_written')).toBe('live');
     expect(at('approved', null, 'bill_written')).toBe('live');
     expect(at('declined', null)).toBeNull();
+  });
+
+  it('names a cited version the way alethical.com does, never by its raw code', () => {
+    const line = (version_code: string, version_name: string | null) =>
+      versionLine({ version_code, version_name, document_date: '2026-05-17' });
+    expect(line('0', '2026.0-HF5162-0')).toBe('As introduced · May 17, 2026');
+    expect(line('1', '2026.0-UEH4138-1')).toBe('1st unofficial engrossment · May 17, 2026');
+    expect(line('4', 'HF 1 4th Engrossment - 94th Legislature (2025 - 2026)')).toBe(
+      '4th engrossment · May 17, 2026',
+    );
+    expect(line('0', 'HF 31 Introduction - 94th Legislature (2025 - 2026)')).toBe(
+      'As introduced · May 17, 2026',
+    );
   });
 
   it('reads the amount paid as whole dollars and sends cents', () => {
@@ -467,7 +481,7 @@ describe('Policy ad request page', () => {
     // Buyers upload nothing, so the request page lists no files.
     expect(text()).not.toContain('Nonprofit grants 30s.mp4');
     expect(text()).not.toContain('Attached files');
-    expect(text()).toContain('Bill versionIntroduction · May 17, 2026');
+    expect(text()).toContain('Bill versionAs introduced · May 17, 2026');
     expect(text()).toContain('Cited sectionSEC. 1');
     expect(text()).toContain('Sponsor typeCompany');
     expect(text()).toContain('Paid for byExample Policy Group');
