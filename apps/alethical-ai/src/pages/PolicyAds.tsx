@@ -5,8 +5,8 @@ import { apiPath, useRead } from '../api/read';
 import { returnTarget, withFrom } from '../returnContext';
 import { Link, useLocation } from '../router';
 import { hrefFor, type RouteMatch } from '../routes';
-import { Refused } from '../ui/controls';
-import { BackLink, LoadingLine } from '../ui/parts';
+import { LoadingRows, Refused } from '../ui/controls';
+import { BackLink } from '../ui/parts';
 import { billsApi, type BillDetail } from './legislationRecords';
 import {
   billText,
@@ -321,7 +321,7 @@ export function PolicyAdRequest({ match }: { match: RouteMatch }) {
   if (read.loading)
     return (
       <Frame back={back}>
-        <LoadingLine>Loading…</LoadingLine>
+        <LoadingRows />
       </Frame>
     );
   if (!request)
