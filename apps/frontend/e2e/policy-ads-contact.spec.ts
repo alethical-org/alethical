@@ -2,9 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 // The profile Contact us and Report this links open the contact form with editable words
 // read from the profile's own records. Runs against the policy ads test backend and its
-// seeded data (scripts/policy_ads_local_test_data.py), plus a second position under the
-// same issue on each profile, added to that test copy. Nothing is ever sent: the check
-// fails if the form posts.
+// seeded data (scripts/policy_ads_local_test_data.py), which gives each test profile 2
+// positions under the same issue. Nothing is ever sent: the check fails if the form
+// posts.
 test.skip(
   process.env.POLICY_ADS_E2E !== '1',
   'Set POLICY_ADS_E2E=1 with the test backend running.',
