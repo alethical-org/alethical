@@ -16,6 +16,7 @@ const BILL_CARDS = '.pa-paid-section .pa-card';
 const PROFILE_CARDS = 'section.ps-ads .pa-card';
 
 type Count = { number: number; kind: string };
+type PlacementNumber = { placement_number: number; request_type?: string };
 
 /** Every count request the page sends, read from the real network traffic. */
 function recordCounts(page: Page): Count[] {
@@ -130,12 +131,47 @@ for (const [name, viewport] of [
       await page.evaluate(
         () => ((window as unknown as { e2eSameLoad: boolean }).e2eSameLoad = true),
       );
+      const bandHeight = () =>
+        page
+          .locator('[data-policy-ads-band]:visible')
+          .evaluate((band) => Math.round(band.getBoundingClientRect().height));
+      const heightBefore = await bandHeight();
       await page.locator('a[href="/"]:visible').first().click();
       await page.waitForURL((url) => url.pathname === '/');
-      await page.goBack();
-      await page.waitForURL((url) => url.pathname === BILL);
-      await page.locator(card).waitFor();
-      await showFraction(page, card, 0.7);
+      // The return reads a fresh ad order. Hold that reply: until it arrives the page
+      // must show no cards, so none from the earlier visit can be seen or counted,
+      // and the band keeps its height, so nothing around it moves.
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      const adListUrl = '**/bills/94-2026-HF5162/policy-ads';
+      await page.route(adListUrl, async (route) => {
+        await held;
+        await route.continue();
+      });
+      const readingAds = page.waitForRequest(adListUrl);
+      const reply = page.waitForResponse(adListUrl);
+      try {
+        await page.goBack();
+        await page.waitForURL((url) => url.pathname === BILL);
+        await readingAds;
+        await expect(page.getByRole('heading', { name: 'Two things to consider' })).toBeVisible();
+        await expect(page.locator(BILL_CARDS)).toHaveCount(0, { timeout: 2000 });
+        expect(await bandHeight(), 'the band keeps its height while the list loads').toBe(
+          heightBefore,
+        );
+      } finally {
+        release();
+      }
+      const { data } = (await (await reply).json()) as {
+        data: { support: PlacementNumber[]; oppose: PlacementNumber[] };
+      };
+      const order = [...data.support, ...data.oppose]
+        .filter((ad) => ad.request_type !== 'bill_written')
+        .map((ad) => ad.placement_number);
+      expect(await cardNumbers(page, BILL_CARDS), 'cards in the order this visit read').toEqual(
+        order,
+      );
+      expect(await showFraction(page, card, 0.7)).toBeGreaterThanOrEqual(0.5);
       await expect.poll(() => shown(counts, number), 'counted again on the return').toBe(2);
       expect(
         await page.evaluate(() => (window as unknown as { e2eSameLoad?: boolean }).e2eSameLoad),

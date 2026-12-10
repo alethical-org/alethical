@@ -66,6 +66,12 @@ interrupts the reader.
 - Ads show only while running: approved, its first day reached and its last day not passed.
 - The section reads `GET /api/v1/bills/{bill}/policy-ads` on each visit, with no cache, so a
   stopped ad disappears on the next visit.
+- Until that read answers, the paid ads and written positions are absent; on HF 5162 the
+  explainers show at once. Coming back to a bill within the app, without a reload, never
+  shows an earlier visit's ads or order: the section stays blank at the height it last had
+  at that window width, so the explainers, the bill's actions below and a reading position
+  restored by **Back** stay where they were, and the ads fill that space when the new list
+  arrives.
 - If that read fails, the section is left out; the rest of the bill page is unaffected.
 
 ## Data sources

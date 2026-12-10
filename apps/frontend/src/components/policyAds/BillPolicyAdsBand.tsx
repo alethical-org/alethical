@@ -1,4 +1,5 @@
 import { useNavigation } from '@react-navigation/native';
+import { useEffect, useRef } from 'react';
 
 import { apiMediaUrl } from '../../data/api';
 import { countPlacementOnce } from '../../data/policyAds';
@@ -28,7 +29,8 @@ import { useSectionLanding } from './useSectionLanding';
  * The bill page's full-width band below the Summary view: Alethical's own
  * explainers (HF 5162 only), then running paid ads that support or oppose the
  * bill, then written positions. Each section is left out when it has nothing;
- * the paid sections are simply absent while their list loads or if it fails.
+ * the paid sections are absent while their list loads or if it fails, and a
+ * return to the bill keeps their space while they load (useHoldPlace).
  * Reader guide: docs/product-onboarding/bill-page-policy-ads-guide.md.
  */
 export function BillPolicyAdsBand({
@@ -46,14 +48,19 @@ export function BillPolicyAdsBand({
   const ads = separateWrittenPositions(adsQuery.data);
   const sections = policyAdSections(billId, ads);
   useSectionLanding(BAND_SECTION_IDS, adsQuery.isSuccess && Boolean(ads));
-  if (!sections.length) return null;
+  const place = useHoldPlace(billId, !adsQuery.isSuccess && !adsQuery.isError);
+  if (!sections.length && place.height === null) return null;
   const explainers = alethicalExplainers(billId);
 
   return (
     <div
+      ref={place.ref}
       className="pa-root pa-band"
       data-policy-ads-band="1"
-      style={column ? { marginTop: column.gap, borderTop: 'none' } : undefined}
+      style={{
+        ...(column ? { marginTop: column.gap, borderTop: 'none' } : null),
+        ...(place.height === null ? null : { minHeight: place.height, boxSizing: 'border-box' }),
+      }}
     >
       <style>{POLICY_AD_CSS + BAND_CSS}</style>
       <div
@@ -107,6 +114,41 @@ export function BillPolicyAdsBand({
       </div>
     </div>
   );
+}
+
+/** The band's last drawn height for each bill, and the window width it had then. */
+const lastPlace = new Map<string, { width: number; height: number }>();
+
+/**
+ * Back to a bill draws its page again and reads a fresh ad list, so the paid ads and
+ * written positions are absent until it answers. While they load, the band keeps the
+ * height it last had at this window width: the explainers, the bill's actions below
+ * and a reading position restored on Back stay where they were. A first visit has no
+ * height to keep and grows when the list arrives.
+ */
+function useHoldPlace(billId: string, waiting: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  const width = typeof window === 'undefined' ? 0 : window.innerWidth;
+  const last = lastPlace.get(billId);
+  const height = waiting && last?.width === width ? last.height : null;
+  useEffect(() => {
+    const node = ref.current;
+    if (waiting) return;
+    // Nothing drawn this time: the next visit has no space to keep either.
+    if (!node) lastPlace.delete(billId);
+    if (!node || typeof ResizeObserver === 'undefined') return;
+    const remember = () => {
+      // A page left drawn underneath another one measures 0; keep its last height.
+      if (node.offsetHeight > 0) {
+        lastPlace.set(billId, { width: window.innerWidth, height: node.offsetHeight });
+      }
+    };
+    remember();
+    const observer = new ResizeObserver(remember);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [billId, waiting]);
+  return { ref, height };
 }
 
 function Explainer({ item, source }: { item: AlethicalExplainer; source: string }) {
