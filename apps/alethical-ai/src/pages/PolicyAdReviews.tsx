@@ -904,7 +904,8 @@ function Schedule({
   };
   const [draft, setDraft] = useState(base);
   const [orderError, setOrderError] = useState(false);
-  const [result, setResult] = useState<'' | 'saved' | 'failed'>('');
+  const [result, setResult] = useState<'' | 'saved' | 'failed' | 'refused'>('');
+  const [refusal, setRefusal] = useState('');
   const [busy, setBusy] = useState(false);
   const lastField = useRef<HTMLInputElement>(null);
   const number = placement?.placement_number ?? request.placement?.placement_number;
@@ -942,7 +943,13 @@ function Schedule({
     );
     setBusy(false);
     if (!answer.ok) {
-      setResult('failed');
+      // No answer, or a server fault: Try again. The server refusing these
+      // values: its reason, or Not saved, with the button left as it was.
+      if (answer.status === 0 || answer.status >= 500) setResult('failed');
+      else {
+        setRefusal(answer.detail || NOT_SAVED);
+        setResult('refused');
+      }
       return;
     }
     const saved = currentPlacement(answer.data);
@@ -1053,7 +1060,11 @@ function Schedule({
               {result === 'saved' ? 'Schedule saved' : ''}
             </p>
             <p role="alert" className="ar-save-failed">
-              {result === 'failed' ? 'Couldn’t save the schedule. Try again' : ''}
+              {result === 'failed'
+                ? 'Couldn’t save the schedule. Try again'
+                : result === 'refused'
+                  ? refusal
+                  : ''}
             </p>
           </div>
         </div>

@@ -3,6 +3,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearReadCache } from '../api/read';
+import { PolicyAdForm } from '../pages/PolicyAdForm';
+import { PolicyAdReviews } from '../pages/PolicyAdReviews';
 import { PolicyAdRequest, PolicyAdStudio } from '../pages/PolicyAds';
 import {
   byline,
@@ -18,7 +20,15 @@ import {
   type RequestDetail,
   type RequestSummary,
 } from '../pages/policyAds/model';
-import { centsFromField, dollarsField, moneyText, reviewList } from '../pages/policyAds/admin';
+import {
+  centsFromField,
+  dollarsField,
+  moneyText,
+  publicWording,
+  reviewList,
+  staffChanged,
+  type AdminView,
+} from '../pages/policyAds/admin';
 import { versionLine } from '../pages/policyAds/form';
 import { isBuilt, matchRoute } from '../routes';
 
@@ -190,6 +200,22 @@ describe('Policy ad studio words', () => {
     expect(line('0', 'HF 31 Introduction - 94th Legislature (2025 - 2026)')).toBe(
       'As introduced · May 17, 2026',
     );
+  });
+
+  it('starts a paid ad’s Public wording empty, never as the buyer’s message', () => {
+    const view = (prepared: { public_message: string } | null) =>
+      ({
+        request_type: 'bill_video',
+        current: { message: 'Section 1 caps credit card interest.', prepared },
+      }) as unknown as AdminView;
+    expect(publicWording(view(null))).toBe('');
+    expect(publicWording(view({ public_message: 'Ask about HF 5162.' }))).toBe(
+      'Ask about HF 5162.',
+    );
+    // Empty wording sets nothing, so it needs no buyer OK; staff's own words do.
+    expect(staffChanged(view(null), '', null)).toBe(false);
+    expect(staffChanged(view(null), 'Ask about HF 5162.', null)).toBe(true);
+    expect(staffChanged(view(null), '', 'video-1')).toBe(true);
   });
 
   it('reads the amount paid as whole dollars and sends cents', () => {
@@ -408,9 +434,18 @@ async function render(path: string, answer: Answer) {
     }),
   );
   const match = matchRoute(path.split('?')[0])!;
+  const name = match.route.name;
   await act(async () => {
     root.render(
-      match.route.name === 'policy-ad' ? <PolicyAdRequest match={match} /> : <PolicyAdStudio />,
+      name === 'policy-ad' ? (
+        <PolicyAdRequest match={match} />
+      ) : name === 'policy-ad-new' ? (
+        <PolicyAdForm />
+      ) : name === 'policy-ad-reviews' ? (
+        <PolicyAdReviews />
+      ) : (
+        <PolicyAdStudio />
+      ),
     );
   });
   await settle();
@@ -539,4 +574,97 @@ describe('Policy ad request page', () => {
     expect(text()).toContain('Couldn’t find that page');
     expect(requests.some((url) => url.includes('not-a-request'))).toBe(false);
   });
+});
+
+describe('Policy ad load errors', () => {
+  /** Answers with a server error the first time `failing` is read, then as usual. */
+  function failingOnce(failing: (path: string, url: URL) => boolean, answer: Answer): Answer {
+    let failed = false;
+    return (url) => {
+      const address = new URL(url);
+      if (!failed && failing(address.pathname, address)) {
+        failed = true;
+        return new Response(null, { status: 500 });
+      }
+      return answer(url);
+    };
+  }
+
+  const ADMIN_VIEW = {
+    ...DETAILS[ID_CHANGES],
+    status: 'in_review',
+    bill_text: null,
+    placements: [],
+    current: { ...DETAILS[ID_CHANGES].current, prepared: null, video_file: null },
+  };
+  const admin: Answer = (url) => {
+    const address = new URL(url);
+    const path = address.pathname;
+    if (path === '/api/v1/admin/access') return json({ data: { is_admin: true } });
+    if (path === '/api/v1/admin/policy-ads/requests') {
+      const items = address.searchParams.get('status') === 'in_review' ? [ADMIN_VIEW] : [];
+      return json({ data: items, total: items.length });
+    }
+    if (path === `/api/v1/admin/policy-ads/requests/${ID_CHANGES}`)
+      return json({ data: ADMIN_VIEW });
+    return answering()(url);
+  };
+
+  const cases: Array<[string, string, string, (path: string, url: URL) => boolean, Answer]> = [
+    [
+      'the studio list',
+      '/policy-ads',
+      'Couldn’t load your ad requests',
+      (path) => path === '/api/v1/finance/policy-ads/requests',
+      answering(),
+    ],
+    [
+      'a request page',
+      `/policy-ads/${ID_LIVE}`,
+      'Couldn’t load this request',
+      (path) => path === `/api/v1/finance/policy-ads/requests/${ID_LIVE}`,
+      answering(),
+    ],
+    [
+      'the form revising a request',
+      `/policy-ads/new?revise=${ID_CHANGES}`,
+      'Couldn’t load this request',
+      (path) => path === `/api/v1/finance/policy-ads/requests/${ID_CHANGES}`,
+      answering(),
+    ],
+    [
+      'Policy ad reviews',
+      '/admin/policy-ads',
+      'Couldn’t load requests',
+      (path, url) =>
+        path === '/api/v1/admin/policy-ads/requests' &&
+        url.searchParams.get('status') === 'in_review',
+      admin,
+    ],
+    [
+      'a request in Policy ad reviews',
+      `/admin/policy-ads?request=${ID_CHANGES}`,
+      'Couldn’t load this request',
+      (path) => path === `/api/v1/admin/policy-ads/requests/${ID_CHANGES}`,
+      admin,
+    ],
+  ];
+
+  it.each(cases)(
+    '%s offers Try again, which reads again',
+    async (_, path, words, failing, answer) => {
+      await render(path, failingOnce(failing, answer));
+      expect(text()).toContain(words);
+      const before = requests.filter((url) => failing(new URL(url).pathname, new URL(url))).length;
+      const retry = [...container.querySelectorAll('button')].find(
+        (button) => button.textContent?.trim() === 'Try again',
+      );
+      expect(retry).toBeTruthy();
+      await act(async () => retry!.click());
+      await settle();
+      const after = requests.filter((url) => failing(new URL(url).pathname, new URL(url))).length;
+      expect(after).toBeGreaterThan(before);
+      expect(text()).not.toContain(words);
+    },
+  );
 });

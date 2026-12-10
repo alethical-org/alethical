@@ -91,10 +91,13 @@ and, for a video ad, its Public wording and Video. The Bill version reads as ale
 names it ("As introduced · May 17, 2026") and links to that version on revisor.mn.gov. The
 surrounding bill text labels each section the way alethical.com's bill page numbers it
 ("SEC. 1"), shows each paragraph on its own, and strikes through wording the bill removes
-from current law. Staff may write the public wording and
-attach the video; with no video the page says "No video attached. This ad will appear as
-text only." When staff set the wording or video, "Before approving, get the buyer’s OK on
-this exact wording and video by private email" shows above Approve. Changing the wording or
+from current law. A video ad's Public wording starts empty, never as the buyer's message:
+staff type the words that will run, and Approve stays unavailable while it is empty. The
+saved wording shows again whenever the request is reopened. Staff also attach the video;
+with no video the page says "No video attached. This ad will appear as text only." When
+staff set wording that differs from the buyer's message, or attach a video, "Before
+approving, get the buyer’s OK on this exact wording and video by private email" shows above
+Approve. A written position has no Public wording: it publishes the author's own words. Changing the wording or
 video of an approved ad that is not live shows "Changing approved wording or video starts
 a new review".
 
@@ -111,7 +114,9 @@ only the values that changed. A last day before the first day shows "The last da
 be before the first day" under the last day and moves there. After saving, "Schedule
 saved" shows beside the button (under it on a phone) and is announced to screen readers.
 If saving fails, every entered value stays, "Couldn’t save the schedule. Try again" shows,
-and the button reads "Try again". Neither message moves anything below it.
+and the button reads "Try again". If the server refuses the values, every entered value
+stays, its reason shows (or "Not saved. Your entries are kept." when it gives none), and
+the button keeps its label. No message moves anything below it.
 
 Once an ad is running its first day reads only and only the amount can change. A
 suspended ad's schedule reads only, with a missing amount shown as "Not recorded". A
@@ -121,7 +126,8 @@ written position is free and has no Schedule.
 
 Each page shows a loading outline while it reads. If a list cannot load, it says
 "Couldn’t load your ad requests" or "Couldn’t load requests" with Try again; a request
-that cannot load says "Couldn’t load this request". Another account's request, or an
+that cannot load says "Couldn’t load this request", also with Try again, and in Policy ad
+reviews the lists stay beside it. Another account's request, or an
 address that does not exist, shows "Couldn’t find that page".
 
 ## Limits

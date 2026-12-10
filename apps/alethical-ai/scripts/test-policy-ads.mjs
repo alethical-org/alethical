@@ -597,11 +597,13 @@ test('Staff schedule an approved ad: dates in order, only changes sent, saved or
     placements: [placement],
   });
   let fail = true;
+  let refuse = false;
   const { page, writes } = await stubbedPage(browser, origin, {
     admin: true,
     answer: (method, path, body) => {
       if (path === `/admin/policy-ads/requests/${SCHEDULED}`) return { data: view };
       if (method === 'PATCH' && path === '/admin/policy-ads/placements/1005') {
+        if (refuse) return { status: 422 };
         if (fail) {
           fail = false;
           return { status: 503 };
@@ -674,6 +676,19 @@ test('Staff schedule an approved ad: dates in order, only changes sent, saved or
   await save.click();
   await page.getByText('Schedule saved').waitFor();
   assert.deepEqual(writes[2].body, { amount_paid_cents: 200000 });
+
+  // A save the server refuses with no reason keeps every entry and the
+  // button's own label, and the line beside it still moves nothing.
+  refuse = true;
+  await page.getByLabel('Amount paid (optional)').fill('2,500');
+  await save.click();
+  await page.getByRole('alert').getByText('Not saved. Your entries are kept.').waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Save schedule' }).count(), 1);
+  assert.equal(await page.getByRole('button', { name: 'Try again' }).count(), 0);
+  assert.equal(await save.getAttribute('aria-disabled'), null);
+  assert.equal(await page.getByLabel('Amount paid (optional)').inputValue(), '2,500');
+  assert.deepEqual(await boxesAtEachWidth(page), quiet, 'The refusal moves nothing');
+  await shoot(page, 'schedule-refused');
   await noSidewaysScroll(page, 'The schedule');
 });
 
@@ -1012,5 +1027,104 @@ test('Staff decline with a reason: it leaves Waiting for review and the buyer se
       false,
       address,
     );
+  }
+});
+
+test('A paid ad’s Public wording starts empty until staff type it; a written position keeps its author’s words', async (t) => {
+  const { browser, origin } = await openBrowser(t);
+  const BUYER = 'Section 1 caps credit card interest at ten percent a year.';
+  const STAFF = 'Ask your legislator about HF 5162’s ten percent cap.';
+  const AUTHOR = 'Section 1 lets nonprofits apply for grants. We support it.';
+  for (const width of [375, 768, 1440]) {
+    let review = adminView(IN_REVIEW);
+    const written = adminView(
+      WRITTEN,
+      {
+        request_type: 'bill_written',
+        payer_name: null,
+        author: { name: 'Sam Example', organization: null },
+      },
+      { payer_name: null, sponsor_type: null, message: AUTHOR },
+    );
+    const { page, writes } = await stubbedPage(browser, origin, {
+      admin: true,
+      answer: (method, path, body) => {
+        if (path === `/admin/policy-ads/requests/${IN_REVIEW}`) return { data: review };
+        if (path === `/admin/policy-ads/requests/${IN_REVIEW}/prepare`) {
+          review = adminView(
+            IN_REVIEW,
+            { revision_number: 2 },
+            {
+              revision_number: 2,
+              prepared: {
+                public_message: body.public_message,
+                captions_file: null,
+                prepared_at: '2026-12-09T16:00:00Z',
+              },
+            },
+          );
+          return { data: review };
+        }
+        if (path === `/admin/policy-ads/requests/${IN_REVIEW}/review`) {
+          review = { ...review, status: 'approved', approved_revision_number: 2 };
+          return { data: review };
+        }
+        if (path === `/admin/policy-ads/requests/${WRITTEN}`) return { data: written };
+      },
+    });
+    await page.route(isQueue, (route) => {
+      const status = new URL(route.request().url()).searchParams.get('status');
+      const items = [review, written].filter((item) => item.status === status);
+      return route.fulfill({ json: { data: items, total: items.length } });
+    });
+    await page.setViewportSize({ width, height: 900 });
+
+    // 1. A new paid ad: Public wording is empty, never the buyer's message,
+    // and Approve stays unavailable.
+    await page.goto(`${origin}/admin/policy-ads?request=${IN_REVIEW}`);
+    const wording = page.getByLabel('Public wording', { exact: true });
+    await wording.waitFor();
+    assert.equal(await wording.inputValue(), '', `${width}: Public wording starts empty`);
+    await page.getByText(BUYER).first().waitFor();
+    const approve = page.getByRole('button', { name: 'Approve', exact: true });
+    assert.equal(await approve.getAttribute('aria-disabled'), 'true', `${width}: Approve waits`);
+    await approve.click({ force: true });
+    assert.equal(writes.length, 0, `${width}: an empty wording is never sent`);
+    assert.equal(
+      await page.getByText('Before approving, get the buyer’s OK', { exact: false }).count(),
+      0,
+      `${width}: empty wording asks no buyer OK`,
+    );
+    await noSidewaysScroll(page, `Public wording at ${width}`);
+    await shoot(page, `public-wording-empty-${width}`);
+
+    // 2. Staff type the wording and save it with their decision; reopening
+    // the request shows the saved words.
+    await wording.fill(STAFF);
+    assert.equal(await approve.getAttribute('aria-disabled'), null);
+    await approve.click();
+    await page.getByText('Approved', { exact: true }).first().waitFor();
+    assert.deepEqual(writes[0].body, {
+      expected_revision: 1,
+      public_message: STAFF,
+      video_file_id: null,
+    });
+    await page.reload();
+    await wording.waitFor();
+    assert.equal(await wording.inputValue(), STAFF, `${width}: reopening shows the saved words`);
+
+    // 3. A written position has no Public wording: it publishes the author's
+    // own words, and Approve is available.
+    await page.goto(`${origin}/admin/policy-ads?request=${WRITTEN}`);
+    await page.getByText(AUTHOR).first().waitFor();
+    assert.equal(await page.getByLabel('Public wording', { exact: true }).count(), 0);
+    assert.equal(
+      await page
+        .getByRole('button', { name: 'Approve', exact: true })
+        .getAttribute('aria-disabled'),
+      null,
+      `${width}: a written position can be approved as written`,
+    );
+    await page.close();
   }
 });

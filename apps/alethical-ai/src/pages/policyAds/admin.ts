@@ -136,15 +136,17 @@ export function moneyText(cents: number): string {
   return '$' + dollarsField(cents);
 }
 
-/** The wording staff set last, or the buyer's message before anyone set one. */
+/** The public wording staff saved last. A paid video ad's wording starts empty
+ * until staff type it; it never starts as the buyer's message. */
 export function publicWording(view: AdminView): string {
-  const current = view.current;
-  return current.prepared?.public_message ?? current.message ?? '';
+  return view.current.prepared?.public_message ?? '';
 }
 
-/** Whether staff set this wording or video, so the buyer must OK it by email. */
+/** Whether staff set wording or a video that differs from what the buyer sent, so
+ * the buyer must OK it by email. Empty wording sets nothing. */
 export function staffChanged(view: AdminView, wording: string, video: string | null): boolean {
-  return !!video || wording.trim() !== (view.current.message ?? '').trim();
+  const typed = wording.trim();
+  return !!video || (!!typed && typed !== (view.current.message ?? '').trim());
 }
 
 /** The org or person a request is from, as the queue names it: who paid for an
