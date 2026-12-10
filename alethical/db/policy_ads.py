@@ -149,6 +149,19 @@ class PolicyAdRevision(Base):
     video_file_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         ForeignKey("policy_ad_file.id")
     )
+    # Private like the review contact: another way to reach the customer.
+    review_contact_other: Mapped[Optional[str]] = mapped_column(Text)
+    # A written position's byline: "By {name}, {organization}".
+    author_name: Mapped[Optional[str]] = mapped_column(String(200))
+    author_organization: Mapped[Optional[str]] = mapped_column(String(300))
+    # Set only by an Alethical admin for a video ad: the final public wording, the
+    # prepared video (video_file_id) and its caption file. The customer's own
+    # message stays as they wrote it and is never published for a video ad.
+    public_message: Mapped[Optional[str]] = mapped_column(Text)
+    captions_file_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("policy_ad_file.id")
+    )
+    prepared_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -192,7 +205,7 @@ class PolicyAdEvent(Base):
     __table_args__ = (
         CheckConstraint(
             "kind IN ('submitted', 'resubmitted', 'approved', 'changes_requested', "
-            "'declined', 'suspended', 'placement_updated')",
+            "'declined', 'suspended', 'placement_updated', 'prepared')",
             name="kind",
         ),
     )

@@ -99,6 +99,13 @@ class Contact(Strict):
     name: str = Field(min_length=1, max_length=200)
     email: EmailStr
     phone: str | None = Field(default=None, max_length=40)
+    # "Another way to reach you (optional)": private, multiline, never public.
+    other: str | None = Field(default=None, max_length=1000)
+
+
+class Author(Strict):
+    name: str = Field(min_length=1, max_length=200)
+    organization: str | None = Field(default=None, max_length=300)
 
 
 class AdRequest(Strict):
@@ -112,6 +119,7 @@ class AdRequest(Strict):
         "individual", "company", "committee", "party", "pac", "legislator_committee"
     ]
     review_contact: Contact
+    author: Author | None = None
     supporting_file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
     video_file_id: uuid.UUID | None = None
 
@@ -127,6 +135,13 @@ class Review(Strict):
     runs_from: date | None = None
     runs_until: date | None = None
     amount_paid_cents: int | None = Field(default=None, ge=0, le=10**12)
+
+
+class Prepare(Strict):
+    expected_revision: int = Field(ge=1)
+    public_message: str = Field(min_length=1, max_length=5000)
+    video_file_id: uuid.UUID
+    captions_file_id: uuid.UUID | None = None
 
 
 class Suspend(Strict):
@@ -265,6 +280,40 @@ def decide(request_id: uuid.UUID, body: Review, db: DB, user=Depends(get_current
     }
 
 
+@admin.post("/requests/{request_id}/files", status_code=201)
+async def prepare_file(
+    request_id: uuid.UUID,
+    request: Request,
+    db: DB,
+    kind: Literal["video", "captions"] = Query(),
+    filename: str | None = Query(default=None, max_length=300),
+):
+    db.rollback()
+    received = await receive(request, kind, filename)
+    return {
+        "data": await run_in_threadpool(
+            ads.save_admin_file, db, request_id, kind, received
+        )
+    }
+
+
+@admin.post("/requests/{request_id}/prepare")
+def prepare(
+    request_id: uuid.UUID, body: Prepare, db: DB, user=Depends(get_current_user)
+):
+    return {
+        "data": ads.prepare(
+            db,
+            user.id,
+            request_id,
+            expected=body.expected_revision,
+            public_message=body.public_message,
+            video_file_id=body.video_file_id,
+            captions_file_id=body.captions_file_id,
+        )
+    }
+
+
 @admin.post("/requests/{request_id}/suspend")
 def suspend(
     request_id: uuid.UUID, body: Suspend, db: DB, user=Depends(get_current_user)
@@ -340,10 +389,10 @@ def placement(placement_number: int, db: DB, response: Response):
     return {"data": ads.placement_record(db, placement_number)}
 
 
-@public.get("/placements/{placement_number}/video")
-def placement_video(placement_number: int, db: DB):
+@public.get("/placements/{placement_number}/{part}")
+def placement_video(placement_number: int, part: Literal["video", "captions"], db: DB):
     return RedirectResponse(
-        ads.placement_video_url(db, placement_number),
+        ads.placement_video_url(db, placement_number, part),
         status_code=302,
         headers={"Cache-Control": "no-store"},
     )

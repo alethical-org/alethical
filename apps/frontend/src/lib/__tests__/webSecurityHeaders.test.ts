@@ -59,6 +59,13 @@ describe('web security response headers', () => {
     // Fonts are served from this address (public/fonts), so no outside font host is allowed.
     expect(directives.get('font-src')).toEqual(["'self'", 'data:']);
     expect(directives.get('frame-src')).toEqual(['https://www.youtube-nocookie.com']);
+    // Video players: Alethical's own explainers (this address), policy ad videos and
+    // captions (the API answers with a short-lived link into private storage).
+    expect(directives.get('media-src')).toEqual([
+      "'self'",
+      'https://api.alethical.com',
+      'https://naakzorbkqqgbsreulqi.supabase.co',
+    ]);
     expect(directives.get('img-src')).toEqual(["'self'", 'data:', 'blob:', 'https:']);
     expect(directives.get('object-src')).toEqual(["'none'"]);
     expect(directives.get('style-src')).toEqual(["'self'", "'unsafe-inline'"]);
