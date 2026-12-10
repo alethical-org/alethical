@@ -107,12 +107,14 @@ position on a bill; bill required, no video), `print` (bill and profile optional
 format is free text).
 
 **Statuses:** `in_review`, `changes_requested`, `approved`, `declined`, `suspended`. The
-customer may revise a request that is in review, has changes requested, or is approved.
-An admin preparing a video ad's wording and video makes a new revision too, so changing an
-approved ad's wording or video sends it back to review the same way. Revising an approved
-request takes its placement off the page (the placement is marked
-withdrawn and its public record shows it as ended) until the new revision is approved. A
-declined or suspended request cannot be revised; the customer starts a new one.
+customer may revise a request that is in review, has changes requested, is approved and
+not yet started, or is suspended. An admin preparing a video ad's wording and video makes a
+new revision too. Revising an approved ad that has not started withdraws its waiting
+placement, which never had a public record, until the new revision is approved. A running
+ad cannot be revised (§1); staff suspend it, and the revision of a suspended request is a
+replacement that runs under its own placement once approved. Only a scheduled or running ad
+can be suspended; an ended ad's record keeps its own status and stopped date. A declined
+request cannot be revised; the customer starts a new one.
 
 **Placement states** (computed in Minnesota time): `scheduled` (no first day yet, or it has
 not arrived), `running`, `ended` (past its last day, or withdrawn by a revision), `suspended`.
@@ -185,7 +187,7 @@ the existing bill search. Each list row and the request itself carry `placement`
 | `POST /admin/policy-ads/requests/{id}/review` | `approve` (optional first day, last day, amount paid), `request_changes` (note required), `decline` (reason required); needs `expected_revision` |
 | `POST /admin/policy-ads/requests/{id}/files?kind=video\|captions&filename=` | Upload the prepared video or caption file for a customer's video ad, as the raw request body (201) |
 | `POST /admin/policy-ads/requests/{id}/prepare` | Set a video ad's public wording, with an optional video and caption file (no video: text only); a new revision that goes back to review; refused with 409 `policy-ads-live` once the placement has started; needs `expected_revision` |
-| `POST /admin/policy-ads/requests/{id}/suspend` | Suspend a live ad with a recorded reason |
+| `POST /admin/policy-ads/requests/{id}/suspend` | Suspend a scheduled or running ad with a recorded reason; refused with 409 once it has ended, so its record keeps its own status and stopped date |
 | `PATCH /admin/policy-ads/placements/{number}` | Set first day, last day or amount paid; approval never starts an ad, because price and payment are arranged after approval, so an approved ad stays scheduled until staff set its first day here; a placement that has started keeps its first day, and a stopped placement's dates stay as they ran, so a record the public has seen cannot be hidden |
 | `GET /admin/policy-ads/files/{id}` | A 5-minute link to any request's file |
 | `GET /admin/policy-ads/settings` | The current value of every open setting (§5) |

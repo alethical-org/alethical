@@ -1131,3 +1131,24 @@ def test_staff_schedule_an_approved_ad_and_live_terms_stay_put(world):
     record = client.get(f"/api/v1/placements/{number}").json()["data"]
     assert record["state"] == "suspended"
     assert record["runs_until"] == (today + timedelta(days=30)).isoformat()
+
+
+def test_an_ended_ad_cannot_be_suspended_and_keeps_its_record(world):
+    client = world["client"]
+    start = policy_ads.today() - timedelta(days=5)
+    approved = decide(
+        client,
+        submit(client),
+        runs_from=start.isoformat(),
+        runs_until=(start + timedelta(days=2)).isoformat(),
+    )
+    number = approved["placements"][0]["placement_number"]
+    refused = client.post(
+        f"{ADMIN}/requests/{approved['id']}/suspend",
+        json={"expected_revision": approved["revision_number"], "reason": "Late."},
+        headers=ADMIN_AUTH,
+    )
+    assert refused.status_code == 409
+    record = client.get(f"/api/v1/placements/{number}").json()["data"]
+    assert record["state"] == "ended"
+    assert record["stopped_on"] is None

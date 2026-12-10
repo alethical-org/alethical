@@ -817,6 +817,9 @@ def suspend(
     placement = _current_placement(db, request)
     if request.status != "approved" or placement is None:
         raise fail(409, "Only an approved ad can be suspended", "policy-ads-closed")
+    if placement_state(placement) not in {"scheduled", "running"}:
+        # An ended ad's record keeps its own status and stopped date.
+        raise fail(409, "This ad has already ended", "policy-ads-closed")
     placement.suspended_at = _now()
     request.status = "suspended"
     request.updated_at = _now()
