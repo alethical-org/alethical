@@ -120,13 +120,16 @@ async function openBrowser(t) {
       'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': JSON.stringify('local-browser-fixture'),
     },
   });
-  t.after(() => server.close());
   await server.listen();
   const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
   const browser = await chromium.launch({
     channel: process.env.PLAYWRIGHT_CHANNEL || 'chromium',
   });
-  t.after(() => browser.close());
+  // Close the browser first, so the dev server has no open connections to wait on.
+  t.after(async () => {
+    await browser.close();
+    await server.close();
+  });
   return { browser, origin };
 }
 
