@@ -10,7 +10,6 @@ Rules carried here (docs/architecture/policy-ads-system-design.md):
 from __future__ import annotations
 
 import random
-import re
 import uuid
 from datetime import date, datetime, timezone
 from typing import Any, Iterable
@@ -40,13 +39,10 @@ from alethical.db.policy_ads import (
 )
 
 MINNESOTA = ZoneInfo("America/Chicago")
-REVISABLE = {"in_review", "changes_requested", "approved"}
+# A suspended ad can be revised: the replacement is reviewed and gets its own
+# placement, while the suspended one keeps its record.
+REVISABLE = {"in_review", "changes_requested", "approved", "suspended"}
 VIDEO_TYPES = {"bill_video", "profile_video"}
-# Public wording never carries a web address: a private link a customer pasted for
-# Alethical's staff (a shared folder, a file transfer) must not reach a public page.
-_LINK = re.compile(
-    r"(?i)\b(?:https?://|www\.)\S|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|gov|edu|us|io|co|ly|gl|me|link|app|info)(?:/\S*)?\b"
-)
 _rotation = random.SystemRandom()
 
 
@@ -167,11 +163,18 @@ def _content(db: Session, owner: str, request_type: str, body: dict) -> dict:
         raise fail(422, "Name who the written position is by", "policy-ads-shape")
     if request_type != "bill_written" and author:
         raise fail(422, "Only a written position has a byline", "policy-ads-shape")
+    # A written position is free: it names its author and has no payer.
+    if request_type == "bill_written" and body.get("payer_name"):
+        raise fail(422, "A written position has no payer", "policy-ads-shape")
+    if request_type != "bill_written" and not (
+        body.get("payer_name") and body.get("sponsor_type")
+    ):
+        raise fail(422, "Name who paid for this ad", "policy-ads-shape")
     content: dict[str, Any] = {
         "message": body["message"],
         "print_format": body.get("print_format"),
-        "payer_name": body["payer_name"],
-        "sponsor_type": body["sponsor_type"],
+        "payer_name": body.get("payer_name") or None,
+        "sponsor_type": body.get("sponsor_type") if body.get("payer_name") else None,
         "review_contact_name": body["review_contact"]["name"],
         "review_contact_email": body["review_contact"]["email"],
         "review_contact_phone": body["review_contact"].get("phone"),
@@ -261,6 +264,25 @@ def _current_placement(db: Session, request: Request) -> Placement | None:
     )
 
 
+def _not_live(db: Session, request: Request) -> None:
+    """A live ad is read only. It can be suspended; a replacement is then reviewed
+    and runs under its own placement, and the suspended record keeps its own."""
+    placement = _current_placement(db, request)
+    if request.status == "approved" and placement is not None and has_begun(placement):
+        raise fail(
+            409,
+            "This ad has started running. Suspend it before sending a replacement",
+            "policy-ads-live",
+        )
+
+
+def _withdraw_scheduled(db: Session, request: Request) -> None:
+    """An approved ad that has not started yet stops waiting until a new review."""
+    placement = _current_placement(db, request)
+    if placement is not None and placement_state(placement) == "scheduled":
+        placement.withdrawn_at = _now()
+
+
 def revise(
     db: Session, owner: str, request_id: uuid.UUID, expected: int, body: dict
 ) -> dict:
@@ -272,11 +294,9 @@ def revise(
         )
     if request.status not in REVISABLE:
         raise fail(409, "This request can no longer be changed", "policy-ads-closed")
+    _not_live(db, request)
     content = _content(db, owner, request.request_type, body)
-    placement = _current_placement(db, request)
-    if placement is not None and placement.suspended_at is None:
-        # The approval named the old revision; it stops running until a new review.
-        placement.withdrawn_at = _now()
+    _withdraw_scheduled(db, request)
     request.revision_number += 1
     request.status = "in_review"
     request.approved_revision_number = None
@@ -703,15 +723,12 @@ def published_message(revision: Revision, request_type: str) -> str | None:
 
 
 def _approval_problem(revision: Revision, request_type: str) -> str | None:
+    # A video ad publishes only wording an admin set; its video is optional, and
+    # with none it shows as text only. The customer's own brief never publishes.
     if request_type in VIDEO_TYPES and (
-        revision.prepared_at is None
-        or not revision.public_message
-        or revision.video_file_id is None
+        revision.prepared_at is None or not revision.public_message
     ):
-        return "Set the public wording and attach the video before approving"
-    wording = published_message(revision, request_type) or ""
-    if _LINK.search(wording):
-        return "Remove the web address from the public wording before approving"
+        return "Set the public wording before approving"
     return None
 
 
@@ -722,7 +739,7 @@ def prepare(
     *,
     expected: int,
     public_message: str,
-    video_file_id: uuid.UUID,
+    video_file_id: uuid.UUID | None,
     captions_file_id: uuid.UUID | None,
 ) -> dict:
     """An admin sets a video ad's public wording and attaches the prepared video.
@@ -736,13 +753,14 @@ def prepare(
         raise fail(
             422, "Only a video ad has wording set by Alethical", "policy-ads-shape"
         )
-    if request.status not in {"in_review", "approved"}:
+    if request.status not in {"in_review", "approved", "suspended"}:
         raise fail(409, "This request can no longer be changed", "policy-ads-closed")
-    if _LINK.search(public_message):
-        raise fail(
-            422, "Public wording cannot include a web address", "policy-ads-shape"
-        )
-    wanted = {video_file_id: "video"}
+    _not_live(db, request)
+    if captions_file_id is not None and video_file_id is None:
+        raise fail(422, "Attach the video before its captions", "policy-ads-files")
+    wanted: dict[uuid.UUID, str] = {}
+    if video_file_id is not None:
+        wanted[video_file_id] = "video"
     if captions_file_id is not None:
         wanted[captions_file_id] = "captions"
     rows = {
@@ -763,9 +781,7 @@ def prepare(
         for column in Revision.__table__.columns
         if column.key not in {"id", "request_id", "revision_number", "created_at"}
     }
-    placement = _current_placement(db, request)
-    if placement is not None and placement.suspended_at is None:
-        placement.withdrawn_at = _now()
+    _withdraw_scheduled(db, request)
     request.revision_number += 1
     request.status = "in_review"
     request.approved_revision_number = None

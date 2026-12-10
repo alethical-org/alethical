@@ -1,8 +1,9 @@
 """Policy ads, manual MVP: a private second contact, written-position bylines and
 admin-prepared video ads.
 
-Additive only: 6 nullable columns on `policy_ad_revision` and 1 more allowed review
-event kind. Design: docs/architecture/policy-ads-system-design.md.
+Additive only: 6 nullable columns on `policy_ad_revision`, 1 more allowed review
+event kind, and `payer_name` / `sponsor_type` become nullable because a written
+position is free and has no payer. Design: docs/architecture/policy-ads-system-design.md.
 """
 
 from alembic import op
@@ -48,9 +49,20 @@ def upgrade() -> None:
     )
     op.drop_constraint(op.f(_EVENT_KIND), "policy_ad_event", type_="check")
     op.create_check_constraint(op.f(_EVENT_KIND), "policy_ad_event", _NEW_KINDS)
+    op.alter_column("policy_ad_revision", "payer_name", nullable=True)
+    op.alter_column("policy_ad_revision", "sponsor_type", nullable=True)
 
 
 def downgrade() -> None:
+    # The older schema needs a payer on every revision: a written position's
+    # author stands in for it, as an individual.
+    op.execute(
+        "UPDATE policy_ad_revision SET payer_name = coalesce(payer_name, author_name, ''),"
+        " sponsor_type = coalesce(sponsor_type, 'individual')"
+        " WHERE payer_name IS NULL OR sponsor_type IS NULL"
+    )
+    op.alter_column("policy_ad_revision", "sponsor_type", nullable=False)
+    op.alter_column("policy_ad_revision", "payer_name", nullable=False)
     op.execute("DELETE FROM policy_ad_event WHERE kind = 'prepared'")
     op.drop_constraint(op.f(_EVENT_KIND), "policy_ad_event", type_="check")
     op.create_check_constraint(op.f(_EVENT_KIND), "policy_ad_event", _OLD_KINDS)

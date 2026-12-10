@@ -12,9 +12,21 @@ arrives. Price and payment are arranged by hand outside the product.
 **The MVP runs by hand.** Customers upload no files, whatever the request type, print
 included: Alethical staff collect any video or material by private email. For a video ad,
 an Alethical admin writes the final public wording, attaches the prepared video (and a
-caption file when there is one), and approves that exact version. A written position keeps
-the customer's own words; an admin never edits them. The customer upload routes in §4.1
-stay in place, unused by any screen.
+caption file when there is one) or leaves it as text only, and approves that exact version.
+Before approving wording or a video that staff wrote or attached, staff get the buyer's OK on
+that exact wording and video by private email; no screen collects it. A written position
+keeps the customer's own words; an admin never edits them. The customer upload routes in
+§4.1 stay in place, unused by any screen.
+
+**Legislators' own content runs by hand too.** Legislator profile claims are not built
+([issue 2618](https://github.com/alethical-org/alethical/issues/2618)) and this experiment
+does not build them. Staff confirm each request with the legislator through the official
+email address the Legislature lists for them, keep the legislator's words exactly as
+written, check the video and captions, and post or update the content through the
+admin-only legislator routes in §4.2. Each action reaches that 1 legislator profile and that
+material only. The correspondence stays in staff email: nothing stores it and no public
+page or response carries it. Where a drawing shows legislator self-service, the screen
+shows a private contact path instead. Candidate owner access is unchanged.
 
 **Status:** backend built; the private bucket `policy-ad-files` exists and the API names
 it in `POLICY_AD_SUPABASE_BUCKET`. The root `vercel.json` allows video from the site itself,
@@ -31,16 +43,27 @@ guide is written with the first screen that uses them (`.claude/rules/workflow.m
   all 3 against `bill`, `bill_version` and `bill_version_section` and refuses anything else.
   The source link is the version's own official address from our records, never one the
   customer types.
-- Every ad names its payer ("Paid for by") and sponsor type: individual, company, committee,
-  party, PAC or legislator's committee. A written position also names who it is by ("By
-  {name}, {organization}", or "By {name}"). The review contact, including the optional
-  "Another way to reach you" text, is private: admins and the customer read it, and no
-  public route returns it.
-- Public pages print only approved wording: for a video ad, the wording an admin set (never
-  the customer's own message); for a written position or print ad, the customer's message.
-  Approval is refused while a video ad has no admin-set wording and video, and while the
-  wording to be printed contains a web address, so a private link sent for staff never
-  reaches a public page.
+- Every paid ad names its payer ("Paid for by") and sponsor type: individual, company,
+  committee, party, PAC or legislator's committee. A written position is free: it has no
+  payer and names who it is by instead ("By {name}, {organization}", or "By {name}").
+- Private contact details stay out of public output by structure. "Email" and "Another way
+  to reach you (optional)" are stored only on the revision's review contact, which admins
+  and the customer read; no public page or public route returns them.
+- Public pages print only approved wording: for a video ad, the wording an admin set, never
+  the customer's own brief, in any state; for a written position or print ad, the
+  customer's message. Approval is refused while a video ad has no admin-set wording. Its
+  video is optional: with none, the ad shows as text only, with no player and no video
+  path, on the bill page, the profile and its placement record.
+- Approval makes no automatic link check. A written position publishes the buyer's own
+  words, links included; staff read the exact wording, send it back with Request changes
+  when it carries a private file or transfer link, and approve a legitimate public citation
+  such as the Revisor's bill page. Ordinary names containing ".com" are ordinary names.
+- A live ad is read only. Once its placement has started, the API refuses changes from the
+  customer and from staff (409 `policy-ads-live`); the only route is Suspend, then a
+  replacement revision that is reviewed and runs under its own placement. An approved ad
+  that has not started can change; the change withdraws its waiting placement and starts a
+  new review. A suspended or ended placement's record keeps its own run dates, stopped date,
+  status and approved version.
 - An approval belongs to 1 exact revision. Any change to the ad, payer, position, cited
   provision or files is a new revision and a new review. A newer current version of the cited
   bill is flagged on the request (`bill_version_changed`), for the reviewer to act on.
@@ -61,7 +84,9 @@ guide is written with the first screen that uses them (`.claude/rules/workflow.m
 ## 2. Data model
 
 All tables are new (migration `0117_policy_ads`, additive only). Migration
-`0118_policy_ad_manual_mvp` adds 6 nullable revision columns and the `prepared` event kind.
+`0118_policy_ad_manual_mvp` adds 6 nullable revision columns and the `prepared` event kind,
+and makes `payer_name` and `sponsor_type` nullable for free written positions (its downgrade
+fills a written position's payer from its author, as an individual).
 
 | Table | Holds |
 | --- | --- |
@@ -117,7 +142,8 @@ may play) and returns a link that expires after 5 minutes. Limits: supporting fi
   for that candidate profile (the existing claim authority). **Legislator profiles have no
   owner yet**, because legislator profile claims are proposed, not built
   ([issue 2618](https://github.com/alethical-org/alethical/issues/2618)); their owner routes
-  answer 403 `profile-claims-not-open`. `profile_owner` in
+  answer 403 `profile-claims-not-open`, and an Alethical admin posts their content through
+  §4.2's legislator routes instead. `profile_owner` in
   `alethical/api/services/profile_owner_content.py` is the single place that changes when
   they ship.
 - **Anyone**: the public reads in §4.3.
@@ -141,7 +167,8 @@ All under `/api/v1`. Errors are problem documents with a `type` ending in a
 
 Request body: `request_type`; `bill` {`bill_key`, `version_code`, `section_source_order`,
 `position`: `support`\|`oppose`}; `profile` {`kind`: `legislator`\|`candidate`, `id`};
-`message`; `print_format`; `payer_name`; `sponsor_type`; `review_contact` {`name`,
+`message`; `print_format`; `payer_name` and `sponsor_type` (required on paid ads, absent on
+a written position); `review_contact` {`name`,
 `email`, `phone`, `other`}; `author` {`name`, `organization`} (written positions only, name
 required); `supporting_file_ids` (up to 10); `video_file_id`. Finding the bill itself uses
 the existing bill search. Each list row and the request itself carry `placement`
@@ -155,13 +182,16 @@ the existing bill search. Each list row and the request itself carry `placement`
 | `GET /admin/policy-ads/requests/{id}` | Everything: current revision, review contact, prepared wording and files, the wording a public page would print (`published_message`) and why it cannot be approved yet (`approval_problem`), cited section with the sections before and after it, cited and current version, source link, full history, placements, results |
 | `POST /admin/policy-ads/requests/{id}/review` | `approve` (optional first day, last day, amount paid), `request_changes` (note required), `decline` (reason required); needs `expected_revision` |
 | `POST /admin/policy-ads/requests/{id}/files?kind=video\|captions&filename=` | Upload the prepared video or caption file for a customer's video ad, as the raw request body (201) |
-| `POST /admin/policy-ads/requests/{id}/prepare` | Set a video ad's public wording, video and optional caption file; a new revision that goes back to review; needs `expected_revision` |
+| `POST /admin/policy-ads/requests/{id}/prepare` | Set a video ad's public wording, with an optional video and caption file (no video: text only); a new revision that goes back to review; refused with 409 `policy-ads-live` once the placement has started; needs `expected_revision` |
 | `POST /admin/policy-ads/requests/{id}/suspend` | Suspend a live ad with a recorded reason |
 | `PATCH /admin/policy-ads/placements/{number}` | Set first day, last day or amount paid; a placement that has started keeps its first day, and a stopped placement's dates stay as they ran, so a record the public has seen cannot be hidden |
 | `GET /admin/policy-ads/files/{id}` | A 5-minute link to any request's file |
 | `GET /admin/policy-ads/settings` | The current value of every open setting (§5) |
 | `GET /admin/policy-ads/own-videos` | Legislators' own videos held for review, with a 5-minute review link |
 | `POST /admin/policy-ads/own-videos/{kind}/{profile_id}/review` | `approve` or `decline` (note required) |
+| `GET /admin/policy-ads/legislators/{legislator_id}/content` | A legislator's positions and own video, with review status |
+| `POST`, `PUT`, `DELETE /admin/policy-ads/legislators/{legislator_id}/positions[/{id}]` | Post, edit or remove a legislator's position, in their words as confirmed by email |
+| `PUT /admin/policy-ads/legislators/{legislator_id}/video`, `/video/captions`, `/video/transcript`; `DELETE …/video` | Post or replace a legislator's own video, captions and transcript; the video stays held until the own-video review approves it |
 
 ### 4.3 alethical.com public
 
@@ -206,8 +236,8 @@ safer side, and an unrecognised value falls back to the default.
 
 - The Alethical.AI request form and admin review screens, and the alethical.com profile
   sections.
-- Legislator profile claims ([issue 2618](https://github.com/alethical-org/alethical/issues/2618)),
-  so legislators cannot yet post positions or their own video.
+- Legislator profile claims ([issue 2618](https://github.com/alethical-org/alethical/issues/2618)):
+  staff post legislators' content by hand (above), so legislators do not post it themselves.
 - Refunds or retries for a paid ad that never publishes: handled by hand, like payment.
 - Deleting replaced or removed own-video files from storage: only their public link goes
   away; the private objects stay.

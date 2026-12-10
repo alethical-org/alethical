@@ -137,8 +137,9 @@ class PolicyAdRevision(Base):
     profile_id: Mapped[Optional[str]] = mapped_column(String(64))
     message: Mapped[str] = mapped_column(Text, nullable=False)
     print_format: Mapped[Optional[str]] = mapped_column(Text)
-    payer_name: Mapped[str] = mapped_column(String(300), nullable=False)
-    sponsor_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    # Null on a written position, which is free and names its author instead.
+    payer_name: Mapped[str | None] = mapped_column(String(300))
+    sponsor_type: Mapped[str | None] = mapped_column(String(24))
     # Private: reviewers only, never public, never on a placement.
     review_contact_name: Mapped[str] = mapped_column(String(200), nullable=False)
     review_contact_email: Mapped[str] = mapped_column(String(320), nullable=False)

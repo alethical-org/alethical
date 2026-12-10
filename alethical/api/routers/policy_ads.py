@@ -6,6 +6,7 @@ Design and every route: docs/architecture/policy-ads-system-design.md.
 from __future__ import annotations
 
 import logging
+from functools import partial
 import uuid
 from datetime import date
 from typing import Annotated, Literal
@@ -114,10 +115,14 @@ class AdRequest(Strict):
     profile: Profile | None = None
     message: str = Field(min_length=1, max_length=5000)
     print_format: str | None = Field(default=None, max_length=2000)
-    payer_name: str = Field(min_length=1, max_length=300)
-    sponsor_type: Literal[
-        "individual", "company", "committee", "party", "pac", "legislator_committee"
-    ]
+    # Required for paid ads; a written position is free and has none.
+    payer_name: str | None = Field(default=None, min_length=1, max_length=300)
+    sponsor_type: (
+        Literal[
+            "individual", "company", "committee", "party", "pac", "legislator_committee"
+        ]
+        | None
+    ) = None
     review_contact: Contact
     author: Author | None = None
     supporting_file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
@@ -140,7 +145,8 @@ class Review(Strict):
 class Prepare(Strict):
     expected_revision: int = Field(ge=1)
     public_message: str = Field(min_length=1, max_length=5000)
-    video_file_id: uuid.UUID
+    # No video: the ad shows as text only.
+    video_file_id: uuid.UUID | None = None
     captions_file_id: uuid.UUID | None = None
 
 
@@ -368,6 +374,146 @@ def review_own_video(kind: Kind, profile_id: str, body: VideoReview, db: DB):
 _count_limit = Depends(
     rate_limit("policy_ad_count_limiter", "policy-ad-count", trusted_client_ip)
 )
+
+
+# --- Staff post a legislator's own words, by hand ---------------------------------
+# Legislator profile claims are not built (issue 2618). Staff confirm each request
+# with the legislator through the official email the Legislature lists, then post
+# the legislator's words exactly as written. Legislator profiles only; the private
+# correspondence is never stored here. A video still waits for the held-video review.
+
+LEGISLATOR = "/legislators/{legislator_id}"
+
+
+@admin.get(f"{LEGISLATOR}/content")
+def legislator_content(
+    legislator_id: str, db: DB, response: Response, user=Depends(get_current_user)
+):
+    _private(response)
+    return {
+        "data": owners.owner_content(db, user, "legislator", legislator_id, admin=True)
+    }
+
+
+@admin.post(f"{LEGISLATOR}/positions", status_code=201)
+def legislator_add_position(
+    legislator_id: str, body: PositionBody, db: DB, user=Depends(get_current_user)
+):
+    return {
+        "data": owners.add_position(
+            db, user, "legislator", legislator_id, body.model_dump(), admin=True
+        )
+    }
+
+
+@admin.put(f"{LEGISLATOR}/positions/{{position_id}}")
+def legislator_edit_position(
+    legislator_id: str,
+    position_id: uuid.UUID,
+    body: PositionEdit,
+    db: DB,
+    user=Depends(get_current_user),
+):
+    return {
+        "data": owners.edit_position(
+            db,
+            user,
+            "legislator",
+            legislator_id,
+            position_id,
+            body.model_dump(),
+            admin=True,
+        )
+    }
+
+
+@admin.delete(f"{LEGISLATOR}/positions/{{position_id}}")
+def legislator_remove_position(
+    legislator_id: str,
+    position_id: uuid.UUID,
+    body: Expected,
+    db: DB,
+    user=Depends(get_current_user),
+):
+    return {
+        "data": owners.remove_position(
+            db,
+            user,
+            "legislator",
+            legislator_id,
+            position_id,
+            body.expected_version,
+            admin=True,
+        )
+    }
+
+
+async def _staff_upload(request: Request, db: Session, legislator_id: str, part):
+    await run_in_threadpool(ads.resolve_profile, db, "legislator", legislator_id)
+    db.rollback()
+    return await receive(request, part, request.query_params.get("filename"))
+
+
+@admin.put(f"{LEGISLATOR}/video")
+async def legislator_put_video(
+    legislator_id: str, request: Request, db: DB, user=Depends(get_current_user)
+):
+    received = await _staff_upload(request, db, legislator_id, "video")
+    return {
+        "data": await run_in_threadpool(
+            partial(owners.put_video, admin=True),
+            db,
+            user,
+            "legislator",
+            legislator_id,
+            received,
+        )
+    }
+
+
+@admin.put(f"{LEGISLATOR}/video/captions")
+async def legislator_put_captions(
+    legislator_id: str, request: Request, db: DB, user=Depends(get_current_user)
+):
+    received = await _staff_upload(request, db, legislator_id, "captions")
+    return {
+        "data": await run_in_threadpool(
+            partial(owners.put_captions, admin=True),
+            db,
+            user,
+            "legislator",
+            legislator_id,
+            received,
+        )
+    }
+
+
+@admin.put(f"{LEGISLATOR}/video/transcript")
+def legislator_put_transcript(
+    legislator_id: str, body: Transcript, db: DB, user=Depends(get_current_user)
+):
+    return {
+        "data": owners.put_transcript(
+            db,
+            user,
+            "legislator",
+            legislator_id,
+            body.text,
+            body.expected_version,
+            admin=True,
+        )
+    }
+
+
+@admin.delete(f"{LEGISLATOR}/video")
+def legislator_remove_video(
+    legislator_id: str, body: Expected, db: DB, user=Depends(get_current_user)
+):
+    return {
+        "data": owners.remove_video(
+            db, user, "legislator", legislator_id, body.expected_version, admin=True
+        )
+    }
 
 
 @public.get("/bills/{bill_key}/policy-ads")
