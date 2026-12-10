@@ -144,7 +144,9 @@ class Api:
         if item["request_type"] in {"bill_video", "profile_video"}:
             if not (item.get("current", {}).get("prepared") or {}).get("prepared_at"):
                 item = self.prepare(item, f"E2E check {self.run}: staff wording.")
-        fields.setdefault("runs_from", today().isoformat())
+        # A written position is free and publishes on approval, with no run dates.
+        if item["request_type"] != "bill_written":
+            fields.setdefault("runs_from", today().isoformat())
         return self.review(item, **fields)
 
     def suspend(self, item: dict, reason: str = "E2E check suspension") -> dict:
@@ -536,11 +538,36 @@ def written_positions(api: Api) -> None:
         "a written position citing the Revisor publishes with the link",
         any(r["message"] == message and REVISOR in r["message"] for r in rows),
     )
-    record_ = api.ok("GET", f"{API}/placements/{api.number(item)}")
+    row = next((r for r in rows if r["message"] == message), {})
     record(
-        "a written position names its author and no payer",
-        record_["payer_name"] is None
-        and record_["author"]["name"] == f"E2E check author {api.run}",
+        "a written position names its author and no payer or record link",
+        row.get("payer_name") is None
+        and (row.get("author") or {}).get("name") == f"E2E check author {api.run}"
+        and row.get("record_path") is None,
+    )
+    placement = api.raw("GET", f"{API}/placements/{api.number(item)}").status_code
+    record(
+        "a written position has no public placement record",
+        placement == 404,
+        str(placement),
+    )
+    unscheduled = api.submit(
+        request_type="bill_written", message=f"E2E check {api.run}: dated"
+    )
+    dated = api.raw(
+        "POST",
+        f"{ADMIN}/requests/{unscheduled['id']}/review",
+        "e2e-admin",
+        json={
+            "expected_revision": unscheduled["revision_number"],
+            "action": "approve",
+            "runs_from": today().isoformat(),
+        },
+    )
+    record(
+        "a written position refuses run dates",
+        dated.status_code == 422,
+        str(dated.status_code),
     )
     transfer = api.submit(
         request_type="bill_written",

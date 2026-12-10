@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+import uuid
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -180,9 +181,21 @@ def copy_bill(db) -> None:
 
 def add_people(db) -> dict:
     """The test legislator, the test candidate, the test accounts and the claim."""
-    from sqlalchemy import select
+    from sqlalchemy import select, text
 
     from alethical.db import models as m
+
+    # Supabase provides auth.users in real databases; the local copy gets the same
+    # shape the backend tests use, so the routes that join it can run.
+    db.execute(text("CREATE SCHEMA IF NOT EXISTS auth"))
+    db.execute(
+        text(
+            "CREATE TABLE IF NOT EXISTS auth.users ("
+            "id uuid PRIMARY KEY, email text, email_confirmed_at timestamptz,"
+            " deleted_at timestamptz, banned_until timestamptz,"
+            " is_anonymous boolean NOT NULL DEFAULT false)"
+        )
+    )
 
     minnesota = db.scalar(
         select(m.Jurisdiction).where(m.Jurisdiction.slug == "minnesota")
@@ -235,6 +248,7 @@ def add_people(db) -> dict:
                     "id": "e2e-test",
                     "date": (date.today() + timedelta(days=60)).isoformat(),
                     "type": "general",
+                    "label": "E2E test general election",
                 },
                 "office": "E2E test office",
                 "votingArea": "E2E test district",
@@ -257,6 +271,25 @@ def add_people(db) -> dict:
         db.add(user)
         db.flush()
         users[token] = user.id
+        # A confirmed sign-in for each test account, as Supabase records it. The
+        # candidate claim routes read it; without it the owner cannot manage.
+        subject = uuid.uuid5(uuid.NAMESPACE_URL, f"policy-ads-e2e:{details['email']}")
+        db.execute(
+            text(
+                "INSERT INTO auth.users (id, email, email_confirmed_at)"
+                " VALUES (:id, :email, CURRENT_TIMESTAMP)"
+            ),
+            {"id": subject, "email": details["email"]},
+        )
+        db.add(
+            m.AuthIdentity(
+                user_id=user.id,
+                provider="supabase",
+                provider_subject=str(subject),
+                email=details["email"],
+                email_verified_at=datetime.now(timezone.utc),
+            )
+        )
     db.add(
         m.CandidateClaim(
             candidate_id=CANDIDATE_ID,
@@ -506,7 +539,9 @@ def seed_requests(api: Api, files: dict, legislator_id: str) -> list[str]:
         ),
     ):
         item = submit("e2e-buyer-a", request_type="bill_written", **body)
-        note(label, review(item, **running))
+        # A written position is free and never scheduled: the API refuses run dates
+        # or a payment on one, and approving it publishes it.
+        note(label, review(item))
     item = submit(
         "e2e-buyer-a",
         request_type="bill_written",

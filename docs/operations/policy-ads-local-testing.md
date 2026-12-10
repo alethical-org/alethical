@@ -37,10 +37,12 @@ uv run python scripts/policy_ads_local_test_data.py
 It deletes and recreates `alethical_policy_ads_e2e`, brings it to the latest database
 layout, loads the usual sample data, copies HF 5162, and adds test records whose names
 start with "E2E test": 1 legislator (`/legislators/e2e-test-legislator`), 1 candidate,
-and 1 account per test sign-in. It then files requests through the real API so each
-state exists: running bill videos (with and without captions, paid and unpaid), a
-text-only video ad, written positions (with and without an organization, 1 citing the
-Revisor's bill page, 1 sent back for a file-transfer link), a legislator profile video,
+and 1 account per test sign-in, each with a confirmed sign-in email so the candidate
+owner can manage the candidate's profile. It then files requests through the real API so
+each state exists: running bill videos (with and without captions, paid and unpaid), a
+text-only video ad, written positions (published on approval with no run dates or
+payment, with and without an organization, 1 citing the Revisor's bill page, 1 sent back
+for a file-transfer link), a legislator profile video,
 a candidate profile video, a print request, a declined request, a suspended ad with its
 running replacement, a scheduled ad, an ended ad, requests waiting for review, the
 legislator's own positions and video added by an admin, and the candidate owner's own
@@ -113,7 +115,8 @@ check fails. It covers every request type, the privacy of the buyer's email and
 "Another way to reach you" across every public response, buyer B being unable to see
 buyer A's requests or files, approve, request changes, decline and suspend, preparing a
 video ad with and without a video, edits before and after an ad starts, suspend and
-replace, written positions with a Revisor link and with a file-transfer link, a payer
+replace, written positions with a Revisor link and with a file-transfer link (and with
+no placement record and no run dates), a payer
 named "Example.com Inc", view counts, posting to legislator and candidate profiles, and
 401 for signed-out calls to private routes. The checks add their own requests (marked
 "E2E check") and suspend the ones still running when they finish, so public pages show
