@@ -6,6 +6,7 @@ Design and every route: docs/architecture/policy-ads-system-design.md.
 from __future__ import annotations
 
 import logging
+from functools import partial
 import uuid
 from datetime import date
 from typing import Annotated, Literal
@@ -96,9 +97,17 @@ class Profile(Strict):
 
 
 class Contact(Strict):
-    name: str = Field(min_length=1, max_length=200)
+    # The signed-off form asks only for Email and "Another way to reach you".
+    name: str | None = Field(default=None, min_length=1, max_length=200)
     email: EmailStr
     phone: str | None = Field(default=None, max_length=40)
+    # "Another way to reach you (optional)": private, multiline, never public.
+    other: str | None = Field(default=None, max_length=1000)
+
+
+class Author(Strict):
+    name: str = Field(min_length=1, max_length=200)
+    organization: str | None = Field(default=None, max_length=300)
 
 
 class AdRequest(Strict):
@@ -107,11 +116,16 @@ class AdRequest(Strict):
     profile: Profile | None = None
     message: str = Field(min_length=1, max_length=5000)
     print_format: str | None = Field(default=None, max_length=2000)
-    payer_name: str = Field(min_length=1, max_length=300)
-    sponsor_type: Literal[
-        "individual", "company", "committee", "party", "pac", "legislator_committee"
-    ]
+    # Required for paid ads; a written position is free and has none.
+    payer_name: str | None = Field(default=None, min_length=1, max_length=300)
+    sponsor_type: (
+        Literal[
+            "individual", "company", "committee", "party", "pac", "legislator_committee"
+        ]
+        | None
+    ) = None
     review_contact: Contact
+    author: Author | None = None
     supporting_file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
     video_file_id: uuid.UUID | None = None
 
@@ -127,6 +141,14 @@ class Review(Strict):
     runs_from: date | None = None
     runs_until: date | None = None
     amount_paid_cents: int | None = Field(default=None, ge=0, le=10**12)
+
+
+class Prepare(Strict):
+    expected_revision: int = Field(ge=1)
+    public_message: str = Field(min_length=1, max_length=5000)
+    # No video: the ad shows as text only.
+    video_file_id: uuid.UUID | None = None
+    captions_file_id: uuid.UUID | None = None
 
 
 class Suspend(Strict):
@@ -265,6 +287,40 @@ def decide(request_id: uuid.UUID, body: Review, db: DB, user=Depends(get_current
     }
 
 
+@admin.post("/requests/{request_id}/files", status_code=201)
+async def prepare_file(
+    request_id: uuid.UUID,
+    request: Request,
+    db: DB,
+    kind: Literal["video", "captions"] = Query(),
+    filename: str | None = Query(default=None, max_length=300),
+):
+    db.rollback()
+    received = await receive(request, kind, filename)
+    return {
+        "data": await run_in_threadpool(
+            ads.save_admin_file, db, request_id, kind, received
+        )
+    }
+
+
+@admin.post("/requests/{request_id}/prepare")
+def prepare(
+    request_id: uuid.UUID, body: Prepare, db: DB, user=Depends(get_current_user)
+):
+    return {
+        "data": ads.prepare(
+            db,
+            user.id,
+            request_id,
+            expected=body.expected_revision,
+            public_message=body.public_message,
+            video_file_id=body.video_file_id,
+            captions_file_id=body.captions_file_id,
+        )
+    }
+
+
 @admin.post("/requests/{request_id}/suspend")
 def suspend(
     request_id: uuid.UUID, body: Suspend, db: DB, user=Depends(get_current_user)
@@ -321,6 +377,146 @@ _count_limit = Depends(
 )
 
 
+# --- Staff post a legislator's own words, by hand ---------------------------------
+# Legislator profile claims are not built (issue 2618). Staff confirm each request
+# with the legislator through the official email the Legislature lists, then post
+# the legislator's words exactly as written. Legislator profiles only; the private
+# correspondence is never stored here. A video still waits for the held-video review.
+
+LEGISLATOR = "/legislators/{legislator_id}"
+
+
+@admin.get(f"{LEGISLATOR}/content")
+def legislator_content(
+    legislator_id: str, db: DB, response: Response, user=Depends(get_current_user)
+):
+    _private(response)
+    return {
+        "data": owners.owner_content(db, user, "legislator", legislator_id, admin=True)
+    }
+
+
+@admin.post(f"{LEGISLATOR}/positions", status_code=201)
+def legislator_add_position(
+    legislator_id: str, body: PositionBody, db: DB, user=Depends(get_current_user)
+):
+    return {
+        "data": owners.add_position(
+            db, user, "legislator", legislator_id, body.model_dump(), admin=True
+        )
+    }
+
+
+@admin.put(f"{LEGISLATOR}/positions/{{position_id}}")
+def legislator_edit_position(
+    legislator_id: str,
+    position_id: uuid.UUID,
+    body: PositionEdit,
+    db: DB,
+    user=Depends(get_current_user),
+):
+    return {
+        "data": owners.edit_position(
+            db,
+            user,
+            "legislator",
+            legislator_id,
+            position_id,
+            body.model_dump(),
+            admin=True,
+        )
+    }
+
+
+@admin.delete(f"{LEGISLATOR}/positions/{{position_id}}")
+def legislator_remove_position(
+    legislator_id: str,
+    position_id: uuid.UUID,
+    body: Expected,
+    db: DB,
+    user=Depends(get_current_user),
+):
+    return {
+        "data": owners.remove_position(
+            db,
+            user,
+            "legislator",
+            legislator_id,
+            position_id,
+            body.expected_version,
+            admin=True,
+        )
+    }
+
+
+async def _staff_upload(request: Request, db: Session, legislator_id: str, part):
+    await run_in_threadpool(ads.resolve_profile, db, "legislator", legislator_id)
+    db.rollback()
+    return await receive(request, part, request.query_params.get("filename"))
+
+
+@admin.put(f"{LEGISLATOR}/video")
+async def legislator_put_video(
+    legislator_id: str, request: Request, db: DB, user=Depends(get_current_user)
+):
+    received = await _staff_upload(request, db, legislator_id, "video")
+    return {
+        "data": await run_in_threadpool(
+            partial(owners.put_video, admin=True),
+            db,
+            user,
+            "legislator",
+            legislator_id,
+            received,
+        )
+    }
+
+
+@admin.put(f"{LEGISLATOR}/video/captions")
+async def legislator_put_captions(
+    legislator_id: str, request: Request, db: DB, user=Depends(get_current_user)
+):
+    received = await _staff_upload(request, db, legislator_id, "captions")
+    return {
+        "data": await run_in_threadpool(
+            partial(owners.put_captions, admin=True),
+            db,
+            user,
+            "legislator",
+            legislator_id,
+            received,
+        )
+    }
+
+
+@admin.put(f"{LEGISLATOR}/video/transcript")
+def legislator_put_transcript(
+    legislator_id: str, body: Transcript, db: DB, user=Depends(get_current_user)
+):
+    return {
+        "data": owners.put_transcript(
+            db,
+            user,
+            "legislator",
+            legislator_id,
+            body.text,
+            body.expected_version,
+            admin=True,
+        )
+    }
+
+
+@admin.delete(f"{LEGISLATOR}/video")
+def legislator_remove_video(
+    legislator_id: str, body: Expected, db: DB, user=Depends(get_current_user)
+):
+    return {
+        "data": owners.remove_video(
+            db, user, "legislator", legislator_id, body.expected_version, admin=True
+        )
+    }
+
+
 @public.get("/bills/{bill_key}/policy-ads")
 def bill_ads(bill_key: str, db: DB, response: Response):
     # A fresh order on every read keeps the rotation equal; never cache it.
@@ -340,10 +536,10 @@ def placement(placement_number: int, db: DB, response: Response):
     return {"data": ads.placement_record(db, placement_number)}
 
 
-@public.get("/placements/{placement_number}/video")
-def placement_video(placement_number: int, db: DB):
+@public.get("/placements/{placement_number}/{part}")
+def placement_video(placement_number: int, part: Literal["video", "captions"], db: DB):
     return RedirectResponse(
-        ads.placement_video_url(db, placement_number),
+        ads.placement_video_url(db, placement_number, part),
         status_code=302,
         headers={"Cache-Control": "no-store"},
     )

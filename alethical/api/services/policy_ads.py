@@ -39,7 +39,10 @@ from alethical.db.policy_ads import (
 )
 
 MINNESOTA = ZoneInfo("America/Chicago")
-REVISABLE = {"in_review", "changes_requested", "approved"}
+# A suspended ad can be revised: the replacement is reviewed and gets its own
+# placement, while the suspended one keeps its record.
+REVISABLE = {"in_review", "changes_requested", "approved", "suspended"}
+VIDEO_TYPES = {"bill_video", "profile_video"}
 _rotation = random.SystemRandom()
 
 
@@ -155,14 +158,29 @@ def _content(db: Session, owner: str, request_type: str, body: dict) -> dict:
         raise fail(422, "A written position has no video", "policy-ads-shape")
     if request_type != "print" and body.get("print_format"):
         raise fail(422, "Only a print ad has a print format", "policy-ads-shape")
+    author = body.get("author")
+    if request_type == "bill_written" and not (author or {}).get("name"):
+        raise fail(422, "Name who the written position is by", "policy-ads-shape")
+    if request_type != "bill_written" and author:
+        raise fail(422, "Only a written position has a byline", "policy-ads-shape")
+    # A written position is free: it names its author and has no payer.
+    if request_type == "bill_written" and body.get("payer_name"):
+        raise fail(422, "A written position has no payer", "policy-ads-shape")
+    if request_type != "bill_written" and not (
+        body.get("payer_name") and body.get("sponsor_type")
+    ):
+        raise fail(422, "Name who paid for this ad", "policy-ads-shape")
     content: dict[str, Any] = {
         "message": body["message"],
         "print_format": body.get("print_format"),
-        "payer_name": body["payer_name"],
-        "sponsor_type": body["sponsor_type"],
-        "review_contact_name": body["review_contact"]["name"],
+        "payer_name": body.get("payer_name") or None,
+        "sponsor_type": body.get("sponsor_type") if body.get("payer_name") else None,
+        "review_contact_name": body["review_contact"].get("name") or None,
         "review_contact_email": body["review_contact"]["email"],
         "review_contact_phone": body["review_contact"].get("phone"),
+        "review_contact_other": body["review_contact"].get("other") or None,
+        "author_name": (author or {}).get("name"),
+        "author_organization": (author or {}).get("organization") or None,
     }
     if bill is not None:
         content.update(cited_bill(db, bill))
@@ -246,6 +264,25 @@ def _current_placement(db: Session, request: Request) -> Placement | None:
     )
 
 
+def _not_live(db: Session, request: Request) -> None:
+    """A live ad is read only. It can be suspended; a replacement is then reviewed
+    and runs under its own placement, and the suspended record keeps its own."""
+    placement = _current_placement(db, request)
+    if request.status == "approved" and placement is not None and has_begun(placement):
+        raise fail(
+            409,
+            "This ad has started running. Suspend it before sending a replacement",
+            "policy-ads-live",
+        )
+
+
+def _withdraw_scheduled(db: Session, request: Request) -> None:
+    """An approved ad that has not started yet stops waiting until a new review."""
+    placement = _current_placement(db, request)
+    if placement is not None and placement_state(placement) == "scheduled":
+        placement.withdrawn_at = _now()
+
+
 def revise(
     db: Session, owner: str, request_id: uuid.UUID, expected: int, body: dict
 ) -> dict:
@@ -257,11 +294,9 @@ def revise(
         )
     if request.status not in REVISABLE:
         raise fail(409, "This request can no longer be changed", "policy-ads-closed")
+    _not_live(db, request)
     content = _content(db, owner, request.request_type, body)
-    placement = _current_placement(db, request)
-    if placement is not None and placement.suspended_at is None:
-        # The approval named the old revision; it stops running until a new review.
-        placement.withdrawn_at = _now()
+    _withdraw_scheduled(db, request)
     request.revision_number += 1
     request.status = "in_review"
     request.approved_revision_number = None
@@ -350,10 +385,14 @@ def _file_view(row: File) -> dict:
     }
 
 
-def _content_view(db: Session, revision: Revision, *, private: bool) -> dict:
+def _content_view(
+    db: Session, revision: Revision, *, private: bool, admin: bool = False
+) -> dict:
     ids = [uuid.UUID(i) for i in revision.supporting_file_ids]
     if revision.video_file_id:
         ids.append(revision.video_file_id)
+    if revision.captions_file_id:
+        ids.append(revision.captions_file_id)
     files = {f.id: f for f in db.scalars(select(File).where(File.id.in_(ids)))}
     view = {
         "revision_number": revision.revision_number,
@@ -373,6 +412,7 @@ def _content_view(db: Session, revision: Revision, *, private: bool) -> dict:
             if revision.video_file_id
             else None
         ),
+        "author": _author(revision),
         "bill_version_changed": _bill_version_changed(db, revision),
     }
     if private:
@@ -380,6 +420,17 @@ def _content_view(db: Session, revision: Revision, *, private: bool) -> dict:
             "name": revision.review_contact_name,
             "email": revision.review_contact_email,
             "phone": revision.review_contact_phone,
+            "other": revision.review_contact_other,
+        }
+    if admin:
+        view["prepared"] = {
+            "public_message": revision.public_message,
+            "captions_file": (
+                _file_view(files[revision.captions_file_id])
+                if revision.captions_file_id
+                else None
+            ),
+            "prepared_at": _iso(revision.prepared_at),
         }
     return view
 
@@ -446,7 +497,8 @@ def _history(db: Session, request: Request, *, admin: bool) -> list[dict]:
     reveal = admin or settings().show_suspension_reason
     query = select(Event).where(Event.request_id == request.id)
     if not admin:
-        query = query.where(Event.kind != "placement_updated")
+        # Staff work on the ad (dates, wording, video) is not a review decision.
+        query = query.where(Event.kind.not_in(("placement_updated", "prepared")))
     rows = db.scalars(query.order_by(Event.created_at, Event.id)).all()
     return [
         {
@@ -460,8 +512,24 @@ def _history(db: Session, request: Request, *, admin: bool) -> list[dict]:
     ]
 
 
+def _author(revision: Revision) -> dict | None:
+    if revision.author_name is None:
+        return None
+    return {"name": revision.author_name, "organization": revision.author_organization}
+
+
+def _latest_placement(db: Session, request: Request) -> Placement | None:
+    return _current_placement(db, request) or db.scalar(
+        select(Placement)
+        .where(Placement.request_id == request.id)
+        .order_by(Placement.created_at.desc())
+        .limit(1)
+    )
+
+
 def _summary(db: Session, request: Request) -> dict:
     revision = _revision(db, request)
+    placement = _latest_placement(db, request)
     return {
         "id": str(request.id),
         "request_type": request.request_type,
@@ -472,16 +540,20 @@ def _summary(db: Session, request: Request) -> dict:
         "position": revision.position,
         "profile": _profile_ref(db, revision),
         "payer_name": revision.payer_name,
+        "author": _author(revision),
+        "placement": (
+            {
+                "placement_number": placement.placement_number,
+                "state": placement_state(placement),
+            }
+            if placement is not None
+            else None
+        ),
     }
 
 
 def customer_view(db: Session, request: Request) -> dict:
-    placement = _current_placement(db, request) or db.scalar(
-        select(Placement)
-        .where(Placement.request_id == request.id)
-        .order_by(Placement.created_at.desc())
-        .limit(1)
-    )
+    placement = _latest_placement(db, request)
     return {
         **_summary(db, request),
         "updated_at": _iso(request.updated_at),
@@ -575,11 +647,14 @@ def admin_view(db: Session, request_id: uuid.UUID) -> dict:
         .order_by(Placement.created_at)
     ).all()
     current = _current_placement(db, request)
+    content = _content_view(db, revision, private=True, admin=True)
+    content["published_message"] = published_message(revision, request.request_type)
+    content["approval_problem"] = _approval_problem(revision, request.request_type)
     return {
         **_summary(db, request),
         "updated_at": _iso(request.updated_at),
         "approved_revision_number": request.approved_revision_number,
-        "current": _content_view(db, revision, private=True),
+        "current": content,
         "bill_text": _surrounding(db, revision),
         "history": _history(db, request, admin=True),
         "placements": [_placement_view(p) for p in placements],
@@ -608,6 +683,9 @@ def review(
     if action == "approve":
         _check_dates(runs_from, runs_until)
         revision = _revision(db, request)
+        problem = _approval_problem(revision, request.request_type)
+        if problem is not None:
+            raise fail(409, problem, "policy-ads-not-ready")
         db.add(
             Placement(
                 request_id=request.id,
@@ -636,6 +714,94 @@ def review(
     return admin_view(db, request.id)
 
 
+def published_message(revision: Revision, request_type: str) -> str | None:
+    """The words a public page prints. A video ad prints only the wording an
+    Alethical admin set; a written position or print ad prints the customer's own."""
+    if request_type in VIDEO_TYPES:
+        return revision.public_message
+    return revision.message
+
+
+def _approval_problem(revision: Revision, request_type: str) -> str | None:
+    # A video ad publishes only wording an admin set; its video is optional, and
+    # with none it shows as text only. The customer's own brief never publishes.
+    if request_type in VIDEO_TYPES and (
+        revision.prepared_at is None or not revision.public_message
+    ):
+        return "Set the public wording before approving"
+    return None
+
+
+def prepare(
+    db: Session,
+    actor: uuid.UUID,
+    request_id: uuid.UUID,
+    *,
+    expected: int,
+    public_message: str,
+    video_file_id: uuid.UUID | None,
+    captions_file_id: uuid.UUID | None,
+) -> dict:
+    """An admin sets a video ad's public wording and attaches the prepared video.
+
+    It is a new revision, so an approval names exactly this wording and video, and
+    changing an approved ad's wording or video takes it off the page until a new
+    review, the same as a customer's revision."""
+    request = _locked(db, request_id)
+    _expect(request, expected)
+    if request.request_type not in VIDEO_TYPES:
+        raise fail(
+            422, "Only a video ad has wording set by Alethical", "policy-ads-shape"
+        )
+    if request.status not in {"in_review", "approved", "suspended"}:
+        raise fail(409, "This request can no longer be changed", "policy-ads-closed")
+    _not_live(db, request)
+    if captions_file_id is not None and video_file_id is None:
+        raise fail(422, "Attach the video before its captions", "policy-ads-files")
+    wanted: dict[uuid.UUID, str] = {}
+    if video_file_id is not None:
+        wanted[video_file_id] = "video"
+    if captions_file_id is not None:
+        wanted[captions_file_id] = "captions"
+    rows = {
+        f.id: f
+        for f in db.scalars(
+            select(File).where(
+                File.id.in_(list(wanted)), File.owner_subject == request.owner_subject
+            )
+        )
+    }
+    if any(rows.get(i) is None or rows[i].kind != k for i, k in wanted.items()):
+        raise fail(
+            422, "Attach a video and caption file for this request", "policy-ads-files"
+        )
+    current = _revision(db, request)
+    copied = {
+        column.key: getattr(current, column.key)
+        for column in Revision.__table__.columns
+        if column.key not in {"id", "request_id", "revision_number", "created_at"}
+    }
+    _withdraw_scheduled(db, request)
+    request.revision_number += 1
+    request.status = "in_review"
+    request.approved_revision_number = None
+    request.updated_at = _now()
+    copied.update(
+        public_message=public_message,
+        video_file_id=video_file_id,
+        captions_file_id=captions_file_id,
+        prepared_at=_now(),
+    )
+    db.add(
+        Revision(
+            request_id=request.id, revision_number=request.revision_number, **copied
+        )
+    )
+    _event(db, request, "prepared", actor_account_id=actor)
+    db.commit()
+    return admin_view(db, request.id)
+
+
 def _check_dates(runs_from: date | None, runs_until: date | None) -> None:
     if runs_until is not None and runs_from is None:
         raise fail(422, "Set the first day before the last day", "policy-ads-dates")
@@ -651,6 +817,9 @@ def suspend(
     placement = _current_placement(db, request)
     if request.status != "approved" or placement is None:
         raise fail(409, "Only an approved ad can be suspended", "policy-ads-closed")
+    if placement_state(placement) not in {"scheduled", "running"}:
+        # An ended ad's record keeps its own status and stopped date.
+        raise fail(409, "This ad has already ended", "policy-ads-closed")
     placement.suspended_at = _now()
     request.status = "suspended"
     request.updated_at = _now()
@@ -715,8 +884,8 @@ def _public_rows(db: Session, *conditions) -> list[tuple[Placement, Revision, Re
     ).all()
 
 
-def _media_path(placement: Placement) -> str:
-    return f"/api/v1/placements/{placement.placement_number}/video"
+def _media_path(placement: Placement, part: str = "video") -> str:
+    return f"/api/v1/placements/{placement.placement_number}/{part}"
 
 
 def _public_ad(placement: Placement, revision: Revision, request: Request) -> dict:
@@ -725,11 +894,15 @@ def _public_ad(placement: Placement, revision: Revision, request: Request) -> di
         "record_path": f"/placements/{placement.placement_number}",
         "request_type": request.request_type,
         "position": revision.position,
-        "message": revision.message,
+        "message": published_message(revision, request.request_type),
         "payer_name": revision.payer_name,
         "sponsor_type": revision.sponsor_type,
+        "author": _author(revision) if request.request_type == "bill_written" else None,
         "bill": _bill_ref(revision),
         "video_path": _media_path(placement) if revision.video_file_id else None,
+        "captions_path": (
+            _media_path(placement, "captions") if revision.captions_file_id else None
+        ),
         "runs_from": _iso(placement.runs_from),
         "runs_until": _iso(placement.runs_until),
     }
@@ -803,24 +976,34 @@ def placement_record(db: Session, number: int) -> dict:
     }[request.request_type]
     state = placement_state(placement)
     profile = _profile_ref(db, revision)
+    bill = _bill_ref(revision)
+    if bill is not None:
+        held = db.scalar(select(Bill).where(Bill.id == revision.bill_id))
+        bill["title"] = (held.short_title or held.title) if held else None
     return {
         "placement_number": placement.placement_number,
         "record_kind": "alethical_placement",
         "is_fcc_filing": False,
         "location": location,
         "request_type": request.request_type,
-        "bill": _bill_ref(revision),
+        "bill": bill,
         "profile": profile,
         "position": revision.position,
         "payer_name": revision.payer_name,
         "sponsor_type": revision.sponsor_type,
+        "author": _author(revision) if request.request_type == "bill_written" else None,
         "ad": {
-            "message": revision.message,
+            "message": published_message(revision, request.request_type),
             "print_format": revision.print_format,
             "has_video": revision.video_file_id is not None,
             "video_path": (
                 _media_path(placement)
                 if revision.video_file_id and _playable(placement)
+                else None
+            ),
+            "captions_path": (
+                _media_path(placement, "captions")
+                if revision.captions_file_id and _playable(placement)
                 else None
             ),
         },
@@ -832,11 +1015,12 @@ def placement_record(db: Session, number: int) -> dict:
     }
 
 
-def placement_video_url(db: Session, number: int) -> str:
+def placement_video_url(db: Session, number: int, part: str = "video") -> str:
     placement, revision, _ = _public_placement(db, number)
-    if revision.video_file_id is None or not _playable(placement):
+    file_id = revision.video_file_id if part == "video" else revision.captions_file_id
+    if file_id is None or not _playable(placement):
         raise fail(404, "Video not found", "policy-ads-not-found")
-    return short_url(db.get(File, revision.video_file_id).object_key)
+    return short_url(db.get(File, file_id).object_key)
 
 
 def count(db: Session, number: int, kind: str) -> None:
@@ -880,6 +1064,15 @@ def save_file(db: Session, owner: str, kind: str, received) -> dict:
     db.add(row)
     db.commit()
     return _file_view(row)
+
+
+def save_admin_file(db: Session, request_id: uuid.UUID, kind: str, received) -> dict:
+    """A file an Alethical admin prepared for a customer's video ad. It belongs to
+    that customer's account like their own uploads."""
+    request = db.get(Request, request_id)
+    if request is None:
+        raise fail(404, "Request not found", "policy-ads-not-found")
+    return save_file(db, request.owner_subject, kind, received)
 
 
 def file_url(db: Session, file_id: uuid.UUID, owner: str | None) -> dict:

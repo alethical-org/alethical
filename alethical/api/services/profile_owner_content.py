@@ -4,6 +4,12 @@ Kept apart from the public record and from paid policy ads. Ownership is the exi
 claim authority: an approved candidate claim for candidate profiles. Legislator profile
 claims are not built yet (issue 2618), so a legislator profile has no owner until they are;
 ``profile_owner`` is the 1 place that changes when they ship.
+
+Until then an Alethical admin posts a legislator's positions and own video by hand, after
+confirming each request with the legislator through the official email address the
+Legislature lists, keeping the legislator's words exactly as written. That admin path
+(``admin=True``) reaches legislator profiles only, never grants a non-admin anything, and
+stores no correspondence: the confirmation stays in staff email.
 """
 
 from __future__ import annotations
@@ -47,8 +53,19 @@ def profile_owner(db: Session, user: UserAccount, kind: str, stored_id: str) -> 
     return False
 
 
-def owned_profile(db: Session, user: UserAccount, kind: str, profile_id: str) -> str:
+def owned_profile(
+    db: Session, user: UserAccount, kind: str, profile_id: str, admin: bool = False
+) -> str:
     stored, _ = resolve_profile(db, kind, profile_id)
+    if admin:
+        # Callers reach this only through the admin-only router.
+        if kind != "legislator":
+            raise fail(
+                403,
+                "Staff post only to legislator profiles",
+                "profile-owner",
+            )
+        return stored
     if not profile_owner(db, user, kind, stored):
         if kind == "legislator":
             raise fail(
@@ -144,8 +161,10 @@ def public_content(db: Session, kind: str, profile_id: str) -> dict:
     }
 
 
-def owner_content(db: Session, user: UserAccount, kind: str, profile_id: str) -> dict:
-    stored = owned_profile(db, user, kind, profile_id)
+def owner_content(
+    db: Session, user: UserAccount, kind: str, profile_id: str, *, admin: bool = False
+) -> dict:
+    stored = owned_profile(db, user, kind, profile_id, admin)
     video = db.get(Video, (kind, stored))
     return {
         "profile": {"kind": kind, "id": stored},
@@ -155,8 +174,10 @@ def owner_content(db: Session, user: UserAccount, kind: str, profile_id: str) ->
     }
 
 
-def add_position(db, user, kind, profile_id, body: dict) -> dict:
-    stored = owned_profile(db, user, kind, profile_id)
+def add_position(
+    db, user, kind, profile_id, body: dict, *, admin: bool = False
+) -> dict:
+    stored = owned_profile(db, user, kind, profile_id, admin)
     db.add(
         Position(
             profile_kind=kind,
@@ -168,7 +189,7 @@ def add_position(db, user, kind, profile_id, body: dict) -> dict:
         )
     )
     db.commit()
-    return owner_content(db, user, kind, stored)
+    return owner_content(db, user, kind, stored, admin=admin)
 
 
 def _position(db, kind, stored, position_id) -> Position:
@@ -193,8 +214,10 @@ def _version(actual: int, expected: int) -> None:
         )
 
 
-def edit_position(db, user, kind, profile_id, position_id, body: dict) -> dict:
-    stored = owned_profile(db, user, kind, profile_id)
+def edit_position(
+    db, user, kind, profile_id, position_id, body: dict, *, admin: bool = False
+) -> dict:
+    stored = owned_profile(db, user, kind, profile_id, admin)
     row = _position(db, kind, stored, position_id)
     _version(row.version, body["expected_version"])
     row.issue = body["issue"].strip()
@@ -203,16 +226,18 @@ def edit_position(db, user, kind, profile_id, position_id, body: dict) -> dict:
     row.edited_at = _now()
     row.version += 1
     db.commit()
-    return owner_content(db, user, kind, stored)
+    return owner_content(db, user, kind, stored, admin=admin)
 
 
-def remove_position(db, user, kind, profile_id, position_id, expected: int) -> dict:
-    stored = owned_profile(db, user, kind, profile_id)
+def remove_position(
+    db, user, kind, profile_id, position_id, expected: int, *, admin: bool = False
+) -> dict:
+    stored = owned_profile(db, user, kind, profile_id, admin)
     row = _position(db, kind, stored, position_id)
     _version(row.version, expected)
     db.delete(row)
     db.commit()
-    return owner_content(db, user, kind, stored)
+    return owner_content(db, user, kind, stored, admin=admin)
 
 
 def legislator_only(kind: str) -> None:
@@ -224,9 +249,9 @@ def legislator_only(kind: str) -> None:
         )
 
 
-def put_video(db, user, kind, profile_id, received) -> dict:
+def put_video(db, user, kind, profile_id, received, *, admin: bool = False) -> dict:
     legislator_only(kind)
-    stored = owned_profile(db, user, kind, profile_id)
+    stored = owned_profile(db, user, kind, profile_id, admin)
     key = f"profile-videos/{kind}/{stored}/{uuid.uuid4()}"
     keep(key, received)
     held = settings().own_video_review == "required"
@@ -253,7 +278,7 @@ def put_video(db, user, kind, profile_id, received) -> dict:
     row.posted_at = _now()
     row.version += 1
     db.commit()
-    return owner_content(db, user, kind, stored)
+    return owner_content(db, user, kind, stored, admin=admin)
 
 
 def _video(db, kind, stored) -> Video:
@@ -275,9 +300,9 @@ def _back_to_review(row: Video) -> None:
         row.reviewed_at = None
 
 
-def put_captions(db, user, kind, profile_id, received) -> dict:
+def put_captions(db, user, kind, profile_id, received, *, admin: bool = False) -> dict:
     legislator_only(kind)
-    stored = owned_profile(db, user, kind, profile_id)
+    stored = owned_profile(db, user, kind, profile_id, admin)
     row = _video(db, kind, stored)
     key = f"profile-videos/{kind}/{stored}/{uuid.uuid4()}-captions"
     keep(key, received)
@@ -285,29 +310,33 @@ def put_captions(db, user, kind, profile_id, received) -> dict:
     _back_to_review(row)
     row.version += 1
     db.commit()
-    return owner_content(db, user, kind, stored)
+    return owner_content(db, user, kind, stored, admin=admin)
 
 
-def put_transcript(db, user, kind, profile_id, text: str, expected: int) -> dict:
+def put_transcript(
+    db, user, kind, profile_id, text: str, expected: int, *, admin: bool = False
+) -> dict:
     legislator_only(kind)
-    stored = owned_profile(db, user, kind, profile_id)
+    stored = owned_profile(db, user, kind, profile_id, admin)
     row = _video(db, kind, stored)
     _version(row.version, expected)
     row.transcript = text.strip() or None
     _back_to_review(row)
     row.version += 1
     db.commit()
-    return owner_content(db, user, kind, stored)
+    return owner_content(db, user, kind, stored, admin=admin)
 
 
-def remove_video(db, user, kind, profile_id, expected: int) -> dict:
+def remove_video(
+    db, user, kind, profile_id, expected: int, *, admin: bool = False
+) -> dict:
     legislator_only(kind)
-    stored = owned_profile(db, user, kind, profile_id)
+    stored = owned_profile(db, user, kind, profile_id, admin)
     row = _video(db, kind, stored)
     _version(row.version, expected)
     db.delete(row)
     db.commit()
-    return owner_content(db, user, kind, stored)
+    return owner_content(db, user, kind, stored, admin=admin)
 
 
 def media_url(db: Session, kind: str, profile_id: str, captions: bool) -> str:

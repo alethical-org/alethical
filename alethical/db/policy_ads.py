@@ -137,10 +137,11 @@ class PolicyAdRevision(Base):
     profile_id: Mapped[Optional[str]] = mapped_column(String(64))
     message: Mapped[str] = mapped_column(Text, nullable=False)
     print_format: Mapped[Optional[str]] = mapped_column(Text)
-    payer_name: Mapped[str] = mapped_column(String(300), nullable=False)
-    sponsor_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    # Null on a written position, which is free and names its author instead.
+    payer_name: Mapped[str | None] = mapped_column(String(300))
+    sponsor_type: Mapped[str | None] = mapped_column(String(24))
     # Private: reviewers only, never public, never on a placement.
-    review_contact_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    review_contact_name: Mapped[Optional[str]] = mapped_column(String(200))
     review_contact_email: Mapped[str] = mapped_column(String(320), nullable=False)
     review_contact_phone: Mapped[Optional[str]] = mapped_column(String(40))
     supporting_file_ids: Mapped[list] = mapped_column(
@@ -149,6 +150,19 @@ class PolicyAdRevision(Base):
     video_file_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         ForeignKey("policy_ad_file.id")
     )
+    # Private like the review contact: another way to reach the customer.
+    review_contact_other: Mapped[Optional[str]] = mapped_column(Text)
+    # A written position's byline: "By {name}, {organization}".
+    author_name: Mapped[Optional[str]] = mapped_column(String(200))
+    author_organization: Mapped[Optional[str]] = mapped_column(String(300))
+    # Set only by an Alethical admin for a video ad: the final public wording, the
+    # prepared video (video_file_id) and its caption file. The customer's own
+    # message stays as they wrote it and is never published for a video ad.
+    public_message: Mapped[Optional[str]] = mapped_column(Text)
+    captions_file_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("policy_ad_file.id")
+    )
+    prepared_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -192,7 +206,7 @@ class PolicyAdEvent(Base):
     __table_args__ = (
         CheckConstraint(
             "kind IN ('submitted', 'resubmitted', 'approved', 'changes_requested', "
-            "'declined', 'suspended', 'placement_updated')",
+            "'declined', 'suspended', 'placement_updated', 'prepared')",
             name="kind",
         ),
     )
