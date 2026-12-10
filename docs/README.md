@@ -129,6 +129,7 @@ The words of every published reader-facing piece, one file each. Alethical calls
 - [Private political mail upload](operations/political-mail-upload.md) — session access, API, storage, recovery and deployment checks
 - [Political mail analysis](operations/political-mail-analysis.md) — private text extraction, payer evidence and results build
 - [Production ingestion refresh](operations/production-ingestion-refresh.md) — current entry routes and historical full-biennium recovery record
+- [Policy ads local testing](operations/policy-ads-local-testing.md) — a private test database and backend with fixed test sign-ins for every role, the end-to-end checks, and signing each web app in locally
 
 - [Security policy](../SECURITY.md) — supported clients and private vulnerability reporting
 
