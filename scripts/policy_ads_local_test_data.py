@@ -27,7 +27,10 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-import policy_ads_local_server as harness
+if str(Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts import policy_ads_local_server as harness  # noqa: E402
 
 ROOT = harness.ROOT
 BILL_KEY = "94-2026-HF5162"
