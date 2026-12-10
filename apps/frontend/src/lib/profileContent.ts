@@ -54,10 +54,6 @@ export function legislatorSourceLine(titleName: string): string {
   return LEGISLATOR_SOURCE_LINE.replace('{name}', titleName);
 }
 
-/** The added line in the legislator profile's "Claim this profile" card. */
-export const LEGISLATOR_CONTACT_LINE =
-  'To add your positions or a video to this profile, contact us from your official legislative email address. We confirm it with you and post your own words.';
-
 /** A claimed candidate account writes its own positions. */
 export function candidateAuthorityLine(name: string): string {
   return `Alethical verified this account’s authority to represent ${name}, not the accuracy of what it writes`;

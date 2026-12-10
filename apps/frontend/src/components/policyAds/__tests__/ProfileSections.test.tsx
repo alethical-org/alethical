@@ -37,17 +37,18 @@ vi.mock('../../../data/policyAds', () => ({
 }));
 vi.mock('../../../hooks/usePolicyAds', () => ({ useBillPolicyAds: mocks.useBillPolicyAds }));
 
+import { LEGISLATOR_SOURCE_LINE, legislatorSourceLine } from '../../../lib/profileContent';
 import {
-  LEGISLATOR_CONTACT_LINE,
-  LEGISLATOR_SOURCE_LINE,
-  legislatorSourceLine,
-} from '../../../lib/profileContent';
+  BILL_AD_REQUEST_LINE,
+  CANDIDATE_AD_REQUEST_LINE,
+  LEGISLATOR_AD_REQUEST_LINE,
+  LEGISLATOR_CLAIM_BODY,
+  profileAdContactParams,
+} from '../../../lib/paidAdRequests';
 import { BillPolicyAdsBand } from '../BillPolicyAdsBand';
-import {
-  LegislatorContactBox,
-  ProfileOwnSections,
-  ProfilePolicyAdsSection,
-} from '../ProfileSections';
+import { BillExplainers } from '../BillExplainers';
+import { ProfileOwnSections, ProfilePolicyAdsSection } from '../ProfileSections';
+import { AdRequestBox, LegislatorClaimCard } from '../RequestPaidAd';
 
 let host: HTMLElement;
 let root: Root;
@@ -181,17 +182,118 @@ describe('candidate owner content', () => {
   });
 });
 
-it('the contact box names how a legislator adds their own words, and only its link acts', async () => {
-  await render(<LegislatorContactBox legislatorId="example-member-a" />);
-  expect(host.querySelector('.pc-line')?.textContent).toBe(LEGISLATOR_CONTACT_LINE);
-  // Only the trusted purpose and the profile's public id travel in the address.
-  expect(host.querySelector('a')?.getAttribute('href')).toBe(
-    '/about/contact?purpose=legislator-profile&legislator=example-member-a',
-  );
-  // The box is a plain container: 1 link, no button role, no click handler of its own.
-  const box = host.querySelector('.pc-box')!;
-  expect(box.querySelectorAll('a, button, [role="button"], [tabindex]')).toHaveLength(1);
-  expect(box.getAttribute('role')).toBeNull();
+describe('the legislator card and the paid ad requests', () => {
+  it('the legislator card asks the office to claim or update, and offers a paid ad', async () => {
+    await render(
+      <LegislatorClaimCard
+        legislatorId="example-member-a"
+        titleName="Representative Example Member A"
+      />,
+    );
+    const card = host.querySelector('[data-legislator-claim]')!;
+    expect(card.querySelector('h2')?.textContent).toBe(
+      'Are you Representative Example Member A or on the office staff?',
+    );
+    expect(card.querySelector('.rq-body')?.textContent).toBe(LEGISLATOR_CLAIM_BODY);
+    expect(card.querySelector('.rq-line')?.textContent).toBe(LEGISLATOR_AD_REQUEST_LINE);
+    // Only the trusted purpose and the profile's public id travel in the address.
+    const links = [...card.querySelectorAll('a')];
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      [
+        'Request to claim or update',
+        '/about/contact?purpose=legislator-profile&legislator=example-member-a',
+      ],
+      ['Request a paid ad', '/about/contact?purpose=profile-ad&legislator=example-member-a'],
+    ]);
+    // The card is a plain container: just the 2 links act.
+    expect(card.querySelectorAll('a, button, [role="button"], [tabindex]')).toHaveLength(2);
+  });
+
+  it('a plain click opens the form in the app; a modified click is left to the browser', async () => {
+    mocks.navigate.mockReset();
+    await render(
+      <AdRequestBox
+        layout="profile"
+        line={CANDIDATE_AD_REQUEST_LINE}
+        params={profileAdContactParams('candidate', 'naomi-brekke')}
+        returnName="Naomi Brekke"
+      />,
+    );
+    const link = host.querySelector('a')!;
+    expect(link.getAttribute('href')).toBe(
+      '/about/contact?purpose=profile-ad&candidate=naomi-brekke',
+    );
+    const plain = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    act(() => {
+      link.dispatchEvent(plain);
+    });
+    expect(plain.defaultPrevented).toBe(true);
+    expect(mocks.navigate).toHaveBeenCalledWith('ContactUs', {
+      purpose: 'profile-ad',
+      candidate: 'naomi-brekke',
+    });
+    mocks.navigate.mockReset();
+    const newTab = new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      metaKey: true,
+    });
+    act(() => {
+      link.dispatchEvent(newTab);
+    });
+    expect(newTab.defaultPrevented).toBe(false);
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it('every bill page offers a paid ad, even with no ads and while the list loads', async () => {
+    mocks.useBillPolicyAds.mockReturnValue({ isSuccess: false, data: undefined });
+    await render(<BillPolicyAdsBand billId="94-2026-HF1" billNumber="HF 1" />);
+    const box = host.querySelector('[data-paid-ad-request]')!;
+    expect(box.querySelector('.rq-line')?.textContent).toBe(BILL_AD_REQUEST_LINE);
+    expect(box.querySelector('a')?.getAttribute('href')).toBe(
+      '/about/contact?purpose=bill-ad&bill=94-2026-HF1',
+    );
+    expect(host.querySelector('h2')).toBeNull();
+  });
+});
+
+describe('the HF 5162 explainers near the top of the bill page', () => {
+  it('names the sponsor once, and each row keeps its title, length and transcript', async () => {
+    await render(<BillExplainers billId="94-2026-HF5162" />);
+    expect(host.querySelector('h2')?.id).toBe('two-things-to-consider');
+    expect(host.textContent?.match(/Sponsored by Alethical/g)).toHaveLength(1);
+    expect(host.querySelectorAll('.bx-sponsor a')).toHaveLength(1);
+    const rows = [...host.querySelectorAll('.bx-item')];
+    expect(rows.map((row) => row.querySelector('h3')?.textContent)).toEqual([
+      'Borrowing costs',
+      'Access to credit',
+    ]);
+    expect(rows.map((row) => row.querySelector('.bx-length')?.textContent)).toEqual([
+      'Length 0:30',
+      'Length 0:30',
+    ]);
+    expect(
+      [...host.querySelectorAll('.bx-play')].map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Play Borrowing costs', 'Play Access to credit']);
+    // The full-screen copy of each video stays out of the tab order.
+    host.querySelectorAll('video').forEach((video) => {
+      expect(video.getAttribute('tabindex')).toBe('-1');
+      expect(video.getAttribute('aria-hidden')).toBe('true');
+    });
+    const toggle = rows[0].querySelector<HTMLButtonElement>('.bx-transcript')!;
+    const panel = host.querySelector<HTMLElement>(`#${toggle.getAttribute('aria-controls')}`)!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(panel.hidden).toBe(true);
+    act(() => toggle.click());
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(panel.hidden).toBe(false);
+  });
+
+  it('draws nothing on any other bill', async () => {
+    await render(<BillExplainers billId="94-2026-SF5162" />);
+    expect(host.innerHTML).toBe('');
+  });
 });
 
 describe('how a stance reads on each page', () => {
@@ -243,6 +345,15 @@ describe('how a stance reads on each page', () => {
     ).toEqual(['Supports', 'Opposes']);
     expect(host.textContent).not.toContain('Ad supports');
     expect(host.textContent).not.toContain('Ad opposes');
+    // Request a paid ad follows the paid ads and comes before Written positions.
+    const order = [
+      ...host.querySelectorAll('#ads-support, [data-paid-ad-request], #written-positions'),
+    ];
+    expect(order.map((node) => node.id || 'request')).toEqual([
+      'ads-support',
+      'request',
+      'written-positions',
+    ]);
   });
 
   it('prints an address in a written position as plain text, never a link', async () => {

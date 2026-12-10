@@ -9,20 +9,23 @@ describe('Legislator Profile roadmap actions', () => {
   it.each([
     ['web', web],
     ['mobile', mobile],
-  ])('shows the claim action as a non-clickable preview on %s', (_name, source) => {
-    expect(source).toContain('<span aria-disabled={true} style={claimPreviewStyle}>');
-    expect(source).toContain('<Text style={styles.claimBtnText}>Claim this profile</Text>');
-    expect(source).toContain('backgroundColor: t.colors.tint.t150');
-    expect(source).toContain('border: `1px solid ${t.colors.tint.border}`');
-    expect(source).toContain('color: t.colors.brand.deep');
-    expect(source).toContain("cursor: 'default'");
-    expect(source).toContain("alignSelf: 'flex-start'");
-    expect(source).toContain("padding: '12px 20px 12px 17px'");
-    expect(source).toContain('fontSize: 15');
-    expect(source).not.toContain('claimOpen');
-    expect(source).not.toContain('Claim profile sheet');
-    expect(source).not.toContain('function ClaimModal');
-  });
+  ])(
+    'drops the disabled claim button and plans Claimed profiles after Why the votes? on %s',
+    (_name, source) => {
+      expect(source).not.toContain('claimPreviewStyle');
+      expect(source).not.toContain('Claim this profile');
+      expect(source).toContain('{CLAIMED_PROFILES_TITLE}');
+      expect(source).toContain('{CLAIMED_PROFILES_BODY}');
+      expect(source.indexOf('Why the votes?')).toBeLessThan(
+        source.indexOf('{CLAIMED_PROFILES_TITLE}'),
+      );
+      expect(source).toContain('Features we plan to build<');
+      expect(source).toContain('<LegislatorClaimCard');
+      expect(source).not.toContain('claimOpen');
+      expect(source).not.toContain('Claim profile sheet');
+      expect(source).not.toContain('function ClaimModal');
+    },
+  );
 
   it.each([
     ['web', web],

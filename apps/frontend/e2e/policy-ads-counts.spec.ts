@@ -154,7 +154,9 @@ for (const [name, viewport] of [
         await page.goBack();
         await page.waitForURL((url) => url.pathname === BILL);
         await readingAds;
-        await expect(page.getByRole('heading', { name: 'Two things to consider' })).toBeVisible();
+        await expect(
+          page.locator('[data-policy-ads-band]:visible [data-paid-ad-request]'),
+        ).toBeVisible();
         await expect(page.locator(BILL_CARDS)).toHaveCount(0, { timeout: 2000 });
         expect(await bandHeight(), 'the band keeps its height while the list loads').toBe(
           heightBefore,

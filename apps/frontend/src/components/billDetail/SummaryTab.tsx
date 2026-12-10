@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -33,6 +34,7 @@ export function SummaryTab({
   updatedLabel,
   onCitationPress,
   onJumpToActions,
+  railLead,
 }: {
   bill: Bill;
   showAsk: boolean;
@@ -47,6 +49,11 @@ export function SummaryTab({
   onCitationPress: (sectionAnchor: string) => void;
   // Open the Actions tab — the rail's "See dates" target for a phased law (#715).
   onJumpToActions: () => void;
+  /**
+   * Alethical's explainers (HF 5162), opening the right column on a computer; the rail
+   * then starts at its date, because the header shows the status.
+   */
+  railLead?: ReactNode;
 }) {
   const keyPoints = plainKeyPoints(bill.aiAnalysis?.keyPoints);
   // Through the same cleaner the key points already use — the two are one block of
@@ -58,6 +65,7 @@ export function SummaryTab({
   const overviewUrl = billOverviewUrl(bill.officialLinks?.[0]?.url);
   const citations = bill.citations ?? [];
   const { chips: askChipList } = askCardPrompts(bill.questionPrompts);
+  const explainersFirst = isDesktop && railLead != null;
 
   return (
     <View>
@@ -161,21 +169,32 @@ export function SummaryTab({
           ) : null}
         </View>
 
-        {/* RIGHT: sticky facts rail (sticky is web-only; RN has no 'sticky') */}
+        {/* RIGHT: sticky facts rail (sticky is web-only; RN has no 'sticky'). A bill
+            with Alethical's explainers opens this column with them on a computer; they
+            scroll away and the rail below them stays in view. */}
         <View
           style={[
             styles.railCol,
             isDesktop && styles.railColDesktop,
-            isDesktop && isWeb ? STICKY_RAIL : null,
+            explainersFirst && styles.railColStretch,
+            isDesktop && isWeb && !explainersFirst ? STICKY_RAIL : null,
           ]}
         >
-          <FactsRail
-            bill={bill}
-            onOpenUrl={onOpenUrl}
-            onOpenLegislator={onOpenLegislator}
-            onOpenBill={onOpenBill}
-            onJumpToActions={onJumpToActions}
-          />
+          {explainersFirst ? railLead : null}
+          <View
+            style={
+              explainersFirst ? [styles.railUnderExplainers, isWeb ? STICKY_RAIL : null] : null
+            }
+          >
+            <FactsRail
+              bill={bill}
+              onOpenUrl={onOpenUrl}
+              onOpenLegislator={onOpenLegislator}
+              onOpenBill={onOpenBill}
+              onJumpToActions={onJumpToActions}
+              hideStanding={explainersFirst}
+            />
+          </View>
         </View>
       </View>
 
@@ -246,6 +265,9 @@ const styles = StyleSheet.create({
   contentColDesktop: { flex: 1.4 },
   railCol: { minWidth: 0 },
   railColDesktop: { flex: 1 },
+  // Full row height, so the rail under the explainers has room to stay in view.
+  railColStretch: { alignSelf: 'stretch' },
+  railUnderExplainers: { marginTop: 32 },
   h2: {
     fontFamily: t.typography.title,
     fontSize: t.fontSizes.h2,

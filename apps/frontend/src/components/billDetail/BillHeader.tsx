@@ -6,6 +6,7 @@ import { theme as t } from '../../theme/tokens';
 import { contentTabStyle } from '../../theme/contentTabs';
 import { routePath } from '../../navigation/links';
 import { useResponsive } from '../../hooks/useResponsive';
+import { billStage, stageLabel } from '../../lib/billDetail';
 import type { ShareContent } from '../../lib/share';
 import { GoBackLink } from '../GoBackLink';
 import { BillTrackButton } from './BillTrackButton';
@@ -47,6 +48,7 @@ export function BillHeader({
   onSelectTab,
   onTabIntent,
   onAllBills,
+  status,
 }: {
   title: string;
   // Full official statutory title ("A bill for an act relating to…"). The H1 shows
@@ -68,6 +70,11 @@ export function BillHeader({
   onSelectTab: (tab: DetailTab) => void;
   onTabIntent?: (tab: DetailTab) => void;
   onAllBills: () => void;
+  /**
+   * The bill's status, shown under the title when the facts rail no longer repeats it
+   * (a bill with Alethical's explainers at the top of the right column).
+   */
+  status?: string;
 }) {
   const { isMobile } = useResponsive();
   // Keep the authoritative statutory title reachable as a hover tooltip on web.
@@ -101,7 +108,8 @@ export function BillHeader({
       >
         {title}
       </Text>
-      <View style={styles.eyebrowRow}>
+      {status !== undefined ? <HeaderStatus status={status} /> : null}
+      <View style={[styles.eyebrowRow, status !== undefined && styles.eyebrowRowUnderStatus]}>
         <Text style={styles.eyebrow}>{eyebrow}</Text>
         {omnibus ? <OmnibusTag /> : null}
         {hotIssue ? <HotIssuePill /> : null}
@@ -126,6 +134,29 @@ export function BillHeader({
           <SharePopover content={shareContent} />
         </View>
       </View>
+    </View>
+  );
+}
+
+// The same dot and words as the phone header's status, so every width agrees.
+function HeaderStatus({ status }: { status: string }) {
+  const { tone } = billStage(status);
+  const dotColor =
+    tone === 'green'
+      ? t.colors.brand.base
+      : tone === 'vetoed'
+        ? t.colors.status.vetoedStep
+        : t.colors.borders.strong;
+  const textColor =
+    tone === 'green'
+      ? t.colors.brand.deep
+      : tone === 'vetoed'
+        ? t.colors.status.vetoedText
+        : t.colors.text.secondary;
+  return (
+    <View style={styles.statusRow}>
+      <View style={[styles.statusDot, { backgroundColor: dotColor }]} />
+      <Text style={[styles.statusLabel, { color: textColor }]}>{stageLabel(status)}</Text>
     </View>
   );
 }
@@ -205,6 +236,14 @@ const styles = StyleSheet.create({
   // Narrow widths: scale the hero title down so a long statutory title doesn't
   // swamp a phone viewport (the desktop 42px wraps to ~13 lines at 375px).
   h1Mobile: { fontSize: 28, lineHeight: 32, letterSpacing: -0.4 },
+  statusRow: { marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  statusDot: { width: 10, height: 10, borderRadius: 5 },
+  statusLabel: {
+    fontFamily: t.typography.ui,
+    fontSize: t.fontSizes.bodyLg,
+    fontWeight: t.fontWeights.bold,
+  },
+  eyebrowRowUnderStatus: { marginTop: 12 },
   eyebrowRow: {
     marginTop: 14,
     flexDirection: 'row',

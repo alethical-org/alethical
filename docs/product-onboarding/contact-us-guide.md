@@ -77,20 +77,36 @@ What would you like to research or try with Alethical.AI?
 
 ```
 
-2 links on profiles name records rather than carrying words. The legislator profile's
-**Contact us** opens `/about/contact?purpose=legislator-profile&legislator=<id>`, and a
-position's **Report this** opens
-`/about/contact?purpose=report-position&legislator=<id>&position=<id>` (or `candidate=<id>`
-on a candidate profile). The form reads the name, address, issue, date and words from the
-public profile records, never from the address, and fills:
+4 links name records rather than carrying words:
 
-- Legislator profile: subject **Positions or video for {Title Name}’s profile**, message
-  "I’d like to add positions or a video to {Title Name}’s profile: {profile address}. I’m
-  writing from the official legislative email address."
+- the legislator profile's **Request to claim or update** opens
+  `/about/contact?purpose=legislator-profile&legislator=<id>`;
+- **Request a paid ad** on a profile opens `/about/contact?purpose=profile-ad&legislator=<id>`
+  (or `candidate=<id>`);
+- **Request a paid ad** on a bill page opens `/about/contact?purpose=bill-ad&bill=<id>`;
+- a position's **Report this** opens
+  `/about/contact?purpose=report-position&legislator=<id>&position=<id>` (or `candidate=<id>`
+  on a candidate profile).
+
+The form reads the name, bill number, address, issue, date and words from the public
+records, never from the address, and fills:
+
+- Claim or update: subject **Claim or update {Name}’s profile**, message "I’m writing from
+  {Name}’s official legislative email address about this profile: {profile address}. I’d
+  like to:". {Name} is the name the profile's heading prints, such as "Rep. Patty Acomb".
+- Paid ad on a profile: subject **Paid ad on {Name}’s profile**, message "I’d like to place
+  a paid ad on {Name}’s profile: {profile address}."
+- Paid ad on a bill: subject **Paid ad on {bill number}**, message "I’d like to place a paid
+  ad on the {bill number} page: {bill page address}."
 - Report a position: subject **Report a position on {Name}’s profile**, message "I’m
   reporting this position on {Name}’s profile ({profile address}): “{opening words}…”
   under {Issue}, published {date}. What’s wrong: ", with the opening words cut at a word
   near 80 characters.
+
+**Back** names the page the reader came from ("Back to HF 5162", "Back to Rep. Patty
+Acomb"). Words the reader typed or cleared stay when they leave the form and come back,
+and when a send fails; another page's request replaces only a Subject and Message the
+reader has not touched.
 
 Until the records arrive, and when they cannot be read (an unknown id, a removed position
 or a failed load), the form stays blank. An id with anything but letters, digits and hyphens
