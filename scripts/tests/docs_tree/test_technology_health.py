@@ -1178,6 +1178,21 @@ def test_glob_behavior_check_failure_blocks_release(
     assert (blocked in problems) is not check_passes
 
 
+@pytest.mark.parametrize("check_passes", [True, False])
+def test_css_what_behavior_check_failure_blocks_release(
+    monkeypatch, check_passes: bool
+) -> None:
+    script = "apps/frontend/scripts/check-css-what-security.mjs"
+    monkeypatch.setattr(
+        check_technology_health,
+        "_run",
+        _audit_run({}, None if check_passes else script),
+    )
+    problems = check_technology_health.run_security_audits(ROOT)
+    blocked = "The installed css-what security checks did not pass"
+    assert (blocked in problems) is not check_passes
+
+
 def test_picomatch_requires_its_installed_repair_and_exact_registry_finding(
     monkeypatch,
 ) -> None:
