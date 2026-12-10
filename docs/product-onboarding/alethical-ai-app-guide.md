@@ -81,7 +81,7 @@ See [How sign-in works](sign-in-guide.md#alethicalai-sign-in) for account behavi
   last answer, and a refusal replaces the page at once. Every request gives up after 10
   seconds and offers Try again.
 - **Dashboard** groups research areas by jurisdiction, followed by Search all records and 4 preset questions. Open Following to see activity for the people and accounts you follow.
-- **Navigation** opens Dashboard. The tablet and desktop sidebar keeps Following, Saved searches and My reports one click away, including inside a report. On phones, the return link names the previous in-app page. A direct visit returns to My reports from a report or Dashboard from a workspace landing page. Previous Research directory bookmarks open Dashboard. Existing client and watchlist bookmarks still open saved work.
+- **Navigation** opens Dashboard. The tablet and desktop sidebar keeps Following, Saved searches, My reports and Policy ad studio one click away, including inside a report; the Account menu and the phone menu list the same 4. An Alethical admin also sees an **Admin** group with **Policy ad reviews** in each of these menus ([Policy ad studio guide](policy-ad-studio-guide.md)). On phones, the return link names the previous in-app page. A direct visit returns to My reports from a report or Dashboard from a workspace landing page. Previous Research directory bookmarks open Dashboard. Existing client and watchlist bookmarks still open saved work.
 - **Save search** keeps the current search and filters in Saved searches. Run again opens them on current records.
 - **Select for Report** shows checkboxes beside findings that have a source. Open a name to read its record. Choose **Add to My reports** to save selected findings and their citations to an existing draft, or **Cancel** to leave selection.
 - **Following** beside a followed profile opens Following. **Unfollow** ends that follow. A filed spelling tracks records under that exact name.
@@ -132,7 +132,7 @@ Built: `/`, `/home`, `/sign-in`, `/investors`, `/investor-access`, `/auth/return
 `/legislature/committees/:id/members`, `/lobbying`, `/lobbying/lobbyists/:id`,
 `/lobbying/principals/:id`, `/organizations/:id`, `/bills`, `/bills/:id`, `/votes/:id`,
 `/media-buys`, `/media-buys/folders/:id`, `/media-buys/files/:key`, `/media-buys/agencies/:name`,
-`/media-buys/stations/:id` and `/media-buys/check` (§ Research pages and § Media buys). Every other address answers "We
+`/media-buys/stations/:id`, `/media-buys/check`, `/policy-ads`, `/policy-ads/new`, `/policy-ads/:id` and, for Alethical admins only, `/admin/policy-ads` (§ Research pages, § Media buys and the [Policy ad studio guide](policy-ad-studio-guide.md)). Every other address answers "We
 couldn’t find that page" until its screen is built (`BUILT` in `apps/alethical-ai/src/routes.ts`).
 Every link is built from these patterns (`hrefFor`), is a real link that opens in a new tab and
 copies, and works with Back and Forward. While the screens are off, only `/`, `/sign-in` and

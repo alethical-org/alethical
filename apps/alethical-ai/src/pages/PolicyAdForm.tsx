@@ -209,6 +209,8 @@ function RequestForm({
   const versionHref = safeExternal(version?.source_url);
 
   function pickType(type: FormState['type']) {
+    setTried(false);
+    setProblem(null);
     setState((current) => ({
       ...current,
       type,
@@ -352,6 +354,7 @@ function RequestForm({
                     if (!state.bill) setBillQ(event.target.value);
                   }}
                   autoComplete="off"
+                  required={need === 'required' && !state.bill}
                   aria-invalid={invalid('bill')}
                 />
                 {state.bill && (
@@ -361,7 +364,7 @@ function RequestForm({
                     className="ra-clear"
                     onClick={clearBill}
                   >
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                       <path
                         d="M6 6 L18 18 M18 6 L6 18"
                         stroke="currentColor"
@@ -499,7 +502,7 @@ function RequestForm({
         )}
 
         {where && (
-          <section aria-labelledby="ra-where-h" className="ra-card">
+          <section aria-labelledby="ra-where-h" className="ra-card ra-where-card">
             <h2 id="ra-where-h" className="ra-h2">
               Where it will appear
             </h2>
