@@ -223,6 +223,7 @@ describe('how a stance reads on each page', () => {
   it('bill page cards keep their wording, with no "Ad supports" line', async () => {
     mocks.useBillPolicyAds.mockReturnValue({
       isSuccess: true,
+      fetchStatus: 'idle',
       data: {
         bill_key: '94-2026-HF1',
         support: [ad(1001, 'support')],
@@ -252,6 +253,7 @@ describe('how a stance reads on each page', () => {
     };
     mocks.useBillPolicyAds.mockReturnValue({
       isSuccess: true,
+      fetchStatus: 'idle',
       data: { bill_key: '94-2026-HF1', support: [], oppose: [], written_positions: [written] },
     });
     await render(<BillPolicyAdsBand billId="94-2026-HF1" />);

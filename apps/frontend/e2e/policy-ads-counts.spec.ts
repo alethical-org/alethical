@@ -132,10 +132,26 @@ for (const [name, viewport] of [
       );
       await page.locator('a[href="/"]:visible').first().click();
       await page.waitForURL((url) => url.pathname === '/');
-      await page.goBack();
-      await page.waitForURL((url) => url.pathname === BILL);
+      // The next visit gets a fresh ad order. Keep the reply pending to check
+      // that nobody sees or counts a card left over from the previous visit.
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      const adListUrl = '**/bills/94-2026-HF5162/policy-ads';
+      await page.route(adListUrl, async (route) => {
+        await held;
+        await route.continue();
+      });
+      const readingAds = page.waitForRequest(adListUrl);
+      try {
+        await page.goBack();
+        await readingAds;
+        await expect(page.getByRole('heading', { name: 'Two things to consider' })).toBeVisible();
+        await expect(page.locator(BILL_CARDS)).toHaveCount(0, { timeout: 2000 });
+      } finally {
+        release();
+      }
       await page.locator(card).waitFor();
-      await showFraction(page, card, 0.7);
+      expect(await showFraction(page, card, 0.7)).toBeGreaterThanOrEqual(0.5);
       await expect.poll(() => shown(counts, number), 'counted again on the return').toBe(2);
       expect(
         await page.evaluate(() => (window as unknown as { e2eSameLoad?: boolean }).e2eSameLoad),

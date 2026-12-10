@@ -31,8 +31,7 @@ admin approves an ad and its first day arrives.
 2. **Ads that support this bill** and **Ads that oppose this bill**. Each card shows the
    ad, **Paid for by** and the payer's name, and a **Placement record** link to
    `/placements/{number}`. A video ad plays in place; an ad with no video shows its
-   message in a bordered box in the same card, with no player. The order is fresh on
-   each visit.
+   message in a bordered box in the same card, with no player. Each visit shows the current ads in a fresh order once the list loads.
 3. **Written positions**. Free positions, each with a **Supports** or **Opposes** label,
    the writer's own words and a byline: "By {name}, {organization}" or "By {name}". They
    carry no **Paid for by** line and no **Placement record** link. A web address in the

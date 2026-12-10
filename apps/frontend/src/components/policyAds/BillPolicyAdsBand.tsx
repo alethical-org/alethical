@@ -43,9 +43,14 @@ export function BillPolicyAdsBand({
   column?: { maxWidth: number; padding: number; gap: number };
 }) {
   const adsQuery = useBillPolicyAds(billId);
-  const ads = separateWrittenPositions(adsQuery.data);
+  // During a return visit the query can still hold the last visit's list.
+  // Only this visit's reply says which ads are running and in what order.
+  const ads =
+    adsQuery.isSuccess && adsQuery.fetchStatus === 'idle'
+      ? separateWrittenPositions(adsQuery.data)
+      : null;
   const sections = policyAdSections(billId, ads);
-  useSectionLanding(BAND_SECTION_IDS, adsQuery.isSuccess && Boolean(ads));
+  useSectionLanding(BAND_SECTION_IDS, Boolean(ads));
   if (!sections.length) return null;
   const explainers = alethicalExplainers(billId);
 
