@@ -123,7 +123,8 @@ export function LegislatorProfileWebScreen() {
   const legislator = legislatorQuery.data;
   // Back restores the saved reading position only once the legislator's own positions
   // and video, above the bills list, are drawn; restoring first lands a returning
-  // reader as far below their bill as those sections are tall.
+  // reader as far below their bill as those sections are tall. A first visit has no
+  // saved position and never waits, and a reader who scrolls first keeps their place.
   const [ownSettledFor, setOwnSettledFor] = useState<string | null>(null);
   const scrollReady =
     !legislatorQuery.isLoading &&
@@ -224,6 +225,7 @@ export function LegislatorProfileWebScreen() {
       onTerms={() => navigation.navigate('Terms')}
       hero={hero}
       scrollReady={scrollReady}
+      scrollReaderFirst
     >
       {/* Every state of this page holds a screenful, so the footer below it
           starts under the fold and nothing a reader can see moves when the

@@ -20,6 +20,7 @@ import {
 import { billNumberFromId } from '../../lib/share';
 import { routePath } from '../../navigation/links';
 import { theme } from '../../theme/tokens';
+import { useKeepReaderInPlace } from './keepReaderInPlace';
 import {
   ArrowLinkText,
   inAppClick,
@@ -84,7 +85,8 @@ export interface ProfileIdentity {
  * Positions and, on a legislator profile, "Video from {Title Name}". Staff post a
  * legislator's words after confirming them through the official legislative email;
  * a candidate's approved account writes its own. Each section is left out when empty,
- * and nothing is drawn while loading.
+ * and nothing is drawn while loading. A reader already scrolled past the place they
+ * go in keeps their view when they arrive.
  * Reader guide: docs/product-onboarding/profile-positions-and-ads-guide.md.
  */
 export function ProfileOwnSections({
@@ -127,23 +129,31 @@ export function ProfileOwnSections({
   const video = profile.kind === 'legislator' ? (content?.own_video ?? null) : null;
   // Nothing is drawn while loading: a placeholder that later collapses moves the
   // official sections below it, and a reader returning from a bill loses their place.
-  if (query.isLoading || (!query.isError && !positions.length && !video)) return null;
-  return frame(
-    <div className="pa-root ps-root" style={topGap ? { marginTop: topGap } : undefined}>
-      <style>{POLICY_AD_CSS + PROFILE_CSS}</style>
-      {query.isError ? (
-        <div role="alert" className="ps-error">
-          <span className="ps-error-text">Positions are unavailable</span>
-          <button type="button" className="ps-retry" onClick={query.retry}>
-            Try again
-          </button>
-        </div>
-      ) : null}
-      {positions.length ? (
-        <Positions positions={positions} footer={footer} profile={profile} />
-      ) : null}
-      {video ? <OwnVideo video={video} profile={profile} footer={footer} /> : null}
-    </div>,
+  const shown = !query.isLoading && (query.isError || positions.length > 0 || Boolean(video));
+  const place = useKeepReaderInPlace(shown, query.isLoading);
+  return (
+    <>
+      {shown
+        ? frame(
+            <div className="pa-root ps-root" style={topGap ? { marginTop: topGap } : undefined}>
+              <style>{POLICY_AD_CSS + PROFILE_CSS}</style>
+              {query.isError ? (
+                <div role="alert" className="ps-error">
+                  <span className="ps-error-text">Positions are unavailable</span>
+                  <button type="button" className="ps-retry" onClick={query.retry}>
+                    Try again
+                  </button>
+                </div>
+              ) : null}
+              {positions.length ? (
+                <Positions positions={positions} footer={footer} profile={profile} />
+              ) : null}
+              {video ? <OwnVideo video={video} profile={profile} footer={footer} /> : null}
+            </div>,
+          )
+        : null}
+      <span hidden ref={place} />
+    </>
   );
 }
 
@@ -286,21 +296,28 @@ export function ProfilePolicyAdsSection({
   const query = useFreshRead((signal) => getProfilePolicyAds(kind, id, signal), `${kind}:${id}`);
   const list = query.data?.policy_ads;
   const ads = (Array.isArray(list) ? list : []).filter((ad) => !isWrittenPosition(ad));
-  if (!ads.length) return null;
-  return frame(
-    <div className="pa-root">
-      <style>{POLICY_AD_CSS + PROFILE_CSS}</style>
-      <section aria-labelledby="policy-ads" className="ps-ads">
-        <h2 id="policy-ads" className="ps-ads-h2">
-          Policy ads
-        </h2>
-        <div className="ps-ads-grid">
-          {ads.map((ad) => (
-            <ProfileAd key={ad.placement_number} ad={ad} />
-          ))}
-        </div>
-      </section>
-    </div>,
+  const place = useKeepReaderInPlace(ads.length > 0, query.isLoading);
+  return (
+    <>
+      {ads.length
+        ? frame(
+            <div className="pa-root">
+              <style>{POLICY_AD_CSS + PROFILE_CSS}</style>
+              <section aria-labelledby="policy-ads" className="ps-ads">
+                <h2 id="policy-ads" className="ps-ads-h2">
+                  Policy ads
+                </h2>
+                <div className="ps-ads-grid">
+                  {ads.map((ad) => (
+                    <ProfileAd key={ad.placement_number} ad={ad} />
+                  ))}
+                </div>
+              </section>
+            </div>,
+          )
+        : null}
+      <span hidden ref={place} />
+    </>
   );
 }
 

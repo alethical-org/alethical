@@ -22,14 +22,16 @@ function ScrollHarness({
   fragment = false,
   visible = true,
   path,
+  readerFirst = false,
 }: {
   ready?: boolean;
   article?: string;
   fragment?: boolean;
   visible?: boolean;
   path?: string;
+  readerFirst?: boolean;
 }) {
-  const scroll = useHistoryScrollRestoration(ready, article, fragment, path);
+  const scroll = useHistoryScrollRestoration(ready, article, fragment, path, readerFirst);
   currentScroll = scroll;
   return visible ? (
     <div data-testid="page-scroller" ref={scroll.ref as unknown as Ref<HTMLDivElement>} />
@@ -53,7 +55,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function mountScroll(ready = true, article?: string, fragment = false, path?: string) {
+function mountScroll(
+  ready = true,
+  article?: string,
+  fragment = false,
+  path?: string,
+  readerFirst = false,
+) {
   const frames = new Map<number, FrameRequestCallback>();
   let nextFrame = 0;
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
@@ -79,6 +87,7 @@ function mountScroll(ready = true, article?: string, fragment = false, path?: st
           fragment={fragment}
           visible={visible}
           path={path}
+          readerFirst={readerFirst}
         />,
       ),
     );
@@ -426,5 +435,75 @@ describe('browser-history scroll restoration', () => {
     screen.flush();
     expect(screen.node.scrollTop).toBe(699);
     act(() => screen.root.unmount());
+  });
+
+  it('by default, sets a first visit to the top once loaded, over a loading-time scroll', () => {
+    initializeWebHistory();
+    const screen = mountScroll(false);
+    screen.flush();
+    screen.node.scrollTop = 377;
+    currentScroll.onScroll(scrollEvent(377));
+    screen.render(true);
+    screen.flush();
+    expect(screen.node.scrollTop).toBe(0);
+    act(() => screen.root.unmount());
+  });
+
+  describe('reader first', () => {
+    it('never makes a first visit wait, so a loading-time scroll is kept and saved', () => {
+      initializeWebHistory();
+      const screen = mountScroll(false, undefined, false, undefined, true);
+      screen.flush();
+      screen.node.scrollTop = 377;
+      currentScroll.onScroll(scrollEvent(377));
+      expect(readCurrentScrollPosition()).toBe(377);
+      screen.render(true);
+      screen.flush();
+      expect(screen.node.scrollTop).toBe(377);
+      act(() => screen.root.unmount());
+    });
+
+    it('still waits for loaded content before restoring a saved position', () => {
+      initializeWebHistory();
+      saveCurrentScrollPosition(699);
+      const screen = mountScroll(false, undefined, false, undefined, true);
+      screen.flush();
+      expect(screen.node.scrollTop).toBe(0);
+      screen.render(true);
+      screen.flush();
+      expect(screen.node.scrollTop).toBe(699);
+      act(() => screen.root.unmount());
+    });
+
+    it('cancels a pending restore when the reader scrolls first', () => {
+      initializeWebHistory();
+      saveCurrentScrollPosition(699);
+      const screen = mountScroll(false, undefined, false, undefined, true);
+      screen.flush();
+      screen.node.scrollTop = 120;
+      currentScroll.onScroll(scrollEvent(120));
+      expect(readCurrentScrollPosition()).toBe(120);
+      screen.render(true);
+      screen.flush();
+      expect(screen.node.scrollTop).toBe(120);
+      act(() => screen.root.unmount());
+    });
+
+    it.each(['wheel', 'touchstart', 'keydown', 'pointerdown'])(
+      'cancels a pending restore on reader %s',
+      (type) => {
+        initializeWebHistory();
+        saveCurrentScrollPosition(699);
+        const screen = mountScroll(false, undefined, false, undefined, true);
+        screen.flush();
+        act(() => {
+          window.dispatchEvent(new Event(type));
+        });
+        screen.render(true);
+        screen.flush();
+        expect(screen.node.scrollTop).toBe(0);
+        act(() => screen.root.unmount());
+      },
+    );
   });
 });

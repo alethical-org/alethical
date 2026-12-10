@@ -405,12 +405,16 @@ export function LegislatorProfileMobileScreen() {
   const legQuery = useLegislator(legislatorId);
   // Back restores the saved reading position only once the legislator's own positions
   // and video, above the bills list, are drawn; restoring first lands a returning
-  // reader as far below their bill as those sections are tall.
+  // reader as far below their bill as those sections are tall. A first visit has no
+  // saved position and never waits, and a reader who scrolls first keeps their place.
   const [ownSettledFor, setOwnSettledFor] = useState<string | null>(null);
   const overviewTab = params.tab !== 'money';
   const scrollRestoration = useHistoryScrollRestoration(
     !legQuery.isLoading && (!legQuery.data || !overviewTab || ownSettledFor === legQuery.data.id),
     legislatorId,
+    false,
+    undefined,
+    true,
   );
   const billsQuery = useLegislatorBills(legislatorId, { limit: 100, role: 'chief_author' });
   const votesQuery = useLegislatorVotes(legislatorId, 1);

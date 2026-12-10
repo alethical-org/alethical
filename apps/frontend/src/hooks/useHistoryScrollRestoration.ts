@@ -37,17 +37,26 @@ function fragmentPosition(node: HTMLElement): number | null {
   );
 }
 
+const READER_INPUT = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
+
 /**
  * Saves a page's inner ScrollView position on its exact browser-history entry,
  * then restores it when Back returns to that entry. Search filters and page
  * numbers already live in the URL; this supplies the remaining "same place"
  * part of browser Back for React Native Web's nested scroller.
+ *
+ * `readerFirst` is for a page whose `ready` waits on content that arrives late.
+ * With it, only a visit that has a saved position to return to waits for `ready`,
+ * and a reader who scrolls, touches, clicks or presses a key before that position
+ * is applied keeps their own place. Without it, every visit waits for `ready` and
+ * scrolling before then is overridden.
  */
 export function useHistoryScrollRestoration(
   ready = true,
   contentKey?: string,
   initialFragment = false,
   contentPath?: string,
+  readerFirst = false,
 ) {
   const scrollRef = useRef<ScrollView | null>(null);
   const lastScrollNode = useRef<HTMLElement | null>(null);
@@ -59,6 +68,8 @@ export function useHistoryScrollRestoration(
   const targetRef = useRef<number | null>(null);
   const restoredRef = useRef(Platform.OS !== 'web');
   const ownerRef = useRef<AppHistoryEntry | null>(null);
+  // Whether this hook has set the scroll position for the current entry yet.
+  const wroteRef = useRef(false);
 
   useEffect(() => {
     if (previousContentKey.current === contentKey) return;
@@ -68,6 +79,7 @@ export function useHistoryScrollRestoration(
     targetRef.current = null;
     restoredRef.current = Platform.OS !== 'web';
     ownerRef.current = null;
+    wroteRef.current = false;
   }, [contentKey]);
 
   const ownsCurrentEntry = useCallback(() => {
@@ -78,12 +90,30 @@ export function useHistoryScrollRestoration(
     );
   }, []);
 
+  /** The reader moved first: keep their place and save it from now on. */
+  const yieldToReader = useCallback(() => {
+    const node = scrollRef.current as unknown as HTMLElement | null;
+    if (restoredRef.current || !visibleScroller(node) || !ownsCurrentEntry()) return;
+    restoredRef.current = true;
+    targetRef.current = node.scrollTop;
+  }, [ownsCurrentEntry]);
+
   const restore = useCallback(() => {
-    if (Platform.OS !== 'web' || restoredRef.current || !ready) {
+    if (Platform.OS !== 'web' || restoredRef.current || (!ready && !readerFirst)) {
       return;
     }
     const node = scrollRef.current as unknown as HTMLElement | null;
     if (!visibleScroller(node) || !ownsCurrentEntry()) {
+      return;
+    }
+    // A first visit has nothing to return to, so it never waits: a position applied
+    // late would pull a reader who has already scrolled back to the top.
+    if (
+      !ready &&
+      (targetRef.current !== null ||
+        readSavedCurrentScrollPosition() !== null ||
+        (initialFragment && window.location.hash))
+    ) {
       return;
     }
     let target = targetRef.current ?? readSavedCurrentScrollPosition();
@@ -91,8 +121,9 @@ export function useHistoryScrollRestoration(
     target ??= readCurrentScrollPosition();
     targetRef.current = target;
     node.scrollTop = target;
+    wroteRef.current = true;
     restoredRef.current = Math.abs(node.scrollTop - target) < 2;
-  }, [ready, ownsCurrentEntry, initialFragment]);
+  }, [ready, readerFirst, ownsCurrentEntry, initialFragment]);
 
   const scheduleRestore = useCallback(() => {
     if (
@@ -157,6 +188,7 @@ export function useHistoryScrollRestoration(
         lastScrollNode.current = node;
         targetRef.current = null;
         restoredRef.current = Platform.OS !== 'web';
+        wroteRef.current = false;
       }
       // Filters can create a new history entry without remounting this screen.
       // Adopt that entry only after navigation has finished and this screen is visible.
@@ -165,6 +197,14 @@ export function useHistoryScrollRestoration(
     });
     return () => cancelAnimationFrame(frame);
   });
+
+  useEffect(() => {
+    if (!readerFirst || Platform.OS !== 'web') return;
+    const options = { capture: true, passive: true };
+    READER_INPUT.forEach((type) => window.addEventListener(type, yieldToReader, options));
+    return () =>
+      READER_INPUT.forEach((type) => window.removeEventListener(type, yieldToReader, options));
+  }, [readerFirst, yieldToReader]);
 
   const onScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -177,13 +217,15 @@ export function useHistoryScrollRestoration(
       // A delayed callback from the previous article can arrive after this
       // same ScrollView has reset to the new article's top.
       if (contentKey !== undefined && Math.abs(node.scrollTop - y) > 2) return;
+      // Before this hook has moved the page, any movement is the reader's own.
+      if (readerFirst && !restoredRef.current && !wroteRef.current && y > 2) yieldToReader();
       if (targetRef.current === null || (!restoredRef.current && y + 2 < targetRef.current)) {
         return;
       }
       restoredRef.current = true;
       saveCurrentScrollPosition(y);
     },
-    [contentKey, ownsCurrentEntry],
+    [contentKey, ownsCurrentEntry, readerFirst, yieldToReader],
   );
 
   return {

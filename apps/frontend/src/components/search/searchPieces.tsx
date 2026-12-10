@@ -77,6 +77,7 @@ export function SearchPageShell({
   heroBottomPadding,
   afterContent,
   scrollReady = true,
+  scrollReaderFirst = false,
 }: {
   hero: ReactNode;
   children: ReactNode;
@@ -101,8 +102,19 @@ export function SearchPageShell({
   heroBottomPadding?: number;
   /** False while content above the saved reading position is still arriving. */
   scrollReady?: boolean;
+  /**
+   * Only a Back or Forward visit waits for `scrollReady`, and the reader's own scroll,
+   * touch, click or key press cancels that wait (useHistoryScrollRestoration).
+   */
+  scrollReaderFirst?: boolean;
 }) {
-  const historyScrollProps = useHistoryScrollRestoration(scrollReady);
+  const historyScrollProps = useHistoryScrollRestoration(
+    scrollReady,
+    undefined,
+    false,
+    undefined,
+    scrollReaderFirst,
+  );
   // A page that fails to load hands this frame no header band at all, while the
   // loading state before it handed one over. Letting the band collapse drops the
   // whole page 207px in the same paint that says we could not load it, which is
