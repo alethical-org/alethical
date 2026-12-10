@@ -19,6 +19,7 @@ database and `ALETHICAL_DATABASE_TARGET` is not `production`.
 """
 
 import argparse
+import re
 import hashlib
 import os
 import shutil
@@ -31,7 +32,15 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-DATABASE_NAME = "alethical_policy_ads_e2e"
+DATABASE_PREFIX = "alethical_policy_ads_e2e"
+# A second copy (say, for one tester while another uses the first) is named
+# POLICY_ADS_E2E_DATABASE=alethical_policy_ads_e2e_<suffix>; nothing else is allowed.
+DATABASE_NAME = os.environ.get("POLICY_ADS_E2E_DATABASE", "").strip() or DATABASE_PREFIX
+if not re.fullmatch(rf"{DATABASE_PREFIX}(_[a-z0-9]+)?", DATABASE_NAME):
+    raise SystemExit(
+        f"Refusing: POLICY_ADS_E2E_DATABASE must be {DATABASE_PREFIX} or "
+        f"{DATABASE_PREFIX}_<letters or digits>."
+    )
 DEFAULT_DATABASE_URL = (
     f"postgresql+psycopg://alethical:alethical@localhost:54329/{DATABASE_NAME}"
 )
