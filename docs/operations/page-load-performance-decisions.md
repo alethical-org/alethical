@@ -868,7 +868,8 @@ sent back up a page or more. `apps/frontend/src/lib/snapshotReadingPosition.ts` 
 reader's place on every scroll of the served text: the links and headings nearest the middle
 of the window, with where each sat. When the app draws, it finds the app's own copy of the
 nearest one (exactly 1 match outside the top bar), skips any the app draws where the page
-cannot scroll to, and scrolls the app so that passage sits where it was. Content that arrives
+cannot scroll to or in a column pinned on screen (the wide bill page's side column, whose
+links stay put while the text scrolls), and scrolls the app so that passage sits where it was. Content that arrives
 later moves it again; the browser's own scroll adjustments within 200 ms of a change are lined
 up again too. The reader's own wheel, touch, click or key, any other scroll, a change of
 address, or 10 seconds ends it. An address with a section (`#…`) goes to that section instead.
