@@ -1005,7 +1005,10 @@ test('Staff decline with a reason: it leaves Waiting for review and the buyer se
     );
     const hrefs = await page.locator('a').evaluateAll((as) => as.map((a) => a.href));
     assert.equal(
-      hrefs.some((href) => href.includes('alethical.com/')),
+      hrefs.some((href) => {
+        const host = new URL(href).hostname;
+        return host === 'alethical.com' || host.endsWith('.alethical.com');
+      }),
       false,
       address,
     );
