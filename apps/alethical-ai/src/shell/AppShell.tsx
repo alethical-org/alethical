@@ -5,6 +5,7 @@ import { useResearchSession } from '../auth/session';
 import { clearSavedScroll, Link, navigate, useLocation } from '../router';
 import { hrefFor, isBuilt, type NavSection, type RouteName } from '../routes';
 import { useBand } from '../ui/band';
+import { useAdminAccess } from '../pages/policyAds/admin';
 import { workspaceDestinations } from '../workspace/WorkspaceNav';
 import { Logo } from '../parts/Logo';
 import './accountMenu.css';
@@ -43,6 +44,8 @@ export function AppShell({ section, children }: { section?: NavSection; children
   const band = useBand();
   const location = useLocation();
   const { email, signOut, canUseWorkspace } = useResearchSession();
+  // Alethical admins see Policy ad reviews in its own Admin group.
+  const isAdmin = useAdminAccess(canUseWorkspace);
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const accountButton = useRef<HTMLButtonElement>(null);
@@ -139,6 +142,15 @@ export function AppShell({ section, children }: { section?: NavSection; children
                         {label}
                       </Link>
                     ))}
+                  {canUseWorkspace && isAdmin && (
+                    <>
+                      <div className="f-nav-rule" />
+                      <div className="f-nav-admin-label">Admin</div>
+                      <Link to={hrefFor('policy-ad-reviews')} className="f-nav-menuitem">
+                        Policy ad reviews
+                      </Link>
+                    </>
+                  )}
                   {email && (
                     <div className="f-nav-account-who">
                       <div className="f-label">SIGNED IN AS</div>
@@ -200,6 +212,15 @@ export function AppShell({ section, children }: { section?: NavSection; children
                     {label}
                   </Link>
                 ))}
+              {canUseWorkspace && isAdmin && (
+                <>
+                  <div className="f-nav-rule f-nav-rule-dark" />
+                  <div className="f-nav-admin-label f-nav-admin-label-dark">Admin</div>
+                  <Link to={hrefFor('policy-ad-reviews')} className="f-nav-phone-link">
+                    Policy ad reviews
+                  </Link>
+                </>
+              )}
               {email && (
                 <div className="f-nav-phone-who">
                   <div className="f-label">SIGNED IN AS</div>

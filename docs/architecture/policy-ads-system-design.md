@@ -31,8 +31,9 @@ shows a private contact path instead. Candidate owner access is unchanged.
 **Status:** backend built; the private bucket `policy-ad-files` exists and the API names
 it in `POLICY_AD_SUPABASE_BUCKET`. The root `vercel.json` allows video from the site itself,
 the API and that storage (`media-src`). Alethical.AI's screens are drawn and signed off; alethical.com's
-profile drawings are under review. No frontend calls these routes yet, so the reader-facing
-guide is written with the first screen that uses them (`.claude/rules/workflow.md` rule 6).
+profile drawings are under review. Alethical.AI's Policy ad studio, request form and Policy ad
+reviews call these routes; the reader-facing guide is
+[policy-ad-studio-guide.md](../product-onboarding/policy-ad-studio-guide.md).
 
 ## 1. Rules every ad follows
 
@@ -242,8 +243,7 @@ safer side, and an unrecognised value falls back to the default.
 
 ## 6. Not built yet
 
-- The Alethical.AI request form and admin review screens, and the alethical.com profile
-  sections.
+- The alethical.com profile sections.
 - Legislator profile claims ([issue 2618](https://github.com/alethical-org/alethical/issues/2618)):
   staff post legislators' content by hand (above), so legislators do not post it themselves.
 - Refunds or retries for a paid ad that never publishes: handled by hand, like payment.

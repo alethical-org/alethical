@@ -719,7 +719,12 @@ describe('the record family order', () => {
       'button[aria-controls="account-menu"]',
     )!;
     await act(async () => account.click());
-    expect(labels('#account-menu a')).toEqual(['Following', 'Saved searches', 'My reports']);
+    expect(labels('#account-menu a')).toEqual([
+      'Following',
+      'Saved searches',
+      'My reports',
+      'Policy ad studio',
+    ]);
     expect(container.querySelectorAll('main form[role="search"]')).toHaveLength(1);
   });
 
@@ -733,6 +738,7 @@ describe('the record family order', () => {
       'Following',
       'Saved searches',
       'My reports',
+      'Policy ad studio',
     ]);
   });
 });

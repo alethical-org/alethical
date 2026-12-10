@@ -3,6 +3,7 @@ import { hrefFor } from '../routes';
 import { namedReturn, returnTarget, withFrom } from '../returnContext';
 import { useBand } from '../ui/band';
 import { BackLink } from '../ui/parts';
+import { useAdminAccess, usePendingCount } from '../pages/policyAds/admin';
 import { useWorkspace, type WorkspaceSummary } from './api';
 import './workspaceNav.css';
 
@@ -10,6 +11,8 @@ export const workspaceDestinations = [
   ['following', 'Following', 'following_count'],
   ['saved-searches', 'Saved searches', 'saved_search_count'],
   ['reports', 'My reports', 'report_count'],
+  // The customer's own ad requests; no count.
+  ['policy-ads', 'Policy ad studio', null],
 ] as const;
 
 type WorkspaceSection = (typeof workspaceDestinations)[number][0];
@@ -74,6 +77,30 @@ export function WorkspaceNav({
           {key && !!counts?.[key] && <span className="wk-nav-count">{counts[key]}</span>}
         </Link>
       ))}
+      <AdminGroup here={location.pathname + location.search} />
     </nav>
+  );
+}
+
+/** Alethical admins only: Policy ad reviews in its own group below the reader's
+ * saved work, with how many requests wait for review (hidden at 0). */
+function AdminGroup({ here }: { here: string }) {
+  const isAdmin = useAdminAccess();
+  const pending = usePendingCount(isAdmin);
+  if (!isAdmin) return null;
+  return (
+    <div className="wk-nav-admin">
+      <div id="wk-nav-admin-label" className="wk-nav-admin-label">
+        Admin
+      </div>
+      <ul aria-labelledby="wk-nav-admin-label">
+        <li>
+          <Link to={withFrom(hrefFor('policy-ad-reviews'), here)}>
+            <span>Policy ad reviews</span>
+            {!!pending && <span className="wk-nav-count">{pending}</span>}
+          </Link>
+        </li>
+      </ul>
+    </div>
   );
 }

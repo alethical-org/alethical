@@ -10,6 +10,7 @@ import { Dashboard } from './pages/Dashboard';
 import { NoAccess } from './pages/NoAccess';
 import { SignIn } from './pages/SignIn';
 import { Checking, NotFound, Unavailable } from './pages/Status';
+import { useAdminAccess } from './pages/policyAds/admin';
 import { navigate, useLocation } from './router';
 import { DeferredScreen, lazyScreen, ScreenReady, useScreenFocus } from './routeLoading';
 import { isBuilt, matchRoute, safeReturnPath, type RouteMatch, type RouteName } from './routes';
@@ -71,7 +72,9 @@ const LegacyVendors = lazyScreen(() =>
   })),
 );
 const Lobbying = lazyScreen(() =>
-  import('./pages/Lobbying').then((module) => ({ default: module.LobbyingEntry })),
+  import('./pages/Lobbying').then((module) => ({
+    default: module.LobbyingEntry,
+  })),
 );
 const Lobbyist = lazyScreen(() =>
   import('./pages/Lobbyist').then((module) => ({ default: module.Lobbyist })),
@@ -96,6 +99,26 @@ const SearchResults = lazyScreen(() =>
 );
 const MediaBuys = lazyScreen(() =>
   import('./pages/MediaBuys').then((module) => ({ default: module.MediaBuys })),
+);
+const PolicyAdStudio = lazyScreen(() =>
+  import('./pages/PolicyAds').then((module) => ({
+    default: module.PolicyAdStudio,
+  })),
+);
+const PolicyAdRequest = lazyScreen(() =>
+  import('./pages/PolicyAds').then((module) => ({
+    default: module.PolicyAdRequest,
+  })),
+);
+const PolicyAdForm = lazyScreen(() =>
+  import('./pages/PolicyAdForm').then((module) => ({
+    default: module.PolicyAdForm,
+  })),
+);
+const PolicyAdReviews = lazyScreen(() =>
+  import('./pages/PolicyAdReviews').then((module) => ({
+    default: module.PolicyAdReviews,
+  })),
 );
 const CheckStationFiles = lazyScreen(() =>
   import('./pages/CheckStationFiles').then((module) => ({
@@ -192,6 +215,10 @@ const SCREENS: Partial<Record<RouteName, (match: RouteMatch) => ReactNode>> = {
   'election-source': (match) => <ElectionSource match={match} />,
   'media-buys': () => <MediaBuys />,
   'check-station-files': () => <CheckStationFiles />,
+  'policy-ads': () => <PolicyAdStudio />,
+  'policy-ad': (match) => <PolicyAdRequest match={match} />,
+  'policy-ad-new': () => <PolicyAdForm />,
+  'policy-ad-reviews': () => <PolicyAdReviews />,
   'station-file': (match) => <StationFile match={match} />,
   'station-folder': (match) => <StationFolder match={match} />,
   station: (match) => <TVStation match={match} />,
@@ -234,7 +261,17 @@ export function App() {
     found?.route.name === 'check-station-files' ||
     found?.route.name === 'station-file' ||
     found?.route.name === 'identities';
-  const match = found && isBuilt(found.route.name) && (!editorOnly || canEdit) ? found : null;
+  // Policy ad reviews is for Alethical admins only; any other account gets the
+  // same Page not found as an unknown address.
+  const adminOnly = found?.route.name === 'policy-ad-reviews';
+  const isAdmin = useAdminAccess(adminOnly && status === 'granted');
+  const match =
+    found &&
+    isBuilt(found.route.name) &&
+    (!editorOnly || canEdit) &&
+    (!adminOnly || isAdmin !== false)
+      ? found
+      : null;
   const signedOutRoute = match?.route.signedOut === true || match?.route.name === 'following';
   const retiredInvestorRoute = match?.route.name === 'investor-access';
 
@@ -325,7 +362,15 @@ export function App() {
             ? 'clients'
             : match?.route.name === 'watchlists' || match?.route.name === 'watchlist'
               ? 'watchlists'
-              : ['report', 'reports', 'saved-searches'].includes(match?.route.name ?? '')
+              : [
+                    'report',
+                    'reports',
+                    'saved-searches',
+                    'policy-ads',
+                    'policy-ad-new',
+                    'policy-ad',
+                    'policy-ad-reviews',
+                  ].includes(match?.route.name ?? '')
                 ? undefined
                 : 'research'
       }
