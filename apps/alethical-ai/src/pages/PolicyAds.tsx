@@ -79,12 +79,12 @@ function ExternalIcon() {
 /** "View on Alethical.com": the live ad's public placement record, or a written
  * position's place on its bill page. */
 function ViewOnAlethical({ request }: { request: RequestSummary }) {
-  const href =
-    isWritten(request) && request.bill
+  // A written position never links a placement record.
+  const href = isWritten(request)
+    ? request.bill
       ? writtenPositionsHref(request.bill.bill_key)
-      : request.placement
-        ? placementHref(request.placement.placement_number)
-        : null;
+      : null
+    : placementHref(request.placement);
   if (!href) return null;
   return (
     <a href={href} target="_blank" rel="noopener noreferrer" className="pa-external">
