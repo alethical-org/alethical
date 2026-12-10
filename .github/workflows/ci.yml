@@ -166,6 +166,11 @@ jobs:
         run: python -m unittest discover -s scripts/tests -p 'test_doc_structure.py'
       - name: Test address-copy capacity and rollback without service credentials
         run: python -m unittest scripts.tests.test_address_copy_capacity scripts.tests.test_address_copy_control
+      # The policy ads test backend serves and saves files only inside its own
+      # folder (scripts/policy_ads_local_server.py). These tests need no database
+      # or server, so they run here on every change.
+      - name: Test that the policy ads test backend keeps files inside its folder
+        run: uv run --frozen python -m pytest scripts/tests/test_policy_ads_local_server.py -p no:cacheprovider
       - name: Test public search and failure evidence without service access
         run: >-
           python -m unittest
