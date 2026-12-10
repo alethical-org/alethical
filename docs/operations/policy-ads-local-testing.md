@@ -61,6 +61,24 @@ email, background refresh jobs, AI calls and error reporting are switched off. T
 apps on ports 19006, 8081, 8082 and 5174 may call it from a browser. Stop it with
 Ctrl+C.
 
+### A second, separate copy
+
+When one tester is using the test data, a second tester runs a separate copy so neither
+changes what the other sees. Give both the build script and the backend the same
+database name, ending in `_` plus letters or digits, its own file folder and its own
+port:
+
+```bash
+export POLICY_ADS_E2E_DATABASE=alethical_policy_ads_e2e_second
+export POLICY_ADS_E2E_FILES_DIR="$PWD/.tmp/policy-ads-e2e-files-second"
+uv run python scripts/policy_ads_local_test_data.py
+uv run python scripts/policy_ads_local_server.py --port 8770
+```
+
+Any other database name is refused. Keep the build script, the backend and the checks on
+the same database and file folder; a backend reading a different folder from the one the
+build script wrote to answers 503 for every video.
+
 ## 3. Sign in as a role
 
 Send a token as `Authorization: Bearer <token>`. No token means signed out.
