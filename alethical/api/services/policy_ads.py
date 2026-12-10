@@ -503,7 +503,6 @@ def _placement_view(row: Placement | None, request_type: str) -> dict | None:
 
 
 def _history(db: Session, request: Request, *, admin: bool) -> list[dict]:
-    reveal = admin or settings().show_suspension_reason
     query = select(Event).where(Event.request_id == request.id)
     if not admin:
         # Staff work on the ad (dates, wording, video) is not a review decision.
@@ -515,7 +514,7 @@ def _history(db: Session, request: Request, *, admin: bool) -> list[dict]:
             "revision_number": e.revision_number,
             "at": _iso(e.created_at),
             "note": e.customer_note,
-            **({"reason": e.private_note} if reveal and e.private_note else {}),
+            **({"reason": e.private_note} if admin and e.private_note else {}),
         }
         for e in rows
     ]

@@ -61,7 +61,6 @@ def fail(status: int, detail: str, slug: str = "policy-ads-unavailable"):
 class Settings:
     own_video_review: str  # "required": held until an admin approves; or "none"
     own_video_captions: str  # "optional_file" or "required_file"
-    show_suspension_reason: bool
     ended_placement_playable: bool
     written_positions_from: str  # "reviewed_requests"
 
@@ -82,10 +81,6 @@ def settings() -> Settings:
             "optional_file",
             {"optional_file", "required_file"},
         ),
-        show_suspension_reason=_choice(
-            "POLICY_ADS_SHOW_SUSPENSION_REASON", "false", {"true", "false"}
-        )
-        == "true",
         ended_placement_playable=_choice(
             "POLICY_ADS_ENDED_PLACEMENT_PLAYABLE", "false", {"true", "false"}
         )
@@ -103,7 +98,6 @@ def settings_payload() -> dict:
     return {
         "own_video_review": s.own_video_review,
         "own_video_captions": s.own_video_captions,
-        "show_suspension_reason": s.show_suspension_reason,
         "ended_placement_playable": s.ended_placement_playable,
         "written_positions_from": s.written_positions_from,
         "print_format": "free_text",
