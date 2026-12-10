@@ -31,10 +31,15 @@ positions:
   accuracy of what it writes".
 
 While positions and the video load, nothing shows in their place. If they cannot load,
-the page says "Positions are unavailable" with **Try again**. A reader who opens a bill
-from a legislator profile and goes Back returns to the same place: the page waits for
-the legislator's positions and video, which sit above the bills list, before scrolling
-back, for at most 2 seconds.
+the page says "Positions are unavailable" with **Try again**. They and the Policy ads
+section arrive after the rest of the profile. A reader who has already scrolled past the
+place a section goes in keeps what they are looking at in view when it arrives, in every
+browser; a reader at the top of the page, or above that place, sees the page grow below
+them. A reader who opens a bill from a legislator profile and goes Back returns to the
+same place: the page waits for the legislator's positions and video, which sit above the
+bills list, before scrolling back, for at most 2 seconds. Only a Back or Forward visit
+waits, and a reader who scrolls, touches, clicks or presses a key during that wait stays
+where they are.
 
 **Report this** opens the Contact us form with editable words about that one position. The
 address carries only the purpose, the profile's id and the position's id; the form reads the
