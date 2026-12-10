@@ -121,6 +121,13 @@ export function LegislatorProfileWebScreen() {
 
   const legislatorQuery = useLegislator(legislatorId);
   const legislator = legislatorQuery.data;
+  // Back restores the saved reading position only once the legislator's own positions
+  // and video, above the bills list, are drawn; restoring first lands a returning
+  // reader as far below their bill as those sections are tall.
+  const [ownSettledFor, setOwnSettledFor] = useState<string | null>(null);
+  const scrollReady =
+    !legislatorQuery.isLoading &&
+    (!legislator || activeTab === 'money' || ownSettledFor === legislator.id);
   useEntityReturnPageNames(
     legislatorId ? `/legislators/${legislatorId}` : null,
     legislator ? `/legislators/${legislator.slug ?? legislator.id}` : null,
@@ -216,6 +223,7 @@ export function LegislatorProfileWebScreen() {
       onPrivacy={() => navigation.navigate('Privacy')}
       onTerms={() => navigation.navigate('Terms')}
       hero={hero}
+      scrollReady={scrollReady}
     >
       {/* Every state of this page holds a screenful, so the footer below it
           starts under the fold and nothing a reader can see moves when the
@@ -336,6 +344,7 @@ export function LegislatorProfileWebScreen() {
             titleName: legislatorTitleName(legislator.name, chamberWord),
             shortName: displayName,
           }}
+          onSettled={setOwnSettledFor}
         />
 
         {/* Right after Positions and video, or after the official facts when there are none;

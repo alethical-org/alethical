@@ -28,5 +28,33 @@ export async function readerFixtures(options = {}) {
     [`/api/v1/legislators/${legislator.slug}/bills`, page([billRow])],
   ]);
   return (pathname, searchParams = new URLSearchParams()) =>
-    money.response(pathname, searchParams) ?? endpoints.get(pathname);
+    money.response(pathname, searchParams) ??
+    endpoints.get(pathname) ??
+    emptyPolicyAdsResponse(pathname);
+}
+
+// A record with no running ads and no posted positions or video, which is what most
+// bills and profiles have; the real API answers these shapes (policy_ads.py).
+function emptyPolicyAdsResponse(pathname) {
+  const profile = pathname.match(
+    /^\/api\/v1\/profiles\/(legislator|candidate)\/([^/]+)\/(own-content|policy-ads)$/,
+  );
+  if (profile) {
+    const [, kind, encodedId, part] = profile;
+    const owner = { kind, id: decodeURIComponent(encodedId) };
+    return part === 'own-content'
+      ? { data: { profile: owner, positions: [], own_video: null } }
+      : { data: { profile: owner, policy_ads: [] } };
+  }
+  const bill = pathname.match(/^\/api\/v1\/bills\/([^/]+)\/policy-ads$/);
+  if (bill)
+    return {
+      data: {
+        bill_key: decodeURIComponent(bill[1]),
+        support: [],
+        oppose: [],
+        written_positions: [],
+      },
+    };
+  return undefined;
 }

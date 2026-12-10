@@ -30,8 +30,11 @@ positions:
 - Candidate: "Alethical verified this account’s authority to represent {name}, not the
   accuracy of what it writes".
 
-While positions load, grey bars show. If they cannot load, the page says "Positions are
-unavailable" with **Try again**.
+While positions and the video load, nothing shows in their place. If they cannot load,
+the page says "Positions are unavailable" with **Try again**. A reader who opens a bill
+from a legislator profile and goes Back returns to the same place: the page waits for
+the legislator's positions and video, which sit above the bills list, before scrolling
+back, for at most 2 seconds.
 
 **Report this** opens the Contact us form with editable words about that one position. The
 address carries only the purpose, the profile's id and the position's id; the form reads the

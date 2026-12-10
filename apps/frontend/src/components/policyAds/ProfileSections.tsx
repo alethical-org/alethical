@@ -67,6 +67,8 @@ function useFreshRead<T>(read: (signal: AbortSignal) => Promise<T>, key: string)
 }
 
 type Frame = (children: ReactNode) => ReactNode;
+/** The longest a returning reader's saved position waits for a slow read. */
+const SETTLE_CAP_MS = 2000;
 const bare: Frame = (children) => children;
 
 export interface ProfileIdentity {
@@ -81,24 +83,41 @@ export interface ProfileIdentity {
 /**
  * Positions and, on a legislator profile, "Video from {Title Name}". Staff post a
  * legislator's words after confirming them through the official legislative email;
- * a candidate's approved account writes its own. Each section is left out when empty.
+ * a candidate's approved account writes its own. Each section is left out when empty,
+ * and nothing is drawn while loading.
  * Reader guide: docs/product-onboarding/profile-positions-and-ads-guide.md.
  */
 export function ProfileOwnSections({
   profile,
   topGap = 0,
   frame = bare,
+  onSettled,
 }: {
   profile: ProfileIdentity;
   /** Space above the first section, for pages whose column has no gap of its own. */
   topGap?: number;
   /** Wraps the sections in the page's own spacing, only when there is something to show. */
   frame?: Frame;
+  /**
+   * Called with the profile id once these sections have their final height: the read
+   * answered or failed, or {@link SETTLE_CAP_MS} passed. A page that restores a saved
+   * reading position waits for this, because the sections sit above its bills list.
+   */
+  onSettled?: (profileId: string) => void;
 }) {
   const query = useFreshRead(
     (signal) => getProfileOwnContent(profile.kind, profile.id, signal),
     `${profile.kind}:${profile.id}`,
   );
+  useEffect(() => {
+    if (!onSettled) return;
+    if (!query.isLoading) {
+      onSettled(profile.id);
+      return;
+    }
+    const timer = setTimeout(() => onSettled(profile.id), SETTLE_CAP_MS);
+    return () => clearTimeout(timer);
+  }, [onSettled, profile.id, query.isLoading]);
   const footer =
     profile.kind === 'legislator'
       ? legislatorSourceLine(profile.titleName)
@@ -106,17 +125,13 @@ export function ProfileOwnSections({
   const content = query.data;
   const positions = Array.isArray(content?.positions) ? content.positions : [];
   const video = profile.kind === 'legislator' ? (content?.own_video ?? null) : null;
-  if (!query.isLoading && !query.isError && !positions.length && !video) return null;
+  // Nothing is drawn while loading: a placeholder that later collapses moves the
+  // official sections below it, and a reader returning from a bill loses their place.
+  if (query.isLoading || (!query.isError && !positions.length && !video)) return null;
   return frame(
     <div className="pa-root ps-root" style={topGap ? { marginTop: topGap } : undefined}>
       <style>{POLICY_AD_CSS + PROFILE_CSS}</style>
-      {query.isLoading ? (
-        <div aria-busy="true" className="ps-loading" aria-label="Loading positions">
-          {['40%', '96%', '88%', '70%'].map((width) => (
-            <span key={width} className="ps-skel" style={{ width }} />
-          ))}
-        </div>
-      ) : query.isError ? (
+      {query.isError ? (
         <div role="alert" className="ps-error">
           <span className="ps-error-text">Positions are unavailable</span>
           <button type="button" className="ps-retry" onClick={query.retry}>
@@ -432,10 +447,6 @@ const PROFILE_CSS = `
 .ps-sub{margin:6px 0 0;font-size:15.5px;line-height:1.5;color:#4f5651}
 .ps-player{max-width:560px;margin-top:14px}
 .ps-player+.ps-player{margin-top:0}
-.ps-loading{padding:18px;background:#f1f2f4;border-radius:16px;display:flex;flex-direction:column;gap:10px}
-.ps-skel{display:block;height:12px;border-radius:6px;background:#e2e5e4;animation:ps-pulse 1.4s ease-in-out infinite}
-@keyframes ps-pulse{50%{opacity:.55}}
-@media(prefers-reduced-motion:reduce){.ps-skel{animation:none}}
 .ps-error{padding:16px 17px;background:#ffffff;border:1px solid rgba(17,21,15,0.1);border-radius:14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px}
 .ps-error-text{font-size:16px;font-weight:800;color:#11150f}
 .ps-retry{white-space:nowrap;min-height:44px;padding:0 22px;border-radius:12px;font-family:inherit;font-size:16px;font-weight:700;cursor:pointer;background:#ffffff;border:1px solid rgba(17,21,15,0.2);color:#11150f}
