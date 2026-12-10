@@ -335,9 +335,14 @@ def test_review_cycle_approval_names_the_exact_revision(world):
     ]
     assert [s["cited"] for s in detail["bill_text"]["sections"]] == [False, True, False]
     # The reviewer reads clean text: no redline words, no blank runs.
-    assert detail["bill_text"]["sections"][1]["text"] == (
-        "Section 2 text at [deleted: 18] ten percent.\n\nMore."
-    )
+    assert detail["bill_text"]["sections"][1]["paragraphs"] == [
+        [
+            {"text": "Section 2 text at ", "deleted": False},
+            {"text": "18", "deleted": True},
+            {"text": " ten percent.", "deleted": False},
+        ],
+        [{"text": "More.", "deleted": False}],
+    ]
 
     note_missing = client.post(
         f"{ADMIN}/requests/{first['id']}/review",

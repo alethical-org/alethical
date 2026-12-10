@@ -10,6 +10,7 @@ Rules carried here (docs/architecture/policy-ads-system-design.md):
 from __future__ import annotations
 
 import random
+import re
 import uuid
 from datetime import date, datetime, timezone
 from typing import Any, Iterable
@@ -29,7 +30,6 @@ from alethical.db.models import (
     LegislativeSession,
     Legislator,
 )
-from alethical.pipeline.rag import clean_section_text
 from alethical.db.policy_ads import (
     PolicyAdDailyCount as Count,
     PolicyAdEvent as Event,
@@ -598,6 +598,34 @@ def queue(db: Session, status: str, offset: int, limit: int) -> dict:
     return {"data": items, "total": total}
 
 
+_REDLINE = re.compile(r"deleted text begin\s*(.*?)\s*deleted text end", re.I | re.S)
+_INSERTED = re.compile(r"\s*new text (?:begin|end)\s*", re.I)
+
+
+def reading_paragraphs(raw_text: str) -> list[list[dict]]:
+    """A section's text for the reviewer: paragraphs of runs, with the Revisor's
+    "deleted text begin … end" words turned into a `deleted` run the screen
+    strikes through (as the bill page does) and blank runs dropped."""
+    paragraphs = []
+    for block in re.split(r"\n\s*\n", raw_text.replace("\r", "")):
+        runs, at = [], 0
+        for match in _REDLINE.finditer(block):
+            runs.append({"text": block[at : match.start()], "deleted": False})
+            runs.append({"text": match.group(1), "deleted": True})
+            at = match.end()
+        runs.append({"text": block[at:], "deleted": False})
+        cleaned = []
+        for run in runs:
+            text = re.sub(r"\s+", " ", _INSERTED.sub(" ", run["text"]))
+            if text.strip():
+                cleaned.append({"text": text, "deleted": run["deleted"]})
+        if cleaned:
+            cleaned[0]["text"] = cleaned[0]["text"].lstrip()
+            cleaned[-1]["text"] = cleaned[-1]["text"].rstrip()
+            paragraphs.append(cleaned)
+    return paragraphs
+
+
 def _surrounding(db: Session, revision: Revision) -> dict | None:
     if revision.bill_id is None:
         return None
@@ -633,10 +661,7 @@ def _surrounding(db: Session, revision: Revision) -> dict | None:
             "section": row.section_id_text,
             "source_order": row.source_order,
             "heading": row.section_heading,
-            # Readable for the reviewer: blank runs collapsed and the Revisor's
-            # "deleted text begin … end" redline shown as "[deleted: …]", the same
-            # cleaning the bill-text search index uses.
-            "text": clean_section_text(row.raw_text)[0],
+            "paragraphs": reading_paragraphs(row.raw_text),
             "cited": row.id == cited.id,
         }
 
