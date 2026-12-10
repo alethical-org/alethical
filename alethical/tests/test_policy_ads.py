@@ -245,6 +245,9 @@ def decide(client, item, action="approve", **fields):
 
 
 def approve_now(client, item, **fields):
+    if item["request_type"] == "bill_written":
+        # Free written positions publish on approval, with no schedule.
+        return decide(client, item, **fields)
     return decide(client, item, runs_from=policy_ads.today().isoformat(), **fields)
 
 
@@ -1152,3 +1155,64 @@ def test_an_ended_ad_cannot_be_suspended_and_keeps_its_record(world):
     record = client.get(f"/api/v1/placements/{number}").json()["data"]
     assert record["state"] == "ended"
     assert record["stopped_on"] is None
+
+
+def test_a_written_position_publishes_on_approval_and_is_never_an_ad(world):
+    client = world["client"]
+    item = submit(
+        client,
+        request_type="bill_written",
+        bill={**ad()["bill"], "position": "oppose"},
+        message="We oppose it.",
+        author={"name": "Dana Sample", "organization": "Sample Network"},
+    )
+    scheduled = client.post(
+        f"{ADMIN}/requests/{item['id']}/review",
+        json={
+            "expected_revision": 1,
+            "action": "approve",
+            "runs_from": policy_ads.today().isoformat(),
+        },
+        headers=ADMIN_AUTH,
+    )
+    assert scheduled.status_code == 422
+    approved = decide(client, item)
+    (placement,) = approved["placements"]
+    assert placement["state"] == "running"
+    page = bill_ads(client)
+    (row,) = page["written_positions"]
+    assert (row["position"], row["author"]["name"]) == ("oppose", "Dana Sample")
+    assert row["record_path"] is None
+    assert page["support"] == [] and page["oppose"] == []
+    number = placement["placement_number"]
+    assert client.get(f"/api/v1/placements/{number}").status_code == 404
+    counted = client.post(f"/api/v1/placements/{number}/counts", json={"kind": "shown"})
+    assert counted.status_code == 404
+    patched = client.patch(
+        f"{ADMIN}/placements/{number}",
+        json={"amount_paid_cents": 100},
+        headers=ADMIN_AUTH,
+    )
+    assert patched.status_code == 409
+    # Staff take it down; it leaves the page and stays in admin.
+    taken = client.post(
+        f"{ADMIN}/requests/{item['id']}/suspend",
+        json={"expected_revision": 1, "reason": "Taken down."},
+        headers=ADMIN_AUTH,
+    )
+    assert taken.status_code == 200, taken.text
+    assert bill_ads(client)["written_positions"] == []
+    queue = client.get(f"{ADMIN}/requests?status=all", headers=ADMIN_AUTH).json()[
+        "data"
+    ]
+    assert [r["status"] for r in queue if r["id"] == item["id"]] == ["suspended"]
+
+
+def test_a_paid_ad_with_no_first_day_never_shows(world):
+    client = world["client"]
+    approved = decide(client, submit(client))
+    number = approved["placements"][0]["placement_number"]
+    assert bill_ads(client)["support"] == []
+    assert client.get(f"/api/v1/placements/{number}").status_code == 404
+    counted = client.post(f"/api/v1/placements/{number}/counts", json={"kind": "shown"})
+    assert counted.status_code == 404
