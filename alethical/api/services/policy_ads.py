@@ -247,7 +247,7 @@ def _expect(request: Request, expected: int) -> None:
     if request.revision_number != expected:
         raise fail(
             409,
-            "This request changed since you opened it. Reload and try again",
+            "This request changed since you opened it. Reload and try again.",
             "policy-ads-conflict",
         )
 
@@ -272,7 +272,7 @@ def _not_live(db: Session, request: Request) -> None:
     if request.status == "approved" and placement is not None and has_begun(placement):
         raise fail(
             409,
-            "This ad has started running. Suspend it before sending a replacement",
+            "This ad has started running. Suspend it before sending a replacement.",
             "policy-ads-live",
         )
 
