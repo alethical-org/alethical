@@ -133,8 +133,8 @@ only the seeded ads. Fill the database again for a clean start.
 ### The browser checks
 
 8 Playwright checks in `apps/frontend/e2e/` run against the test backend and freshly
-filled test data, with no further setup: `policy-ads-contact`, `policy-ads-contact-box`,
-`policy-ads-counts`, `policy-ads-playback`, `policy-ads-player`,
+filled test data, with no further setup: `policy-ads-contact`, `policy-ads-counts`,
+`policy-ads-legislator-office-card`, `policy-ads-playback`, `policy-ads-player`,
 `policy-ads-profile-late-sections`, `policy-ads-profile-return` and
 `policy-ads-section-links`. They are skipped unless `POLICY_ADS_E2E=1`, and the GitHub
 checks do not set it. Fill the database, start the test backend and the Alethical.com

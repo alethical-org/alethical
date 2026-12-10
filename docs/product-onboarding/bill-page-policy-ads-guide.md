@@ -56,7 +56,9 @@ until an Alethical admin approves an ad and its first day arrives.
 
 - **Play** on an explainer's poster ("Play {title}") opens that video full screen, with the
   browser's own controls. Leaving full screen pauses it and returns the reader to the same
-  video's **Play**. Where a browser cannot fill the screen, the video plays below its row
+  video's **Play**. Hiding the page (another tab, a minimized window) pauses it too. Going
+  Back to the bill page finds it paused where the reader left it, and **Play** carries on
+  from there. Where a browser cannot fill the screen, the video plays below its row
   instead.
 - **Play** and **Pause** on a paid ad. The button names what it plays ("Play ad paid for by
   {payer}"). Starting 1 video pauses any other on the page. Leaving the page, for
