@@ -167,6 +167,7 @@ export type StatusWord =
 export function statusWord(
   status: RequestStatus,
   placement: Pick<PlacementSummary, 'state'> | null | undefined,
+  requestType?: RequestType,
 ): StatusWord {
   switch (status) {
     case 'in_review':
@@ -178,6 +179,8 @@ export function statusWord(
     case 'suspended':
       return 'Suspended';
     case 'approved':
+      // A written position is free and public as soon as it is approved.
+      if (requestType === 'bill_written' && placement?.state !== 'ended') return 'Live';
       if (placement?.state === 'running') return 'Live';
       if (placement?.state === 'ended') return 'Ended';
       return 'Approved';
@@ -220,6 +223,12 @@ export function countText(value: number | null | undefined): string {
 }
 
 /** The ad's public placement record on alethical.com, by the backend's own number. */
+/** A written position has no placement record: it shows in its bill page's
+ * Written positions section on alethical.com. */
+export function writtenPositionsHref(billKey: string): string {
+  return 'https://alethical.com/bills/' + encodeURIComponent(billKey) + '#written-positions';
+}
+
 export function placementHref(placementNumber: number): string {
   return 'https://alethical.com/placements/' + encodeURIComponent(String(placementNumber));
 }

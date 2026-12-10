@@ -26,6 +26,7 @@ import {
   showsResults,
   sponsorTypeLabel,
   statusWord,
+  writtenPositionsHref,
   subjectLines,
   historyRows,
   tone,
@@ -75,15 +76,18 @@ function ExternalIcon() {
   );
 }
 
-/** "View on Alethical.com": the live ad's public placement record. */
-function ViewOnAlethical({ placementNumber }: { placementNumber: number }) {
+/** "View on Alethical.com": the live ad's public placement record, or a written
+ * position's place on its bill page. */
+function ViewOnAlethical({ request }: { request: RequestSummary }) {
+  const href =
+    isWritten(request) && request.bill
+      ? writtenPositionsHref(request.bill.bill_key)
+      : request.placement
+        ? placementHref(request.placement.placement_number)
+        : null;
+  if (!href) return null;
   return (
-    <a
-      href={placementHref(placementNumber)}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="pa-external"
-    >
+    <a href={href} target="_blank" rel="noopener noreferrer" className="pa-external">
       View on Alethical.com
       <ExternalIcon />
       <span className="f-visually-hidden"> (opens in a new tab)</span>
@@ -211,7 +215,7 @@ export function PolicyAdStudio() {
 
 function RequestRow({ request, here }: { request: RequestSummary; here: string }) {
   const shortTitle = useShortTitle(request.profile ? null : request.bill);
-  const word = statusWord(request.status, request.placement);
+  const word = statusWord(request.status, request.placement, request.request_type);
   const written = isWritten(request);
   const position = positionWord(request, request.position);
   const { subject, sub } = subjectLines(request, shortTitle);
@@ -277,10 +281,10 @@ function RowNotes({
 }) {
   const needsNote = word === 'Changes requested' || word === 'Declined';
   const detail = useRead<RequestDetail>(needsNote ? requestPath(request.id) : null);
-  if (word === 'Live' && request.placement)
+  if (word === 'Live')
     return (
       <div className="pa-row-live">
-        <ViewOnAlethical placementNumber={request.placement.placement_number} />
+        <ViewOnAlethical request={request} />
       </div>
     );
   if (!needsNote || !detail.data) return null;
@@ -332,7 +336,7 @@ export function PolicyAdRequest({ match }: { match: RouteMatch }) {
     );
 
   const current = request.current;
-  const word = statusWord(request.status, request.placement);
+  const word = statusWord(request.status, request.placement, request.request_type);
   const written = isWritten(request);
   const profile = current.profile ?? request.profile;
   const position = positionWord(request, current.position);
@@ -380,9 +384,9 @@ export function PolicyAdRequest({ match }: { match: RouteMatch }) {
         </h1>
         <StatusChip word={word} large />
       </div>
-      {word === 'Live' && request.placement && (
+      {word === 'Live' && (
         <div className="pa-detail-live">
-          <ViewOnAlethical placementNumber={request.placement.placement_number} />
+          <ViewOnAlethical request={request} />
         </div>
       )}
       {headSub && <div className="pa-head-sub">{headSub}</div>}
