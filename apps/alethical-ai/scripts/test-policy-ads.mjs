@@ -349,7 +349,7 @@ test('Staff set public wording, approve a text-only video ad, and suspend a live
       status: 'approved',
       revision_number: 2,
       payer_name: 'Example Coalition',
-      placement: { placement_number: 1001, state: 'running' },
+      placement: { placement_number: 1001, record_path: '/placements/1001', state: 'running' },
     },
     {
       payer_name: 'Example Coalition',
@@ -396,7 +396,11 @@ test('Staff set public wording, approve a text-only video ad, and suspend a live
           data: {
             ...live,
             status: 'suspended',
-            placement: { placement_number: 1001, state: 'suspended' },
+            placement: {
+              placement_number: 1001,
+              record_path: '/placements/1001',
+              state: 'suspended',
+            },
           },
         };
     },
@@ -450,6 +454,10 @@ test('Staff set public wording, approve a text-only video ad, and suspend a live
   assert.equal(await page.getByLabel('Public wording', { exact: true }).count(), 0);
   assert.equal(await page.getByRole('button', { name: 'Approve' }).count(), 0);
   await page.getByText('Call the front desk').waitFor();
+  assert.equal(
+    await page.getByRole('link', { name: /View on Alethical.com/ }).getAttribute('href'),
+    'https://alethical.com/placements/1001',
+  );
   const suspend = page.getByRole('button', { name: 'Suspend' });
   await suspend.click({ force: true });
   assert.equal(writes.length, 2, 'Suspend waits for a reason');
