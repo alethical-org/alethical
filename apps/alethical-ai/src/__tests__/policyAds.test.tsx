@@ -18,6 +18,7 @@ import {
   type RequestDetail,
   type RequestSummary,
 } from '../pages/policyAds/model';
+import { centsFromField, dollarsField, moneyText, reviewList } from '../pages/policyAds/admin';
 import { isBuilt, matchRoute } from '../routes';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -55,7 +56,7 @@ function summary(extra: Partial<RequestSummary>): RequestSummary {
     position: 'support',
     profile: null,
     payer_name: 'Example Policy Group',
-    placement: { placement_number: 1001, state: 'running' },
+    placement: { placement_number: 1001, record_path: '/placements/1001', state: 'running' },
     author: null,
     ...extra,
   };
@@ -110,6 +111,10 @@ describe('Policy ad studio words', () => {
     expect(statusWord('approved', null)).toBe('Approved');
     // An older server sends no placement on the list: approved stays Approved.
     expect(statusWord('approved', undefined)).toBe('Approved');
+    // A written position is free and public once approved: it reads Live.
+    expect(statusWord('approved', { state: 'running' }, 'bill_written')).toBe('Live');
+    expect(statusWord('approved', null, 'bill_written')).toBe('Live');
+    expect(statusWord('suspended', { state: 'suspended' }, 'bill_written')).toBe('Suspended');
   });
 
   it('prints a missing count as Not counted yet and a counted zero as 0', () => {
@@ -141,8 +146,45 @@ describe('Policy ad studio words', () => {
     expect(positionWord({ request_type: 'profile_video' }, null)).toBe('');
   });
 
-  it('links a placement by the backend’s own number', () => {
-    expect(placementHref(1001)).toBe('https://alethical.com/placements/1001');
+  it('links a placement record only from the served record_path', () => {
+    expect(placementHref({ record_path: '/placements/1001' })).toBe(
+      'https://alethical.com/placements/1001',
+    );
+    // A written position, an ad that has not begun, or an older server: no link.
+    expect(placementHref({ record_path: null })).toBeNull();
+    expect(placementHref({})).toBeNull();
+    expect(placementHref(null)).toBeNull();
+    expect(placementHref({ record_path: 'https://example.com/x' })).toBeNull();
+  });
+
+  it('lists admin requests under Waiting for review, Approved or Live', () => {
+    const at = (status: RequestSummary['status'], state: string | null, type = 'bill_video') =>
+      reviewList({
+        status,
+        request_type: type as RequestSummary['request_type'],
+        placement: state
+          ? { placement_number: 1, state: state as 'running' | 'scheduled' | 'ended' }
+          : null,
+      });
+    expect(at('in_review', null)).toBe('waiting');
+    expect(at('approved', 'scheduled')).toBe('approved');
+    expect(at('approved', null)).toBe('approved');
+    expect(at('approved', 'running')).toBe('live');
+    expect(at('approved', 'ended')).toBeNull();
+    expect(at('suspended', 'suspended')).toBe('live');
+    // A written position never waits for a schedule.
+    expect(at('approved', 'running', 'bill_written')).toBe('live');
+    expect(at('approved', null, 'bill_written')).toBe('live');
+    expect(at('declined', null)).toBeNull();
+  });
+
+  it('reads the amount paid as whole dollars and sends cents', () => {
+    expect(centsFromField('1,500')).toBe(150000);
+    expect(centsFromField('')).toBeNull();
+    expect(centsFromField('0')).toBe(0);
+    expect(dollarsField(150000)).toBe('1,500');
+    expect(dollarsField(null)).toBe('');
+    expect(moneyText(150000)).toBe('$1,500');
   });
 
   it('shows results only for a Live or Ended ad, never for a written position', () => {
@@ -274,7 +316,7 @@ const LIST = [
   summary({
     id: ID_WRITTEN,
     request_type: 'bill_written',
-    placement: null,
+    placement: { placement_number: 1004, record_path: null, state: 'running' },
     author: { name: 'Sam Example', organization: null },
   }),
   summary({ id: ID_DECLINED, status: 'declined', placement: null }),
@@ -378,6 +420,14 @@ describe('Policy ad studio list', () => {
     expect(rows[2]).toContain('By Sam Example');
     expect(rows[2]).toContain('Supports');
     expect(rows[2]).not.toContain('Paid for by');
+    // An approved written position reads Live and links its bill page, never a placement record.
+    expect(rows[2]).toContain('Live');
+    expect(rows[2]).not.toContain('Approved');
+    const writtenLinks = [...container.querySelectorAll('li.pa-row')[2].querySelectorAll('a')].map(
+      (a) => a.getAttribute('href') ?? '',
+    );
+    expect(writtenLinks).toContain('https://alethical.com/bills/94-2026-HF5162#written-positions');
+    expect(writtenLinks.some((href) => href.includes('/placements/'))).toBe(false);
     expect(rows[3]).toContain('Declined Nov 24, 2026');
     expect(links()).toContain('https://alethical.com/placements/1001');
     // The request form opens new requests and revisions.
@@ -449,6 +499,9 @@ describe('Policy ad request page', () => {
     expect(text()).not.toContain('Paid for by');
     expect(text()).not.toContain('Sponsor type');
     expect(text()).toContain('PositionSupports');
+    expect(container.querySelector('h1')?.parentElement?.textContent).toContain('Live');
+    expect(links()).toContain('https://alethical.com/bills/94-2026-HF5162#written-positions');
+    expect(links().some((href) => href.includes('/placements/'))).toBe(false);
   });
 
   it('leaves the optional way to reach you out when the buyer gave none', async () => {

@@ -33,6 +33,10 @@ export interface ProfileRef {
 
 export interface PlacementSummary {
   placement_number: number;
+  /** The public placement record's path ("/placements/{n}"), or null for a
+   * written position and for an ad that has not begun. Absent on an older
+   * server, which then links no record. */
+  record_path?: string | null;
   state: PlacementState;
 }
 
@@ -229,8 +233,14 @@ export function writtenPositionsHref(billKey: string): string {
   return 'https://alethical.com/bills/' + encodeURIComponent(billKey) + '#written-positions';
 }
 
-export function placementHref(placementNumber: number): string {
-  return 'https://alethical.com/placements/' + encodeURIComponent(String(placementNumber));
+/** The placement record on alethical.com, built only from the served
+ * record_path; never from the placement number. */
+export function placementHref(
+  placement: Pick<PlacementSummary, 'record_path'> | null | undefined,
+): string | null {
+  const path = placement?.record_path;
+  if (typeof path !== 'string' || !/^\/placements\/\d+$/.test(path)) return null;
+  return 'https://alethical.com' + path;
 }
 
 const SPONSOR_TYPES: Record<string, string> = {

@@ -1254,3 +1254,99 @@
     max-width: none;
   }
 }
+.ar-sched {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 20px;
+  align-items: start;
+}
+.ar-sched > div {
+  min-width: 0;
+}
+.ar-sched-lab {
+  display: block;
+  margin-bottom: 8px;
+}
+.ra-in.ar-sched-in {
+  height: 44px;
+  padding: 0 12px;
+  font-size: 15px;
+}
+.ar-money {
+  position: relative;
+}
+.ar-money > span {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 15px;
+  color: #4a5661;
+  pointer-events: none;
+}
+.ra-in.ar-sched-in.f-num {
+  padding-left: 26px;
+  font-weight: 700;
+}
+.ar-sched-k {
+  font-size: 13px;
+  font-weight: 600;
+  color: #5f6b76;
+}
+.ar-sched-v {
+  margin-top: 2px;
+  font-size: 15px;
+}
+.ar-field-error {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #8f2a20;
+  font-weight: 600;
+}
+.ar-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 32px;
+}
+/* Both labels take the same room, so the button keeps its size as it reads
+   Save schedule or Try again. */
+.ar-save-label {
+  display: inline-grid;
+}
+.ar-save-label > span {
+  grid-area: 1 / 1;
+}
+.ar-save-label > [data-off] {
+  visibility: hidden;
+}
+/* The line beside (or, on a phone, under) the button keeps its height when
+   empty, so a message never moves anything below it. */
+.ar-save-note {
+  display: grid;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.ar-save-note > p {
+  grid-area: 1 / 1;
+  margin: 0;
+  min-height: 1.5em;
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.ar-saved {
+  color: #1d5e33;
+}
+.ar-save-failed {
+  color: #8f2a20;
+}
+@media (max-width: 767px) {
+  .ar-sched {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ar-save-note {
+    flex-basis: 100%;
+  }
+}

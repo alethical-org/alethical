@@ -413,14 +413,12 @@ function Detail({
   const contact = current.review_contact;
   const other = contact?.other?.trim();
   const sourceUrl = safeExternal(version?.source_url ?? bill?.source_url);
-  const placementNumber = request.placement?.placement_number;
   // A written position has no placement record; it shows in its bill page's Written positions.
-  const viewHref =
-    written && bill
+  const viewHref = written
+    ? bill
       ? writtenPositionsHref(bill.bill_key)
-      : placementNumber !== undefined
-        ? placementHref(placementNumber)
-        : null;
+      : null
+    : placementHref(request.placement);
 
   const facts: Array<{
     k: string;
@@ -1009,7 +1007,10 @@ function Schedule({
             aria-disabled={!ready || undefined}
             onClick={() => void save()}
           >
-            {result === 'failed' ? 'Try again' : 'Save schedule'}
+            <span className="ar-save-label">
+              <span data-off={result === 'failed' || undefined}>Save schedule</span>
+              <span data-off={result !== 'failed' || undefined}>Try again</span>
+            </span>
           </button>
           <div className="ar-save-note">
             <p role="status" className="ar-saved">
