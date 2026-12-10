@@ -210,7 +210,7 @@ def _position(db, kind, stored, position_id) -> Position:
 def _version(actual: int, expected: int) -> None:
     if actual != expected:
         raise fail(
-            409, "This changed since you opened it. Reload and try again", "conflict"
+            409, "This changed since you opened it. Reload and try again.", "conflict"
         )
 
 

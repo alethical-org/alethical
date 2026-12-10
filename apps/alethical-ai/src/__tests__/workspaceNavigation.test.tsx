@@ -119,6 +119,7 @@ describe('workspace navigation', () => {
         'Following',
         'Saved searches',
         'My reports',
+        'Policy ad studio',
       ]);
       expect(rail()?.querySelector('[aria-current]')?.textContent).toBe(section);
     }

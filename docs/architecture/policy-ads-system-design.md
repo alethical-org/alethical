@@ -31,6 +31,8 @@ shows a private contact path instead. Candidate owner access is unchanged.
 **Status:** backend built; the private bucket `policy-ad-files` exists and the API names
 it in `POLICY_AD_SUPABASE_BUCKET`. The root `vercel.json` allows video from the site itself,
 the API and that storage (`media-src`). Alethical.AI's screens are drawn and signed off.
+Alethical.AI's Policy ad studio, request form and Policy ad reviews call these routes; the
+reader-facing guide is [policy-ad-studio-guide.md](../product-onboarding/policy-ad-studio-guide.md).
 On alethical.com the bill page's ads, the placement record page, the profile Positions,
 own video and Policy ads sections, and a candidate campaign's positions editor are built
 from the signed-off drawings; each has a plain-English guide:
@@ -212,7 +214,7 @@ the existing bill search. Each list row and the request itself carry `placement`
 | --- | --- |
 | `GET /bills/{bill_key}/policy-ads` | Running ads in `support` and `oppose` lists, and running `written_positions` |
 | `GET /profiles/{kind}/{profile_id}/policy-ads` | The profile's running policy ads (legislators accept the slug or the id) |
-| `GET /placements/{number}` | 404 for a written position, which is not an ad. The placement record: number, `record_kind: alethical_placement`, `is_fcc_filing: false`, location, bill with its title (only when cited), profile (only for profile ads), position, payer, sponsor type, written-position byline, the ad, first and last day, state, stopped date, amount paid (`null` when not recorded) |
+| `GET /placements/{number}` | 404 for a written position, which is not an ad. The placement record: number, `record_kind: alethical_placement`, `is_fcc_filing: false`, location, bill with its title (only when cited), profile (only for profile ads), position, payer, sponsor type, the ad, first and last day, state, stopped date, amount paid (`null` when not recorded) |
 | `GET /placements/{number}/video` and `/captions` | 302 to a short-lived link while the ad may play |
 | `POST /placements/{number}/counts` | `{"kind": "shown"\|"opened"}` for a running paid placement; a written position is never counted (204, rate-limited by address) |
 | `GET /profiles/{kind}/{profile_id}/own-content` | The owner's positions by issue and, once public, the legislator's own video |
@@ -246,7 +248,6 @@ safer side, and an unrecognised value falls back to the default.
 
 ## 6. Not built yet
 
-- The Alethical.AI request form and admin review screens.
 - A **Policy** row on the placement record for a profile ad about a proposal with no bill.
   A request carries no proposal name, so such a record shows neither a Bill nor a Policy
   row.

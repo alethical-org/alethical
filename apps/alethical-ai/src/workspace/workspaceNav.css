@@ -69,3 +69,47 @@
     margin: 0;
   }
 }
+
+/* Alethical admins only: its own group below the reader's saved work, after a
+   divider and the label Admin, in a plain white tile. */
+.wk-nav-admin {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(20, 27, 34, 0.12);
+}
+.wk-nav-admin-label {
+  margin: 0 0 8px;
+  color: #5f6b76;
+  font-size: 13px;
+  font-weight: 600;
+}
+.wk-nav-admin ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.f-app .wk-nav .wk-nav-admin a {
+  box-sizing: border-box;
+  background: #fff;
+  border: 1px solid rgba(20, 27, 34, 0.16);
+  color: #0b5c72;
+  font-weight: 600;
+}
+@media (hover: hover) {
+  .f-app .wk-nav .wk-nav-admin a:hover {
+    background: #f3f6f8;
+  }
+}
+@media (max-width: 1099px) {
+  .wk-nav-dashboard .wk-nav-admin {
+    flex-basis: 100%;
+    margin-top: 8px;
+    padding-top: 16px;
+  }
+  .wk-nav-dashboard .wk-nav-admin ul {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
