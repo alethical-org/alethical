@@ -121,7 +121,7 @@ rechecks remain unfinished.
 
 ## Command-line tools
 
-The `scripts/` folder has 160 runnable files. GitHub jobs call 53 of them
+The `scripts/` folder has 163 runnable files. GitHub jobs call 53 of them
 directly and 3 document checks through `local_checks.py`. The 4 Mac helpers above
 call `worktree_backup.py` and `worktree_cleanup.py`, which uses `worktree_inventory.py`
 for the complete folder report; the older shell command
@@ -151,6 +151,7 @@ Tests inside `scripts/tests/` are excluded from this direct-file inventory.
 | Repair damage from past bugs | `clean_stale_bill_versions.py`, `correct_bill_current_statuses.py`, `dedupe_ai_enrichment.py`, `delete_fixture_bills.py`, `dump_evidence_document.py`, `reanchor_rag_to_current_version.py`, `repair_companion_links.py`, `repair_incomplete_vote_records.py`, `repair_missing_bill_sections.py`, `repair_mojibake_text.py`, `repair_senate_vote_motion_text.py`, `repair_vote_roster_identities.py` |
 | Prepare a chosen public research email; live delivery is separately gated off | `send_unconcealed.py` |
 | Test reader comments with a disposable database and all outgoing mail disabled | `comments_local_qa.py` |
+| Test policy ads with a disposable database, local files and fixed test sign-ins ([policy-ads-local-testing.md](policy-ads-local-testing.md)) | `policy_ads_local_test_data.py` (rebuilds the marked test records), `policy_ads_local_server.py` (the test backend), `policy_ads_local_api_checks.py` (PASS or FAIL checks against it) |
 | Review campaign-finance records | `recompute_lobbying_published_figures.py`, `record_disclosure_statement_readings.py`, `review_legislator_campaign_committees.py`, `show_party_and_caucus_money.py` |
 | Manage Alethical.AI editor grants for verified accounts and read legacy access entries | `finance_access.py` |
 | Validate and apply a private hash-checked creative review; dry run by default, only analysis metadata changes | `mail_analysis.py` |
