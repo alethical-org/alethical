@@ -8,7 +8,7 @@ import { hrefFor } from '../routes';
 import { useBand } from '../ui/band';
 import { Refused } from '../ui/controls';
 import { BackLink } from '../ui/parts';
-import { billsApi, dayLabel, type BillDetail } from './legislationRecords';
+import { billsApi, dayLabel, versionLabel, type BillDetail } from './legislationRecords';
 import {
   adminRequestPath,
   centsFromField,
@@ -114,6 +114,8 @@ function Reviews() {
   // What staff did on this visit: each request's latest state, so it moves to
   // its new list (or keeps its place with its new status) without a reload.
   const [changed, setChanged] = useState<Record<string, QueueItem>>({});
+  // The request whose detail to move to once it loads (below computer width).
+  const [jump, setJump] = useState<string | null>(null);
   // Approved ads whose wording or video staff are changing wait for review again.
   const [reopened, setReopened] = useState<Record<string, boolean>>({});
   const loading = reads.some((read) => read.loading);
@@ -155,12 +157,9 @@ function Reviews() {
       replace: true,
       preserveFocus: true,
     });
-    if (!wide)
-      requestAnimationFrame(() => {
-        const head = document.getElementById('ad-h');
-        head?.focus({ preventScroll: true });
-        head?.scrollIntoView({ block: 'start' });
-      });
+    // Below computer width the detail sits under the lists; move to its heading once
+    // the picked request has loaded, so the heading does not move after the jump.
+    if (!wide) setJump(id);
   }
 
   const group = (id: string, title: string, list: typeof queue) =>
@@ -226,6 +225,8 @@ function Reviews() {
             key={current.id}
             id={current.id}
             reopened={!!reopened[current.id]}
+            jumpTo={jump === current.id}
+            onJumped={() => setJump(null)}
             onReopened={(on) =>
               setReopened((earlier) =>
                 !!earlier[current.id] === on ? earlier : { ...earlier, [current.id]: on },
@@ -309,11 +310,15 @@ const NOT_SAVED = 'Not saved. Your entries are kept.';
 function Detail({
   id,
   reopened,
+  jumpTo,
+  onJumped,
   onReopened,
   onChanged,
 }: {
   id: string;
   reopened: boolean;
+  jumpTo: boolean;
+  onJumped: () => void;
   onReopened: (on: boolean) => void;
   onChanged: (view: AdminView) => void;
 }) {
@@ -347,6 +352,13 @@ function Detail({
   useEffect(() => {
     if (editing !== reopened) onReopened(editing);
   }, [editing, reopened, onReopened]);
+  const loaded = !!shown;
+  useEffect(() => {
+    if (!jumpTo || !loaded) return;
+    head.current?.focus({ preventScroll: true });
+    head.current?.scrollIntoView({ block: 'start' });
+    onJumped();
+  }, [jumpTo, loaded, onJumped]);
 
   if (read.loading && !shown) return <div aria-busy="true" className="ar-skeleton-detail" />;
   if (!shown)
@@ -432,12 +444,15 @@ function Detail({
       k: 'Bill',
       v: shortTitle ? number + ' · ' + shortTitle : number,
     });
-  if (citedSection) facts.push({ k: 'Cited section', v: sectionOption(citedSection) });
-  else if (bill?.section) facts.push({ k: 'Cited section', v: bill.section });
+  // A section reads by its own heading; its internal id ("laws.0.1.0") never shows.
+  const citedLabel = citedSection
+    ? sectionOption({ section: null, heading: citedSection.heading })
+    : '';
+  if (citedLabel) facts.push({ k: 'Cited section', v: citedLabel });
   if (bill)
     facts.push({
       k: 'Bill version',
-      v: version ? versionLine(version) : (bill.version_code ?? ''),
+      v: version ? versionLine(version) : versionLabel(bill.version_code ?? '', null),
       href: sourceUrl,
       flag: versionFlag,
     });
