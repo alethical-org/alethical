@@ -489,3 +489,13 @@ def test_the_directory_opens_on_the_newest_records_not_the_hand_checked_sample(h
     assert everything["total"] > 25
     assert len({f["id"] for f in first_page} & reviewed) < len(reviewed)
     assert first_page[0]["id"] not in reviewed
+
+
+def test_the_whole_directory_lists_no_unavailable_notes_but_a_search_still_does(held):
+    db = held
+    assert roles.read(db, roles.RoleScope())["unavailable_officers"] == []
+    assert roles.read(db, roles.RoleScope(role="Chair"))["unavailable_officers"] == []
+    searched = roles.read(db, roles.RoleScope(q="PEOPLE"))["unavailable_officers"]
+    assert [u["registration"] for u in searched] == ["30686"]
+    on_page = roles.read(db, roles.RoleScope(committee="30686"))["unavailable_officers"]
+    assert [u["registration"] for u in on_page] == ["30686"]

@@ -306,7 +306,9 @@ an unavailable source is not a no-match result.
   committee, filtered by role, year and jurisdiction and paged 25 at a time, newest
   record year first and then by name, with the line above the list saying which rows
   the page shows ("26–50 of 8,481 appointments"). Within a page, rows sit under
-  Current, Former and Service dates not confirmed headings, which carry no counts. Rows come
+  Current, Former and Service dates not confirmed headings, which carry no counts. A search
+  or committee view also lists "Officer information unavailable" for the few hand-checked
+  committees whose record names no one in a role; the whole directory does not. Rows come
   from 4 records: hand-checked appointments (which keep their own dates and citations),
   the Board's committee page for each registered committee (the officers on file the
   day it was copied, never earlier ones), page 1 of each report we hold from 2022 on

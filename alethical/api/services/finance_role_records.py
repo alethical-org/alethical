@@ -705,7 +705,14 @@ def officers(s, db=None):
 
 
 def unavailable_officers(scope, rows=()):
-    if scope.view != "officers" or scope.person or scope.jurisdiction == "Federal":
+    # The notes cover a few hand-checked committees, so the whole directory never lists
+    # them: there they would read as the only committees without an officer on record.
+    if (
+        scope.view != "officers"
+        or scope.person
+        or scope.jurisdiction == "Federal"
+        or not (scope.committee or scope.q.strip())
+    ):
         return []
     found = {
         (r["registration"], r["role"], (r.get("observation_date") or "")[:4])
