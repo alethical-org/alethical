@@ -25,13 +25,7 @@ import {
   type QueueItem,
   type QueuePage,
 } from './policyAds/admin';
-import {
-  billPageHref,
-  citedVersion,
-  sectionOption,
-  versionLine,
-  type CitableBill,
-} from './policyAds/form';
+import { citedVersion, sectionOption, versionLine, type CitableBill } from './policyAds/form';
 import {
   billNumber,
   byline,
@@ -43,6 +37,7 @@ import {
   sponsorTypeLabel,
   tone,
   type FileView,
+  writtenPositionsHref,
   type StatusWord,
 } from './policyAds/model';
 import { uploadFile, writeJson } from './policyAds/write';
@@ -422,7 +417,7 @@ function Detail({
   // A written position has no placement record; it shows in its bill page's Written positions.
   const viewHref =
     written && bill
-      ? billPageHref(bill.bill_key, 'written-positions')
+      ? writtenPositionsHref(bill.bill_key)
       : placementNumber !== undefined
         ? placementHref(placementNumber)
         : null;
