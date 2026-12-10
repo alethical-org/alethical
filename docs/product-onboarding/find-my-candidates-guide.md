@@ -598,8 +598,11 @@ and authorized campaign representatives. Approved access lets you manage campaig
 information, not official records." An approved owner sees **Manage this profile** with
 "Manage your campaign’s information on this candidate profile". Claim-status and
 administrator actions are black. Each explanation sits below its action, before the
-footer, and the button fills the column on phone. The inactive legislator claim preview
-retains its pale treatment.
+footer, and the button fills the column on phone. The claim area stays last on the
+profile: positions, **Policy ads** and the **Request a paid ad** box come before it
+([profile-positions-and-ads-guide.md](profile-positions-and-ads-guide.md)). Legislator
+profiles have no inactive claim preview; their **Request to claim or update** card is
+described in the same guide.
 
 Signed out with claims open, the claim page shows the grey named page-return link (direct entry: **Back to <name>’s candidate profile**), **Claim this
 candidate profile**, a paragraph about what a profile offers voters, **Explore candidate

@@ -1,21 +1,27 @@
-<!-- describes: apps/frontend/src/components/policyAds/ProfileSections.tsx, apps/frontend/src/components/policyAds/PositionsEditor.tsx, apps/frontend/src/lib/profileContent.ts, apps/frontend/src/data/profileContent.ts, apps/frontend/src/screens/redesign/LegislatorProfileWebScreen.tsx, apps/frontend/src/screens/redesign/LegislatorProfileMobileScreen.tsx, apps/frontend/src/screens/CandidateProfileScreen.tsx, apps/frontend/src/screens/CandidateAccountScreens.tsx, apps/frontend/src/hooks/useContactProfile.ts -->
+<!-- describes: apps/frontend/src/components/policyAds/ProfileSections.tsx, apps/frontend/src/components/policyAds/PositionsEditor.tsx, apps/frontend/src/lib/profileContent.ts, apps/frontend/src/data/profileContent.ts, apps/frontend/src/screens/redesign/LegislatorProfileWebScreen.tsx, apps/frontend/src/screens/redesign/LegislatorProfileMobileScreen.tsx, apps/frontend/src/screens/CandidateProfileScreen.tsx, apps/frontend/src/screens/CandidateAccountScreens.tsx, apps/frontend/src/hooks/useContactProfile.ts, apps/frontend/src/components/policyAds/RequestPaidAd.tsx, apps/frontend/src/lib/paidAdRequests.ts, apps/frontend/src/components/candidates/CandidateClaimPanel.tsx -->
 
 # How positions, own videos and policy ads work on profiles
 
 **Net.** Legislator and candidate profiles on alethical.com can show the person's own
 positions by issue, a legislator's own video, and paid **Policy ads** booked on that
-profile. Alethical staff post a legislator's words by hand after confirming them through
-the legislator's official legislative email. An approved candidate campaign writes its own
-positions on its manage page.
+profile. Every profile also offers **Request a paid ad**. Alethical staff post a
+legislator's words by hand after confirming them through the legislator's official
+legislative email. An approved candidate campaign writes its own positions on its manage
+page.
 
 ## Where they appear
 
 - **Legislator profile** (`/legislators/{name}`), Overview: after the official facts
   (biography and committees) come **Positions** and **Video from {Title Name}**, then the
-  chief-authored bills, then **Policy ads**, then the roadmap cards.
+  office card (below), then the chief-authored bills, then **Policy ads**, then the
+  roadmap cards. On a tablet or phone the office card follows the Contact section when the
+  profile has no positions or video.
 - **Candidate profile** (`/candidates/{id}`): after the official facts and the campaign
-  statement come **Positions**, then **Policy ads** last. Candidates have no own video.
-- Each section is left out when it has nothing to show.
+  statement come **Positions**, then **Policy ads**, then **Request a paid ad**, then the
+  claim area last (the claim button, the claims-closed message or the manage link, as
+  before). Candidates have no own video.
+- Each section is left out when it has nothing to show, except **Request a paid ad** and
+  the legislator's office card, which always show.
 
 ## Positions
 
@@ -70,17 +76,35 @@ and every video on a profile pauses when the reader leaves or hides the page; se
 
 ## How a legislator adds their own words
 
-There is no legislator editor or upload. Every legislator profile has its own white box
-saying: "To add your positions or a video to this profile, contact us from your official
-legislative email address. We confirm it with you and post your own words." with a
-**Contact us** link. The box sits right after the Positions and video sections. On a
-profile with neither, it sits in the same place: right after the official facts, such as
-Biography and Committees. Only the link inside it can be clicked. The **Claim this
-profile** card on the roadmap keeps its own words and has no contact sentence. The link
-opens the contact form with editable words naming the profile: subject "Positions or video
-for {Title Name}’s profile" and message "I’d like to add positions or a video to {Title
-Name}’s profile: {profile address}. I’m writing from the official legislative email
-address." The address carries only the purpose and the legislator's id.
+There is no legislator editor or upload. Every legislator profile has 1 light green card
+headed "Are you {Name} or on the office staff?", using the name the profile's heading
+prints ("Rep. Patty Acomb"). It says: "Send positions or a video for this profile, or an
+update to what’s posted. Write from the office’s official legislative email address. We
+confirm it with you, then post your own words." with a **Request to claim or update**
+button. Under a divider the same card says "For any sponsor, including this legislator’s
+campaign. Ads are reviewed and show who paid." with a **Request a paid ad** link. Only the
+button and the link can be clicked.
+
+**Request to claim or update** opens the contact form with editable words naming the
+profile: subject "Claim or update {Name}’s profile" and message "I’m writing from {Name}’s
+official legislative email address about this profile: {profile address}. I’d like to:".
+The address carries only the purpose and the legislator's id.
+
+The roadmap keeps **Why the votes?** and adds **Claimed profiles** after it, with no
+button: "Claiming links you to this existing record, so you can manage your biography,
+write up the bills you’ve worked on, and add your own context. Verified against official
+legislative records."
+
+## Request a paid ad
+
+On a legislator profile it sits inside the office card (above). On a candidate profile it
+is a tinted box after **Policy ads**, or in their place when none run, above the claim area:
+"For any sponsor, including this candidate’s campaign. Ads are reviewed and show who
+paid." Both show when no ads run and when candidate claims are closed. **Request a paid
+ad** opens the contact form with subject "Paid ad on {Name}’s profile" and message "I’d like
+to place a paid ad on {Name}’s profile: {profile address}.", both editable; the address
+carries only the purpose and the profile's id. Pricing, uploads and payment are not part of
+the profile. See [the Contact us guide](contact-us-guide.md).
 
 ## How a candidate campaign manages positions
 

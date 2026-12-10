@@ -68,9 +68,12 @@ export function correctionContactValues(article?: string): ContactValues {
   return { ...blank, subject: longTitle ? 'Possible correction' : subject, message };
 }
 
+/** The purposes whose words name a record the form reads after it opens. */
+type RecordPurpose = 'legislator-profile' | 'report-position' | 'profile-ad' | 'bill-ad';
+
 /** Only known purposes choose trusted local copy; query text never becomes form content. */
 const PURPOSE_PREFILL: Record<
-  Exclude<ContactPurpose, 'legislator-profile' | 'report-position'>,
+  Exclude<ContactPurpose, RecordPurpose>,
   Pick<ContactValues, 'subject' | 'message'>
 > = {
   'host-debate': {
@@ -88,9 +91,11 @@ const PURPOSE_PREFILL: Record<
 };
 
 /**
- * A profile named by its public record, as the form reads it: the name its
- * sections print and its address. For `report-position` it also holds the
- * position, or null when that position could not be read.
+ * The page a record purpose names, as the form reads it from the public record: the
+ * name that page prints (a profile's title name, or a bill's number such as
+ * "HF 5162") and its address. For `report-position` it also holds the position, or
+ * null when that position could not be read. The form's Back link uses the same
+ * name and address when there is no earlier page to return to.
  */
 export type ContactProfile = {
   titleName: string;
@@ -98,13 +103,33 @@ export type ContactProfile = {
   position?: { body: string; issue: string; publishedAt: string | null } | null;
 };
 
-/** A legislator asking Alethical to post their positions or video, from the profile's Contact us. */
+/** A legislator's office asking to claim or update the profile, from the profile's card. */
 export function legislatorProfileContactValues(
   profile: ContactProfile,
 ): Pick<ContactValues, 'subject' | 'message'> {
   return {
-    subject: `Positions or video for ${profile.titleName}’s profile`,
-    message: `I’d like to add positions or a video to ${profile.titleName}’s profile: https://alethical.com${profile.path}. I’m writing from the official legislative email address.`,
+    subject: `Claim or update ${profile.titleName}’s profile`,
+    message: `I’m writing from ${profile.titleName}’s official legislative email address about this profile: https://alethical.com${profile.path}. I’d like to:`,
+  };
+}
+
+/** Anyone asking to place a paid ad on a legislator or candidate profile. */
+export function profileAdContactValues(
+  profile: ContactProfile,
+): Pick<ContactValues, 'subject' | 'message'> {
+  return {
+    subject: `Paid ad on ${profile.titleName}’s profile`,
+    message: `I’d like to place a paid ad on ${profile.titleName}’s profile: https://alethical.com${profile.path}.`,
+  };
+}
+
+/** Anyone asking to place a paid ad on a bill page; `titleName` is the bill's number. */
+export function billAdContactValues(
+  bill: ContactProfile,
+): Pick<ContactValues, 'subject' | 'message'> {
+  return {
+    subject: `Paid ad on ${bill.titleName}`,
+    message: `I’d like to place a paid ad on the ${bill.titleName} page: https://alethical.com${bill.path}.`,
   };
 }
 
@@ -141,6 +166,9 @@ export function contactPrefillValues(
   // be read, the fields stay blank rather than guess.
   if (known === 'legislator-profile')
     return profile ? { ...blank, ...legislatorProfileContactValues(profile) } : blank;
+  if (known === 'profile-ad')
+    return profile ? { ...blank, ...profileAdContactValues(profile) } : blank;
+  if (known === 'bill-ad') return profile ? { ...blank, ...billAdContactValues(profile) } : blank;
   if (known === 'report-position') {
     const words = profile ? reportPositionContactValues(profile) : null;
     return words ? { ...blank, ...words } : blank;
@@ -153,11 +181,19 @@ export function contactPrefillValues(
  * One in-memory draft survives screen unmounts and pending sends. Nothing is
  * written to browser storage; closing/reloading the app discards the draft.
  */
-export function createContactDraft(article?: string, purpose?: string, profile?: ContactProfile) {
+export function createContactDraft(
+  article?: string,
+  purpose?: string,
+  profile?: ContactProfile,
+  context?: string,
+) {
   let state: ContactFormState = {
     ...initialContactFormState,
     values: contactPrefillValues(article, purpose, profile),
   };
+  // Which action's words the form holds, so another action's words can replace them
+  // while the reader has not written in Subject or Message.
+  let prefillContext = context;
   let currentAccount: ContactAccountEmail | null = null;
   let automaticEmailAccountId: string | null = null;
   let accountGeneration = 0;
@@ -179,10 +215,23 @@ export function createContactDraft(article?: string, purpose?: string, profile?:
         listeners.delete(listener);
       };
     },
-    prefill(article?: string, purpose?: string, profile?: ContactProfile) {
+    prefill(article?: string, purpose?: string, profile?: ContactProfile, context?: string) {
       const values = contactPrefillValues(article, purpose, profile);
       if (state.status !== 'editing' || editedFields.has('subject') || editedFields.has('message'))
         return;
+      if (context !== undefined && context !== prefillContext) {
+        // Opened from another action with nothing written in Subject or Message: that
+        // action's words (or a blank start, until its record is read) replace the old ones.
+        prefillContext = context;
+        if (state.values.subject === values.subject && state.values.message === values.message)
+          return;
+        state = {
+          ...state,
+          values: { ...state.values, subject: values.subject, message: values.message },
+        };
+        notify();
+        return;
+      }
       const additions = (['subject', 'message'] as const).filter(
         (field) => !state.values[field] && values[field],
       );

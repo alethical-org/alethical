@@ -23,6 +23,7 @@ import Svg, { Path } from 'react-native-svg';
 import { GoBackLink } from '../../components/GoBackLink';
 import { sendContactMessageFromApi } from '../../data/api';
 import { useContactProfile } from '../../hooks/useContactProfile';
+import { CONTACT_RECORD_ID_NAMES } from '../../lib/contactPurposes';
 import { useResponsive } from '../../hooks/useResponsive';
 import { useAuth } from '../../providers/AuthProvider';
 import {
@@ -319,12 +320,22 @@ export function ContactUsScreen({ navigation, route }: RootScreenProps<'ContactU
     legislator: route.params?.legislator,
     candidate: route.params?.candidate,
     position: route.params?.position,
+    bill: route.params?.bill,
   });
+  // Which action opened the form: its article or purpose and the records it names.
+  const prefillContext = [
+    route.params?.article,
+    route.params?.purpose,
+    ...CONTACT_RECORD_ID_NAMES.map((name) => route.params?.[name]),
+  ]
+    .map((part) => part ?? '')
+    .join('|');
   const [draft] = useState(() => {
     const retainedDraft = (currentDraft ??= createContactDraft(
       route.params?.article,
       route.params?.purpose,
       profile,
+      prefillContext,
     ));
     retainedDraft.setAccount(
       isAuthLoading ? undefined : isSignedIn && user ? { id: user.id, email: user.email } : null,
@@ -337,8 +348,8 @@ export function ContactUsScreen({ navigation, route }: RootScreenProps<'ContactU
   const hasDraft = draft.hasDraft();
 
   useEffect(() => {
-    draft.prefill(route.params?.article, route.params?.purpose, profile);
-  }, [draft, route.params?.article, route.params?.purpose, profile]);
+    draft.prefill(route.params?.article, route.params?.purpose, profile, prefillContext);
+  }, [draft, route.params?.article, route.params?.purpose, profile, prefillContext]);
 
   useLayoutEffect(() => {
     draft.setAccount(
@@ -408,10 +419,22 @@ export function ContactUsScreen({ navigation, route }: RootScreenProps<'ContactU
           onHome={() => navigation.navigate('Tabs', { screen: 'Home' })}
         />
         <Container style={[styles.main, isMobile && styles.mainMobile]}>
+          {/* Back names the page the form came from. With no earlier page (a copied or
+              new-tab link), it names the bill or profile the action is about, once its
+              record is read; otherwise Home. */}
           <GoBackLink
-            destinationName="Home"
-            href={routePath.home()}
-            onPress={() => navigation.navigate('Tabs', { screen: 'Home' })}
+            destinationName={profile?.titleName ?? 'Home'}
+            href={profile?.path ?? routePath.home()}
+            onPress={() => {
+              const params = route.params;
+              if (profile && params?.bill)
+                navigation.navigate('BillDetail', { billId: params.bill });
+              else if (profile && params?.legislator)
+                navigation.navigate('LegislatorProfile', { legislatorId: params.legislator });
+              else if (profile && params?.candidate)
+                navigation.navigate('CandidateProfile', { candidateId: params.candidate });
+              else navigation.navigate('Tabs', { screen: 'Home' });
+            }}
             mobile={isMobile}
           />
           <Text

@@ -4,38 +4,41 @@ import { apiMediaUrl } from '../../data/api';
 import { countPlacementOnce } from '../../data/policyAds';
 import { useBillPolicyAds } from '../../hooks/usePolicyAds';
 import { routePath } from '../../navigation/links';
+import { BILL_AD_REQUEST_LINE, billAdContactParams, billBandParts } from '../../lib/paidAdRequests';
 import {
-  alethicalExplainers,
   bylineParts,
   recordLinkNumber,
-  policyAdSections,
   separateWrittenPositions,
-  type AlethicalExplainer,
   type PublicPolicyAd,
 } from '../../lib/policyAds';
+import { billNumberFromId } from '../../lib/share';
 import {
   ArrowLinkText,
   inAppClick,
   POLICY_AD_CSS,
   AdText,
   PolicyAdPlayer,
-  Transcript,
   useShownCount,
 } from './PolicyAdPlayer';
+import { AdRequestBox } from './RequestPaidAd';
 import { useSectionLanding } from './useSectionLanding';
 
 /**
- * The bill page's full-width band below the Summary view: Alethical's own
- * explainers (HF 5162 only), then running paid ads that support or oppose the
- * bill, then written positions. Each section is left out when it has nothing;
- * the paid sections are simply absent while their list loads or if it fails.
+ * The bill page's full-width band below the Summary view: running paid ads that
+ * support or oppose the bill, then "Request a paid ad", then written positions.
+ * "Request a paid ad" shows on every bill page, in the ads' place when none are
+ * running (and while their list loads or if it fails). Alethical's own explainers
+ * sit near the top of the page instead (BillExplainers.tsx).
  * Reader guide: docs/product-onboarding/bill-page-policy-ads-guide.md.
  */
 export function BillPolicyAdsBand({
   billId,
+  billNumber,
   column,
 }: {
   billId: string;
+  /** "HF 5162": the page's name, as the form's Back link prints it. */
+  billNumber?: string;
   /**
    * The phone and tablet bill page lays every section out in 1 centred column
    * with grey gaps between white panels; the band joins that rhythm there.
@@ -44,10 +47,9 @@ export function BillPolicyAdsBand({
 }) {
   const adsQuery = useBillPolicyAds(billId);
   const ads = separateWrittenPositions(adsQuery.data);
-  const sections = policyAdSections(billId, ads);
+  const parts = billBandParts(ads);
   useSectionLanding(BAND_SECTION_IDS, adsQuery.isSuccess && Boolean(ads));
-  if (!sections.length) return null;
-  const explainers = alethicalExplainers(billId);
+  const paid = parts.includes('support') || parts.includes('oppose');
 
   return (
     <div
@@ -65,19 +67,7 @@ export function BillPolicyAdsBand({
         }
       >
         <div className="pa-band-inner">
-          {explainers ? (
-            <section aria-labelledby="two-things-to-consider">
-              <h2 id="two-things-to-consider" className="pa-h2">
-                Two things to consider
-              </h2>
-              <div className="pa-grid2">
-                {explainers.items.map((item) => (
-                  <Explainer key={item.key} item={item} source={explainers.source} />
-                ))}
-              </div>
-            </section>
-          ) : null}
-          {ads && (ads.support.length || ads.oppose.length) ? (
+          {ads && paid ? (
             <div className="pa-paid-row">
               {ads.support.length ? (
                 <PaidSection
@@ -91,6 +81,12 @@ export function BillPolicyAdsBand({
               ) : null}
             </div>
           ) : null}
+          <AdRequestBox
+            layout="bill"
+            line={BILL_AD_REQUEST_LINE}
+            params={billAdContactParams(billId)}
+            returnName={billNumber?.trim() || billNumberFromId(billId)}
+          />
           {ads?.written_positions.length ? (
             <section id={WRITTEN_POSITIONS_ID} aria-labelledby="written-positions-heading">
               <h2 id="written-positions-heading" className="pa-h2">
@@ -106,31 +102,6 @@ export function BillPolicyAdsBand({
         </div>
       </div>
     </div>
-  );
-}
-
-function Explainer({ item, source }: { item: AlethicalExplainer; source: string }) {
-  const headingId = `explainer-${item.key}`;
-  return (
-    <article aria-labelledby={headingId} className="pa-explainer">
-      <PolicyAdPlayer
-        video={item.video}
-        poster={item.poster}
-        captions={item.captions}
-        subject={{ title: item.title }}
-        radius={14}
-      />
-      <h3 id={headingId} className="pa-h3">
-        {item.title}
-      </h3>
-      <span className="pa-sponsor">Sponsored by Alethical</span>
-      <div className="pa-links">
-        <Transcript speaker={item.speaker} text={item.transcript} />
-        <a className="pa-link" href={source} target="_blank" rel="noopener noreferrer">
-          <ArrowLinkText first="Official bill" last="page" />
-        </a>
-      </div>
-    </article>
   );
 }
 
@@ -219,11 +190,6 @@ const BAND_CSS = `
 @media(max-width:767.98px){.pa-band-container{padding:0 24px}}
 .pa-band-inner{display:flex;flex-direction:column;gap:56px}
 .pa-h2{margin:0;font-size:26px;line-height:1.2;font-weight:800;letter-spacing:-0.01em;color:#11150f;scroll-margin-top:24px}
-.pa-grid2{margin-top:16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 24px}
-.pa-explainer{min-width:0;display:flex;flex-direction:column}
-.pa-h3{margin:14px 0 0;font-size:20px;line-height:1.25;font-weight:800;letter-spacing:-0.01em;color:#11150f}
-.pa-sponsor{margin-top:4px;font-size:15.5px;color:#4f5651}
-.pa-links{margin-top:6px;display:flex;flex-wrap:wrap;align-items:center;gap:0 32px}
 .pa-paid-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start}
 .pa-paid-section{min-width:0}
 .pa-paid-list{margin-top:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
@@ -232,7 +198,6 @@ const BAND_CSS = `
 .pa-band{padding:44px 0 32px}
 .pa-band-inner{gap:44px}
 .pa-h2{scroll-margin-top:140px}
-.pa-grid2{gap:28px 16px}
 .pa-paid-row{display:flex;flex-direction:column;align-items:stretch;gap:44px}
 .pa-paid-list{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
@@ -240,9 +205,7 @@ const BAND_CSS = `
 .pa-band{padding:40px 0 32px}
 .pa-band-inner{gap:40px}
 .pa-h2{font-size:24px}
-.pa-grid2,.pa-paid-list,.pa-written-list{grid-template-columns:minmax(0,1fr)}
+.pa-paid-list,.pa-written-list{grid-template-columns:minmax(0,1fr)}
 .pa-paid-row{gap:40px}
-.pa-h3{font-size:19px}
-.pa-sponsor{font-size:15px}
 }
 `;

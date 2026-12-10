@@ -111,9 +111,12 @@ Share uses the legislator's public Alethical address and the common rules in
 selected year and the contribution rows open for each committee. The shared address
 reopens that view on phones and computers.
 
-Planned profile claiming and vote explanations are clearly labelled **ON THE ROADMAP**.
-Their examples are not interactive. Alethical must not offer a button that looks usable
-before the feature exists.
+Planned vote explanations (**Why the votes?**) and **Claimed profiles** are clearly
+labelled **ON THE ROADMAP**, under "Features we plan to build". Their examples are not
+interactive and **Claimed profiles** has no button. Alethical must not offer a button that
+looks usable before the feature exists. Today's way for an office to send its own words is
+the **Request to claim or update** card, described in
+[profile-positions-and-ads-guide.md](profile-positions-and-ads-guide.md).
 
 ## The directory that leads here
 

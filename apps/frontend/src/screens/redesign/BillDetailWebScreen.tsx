@@ -27,6 +27,8 @@ import { isNotFoundError } from '../../data/api';
 import { Skeleton, useOneScreenTall } from '../../components/Skeleton';
 import { GoBackLink } from '../../components/GoBackLink';
 import { BillPolicyAdsBand } from '../../components/policyAds/BillPolicyAdsBand';
+import { alethicalExplainers } from '../../lib/policyAds';
+import { BillExplainers } from '../../components/policyAds/BillExplainers';
 import { routePath } from '../../navigation/links';
 import { billDescriptionLines } from '../../lib/billSummaryText';
 import { billPageMetadata, buildBillShareContent, publicPageUrl } from '../../lib/share';
@@ -266,6 +268,9 @@ export function BillDetailWebScreen() {
   // instead of repeating "Minnesota Legislature" back at the reader.
   const updatedLabel = pulledLabel(bill);
   const author = chiefAuthor(bill);
+  // A bill with Alethical's explainers opens the right column with them on a computer,
+  // so the status moves up under the title and the rail starts at its date.
+  const hasExplainers = alethicalExplainers(bill.id) !== null;
 
   const hero = (
     <BillHeader
@@ -282,6 +287,7 @@ export function BillDetailWebScreen() {
       onSelectTab={selectTab}
       onTabIntent={prefetchVotes}
       onAllBills={goToBillList}
+      status={isDesktop && hasExplainers ? bill.status : undefined}
     />
   );
 
@@ -302,6 +308,7 @@ export function BillDetailWebScreen() {
           selectTab('text');
         }}
         onJumpToActions={() => selectTab('actions')}
+        railLead={hasExplainers ? <BillExplainers billId={bill.id} /> : undefined}
       />
     );
   } else if (activeTab === 'actions') {
@@ -374,8 +381,10 @@ export function BillDetailWebScreen() {
       {body}
     </View>,
     hero,
-    // Policy ads and Alethical's own explainers sit under the Summary view only.
-    activeTab === 'summary' ? <BillPolicyAdsBand billId={bill.id} /> : null,
+    // Policy ads and "Request a paid ad" sit under the Summary view only.
+    activeTab === 'summary' ? (
+      <BillPolicyAdsBand billId={bill.id} billNumber={bill.identifier} />
+    ) : null,
   );
 }
 

@@ -37,12 +37,18 @@ export function FactsRail({
   onOpenLegislator,
   onOpenBill,
   onJumpToActions,
+  hideStanding = false,
 }: {
   bill: Bill;
   onOpenUrl: (url: string) => void;
   onOpenLegislator: (legislatorId: string) => void;
   onOpenBill: (billId: string) => void;
   onJumpToActions: () => void;
+  /**
+   * The header already shows the status (a computer-width bill page with explainers),
+   * so the rail starts at its date instead of repeating it.
+   */
+  hideStanding?: boolean;
 }) {
   const { index, tone } = billStage(bill.status);
   const label = stageLabel(bill.status);
@@ -96,22 +102,28 @@ export function FactsRail({
     <View style={styles.card}>
       {/* WHERE IT STANDS */}
       <View style={styles.section}>
-        <Text style={styles.sectionLabel}>WHERE IT STANDS</Text>
-        <View style={styles.standRow}>
-          <Text style={[styles.stageLabel, { color: statusColor }]}>{label}</Text>
-          <View style={styles.steps}>
-            {[0, 1, 2, 3, 4].map((i) => {
-              let color = t.colors.status.progressEmpty;
-              if (tone === 'vetoed')
-                color = i < 4 ? t.colors.brand.base : t.colors.status.vetoedStep;
-              else if (i <= index) color = t.colors.brand.base;
-              return <View key={i} style={[styles.step, { backgroundColor: color }]} />;
-            })}
-          </View>
-        </View>
+        {hideStanding ? null : (
+          <>
+            <Text style={styles.sectionLabel}>WHERE IT STANDS</Text>
+            <View style={styles.standRow}>
+              <Text style={[styles.stageLabel, { color: statusColor }]}>{label}</Text>
+              <View style={styles.steps}>
+                {[0, 1, 2, 3, 4].map((i) => {
+                  let color = t.colors.status.progressEmpty;
+                  if (tone === 'vetoed')
+                    color = i < 4 ? t.colors.brand.base : t.colors.status.vetoedStep;
+                  else if (i <= index) color = t.colors.brand.base;
+                  return <View key={i} style={[styles.step, { backgroundColor: color }]} />;
+                })}
+              </View>
+            </View>
+          </>
+        )}
         {dateValue ? (
           <>
-            <Text style={styles.dateLabel}>{dateLabel}</Text>
+            <Text style={[styles.dateLabel, hideStanding && styles.dateLabelFirst]}>
+              {dateLabel}
+            </Text>
             <Text style={styles.dateValue}>{dateValue}</Text>
             {effective?.phased ? (
               <PhasedCaption billId={bill.id} onJumpToActions={onJumpToActions} />
@@ -340,6 +352,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1.4,
     color: t.colors.text.muted,
   },
+  dateLabelFirst: { marginTop: 0 },
   dateValue: {
     marginTop: 5,
     fontFamily: t.typography.body,

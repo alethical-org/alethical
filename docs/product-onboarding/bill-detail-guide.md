@@ -72,7 +72,11 @@ summary was written from the version Bill Text shows; a summary written from ano
 version keeps its labels, and on web its quotes, without those links or badges.
 
 The facts area shows where the bill stands, its chief author, companion bill, issues,
-and official record links. A law with several proven start dates says **From {date}** or
+and official record links. On HF 5162, Alethical's **Two things to consider** explainers
+open the right column on a computer, so the bill's status shows under the title instead
+and the facts area starts at **Latest action**; on a tablet or phone the explainers follow
+**Key points**. Explainers, paid ads and **Request a paid ad** are described in
+[bill-page-policy-ads-guide.md](bill-page-policy-ads-guide.md). A law with several proven start dates says **From {date}** or
 **Various dates** and points to Actions for the full schedule. Alethical never invents
 an effective date when the record cannot prove 1.
 

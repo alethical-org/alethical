@@ -8,6 +8,8 @@ export const CONTACT_PURPOSES = [
   'alethical-ai',
   'legislator-profile',
   'report-position',
+  'bill-ad',
+  'profile-ad',
 ] as const;
 
 export type ContactPurpose = (typeof CONTACT_PURPOSES)[number];
@@ -17,14 +19,23 @@ export function contactPurpose(value: string | null | undefined): ContactPurpose
 }
 
 /** The public record ids a contact purpose may carry in its address. */
-export type ContactRecordIds = { legislator?: string; candidate?: string; position?: string };
+export type ContactRecordIds = {
+  legislator?: string;
+  candidate?: string;
+  position?: string;
+  bill?: string;
+};
+
+/** Every record id a contact address may carry, in the order the address writes them. */
+export const CONTACT_RECORD_ID_NAMES = ['legislator', 'candidate', 'position', 'bill'] as const;
 
 const RECORD_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,127}$/;
 
 /**
- * The profile purposes name their records by public id only, as the profile's own
+ * The record purposes name their records by public id only, as the record's own
  * address does: `legislator-profile` a legislator, `report-position` a legislator
- * or a candidate plus 1 of their positions. The form looks the words up from those
+ * or a candidate plus 1 of their positions, `profile-ad` a legislator or a
+ * candidate, `bill-ad` a bill. The form looks the words up from those
  * records; the address never carries words for the form. Any other id, or an id
  * on another purpose, is dropped.
  */
@@ -39,6 +50,16 @@ export function contactRecordIds(
   if (purpose === 'legislator-profile') {
     const legislator = id('legislator');
     return legislator ? { legislator } : {};
+  }
+  if (purpose === 'profile-ad') {
+    const legislator = id('legislator');
+    const candidate = legislator ? undefined : id('candidate');
+    if (legislator) return { legislator };
+    return candidate ? { candidate } : {};
+  }
+  if (purpose === 'bill-ad') {
+    const bill = id('bill');
+    return bill ? { bill } : {};
   }
   if (purpose === 'report-position') {
     const legislator = id('legislator');

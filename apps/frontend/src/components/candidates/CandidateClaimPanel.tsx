@@ -1,5 +1,5 @@
 import { useIsFocused } from '@react-navigation/native';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View, type TextStyle } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import {
@@ -328,6 +328,7 @@ export function CandidateClaimPanel({
   onAdmin,
   services = candidateClaimServices,
   previewAccount,
+  children,
 }: {
   record: CandidateProfileRecord;
   onClaim(): void;
@@ -335,6 +336,11 @@ export function CandidateClaimPanel({
   onAdmin(): void;
   services?: typeof candidateClaimServices;
   previewAccount?: 'loading' | 'public' | 'approved' | 'pending' | 'error';
+  /**
+   * The profile's own positions, its policy ads and "Request a paid ad": drawn after
+   * the campaign statement and before the claim area, which stays last on the page.
+   */
+  children?: ReactNode;
 }) {
   const { isLoading, isSignedIn, user, accessToken } = useAuth();
   const focused = useIsFocused();
@@ -417,6 +423,7 @@ export function CandidateClaimPanel({
           }}
         />
       ) : null}
+      {children}
       <View style={styles.action}>
         {previewAccount ? (
           previewAccount === 'loading' ? (
