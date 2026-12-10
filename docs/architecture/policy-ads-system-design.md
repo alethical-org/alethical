@@ -208,7 +208,7 @@ the existing bill search. Each list row and the request itself carry `placement`
 | --- | --- |
 | `GET /bills/{bill_key}/policy-ads` | Running ads in `support` and `oppose` lists, and running `written_positions` |
 | `GET /profiles/{kind}/{profile_id}/policy-ads` | The profile's running policy ads (legislators accept the slug or the id) |
-| `GET /placements/{number}` | 404 for a written position, which is not an ad. The placement record: number, `record_kind: alethical_placement`, `is_fcc_filing: false`, location, bill with its title (only when cited), profile (only for profile ads), position, payer, sponsor type, written-position byline, the ad, first and last day, state, stopped date, amount paid (`null` when not recorded) |
+| `GET /placements/{number}` | 404 for a written position, which is not an ad. The placement record: number, `record_kind: alethical_placement`, `is_fcc_filing: false`, location, bill with its title (only when cited), profile (only for profile ads), position, payer, sponsor type, the ad, first and last day, state, stopped date, amount paid (`null` when not recorded) |
 | `GET /placements/{number}/video` and `/captions` | 302 to a short-lived link while the ad may play |
 | `POST /placements/{number}/counts` | `{"kind": "shown"\|"opened"}` for a running paid placement; a written position is never counted (204, rate-limited by address) |
 | `GET /profiles/{kind}/{profile_id}/own-content` | The owner's positions by issue and, once public, the legislator's own video |

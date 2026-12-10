@@ -207,7 +207,7 @@ def keep(key: str, received: Received) -> None:
         try:
             target.put_and_verify(key, received.path, received.sha256)
         except Exception:
-            raise fail(503, "The file could not be saved. Try again") from None
+            raise fail(503, "The file could not be saved. Try again.") from None
     finally:
         try:
             os.unlink(received.path)
