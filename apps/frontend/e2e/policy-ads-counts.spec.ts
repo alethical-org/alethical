@@ -202,7 +202,7 @@ for (const [name, viewport] of [
     test('the editorial HF 5162 videos never send a count', async ({ page }) => {
       const counts = recordCounts(page);
       await page.goto(BILL);
-      const explainers = page.locator('.pa-explainer');
+      const explainers = page.locator('.bx-item');
       await expect(explainers).toHaveCount(2);
       const paid = new Set(await cardNumbers(page, BILL_CARDS));
       for (const index of [0, 1]) {
@@ -212,6 +212,8 @@ for (const [name, viewport] of [
           .getByRole('button', { name: /^Play / })
           .click();
         await page.waitForTimeout(1500);
+        // Each plays full screen; leaving it brings the reader back to the page.
+        await page.evaluate(() => document.fullscreenElement && document.exitFullscreen());
       }
       const strays = counts.filter((count) => !paid.has(count.number));
       expect(strays).toEqual([]);

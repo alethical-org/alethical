@@ -1,6 +1,13 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { NavigationContext, NavigationRouteContext } from '@react-navigation/native';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
 
-import { alethicalExplainers, pagePlayback, type AlethicalExplainer } from '../../lib/policyAds';
+import {
+  alethicalExplainers,
+  leftPositions,
+  pagePlayback,
+  type AlethicalExplainer,
+} from '../../lib/policyAds';
+import { pathForRoute } from '../../navigation/webRoutes';
 import { ArrowLinkText, POLICY_AD_CSS, PolicyAdPlayer } from './PolicyAdPlayer';
 import { useSectionLanding } from './useSectionLanding';
 
@@ -58,6 +65,45 @@ function ExplainerRow({ item }: { item: AlethicalExplainer }) {
   const videoRef = useRef<FullscreenVideo | null>(null);
   const playRef = useRef<HTMLButtonElement | null>(null);
 
+  // The app keeps a page drawn under the next one and Back draws it again, so the place
+  // a reader left an explainer is kept by page address and handed to the new row, as a
+  // paid ad's player does. Back finds it paused there; Play carries on from there.
+  const navigation = useContext(NavigationContext);
+  const route = useContext(NavigationRouteContext);
+  const page = route
+    ? pathForRoute({ name: route.name as never, params: route.params as Record<string, unknown> })
+    : null;
+  const resumeAt = useRef<number | null>(null);
+  if (page !== null && resumeAt.current === null)
+    resumeAt.current = leftPositions.take(page, item.video) ?? -1;
+  useEffect(() => {
+    const node = videoRef.current;
+    const at = resumeAt.current ?? -1;
+    // Before the video loads this sets where it starts; the getter reports it too.
+    if (node && at > 0) node.currentTime = at;
+    resumeAt.current = -1;
+  }, []);
+  useEffect(() => {
+    if (!navigation || page === null) return;
+    const leave = () => {
+      const node = videoRef.current;
+      if (!node) return;
+      if (!node.ended) leftPositions.remember(page, item.video, node.currentTime);
+      node.pause();
+    };
+    const unsubscribe = navigation.addListener('blur', leave);
+    // Shown again without a redraw, the row still holds its place itself.
+    const unsubscribeFocus = navigation.addListener('focus', () => {
+      leftPositions.take(page, item.video);
+    });
+    return () => {
+      unsubscribe();
+      unsubscribeFocus();
+      // Leaving by redrawing the whole app (as Back does) removes the page without a blur.
+      if (videoRef.current && !videoRef.current.paused) leave();
+    };
+  }, [navigation, page, item.video]);
+
   useEffect(
     () =>
       pagePlayback.register(id, () => {
@@ -81,10 +127,17 @@ function ExplainerRow({ item }: { item: AlethicalExplainer }) {
       if (wasFull && !full) back();
       wasFull = full;
     };
+    // Hiding the page (another tab, a minimized window) pauses it where it is, as a paid
+    // ad does; showing the page again never starts it.
+    const hide = () => {
+      if (document.visibilityState === 'hidden') node.pause();
+    };
     document.addEventListener('fullscreenchange', sync);
+    document.addEventListener('visibilitychange', hide);
     node.addEventListener('webkitendfullscreen', back);
     return () => {
       document.removeEventListener('fullscreenchange', sync);
+      document.removeEventListener('visibilitychange', hide);
       node.removeEventListener('webkitendfullscreen', back);
     };
   }, []);

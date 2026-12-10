@@ -40,6 +40,25 @@ async function playFor(button: Locator) {
   return src;
 }
 
+/** The HF 5162 explainer with this title: its Play and the video Play fills the screen with. */
+const explainer = (page: Page, title: string) => {
+  const row = page.locator('.bx-item').filter({ has: page.getByRole('heading', { name: title }) });
+  return {
+    button: row.getByRole('button', { name: `Play ${title}` }),
+    video: row.locator('video'),
+  };
+};
+
+/** Presses an explainer's Play and waits until its full-screen video has run past 1 second. */
+async function playExplainer(page: Page, title: string) {
+  const { button, video } = explainer(page, title);
+  await button.scrollIntoViewIfNeeded();
+  await button.click();
+  await expect.poll(() => video.evaluate((node) => document.fullscreenElement === node)).toBe(true);
+  await expect.poll(() => at(video)).toBeGreaterThan(1);
+  return (await video.getAttribute('src'))!;
+}
+
 /** Play, follow a record link, come Back: paused throughout, at the same place. */
 async function leaveAndReturn(page: Page, path: string, button: Locator, leave: Locator) {
   const src = await playFor(button);
@@ -75,11 +94,33 @@ for (const [name, viewport] of [
   test.describe(`${name} ${viewport.width}`, () => {
     test.use({ viewport });
 
-    test('a bill explainer pauses when a placement record opens', async ({ page }) => {
+    test('a bill explainer stays paused through full screen, a placement record and Back', async ({
+      page,
+    }) => {
+      // An explainer plays full screen, so the reader leaves full screen (which pauses
+      // it) before they can open anything else on the page.
       await page.goto(BILL);
-      const button = page.getByRole('button', { name: 'Play Borrowing costs' });
-      const leave = page.locator(`.pa-paid-section .pa-card ${RECORD_LINK}`).first();
-      await leaveAndReturn(page, BILL, button, leave);
+      const { video } = explainer(page, 'Borrowing costs');
+      const src = await playExplainer(page, 'Borrowing costs');
+      await page.evaluate(() => document.exitFullscreen());
+      await expect.poll(() => playing(page)).toEqual([]);
+      const left = await at(video);
+      await page.locator(`.pa-paid-section .pa-card ${RECORD_LINK}`).first().click();
+      await page.waitForURL(/\/placements\/\d+$/);
+      await page.waitForTimeout(1500);
+      expect(await playing(page), 'nothing plays after leaving').toEqual([]);
+
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`${BILL}$`));
+      const again = videoBySrc(page, src);
+      await expect.poll(() => at(again), 'Back finds the same place').toBeCloseTo(left, 1);
+      await page.waitForTimeout(2000);
+      expect(await playing(page), 'nothing plays after Back').toEqual([]);
+
+      // The reader chooses Play, and it carries on from there, full screen.
+      await explainer(page, 'Borrowing costs').button.click();
+      await expect.poll(() => at(again)).toBeGreaterThan(left + 0.5);
+      console.log(`${BILL}: explainer left at ${left.toFixed(1)}s, paused after Back`);
     });
 
     test('a bill ad pauses when its placement record opens', async ({ page }) => {
@@ -105,7 +146,7 @@ for (const [name, viewport] of [
 
     test('a video pauses when the page is hidden and stays paused when shown', async ({ page }) => {
       await page.goto(BILL);
-      const src = await playFor(page.getByRole('button', { name: 'Play Borrowing costs' }));
+      const src = await playExplainer(page, 'Borrowing costs');
       // Headless browsers never hide a tab, so the browser's own signal is sent here.
       const show = (state: 'hidden' | 'visible') =>
         page.evaluate((state) => {

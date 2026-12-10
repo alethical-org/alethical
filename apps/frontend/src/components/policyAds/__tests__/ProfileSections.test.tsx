@@ -290,6 +290,28 @@ describe('the HF 5162 explainers near the top of the bill page', () => {
     expect(panel.hidden).toBe(false);
   });
 
+  it('pauses a playing explainer when the page is hidden, and never restarts it', async () => {
+    await render(<BillExplainers billId="94-2026-HF5162" />);
+    const videos = [...host.querySelectorAll('video')];
+    const pause = videos.map((video) => vi.spyOn(video, 'pause').mockImplementation(() => {}));
+    const play = videos.map((video) => vi.spyOn(video, 'play'));
+    const setVisibility = (state: 'hidden' | 'visible') => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    };
+    try {
+      setVisibility('hidden');
+      pause.forEach((spy) => expect(spy).toHaveBeenCalledTimes(1));
+      setVisibility('visible');
+      pause.forEach((spy) => expect(spy).toHaveBeenCalledTimes(1));
+      play.forEach((spy) => expect(spy).not.toHaveBeenCalled());
+    } finally {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    }
+  });
+
   it('draws nothing on any other bill', async () => {
     await render(<BillExplainers billId="94-2026-SF5162" />);
     expect(host.innerHTML).toBe('');

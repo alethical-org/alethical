@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// The profile Contact us and Report this links open the contact form with editable words
+// The legislator claim button and Report this links open the contact form with editable words
 // read from the profile's own records. Runs against the policy ads test backend and its
 // seeded data (scripts/policy_ads_local_test_data.py), which gives each test profile 2
 // positions under the same issue. Nothing is ever sent: the check fails if the form
@@ -89,21 +89,21 @@ for (const [name, viewport] of [
       });
     }
 
-    test('the legislator Contact us names the profile; the footer link stays blank', async ({
+    test('the legislator claim button names the profile; the footer link stays blank', async ({
       page,
     }) => {
       const sent = forbidSending(page);
       await page.goto(LEGISLATOR);
-      const link = page.locator('a.pc-link');
+      const link = page.locator('[data-legislator-claim] a.rq-button:visible');
       await expect(link).toHaveAttribute(
         'href',
         '/about/contact?purpose=legislator-profile&legislator=e2e-test-legislator',
       );
       await link.click();
       await page.waitForURL((url) => url.pathname === '/about/contact');
-      await expect(subject(page)).toHaveValue(/^Positions or video for .+’s profile$/);
+      await expect(subject(page)).toHaveValue(/^Claim or update .+’s profile$/);
       await expect(message(page)).toHaveValue(
-        /^I’d like to add positions or a video to .+’s profile: https:\/\/alethical\.com\/legislators\/e2e-test-legislator\. I’m writing from the official legislative email address\.$/,
+        /^I’m writing from .+’s official legislative email address about this profile: https:\/\/alethical\.com\/legislators\/e2e-test-legislator\. I’d like to:$/,
       );
       // Both fields stay editable.
       await subject(page).fill('My own subject');
