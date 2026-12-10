@@ -99,7 +99,7 @@ fills a written position's payer from its author, as an individual).
 | --- | --- |
 | `policy_ad_request` | 1 customer request: owner (the Alethical.AI account's verified subject), type, status, current revision number, approved revision number |
 | `policy_ad_revision` | 1 immutable submitted version: cited bill, version, section, jurisdiction, session, source link, position; or profile; message; print format; payer and sponsor type; written-position byline (name, organization); private review contact and its optional other way to reach them; attached file ids; for a video ad prepared by an admin, the public wording, video, caption file and time it was prepared |
-| `policy_ad_event` | The review history, append-only: submitted, resubmitted, approved, changes requested (note the customer reads), declined (reason the customer reads), suspended (reason recorded for admins), placement updated, prepared (an admin set a video ad's wording and video). The customer's history leaves out placement updated and prepared |
+| `policy_ad_event` | The review history, append-only: submitted, resubmitted, approved, changes requested (note the customer reads), declined (reason the customer reads), suspended (reason recorded for admins only: the customer sees the status "Suspended", and staff follow up by email), placement updated, prepared (an admin set a video ad's wording and video). The customer's history leaves out placement updated and prepared |
 | `policy_ad_placement` | The dated public record of 1 approved revision: placement number (starts at 1001), first and last day, amount paid (cents, empty until recorded), suspended or withdrawn time |
 | `policy_ad_daily_count` | Times shown and times opened, per placement per Minnesota day |
 | `policy_ad_file` | A customer's uploaded file: kind (supporting, video), name, type, size, SHA-256, private storage key |
@@ -192,7 +192,7 @@ the existing bill search. Each list row and the request itself carry `placement`
 | `POST /admin/policy-ads/requests/{id}/review` | `approve` (optional first day, last day, amount paid), `request_changes` (note required), `decline` (reason required); needs `expected_revision` |
 | `POST /admin/policy-ads/requests/{id}/files?kind=video\|captions&filename=` | Upload the prepared video or caption file for a customer's video ad, as the raw request body (201) |
 | `POST /admin/policy-ads/requests/{id}/prepare` | Set a video ad's public wording, with an optional video and caption file (no video: text only); a new revision that goes back to review; refused with 409 `policy-ads-live` once the placement has started; needs `expected_revision` |
-| `POST /admin/policy-ads/requests/{id}/suspend` | Suspend a scheduled or running ad with a recorded reason; refused with 409 once it has ended, so its record keeps its own status and stopped date |
+| `POST /admin/policy-ads/requests/{id}/suspend` | Suspend a scheduled or running ad with a reason only admins read; refused with 409 once it has ended, so its record keeps its own status and stopped date |
 | `PATCH /admin/policy-ads/placements/{number}` | Set first day, last day or amount paid (refused for a written position, which has none); approval never starts a paid ad, because price and payment are arranged after approval, so an approved ad stays scheduled until staff set its first day here; a placement that has started keeps its first day, and a stopped placement's dates stay as they ran, so a record the public has seen cannot be hidden |
 | `GET /admin/policy-ads/files/{id}` | A 5-minute link to any request's file |
 | `GET /admin/policy-ads/settings` | The current value of every open setting (§5) |
@@ -236,7 +236,6 @@ safer side, and an unrecognised value falls back to the default.
 | --- | --- | --- | --- |
 | Whether Alethical checks a legislator's own video before it shows | `POLICY_ADS_OWN_VIDEO_REVIEW` | `required`: held until an admin approves, and held again whenever its file, caption file or transcript changes | `none`: public on upload |
 | How captions reach that video | `POLICY_ADS_OWN_VIDEO_CAPTIONS` | `optional_file`: the owner may add a caption file | `required_file`: not public until a caption file is added |
-| Whether a customer sees a suspension reason | `POLICY_ADS_SHOW_SUSPENSION_REASON` | `false`: status "Suspended" only | `true` |
 | Whether an ended or suspended placement's record keeps the ad playable | `POLICY_ADS_ENDED_PLACEMENT_PLAYABLE` | `false`: the record identifies the ad (message, payer, dates) without a player | `true` |
 | Print ad format | none | Free text on the request (`print_format`) | A structured format once chosen |
 | Who may submit free written positions | `POLICY_ADS_WRITTEN_POSITIONS_FROM` | `reviewed_requests`: Alethical.AI requests through admin review | Any other source needs its own submission route first |
