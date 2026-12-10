@@ -2378,7 +2378,7 @@ and the loaded `/privacy` screen. It describes profile claim evidence and histor
 Resend's separate request/decision notifications, current confirmed recipients,
 and account deletion without implying that official public records are deleted
 with a campaign account. Other legal terms and traffic/account policies remain
-unchanged. [How Find My Candidates works](../product-onboarding/find-my-candidates-guide.md)
+unchanged. [How the Find candidates page works](../product-onboarding/find-my-candidates-guide.md)
 owns the detailed public record, review, source recheck and notification behavior.
 
 ## Private political mail demo

@@ -15,7 +15,7 @@ service without treating an election win as proof of service. Candidates have
 public records before requesting campaign access. Official research survives a
 lost election or deletion of a campaign account. Private claim evidence and
 campaign statement history retain the account-deletion protections in
-[How Find My Candidates works](../product-onboarding/find-my-candidates-guide.md).
+[How the Find candidates page works](../product-onboarding/find-my-candidates-guide.md).
 
 Articles and debates remain a later intake phase. This release does not add
 promise scoring, paid candidate services, an all-office directory or a redesign
@@ -269,7 +269,7 @@ source area, black claim buttons) shipped earlier in
 [pull request 2577](https://github.com/alethical-org/alethical/pull/2577) and
 [pull request 2582](https://github.com/alethical-org/alethical/pull/2582); this round
 re-verifies them and builds the remaining delta. The behaviour now lives in
-[How Find My Candidates works](../product-onboarding/find-my-candidates-guide.md).
+[How the Find candidates page works](../product-onboarding/find-my-candidates-guide.md).
 A private comparison record lists one entry per requirement; an independent review
 accepted it before implementation.
 

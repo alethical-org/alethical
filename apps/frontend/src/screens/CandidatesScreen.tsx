@@ -38,7 +38,7 @@ export function CandidatesScreen(props: RootScreenProps<'Candidates'>) {
     '/candidates',
     displayed?.results.resultsAvailable
       ? `Election results · ${candidateElectionLabel(displayed.election)} · ${candidateDate(displayed.election.date)} | Alethical`
-      : 'Find My Candidates | Alethical',
+      : 'Find candidates | Alethical',
   );
   if (__DEV__ && candidatePreviewEnabled() && Preview)
     return (

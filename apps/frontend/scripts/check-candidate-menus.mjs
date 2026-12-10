@@ -82,7 +82,7 @@ async function arrive(page, surface) {
     await page
       .getByRole('combobox', { name: 'Full street address', exact: true })
       .fill(results.matchedAddress);
-    await page.getByRole('button', { name: 'Find my candidates', exact: true }).click();
+    await page.getByRole('button', { name: 'Find', exact: true }).click();
     await page.getByText(candidate.name, { exact: true }).waitFor();
   }
   await page.evaluate(() => document.fonts.ready);
@@ -164,7 +164,7 @@ try {
       await menu.waitFor({ state: 'hidden' });
       assert.match(await picker.textContent(), /Special election/);
       await picker.tap();
-      await page.getByRole('heading', { name: 'Find my candidates', exact: true }).tap();
+      await page.getByRole('heading', { name: 'Find candidates', exact: true }).tap();
       await menu.waitFor({ state: 'hidden' });
       await page.getByRole('button', { name: 'Open menu', exact: true }).tap();
       // The phone drawer is portalled after the underlying footer link.

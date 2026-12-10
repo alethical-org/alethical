@@ -95,7 +95,7 @@ it('uses a matched election’s filed candidate name and registers the served pe
 });
 it('does not trust a candidate identifier outside this person’s election records', async () => {
   await render({ fromCandidateId: 'unrelated-candidate' });
-  expectReturn('Find my candidates', '/candidates');
+  expectReturn('Find candidates', '/candidates');
 });
 it('uses a safe legislator list when the served legislator display name is unknown', async () => {
   await render({ fromLegislatorSlug: 'served-legislator' });
@@ -109,7 +109,7 @@ it('uses the actual served legislator name when the matching public profile is k
 it('keeps a named safe return while the person record is still loading', async () => {
   getPersonRecord.mockReturnValue(new Promise(() => {}));
   await render({ fromCandidateId: 'served-candidate' });
-  expectReturn('Find my candidates', '/candidates');
+  expectReturn('Find candidates', '/candidates');
 });
 
 it('forgets a previously loaded person name when a later visit confirms the record is missing', async () => {
@@ -130,5 +130,5 @@ it('retains a previously loaded person name when a later visit has a temporary n
   await render();
   expect(host.textContent).toContain('Person profile is unavailable');
   expect(returnPageName(`/people/${person.id}`)).toBe('Public Person');
-  expectReturn('Find my candidates', '/candidates');
+  expectReturn('Find candidates', '/candidates');
 });

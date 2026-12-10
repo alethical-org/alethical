@@ -648,7 +648,7 @@ recommendation surface · admin tooling depth.
 > connects full street addresses to Minnesota's official November ballot records.
 > Election-specific public profiles, manually reviewed ownership requests and clearly
 > attributed campaign statements are in the candidate lookup build. Source coverage
-> limits remain visible. [How Find My Candidates works](find-my-candidates-guide.md)
+> limits remain visible. [How the Find candidates page works](find-my-candidates-guide.md)
 > owns current behavior; the [candidate lookup build and release plan](../implementation/candidate-lookup-build-plan.md)
 > owns source evidence and release history. Candidate-specific paid tools remain later.
 > This does not add campaign promise tracking or promise-versus-vote scoring.

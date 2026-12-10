@@ -138,7 +138,7 @@ it('shows the public unavailable state without collecting an address or calling 
     ),
   );
   await flush();
-  expect(host.textContent).toContain('Find my candidates');
+  expect(host.textContent).toContain('Find candidates');
   expect(host.textContent).toContain('Records for upcoming elections are not available yet');
   expect(host.querySelector('textarea, [role="combobox"]')).toBeNull();
   expect(host.querySelector('a[href*="/candidates/"]')).toBeNull();
@@ -776,7 +776,7 @@ it('keeps confirmed service distinct, links the same legislator and removes fail
   expect(host.textContent).not.toContain('Formerly served as');
   expect(host.querySelector('a[href="/legislators/sample-person"]')).toBeTruthy();
 });
-it('shows a reelection office once and keeps a safe Back to Find my candidates link on direct entry', () => {
+it('shows a reelection office once and keeps a safe Back to Find candidates link on direct entry', () => {
   act(() =>
     root.render(
       <CandidateProfileContent
@@ -803,9 +803,9 @@ it('shows a reelection office once and keeps a safe Back to Find my candidates l
   );
   expect(host.textContent).toContain('Running for reelection');
   expect(host.textContent!.match(/State Senator/g)).toHaveLength(1);
-  const back = host.querySelector<HTMLAnchorElement>('a[aria-label="Back to Find my candidates"]');
+  const back = host.querySelector<HTMLAnchorElement>('a[aria-label="Back to Find candidates"]');
   expect(back?.getAttribute('href')).toBe('/candidates');
-  expect(back?.textContent).toBe('Back to Find my candidates');
+  expect(back?.textContent).toBe('Back to Find candidates');
   expect(back?.querySelector('svg path')?.getAttribute('d')).toBe('M15 5 L8 12 L15 19');
   expect(host.textContent).not.toContain('Back to candidates');
 });

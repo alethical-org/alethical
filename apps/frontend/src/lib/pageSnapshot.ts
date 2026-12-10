@@ -503,7 +503,7 @@ export function homePageSnapshot(): PageSnapshot {
     sections: [
       ...HOME_TASKS.map((task) => ({
         heading: task.title,
-        body: [task.body],
+        body: task.body ? [task.body] : [],
         items: [{ label: task.cta, href: task.href }],
       })),
       {
@@ -2944,7 +2944,7 @@ function renderHomeSnapshot(snapshot: PageSnapshot): string {
       return (
         `<a class="ph-task" href="${escapeHtml(action?.href ?? '')}">` +
         `<h2>${escapeHtml(task.heading ?? '')}</h2>` +
-        `<span class="ph-task-body">${escapeHtml(task.body?.[0] ?? '')}</span>` +
+        (task.body?.[0] ? `<span class="ph-task-body">${escapeHtml(task.body[0])}</span>` : '') +
         `<span class="ph-task-action"><span class="ph-green-button"><span>${escapeHtml(action?.label ?? '')}</span><span aria-hidden="true">→</span></span></span>` +
         '</a>'
       );

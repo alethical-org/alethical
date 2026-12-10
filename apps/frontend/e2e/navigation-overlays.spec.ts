@@ -38,7 +38,7 @@ for (const width of [1100, 1440, 1680]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/candidates');
       await expect(
-        page.getByRole('heading', { name: 'Find my candidates', exact: true }),
+        page.getByRole('heading', { name: 'Find candidates', exact: true }),
       ).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await expect(page.getByRole('button', { name: 'Find', exact: true })).toBeEnabled();
@@ -51,7 +51,7 @@ for (const width of [1100, 1440, 1680]) {
           ? [
               /Bills and votes Read/,
               /Legislators Look up/,
-              /Find my candidates NEW/,
+              /Find candidates NEW/,
               /Find my legislators Enter/,
             ]
           : [/^About us$/, /^Campaign services$/, /^Contact us$/];
@@ -110,7 +110,7 @@ test('candidate menus retain keyboard access, Escape and outside dismissal', asy
   await expect(trigger).toBeFocused();
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   await trigger.click();
-  await page.getByRole('heading', { name: 'Find my candidates', exact: true }).click();
+  await page.getByRole('heading', { name: 'Find candidates', exact: true }).click();
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
 });
 

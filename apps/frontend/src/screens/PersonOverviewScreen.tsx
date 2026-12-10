@@ -7,6 +7,7 @@ import {
   CandidateButton,
   CandidateNotice,
   candidateText,
+  CANDIDATE_PAGE_MAX_WIDTH,
 } from '../components/candidates/CandidateControls';
 import { PersonOverviewContent } from '../components/candidates/PersonOverviewContent';
 import { GoBackLink } from '../components/GoBackLink';
@@ -75,7 +76,7 @@ export function PersonOverviewScreen({ navigation, route }: RootScreenProps<'Per
     ? `${candidateReturn.name}’s candidate profile`
     : validLegislatorReturn
       ? (legislatorReturnName ?? 'Search legislators')
-      : 'Find my candidates';
+      : 'Find candidates';
   const onBack = () =>
     candidateReturn
       ? navigation.navigate('CandidateProfile', { candidateId: candidateReturn.candidateId })
@@ -108,9 +109,17 @@ export function PersonOverviewScreen({ navigation, route }: RootScreenProps<'Per
             }
           />
         ) : (
-          <View style={{ padding: 32, maxWidth: 760, width: '100%', alignSelf: 'center', flex: 1 }}>
+          <View
+            style={{
+              padding: 32,
+              maxWidth: CANDIDATE_PAGE_MAX_WIDTH,
+              width: '100%',
+              alignSelf: 'center',
+              flex: 1,
+            }}
+          >
             <GoBackLink
-              destinationName="Find my candidates"
+              destinationName="Find candidates"
               href="/candidates"
               onPress={() => navigation.navigate('Candidates')}
               mobile={isMobile}

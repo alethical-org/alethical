@@ -383,7 +383,7 @@ describe('AuthProvider session races', () => {
                 navigate();
               }}
             >
-              Find my candidates
+              Find candidates
             </a>
             <input aria-label="Unsent address" defaultValue="350 S 5th St, Minneapolis, MN 55415" />
           </AuthProvider>,

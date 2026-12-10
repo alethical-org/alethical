@@ -5,7 +5,7 @@
 **Net:** The complete public candidate lookup, claim review and campaign statement
 workflow is implemented. [Issue 147](https://github.com/alethical-org/alethical/issues/147)
 records the hosted checks and live release evidence. The original preview remains `http://localhost:19047/candidates`.
-The current behavior is owned by [How Find My Candidates works](../product-onboarding/find-my-candidates-guide.md).
+The current behavior is owned by [How the Find candidates page works](../product-onboarding/find-my-candidates-guide.md).
 
 The dated sections below retain the earlier decisions and checkpoints. The approved
 complete working feature supersedes the earlier interim stops;
@@ -22,9 +22,9 @@ and review. Providing the Design prompt does not send it to Design.
 
 The later 30 September scope revision approves the public `/candidates`
 destination and removal of private labeling.
-The navigation's **Find my candidates** link goes to `/candidates`; the separate
-navigation task owns that integration. The accepted `/candidates` title remains
-**Find My Candidates**. The public destination must not collect an address before a
+The navigation's **Find candidates** link goes to `/candidates`; the separate
+navigation task owns that integration. The page heading and browser title use the
+same name, **Find candidates**. The public destination must not collect an address before a
 real service is connected or substitute illustrative records for real candidates.
 Development review retains **ILLUSTRATIVE DATA** so examples cannot be mistaken for
 official records. Earlier private-release boundaries below are dated history, not a
@@ -51,8 +51,8 @@ the older saved requirements do not settle candidate claim verification.
 
 The homepage and navigation have separate active design work. This branch does not
 edit their components while that work continues. The candidate destination is
-`/candidates`, plural. The homepage candidate button uses **Find My Candidates**;
-the Search menu row uses **Find my candidates**. Homepage address handoff and working
+`/candidates`, plural. The homepage candidate button, the Search menu row and
+the page heading all use **Find candidates**. Homepage address handoff and working
 lookup remain future integration. The separate navigation work owns the latest menu
 layout and supporting text. The older planned `/search/candidates` entry remains inactive.
 
@@ -65,7 +65,7 @@ layout and supporting text. The older planned `/search/candidates` entry remains
 | Temporary browser search state                                   | `candidate_search_state` helper | Now                                                               | Old responses cannot replace newer searches; retry retains coherent results; clearing removes private state               |
 | Source review, integration, documentation and independent review | Current task                    | Each result                                                       | Read actual source and code; focused checks; safe release of dormant foundation                                           |
 | Public `/candidates` destination                                 | Current task                    | Approved by the later destination-scope revision                           | Production route and HTTP response succeed; truthful unavailable notice, official link, no address collection or examples |
-| Navigation link to `/candidates`                                 | Separate navigation task        | Its authorized navigation build                                   | Find my candidates opens the public destination                                                                           |
+| Navigation link to `/candidates`                                 | Separate navigation task        | Its authorized navigation build                                   | Find candidates opens the public destination                                                                           |
 | Real search/results and homepage address handoff                 | Current task                    | Reviewed drawings and source contract                             | Desktop/phone browser journeys; keyboard, slow/failure/retry and privacy checks                                           |
 | Candidate profiles and claim management                          | Current task                    | Profile/claim design review and settled identity/evidence rules   | Public record remains immutable; account separation and claim-review checks                                               |
 | Real candidate-data activation                                   | Current task                    | Local coverage, source retention, freshness and end-to-end checks | Live supported-address lookup produces sourced candidates and honest gaps                                                 |
@@ -347,7 +347,7 @@ continues to exclude the example-record module. This checkpoint describes the bu
 underway; it is not evidence of deployment. The current release still needs normal
 tests, production-export checks, hosted checks, deployment and live acceptance.
 
-The [Find My Candidates guide](../product-onboarding/find-my-candidates-guide.md)
+The [Find candidates guide](../product-onboarding/find-my-candidates-guide.md)
 describes the public destination, official ballot link, current source-connection
 limit, review states and address handling. The latest source research and future live
 integration must update this checkpoint without rewriting the dated earlier release.

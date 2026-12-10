@@ -3,7 +3,13 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useResponsive } from '../../hooks/useResponsive';
 import { GoBackLink } from '../GoBackLink';
-import { CandidateLink, candidateDate, candidateText, safeCandidateUrl } from './CandidateControls';
+import {
+  CANDIDATE_PAGE_MAX_WIDTH,
+  CandidateLink,
+  candidateDate,
+  candidateText,
+  safeCandidateUrl,
+} from './CandidateControls';
 import { candidateElectionLabel, candidateOfficeLabel, areaLabel } from './CandidateResultsContent';
 import type { CandidateProfileRecord } from './types';
 import { PERSON_RECORD_COPY } from '../../lib/personRecords';
@@ -95,7 +101,7 @@ export function CandidateProfileContent({
     >
       <View style={styles.content}>
         <GoBackLink
-          destinationName="Find my candidates"
+          destinationName="Find candidates"
           href="/candidates"
           onPress={onBack}
           mobile={isMobile}
@@ -365,7 +371,7 @@ export function CandidateProfileContent({
 }
 const styles = StyleSheet.create({
   page: { paddingBottom: 56, width: '100%' },
-  content: { maxWidth: 760, width: '100%', alignSelf: 'center' },
+  content: { maxWidth: CANDIDATE_PAGE_MAX_WIDTH, width: '100%', alignSelf: 'center' },
   label: { ...candidateText.body, fontSize: 14.5, fontWeight: '700', marginBottom: 2 },
   legislator: {
     marginTop: 18,

@@ -648,7 +648,7 @@ new pages, edits to existing pages, loading/error states and the first HTML resp
   parent. Never guess a parent by removing address segments, trust outside history, or
   turn a person/candidate identifier or slug into a display name.
 - Use 1 stable name for each destination, including filtered searches: **Back to Search
-  bills**, **Back to Search legislators**, **Back to Find my candidates**, and **Back to
+  bills**, **Back to Search legislators**, **Back to Find candidates**, and **Back to
   money search**. Filters remain in the permitted address/state, not in a second name for
   that page. The money search includes lobbying, so its return label does not narrow it
   to campaign money.

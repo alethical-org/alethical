@@ -9,6 +9,7 @@ import {
   CandidateButton,
   CandidateNotice,
   candidateText,
+  CANDIDATE_PAGE_MAX_WIDTH,
 } from '../components/candidates/CandidateControls';
 import type { CandidateProfileRecord } from '../components/candidates/types';
 import { isNotFoundError } from '../data/api';
@@ -138,9 +139,17 @@ export function CandidateProfileScreen(props: RootScreenProps<'CandidateProfile'
             <ProfilePolicyAdsSection kind="candidate" id={current.record.candidate.id} />
           </CandidateProfileContent>
         ) : (
-          <View style={{ padding: 32, maxWidth: 760, width: '100%', alignSelf: 'center', flex: 1 }}>
+          <View
+            style={{
+              padding: 32,
+              maxWidth: CANDIDATE_PAGE_MAX_WIDTH,
+              width: '100%',
+              alignSelf: 'center',
+              flex: 1,
+            }}
+          >
             <GoBackLink
-              destinationName="Find my candidates"
+              destinationName="Find candidates"
               href="/candidates"
               onPress={returnToCandidates}
               mobile={isMobile}

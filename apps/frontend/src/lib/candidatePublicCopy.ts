@@ -1,7 +1,7 @@
 import type { CandidateElection } from '../components/candidates/types';
 
 export const CANDIDATE_LOOKUP_COPY = {
-  heading: 'Find my candidates',
+  heading: 'Find candidates',
   intro: 'Explore candidates on the ballot where you live in Minnesota',
   addressLabel: 'Full street address',
   addressHelp: 'A city or ZIP code alone cannot identify your local races',

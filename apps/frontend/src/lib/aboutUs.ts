@@ -109,7 +109,7 @@ export const ABOUT_PLATFORM_ITEMS = [
     href: '/find-my-legislator',
   },
   {
-    title: 'Find my candidates',
+    title: 'Find candidates',
     body: 'Find candidates in Minnesota races where you live, using official election records',
     destination: 'candidates',
     href: '/candidates',

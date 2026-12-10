@@ -17,6 +17,7 @@ import {
   CandidateNotice,
   candidateDate,
   candidateText,
+  CANDIDATE_PROSE_MAX_WIDTH,
 } from './CandidateControls';
 
 export function ResearchItem({ item, inset }: { item: PersonResearchRecord; inset: number }) {
@@ -74,7 +75,10 @@ export function ResearchItem({ item, inset }: { item: PersonResearchRecord; inse
       <Text
         accessibilityRole="header"
         aria-level={3}
-        style={[candidateText.strong, { fontSize: 17, lineHeight: 23, marginTop: 6 }]}
+        style={[
+          candidateText.strong,
+          { fontSize: 17, lineHeight: 23, marginTop: 6, maxWidth: CANDIDATE_PROSE_MAX_WIDTH },
+        ]}
       >
         {item.title}
       </Text>
@@ -91,7 +95,9 @@ export function ResearchItem({ item, inset }: { item: PersonResearchRecord; inse
           </Text>
         ) : null}
       </View>
-      <Text style={[candidateText.body, { fontSize: 15 }]}>{researchContextLabel(item)}</Text>
+      <Text style={[candidateText.body, { fontSize: 15, maxWidth: CANDIDATE_PROSE_MAX_WIDTH }]}>
+        {researchContextLabel(item)}
+      </Text>
       {status ? (
         <View
           style={{
@@ -109,7 +115,9 @@ export function ResearchItem({ item, inset }: { item: PersonResearchRecord; inse
             {item.correctionDate ? ` · ${candidateDate(item.correctionDate)}` : ''}
           </Text>
           {item.correctionNote ? (
-            <Text style={candidateText.body}>{item.correctionNote}</Text>
+            <Text style={[candidateText.body, { maxWidth: CANDIDATE_PROSE_MAX_WIDTH }]}>
+              {item.correctionNote}
+            </Text>
           ) : null}
         </View>
       ) : null}
