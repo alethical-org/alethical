@@ -104,6 +104,24 @@ async function fixture(page: Page, role: 'candidate' | 'admin' | 'check-admin' =
     const path = url.pathname;
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204 });
     if (path === '/api/v1/site-metrics/events') return route.fulfill({ status: 204 });
+    // The profile's own sections (written positions, their issue list and paid ads) answer, so their
+    // own error and Try again never stand beside the claim states these tests check.
+    if (path === `/api/v1/profiles/candidate/${candidateId}/own-content`)
+      return route.fulfill({
+        json: {
+          data: { profile: { kind: 'candidate', id: candidateId }, positions: [], own_video: null },
+        },
+      });
+    if (path === `/api/v1/profiles/candidate/${candidateId}/policy-ads`)
+      return route.fulfill({
+        json: { data: { profile: { kind: 'candidate', id: candidateId }, policy_ads: [] } },
+      });
+    if (path === '/api/v1/policy-areas')
+      return route.fulfill({ json: { data: [{ name: 'Education', bill_count: 1 }] } });
+    if (path === `/api/v1/me/profile-content/candidate/${candidateId}`)
+      return route.fulfill({
+        json: { data: { profile: { kind: 'candidate', id: candidateId }, positions: [] } },
+      });
     if (path === '/auth/v1/user') return route.fulfill({ json: user });
     if (path === '/auth/v1/logout') return route.fulfill({ status: 204 });
     if (request.method() !== 'GET') {
@@ -250,7 +268,7 @@ for (const width of [390, 1280]) {
     api.state.handlers.set(claimPath, (route) => route.fulfill({ status: 503, json: {} }));
     await Promise.all(held.map((route) => route.fulfill({ status: 503, json: {} })));
     await expect(
-      page.getByText('We couldn’t load your profile claim status', { exact: true }),
+      page.getByText('Couldn’t load your profile claim status', { exact: true }),
     ).toBeVisible();
     await screenshot(page, info, 'profile-status-failure');
     api.restore(claimPath);
@@ -306,7 +324,7 @@ test.describe('phone touch', () => {
     await api.state.writes[0].route.fulfill({ status: 503, json: {} });
     await expect(
       page.getByText(
-        'We couldn’t confirm whether your profile claim request was submitted. Reload its status before trying again.',
+        'Couldn’t confirm whether your profile claim request was submitted. Reload its status before trying again.',
         { exact: true },
       ),
     ).toBeVisible();
@@ -362,9 +380,7 @@ for (const width of [390, 1280]) {
     await repeatPress(page, busy);
     await expect.poll(() => api.state.writes.length).toBe(1);
     await api.state.writes[0].route.fulfill({ status: 503, json: {} });
-    await expect(
-      page.getByText('We couldn’t complete this request', { exact: true }),
-    ).toBeVisible();
+    await expect(page.getByText('Couldn’t complete this request', { exact: true })).toBeVisible();
     await expect(editor).toHaveValue('Unsaved fictional words that must survive a failed save');
     await expect(editor).toBeEditable();
     // Try again reads what is saved first; the save had not landed, so it is sent once more.
@@ -399,7 +415,7 @@ for (const width of [390, 1280]) {
     await api.state.writes[2].route.fulfill({ status: 503, json: {} });
     await expect(
       page.getByText(
-        'We couldn’t confirm whether your profile claim was given up. Reload its status before trying again.',
+        'Couldn’t confirm whether your profile claim was given up. Reload its status before trying again.',
         { exact: true },
       ),
     ).toBeVisible();
@@ -460,7 +476,7 @@ test('I05 admin list slow failure retry and unknown decision recovery', async ({
   await api.state.writes[0].route.fulfill({ status: 503, json: {} });
   await expect(
     page.getByText(
-      'We couldn’t confirm whether this profile claim decision was saved. Reload the request before trying again.',
+      'Couldn’t confirm whether this profile claim decision was saved. Reload the request before trying again.',
       { exact: true },
     ),
   ).toBeVisible();
@@ -637,7 +653,7 @@ test('I08 administrator permission loading failure retry', async ({ page }, info
   );
   await Promise.all(held.map((route) => route.fulfill({ status: 503, json: {} })));
   await expect(
-    page.getByText('We couldn’t check administrator access', { exact: true }),
+    page.getByText('Couldn’t check administrator access', { exact: true }),
   ).toBeVisible();
   await screenshot(page, info, 'admin-permission-failure');
   api.restore('/api/v1/admin/access');
@@ -679,7 +695,7 @@ test('I09 applicant load retry and unknown withdrawal preserve joint ticket retu
   api.state.handlers.set(claimPath, (route) => route.fulfill({ status: 503, json: {} }));
   await Promise.all(held.map((route) => route.fulfill({ status: 503, json: {} })));
   await expect(
-    page.getByText('We couldn’t load your profile claim status', { exact: true }),
+    page.getByText('Couldn’t load your profile claim status', { exact: true }),
   ).toBeVisible();
   await screenshot(page, info, 'applicant-status-failure');
   api.restore(claimPath);
@@ -700,7 +716,7 @@ test('I09 applicant load retry and unknown withdrawal preserve joint ticket retu
   await api.state.writes[0].route.fulfill({ status: 503, json: {} });
   await expect(
     page.getByText(
-      'We couldn’t confirm whether your profile claim request was withdrawn. Reload its status before trying again.',
+      'Couldn’t confirm whether your profile claim request was withdrawn. Reload its status before trying again.',
       { exact: true },
     ),
   ).toBeVisible();

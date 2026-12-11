@@ -763,6 +763,7 @@ jobs:
           done
           E2E_STATIC_BUILD=1 E2E_BASE_URL=http://127.0.0.1:4173 pnpm exec playwright test \
             e2e/services-print.spec.ts e2e/candidate-record-status.spec.ts \
+            e2e/candidate-features-and-claim-round.spec.ts e2e/profile-claim-interactions.spec.ts \
             e2e/tv-ad-records.spec.ts e2e/event-cards.spec.ts e2e/event-share.spec.ts \
             e2e/footer.spec.ts e2e/contact-side-alignment.spec.ts e2e/home-hero-social.spec.ts \
             e2e/home-hero-still.spec.ts e2e/snapshot-reading-position.spec.ts e2e/font-stand-in.spec.ts \

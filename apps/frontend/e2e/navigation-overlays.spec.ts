@@ -31,7 +31,7 @@ async function expectRowReceivesPointer(row: Locator) {
 }
 
 for (const width of [1100, 1440, 1680]) {
-  for (const menu of ['Search', 'About']) {
+  for (const menu of ['Search', 'More']) {
     test(`${menu} stays above candidate content and accepts pointer selection at ${width}px`, async ({
       page,
     }) => {
@@ -49,18 +49,24 @@ for (const width of [1100, 1440, 1680]) {
       const names =
         menu === 'Search'
           ? [
-              /Bills and votes Read/,
-              /Legislators Look up/,
-              /Find candidates NEW/,
-              /Find my legislators Enter/,
+              /^Find candidates Find your ballot/,
+              /^Legislators Look up/,
+              /^Find my legislators Enter/,
+              /^Bills and votes Read/,
             ]
-          : [/^About us$/, /^Campaign services$/, /^Contact us$/];
+          : [
+              /^Research & reports$/,
+              /^Upload political mail$/,
+              /^Campaign services$/,
+              /^About us$/,
+              /^Contact us$/,
+            ];
       const rows = names.map((name) => trigger.locator('..').getByRole('link', { name }));
       for (const row of rows) await expectRowReceivesPointer(row);
 
       // Cross into the part of the panel covered by the map before this fix,
       // then remain there longer than the existing departure grace period.
-      const target = rows[menu === 'Search' ? 1 : 2];
+      const target = rows[menu === 'Search' ? 1 : 4];
       const box = (await target.boundingBox())!;
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
       await page.waitForTimeout(250);
@@ -77,7 +83,7 @@ test('candidate menus support slow diagonal movement across the trigger-to-panel
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/candidates');
-  for (const menu of ['Search', 'About']) {
+  for (const menu of ['Search', 'More']) {
     const trigger = page.getByRole('button', { name: menu, exact: true });
     await trigger.hover();
     const from = (await trigger.boundingBox())!;
@@ -105,7 +111,8 @@ test('candidate menus retain keyboard access, Escape and outside dismissal', asy
   await trigger.focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: /Bills and votes Read/ })).toBeFocused();
+  // Tab moves into the open panel, onto its first row.
+  await expect(page.getByRole('link', { name: /^Find candidates Find your ballot/ })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
@@ -122,8 +129,8 @@ test('short desktop windows keep menu rows reachable by scrolling and keyboard',
   const trigger = page.getByRole('button', { name: 'Search', exact: true });
   await trigger.hover();
   const before = (await trigger.boundingBox())!;
-  const firstRow = page.getByRole('link', { name: /Bills and votes Read/ });
-  const lastRow = page.getByRole('link', { name: /Find my legislators Enter/ });
+  const firstRow = page.getByRole('link', { name: /^Find candidates Find your ballot/ });
+  const lastRow = page.getByRole('link', { name: /^Bills and votes Read/ });
   await firstRow.hover();
   await page.mouse.wheel(0, 1000);
   await page.waitForTimeout(250);
@@ -149,7 +156,7 @@ test('short desktop windows keep menu rows reachable by scrolling and keyboard',
     })
     .toBeLessThanOrEqual(400);
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/find-my-legislator$/);
+  await expect(page).toHaveURL(/\/bills$/);
 });
 
 test.describe('touch navigation', () => {

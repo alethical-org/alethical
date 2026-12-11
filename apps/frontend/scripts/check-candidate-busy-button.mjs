@@ -1,8 +1,12 @@
 /** Focused browser regression for the 2 approved candidate address submit buttons. */
+// Needs the development candidate preview, whose "Review state" control and illustrative
+// records exist only there (src/screens/CandidatePreviewScreens.tsx). From apps/frontend:
+//   EXPO_PUBLIC_CANDIDATE_LOOKUP_PREVIEW=true PORT=19071 node ./scripts/start-expo.mjs --web --clear
+//   node scripts/check-candidate-busy-button.mjs http://localhost:19071
 import assert from 'node:assert/strict';
 import { chromium, webkit } from '@playwright/test';
 
-const base = process.argv[2] ?? 'http://localhost:19067';
+const base = process.argv[2] ?? 'http://localhost:19071';
 assert(['localhost', '127.0.0.1'].includes(new URL(base).hostname), 'Use the local preview');
 const geometry = (locator) =>
   locator.evaluate((node) => {
@@ -25,6 +29,13 @@ for (const engine of [chromium, webkit]) {
       const field = page.getByLabel('Full street address', { exact: true });
       const ready = page.getByRole('button', { name: 'Find', exact: true });
       const busy = page.getByRole('button', { name: 'Finding…', exact: true });
+      // The suggestion list opens over the controls below the field by design (#2558), and
+      // covers this button while open. Close it as a reader would before clicking Find.
+      const closeSuggestions = async () => {
+        if ((await field.getAttribute('aria-expanded')) !== 'true') return;
+        await field.press('Escape');
+        assert.equal(await field.getAttribute('aria-expanded'), 'false');
+      };
       const verifyBusy = async (before, compact = false) => {
         await busy.waitFor();
         await page.screenshot({
@@ -40,7 +51,13 @@ for (const engine of [chromium, webkit]) {
         assert.equal(await busy.getAttribute('aria-disabled'), 'true');
         assert.equal(await busy.evaluate((node) => node === document.activeElement), true);
         assert.equal(await busy.evaluate((node) => getComputedStyle(node).cursor), 'progress');
-        const spinner = busy.locator('[data-candidate-spinner="true"]');
+        // The compact button also holds a hidden copy of its busy icon and word that only
+        // reserves its width (CandidateControls reserveBusyLabel); the visible copy is last.
+        const spinner = busy.locator('[data-candidate-spinner="true"]').last();
+        assert.equal(
+          await busy.locator('[data-candidate-spinner="true"]').count(),
+          compact ? 2 : 1,
+        );
         assert.equal(
           await spinner.evaluate((node) => getComputedStyle(node).animationDuration),
           '0.8s',
@@ -55,11 +72,11 @@ for (const engine of [chromium, webkit]) {
           .filter({ hasText: /^Finding…$/ });
         assert.equal(await announcements.count(), 1);
         assert.equal(await announcements.evaluate((node) => getComputedStyle(node).width), '1px');
-        assert.equal(await page.getByText('Finding…', { exact: true }).count(), 2);
+        // The button's word, the announcement and, when compact, the hidden width copy.
+        assert.equal(await page.getByText('Finding…', { exact: true }).count(), compact ? 3 : 2);
+        // The reserved message line follows the status announcement and stays empty while busy.
         assert.equal(
-          await busy.evaluate(
-            (node) => node.parentElement.nextElementSibling.nextElementSibling.textContent,
-          ),
+          await announcements.evaluate((node) => node.nextElementSibling?.textContent ?? null),
           '',
         );
         await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -111,6 +128,7 @@ for (const engine of [chromium, webkit]) {
           exact: true,
         })
         .waitFor();
+      await closeSuggestions();
       assert.equal(await ready.getAttribute('aria-disabled'), null);
       await page.mouse.move(1, 1);
       assert.deepEqual(await geometry(ready), compactBefore);
@@ -120,24 +138,47 @@ for (const engine of [chromium, webkit]) {
       await page.getByRole('button', { name: 'Change address', exact: true }).waitFor();
       await page.getByRole('button', { name: 'Change address', exact: true }).click();
       await field.fill('300 Example Street');
+      await closeSuggestions();
       await page.getByLabel('Review state', { exact: true }).selectOption('failure');
-      const failedRacesBefore = await page.locator('.candidate-group-toggle').first().boundingBox();
+      const firstRaces = page.locator('.candidate-group-toggle').first();
+      // The results column's first line: the group filter row, until a line naming the
+      // retained results' election is placed above it.
+      const columnTop = page.getByText('State', { exact: true }).first();
+      const failedRacesBefore = await firstRaces.boundingBox();
+      const columnTopBefore = await columnTop.boundingBox();
       await ready.click();
       await busy.waitFor();
       await page.getByText('Couldn’t update the results', { exact: true }).waitFor();
       assert.equal(await ready.count(), 1);
-      if (width === 1280)
-        assert.deepEqual(
-          await page.locator('.candidate-group-toggle').first().boundingBox(),
-          failedRacesBefore,
-          'Failed address searches keep desktop retained races steady',
+      if (width === 1280) {
+        // On desktop a failed update names the retained results' election above them
+        // (#2561). The races may move down by that 1 line and nothing else.
+        const electionLine = await page
+          .getByText(/^Showing results for State general election/)
+          .evaluateAll((nodes, left) => {
+            const line = nodes.find((node) => node.getBoundingClientRect().x === left);
+            const box = line?.getBoundingClientRect();
+            return box ? { y: box.y, height: box.height } : null;
+          }, failedRacesBefore.x);
+        assert.ok(electionLine && electionLine.height > 0, 'The retained election is named');
+        assert.ok(
+          Math.abs(electionLine.y - columnTopBefore.y) <= 1,
+          'The election line takes the place of the results column top',
         );
+        const columnTopAfter = await columnTop.boundingBox();
+        const racesAfter = await firstRaces.boundingBox();
+        assert.deepEqual(
+          { ...racesAfter, y: racesAfter.y - (columnTopAfter.y - columnTopBefore.y) },
+          failedRacesBefore,
+          'Failed address searches move desktop retained races by the election line only',
+        );
+      }
       await page.getByLabel('Review state', { exact: true }).selectOption('full');
       await page.getByRole('button', { name: 'Try again', exact: true }).click();
       await busy.waitFor();
       if (width === 1280)
         assert.deepEqual(
-          await page.locator('.candidate-group-toggle').first().boundingBox(),
+          await firstRaces.boundingBox(),
           failedRacesBefore,
           'Address retries keep desktop retained races steady',
         );
@@ -157,6 +198,7 @@ for (const engine of [chromium, webkit]) {
       await page.getByLabel('Slow request', { exact: true }).check();
       await page.getByLabel('Review state', { exact: true }).selectOption('failure');
       await field.fill('100 Example Street');
+      await closeSuggestions();
       await ready.click();
       await page.getByText('Candidate results are unavailable', { exact: true }).waitFor();
       const retry = page.getByRole('button', { name: 'Try again', exact: true });

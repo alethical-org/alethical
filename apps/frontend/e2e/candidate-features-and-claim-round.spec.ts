@@ -32,6 +32,11 @@ const record = {
     checkedDate: '2026-10-08',
   },
 };
+// Each return link names the page it goes back to (docs/design/design-principles.md,
+// contextual page-return links).
+const backToFeatures = 'Back to Candidate profile features';
+const backToClaim = `Back to ${record.candidate.name}’s profile claim`;
+const backToProfile = `Back to ${record.candidate.name}’s candidate profile`;
 const claim = {
   id: claimId,
   candidate_id: candidateId,
@@ -61,11 +66,15 @@ const fictionalUser = {
   user_metadata: { full_name: 'Example Browser Applicant' },
   created_at: '2026-01-01T00:00:00Z',
 };
+// A build names its saved sign-in after its sign-in service's host: 127.0.0.1 when a local
+// one is configured, localhost when none is (as in CI's build). Both are written so the
+// fictional session works on either.
+const authStorageKeys = ['sb-127-auth-token', 'sb-localhost-auth-token'];
 /** Sign in or out the way the sign-in library tells this browser's tabs about it: the saved
  * session plus its same-site tab message. Fictional, local, and no request leaves the page. */
 async function announceSignIn(page: Page, signedIn: boolean) {
   await page.evaluate(
-    ({ user, signedIn }) => {
+    ({ user, signedIn, storageKeys }) => {
       const session = signedIn
         ? {
             access_token: 'clearly-fake-local-round-token',
@@ -76,14 +85,16 @@ async function announceSignIn(page: Page, signedIn: boolean) {
             user,
           }
         : null;
-      if (session) localStorage.setItem('sb-127-auth-token', JSON.stringify(session));
-      else localStorage.removeItem('sb-127-auth-token');
-      new BroadcastChannel('sb-127-auth-token').postMessage({
-        event: signedIn ? 'SIGNED_IN' : 'SIGNED_OUT',
-        session,
-      });
+      for (const key of storageKeys) {
+        if (session) localStorage.setItem(key, JSON.stringify(session));
+        else localStorage.removeItem(key);
+        new BroadcastChannel(key).postMessage({
+          event: signedIn ? 'SIGNED_IN' : 'SIGNED_OUT',
+          session,
+        });
+      }
     },
-    { user: fictionalUser, signedIn },
+    { user: fictionalUser, signedIn, storageKeys: authStorageKeys },
   );
 }
 
@@ -113,7 +124,7 @@ async function fixture(page: Page, options: { signedIn?: boolean; admin?: boolea
   const user = fictionalUser;
   if (signedIn)
     await page.addInitScript(
-      ({ user }) => {
+      ({ user, storageKeys }) => {
         const session = {
           access_token: 'clearly-fake-local-round-token',
           refresh_token: 'clearly-fake-local-round-refresh',
@@ -121,9 +132,9 @@ async function fixture(page: Page, options: { signedIn?: boolean; admin?: boolea
           expires_at: Math.floor(Date.now() / 1000) + 3600,
           user,
         };
-        localStorage.setItem('sb-127-auth-token', JSON.stringify(session));
+        for (const key of storageKeys) localStorage.setItem(key, JSON.stringify(session));
       },
-      { user },
+      { user, storageKeys: authStorageKeys },
     );
   const state = {
     record: { ...record } as Record<string, unknown>,
@@ -150,6 +161,24 @@ async function fixture(page: Page, options: { signedIn?: boolean; admin?: boolea
     const path = url.pathname;
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204 });
     if (path === '/api/v1/site-metrics/events') return route.fulfill({ status: 204 });
+    // The profile's own sections (written positions, their issue list and paid ads) answer, so their
+    // own error and Try again never stand beside the claim states these tests check.
+    if (path === `/api/v1/profiles/candidate/${candidateId}/own-content`)
+      return route.fulfill({
+        json: {
+          data: { profile: { kind: 'candidate', id: candidateId }, positions: [], own_video: null },
+        },
+      });
+    if (path === `/api/v1/profiles/candidate/${candidateId}/policy-ads`)
+      return route.fulfill({
+        json: { data: { profile: { kind: 'candidate', id: candidateId }, policy_ads: [] } },
+      });
+    if (path === '/api/v1/policy-areas')
+      return route.fulfill({ json: { data: [{ name: 'Education', bill_count: 1 }] } });
+    if (path === `/api/v1/me/profile-content/candidate/${candidateId}`)
+      return route.fulfill({
+        json: { data: { profile: { kind: 'candidate', id: candidateId }, positions: [] } },
+      });
     if (path === '/auth/v1/user') return route.fulfill({ json: user });
     if (path === '/auth/v1/logout') return route.fulfill({ status: 204 });
     if (request.method() !== 'GET') {
@@ -261,10 +290,9 @@ for (const band of bands) {
       await expect(find).toBeVisible();
       expect((await box(find)).height).toBeGreaterThanOrEqual(52);
       await expect(page.getByText('Continue claiming this candidate profile')).toHaveCount(0);
-      await expect(page.getByRole('link', { name: 'Go back' })).toHaveAttribute(
-        'href',
-        '/candidates',
-      );
+      await expect(
+        page.getByRole('link', { name: 'Back to Find candidates', exact: true }),
+      ).toHaveAttribute('href', '/candidates');
       const who = await box(page.getByRole('heading', { level: 2, name: 'Who you are' }));
       const first = await box(
         page.getByRole('heading', { level: 3, name: 'Your background and experience' }),
@@ -327,7 +355,7 @@ for (const band of bands) {
       await shot(page, `claim-signed-out-${band.name}`);
       await features.click();
       await expect(page).toHaveURL(/\/candidates\/features\?candidate=/);
-      await page.getByRole('link', { name: 'Go back' }).click();
+      await page.getByRole('link', { name: backToClaim, exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`${profilePath}/claim$`));
       api.record = { ...record, electionEnded: true };
       await page.goto(`${profilePath}/claim`);
@@ -428,7 +456,7 @@ for (const band of bands) {
       expect(
         await received.evaluate((heading) => document.activeElement?.contains(heading) ?? false),
       ).toBe(true);
-      await expect(page.getByText('Submitted October 9, 2026', { exact: true })).toBeVisible();
+      await expect(page.getByText('Submitted Oct 9, 2026', { exact: true })).toBeVisible();
       await expect(
         page.getByText('Authorized campaign representative', { exact: true }),
       ).toBeVisible();
@@ -500,10 +528,13 @@ for (const band of bands) {
         version: 2,
       };
       await page.goto(`${profilePath}/manage`);
-      await expect(page.getByText('Edited October 2, 2026', { exact: true })).toBeVisible();
+      await expect(page.getByText('Edited Oct 2, 2026', { exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0);
       await expect(page.getByText('Unsaved changes')).toHaveCount(0);
-      await expect(page.getByRole('link', { name: 'Go back' })).toBeVisible();
+      await expect(page.getByRole('link', { name: backToProfile, exact: true })).toHaveAttribute(
+        'href',
+        profilePath,
+      );
       await expect(page.getByRole('link', { name: 'View public profile' })).toBeVisible();
       const editor = page.getByRole('textbox', { name: 'Campaign statement' });
       expect((await box(editor)).height).toBeGreaterThanOrEqual(136);
@@ -576,7 +607,7 @@ for (const band of bands) {
         status: 409,
         json: { detail: { code: 'profile_claim_changed' } },
       });
-      await expect(page.getByText('We couldn’t complete this request')).toBeVisible();
+      await expect(page.getByText('Couldn’t complete this request')).toBeVisible();
       api.privateStatement = {
         body: 'Fictional words saved in another tab.',
         updated_at: '2026-10-05T15:00:00Z',
@@ -590,7 +621,7 @@ for (const band of bands) {
       });
       await expect(group).toBeVisible();
       await expect(group.getByText('Current public statement', { exact: true })).toBeVisible();
-      await expect(group.getByText('Edited October 5, 2026', { exact: true })).toBeVisible();
+      await expect(group.getByText('Edited Oct 5, 2026', { exact: true })).toBeVisible();
       await expect(group.getByText('Fictional words saved in another tab.')).toBeVisible();
       // The message holds focus with no ring; the group sits above the editor.
       expect(await page.evaluate(() => document.activeElement?.id)).toBe(
@@ -604,7 +635,7 @@ for (const band of bands) {
       ).toBe('none');
       expect((await box(group)).y).toBeLessThan((await box(editor)).y);
       // The editor's own date line is hidden while the group shows.
-      await expect(page.getByText('Edited October 5, 2026', { exact: true })).toHaveCount(1);
+      await expect(page.getByText('Edited Oct 5, 2026', { exact: true })).toHaveCount(1);
       await expect(editor).toHaveValue('Fictional unsaved edit in this tab.');
       await editor.fill('Fictional unsaved edit in this tab, still typing.');
       await expect(group).toBeVisible();
@@ -627,7 +658,7 @@ for (const band of bands) {
       await expect(
         page.getByRole('heading', { level: 2, name: 'Campaign statement' }),
       ).toBeVisible();
-      await expect(page.getByText('Edited October 2, 2026', { exact: true })).toBeVisible();
+      await expect(page.getByText('Edited Oct 2, 2026', { exact: true })).toBeVisible();
       await expect(
         page.getByText(
           'Alethical verified this account’s authority to represent the campaign, not the statement’s accuracy',
@@ -666,7 +697,7 @@ for (const band of bands) {
       await dialog.getByRole('button', { name: 'Reload statement' }).click();
       const panel = dialog.getByRole('region', { name: 'Updated statement' });
       await expect(panel).toBeFocused();
-      await expect(panel.getByText('Edited October 5, 2026')).toBeVisible();
+      await expect(panel.getByText('Edited Oct 5, 2026')).toBeVisible();
       await expect(dialog.getByRole('textbox', { name: 'Reason' })).toHaveValue('Fictional reason');
       expect(api.writes).toHaveLength(1);
       await shot(page, `report-updated-statement-${band.name}`);
@@ -675,7 +706,7 @@ for (const band of bands) {
         route.fulfill({ status: 503, json: {} }),
       );
       await page.goto(profilePath);
-      const failure = page.getByText('We couldn’t load the campaign statement', { exact: true });
+      const failure = page.getByText('Couldn’t load the campaign statement', { exact: true });
       await expect(failure).toBeVisible();
       const held: Route[] = [];
       api.handlers.set(`/api/v1/candidate-statements/${candidateId}`, (route) => {
@@ -765,7 +796,7 @@ for (const band of bands) {
 const linkLabel = 'Link to a campaign website or official record';
 const noteLabel = 'Explain your role and how Alethical can confirm it';
 const continueName = 'Continue claiming this candidate profile';
-/** Signed in on the features page: Continue claiming, type answers, then Go back to it. */
+/** Signed in on the features page: Continue claiming, type answers, then its Back to Candidate profile features link. */
 async function typeFromFeatures(page: Page, link: string, note: string, back: 'link' | 'browser') {
   await page.getByRole('link', { name: continueName }).filter({ visible: true }).click();
   await expect(page).toHaveURL(new RegExp(`${profilePath}/claim$`));
@@ -776,12 +807,15 @@ async function typeFromFeatures(page: Page, link: string, note: string, back: 'l
   await page.getByLabel(linkLabel, { exact: true }).filter({ visible: true }).fill(link);
   await page.getByLabel(noteLabel, { exact: true }).filter({ visible: true }).fill(note);
   if (back === 'link')
-    await page.getByRole('link', { name: 'Go back' }).filter({ visible: true }).click();
+    await page
+      .getByRole('link', { name: backToFeatures, exact: true })
+      .filter({ visible: true })
+      .click();
   else await page.goBack();
   await expect(page).toHaveURL(/\/candidates\/features\?candidate=/);
   return {
     resume: page.getByRole('link', { name: continueName }).filter({ visible: true }),
-    back: page.getByRole('link', { name: 'Go back' }).filter({ visible: true }),
+    back: page.getByRole('link', { name: backToClaim, exact: true }).filter({ visible: true }),
   };
 }
 async function expectClaimAnswers(tab: Page, link: string, note: string) {
@@ -878,7 +912,7 @@ test('signed-out claim, features, sign in there, answers typed, back to features
   await expect(page).toHaveURL(/\/candidates\/features\?candidate=/);
   const afterBack = await openedFrom(context, back.click(newTab));
   await expectClaimAnswers(afterBack, link, note);
-  // The ordinary Go back returns to the first claim page in this tab, which shows the answers.
+  // The ordinary Back to … profile claim link returns to the first claim page in this tab, which shows the answers.
   await back.click();
   await expectClaimAnswers(page, link, note);
   expect(api.writes).toHaveLength(0);
@@ -892,10 +926,13 @@ test('on a features page opened directly, both ordinary return links keep the an
   const link = 'https://example.org/direct';
   const note = 'Illustrative: answers from a features page opened directly.';
   const { back } = await typeFromFeatures(page, link, note, 'link');
-  // Nothing comes before the features page in this tab, so Go back stays inside the app.
+  // Nothing comes before the features page in this tab, so its return link stays inside the app.
   await back.click();
   await expectClaimAnswers(page, link, note);
-  await page.getByRole('link', { name: 'Go back' }).filter({ visible: true }).click();
+  await page
+    .getByRole('link', { name: backToFeatures, exact: true })
+    .filter({ visible: true })
+    .click();
   await expect(page).toHaveURL(/\/candidates\/features\?candidate=/);
   await page.getByRole('link', { name: continueName }).filter({ visible: true }).click();
   await expectClaimAnswers(page, link, note);
