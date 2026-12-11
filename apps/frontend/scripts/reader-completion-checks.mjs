@@ -218,6 +218,17 @@ export async function runReaderChecks(options) {
       await expect(
         page.getByRole('heading', { name: 'Search legislators', exact: true }),
       ).toBeVisible();
+      if (fixture) {
+        const search = page.getByPlaceholder('Search by name', { exact: true });
+        const jim = page.locator('a[href="/legislators/jim-abeler"]');
+        for (const query of ['Jim Abeler', 'Abeler, Jim']) {
+          await search.fill('absent fixture name');
+          await expect(page.getByText('No legislators match “absent fixture name”')).toBeVisible();
+          await search.fill(query);
+          await expect(page).toHaveURL((url) => url.searchParams.get('q') === query);
+          await expect(jim.getByText('Jim Abeler', { exact: true })).toBeVisible();
+        }
+      }
       const profile = page
         .locator('a[href^="/legislators/"]:not([href*="?"])')
         .filter({ visible: true })
