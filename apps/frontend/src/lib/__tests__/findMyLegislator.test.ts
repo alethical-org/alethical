@@ -9,11 +9,17 @@ import {
   addressChoiceKey,
   confirmedAddressForLookup,
   contactEmail,
+  districtOnlyResult,
+  districtsOfResult,
+  findMyLegislatorLinkDistricts,
   legislatureLabel,
+  recallFoundLookup,
+  rememberFoundLookup,
   retryWaitSeconds,
   senateProfileUrl,
   viewStateForLookup,
 } from '../findMyLegislator';
+import type { Legislator, RepresentativeLookupResult } from '../../data/types';
 
 describe('Find My Legislator state and copy helpers', () => {
   it('labels the shared field and opens the foot notes with the legislator hint', () => {
@@ -154,7 +160,8 @@ describe('Find My Legislator state and copy helpers', () => {
     expect(source).toContain('confirmedAddressForLookup(lookup.variables, settledResult, address)');
     expect(source).toContain('setAddress(confirmedAddress)');
     expect(source).toContain('autoRanFor.current = confirmedAddress');
-    expect(source).toMatch(/navigation\.setParams\(\{\s*address: confirmedAddress/);
+    // The confirmed address fills the box, never the page address.
+    expect(source).not.toMatch(/navigation\.setParams\(\{[^}]*address: (?!undefined)/);
   });
 
   it('uses the shared short Legislature range', () => {
@@ -325,5 +332,117 @@ describe('Find My Legislator state and copy helpers', () => {
     expect(source).not.toContain('suggestionStatus ||');
     expect(source).toContain("'Finding…'");
     expect(source).not.toContain('<Text style={[styles.lookingTitle');
+  });
+});
+
+// The page address may carry the matched districts and nothing else: a street
+// address in a link lands in browser history, in any copied link and in the
+// hosting company's request log. The typed text and result live in tab memory.
+describe('Find My Legislator link districts and tab memory', () => {
+  const legislator = (name: string, chamber: 'House' | 'Senate', district: string) =>
+    ({ id: name, name, shortName: name, chamber, district }) as Legislator;
+  const found = {
+    status: 'found',
+    address: '75 REV DR MARTIN LUTHER KING JR BLVD, SAINT PAUL, MN 55155',
+    districtSummary: 'Senate 64, House 64A',
+    legislators: [],
+    houseDistrict: '64A',
+    senateDistrict: '64',
+    coordinate: { latitude: 44.95, longitude: -93.1 },
+  } as RepresentativeLookupResult;
+  function memoryStorage() {
+    const values = new Map<string, string>();
+    return {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+      values,
+    };
+  }
+
+  it('accepts only a House district and the Senate district that holds it', () => {
+    expect(findMyLegislatorLinkDistricts('64A', '64')).toEqual({ house: '64A', senate: '64' });
+    expect(findMyLegislatorLinkDistricts('02b', '02')).toEqual({ house: '02B', senate: '02' });
+    expect(findMyLegislatorLinkDistricts('64A', '10')).toBeUndefined();
+    expect(findMyLegislatorLinkDistricts('68A', '68')).toBeUndefined();
+    expect(findMyLegislatorLinkDistricts('64C', '64')).toBeUndefined();
+    expect(findMyLegislatorLinkDistricts('350 S 5th St', '64')).toBeUndefined();
+    expect(findMyLegislatorLinkDistricts(undefined, '64')).toBeUndefined();
+  });
+
+  it('reads the districts a found result matched, never its address or point', () => {
+    expect(districtsOfResult(found)).toEqual({ house: '64A', senate: '64' });
+    expect(districtsOfResult({ ...found, status: 'address-choice' })).toBeUndefined();
+  });
+
+  it('remembers a found lookup per district pair in tab memory and reads it back', () => {
+    const storage = memoryStorage();
+    rememberFoundLookup(
+      {
+        house: '64A',
+        senate: '64',
+        address: '75 Rev Dr',
+        shownAddress: found.address,
+        result: found,
+      },
+      storage,
+    );
+    expect(recallFoundLookup({ house: '64A', senate: '64' }, storage)).toEqual({
+      house: '64A',
+      senate: '64',
+      address: '75 Rev Dr',
+      shownAddress: found.address,
+      result: found,
+    });
+    expect(recallFoundLookup({ house: '10B', senate: '10' }, storage)).toBeUndefined();
+  });
+
+  it('keeps the newest lookup for a district pair and ignores unreadable memory', () => {
+    const storage = memoryStorage();
+    rememberFoundLookup({ house: '64A', senate: '64', address: 'first', result: found }, storage);
+    rememberFoundLookup({ house: '64A', senate: '64', address: 'second', result: found }, storage);
+    expect(recallFoundLookup({ house: '64A', senate: '64' }, storage)?.address).toBe('second');
+    const key = [...storage.values.keys()][0];
+    for (const raw of ['not json', '{"nope":1}', '[{"house":"64A","senate":"64"}]']) {
+      storage.values.set(key, raw);
+      expect(recallFoundLookup({ house: '64A', senate: '64' }, storage)).toBeUndefined();
+    }
+    const throwing = {
+      getItem: () => {
+        throw new Error('blocked');
+      },
+      setItem: () => {
+        throw new Error('blocked');
+      },
+    };
+    expect(() =>
+      rememberFoundLookup({ house: '64A', senate: '64', address: 'x', result: found }, throwing),
+    ).not.toThrow();
+    expect(recallFoundLookup({ house: '64A', senate: '64' }, throwing)).toBeUndefined();
+  });
+
+  it('builds a district-only result from the roster without any address', () => {
+    const roster = [
+      legislator('Senator', 'Senate', '64'),
+      legislator('Representative', 'House', '64A'),
+      legislator('Neighbor', 'House', '64B'),
+    ];
+    const result = districtOnlyResult({ house: '64A', senate: '64' }, roster);
+    expect(result).toMatchObject({
+      status: 'found',
+      address: '',
+      houseDistrict: '64A',
+      senateDistrict: '64',
+      houseLegislator: { name: 'Representative' },
+      senateLegislator: { name: 'Senator' },
+    });
+    expect(result?.coordinate).toBeUndefined();
+    expect(result?.congressionalDistrict).toBeUndefined();
+    // Zero-padded and plain codes name the same district.
+    expect(
+      districtOnlyResult({ house: '2A', senate: '2' }, [legislator('Rep', 'House', '02A')])
+        ?.houseLegislator?.name,
+    ).toBe('Rep');
+    // A roster holding neither seat is a data gap, never 2 vacant seats.
+    expect(districtOnlyResult({ house: '10B', senate: '10' }, roster)).toBeUndefined();
   });
 });

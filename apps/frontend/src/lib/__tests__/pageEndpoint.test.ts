@@ -1777,6 +1777,23 @@ describe('first-response page tags', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it('never echoes a street address from an old Find My Legislator link into the served page', async () => {
+    stubNetwork(() => ({ status: 500 }));
+
+    for (const path of [
+      '/find-my-legislator?address=12%20Private%20Home%20Ln%2C%20St%20Paul%2055101',
+      '/find-my-legislator?house=64A&senate=64',
+    ]) {
+      const { body, status } = await serve({ path });
+      expect(status).toBe(200);
+      expect(body).toContain('<h1>Find my legislator</h1>');
+      expect(body).not.toMatch(/Private Home|Private%20Home/i);
+      // One canonical address for every form of the link.
+      expect(body).toContain('href="https://www.alethical.com/find-my-legislator"');
+      expect(body).not.toMatch(/canonical"[^>]*\?/);
+    }
+  });
+
   it('serves one crawlable Bills page with the same 10-record page size as the app', async () => {
     const calls: string[] = [];
     const bills = Array.from({ length: 10 }, (_, index) => {

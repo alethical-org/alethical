@@ -22,6 +22,7 @@ const lookup = vi.hoisted(() => ({
 vi.mock('../../hooks/useAppQueries', () => ({
   useRepresentativeLookup: () => lookup,
   useAddressSuggestions: () => ({ data: [], isSuccess: false }),
+  useLegislators: () => ({ data: undefined, isPending: false }),
 }));
 vi.mock('../../hooks/useHistoryScrollRestoration', () => ({
   useHistoryScrollRestoration: () => ({}),
@@ -108,7 +109,8 @@ it.each(['button', 'keyboard', 'blur-button'])(
     );
     const input = fillAndSubmit(method);
     expect(lookup.mutate).toHaveBeenCalledExactlyOnceWith(address);
-    expect(navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({ address }));
+    // The typed text stays in the box; the page address never carries it.
+    for (const [params] of navigation.setParams.mock.calls) expect(params.address).toBeUndefined();
     expect(input.value).toBe(address);
   },
 );

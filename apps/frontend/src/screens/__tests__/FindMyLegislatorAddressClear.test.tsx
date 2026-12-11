@@ -13,6 +13,7 @@ vi.hoisted(() => {
 const lookupRequest = vi.hoisted(() => vi.fn());
 vi.mock('../../hooks/useAppQueries', () => ({
   useRepresentativeLookup: () => useMutation({ mutationFn: lookupRequest }),
+  useLegislators: () => ({ data: undefined, isPending: false }),
 }));
 const suggestions = vi.hoisted(() => vi.fn());
 const preparedLookup = vi.hoisted(() => vi.fn());
