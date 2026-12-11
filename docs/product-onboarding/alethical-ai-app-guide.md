@@ -86,6 +86,7 @@ See [How sign-in works](sign-in-guide.md#alethicalai-sign-in) for account behavi
 - **Select for Report** shows checkboxes beside findings that have a source. Open a name to read its record. Choose **Add to My reports** to save selected findings and their citations to an existing draft, or **Cancel** to leave selection.
 - **Following** beside a followed profile opens Following. **Unfollow** ends that follow. A filed spelling tracks records under that exact name.
 - **Search all records** finds people, organizations and registered accounts. An exact registration number opens its account, and the suggestions under the box list that committee too; a partial number matches no committee. Confirmed results list supported roles and sources. Names printed on filings stay separate when their identity is unconfirmed. Arrow keys move through suggestions, Enter opens the selection and Escape closes the list.
+- **Searching a person's name** on committee payments, donor and vendor rankings, bill authors, lobbying activity, election races and expense reports accepts either “First Last” or “Last, First”. Matching words must occur in one name. Results keep each recorded spelling, payment and source. Choosing a filing or exporting expenses keeps the same selection.
 - **Not listed:** "This account doesn’t have access to Alethical.AI", the signed-in
   address, Switch account and Contact us (an email to ask@alethical.com). The page never
   says why, because the server never says. An account refused after having access in this
