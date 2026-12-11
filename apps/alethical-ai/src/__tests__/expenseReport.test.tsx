@@ -1756,3 +1756,33 @@ it('keeps the expense download alive for a healthy 20-second response', async ()
     vi.useRealTimers();
   }
 });
+
+it('shows the scope before the first comparison and keeps the Board CSV available when ballot versions differ', async () => {
+  data.external_status = 'snapshot_mismatch';
+  await render();
+  const notice = [...container.querySelectorAll('p')].filter((p) =>
+    p.textContent.includes('Federal and local filings refer to a different version of the ballot'),
+  );
+  expect(notice).toHaveLength(1);
+  expect(
+    notice[0].compareDocumentPosition(container.querySelector('.ex-party')!) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(container.querySelector('.ex-party')?.textContent).toContain('$151');
+  expect(buttons('Download CSV')[0].disabled).toBe(false);
+  expect(container.textContent).not.toContain('These records changed');
+});
+
+it('keeps an unavailable filing selection until the reader requests the latest reports', async () => {
+  handler = (url) =>
+    url.searchParams.has('report_keys') ? new Response('', { status: 422 }) : undefined;
+  await render('&expenseReports=' + old + '&expenseQuery=Robin');
+  expect(buttons('Download CSV')[0].disabled).toBe(true);
+  expect(window.location.search).toContain(old);
+  const reset = buttons('Show latest reports')[0];
+  expect(reset).toBeDefined();
+  await click(reset);
+  expect(window.location.search).not.toContain(old);
+  expect(window.location.search).toContain('Robin');
+  expect(buttons('Download CSV')[0].disabled).toBe(false);
+});

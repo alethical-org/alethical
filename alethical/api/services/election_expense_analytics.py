@@ -51,6 +51,10 @@ from alethical.api.services.election_source_io import (
 COLUMNS = ("paid", "unpaid", "in_kind", "total")
 PARTIES = ("R", "DFL", "NP", "other", "unknown")
 GEOGRAPHIES = ("MN", "out_of_state", "unknown")
+EXTERNAL_BALLOT_COVERAGE = (
+    "This comparison includes Minnesota Board filings only. "
+    "Federal and local filings refer to a different version of the ballot."
+)
 
 
 def _bad(message) -> NoReturn:
@@ -585,8 +589,11 @@ def _load(
     pinned=False,
     store=None,
     external_race_ids=(),
+    election=None,
+    external_mismatch=False,
 ):
-    election = results.snapshot(db, election_key)
+    if election is None:
+        election = results.snapshot(db, election_key)
     if election.stage != "general" or election.election_date.year != 2026:
         _bad("Expense reports currently cover the 2026 general election")
     if snapshot_id is not None and snapshot_id != election.id:
@@ -715,6 +722,11 @@ def _load(
         if report is None or report.registration_number not in selected_regs:
             if pinned:
                 finance._changed()
+            if external_mismatch:
+                _bad(
+                    "The selected report is unavailable in this Board report. "
+                    + EXTERNAL_BALLOT_COVERAGE
+                )
             _bad(
                 "Selected report is not an effective regular 2026 report for this confirmed account scope"
             )
@@ -1467,6 +1479,11 @@ def _assemble(
             )
     available_ids = {p["payee_id"] for p in payments if p["payee_id"]}
     if set(excluded_payee_ids) - available_ids:
+        if context.get("_external_mismatch"):
+            _bad(
+                "The selected payee is unavailable in this Board report. "
+                + EXTERNAL_BALLOT_COVERAGE
+            )
         _bad("An excluded payee is not in this source-backed report scope")
     baseline = payments
     exclusions = set(excluded_payee_ids)
@@ -2570,11 +2587,23 @@ def _build(
     store = _expense_source_store()
     external_stamp = _external_review_stamp(db, election_key)
     external_pointer = db.get(m.ElectionExternalFinanceCurrent, election_key)
+    election = results.snapshot(db, election_key)
+    if snapshot_id is not None and snapshot_id != election.id:
+        finance._changed()
+    external_id = external_pointer.generation_id if external_pointer else None
+    header = (
+        external._published_row(db, election_key, external_id) if external_id else None
+    )
+    mismatch = header is not None and header.snapshot_id != election.id
+    # A different ballot's memberships, races, files and exclusions are outside
+    # this read. Check the published header before loading or partitioning them.
     external_data = (
         external.bulk_finance(db, election_key=election_key, store=store)
-        if external_pointer
+        if header is not None and not mismatch
         else None
     )
+    if external_data is not None and external_data["generation_id"] != external_id:
+        finance._changed()
     external_keys = {
         r["report_key"]
         for c in (external_data or {}).get("candidates", [])
@@ -2592,12 +2621,15 @@ def _build(
         report_keys=board_report_keys,
         selected_only=selected_only,
         pinned=version is not None,
+        election=election,
+        external_mismatch=mismatch,
         store=store,
         external_race_ids={
             candidate["race_id"]
             for candidate in (external_data or {}).get("candidates", [])
         },
     )
+    loaded[0]["_external_mismatch"] = mismatch
     # Only the Board portion enters Board arithmetic. External IDs are namespaced.
     board_exclusions = [
         pid
@@ -2634,6 +2666,16 @@ def _build(
         if version is not None and exc.status_code == 422:
             finance._changed()
         raise
+    if header is not None and mismatch:
+        data["external_status"] = "snapshot_mismatch"
+        data["version"] = digest(
+            [
+                "expense-external-ballot-mismatch-v1",
+                data["version"],
+                header.id,
+                header.snapshot_id,
+            ]
+        )[:16]
     if version is not None and version != data["version"]:
         finance._changed()
     # The closing checks need the published identities, not the large JSON
@@ -2693,9 +2735,7 @@ def _build(
     end_external = db.get(
         m.ElectionExternalFinanceCurrent, election_key, populate_existing=True
     )
-    if (end_external.generation_id if end_external else None) != (
-        external_data or {}
-    ).get("generation_id"):
+    if (end_external.generation_id if end_external else None) != external_id:
         finance._changed()
     return data
 
@@ -2761,6 +2801,11 @@ def payments(
             _bad("Invalid source measure scope")
     data = _build(db, limit=limit, offset=offset, **kwargs)
     rows = data.pop("payments")
+    if data.get("external_status") == "snapshot_mismatch" and authority not in (
+        None,
+        "mn_cfb",
+    ):
+        _bad(EXTERNAL_BALLOT_COVERAGE)
     if report_key is not None:
         if report_key not in {
             r["report_key"]
@@ -3399,6 +3444,9 @@ def _csv_body(data):
         return _csv_join(references)
 
     meta("CSV schema", "2 - plain spreadsheet columns")
+    if data.get("external_status") == "snapshot_mismatch":
+        meta("External status", data["external_status"])
+        meta("Federal and local report coverage", EXTERNAL_BALLOT_COVERAGE)
     meta(
         "Amount columns",
         "Paid means cash paid; unpaid and in-kind stay separate. Total adds those amounts. Public subsidy is a separate receipt, not vendor spending.",

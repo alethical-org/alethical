@@ -477,6 +477,7 @@ an unavailable source is not a no-match result.
   Federal and local accounts keep their own source labels, periods and currencies;
   incompatible measures are not combined into a Board total. Candidate and payee
   search presents both kinds of matches without silently narrowing the whole report.
+  When federal or local filings refer to a different ballot version, the comparison and download identify their Minnesota Board scope. A saved selection never silently changes to other reports.
   CSV downloads keep exact amounts, selected scope, inclusion flags and source links;
   screen amounts omit cents without rounding. Source links reopen the authenticated
   Alethical.AI evidence view for the pinned record, with no access token in the address.
