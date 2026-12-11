@@ -1307,6 +1307,14 @@ def test_explicit_report_type_resolves_default_same_cutoff_ambiguity(
     assert len(chosen["report_options"][0]["reports"]) == 3
 
 
+def test_reversed_candidate_query_preserves_matched_candidacy_accounts_and_money(held):
+    natural = s._assemble(*held, candidate_query="Example Candidate")
+    reversed_name = s._assemble(*held, candidate_query="Candidate, Example")
+    assert [c["candidate_id"] for c in natural["candidates"]] == ["one"]
+    for key in ("candidates", "account_reports", "summary"):
+        assert reversed_name[key] == natural[key]
+
+
 def test_same_name_candidates_stay_distinct_in_stable_name_order(held):
     data = deepcopy(held)
     data[1][0].payload["candidates"][:2] = [
@@ -1699,7 +1707,13 @@ def test_csv_unknown_payee_and_address_are_explicit_without_an_exclusion_alias(
 
 @pytest.mark.parametrize(
     "search,candidate_matches,payee_matches",
-    [("", 2, 1), ("EXAMPLE candidate", 1, 0), ("PRINT", 0, 1), ("No match", 0, 0)],
+    [
+        ("", 2, 1),
+        ("EXAMPLE candidate", 1, 0),
+        ("Candidate, Example", 1, 0),
+        ("PRINT", 0, 1),
+        ("No match", 0, 0),
+    ],
 )
 def test_csv_name_search_marks_each_list_without_changing_baseline(
     held, monkeypatch, search, candidate_matches, payee_matches

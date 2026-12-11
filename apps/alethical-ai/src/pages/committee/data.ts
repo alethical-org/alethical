@@ -1,3 +1,4 @@
+import { matchesNameWords } from '../../search/nameWords';
 import { formatDay, formatMoney } from '../../ui/money';
 import { isInKind } from '@alethical/shared/committeeMoneyShared';
 import { madePaymentRow, receivedPaymentRow } from '@alethical/shared/committeePaymentsPage';
@@ -342,8 +343,7 @@ export function orderedRows(group: Group, sort: SortKey): Row[] {
 }
 
 export function matchName(groups: readonly Group[], query: string): Group[] {
-  const wanted = query.trim().toLowerCase();
-  return wanted ? groups.filter((group) => group.name.toLowerCase().includes(wanted)) : [...groups];
+  return groups.filter((group) => matchesNameWords(group.name, query));
 }
 
 export function recordCount(groups: readonly Group[]): number {

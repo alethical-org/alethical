@@ -26,6 +26,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from alethical.api.problems import problem_exception
 from alethical.api.services import finance_versions
+from alethical.api.services.finance_name_matching import direct_text
 from alethical.api.services.election_source_io import (
     SOURCE_WORKERS,
     lazy_request_store,
@@ -638,7 +639,7 @@ def _load(
         and (race_id is None or race.id == race_id)
         and (candidate_id is None or candidate["candidate_id"] == candidate_id)
         and (party is None or _party(candidate.get("party")) == party)
-        and candidate_query.casefold() in candidate["name"].casefold()
+        and direct_text(candidate_query, candidate["name"])
     }
     if race_id is not None and not any(r.id == race_id for r in races):
         _bad("Unknown race")
@@ -1202,7 +1203,7 @@ def _assemble(
                 (race_id and race.id != race_id)
                 or (candidate_id and candidate["candidate_id"] != candidate_id)
                 or (party and row["party_group"] != party)
-                or candidate_query.casefold() not in row["name"].casefold()
+                or not direct_text(candidate_query, row["name"])
             ):
                 continue
             links = accounts.get(
@@ -3520,9 +3521,8 @@ def _csv_body(data):
         (c["race_id"], c["candidate_id"]): c for c in data["candidates"]
     }
     for candidate in data["candidates"]:
-        name_matches = (
-            data["filters"].get("search_query", "").casefold()
-            in candidate["name"].casefold()
+        name_matches = direct_text(
+            data["filters"].get("search_query", ""), candidate["name"]
         )
         for account in candidate["accounts"]:
             account_details[account["registration_number"]].append(account)

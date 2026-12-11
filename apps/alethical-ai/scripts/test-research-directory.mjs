@@ -1062,3 +1062,62 @@ test('a saved name search keeps its result count, retry target and rerun address
     assert.equal(new URL(page.url()).searchParams.get('tab'), 'candidate-committees');
   }
 });
+
+test('Committee officer source records stay together on a phone and desktop', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  await installBrowserAccount(page, origin);
+  const ward = JSON.parse(
+    await readFile(
+      new URL('../src/__tests__/fixtures/officer-listing.json', import.meta.url),
+      'utf8',
+    ),
+  );
+  await page.route(origin + '/api/v1/**', (route) => {
+    const u = new URL(route.request().url());
+    if (u.pathname.endsWith('/finance/access')) return route.fallback();
+    if (u.pathname.endsWith('/finance/role-records') && u.searchParams.get('grouped') === 'true')
+      return route.fulfill({
+        json: {
+          data: {
+            source_version: 'test',
+            findings: [ward],
+            scope: { grouped: true },
+            gaps: [],
+            total: 1,
+            documented_account: {
+              name: 'Abeler, Jim Senate Committee',
+              registration: '17868',
+              type: 'Candidate committee',
+              jurisdiction: 'Minnesota',
+              year: 2026,
+              citation: ward.citations[0],
+            },
+          },
+        },
+      });
+    return route.fulfill({ status: 404, json: { detail: 'No records' } });
+  });
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 820 });
+    await page.goto(origin + '/money/committees/17868?year=2026');
+    const treasurer = page.getByRole('region', { name: 'Treasurer' });
+    const card = treasurer.getByRole('listitem');
+    await card.first().waitFor();
+    assert.equal(await card.count(), 1);
+    assert.match(await card.innerText(), /^Rowan Tessaly/);
+    assert.equal(await card.getByRole('link').count(), 0);
+    const summary = card.getByText('Officer records', { exact: true });
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await card.getByRole('link').count(), 5);
+    assert.match(await card.innerText(), /Filed as Tessaly, Rowan/);
+    for (const r of ward.officer_records) assert.ok((await card.innerText()).includes(r.period));
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+      false,
+    );
+    assert.equal(await summary.evaluate((el) => el === document.activeElement), true);
+    await summary.click();
+    assert.equal(await card.getByRole('link').count(), 0);
+  }
+});

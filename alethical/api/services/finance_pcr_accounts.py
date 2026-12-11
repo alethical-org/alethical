@@ -8,6 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from sqlalchemy import select, values, column, String, Date
+from alethical.api.services.campaign_finance_register import name_words_contain
 from alethical.db import models as m
 from alethical.api.services import committee_finance
 from alethical.api.services.investigation_research import _version
@@ -268,7 +269,7 @@ def _contributions(db, year, q, sort, limit, offset):
     ]
     if q:
         where.append(
-            g.contributor.icontains(q, autoescape=True)
+            name_words_contain(g.contributor, q)
             | g.recipient.icontains(q, autoescape=True)
         )
     result = db.scalars(

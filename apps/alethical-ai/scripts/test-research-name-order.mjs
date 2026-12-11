@@ -1,0 +1,122 @@
+// Run through alethical/tests/browser_checks/research_name_order.py (isolated real API).
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { chromium, expect } from '@playwright/test';
+import { createServer } from 'vite';
+import { installBrowserAccount } from './browser-account.mjs';
+
+assert.match(process.argv[2] || '', /^\d{1,5}$/);
+const api = 'http://127.0.0.1:' + process.argv[2];
+const server = await createServer({
+  root: fileURLToPath(new URL('../', import.meta.url)),
+  server: { host: '127.0.0.1', port: 0, proxy: { '/api/v1': api } },
+  logLevel: 'warn',
+  define: {
+    'import.meta.env.VITE_FINANCE_SCREENS': JSON.stringify('on'),
+    'import.meta.env.VITE_API_BASE_URL': JSON.stringify('/.'),
+    'import.meta.env.VITE_SUPABASE_URL': JSON.stringify('http://127.0.0.1:1'),
+    'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': JSON.stringify('local-browser-fixture'),
+  },
+});
+await server.listen();
+const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
+let browser;
+try {
+  browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || 'chromium' });
+  for (const width of [1280, 390]) {
+    const page = await browser.newPage({ viewport: { width, height: 820 }, hasTouch: width < 768 });
+    page.setDefaultTimeout(10000);
+    await installBrowserAccount(page, origin);
+    await page.route('**/*', (route) =>
+      new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+    );
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    async function search(query, endpoint, param = 'q', label) {
+      const answered = page.waitForResponse((r) => {
+        const url = new URL(r.url());
+        return url.pathname.endsWith(endpoint) && url.searchParams.get(param) === query;
+      });
+      const input = label
+        ? page.getByRole('searchbox', { name: label, exact: true })
+        : page.getByRole('searchbox').first();
+      await input.fill(query);
+      await input.press('Enter');
+      const response = await answered;
+      assert.equal(response.status(), 200, response.url());
+      return (await response.json()).data;
+    }
+    const electionNames = ['José Example', 'Example, José'];
+    for (const [tab, topic, names] of [
+      ['bills', 'bills', ['Dulce Lawmaker', 'Lawmaker, Dulce']],
+      ['authors', 'bills', ['Dulce Lawmaker', 'Lawmaker, Dulce']],
+      ['races-and-candidates', 'elections', electionNames],
+      ['results', 'elections', electionNames],
+    ]) {
+      await page.goto(origin + '/research/' + topic + '?tab=' + tab);
+      let previous;
+      for (const name of names) {
+        const { findings } = await search(name, '/research/' + topic);
+        assert.ok(findings.length > 0, tab + ' ' + name);
+        const finding = findings.find((f) => f.path);
+        assert.ok(finding?.path, tab + ' linked record');
+        await expect(
+          page.locator('a[href^="' + finding.path.split('?')[0] + '"]:visible').first(),
+        ).toBeVisible();
+        const ids = findings.map((f) => f.id);
+        if (previous) assert.deepEqual(ids, previous);
+        previous = ids;
+      }
+    }
+    await page.goto(origin + '/money/races/house?election=mn-2026-11-03-general');
+    for (const name of electionNames) {
+      const data = await search(name, '/races', 'q', 'Search races');
+      assert.equal(data.page.total, 1);
+      await expect(
+        page.locator('.ec-races').getByRole('link', { name: /Attorney General/ }),
+      ).toBeVisible();
+    }
+    for (const mode of ['activity', 'firms']) {
+      await page.goto(origin + '/research/lobbying?tab=lobbyists&mode=' + mode);
+      for (const name of ['Jeremy Estenson', 'Estenson, Jeremy']) {
+        const data = await search(name, '/lobbying/activity');
+        assert.deepEqual(
+          data.rows.map((r) => r.registration),
+          ['1772'],
+        );
+        await expect(
+          page.locator('.lb-dated').getByRole('link', { name: 'Jeremy Estenson' }),
+        ).toBeVisible();
+      }
+      await page.getByText('View sources', { exact: true }).first().click();
+      await expect(page.locator('.lb-dated a[href$="#page=115"]').first()).toBeVisible();
+    }
+    const selected = '1'.repeat(64);
+    await page.goto(
+      origin +
+        '/money/races/house?election=mn-2026-11-03-general&report=expenses&expenseReports=' +
+        selected,
+    );
+    let candidateIds;
+    for (const name of electionNames) {
+      const data = await search(name, '/analytics/expenses', 'candidate_query');
+      assert.deepEqual(data.filters.report_keys, [selected]);
+      const ids = data.candidates.map((c) => c.candidate_id);
+      assert.equal(ids.length, 1);
+      if (candidateIds) assert.deepEqual(ids, candidateIds);
+      candidateIds = ids;
+      await expect(page.locator('.ex-candidates')).toContainText('José Example');
+    }
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download CSV' }).click();
+    const csv = await readFile(await (await download).path(), 'utf8');
+    assert.ok(csv.includes('José Example') && csv.includes('Example, José'));
+    assert.deepEqual(errors, []);
+    console.log('Search, filing selection, sources and CSV passed at', width);
+    await page.close();
+  }
+} finally {
+  await browser?.close();
+  await server.close();
+}

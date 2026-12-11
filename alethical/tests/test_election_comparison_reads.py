@@ -263,6 +263,9 @@ def test_search_is_literal_and_candidate_search_preserves_race(
         ]
         == 2
     )
+    for query, count in [("Example, José", 2), ("Another José", 0)]:
+        page = finance_api.get(f"{BASE}/races", params={"q": query}).json()["data"]
+        assert page["page"]["total"] == count
     assert (
         finance_api.get(f"{BASE}/races", params={"q": "_"}).json()["data"]["races"]
         == []

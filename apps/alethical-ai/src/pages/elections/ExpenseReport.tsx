@@ -13,6 +13,7 @@ import { useRead, type Read } from '../../api/read';
 import { requestTimeoutMs } from '../../api/client';
 import { useResearchSession } from '../../auth/session';
 import { useLocation } from '../../router';
+import { matchesNameWords } from '../../search/nameWords';
 import { useLiveSearch } from '../../search/useLiveSearch';
 import { useAddressState } from '../../ui/addressState';
 import { Caret, Refused, Updating } from '../../ui/controls';
@@ -367,7 +368,7 @@ export function ExpenseReport({
   const queryText = address.expenseQuery;
   const matchingKeys = baseline
     ? d.scopedReportKeys(baseline, reports ?? [], (claim) =>
-        claim.name.toLocaleLowerCase().includes(queryText.toLocaleLowerCase()),
+        matchesNameWords(claim.name, queryText),
       )
     : [];
   const candidateQuery: d.ExpenseQuery = {
@@ -1269,10 +1270,7 @@ function CandidateRow({
   );
   const ownMoney = (account: Pick<d.AccountReport, 'display_claims'>) =>
     [...account.display_claims]
-      .filter(
-        (claim) =>
-          !queryText || claim.name.toLocaleLowerCase().includes(queryText.toLocaleLowerCase()),
-      )
+      .filter((claim) => !queryText || matchesNameWords(claim.name, queryText))
       .sort(byName)[0];
   const rows = accounts.filter(
     (account) => !ownMoney(account) || d.claimKey(ownMoney(account)!) === key,

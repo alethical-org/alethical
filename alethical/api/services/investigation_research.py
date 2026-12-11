@@ -38,6 +38,8 @@ from alethical.api.services import (
     investigation_donor_ranking as donor_ranking,
     lobbying,
 )
+from alethical.api.services.campaign_finance_register import name_words_contain
+from alethical.api.services.election_comparison_reads import race_candidate_matches
 from alethical.db import models as m
 from alethical.pipeline.campaign_finance_filings import live_filings_snapshot
 from alethical.pipeline.campaign_finance_reader import ReleaseNoLongerHeld
@@ -341,6 +343,17 @@ def _search(stmt, q, *names):
     )
 
 
+def _search_name(stmt, q, name, *other):
+    if not q:
+        return stmt
+    return stmt.where(
+        or_(
+            name_words_contain(name, q),
+            *(c.icontains(q, autoescape=True) for c in other),
+        )
+    )
+
+
 def _year(stmt, field, scope):
     return stmt.where(field == scope.year) if scope.year is not None else stmt
 
@@ -479,7 +492,7 @@ def _money(db, s):
             if refunds
             else (e.vendor_name, e.committee_name, e.purpose)
         )
-        stmt = _year(_search(stmt, s.q, *fields), e.year, s)
+        stmt = _year(_search_name(stmt, s.q, *fields), e.year, s)
         if s.payer:
             stmt = stmt.where(e.committee_reg_num == s.payer)
         return SourceList(
@@ -517,7 +530,11 @@ def _money(db, s):
         )
         stmt = select(*cols).where(e.snapshot_id == slot.snapshot_id)
         stmt = _year(
-            _search(stmt, s.q, e.committee_name if payer else e.vendor_name), e.year, s
+            _search(stmt, s.q, e.committee_name)
+            if payer
+            else _search_name(stmt, s.q, e.vendor_name),
+            e.year,
+            s,
         ).group_by(entity)
         return SourceList(
             stmt,
@@ -573,9 +590,9 @@ def _money(db, s):
         fields = (
             (g.contributor, g.contrib_employer_name)
             if s.subject_kind == "donor_category"
-            else (g.recipient, g.contributor)
+            else (g.contributor, g.recipient)
         )
-        stmt = _year(_search(stmt, s.q, *fields), g.year, s)
+        stmt = _year(_search_name(stmt, s.q, *fields), g.year, s)
         gifts = (
             stmt.where(g.receipt_type == "Contribution") if individual_history else None
         )
@@ -635,9 +652,9 @@ def _money(db, s):
             e.year,
             s,
         ).having(func.count() > 0)
-        donor_categories = _search(
+        donor_categories = _search_name(
             gifts, s.q, g.contributor, g.contrib_employer_name
-        ).union_all(_search(refund_rows, s.q, e.vendor_name))
+        ).union_all(_search_name(refund_rows, s.q, e.vendor_name))
         donor_years = (
             select(g.year)
             .where(g.snapshot_id == slot.snapshot_id, g.year.is_not(None))
@@ -721,7 +738,8 @@ def _money(db, s):
     search_fields = [g.recipient if recipient else entity]
     if s.tab == "individuals":
         search_fields.append(g.contrib_employer_name)
-    stmt = _year(_search(stmt, s.q, *search_fields), g.year, s).group_by(entity)
+    search = _search_name if s.tab in {"individuals", "organizations"} else _search
+    stmt = _year(search(stmt, s.q, *search_fields), g.year, s).group_by(entity)
     return SourceList(
         stmt,
         version,
@@ -1012,7 +1030,7 @@ def _pcr(db, s):
             .join_from(row, summary, row.summary_id == summary.id)
             .where(published)
         )
-        stmt = _search(stmt, s.q, row.printed_name, cast(summary.kind, String))
+        stmt = _search_name(stmt, s.q, row.printed_name, cast(summary.kind, String))
         gaps = [
             "Counts come from the published refund summaries. Individual refund claims are unavailable"
         ]
@@ -1195,7 +1213,14 @@ def _elections(db, s):
             .join_from(race, snap, snap.id == race.snapshot_id)
             .where(snap.id.in_(base))
         )
-        stmt = _search(stmt, s.q, race.label, names, race.payload["district"].astext)
+        if s.q:
+            stmt = stmt.where(
+                or_(
+                    race.label.icontains(s.q, autoescape=True),
+                    race_candidate_matches(s.q),
+                    race.payload["district"].astext.icontains(s.q, autoescape=True),
+                )
+            )
     return SourceList(stmt, _version(held_rows), SOS, SOS_SITE)
 
 
@@ -1422,7 +1447,14 @@ def _bills(db, s):
                 .join_from(author, b, b.id == author.bill_id)
                 .join(person, person.id == author.legislator_id)
             )
-            stmt = _search(stmt, query, person.full_name, b.bill_key, label)
+            if query:
+                stmt = stmt.where(
+                    or_(
+                        name_words_contain(person.full_name, query),
+                        b.bill_key.icontains(query, autoescape=True),
+                        label.icontains(query, autoescape=True),
+                    )
+                )
             if s.subject:
                 stmt = stmt.where(person.slug == s.subject)
         elif s.tab == "votes":
@@ -1515,7 +1547,7 @@ def _bills(db, s):
                     .join(person, person.id == author.legislator_id)
                     .where(
                         author.bill_id == b.id,
-                        person.full_name.icontains(query, autoescape=True),
+                        name_words_contain(person.full_name, query),
                     )
                     .exists()
                 )
@@ -1600,7 +1632,7 @@ def _account_list_source(db, s):
         return source
     if s.tab == "expenditures":
         row = accounts.E
-        where = accounts._filters(s.q, row.committee_name, row.vendor_name, row.purpose)
+        where = accounts._filters(s.q, row.vendor_name, row.committee_name, row.purpose)
         where.extend(accounts.expense_category(filters.category))
     else:
         row = accounts.G

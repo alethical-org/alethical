@@ -541,6 +541,14 @@ it('top search makes two independent name searches and leaves summary scope unch
   );
 });
 
+it('keeps the selected filing when the candidate query is in filed-name order', async () => {
+  await render(`&expenseQuery=Robin%2C+Example&expenseReports=${latest}`);
+  const byCandidate = requests.find(
+    (url) => url.searchParams.get('candidate_query') === 'Robin, Example',
+  );
+  expect(byCandidate?.searchParams.getAll('report_keys')).toEqual([latest]);
+});
+
 it('scoped expansion keeps nonmatching shared members and its own pin', async () => {
   await render('&expenseQuery=Robin');
   await click(buttons('View payees')[0]);

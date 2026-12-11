@@ -11,6 +11,7 @@ from alethical.api.services import (
     finance_payment_kinds as kinds,
     identity_confirmations as identities,
 )
+from alethical.api.services.campaign_finance_register import name_words_contain
 from alethical.db import models as m
 from alethical.pipeline import campaign_finance_reader as reader
 
@@ -212,12 +213,12 @@ def ranking(
     if confirmed:
         stmt = stmt.where(checked > 0)
     if q.strip():
-        matches = scoped.c.name.icontains(q.strip(), autoescape=True)
+        matches = name_words_contain(scoped.c.name, q.strip())
         if active:
             claims = (
                 select(matched.c.vendor_name)
                 .join(m.IdentityEntity, m.IdentityEntity.id == matched.c.entity_id)
-                .where(m.IdentityEntity.name.icontains(q.strip(), autoescape=True))
+                .where(name_words_contain(m.IdentityEntity.name, q.strip()))
             )
             matches = or_(matches, scoped.c.name.in_(claims))
         stmt = stmt.where(matches)
