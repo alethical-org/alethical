@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
 
+from alethical.api.services import election_analytics, election_source_io
 from alethical.api.services import election_expense_analytics as expenses
 from alethical.db import models as m
 from alethical.tests.finance_fixtures import finance_api, finance_db  # noqa: F401
@@ -35,7 +36,11 @@ def test_name_orders_through_search_and_export(
     )
     finance_db.commit()
     store, _, _ = retained_read_store(finance_db, comparison)
+    # Every real reader in this browser walk must use the retained fixture sources.
+    # No external storage connection or credentials are required.
     monkeypatch.setattr(expenses, "raw_file_store_from_env", lambda: store)
+    monkeypatch.setattr(election_analytics, "raw_file_store_from_env", lambda: store)
+    monkeypatch.setattr(election_source_io, "reader_store_from_env", lambda: store)
 
     class LocalReader(BaseHTTPRequestHandler):
         def do_GET(self):

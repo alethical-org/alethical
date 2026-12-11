@@ -44,7 +44,11 @@ try {
       await input.fill(query);
       await input.press('Enter');
       const response = await answered;
-      assert.equal(response.status(), 200, response.url());
+      assert.equal(
+        response.status(),
+        200,
+        response.ok() ? response.url() : response.url() + ' ' + (await response.text()),
+      );
       return (await response.json()).data;
     }
     const electionNames = ['José Example', 'Example, José'];
