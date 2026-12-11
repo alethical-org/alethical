@@ -723,3 +723,30 @@ def test_grouped_reader_only_builds_payload_for_requested_page(held, monkeypatch
     )
     assert data["total"] == 30
     assert calls == [row["id"] for row in data["findings"]]
+
+
+def test_a_year_filter_keeps_undated_hand_checked_appointments_when_grouped(held):
+    """A hand-checked appointment with no service dates stays under every year, grouped
+    or not; only an official listing belongs to the 1 year it was filed."""
+    db = held
+    reviewed = {
+        row["id"]
+        for row in roles.catalog()["appointments"]
+        if not row.get("supported_start") and not row.get("supported_end")
+    }
+    assert reviewed
+    for year in (2021, 2025, 2026):
+        plain = roles.read(db, roles.RoleScope(year=year), limit=None)["findings"]
+        grouped = roles.read(db, roles.RoleScope(year=year, grouped=True), limit=None)[
+            "findings"
+        ]
+        kept = {
+            record["id"].removeprefix("appointment:")
+            for f in grouped
+            for record in f.get("officer_records", [])
+        }
+        assert {
+            f["id"].removeprefix("appointment:")
+            for f in plain
+            if f["id"].removeprefix("appointment:") in reviewed
+        } <= kept, year

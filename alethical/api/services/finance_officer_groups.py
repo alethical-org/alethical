@@ -76,13 +76,9 @@ def make_groups(rows, confirmed, order):
             or row.get("supported_start")
             or row.get("supported_end")
         ):
-            singles.append(
-                {**row, "listing_year": year}
-                if year
-                and not row.get("supported_start")
-                and not row.get("supported_end")
-                else row
-            )
+            # A hand-checked row without dates stays under every year: never give it
+            # a listing year here.
+            singles.append(row)
             continue
         groups[
             (row["jurisdiction"], row["registration"], row["role"], year, name)
@@ -110,7 +106,11 @@ def make_groups(rows, confirmed, order):
                 if primary["id"].startswith("board-page-")
                 else written_name(primary["name_as_filed"])
             ),
-            "listing_year": key[3],
+            # Only official listings belong to 1 year; a group holding a hand-checked
+            # appointment without dates stays under every year, as that appointment does.
+            "listing_year": key[3]
+            if all(m.get("listing_year") for m in members)
+            else None,
             "observation_date": observation or None,
             "period": (
                 f"Listed in {key[3]} · service dates unconfirmed"
