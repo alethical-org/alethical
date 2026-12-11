@@ -164,9 +164,8 @@ The submitted **Choose your address** confirmation keeps its existing selection
 treatment and keyboard guidance. It is separate from typing suggestions. Neither
 list chooses an address without a completed click, tap or explicit Enter selection.
 
-After a successful search, the address box and the page's browser link use the official
-address that was found. For example, a safe typo match replaces the typo instead of
-leaving it in the box or link.
+After a successful search, the address box uses the official address that was found.
+For example, a safe typo match replaces the typo instead of leaving it in the box.
 
 Alethical refuses to guess when the official result list is incomplete or no safe match
 stands out.
@@ -315,10 +314,18 @@ What happens to the location data:
   Minnesota Legislative Coordinating Commission.
 - The lookup does not require sign-in and does not read your Alethical account.
 - Alethical does not offer a button that saves this address or point to your account.
-- The address in the box appears in the page's browser link so the lookup can reload.
-  After a successful match, both use the official address that was found. Copying or
-  sharing that link also shares that address. Browser-location and map-point coordinates
-  are not added to the link.
+- The page's browser link never contains the street address, the typed text, or a
+  browser-location or map-point position. After a match it names only the 2 districts,
+  such as `/find-my-legislator?house=65B&senate=65`.
+- Reload, Back and Forward in the same browser tab bring back the address and result
+  from that tab's own memory, which the browser clears when the tab closes.
+- Copying or sharing the link shares only the districts. Opened anywhere else, such as a
+  new tab or another person's browser, it shows those districts' current legislators
+  with an empty address box. That view has no address, map outline or congressional
+  district, and its cards show committees without roles and leave out issue areas and
+  service history.
+- An older link that still carries `?address=` runs that search once, then the page
+  rewrites its own link to the districts-only form without adding a history entry.
 
 The full record of what Alethical keeps and shares is in
 [`docs/product-onboarding/user-data-retention-policy.md`](user-data-retention-policy.md)
@@ -327,8 +334,8 @@ The full record of what Alethical keeps and shares is in
 A later program-download failure does not automatically reload a working visit.
 Failed screens or sections use the existing failure message and an explicit
 **Reload page** action. Browser Back can return to earlier screens without
-discarding their in-memory state. An explicit reload still follows this finder's
-existing address-in-the-link behavior. See
+discarding their in-memory state. An explicit reload restores a found result from the
+tab's memory, as described above; it does not repeat an unfinished or failed search. See
 [page-load-performance-decisions.md, Recover failed downloads without losing a working visit](../operations/page-load-performance-decisions.md#recover-failed-downloads-without-losing-a-working-visit).
 
 ---

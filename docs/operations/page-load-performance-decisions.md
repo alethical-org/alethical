@@ -476,7 +476,8 @@ cannot bypass the application-level policy.
 
 An explicit reader-requested reload still follows each feature's privacy rules.
 Candidate addresses remain only in temporary memory, so a reload clears them;
-the legislator finder retains its existing matched address in the browser link.
+the legislator finder keeps only the matched districts in the browser link and restores
+a found address and result from the tab's own memory.
 Preventing unwanted reloads does not authorize saving private input to restore it.
 The feature owners are [find-my-candidates-guide.md](../product-onboarding/find-my-candidates-guide.md)
 and [find-my-legislator-guide.md](../product-onboarding/find-my-legislator-guide.md).

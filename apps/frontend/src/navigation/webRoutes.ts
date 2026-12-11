@@ -11,6 +11,7 @@ import { campaignMoneyYear } from '../lib/campaignMoneyYears';
 import { registrationNumberFromSlug } from '../lib/committeeRoute';
 import { paymentNameRole } from '../lib/paymentNameRoute';
 import { placementNumberFromSegment } from '../lib/placementRoute';
+import { findMyLegislatorLinkDistricts } from '../lib/findMyLegislatorDistricts';
 import {
   PUBLISHED_PIECE_INDEX,
   SHORT_POST_PAGE_SIZE,
@@ -45,7 +46,7 @@ type WebRouteTarget =
     }
   | { kind: 'bills'; params: Record<string, string> }
   | { kind: 'legislators'; params: Record<string, string> }
-  | { kind: 'findMyLegislator'; address?: string }
+  | { kind: 'findMyLegislator'; address?: string; house?: string; senate?: string }
   | { kind: 'candidates' }
   | { kind: 'candidateFeatures'; candidateId?: string }
   | { kind: 'candidateProfile'; candidateId: string }
@@ -386,10 +387,20 @@ export function targetFromPathname(pathname: string): WebRouteTarget {
     }
     // Find My Legislator resolves to its own screen: the home page's Find field
     // and the Search menu both send visitors there, so the address bar has to
-    // read back what it writes (issue #764). ?address= carries what they typed,
-    // making the results reload-safe and shareable (grounded-answers.md rule 5).
+    // read back what it writes (issue #764). ?house=&senate= name the matched
+    // districts, so a shared or reopened link shows those districts' legislators
+    // (grounded-answers.md rule 5). The street address is never in the link: it
+    // would land in browser history, in a copied link and in the host's request
+    // log. The tab's own memory restores what the reader typed. An old link's
+    // ?address= is read once; the screen runs it and rewrites the address bar.
     if (segments[0] === 'find-my-legislator') {
-      return { kind: 'findMyLegislator', address: searchParams.get('address') ?? undefined };
+      const address = searchParams.get('address');
+      if (address) return { kind: 'findMyLegislator', address };
+      const districts = findMyLegislatorLinkDistricts(
+        searchParams.get('house'),
+        searchParams.get('senate'),
+      );
+      return districts ? { kind: 'findMyLegislator', ...districts } : { kind: 'findMyLegislator' };
     }
     // '/search' is the retired old-design route — forward a stray bookmark/link to
     // the live bill list, carrying any query/filter params so a bookmarked search
@@ -932,9 +943,13 @@ export function pathForRoute(activeRoute: {
       return query ? `${path}?${query}` : path;
     }
     case 'FindMyLegislator': {
-      const address = activeRoute.params?.address;
-      return address
-        ? `/find-my-legislator?address=${encodeURIComponent(String(address))}`
+      // Districts only: never the street address, the typed text or a map point.
+      const districts = findMyLegislatorLinkDistricts(
+        activeRoute.params?.house,
+        activeRoute.params?.senate,
+      );
+      return districts
+        ? `/find-my-legislator?house=${encodeURIComponent(districts.house)}&senate=${encodeURIComponent(districts.senate)}`
         : '/find-my-legislator';
     }
     case 'MoneyLanding':
@@ -1247,7 +1262,10 @@ export function stateFromPathname(pathname: string): WebNavigationState {
         },
       });
     case 'findMyLegislator':
-      return pageState({ name: 'FindMyLegislator', params: { address: target.address } });
+      return pageState({
+        name: 'FindMyLegislator',
+        params: { address: target.address, house: target.house, senate: target.senate },
+      });
     case 'bills':
       return pageState({ name: 'Bills', params: target.params });
     case 'legislators':

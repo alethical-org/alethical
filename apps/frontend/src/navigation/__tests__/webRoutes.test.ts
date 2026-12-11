@@ -859,47 +859,83 @@ describe('Research & reports in More', () => {
 
 // Find My Legislator writes its own URL into the address bar, so that URL has to
 // read back as the same screen — reloading, bookmarking or sharing it used to
-// dump the visitor on Home instead (#764). The address the visitor typed rides
-// in ?address= so the results are shareable too (grounded-answers.md rule 5).
+// dump the visitor on Home instead (#764). The URL names the matched districts
+// and nothing else: a street address in it would land in browser history, in a
+// copied link and in the host's request log. The typed text and result stay in
+// the tab's own memory (grounded-answers.md rule 5 still holds for the districts).
 describe('Find My Legislator round-trips through its URL', () => {
   it('resolves its own path instead of redirecting to Home', () => {
-    expect(targetFromPathname('/find-my-legislator')).toEqual({
+    expect(targetFromPathname('/find-my-legislator')).toEqual({ kind: 'findMyLegislator' });
+  });
+
+  it('carries the matched House and Senate districts', () => {
+    expect(targetFromPathname('/find-my-legislator?house=64A&senate=64')).toEqual({
       kind: 'findMyLegislator',
-      address: undefined,
+      house: '64A',
+      senate: '64',
     });
   });
 
-  it('carries the address the visitor searched for', () => {
-    expect(
-      targetFromPathname('/find-my-legislator?address=350%20S%205th%20St%2C%20Minneapolis%2C%20MN'),
-    ).toEqual({ kind: 'findMyLegislator', address: '350 S 5th St, Minneapolis, MN' });
-  });
-
   it('writes back the same URL it reads', () => {
-    const address = '350 S 5th St, Minneapolis, MN 55415';
-    const path = pathForRoute({ name: 'FindMyLegislator', params: { address } });
-    expect(path).toBe(
-      '/find-my-legislator?address=350%20S%205th%20St%2C%20Minneapolis%2C%20MN%2055415',
-    );
-    expect(targetFromPathname(path)).toEqual({ kind: 'findMyLegislator', address });
+    const path = pathForRoute({
+      name: 'FindMyLegislator',
+      params: { house: '64A', senate: '64' },
+    });
+    expect(path).toBe('/find-my-legislator?house=64A&senate=64');
+    expect(targetFromPathname(path)).toEqual({
+      kind: 'findMyLegislator',
+      house: '64A',
+      senate: '64',
+    });
   });
 
-  it('leaves the address out when there is none to carry', () => {
+  it('leaves the districts out when there are none to carry', () => {
     expect(pathForRoute({ name: 'FindMyLegislator' })).toBe('/find-my-legislator');
   });
 
-  it('never puts a precise point or browser permission result in the URL', () => {
+  it('ignores districts that do not exist or do not nest', () => {
+    for (const query of [
+      'house=64A&senate=10',
+      'house=68A&senate=68',
+      'house=64C&senate=64',
+      'house=64A',
+      'senate=64',
+    ]) {
+      expect(targetFromPathname(`/find-my-legislator?${query}`)).toEqual({
+        kind: 'findMyLegislator',
+      });
+    }
+    expect(pathForRoute({ name: 'FindMyLegislator', params: { house: '64A', senate: '10' } })).toBe(
+      '/find-my-legislator',
+    );
+  });
+
+  it('never puts a street address, typed text, precise point or permission result in the URL', () => {
     expect(
       pathForRoute({
         name: 'FindMyLegislator',
         params: {
           address: ' 350 S 5th St ',
+          house: '64A',
+          senate: '64',
           coordinate: { latitude: 44.97683, longitude: -93.26579 },
           lookupAddress: true,
           locationFailure: 'permission-denied',
         },
       }),
-    ).toBe('/find-my-legislator?address=%20350%20S%205th%20St%20');
+    ).toBe('/find-my-legislator?house=64A&senate=64');
+    expect(pathForRoute({ name: 'FindMyLegislator', params: { address: '350 S 5th St' } })).toBe(
+      '/find-my-legislator',
+    );
+  });
+
+  it('reads an old ?address= link once and writes it back without the address', () => {
+    const old = '/find-my-legislator?address=350%20S%205th%20St%2C%20Minneapolis%2C%20MN';
+    expect(targetFromPathname(old)).toEqual({
+      kind: 'findMyLegislator',
+      address: '350 S 5th St, Minneapolis, MN',
+    });
+    expect(pathnameFromNavigationState(stateFromPathname(old))).toBe('/find-my-legislator');
   });
 
   // The nav used to grey it out as "on the roadmap" while the desktop rail sent

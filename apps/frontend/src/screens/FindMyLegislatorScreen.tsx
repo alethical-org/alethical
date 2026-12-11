@@ -1,5 +1,5 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -33,17 +33,25 @@ import type {
 } from '../data/types';
 import { useResponsive } from '../hooks/useResponsive';
 import { useHistoryScrollRestoration } from '../hooks/useHistoryScrollRestoration';
-import { useRepresentativeLookup } from '../hooks/useAppQueries';
+import { useLegislators, useRepresentativeLookup } from '../hooks/useAppQueries';
 import {
   addressChoiceKey,
   confirmedAddressForLookup,
+  districtOnlyResult,
+  districtsOfResult,
+  findMyLegislatorLinkDistricts,
   legislatureLabel,
   prepareAddressLookup,
+  recallFoundLookup,
+  rememberFoundLookup,
   retryWaitSeconds,
   viewStateForLookup,
+  type FindMyLegislatorDistricts,
+  type RememberedLookup,
 } from '../lib/findMyLegislator';
 import { recordSiteMetricEvent } from '../lib/siteMetricEvents';
 import type { IaItem, MenuKey } from '../navigation/ia';
+import { markNextWebHistoryChangeAsReplace } from '../navigation/webHistory';
 import type { RootStackParamList } from '../navigation/types';
 import { Container, Footer, PageBackground, TopNav } from '../theme/primitives';
 import { theme as t } from '../theme/tokens';
@@ -70,6 +78,26 @@ const alignedCardsStyle = isWeb
   : undefined;
 
 type ClientError = 'location' | 'outside-minnesota' | null;
+
+/**
+ * What a district link opens on. In the tab that searched, the tab's own memory
+ * brings back what the reader typed and their result. Anywhere else (a shared
+ * link, a new tab) only the districts are known, so the page shows those
+ * districts' legislators with an empty address box.
+ */
+type LinkOpening = { restored?: RememberedLookup; districtOnly?: FindMyLegislatorDistricts };
+
+function linkOpening(districts: FindMyLegislatorDistricts | undefined): LinkOpening {
+  if (!districts) return {};
+  const restored = recallFoundLookup(districts);
+  return restored ? { restored } : { districtOnly: districts };
+}
+
+function linkKeyOf(districts: FindMyLegislatorDistricts | undefined) {
+  return districts ? `${districts.house}|${districts.senate}` : '';
+}
+
+const ALL_LEGISLATORS = {};
 
 function LoadingCard({ animate }: { animate: boolean }) {
   const motion = useRef(new Animated.Value(0)).current;
@@ -222,7 +250,13 @@ export function FindMyLegislatorScreen({ navigation, route }: Props) {
   const requestedAddress =
     typeof route.params?.address === 'string' ? route.params.address : undefined;
   const requestedCoordinate = route.params?.coordinate;
-  const [address, setAddress] = useState(requestedAddress ?? '');
+  const linkDistricts = findMyLegislatorLinkDistricts(route.params?.house, route.params?.senate);
+  const linkKey = linkKeyOf(linkDistricts);
+  const [opening, setOpening] = useState<LinkOpening>(() =>
+    requestedAddress ? {} : linkOpening(linkDistricts),
+  );
+  const appliedLinkKey = useRef(linkKey);
+  const [address, setAddress] = useState(requestedAddress ?? opening.restored?.address ?? '');
   const [clientError, setClientError] = useState<ClientError>(
     route.params?.locationFailure ? 'location' : null,
   );
@@ -289,7 +323,23 @@ export function FindMyLegislatorScreen({ navigation, route }: Props) {
   const lastFoundResult = useRef<RepresentativeLookupResult | undefined>(undefined);
   const recordedFoundResult = useRef<RepresentativeLookupResult | undefined>(undefined);
   const geolocation = browserGeolocation();
-  const result = lookup.data ?? undefined;
+  // A shared district link reads the public roster for those 2 seats; nothing
+  // about the reader's address or position is sent or known.
+  const roster = useLegislators(undefined, undefined, ALL_LEGISLATORS, {
+    enabled: Boolean(opening.districtOnly),
+  });
+  const districtResult = useMemo(
+    () =>
+      opening.districtOnly && roster.data
+        ? districtOnlyResult(opening.districtOnly, roster.data)
+        : undefined,
+    [opening.districtOnly, roster.data],
+  );
+  const linkResult = opening.restored?.result ?? districtResult;
+  const districtLoading = Boolean(opening.districtOnly) && roster.isPending && !lookup.data;
+  // A new lookup replaces the link's result; editing or clearing (which reset
+  // the lookup) falls back to it, as a retained result would.
+  const result = lookup.data ?? (lookup.isIdle ? linkResult : undefined) ?? undefined;
   const settledResult = lookup.isPending ? undefined : result;
   const retainLastFoundResult =
     lookup.isPending ||
@@ -300,11 +350,14 @@ export function FindMyLegislatorScreen({ navigation, route }: Props) {
   const displayedResult = retainedMapResult ?? settledResult;
   const resultAddress = settledResult?.address;
   const settledAddress =
-    confirmedChoice.current && lookup.variables === confirmedChoice.current.coordinate
-      ? confirmedChoice.current.address
-      : resultAddress && !/^-?[\d.]+\s*,\s*-?[\d.]+$/.test(resultAddress)
-        ? resultAddress
-        : undefined;
+    settledResult && settledResult === linkResult
+      ? // Remembered in this tab, or absent: a district link knows no address.
+        opening.restored?.shownAddress
+      : confirmedChoice.current && lookup.variables === confirmedChoice.current.coordinate
+        ? confirmedChoice.current.address
+        : resultAddress && !/^-?[\d.]+\s*,\s*-?[\d.]+$/.test(resultAddress)
+          ? resultAddress
+          : undefined;
   const displayedAddress = retainedMapResult ? lastFoundAddress.current : settledAddress;
   const alignRepresentativeSections = Boolean(
     !isMobile &&
@@ -327,7 +380,7 @@ export function FindMyLegislatorScreen({ navigation, route }: Props) {
     found && (!settledResult.houseLegislator || !settledResult.senateLegislator),
   );
   const state = viewStateForLookup({
-    pending: lookup.isPending,
+    pending: lookup.isPending || districtLoading,
     found,
     choices: lookupChoices.length,
     vacant: hasVacancy,
@@ -370,10 +423,62 @@ export function FindMyLegislatorScreen({ navigation, route }: Props) {
       lastFoundAddress.current = settledAddress;
       if (recordedFoundResult.current !== settledResult) {
         recordedFoundResult.current = settledResult;
-        recordSiteMetricEvent('find_my_legislator_with_results');
+        // Counts lookups that returned a match, not a link reopened from memory.
+        if (settledResult !== linkResult) recordSiteMetricEvent('find_my_legislator_with_results');
       }
     }
-  }, [settledResult, settledAddress]);
+  }, [settledResult, settledAddress, linkResult]);
+
+  // A found lookup names its districts in the page address and is kept in the
+  // tab's own memory with what the reader typed. The street address, the typed
+  // text and the point never go into the page address.
+  const rememberedLookup = useRef<RepresentativeLookupResult | undefined>(undefined);
+  useEffect(() => {
+    const data = lookup.data;
+    if (lookup.isPending || data?.status !== 'found' || rememberedLookup.current === data) return;
+    const districts = districtsOfResult(data);
+    if (!districts) return;
+    rememberedLookup.current = data;
+    rememberFoundLookup({
+      ...districts,
+      address: confirmedAddressForLookup(lookup.variables, data, address) ?? address,
+      shownAddress: settledAddress,
+      result: data,
+    });
+    const key = linkKeyOf(districts);
+    if (key === appliedLinkKey.current) return;
+    // The first result rewrites the bare page's entry, so Back leaves the page
+    // rather than stopping on an empty one; a later result in other districts
+    // adds an entry, so Back steps between searches.
+    if (!appliedLinkKey.current) markNextWebHistoryChangeAsReplace();
+    appliedLinkKey.current = key;
+    navigation.setParams({
+      ...districts,
+      address: undefined,
+      coordinate: undefined,
+      lookupAddress: undefined,
+      locationFailure: undefined,
+    });
+  }, [address, lookup.data, lookup.isPending, lookup.variables, navigation, settledAddress]);
+
+  // Back and Forward between this page's own entries can keep the screen
+  // mounted with new districts: show what that entry held.
+  useEffect(() => {
+    if (linkKey === appliedLinkKey.current) return;
+    appliedLinkKey.current = linkKey;
+    if (!linkDistricts) return;
+    const next = linkOpening(linkDistricts);
+    lookup.reset();
+    lastFoundResult.current = undefined;
+    lastFoundAddress.current = undefined;
+    confirmedChoice.current = undefined;
+    setOpening(next);
+    setAddress(next.restored?.address ?? '');
+    setSelectedCoordinate(undefined);
+    setClientError(null);
+    setRetainedServiceError(null);
+    setChoiceClosed(false);
+  }, [linkKey]);
 
   useEffect(() => {
     if (!lookup.isPending) {
@@ -406,13 +511,7 @@ export function FindMyLegislatorScreen({ navigation, route }: Props) {
     if (!confirmedAddress) return;
     setAddress(confirmedAddress);
     autoRanFor.current = confirmedAddress;
-    navigation.setParams({
-      address: confirmedAddress,
-      coordinate: undefined,
-      lookupAddress: undefined,
-      locationFailure: undefined,
-    });
-  }, [address, lookup.variables, navigation, settledResult]);
+  }, [address, lookup.variables, settledResult]);
 
   const runAddress = (value: string) => {
     if (rateLimitSeconds > 0) return;
@@ -429,8 +528,9 @@ export function FindMyLegislatorScreen({ navigation, route }: Props) {
     addressInputRef.current?.dismiss();
     setChoiceIndex(0);
     autoRanFor.current = serviceAddress;
+    // The typed text stays in the box and tab memory, never in the page address.
     navigation.setParams({
-      address: value,
+      address: undefined,
       coordinate: undefined,
       lookupAddress: undefined,
       locationFailure: undefined,
@@ -465,8 +565,12 @@ export function FindMyLegislatorScreen({ navigation, route }: Props) {
       : undefined;
     if (!serviceAddress || autoRanFor.current === serviceAddress) return;
     autoRanFor.current = serviceAddress;
+    // An old link carried the street address in the page address. Run it once,
+    // then rewrite the address bar in place so no history entry keeps it.
+    markNextWebHistoryChangeAsReplace();
+    navigation.setParams({ address: undefined });
     lookup.mutate(serviceAddress);
-  }, [lookup.mutate, requestedAddress, route.params?.lookupAddress]);
+  }, [lookup.mutate, navigation, requestedAddress, route.params?.lookupAddress]);
 
   useEffect(() => {
     if (!route.params?.lookupAddress || !requestedAddress) return;
@@ -585,7 +689,7 @@ export function FindMyLegislatorScreen({ navigation, route }: Props) {
     setPreserveMapViewport(false);
     autoRanFor.current = serviceAddress || null;
     navigation.setParams({
-      address: matchedAddress,
+      address: undefined,
       coordinate: undefined,
       lookupAddress: undefined,
       locationFailure: undefined,

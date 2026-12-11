@@ -63,13 +63,18 @@ export type RootStackParamList = {
     year?: string;
     contributionDetails?: string;
   };
-  // The address to look up rides in the route (and the URL query) so the home
-  // page's Find field can hand off what the visitor typed, and so the results
-  // are reload-safe / shareable (grounded-answers.md rule 5). Absent = the
-  // screen opens with its own starting address and waits for input.
+  // Only the matched districts ride in the URL query, so a shared or reopened
+  // link shows those districts' legislators (grounded-answers.md rule 5). A
+  // street address never does: the home page's Find field hands it over in
+  // memory, and the tab's own memory restores it on reload, Back and Forward.
   FindMyLegislator:
     | {
+        /** In-memory handoff, or an old `?address=` link read once. Never serialized. */
         address?: string;
+        /** Matched House district, such as `64A`. Serialized as `?house=`. */
+        house?: string;
+        /** The Senate district that holds it, such as `64`. Serialized as `?senate=`. */
+        senate?: string;
         /** One-time homepage lookup request. webRoutes deliberately never serializes it. */
         lookupAddress?: boolean;
         /** One-time homepage handoff. webRoutes deliberately never serializes it. */
