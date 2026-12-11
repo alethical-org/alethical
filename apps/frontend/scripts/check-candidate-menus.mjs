@@ -101,8 +101,8 @@ async function travel(page, trigger, from, to) {
 try {
   for (const surface of ['home', 'empty', 'results', 'profile']) {
     for (const [name, lastRow] of [
-      ['Search', 'Find my legislators'],
-      ['About', 'Contact us'],
+      ['Search', 'Bills and votes'],
+      ['More', 'Contact us'],
     ]) {
       const { context, page } = await fresh();
       try {

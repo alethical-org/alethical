@@ -1,8 +1,12 @@
 /** Browser regression: run against a local server with candidate preview enabled. */
+// Needs the development candidate preview, whose "Review state" control and illustrative
+// records exist only there (src/screens/CandidatePreviewScreens.tsx). From apps/frontend:
+//   EXPO_PUBLIC_CANDIDATE_LOOKUP_PREVIEW=true PORT=19071 node ./scripts/start-expo.mjs --web --clear
+//   node scripts/check-candidate-result-notices.mjs http://localhost:19071
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
 
-const base = process.argv[2] ?? 'http://localhost:19057';
+const base = process.argv[2] ?? 'http://localhost:19071';
 assert(['localhost', '127.0.0.1'].includes(new URL(base).hostname), 'Use the local preview');
 const browser = await chromium.launch({ headless: true });
 try {

@@ -54,6 +54,8 @@ REQUIRED = {
     "node scripts/check-candidate-location.mjs": 1,
     "e2e/services-print.spec.ts": 1,
     "e2e/candidate-record-status.spec.ts": 1,
+    "e2e/candidate-features-and-claim-round.spec.ts": 1,
+    "e2e/profile-claim-interactions.spec.ts": 1,
     "e2e/tv-ad-records.spec.ts": 1,
     "e2e/event-cards.spec.ts": 1,
     "e2e/event-share.spec.ts": 1,

@@ -18,9 +18,11 @@ export type PreviewScenario =
   | 'rate-limited'
   | 'failure';
 export const candidatePreviewSettings = { scenario: 'full' as PreviewScenario, slow: false };
+// The general and special elections stay in the future and the primary in the past, so
+// the page opens on the general election whatever today's date is.
 const elections: CandidateElection[] = [
-  { id: 'preview-general', label: 'State general election', date: '2026-11-03', type: 'general' },
-  { id: 'preview-special', label: 'Special election', date: '2027-02-09', type: 'special' },
+  { id: 'preview-general', label: 'State general election', date: '2099-11-03', type: 'general' },
+  { id: 'preview-special', label: 'Special election', date: '2100-02-09', type: 'special' },
   { id: 'preview-primary', label: 'State primary', date: '2026-08-11', type: 'primary' },
 ];
 const source = {
