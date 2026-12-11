@@ -126,7 +126,14 @@ try {
       assert.equal(data.payees[0].amounts.total, '7.00');
       if (originalPayee) assert.deepEqual(data.payees[0], originalPayee);
       originalPayee = data.payees[0];
-      await expect(page.locator('.ex-search-payees')).toContainText('Tessaly, Rowan');
+      const payeeRow = page.locator('.ex-search-payees li').filter({
+        has: page.getByRole('heading', { name: 'Tessaly, Rowan', exact: true }),
+      });
+      await expect(payeeRow).toBeVisible();
+      const amount = payeeRow.locator('dl > div').filter({
+        has: page.getByText('Amount', { exact: true }),
+      });
+      await expect(amount.locator('dd')).toHaveText('$7');
       const downloaded = page.waitForEvent('download');
       await page.getByRole('button', { name: 'Download CSV' }).click();
       await (await downloaded).saveAs(join(process.argv[3], `payee-${width}-${order}.csv`));

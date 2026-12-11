@@ -13,7 +13,11 @@ Standard library only: the `changes` job runs this without installing packages.
 
 from __future__ import annotations
 
+import fnmatch
+import json
 import re
+import subprocess
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -116,6 +120,65 @@ class FrontendCommandTests(unittest.TestCase):
             ["frontend-browser-reader", "frontend-browser-specs", "frontend-checks"],
         )
         self.assertEqual(problems(text), [])
+
+    def test_research_search_inputs_and_required_result(self):
+        text = CI.read_text()
+        filters = CI.parents[1] / "research-search-paths.json"
+        self.assertIn("filters: .github/research-search-paths.json", text)
+        self.assertIn("  pull_request:", text)
+        self.assertIn("  merge_group:", text)
+        patterns = json.loads(filters.read_text())["research_search"]
+        for path, expected in {
+            "apps/alethical-ai/src/router.ts": True,
+            "apps/alethical-ai/scripts/test-research-name-order.mjs": True,
+            "packages/shared/src/name.ts": True,
+            "alethical/api/services/finance_name_matching.py": True,
+            "alethical/tests/browser_checks/research_name_order.py": True,
+            "alethical/tests/conftest.py": True,
+            "scripts/load_sample_data.py": True,
+            "pnpm-lock.yaml": True,
+            "uv.lock": True,
+            ".github/research-search-paths.json": True,
+            ".github/workflows/ci.yml": True,
+            "docs/philosophy.md": False,
+            "apps/frontend/src/pages/Home.tsx": False,
+            "scripts/review_repeat_failures.py": False,
+        }.items():
+            with self.subTest(path=path):
+                self.assertEqual(
+                    any(fnmatch.fnmatchcase(path, p) for p in patterns), expected
+                )
+        job = text.split("\n  research-search-browser:\n", 1)[1].split(
+            "\n  # The required", 1
+        )[0]
+        self.assertIn("needs.select.outputs.research_search == 'true'", job)
+        self.assertIn(
+            "pytest -q -s alethical/tests/browser_checks/research_name_order.py", job
+        )
+        gate = text.split("\n  frontend:\n", 1)[1]
+        self.assertIn("research-search-browser]", gate.splitlines()[0])
+        self.assertIn("needs.research-search-browser.result", gate)
+        command = textwrap.dedent(
+            gate.split("RESULT: ${{ needs.research-search-browser.result }}", 1)[
+                1
+            ].split("run: |", 1)[1]
+        )
+        for selected, manual, result, ok in (
+            ("true", "false", "success", True),
+            ("true", "false", "skipped", False),
+            ("true", "false", "failure", False),
+            ("true", "false", "cancelled", False),
+            ("false", "false", "skipped", True),
+            ("false", "true", "skipped", False),
+            ("", "false", "skipped", False),
+        ):
+            with self.subTest(selected=selected, manual=manual, result=result):
+                run = subprocess.run(
+                    ["bash", "-ec", command],
+                    env={"SELECTED": selected, "MANUAL": manual, "RESULT": result},
+                    capture_output=True,
+                )
+                self.assertEqual(run.returncode == 0, ok)
 
     def test_a_dropped_doubled_or_conditional_command_is_caught(self):
         text = CI.read_text(encoding="utf-8")
