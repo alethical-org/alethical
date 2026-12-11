@@ -104,6 +104,22 @@ describe('Search Legislators presentation', () => {
     expect(filterLegislatorsByName(roster, '')).toEqual(roster);
   });
 
+  it('finds the same roster record in either name order with or without a comma', () => {
+    const jim = { id: 'jim-abeler', name: 'Jim Abeler' };
+    const roster = [
+      jim,
+      { id: 'other-abeler', name: 'Ada Abeler' },
+      { id: 'other-jim', name: 'Jim Jones' },
+    ];
+
+    for (const query of ['Jim Abeler', 'Abeler Jim', 'Abeler, Jim', 'ABELER,Ji']) {
+      expect(filterLegislatorsByName(roster, query)).toEqual([jim]);
+    }
+    expect(filterLegislatorsByName(roster, 'Jones, Ada')).toEqual([]);
+    expect(filterLegislatorsByName(roster, ',')).toEqual([]);
+    expect(filterLegislatorsByName(roster, '  ')).toBe(roster);
+  });
+
   it('uses the approved singular and plural bill wording', () => {
     expect(billAuthorshipLabel(1)).toBe('1 bill authored or co-authored across available sessions');
     expect(billAuthorshipLabel(2)).toBe(

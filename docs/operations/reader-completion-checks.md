@@ -17,7 +17,8 @@ runs these public actions in a fresh Chromium desktop browser:
 2. Click **Bills and votes** and reach `/bills`
 3. Type **school**, submit the search, open a visible bill result, and click its
    **Bill overview** link to reach the official Revisor destination
-4. Open `/legislators`, follow a visible profile, and reach its **Overview** tab
+4. Open `/legislators`, follow a visible profile, and reach its **Overview** tab. In fixture mode,
+   search for **Jim Abeler** and **Abeler, Jim** and require the same printed name and profile link.
 5. Open `/blog`, follow **All research reports**, and open a visible article
 6. Open `/money`, follow **Legislators**, and open a **Campaign money** tab
 7. In fixture mode, choose 2025 and read the matched committee’s contributions,

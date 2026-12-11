@@ -82,8 +82,13 @@ export function filterLegislatorsByName<T extends { name: string }>(
   legislators: readonly T[],
   query: string,
 ) {
-  const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return legislators;
+  const trimmed = query.trim();
+  if (!trimmed) return legislators;
+  const words = trimmed
+    .toLocaleLowerCase()
+    .split(/[\s,]+/)
+    .filter(Boolean);
+  if (words.length === 0) return [];
 
   return legislators.filter((legislator) => {
     const name = legislator.name.toLocaleLowerCase();
