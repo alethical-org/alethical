@@ -40,6 +40,7 @@ interface Result {
       role: string;
       period: string;
       source: Citation;
+      officer_records?: Finding['officer_records'];
     }[];
   };
   coverage?: string[];
@@ -108,6 +109,76 @@ function getValue(key: string, value: unknown) {
     return formatDay(String(value)) ?? String(value);
   return String(value);
 }
+/** Preserve each filing's exact spelling, date and link within its appointment. */
+type OfficerEvidenceFinding = Pick<
+  Finding,
+  'id' | 'title' | 'fields' | 'citations' | 'officer_records'
+>;
+function OfficerSources({ finding }: { finding: OfficerEvidenceFinding }) {
+  const records = finding.officer_records?.length
+    ? finding.officer_records
+    : [
+        {
+          id: finding.id,
+          name: String(finding.fields.name_as_filed ?? finding.title),
+          period: String(finding.fields.period ?? ''),
+          citations: finding.citations,
+        },
+      ];
+  // The source may print the same locator on several distinct notices.
+  const labels = records.map((record) =>
+    record.citations.map((citation) =>
+      citationAction(citation, citation.locator || citation.source || 'View officer record'),
+    ),
+  );
+  const counts = new Map<string, number>();
+  for (const label of labels.flat()) counts.set(label, (counts.get(label) ?? 0) + 1);
+  const positions = new Map<string, number>();
+  return records.map((record, index) => (
+    <div className="officer-observation" key={record.id + '-' + index}>
+      {record.name !== finding.title && <p>Filed as {record.name}</p>}
+      {record.period !== finding.fields.period && <p>{record.period}</p>}
+      {record.citations.map((citation, i) => {
+        const href = citationHref(citation);
+        const base = labels[index][i];
+        const n = (positions.get(base) ?? 0) + 1;
+        positions.set(base, n);
+        const label = counts.get(base)! > 1 ? `${base} (${n} of ${counts.get(base)})` : base;
+        return (
+          <p key={i}>
+            {href ? (
+              <a href={href} target="_blank" rel="noreferrer">
+                {label}
+              </a>
+            ) : (
+              label
+            )}
+          </p>
+        );
+      })}
+    </div>
+  ));
+}
+
+function OfficerEvidence({ finding }: { finding: OfficerEvidenceFinding }) {
+  const records = finding.officer_records;
+  const several =
+    (records?.length ?? 0) > 1 || (records?.[0]?.citations ?? finding.citations).length > 1;
+  return (
+    <>
+      <p>{finding.fields.period}</p>
+      {several ? (
+        <details className="officer-evidence">
+          <summary>Officer records</summary>
+          <OfficerSources finding={finding} />
+        </details>
+      ) : (
+        <OfficerSources finding={finding} />
+      )}
+    </>
+  );
+}
+
 /** Register filters reuse the Alethical.AI field that wraps long names; the
  * dedicated role pages keep their existing native select presentation. */
 function RoleChoice({
@@ -176,6 +247,7 @@ export function RecordResults({
   const page = Math.max(1, Number.parseInt(a.rowpage, 10) || 1);
   const query = {
     view,
+    grouped: view === 'officers' || undefined,
     person,
     committee: group,
     q: a.query,
@@ -430,14 +502,23 @@ export function RecordResults({
                       )}
                       <div>
                         <strong>
-                          {f.kind === 'appointment' && x.person_id && !person ? (
+                          {f.kind === 'appointment' &&
+                          x.identity_confirmed &&
+                          x.person_id &&
+                          !person ? (
                             <Link
                               to={withFrom(hrefFor('officer', { id: String(x.person_id) }), here)}
                             >
                               {f.title}
                             </Link>
-                          ) : (
+                          ) : person && data.person_profile?.name === f.title ? null : (
                             f.title
+                          )}
+                          {f.kind === 'appointment' && x.identity_confirmed !== true && (
+                            <>
+                              {' '}
+                              <small className="officer-unconfirmed">Identity unconfirmed</small>
+                            </>
                           )}
                         </strong>
                         {f.kind === 'appointment' && (
@@ -483,6 +564,7 @@ export function RecordResults({
                                     'name_as_filed',
                                     'service_status',
                                     'observation_date',
+                                    'listing_year',
                                     'identity_confirmed',
                                     'supported_start',
                                     'supported_end',
@@ -525,21 +607,25 @@ export function RecordResults({
                           {f.qualifications.map((q) => (
                             <p key={q}>{q}</p>
                           ))}
-                          {f.citations.map((c, i) => (
-                            <p key={i}>
-                              {c.source_url ? (
-                                <a
-                                  href={citationHref(c) || undefined}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                >
-                                  {citationAction(c, c.locator || c.source)}
-                                </a>
-                              ) : (
-                                c.locator || c.source
-                              )}
-                            </p>
-                          ))}
+                          {f.kind === 'appointment' ? (
+                            <OfficerSources finding={f} />
+                          ) : (
+                            f.citations.map((c, i) => (
+                              <p key={i}>
+                                {c.source_url ? (
+                                  <a
+                                    href={citationHref(c) || undefined}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    {citationAction(c, c.locator || c.source)}
+                                  </a>
+                                ) : (
+                                  c.locator || c.source
+                                )}
+                              </p>
+                            ))
+                          )}
                         </details>
                       </div>
                     </div>
@@ -559,12 +645,18 @@ export function RecordResults({
               <h2>Same name, kept apart</h2>
               <p>These filings name {data.person_profile.name}. Identity unconfirmed</p>
               <ul>
-                {data.person_profile.same_name.map((row) => (
-                  <li key={row.committee + row.period}>
+                {data.person_profile.same_name.map((row, index) => (
+                  <li key={row.committee + row.role + row.period + index}>
                     {row.committee} · {row.role}
-                    <br />
-                    {row.period} ·{' '}
-                    <a href={citationHref(row.source) || undefined}>{row.source.locator}</a>
+                    <OfficerEvidence
+                      finding={{
+                        id: String(index),
+                        title: data.person_profile!.name,
+                        fields: { period: row.period },
+                        citations: [row.source],
+                        officer_records: row.officer_records,
+                      }}
+                    />
                   </li>
                 ))}
               </ul>
@@ -645,6 +737,7 @@ function OfficerDirectory() {
   const page = Math.max(1, Number.parseInt(state.rowpage, 10) || 1);
   const path = apiPath(['finance', 'role-records'], {
     view: 'officers',
+    grouped: true,
     q: query,
     role: state.officerRole,
     year,
@@ -824,19 +917,12 @@ function OfficerDirectory() {
             return rows.length ? (
               <section key={key} className="officer-group" aria-label={title}>
                 <h2>{title}</h2>
-                {key === 'listed' && year && (
-                  <p className="f-scope">
-                    Shown for every year because these records give no service interval
-                  </p>
-                )}
                 <ul className="role-list">
                   {rows.map((f) => {
                     const x = f.fields,
                       reg = String(x.registration ?? ''),
                       id = String(x.person_id);
                     const officerPath = hrefFor('officer', { id });
-                    const citation = f.citations[0];
-                    const source = citation && citationHref(citation);
                     return (
                       <li key={f.id}>
                         <div className="role-line">
@@ -882,12 +968,10 @@ function OfficerDirectory() {
                               )}{' '}
                               · {x.jurisdiction}
                             </p>
-                            <p>{x.period}</p>
-                            {source && (
+                            <OfficerEvidence finding={f} />
+                            {key === 'listed' && year && !x.listing_year && !x.observation_date && (
                               <p className="f-scope">
-                                <a href={source} target="_blank" rel="noreferrer">
-                                  {citationAction(citation, citation.locator || citation.source)}
-                                </a>
+                                Shown for every year because this record gives no service interval
                               </p>
                             )}
                           </div>
@@ -1023,6 +1107,7 @@ export function CommitteeOfficers({ id, year }: { id: string; year: number }) {
   const [address, setAddress] = useAddressState({ oy: '' });
   const path = apiPath(['finance', 'role-records'], {
     view: 'officers',
+    grouped: true,
     committee: id,
     limit: 100,
   });
@@ -1033,6 +1118,7 @@ export function CommitteeOfficers({ id, year }: { id: string; year: number }) {
     const end = Number(String(f.fields.supported_end || '').slice(0, 4)) || start;
     const printedYear = String(f.fields.period || '').match(/\b(?:19|20)\d{2}\b/g) ?? [];
     const observation =
+      Number(f.fields.listing_year) ||
       Number(String(f.fields.observation_date || '').slice(0, 4)) ||
       (printedYear.length === 1 ? Number(printedYear[0]) : 0);
     const years = start
@@ -1113,16 +1199,7 @@ export function CommitteeOfficers({ id, year }: { id: string; year: number }) {
                             {f.title} <small>Identity unconfirmed</small>
                           </>
                         )}
-                        <p>{f.fields.period}</p>
-                        {f.citations[0]?.source_url && (
-                          <a
-                            href={citationHref(f.citations[0]) || undefined}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            {citationAction(f.citations[0], 'View officer record')}
-                          </a>
-                        )}
+                        <OfficerEvidence finding={f} />
                       </li>
                     ))}
                   </ul>

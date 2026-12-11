@@ -305,19 +305,19 @@ an unavailable source is not a no-match result.
   treasurer and deputy treasurer that Minnesota's records name, searched by person or
   committee, filtered by role, year and jurisdiction and paged 25 at a time, newest
   record year first and then by name, with the line above the list saying which rows
-  the page shows ("26–50 of 8,481 appointments"). Within a page, rows sit under
+  the page shows out of the full filtered count. Within a page, rows sit under
   Current, Former and Service dates not confirmed headings, which carry no counts. A search
   or committee view also lists "Officer information unavailable" for the few hand-checked
   committees whose record names no one in a role; the whole directory does not. Rows come
   from 4 records: hand-checked appointments (which keep their own dates and citations),
   the Board's committee page for each registered committee (the officers on file the
   day it was copied, never earlier ones), page 1 of each report we hold from 2022 on
-  (the treasurer the report was filed under) and parsed 24-hour notices. Each row names
-  its record, prints the name exactly as filed and links every original record it rests
-  on; repeated reports or notices for 1 committee, year and name are 1 row with all
-  their citations, and a listing that repeats a hand-checked appointment adds its
-  citation there. No row is a service term ("service dates unconfirmed"), and the same
-  name on 2 committees is never treated as 1 person. A year filter keeps listings from
+  (the treasurer the report was filed under) and parsed 24-hour notices. Unconfirmed records show one listing per jurisdiction, registration,
+  role, observation year and written name, including “First Last” and “Last, First”.
+  Readers can open the sources to see each filed spelling, date and citation.
+  Distinct roles, years, documented service terms and confirmed identities stay separate.
+  A listing does not establish someone's identity or service dates. Existing report
+  selections and old officer links still open the evidence originally selected. A year filter keeps listings from
   records of that year and keeps hand-checked appointments whose dates are unknown.
   Under the list, "Records searched" says which sources were read, how many committees
   or reports could not be read (mostly scanned report pages without text) and that

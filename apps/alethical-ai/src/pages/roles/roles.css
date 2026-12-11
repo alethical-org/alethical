@@ -264,3 +264,19 @@
     text-underline-offset: 3px;
   }
 }
+
+.officer-evidence > summary {
+  width: fit-content;
+  padding-block: 0.5rem;
+  color: var(--link);
+  cursor: pointer;
+}
+.officer-evidence > summary:hover {
+  text-decoration: underline;
+}
+.officer-observation + .officer-observation {
+  margin-top: 0.75rem;
+}
+.officer-observation a {
+  overflow-wrap: anywhere;
+}
