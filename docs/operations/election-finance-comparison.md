@@ -289,7 +289,7 @@ job, remove `elections` from both family lists.
 
 Federal and local finance generations stay pinned to the result snapshot they were
 prepared against, so their views keep that snapshot's returns until they are
-prepared again.
+prepared again. The expense comparison can still show independently supported Minnesota Board filings. The report and its CSV must identify the missing federal and local coverage and cannot silently change a reader’s selected filings or exclusions.
 
 ## Federal and local finance generations
 

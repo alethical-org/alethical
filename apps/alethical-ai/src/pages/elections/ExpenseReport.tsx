@@ -651,6 +651,19 @@ export function ExpenseReport({
               )}
             </div>
           )}
+          {valid && (reports?.length || exclusions?.length)
+            ? (report.changed || (report.failed && !report.busy && !report.accessDenied)) && (
+                <p className="ec-notice">
+                  Your selection has been kept.{' '}
+                  <button
+                    className="ec-link"
+                    onClick={() => changeScope({ expenseReports: '', expenseExcluded: '' })}
+                  >
+                    Show latest reports without exclusions
+                  </button>
+                </p>
+              )
+            : null}
           {!valid && (
             <p role="alert" className="ec-notice">
               This report link has an invalid search or selection{' '}
@@ -725,6 +738,12 @@ export function ExpenseReport({
           <Notice read={report} message="Couldn’t load party comparison" reload={reload} />
           {baseline && (
             <>
+              {baseline.external_status === 'snapshot_mismatch' && (
+                <p className="ec-notice">
+                  This comparison includes Minnesota Board filings only. Federal and local filings
+                  refer to a different version of the ballot.
+                </p>
+              )}
               <PartyComparison
                 data={baseline}
                 enabled={current}
@@ -1372,7 +1391,9 @@ function CandidateRow({
                         ? 'Local campaign records'
                         : candidate.confirmed_account_count
                           ? 'Selected report unavailable'
-                          : 'No confirmed campaign account'}
+                          : baseline.external_status === 'snapshot_mismatch'
+                            ? 'No confirmed account in the Minnesota Board records shown'
+                            : 'No confirmed campaign account'}
             </p>
           </div>
         )}
