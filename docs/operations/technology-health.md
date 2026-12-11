@@ -170,6 +170,36 @@ running them. All other tracked Python files remain in the source scan.
 
 ## Recorded security exceptions
 
+### orjson: no fixed release, reached only by the internal job runner
+
+3 warnings name orjson 3.11.9 with no fixed release; every version through 3.13.0,
+the newest, is affected, so upgrading cannot clear them:
+[PYSEC-2026-4403](https://osv.dev/vulnerability/PYSEC-2026-4403) (`orjson.loads()`
+can put a value under the wrong key when 2 keys share a hash),
+[PYSEC-2026-4405](https://osv.dev/vulnerability/PYSEC-2026-4405) (`orjson.loads()`
+reads freed memory when given a released `memoryview`) and
+[PYSEC-2026-4406](https://osv.dev/vulnerability/PYSEC-2026-4406) (`orjson.dumps()`
+can write past its buffer on nested arrays).
+
+Our code never imports orjson. Its only user in `uv.lock` is oban 0.6.5, the job
+runner behind `alethical/pipeline/oban.py`. In oban 0.6.5, `loads()` decodes Postgres
+notification messages, which only our own database users can send, and always
+receives text, never a `memoryview`; `dumps()` encodes job details, schedules and log
+records that our own code builds. oban's own `oban start` command, which would make
+the database driver decode every JSON column with orjson, is never used; the
+`justfile` runs the pipeline through `python -m alethical.pipeline.oban`. No reader's request reaches either call, so the
+first 2 warnings have no outside input to act on and the third can only meet data we
+wrote.
+
+`scripts/check_technology_health.py` skips exactly these 3 findings, with their
+recorded aliases and an empty fix list, while `verify_orjson_exception` confirms
+orjson 3.11.9 is the only locked orjson, oban 0.6.5 is its only user, and no file
+under `alethical/` or `scripts/` (tests aside) imports it. The raw warnings stay in
+the report. The exception ends, and the check fails again, on 10 January 2027, when a
+fixed release is named, when either version changes, when another package depends on
+orjson, or when our code imports it. Then upgrade to the fix, or re-review the
+reachability above and record a new date.
+
 ### Pillow: reviewed production path outside the Arrow flaw
 
 [GHSA-654x-cwwv-5j9c](https://github.com/python-pillow/Pillow/security/advisories/GHSA-654x-cwwv-5j9c)
