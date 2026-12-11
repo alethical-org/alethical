@@ -290,21 +290,17 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
     (answer?.state === 'reported' &&
       answer.scope?.kind === 'payee' &&
       String(answer.scope.term).toLowerCase() === state.q.trim().toLowerCase());
-  const appointments = matches.filter((row) => row.label === 'Person');
-  const choosingOfficer = state.q.trim().toLowerCase() === 'datwyler' && appointments.length > 1;
-  const choices = choosingOfficer ? appointments : matches;
   const ambiguousMatches =
     !ranking &&
     !restored &&
     !state.savedInvestigation &&
     !state.cat &&
-    (choosingOfficer ||
-      (!direct &&
-        matches.length > 1 &&
-        (answer?.state !== 'ambiguous' ||
-          matches.some(
-            (m) => m.label === 'Question' || m.label === 'Legislator' || m.label === 'Person',
-          ))));
+    !direct &&
+    matches.length > 1 &&
+    (answer?.state !== 'ambiguous' ||
+      matches.some((m) =>
+        ['Question', 'Legislator', 'Person', 'Identity unconfirmed'].includes(m.label),
+      ));
   const a = ambiguousMatches ? null : answer;
   const retained = Boolean(a && read.dataPath && read.dataPath !== path);
   const previous = new URLSearchParams(read.dataPath?.split('?')[1]);
@@ -469,20 +465,12 @@ export function Investigation({ request }: { request: InvestigationRequest }) {
           )}
         {ambiguousMatches && (
           <section className="dashboard-matches discovery-choice-list">
-            <h1 tabIndex={-1}>
-              {choosingOfficer
-                ? 'Choose the person you mean'
-                : `“${state.q}” matches ${choices.length} records`}
-            </h1>
+            <h1 tabIndex={-1}>{`“${state.q}” matches ${matches.length} records`}</h1>
             <ul>
-              {choices.map((m) => (
+              {matches.map((m) => (
                 <li key={m.href}>
-                  <Link
-                    to={withFrom(m.href, position)}
-                    data-kind={!choosingOfficer || undefined}
-                    data-return-key={m.href}
-                  >
-                    {!choosingOfficer && <small>{m.label}</small>}
+                  <Link to={withFrom(m.href, position)} data-kind data-return-key={m.href}>
+                    <small>{m.label}</small>
                     <span>
                       <strong>{m.name}</strong>
                       {m.context && <small>{m.context}</small>}

@@ -42,6 +42,7 @@ export interface Finding {
   context_ids: string[];
   fields: Record<string, Scalar>;
   citations: Citation[];
+  officer_records?: { id: string; name: string; period: string; citations: Citation[] }[];
   qualifications: string[];
   export_rows: Partial<Record<ExportKind, Record<string, Scalar>[]>>;
 }

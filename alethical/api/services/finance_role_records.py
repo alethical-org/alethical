@@ -13,7 +13,11 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, select, or_
 
-from alethical.api.services import committee_finance, investigation_documents
+from alethical.api.services import (
+    committee_finance,
+    finance_officer_groups as groups,
+    investigation_documents,
+)
 from alethical.api.services.finance_workspace_evidence import bounded_findings, digest
 from alethical.db import models as m
 from alethical.db.models import CampaignFinanceExpenditureRow as Payment
@@ -24,6 +28,7 @@ class RoleScope(BaseModel):
     kind: Literal["role_records"] = "role_records"
     view: Literal["officers", "connections", "transfers", "caucus"] = "officers"
     q: str = Field("", max_length=200, pattern=r"^[^\x00]*$")
+    grouped: bool = False
     person: str = Field("", max_length=200)
     committee: str = Field("", max_length=30)
     role: Literal["", "Chair", "Treasurer", "Deputy treasurer"] = ""
@@ -151,7 +156,7 @@ def _notice_url(row):
 def _listing_row(prefix, key_parts, rows, *, role, committee, record, period, observed):
     name = rows[0]["name"]
     row_id = _row_id(prefix, *key_parts, name)
-    return {
+    row = {
         "id": row_id,
         "person_id": row_id,
         "name_as_filed": name,
@@ -168,6 +173,19 @@ def _listing_row(prefix, key_parts, rows, *, role, committee, record, period, ob
         "listing_year": observed.year,
         "citations": [r["citation"] for r in rows],
     }
+    # The raw report/notice finding can already hold several written variants.
+    # Keep each literal spelling next to the citation that printed it.
+    if any(item["name"] != name for item in rows):
+        row["_officer_records"] = [
+            {
+                **groups.source_record(row),
+                "name": item["name"],
+                "period": item["citation"].get("locator") or period,
+                "citations": [item["citation"]],
+            }
+            for item in rows
+        ]
+    return row
 
 
 def _group(items, key):
@@ -324,34 +342,40 @@ def _build_listings(db, runs, notices):
 
 def _merge_with_reviewed(listings):
     """Hand-checked appointments keep their ids and citations. A listing that repeats
-    one (same committee, role and year, and the same name or the same document) adds
+    one (same committee, role and year, and the same written name) adds
     its citations to that appointment instead of standing as a second appointment."""
     reviewed = [dict(row) for row in catalog()["appointments"]]
     for row in reviewed:
         row["citations"] = [citation(row["source"])]
     kept = []
     for listing in listings:
-        urls = {_strip_fragment(c["source_url"]) for c in listing["citations"]}
         match = next(
             (
                 row
                 for row in reviewed
-                if row["registration"] == listing["registration"]
+                if not confirmed_person(row["person_id"])
+                and not row.get("supported_start")
+                and not row.get("supported_end")
+                and row["jurisdiction"] == listing["jurisdiction"]
+                and row["registration"] == listing["registration"]
                 and row["role"] == listing["role"]
                 and (row.get("observation_date") or "")[:4]
                 == listing["observation_date"][:4]
-                and (
-                    _name_key(row["name_as_filed"])
-                    == _name_key(listing["name_as_filed"])
-                    or urls
-                    & {_strip_fragment(c["source_url"]) for c in row["citations"]}
-                )
+                and _name_key(row["name_as_filed"])
+                == _name_key(listing["name_as_filed"])
             ),
             None,
         )
         if match is None:
             kept.append(listing)
             continue
+        if "_officer_records" not in match:
+            match["_officer_records"] = [
+                groups.source_record({**match, "citations": list(match["citations"])})
+            ]
+        match["_officer_records"].extend(groups.source_records(listing))
+        # Preserve historical row identity and the original reader's citation
+        # contract. Grouped displays keep all source/page/version variants above.
         held = {_strip_fragment(c["source_url"]) for c in match["citations"]}
         match["citations"] += [
             c
@@ -372,7 +396,7 @@ def _newest_first(row):
         or row.get("supported_start")
         or ""
     )
-    year = int(day[:4]) if day[:4].isdigit() else 0
+    year = int(day[:4]) if day[:4].isdigit() else row.get("listing_year") or 0
     return (
         -year,
         _name_key(row["name_as_filed"]),
@@ -457,6 +481,27 @@ def appointments(db=None):
     return value
 
 
+def display_appointments(db, raw=None):
+    if raw is None:
+        raw = appointments(db)[0]
+    with _listings_lock:
+        if _listings_cache.get("grouped_input") is raw:
+            return _listings_cache["grouped_rows"]
+    grouped = groups.make_groups(raw, confirmed_person, _newest_first)
+    if db is not None:
+        with _listings_lock:
+            _listings_cache.update(grouped_input=raw, grouped_rows=grouped)
+    return grouped
+
+
+def _uses_groups(s):
+    # Old detail links always open their saved finding. Confirmed people use
+    # their real ID. Only listing IDs represent a grouped name on a committee.
+    return s.person.startswith(groups.GROUP_PREFIX) or (
+        s.grouped and (not s.person or confirmed_person(s.person))
+    )
+
+
 def find_appointment(db, person):
     return next(
         (row for row in appointments(db)[0] if row["person_id"] == person), None
@@ -480,13 +525,18 @@ def officer_profile(person, rows=None):
                     "committee": row["committee"],
                     "role": row["role"],
                     "period": row["period"],
+                    **(
+                        {"officer_records": groups.source_records(row)}
+                        if row.get("_officer_records")
+                        else {}
+                    ),
                     "source": row["citations"][0]
                     if row.get("citations")
                     else citation(row["source"]),
                 }
                 for row in appointments
                 if row["person_id"] != person
-                and row["name_as_filed"].casefold() == name.casefold()
+                and groups.name_key(row["name_as_filed"]) == groups.name_key(name)
             ],
         )
     return profile
@@ -563,13 +613,21 @@ def appointed(s, row):
         and row["role"] != s.role
     ):
         return False
-    terms = s.q.lstrip("#").casefold().split()
-    haystack = " ".join(
-        str(row[k] or "")
-        for k in ("name_as_filed", "registration", "committee", "role", "period")
-    ).casefold()
-    if any(term not in haystack for term in terms):
-        return False
+    if s.q:
+        terms = s.q.lstrip("#").casefold().split()
+        haystack = " ".join(
+            str(row[k] or "")
+            for k in ("name_as_filed", "registration", "committee", "role", "period")
+        ).casefold()
+        if s.grouped or s.person.startswith(groups.GROUP_PREFIX):
+            terms = groups.search_tokens(s.q.lstrip("#"))
+            haystack += " " + " ".join(
+                part["name"] + " " + part["period"]
+                for part in row.get("_officer_records", [])
+            )
+            haystack = " ".join(groups.search_tokens(haystack))
+        if any(term not in haystack for term in terms):
+            return False
     # A listing is a record of 1 year, so a year filter keeps it only for that year.
     # A hand-checked appointment without dates stays under every year, marked
     # "Service dates unconfirmed".
@@ -596,7 +654,7 @@ def appointed(s, row):
     )
 
 
-def officers(s, db=None):
+def officers(s, rows, stamp, ids, offset, limit):
     source = catalog()
     if s.view == "connections":
         result = []
@@ -610,7 +668,7 @@ def officers(s, db=None):
             and s.person in ("", "thomas-datwyler-gryder")
             and all(
                 w in "thomas datwyler axcapital scott gryder for congress treasurer"
-                for w in s.q.casefold().split()
+                for w in groups.search_tokens(s.q)
             )
         ):
             result.append(
@@ -648,60 +706,80 @@ def officers(s, db=None):
         )
     else:
         result = []
-        rows, _, stamp = appointments(db)
-        for row in rows:
-            if appointed(s, row):
-                fields = {
-                    key: value
-                    for key, value in row.items()
-                    if key
-                    not in (
-                        "id",
-                        "source",
-                        "citations",
-                        "listing_year",
-                        "supported_start",
-                        "supported_end",
-                        "activity_start",
-                        "activity_end",
-                    )
-                }
-                fields["supported_start"] = row["supported_start"]
-                fields["supported_end"] = row["supported_end"]
-                fields["identity_confirmed"] = confirmed_person(row["person_id"])
-                fields["service_status"] = (
-                    "former"
-                    if row["supported_end"]
-                    else "current"
-                    if row["supported_start"]
-                    else "listed"
+        grouped = _uses_groups(s)
+        selected = set(ids) if ids is not None else None
+        matched = [
+            row
+            for row in rows
+            if (selected is None or "appointment:" + row["id"] in selected)
+            and appointed(s, row)
+        ]
+        count = len(matched)
+        for row in matched[offset : None if limit is None else offset + limit]:
+            fields = {
+                key: value
+                for key, value in row.items()
+                if key
+                not in (
+                    "id",
+                    "_officer_records",
+                    "source",
+                    "citations",
+                    "listing_year",
+                    "supported_start",
+                    "supported_end",
+                    "activity_start",
+                    "activity_end",
                 )
-                unknown = bool(s.year or s.cutoff) and not row["supported_start"]
-                fields["date_basis"] = (
-                    "Service dates unconfirmed" if unknown else row["period"]
+            }
+            if grouped:
+                fields["listing_year"] = row.get("listing_year")
+            fields["supported_start"] = row["supported_start"]
+            fields["supported_end"] = row["supported_end"]
+            fields["identity_confirmed"] = confirmed_person(row["person_id"])
+            fields["service_status"] = (
+                "former"
+                if row["supported_end"]
+                else "current"
+                if row["supported_start"]
+                else "listed"
+            )
+            unknown = bool(s.year or s.cutoff) and not row["supported_start"]
+            fields["date_basis"] = (
+                "Service dates unconfirmed" if unknown else row["period"]
+            )
+            result.append(
+                finding(
+                    "appointment:" + row["id"],
+                    "appointment",
+                    row["name_as_filed"],
+                    fields,
+                    row["citations"],
                 )
-                result.append(
-                    finding(
-                        "appointment:" + row["id"],
-                        "appointment",
-                        row["name_as_filed"],
-                        fields,
-                        row["citations"],
-                    )
-                )
-        gaps = [] if result else ["Officer information unavailable for this period"]
+            )
+            if grouped:
+                result[-1]["officer_records"] = groups.source_records(row)
+        gaps = [] if count else ["Officer information unavailable for this period"]
     versions = {
         key: citation(key)["source_version"] for key in source["document_sources"]
     }
     if s.view == "connections":
-        return result, gaps, digest([source, versions])
-    return (
-        result,
-        gaps,
-        digest([source, versions])
-        if stamp == "reviewed-only"
-        else digest([source, versions, stamp]),
+        if ids is not None:
+            selected = set(ids)
+            result = [f for f in result if f["id"] in selected]
+        count = len(result)
+        return (
+            result[offset : None if limit is None else offset + limit],
+            count,
+            gaps,
+            digest([source, versions]),
+        )
+    version = (
+        [source, versions] if stamp == "reviewed-only" else [source, versions, stamp]
     )
+    if _uses_groups(s):
+        version.append("officer-listings-v1")
+    return result, count, gaps, digest(version)
 
 
 def unavailable_officers(scope, rows=()):
@@ -864,15 +942,15 @@ def read(db, s, version=None, ids=None, offset=0, limit=25):
         from alethical.api.services.finance_caucus_comparison import compare
 
         return compare(db, s, version, ids, offset, limit)
+    rows, raw, coverage = [], [], []
     if s.view == "transfers":
         findings, count, gaps, stamp = transfers(db, s, ids, offset, limit)
     else:
-        findings, gaps, stamp = officers(s, db)
-        if ids is not None:
-            selected = set(ids)
-            findings = [f for f in findings if f["id"] in selected]
-        count = len(findings)
-        findings = findings[offset : None if limit is None else offset + limit]
+        stamp = None
+        if s.view == "officers":
+            raw, coverage, stamp = appointments(db)
+            rows = display_appointments(db, raw) if _uses_groups(s) else raw
+        findings, count, gaps, stamp = officers(s, rows, stamp, ids, offset, limit)
     if version is not None and stamp != version:
         raise HTTPException(409, "The source changed. Open these records again")
     if ids is not None and set(ids) != {f["id"] for f in findings}:
@@ -888,18 +966,18 @@ def read(db, s, version=None, ids=None, offset=0, limit=25):
         ),
         **(
             {
-                "unavailable_officers": unavailable_officers(s, appointments(db)[0]),
-                "coverage": appointments(db)[1],
+                "unavailable_officers": unavailable_officers(s, raw),
+                "coverage": coverage,
             }
             if s.view == "officers"
             else {}
         ),
         **(
-            {"person_profile": officer_profile(s.person, appointments(db)[0])}
+            {"person_profile": officer_profile(s.person, rows)}
             if s.view == "officers" and s.person
             else {}
         ),
-        "scope": s.model_dump(mode="json"),
+        "scope": s.model_dump(mode="json", exclude=set() if s.grouped else {"grouped"}),
         "source_version": stamp,
         "findings": findings,
         "gaps": gaps,

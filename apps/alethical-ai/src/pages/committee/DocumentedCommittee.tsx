@@ -32,6 +32,7 @@ export function DocumentedCommittee({
 }) {
   const path = apiPath(['finance', 'role-records'], {
     view: 'officers',
+    grouped: true,
     committee: registration,
     limit: 100,
   });
