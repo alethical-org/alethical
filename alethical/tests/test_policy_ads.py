@@ -1,6 +1,7 @@
 """Policy ads: only held bills, own requests only, exact-revision approval, public only once running."""
 
 from datetime import date, datetime, timedelta, timezone
+import hashlib
 import uuid
 
 from fastapi import Header, HTTPException
@@ -36,7 +37,7 @@ AI = "/api/v1/finance/policy-ads"
 ADMIN = "/api/v1/admin/policy-ads"
 BILL = "policy-ads-test-HF9999"
 VERSION_URL = "https://www.revisor.mn.gov/bills/text.php?number=HF9999&version=1"
-CANDIDATE = "c" * 64
+CANDIDATE = hashlib.sha256(b"test-policy-ads-candidate").hexdigest()
 CONTACT = "private-reviewer-contact@example.com"
 
 
@@ -172,6 +173,14 @@ def world(client, monkeypatch):
         "users": users,
         "legislator": str(legislator.id),
     }
+    # The API opens its own connections, so the fixture commits this candidate.
+    # Remove only the fixture's own records before another test uses the database.
+    with get_session_factory()() as db:
+        db.execute(
+            delete(CandidateClaim).where(CandidateClaim.candidate_id == CANDIDATE)
+        )
+        db.execute(delete(CandidateRecord).where(CandidateRecord.id == CANDIDATE))
+        db.commit()
 
 
 def ad(**changes):

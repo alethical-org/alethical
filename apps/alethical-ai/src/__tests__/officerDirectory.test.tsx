@@ -1,10 +1,12 @@
+import wardGroup from './fixtures/officer-listing.json';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
-import { OfficerRecords } from '../pages/roles/OfficerRecords';
+import { CommitteeOfficers, OfficerRecords } from '../pages/roles/OfficerRecords';
 import { matchRoute } from '../routes';
 import { clearReadCache } from '../api/read';
 import { navigate } from '../router';
+import { useInvestigationMatches } from '../investigation/useInvestigationMatches';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock('../auth/session', () => ({
@@ -127,7 +129,7 @@ it('keeps the selected year and separates a conflicting search year until the re
   expect(requests.at(-1)?.searchParams.get('q')).toBe('Thomas');
   expect(requests.at(-1)?.searchParams.get('year')).toBe('2021');
   expect(el.textContent).toContain(
-    'Shown for every year because these records give no service interval',
+    'Shown for every year because this record gives no service interval',
   );
   await act(() =>
     buttons()
@@ -199,3 +201,101 @@ it('keeps the range of the rows on screen while the next page loads and after it
   expect(el.textContent).toContain('Previous results · 1–3 of 8,481 appointments');
   expect(el.textContent).not.toContain('26–');
 });
+
+const wardObservations = wardGroup.officer_records;
+
+function wardAnswers() {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      const u = new URL(url);
+      requests.push(u);
+      const data = u.pathname.endsWith('/suggestions')
+        ? { q: u.searchParams.get('q'), money: { groups: [] } }
+        : {
+            findings: [wardGroup],
+            total: 1,
+            scope: {},
+            gaps: [],
+            source_version: 'test',
+            person_profile: { name: 'Rowan Tessaly' },
+          };
+      return new Response(JSON.stringify({ data }));
+    }),
+  );
+}
+function checkWardEvidence(card: Element) {
+  const evidence = card.querySelector('details')!;
+  expect(evidence).toBeTruthy();
+  expect(evidence.open).toBe(false);
+  act(() => evidence.querySelector('summary')!.click());
+  expect(evidence.open).toBe(true);
+  for (const observation of wardObservations)
+    expect(evidence.textContent).toContain(observation.period);
+  expect(evidence.textContent).toContain('Tessaly, Rowan');
+  const links = [...evidence.querySelectorAll('a')];
+  expect(links.map((a) => a.getAttribute('href'))).toEqual([
+    'https://cfb.mn.gov/registration/17868',
+    '/research/documents/report-a?page=2&version=a',
+    '/media-buys/public-copies/11111111-1111-4111-8111-111111111111?page=3',
+    'https://cfb.mn.gov/notices/a',
+    'https://cfb.mn.gov/notices/b',
+  ]);
+  expect(new Set(links.map((a) => a.textContent)).size).toBe(5);
+}
+it.each(['committee', 'directory', 'detail'])(
+  'keeps every Tessaly citation in one %s appointment',
+  async (surface) => {
+    wardAnswers();
+    if (surface === 'directory') await visit('/money/officers?query=Tessaly%2C+Rowan');
+    else {
+      const path =
+        surface === 'detail' ? '/money/officers/officer-listing-abc' : '/money/committees/17868';
+      await act(async () => {
+        navigate(path);
+        root.render(
+          surface === 'detail' ? (
+            <OfficerRecords match={matchRoute(path)!} />
+          ) : (
+            <CommitteeOfficers id="17868" year={2026} />
+          ),
+        );
+      });
+      await settle();
+    }
+    expect(requests.some((u) => u.searchParams.get('grouped') === 'true')).toBe(true);
+    const cards = el.querySelectorAll(
+      surface === 'committee' ? '[aria-label="Treasurer"] > ul > li' : '.role-list > li',
+    );
+    expect(cards).toHaveLength(1);
+    expect(cards[0].textContent).toContain('Identity unconfirmed');
+    expect(el.textContent).not.toContain('Follow new filings');
+    if (surface === 'directory') expect(el.textContent).toContain('1 appointment');
+    checkWardEvidence(cards[0]);
+  },
+);
+
+function InvestigationLookup({ q }: { q: string }) {
+  const { rows } = useInvestigationMatches(q, true);
+  return (
+    <ul>
+      {rows.map((r) => (
+        <li key={r.href}>
+          <a href={r.href}>{r.name}</a> {r.label}
+        </li>
+      ))}
+    </ul>
+  );
+}
+it.each(['Tessaly, Rowan', 'Rowan Tessaly'])(
+  'labels unconfirmed officer matches in search for %s',
+  async (q) => {
+    wardAnswers();
+    await act(async () => root.render(<InvestigationLookup q={q} />));
+    await settle();
+    expect(requests.some((u) => u.searchParams.get('grouped') === 'true')).toBe(true);
+    const item = el.querySelector('a[href="/money/officers/officer-listing-abc"]');
+    expect(item?.textContent).toBe('Rowan Tessaly');
+    expect(item?.parentElement?.textContent).toContain('Identity unconfirmed');
+  },
+);

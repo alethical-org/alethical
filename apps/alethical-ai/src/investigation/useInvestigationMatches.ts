@@ -7,7 +7,14 @@ type Appointments = {
   findings: Array<{
     title: string;
     kind: string;
-    fields: { person_id?: string; committee?: string; role?: string; period?: string };
+    fields: {
+      person_id?: string;
+      identity_confirmed?: boolean;
+      committee?: string;
+      role?: string;
+      period?: string;
+    };
+    officer_records?: { name: string }[];
   }>;
 };
 export function isNameQuery(q: string) {
@@ -26,30 +33,30 @@ export function useInvestigationMatches(q: string, enabled: boolean) {
   const matches = useRead<SuggestionsAnswer>(request, { sharePending: true });
   const officersPath =
     enabled && q.length >= 3 && isNameQuery(q)
-      ? apiPath(['finance', 'role-records'], { q, view: 'officers' })
+      ? apiPath(['finance', 'role-records'], { q, view: 'officers', grouped: true })
       : null;
   const officers = useRead<Appointments>(officersPath, { sharePending: true });
   const answer =
     request && matches.dataPath === request && matches.data?.q === q ? matches.data : null;
   const result = dashboardMatches(q, answer ? suggestionGroups(answer, 6) : []);
   const people = new Map<string, Match>();
+  const terms = q.toLowerCase().replace(/[,.]/g, ' ').split(/\s+/).filter(Boolean);
   if (officersPath && officers.dataPath === officersPath)
     for (const f of officers.data?.findings ?? []) {
       const id = f.fields.person_id;
+      if (!id || f.kind !== 'appointment' || people.has(id)) continue;
+      // The endpoint also searches committees/years. Keep only name matches in
+      // suggestions and accept any spelling printed in the appointment.
+      const names = [f.title, ...(f.officer_records ?? []).map((r) => r.name)];
       if (
-        !id ||
-        f.kind !== 'appointment' ||
-        people.has(id) ||
-        !q
-          .toLowerCase()
-          .split(/\s+/)
-          .every((part) => f.title.toLowerCase().includes(part))
+        !terms.length ||
+        !names.some((name) => terms.every((t) => name.toLowerCase().includes(t)))
       )
         continue;
       people.set(id, {
         name: f.title,
         context: [f.fields.role, f.fields.committee, f.fields.period].filter(Boolean).join(' · '),
-        label: 'Person',
+        label: f.fields.identity_confirmed ? 'Person' : 'Identity unconfirmed',
         href: hrefFor('officer', { id }),
       });
     }

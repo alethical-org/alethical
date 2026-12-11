@@ -499,3 +499,254 @@ def test_the_whole_directory_lists_no_unavailable_notes_but_a_search_still_does(
     assert [u["registration"] for u in searched] == ["30686"]
     on_page = roles.read(db, roles.RoleScope(committee="30686"))["unavailable_officers"]
     assert [u["registration"] for u in on_page] == ["30686"]
+
+
+def test_grouped_officer_browse_keeps_every_source_and_original_route(held):
+    from fastapi import HTTPException
+
+    scope = {
+        "view": "officers",
+        "grouped": True,
+        "q": "Quillfeather, Blake",
+        "year": 2026,
+    }
+    grouped = roles.read(held, roles.RoleScope(**scope))
+    assert grouped["total"] == 1
+    (row,) = grouped["findings"]
+    assert row["title"] == "Blake Quillfeather"
+    assert row["fields"]["person_id"].startswith("officer-listing-")
+    assert row["fields"]["identity_confirmed"] is False
+    assert len(row["citations"]) == 3
+    assert {
+        (part["name"], len(part["citations"])) for part in row["officer_records"]
+    } == {("Blake Quillfeather", 1), ("Quillfeather, Blake", 2)}
+    assert sorted(
+        c["source_url"] for part in row["officer_records"] for c in part["citations"]
+    ) == sorted(c["source_url"] for c in row["citations"])
+    raw_scope = {"view": "officers", "q": "Blake Quillfeather"}
+    raw = roles.read(held, roles.RoleScope(**raw_scope))
+    assert raw["total"] == 2
+    for old in raw["findings"]:
+        picked = roles.resolve_findings(
+            held, raw_scope, raw["source_version"], [old["id"]]
+        )
+        assert picked["findings"] == [old]
+        for grouped_mode in [False, True]:
+            detail = roles.read(
+                held,
+                roles.RoleScope(
+                    person=old["fields"]["person_id"], grouped=grouped_mode
+                ),
+            )
+            assert detail["findings"][0]["id"] == old["id"] and detail["total"] == 1
+    for ids in (None, [row["id"]]):
+        assert roles.resolve_findings(
+            held, grouped["scope"], grouped["source_version"], ids
+        )["findings"] == [row]
+    with pytest.raises(HTTPException, match="source changed"):
+        roles.resolve_findings(held, scope, "stale", [row["id"]])
+    assert (
+        roles.read(held, roles.RoleScope(person=row["fields"]["person_id"]))[
+            "person_profile"
+        ]["name"]
+        == row["title"]
+    )
+    assert (
+        roles.read(held, roles.RoleScope(**{**scope, "year": 2025}))["findings"] == []
+    )
+
+
+def test_grouped_sources_survive_both_report_snapshot_paths(held):
+    import json
+    import zlib
+    from alethical.api.services import finance_large_evidence as bulk
+    from alethical.api.services import finance_workspace_evidence as evidence
+
+    for grouped, expected in [(False, 2), (True, 1)]:
+        scope = roles.RoleScope(q="Blake Quillfeather", grouped=grouped)
+        read = roles.read(held, scope)
+        # The browser's select-all count, verified snapshot, and prebuilt bulk set
+        # must agree even when the old name-order variants become one card.
+        assert read["total"] == expected
+        pages = list(
+            bulk.source_pages(
+                held, read["scope"], read["source_version"], lambda _: None
+            )
+        )
+        assert pages == [read["findings"]]
+        for pos, row in enumerate(pages[0]):
+            saved = evidence.safe_finding(row)
+            assert saved["evidence_key"] == row["id"]
+            packed = bulk.encoded(uuid.uuid4(), uuid.uuid4(), pos, row)
+            snapshot = json.loads(zlib.decompress(packed["packed_finding"]))
+            assert snapshot["source_id"] == row["id"]
+            assert snapshot["citations"] == saved["citations"]
+            if grouped:
+                assert snapshot["officer_records"] == row["officer_records"]
+
+
+def test_grouped_lookup_pages_search_both_orders_and_preserves_legacy_filing(held):
+    from alethical.api.services import finance_record_lookup as lookup
+
+    for name in ("Quillfeather, Blake", "Blake Quillfeather"):
+        result = lookup.lookup(held, name, {"groups": []}, limit=1)
+        matches = [
+            card
+            for card in result["printed"]
+            if card["path"].startswith("/money/officers/")
+        ]
+        assert len(matches) == 1 and matches[0]["name"] == "Blake Quillfeather"
+        assert matches[0]["path"].startswith("/money/officers/officer-listing-")
+        assert not result["more"]
+    pages = [
+        roles.read(held, roles.RoleScope(grouped=True, q="Pagewright"), offset=offset)
+        for offset in (0, 25)
+    ]
+    assert pages[0]["total"] == pages[1]["total"] == 30
+    assert len({r["id"] for p in pages for r in p["findings"]}) == 30
+
+
+def test_grouping_observations_is_not_a_person_or_term_merge():
+    from alethical.api.services import finance_officer_groups as groups
+
+    def row(id, title="Tessaly, Rowan", **kwargs):
+        return {
+            "id": id,
+            "name_as_filed": title,
+            "person_id": id,
+            "jurisdiction": "Minnesota",
+            "registration": "17868",
+            "committee": "Example",
+            "role": "Treasurer",
+            "period": "Listed on the filing for 2026",
+            "supported_start": None,
+            "supported_end": None,
+            "citations": [{"source_url": "https://cfb.mn.gov/list", "locator": id}],
+            **kwargs,
+        }
+
+    primary = row("board-page-one", "Rowan Tessaly")
+    second = row("source-two")
+    others = [
+        row("different-initial", "Tessaly, Rowan S."),
+        row("suffix", "Tessaly Jr., Rowan"),
+        row("other-name", "Tim Tessaly"),
+        row("other-reg", registration="00009"),
+        row("deputy", role="Deputy treasurer"),
+        row("other-year", listing_year=2025),
+        row("verified", person_id="confirmed-id"),
+        row("dated", supported_start="2026-01-01"),
+        row("another-jurisdiction", jurisdiction="Federal"),
+        row("unknown-year", period="Date unavailable"),
+        row("two-years", period="2025 or 2026"),
+        row("no-registration", registration=None),
+    ]
+
+    def build(rows):
+        return groups.make_groups(
+            rows, lambda id: id == "confirmed-id", roles._newest_first
+        )
+
+    target = build([primary])[0]["id"]
+    for members in ([primary, second, *others], [*others, second, primary]):
+        got = build(members)
+        assert len(got) == 1 + len(others)
+        group = next(r for r in got if r["id"] == target)
+        assert (
+            group["name_as_filed"] == "Rowan Tessaly"
+            and group["supported_start"] is None
+        )
+        assert {p["name"] for p in group["_officer_records"]} == {
+            "Tessaly, Rowan",
+            "Rowan Tessaly",
+        }
+        assert len(group["citations"]) == 2  # same URL, distinct locators
+    assert groups.name_key("Marlowe Jr., Ivo") == groups.name_key("Ivo Marlowe Jr")
+    assert groups.name_key("Tessaly, Rowan A.") != groups.name_key("Rowan Tessaly")
+    assert groups.name_key("Tessaly, Rowan") != groups.name_key("Tessaly Rowan")
+    assert groups.name_key("Tessaly, Rowan, CPA") != groups.name_key("Rowan Tessaly")
+
+
+def test_same_document_with_a_different_officer_never_creates_a_match():
+    known = next(
+        r
+        for r in roles.catalog()["appointments"]
+        if r["id"] == "dga-notice-41174-20260811"
+    )
+    source = roles.citation(known["source"])
+    listing = {
+        **known,
+        "id": "different-person",
+        "person_id": "different-person",
+        "name_as_filed": "A different name",
+        "citations": [source],
+    }
+    rows = roles._merge_with_reviewed([listing])
+    assert {r["id"] for r in rows if r["registration"] == "41174"} >= {
+        known["id"],
+        "different-person",
+    }
+
+
+def test_same_registration_in_another_jurisdiction_is_never_the_same_observation():
+    known = next(
+        r
+        for r in roles.catalog()["appointments"]
+        if r["id"] == "dga-notice-41174-20260811"
+    )
+    listing = {
+        **known,
+        "id": "other-jurisdiction",
+        "person_id": "other-jurisdiction",
+        "jurisdiction": "Federal",
+        "citations": [roles.citation(known["source"])],
+    }
+    matched = [
+        row
+        for row in roles._merge_with_reviewed([listing])
+        if row["registration"] == known["registration"]
+    ]
+    assert {row["id"] for row in matched} == {known["id"], listing["id"]}
+
+
+def test_grouped_reader_only_builds_payload_for_requested_page(held, monkeypatch):
+    calls = []
+    original = roles.finding
+
+    def count(*args, **kwargs):
+        calls.append(args[0])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(roles, "finding", count)
+    data = roles.read(
+        held, roles.RoleScope(grouped=True, q="Pagewright"), offset=25, limit=2
+    )
+    assert data["total"] == 30
+    assert calls == [row["id"] for row in data["findings"]]
+
+
+def test_a_year_filter_keeps_undated_hand_checked_appointments_when_grouped(held):
+    """A hand-checked appointment with no service dates stays under every year, grouped
+    or not; only an official listing belongs to the 1 year it was filed."""
+    db = held
+    reviewed = {
+        row["id"]
+        for row in roles.catalog()["appointments"]
+        if not row.get("supported_start") and not row.get("supported_end")
+    }
+    assert reviewed
+    for year in (2021, 2025, 2026):
+        plain = roles.read(db, roles.RoleScope(year=year), limit=None)["findings"]
+        grouped = roles.read(db, roles.RoleScope(year=year, grouped=True), limit=None)[
+            "findings"
+        ]
+        kept = {
+            record["id"].removeprefix("appointment:")
+            for f in grouped
+            for record in f.get("officer_records", [])
+        }
+        assert {
+            f["id"].removeprefix("appointment:")
+            for f in plain
+            if f["id"].removeprefix("appointment:") in reviewed
+        } <= kept, year

@@ -1,0 +1,89 @@
+{
+  "id": "appointment:officer-listing-abc",
+  "title": "Rowan Tessaly",
+  "fields": {
+    "role": "Treasurer",
+    "service_status": "listed",
+    "identity_confirmed": false,
+    "jurisdiction": "Minnesota",
+    "person_id": "officer-listing-abc",
+    "committee": "Abeler, Jim Senate Committee",
+    "registration": "17868",
+    "period": "Listed in 2026 · service dates unconfirmed",
+    "observation_date": "2026-12-08",
+    "name_as_filed": "Rowan Tessaly"
+  },
+  "kind": "appointment",
+  "qualifications": [],
+  "citations": [
+    {
+      "source_url": "https://cfb.mn.gov/registration/17868",
+      "locator": "Officers tab"
+    },
+    {
+      "document_id": "report-a",
+      "pdf_page": 2,
+      "source_version": "a",
+      "locator": "July report"
+    },
+    {
+      "approved_copy_url": "/api/v1/finance/media-buys/public-copies/11111111-1111-4111-8111-111111111111",
+      "pdf_page": 3,
+      "locator": "October report"
+    },
+    {
+      "source_url": "https://cfb.mn.gov/notices/a",
+      "locator": "24 Hour Notice, page 1"
+    },
+    {
+      "source_url": "https://cfb.mn.gov/notices/b",
+      "locator": "24 Hour Notice, page 1"
+    }
+  ],
+  "officer_records": [
+    {
+      "id": "board",
+      "name": "Rowan Tessaly",
+      "period": "Board registration copied December 8, 2026",
+      "citations": [
+        {
+          "source_url": "https://cfb.mn.gov/registration/17868",
+          "locator": "Officers tab"
+        }
+      ]
+    },
+    {
+      "id": "covers",
+      "name": "Tessaly, Rowan",
+      "period": "Listed on 2 reports for 2026",
+      "citations": [
+        {
+          "document_id": "report-a",
+          "pdf_page": 2,
+          "source_version": "a",
+          "locator": "July report"
+        },
+        {
+          "approved_copy_url": "/api/v1/finance/media-buys/public-copies/11111111-1111-4111-8111-111111111111",
+          "pdf_page": 3,
+          "locator": "October report"
+        }
+      ]
+    },
+    {
+      "id": "notices",
+      "name": "Tessaly, Rowan",
+      "period": "Listed on 2 notices submitted October 28, 2026",
+      "citations": [
+        {
+          "source_url": "https://cfb.mn.gov/notices/a",
+          "locator": "24 Hour Notice, page 1"
+        },
+        {
+          "source_url": "https://cfb.mn.gov/notices/b",
+          "locator": "24 Hour Notice, page 1"
+        }
+      ]
+    }
+  ]
+}

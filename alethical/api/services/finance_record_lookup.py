@@ -397,10 +397,9 @@ def lookup(db, query, money, limit):
     ]
     listed = 0
     officers_more = False
-    for row in finance_role_records.appointments(db)[0]:
-        if not finance_role_records.appointed(
-            finance_role_records.RoleScope(q=query), row
-        ):
+    officer_scope = finance_role_records.RoleScope(q=query, grouped=True)
+    for row in finance_role_records.display_appointments(db):
+        if not finance_role_records.appointed(officer_scope, row):
             continue
         # Official listings can name hundreds of people for a common surname. The
         # officer directory holds all of them; search shows the first page.
