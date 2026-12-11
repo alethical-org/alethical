@@ -1,6 +1,7 @@
 """Dated source references for specific lobbying activity and named firms."""
 
 from alethical.api.services import investigation_documents as docs
+from alethical.api.services.finance_name_matching import direct_text
 
 
 def read(*, firm="", registration="", query="", firms=False):
@@ -44,6 +45,7 @@ def read(*, firm="", registration="", query="", firms=False):
             continue
         if (
             query
+            and not direct_text(query.strip(), r["lobbyist"])
             and query.strip().casefold()
             not in " ".join(
                 str(r[k] or "")

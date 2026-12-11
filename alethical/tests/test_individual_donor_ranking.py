@@ -74,6 +74,11 @@ def test_gift_forms_unknowns_and_refunds_are_counted_independently(finance_db, b
         "Filed Example, Refund only",
     ]
     top, other, only = page["findings"]
+    for typed in ("Terry Filed Example", spelling):
+        results = research.read(finance_db, {**scope, "q": typed})["findings"]
+        assert [(r["id"], r["title"], r["fields"]) for r in results] == [
+            (top["id"], spelling, top["fields"])
+        ]
     facts = top["fields"]
     assert [
         Decimal(facts[k]) for k in ("total_giving", "cash", "in_kind_value", "refunds")

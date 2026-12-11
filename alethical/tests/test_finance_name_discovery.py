@@ -696,6 +696,10 @@ def test_lobbying_activity_keeps_agenda_firm_and_testimony_distinct(finance_api)
         "545",
         "2025-03-10",
     )
+    assert get(finance_api, "finance/lobbying/activity", q="Estenson, Jeremy")[
+        "rows"
+    ] == [row]
+    assert get(finance_api, "finance/lobbying/activity", q="Jeremy Taft")["rows"] == []
     assert "listed" in row["activity"].lower() and "testified" in row["note"]
     assert {s["page"] for s in row["sources"]} == {1, 115}
     assert all(

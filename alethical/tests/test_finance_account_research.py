@@ -65,7 +65,7 @@ def test_board_source_categories_and_pinned_page(
     )
     assert next_page["rows"][0]["key"] != direct["rows"][0]["key"]
     for tab, category, query in (
-        ("expenditures", "purchases", "Union Print"),
+        ("expenditures", "purchases", "Print, Union"),
         ("contributions", "pacs", "Fund as filed"),
     ):
         displayed = read(tab=tab, category=category, q=query)
@@ -77,6 +77,7 @@ def test_board_source_categories_and_pinned_page(
             "q": query,
             "account_list": {"category": category},
         }
+        assert displayed["rows"]
         frozen = research.resolve_findings(
             finance_db, scope, displayed["source_version"]
         )
@@ -219,7 +220,7 @@ def test_reported_gifts_require_dated_participation(finance_db, finance_api, boa
                 241,
                 contrib_type="Individual",
                 receipt_type="Contribution",
-                contributor="Scoped gift",
+                contributor="Tessaly, Rowan",
                 recipient_reg_num="19287",
                 receipt_date=date(2026, 4, 1),
             ),
@@ -227,7 +228,7 @@ def test_reported_gifts_require_dated_participation(finance_db, finance_api, boa
                 g,
                 242,
                 contrib_type="Individual",
-                contributor="Scoped gift",
+                contributor="Tessaly, Rowan",
                 receipt_type="Miscellaneous",
                 recipient_reg_num="19287",
                 receipt_date=date(2026, 4, 1),
@@ -236,7 +237,7 @@ def test_reported_gifts_require_dated_participation(finance_db, finance_api, boa
                 g,
                 243,
                 contrib_type="Individual",
-                contributor="Scoped gift",
+                contributor="Tessaly, Rowan",
                 recipient_reg_num="0",
             ),
         ]
@@ -246,7 +247,7 @@ def test_reported_gifts_require_dated_participation(finance_db, finance_api, boa
         finance_api,
         "pcr-accounts",
         tab="reported-contributions",
-        q="Scoped gift",
+        q="Rowan Tessaly",
         year=2026,
     )
     assert [r["key"] for r in answer["rows"]] == [241]

@@ -4,6 +4,7 @@ from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy import String, and_, case, cast, func, literal, or_, select
 
 from alethical.api.services import committee_finance, identity_confirmations
+from alethical.api.services.campaign_finance_register import name_words_contain
 from alethical.db import models as m
 
 
@@ -93,12 +94,12 @@ def _rows(db, release, scope, *, refunds, refund_filter):
             g.receipt_type == "Contribution",
         )
     if scope.q:
-        searched = [filed] + ([] if refunds else [g.contrib_employer_name])
+        matches = [name_words_contain(filed, scope.q)]
+        if not refunds:
+            matches.append(g.contrib_employer_name.icontains(scope.q, autoescape=True))
         if matched is not None:
-            searched.append(matched.c.name)
-        stmt = stmt.where(
-            or_(*(term.icontains(scope.q, autoescape=True) for term in searched))
-        )
+            matches.append(name_words_contain(matched.c.name, scope.q))
+        stmt = stmt.where(or_(*matches))
     return stmt, matched is not None
 
 

@@ -26,6 +26,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from alethical.api.problems import problem_exception
 from alethical.api.services import finance_versions
+from alethical.api.services.finance_name_matching import direct_text
 from alethical.api.services.election_source_io import (
     SOURCE_WORKERS,
     lazy_request_store,
@@ -236,6 +237,10 @@ def _payee_id(payee):
     if payee is None or not payee.get("name"):
         return None
     return digest([payee["name"], payee.get("address", {}).get("lines", [])])
+
+
+def _payee_name_matches(payment, query):
+    return not query or direct_text(query, (payment["payee"] or {}).get("name") or "")
 
 
 def _geography(payee):
@@ -638,7 +643,7 @@ def _load(
         and (race_id is None or race.id == race_id)
         and (candidate_id is None or candidate["candidate_id"] == candidate_id)
         and (party is None or _party(candidate.get("party")) == party)
-        and candidate_query.casefold() in candidate["name"].casefold()
+        and direct_text(candidate_query, candidate["name"])
     }
     if race_id is not None and not any(r.id == race_id for r in races):
         _bad("Unknown race")
@@ -1202,7 +1207,7 @@ def _assemble(
                 (race_id and race.id != race_id)
                 or (candidate_id and candidate["candidate_id"] != candidate_id)
                 or (party and row["party_group"] != party)
-                or candidate_query.casefold() not in row["name"].casefold()
+                or not direct_text(candidate_query, row["name"])
             ):
                 continue
             links = accounts.get(
@@ -1528,11 +1533,7 @@ def _assemble(
         p
         for p in adjusted
         if (not geography or p["geography"] == geography)
-        and (
-            not payee_query
-            or payee_query.casefold()
-            in ((p["payee"] or {}).get("name") or "").casefold()
-        )
+        and _payee_name_matches(p, payee_query)
     ]
     groups: dict[str, dict[str, Any]] = {}
     for p in visible:
@@ -2370,8 +2371,7 @@ def _join_external(
         p
         for p in adjusted
         if (not filters["geography"] or p["geography"] == filters["geography"])
-        and filters["payee_query"].casefold()
-        in ((p["payee"] or {}).get("name") or "").casefold()
+        and _payee_name_matches(p, filters["payee_query"])
     ]
     for report in data["authority_reports"]:
         selected_rows = [p for p in rows if p["report_key"] == report["report_key"]]
@@ -3055,17 +3055,11 @@ def _csv_source_url(url):
 
 def _csv_detail_flags(payment, filters):
     excluded = payment["payee_id"] in filters["excluded_payee_ids"]
-    name_matches = (
-        filters.get("search_query", "").casefold()
-        in ((payment["payee"] or {}).get("name") or "").casefold()
-    )
+    name_matches = _payee_name_matches(payment, filters.get("search_query", ""))
     matches = (
         name_matches
         and (not filters["geography"] or payment["geography"] == filters["geography"])
-    ) and (
-        not filters["payee_query"]
-        or filters["payee_query"].casefold()
-        in ((payment["payee"] or {}).get("name") or "").casefold()
+        and _payee_name_matches(payment, filters["payee_query"])
     )
     return {
         "Excluded payee": "Yes" if excluded else "No",
@@ -3520,9 +3514,8 @@ def _csv_body(data):
         (c["race_id"], c["candidate_id"]): c for c in data["candidates"]
     }
     for candidate in data["candidates"]:
-        name_matches = (
-            data["filters"].get("search_query", "").casefold()
-            in candidate["name"].casefold()
+        name_matches = direct_text(
+            data["filters"].get("search_query", ""), candidate["name"]
         )
         for account in candidate["accounts"]:
             account_details[account["registration_number"]].append(account)

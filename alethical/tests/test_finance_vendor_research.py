@@ -156,6 +156,10 @@ def test_direct_spending_filters_both_directions_and_keeps_the_filing(
     assert Decimal(all_vendor["amount"]) == 528652
     outside = page(finance_api, "vendor-ranking", year=2026, q="Rob Sand")
     assert (
+        page(finance_api, "vendor-ranking", year=2026, q="Sand, Rob")["rows"]
+        == outside["rows"]
+    )
+    assert (
         Decimal(outside["rows"][0]["amount"]) == 1000000
     )  # just the separately filed service
     stale = finance_api.get(

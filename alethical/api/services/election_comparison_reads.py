@@ -16,6 +16,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
 from alethical.api.problems import problem_exception
+from alethical.api.services.campaign_finance_register import name_words_contain
 from alethical.api.services import finance_versions
 from alethical.api.services.finance_reader_sources import is_vote_table
 from alethical.api.services.election_source_io import outcome_map
@@ -197,6 +198,21 @@ def _race(
     }
 
 
+def race_candidate_matches(query: str):
+    """All typed name words must belong to one candidate on the same race."""
+    race = m.ElectionComparisonRace
+    candidate = func.jsonb_array_elements(race.payload["candidates"]).table_valued(
+        "value"
+    )
+    return (
+        select(1)
+        .select_from(candidate)
+        .where(name_words_contain(cast(candidate.c.value, JSONB)["name"].astext, query))
+        .correlate(race)
+        .exists()
+    )
+
+
 def races(
     db: Session,
     *,
@@ -216,25 +232,11 @@ def races(
             for key, name in source.coverage.get("county_names", {}).items()
             if query.casefold() in name.casefold()
         ]
-        candidate = func.jsonb_array_elements(race.payload["candidates"]).table_valued(
-            "value"
-        )
-        candidate_name_matches = (
-            select(1)
-            .select_from(candidate)
-            .where(
-                cast(candidate.c.value, JSONB)["name"].astext.icontains(
-                    query, autoescape=True
-                )
-            )
-            .correlate(race)
-            .exists()
-        )
         filters.append(
             or_(
                 race.label.icontains(query, autoescape=True),
                 race.payload["district"].astext.icontains(query, autoescape=True),
-                candidate_name_matches,
+                race_candidate_matches(query),
                 race.jurisdiction.in_(counties),
             )
         )

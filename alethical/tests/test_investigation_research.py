@@ -133,6 +133,15 @@ def test_election_candidate_search_reaches_the_original_return(finance_db, publi
     data = research.read(
         finance_db, {"topic": "elections", "tab": "races-and-candidates", "q": "José"}
     )
+    for tab in ("races-and-candidates", "results"):
+
+        def search(query):
+            return research.read(
+                finance_db, {"topic": "elections", "tab": tab, "q": query}
+            )["findings"]
+
+        assert search("Example, José") == search("José Example") != []
+        assert search("Another José") == []
     r = data["findings"][0]
     assert "José" in r["fields"]["candidate_names"]
     assert any("José" in name for name in r["candidate_names"])
@@ -844,6 +853,7 @@ def test_by_author_keeps_the_bill_and_only_confirmed_campaign_accounts(finance_d
     from alethical.tests.test_legislator_campaign_committee_link import a_link
 
     member = service_member(finance_db, "finance-author-confirmed-link")
+    member.full_name = "Dulce Lawmaker"
     bill = _bill(finance_db)
     finance_db.add_all(
         [
@@ -860,6 +870,14 @@ def test_by_author_keeps_the_bill_and_only_confirmed_campaign_accounts(finance_d
     data = research.read(
         finance_db, {"topic": "bills", "tab": "authors", "q": member.full_name}
     )
+    for tab in ("authors", "bills"):
+
+        def search(query):
+            return research.read(
+                finance_db, {"topic": "bills", "tab": tab, "q": query}
+            )["findings"]
+
+        assert search("Lawmaker, Dulce") == search(member.full_name) != []
     result = next(
         row
         for row in data["findings"]

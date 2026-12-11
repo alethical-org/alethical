@@ -6,6 +6,7 @@ import time
 from datetime import date
 from sqlalchemy import case, func, select, or_, and_, literal
 from alethical.api.services import committee_finance, finance_payment_kinds as kinds
+from alethical.api.services.campaign_finance_register import name_words_contain
 from alethical.db import models as m
 from alethical.pipeline.campaign_finance_filings import live_filings_snapshot
 from alethical.pipeline.campaign_finance_reader import ReleaseNoLongerHeld
@@ -95,8 +96,15 @@ def _overview_metrics(db, gw, ew, iw):
     return metrics
 
 
-def _filters(q, *columns):
-    return [or_(*(c.icontains(q, autoescape=True) for c in columns))] if q else []
+def _filters(q, name, *other):
+    if not q:
+        return []
+    return [
+        or_(
+            name_words_contain(name, q),
+            *(c.icontains(q, autoescape=True) for c in other),
+        )
+    ]
 
 
 def expense_category(category):
@@ -449,13 +457,13 @@ def read(
         model = Independent
         when = Independent.transaction_date
         where = iw + _filters(
-            q, Independent.spender, Independent.vendor_name, Independent.purpose
+            q, Independent.vendor_name, Independent.spender, Independent.purpose
         )
         src = release.independent_expenditures.source_url
     else:
         model = E
         when = E.transaction_date
-        where = ew + _filters(q, E.committee_name, E.vendor_name, E.purpose)
+        where = ew + _filters(q, E.vendor_name, E.committee_name, E.purpose)
         src = release.expenditures.source_url
         where.extend(expense_category(category))
     stats = _summary(db, model.amount, where)
