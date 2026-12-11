@@ -247,6 +247,18 @@ def test_exclusion_changes_checked_detail_only_and_keeps_baseline(held):
     assert value["filters"]["excluded_payee_ids"] == [pid]
 
 
+def test_payee_name_order_preserves_personal_payment_and_amount(held):
+    row = held[3]["19399"][0].payload["campaign_expenses"]["rows"][0]
+    row["payee"] = payee("Tessaly, Rowan")
+    row["underlying_vendor"] = payee("Lumen, Taylor")
+    original = s._assemble(*held, payee_query="Tessaly, Rowan")
+    reversed_name = s._assemble(*held, payee_query="Rowan Tessaly")
+    assert [p["record_id"] for p in original["payments"]] == [row["source_row_id"]]
+    for key in ("payees", "payments", "summary"):
+        assert reversed_name[key] == original[key]
+    assert not s._assemble(*held, payee_query="Rowan Taylor")["payments"]
+
+
 def test_vendor_passthrough_never_replaces_reimbursed_payee_or_double_counts(held):
     row = held[3]["19399"][0].payload["campaign_expenses"]["rows"][0]
     row["relationship"] = "reimbursement"
@@ -1712,6 +1724,7 @@ def test_csv_unknown_payee_and_address_are_explicit_without_an_exclusion_alias(
         ("EXAMPLE candidate", 1, 0),
         ("Candidate, Example", 1, 0),
         ("PRINT", 0, 1),
+        ("Print, Example", 0, 1),
         ("No match", 0, 0),
     ],
 )
@@ -2788,8 +2801,11 @@ def test_external_payment_drilldown_parameters_route_without_changing_auth(
     )
 
 
-def test_external_csv_detail_filter_flags_match_export_instructions(db, own_external):
-    args = dict(election_key=KEY, geography="MN", payee_query="Exact")
+@pytest.mark.parametrize("search", ["Exact", "vendor, Exact"])
+def test_external_csv_detail_filter_flags_match_export_instructions(
+    db, own_external, search
+):
+    args = dict(election_key=KEY, geography="MN", payee_query=search)
     report = s.report(db, **args)
     assert len(s.payments(db, **args, version=report["version"])["payments"]) == 1
     body, _ = s.export(db, **args, version=report["version"], format="csv")

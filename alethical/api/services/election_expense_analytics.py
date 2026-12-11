@@ -239,6 +239,10 @@ def _payee_id(payee):
     return digest([payee["name"], payee.get("address", {}).get("lines", [])])
 
 
+def _payee_name_matches(payment, query):
+    return not query or direct_text(query, (payment["payee"] or {}).get("name") or "")
+
+
 def _geography(payee):
     address = payee.get("address", {}) if payee else {}
     if address.get("geography_status") != "filed_us":
@@ -1529,11 +1533,7 @@ def _assemble(
         p
         for p in adjusted
         if (not geography or p["geography"] == geography)
-        and (
-            not payee_query
-            or payee_query.casefold()
-            in ((p["payee"] or {}).get("name") or "").casefold()
-        )
+        and _payee_name_matches(p, payee_query)
     ]
     groups: dict[str, dict[str, Any]] = {}
     for p in visible:
@@ -2371,8 +2371,7 @@ def _join_external(
         p
         for p in adjusted
         if (not filters["geography"] or p["geography"] == filters["geography"])
-        and filters["payee_query"].casefold()
-        in ((p["payee"] or {}).get("name") or "").casefold()
+        and _payee_name_matches(p, filters["payee_query"])
     ]
     for report in data["authority_reports"]:
         selected_rows = [p for p in rows if p["report_key"] == report["report_key"]]
@@ -3056,17 +3055,11 @@ def _csv_source_url(url):
 
 def _csv_detail_flags(payment, filters):
     excluded = payment["payee_id"] in filters["excluded_payee_ids"]
-    name_matches = (
-        filters.get("search_query", "").casefold()
-        in ((payment["payee"] or {}).get("name") or "").casefold()
-    )
+    name_matches = _payee_name_matches(payment, filters.get("search_query", ""))
     matches = (
         name_matches
         and (not filters["geography"] or payment["geography"] == filters["geography"])
-    ) and (
-        not filters["payee_query"]
-        or filters["payee_query"].casefold()
-        in ((payment["payee"] or {}).get("name") or "").casefold()
+        and _payee_name_matches(payment, filters["payee_query"])
     )
     return {
         "Excluded payee": "Yes" if excluded else "No",

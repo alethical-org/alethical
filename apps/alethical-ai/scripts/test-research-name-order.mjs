@@ -1,6 +1,7 @@
 // Run through alethical/tests/browser_checks/research_name_order.py (isolated real API).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
 import { createServer } from 'vite';
@@ -116,6 +117,20 @@ try {
     await page.getByRole('button', { name: 'Download CSV' }).click();
     const csv = await readFile(await (await download).path(), 'utf8');
     assert.ok(csv.includes('José Example') && csv.includes('Example, José'));
+    let originalPayee;
+    for (const [order, name] of ['Tessaly, Rowan', 'Rowan Tessaly'].entries()) {
+      const data = await search(name, '/analytics/expenses/payees', 'payee_query');
+      assert.deepEqual(data.filters.report_keys, [selected]);
+      assert.equal(data.payees.length, 1);
+      assert.equal(data.payees[0].payee.name, 'Tessaly, Rowan');
+      assert.equal(data.payees[0].amounts.total, '7.00');
+      if (originalPayee) assert.deepEqual(data.payees[0], originalPayee);
+      originalPayee = data.payees[0];
+      await expect(page.locator('.ex-search-payees')).toContainText('Tessaly, Rowan');
+      const downloaded = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Download CSV' }).click();
+      await (await downloaded).saveAs(join(process.argv[3], `payee-${width}-${order}.csv`));
+    }
     assert.deepEqual(errors, []);
     console.log('Search, filing selection, sources and CSV passed at', width);
     await page.close();

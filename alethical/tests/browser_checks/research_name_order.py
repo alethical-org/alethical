@@ -6,6 +6,7 @@ Run: uv run pytest -q alethical/tests/browser_checks/research_name_order.py
 # ruff: noqa: F811
 from __future__ import annotations
 
+import csv
 import subprocess
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -15,15 +16,24 @@ from alethical.api.services import election_analytics, election_source_io
 from alethical.api.services import election_expense_analytics as expenses
 from alethical.db import models as m
 from alethical.tests.finance_fixtures import finance_api, finance_db  # noqa: F401
-from alethical.tests.test_election_expense_analytics import retained_read_store
-from alethical.tests.test_election_finance_reads import comparison  # noqa: F401
+from alethical.tests.test_election_expense_analytics import (
+    held,  # noqa: F401
+    money,
+    payee,
+    retained_read_store,
+)
+from alethical.tests.test_election_finance_reads import (
+    _fixture_reports,
+    _publish_fixture_variant,
+    comparison,  # noqa: F401
+)
 from alethical.tests.test_election_outside_spending import spending  # noqa: F401
 from alethical.tests.test_finance_legislative_reads import _bill
 from alethical.tests.test_finance_people import service_member
 
 
 def test_name_orders_through_search_and_export(
-    finance_api, finance_db, comparison, monkeypatch
+    finance_api, finance_db, comparison, held, monkeypatch, tmp_path
 ):
     member = service_member(finance_db, "browser-author-order")
     member.full_name = "Dulce Lawmaker"
@@ -36,6 +46,24 @@ def test_name_orders_through_search_and_export(
     )
     finance_db.commit()
     store, _, _ = retained_read_store(finance_db, comparison)
+    reports = _fixture_reports(finance_db)
+    selected = next(r for r in reports if r["report_key"] == "1" * 64)
+    detail = held[3]["19399"][0].payload["campaign_expenses"]
+    payment = detail["rows"][0]
+    payment["payee"] = payee("Tessaly, Rowan")
+    payment["source_row_id"] = selected["document_hash"] + ":3:8"
+    for location in [
+        *payment["source"],
+        *payment["payee"]["source"],
+        payment["payee_header_source"],
+    ]:
+        location["source_sha256"] = selected["document_hash"]
+    payment["amounts"] = payment["raw_amounts"] = detail["itemized_totals"] = money(
+        "0.00", "4.00", "3.00"
+    )
+    detail["non_itemized_totals"] = money("0.00", "0.00", "0.00")
+    selected["payload"]["campaign_expenses"] = detail
+    _publish_fixture_variant(finance_db, reports=reports)
     # Every real reader in this browser walk must use the retained fixture sources.
     # No external storage connection or credentials are required.
     monkeypatch.setattr(expenses, "raw_file_store_from_env", lambda: store)
@@ -67,6 +95,7 @@ def test_name_orders_through_search_and_export(
                     "node",
                     "scripts/test-research-name-order.mjs",
                     str(server.server_port),
+                    str(tmp_path),
                 ],
                 cwd=Path(__file__).resolve().parents[3] / "apps/alethical-ai",
                 check=True,
@@ -75,3 +104,20 @@ def test_name_orders_through_search_and_export(
         finally:
             server.shutdown()
             worker.join()
+
+    for width in (390, 1280):
+        for order in (0, 1):
+            with (tmp_path / f"payee-{width}-{order}.csv").open(newline="") as exported:
+                rows = [
+                    r for r in csv.DictReader(exported) if r["Row type"] == "Payment"
+                ]
+            assert len(rows) == 1
+            row = rows[0]
+            assert row["Payee"] == "Tessaly, Rowan"
+            assert row["Source row ID"] == payment["source_row_id"]
+            # Numeric IDs export as spreadsheet text to preserve every digit.
+            assert row["Report key"] == "'" + selected["report_key"]
+            assert row["Payment total USD"] == "7.00"
+            assert (
+                row["Matches name search"] == row["Included in filtered view"] == "Yes"
+            )
