@@ -34,6 +34,20 @@ IMAGE_SIZE_REVIEW_EXPIRES = date(2026, 10, 18)
 IMAGE_SIZE_BUILD_PATH = "apps__frontend>expo>@expo/metro>metro>image-size"
 FORGE_ADVISORY = "GHSA-86w9-cpqp-85rv"
 PICOMATCH_ADVISORY = "GHSA-fc5q-39xc-vjpf"
+# orjson has no fixed release for these 3 warnings (every version through 3.13.0
+# is affected). Only oban, the internal job runner, uses orjson, on job details our
+# code builds and on database notifications only our own database users can send,
+# so no outside input reaches it. A new orjson or oban version, another package
+# depending on orjson, our own code importing it, a named fix, a changed warning
+# or the review date closes this exception.
+ORJSON_REVIEWED_VERSION = "3.11.9"
+ORJSON_REVIEWED_USER = ("oban", "0.6.5")
+ORJSON_REVIEW_EXPIRES = date(2027, 1, 10)
+ORJSON_ADVISORIES = {
+    "PYSEC-2026-4403": {"CVE-2026-111182", "GHSA-8w9h-qcf8-jg86"},
+    "PYSEC-2026-4405": {"CVE-2026-111189", "GHSA-xx49-6mph-j9xm"},
+    "PYSEC-2026-4406": {"CVE-2026-120506", "GHSA-x24x-6cph-g679"},
+}
 # Hash the complete advisory including the paths and the upstream revision.
 PICOMATCH_REPORT_SHA256 = (
     "dec51f05c31600aff4398f0618cf8a2d8801a240f3b90079bcd4c8518dfb0828"
@@ -555,8 +569,79 @@ def recorded_pillow_finding(dependency: dict, vulnerability: dict) -> bool:
     )
 
 
+def recorded_orjson_finding(dependency: dict, vulnerability: dict) -> bool:
+    aliases = vulnerability.get("aliases", [])
+    expected = ORJSON_ADVISORIES.get(vulnerability.get("id"))
+    return (
+        expected is not None
+        and re.sub(r"[-_.]+", "-", dependency["name"]).lower() == "orjson"
+        and dependency["version"] == ORJSON_REVIEWED_VERSION
+        and isinstance(aliases, list)
+        and set(aliases) == expected
+        and type(vulnerability.get("fix_versions")) is list
+        and vulnerability["fix_versions"] == []
+    )
+
+
+def verify_orjson_exception(root: Path, today: date | None = None) -> bool:
+    """Whether the reviewed conditions behind the orjson exception still hold.
+
+    Any failure to read the lock or the source reads as no, which keeps every
+    orjson finding a failure.
+    """
+    if (today or date.today()) > ORJSON_REVIEW_EXPIRES:
+        return False
+    try:
+        lock = tomllib.loads((root / "uv.lock").read_text(encoding="utf-8"))
+        entries = lock["package"]
+        orjson_versions = {
+            entry["version"] for entry in entries if entry.get("name") == "orjson"
+        }
+        users = {
+            (entry["name"], entry["version"])
+            for entry in entries
+            if any(
+                isinstance(dependency, dict) and dependency.get("name") == "orjson"
+                for dependency in entry.get("dependencies", [])
+                + [
+                    item
+                    for group in entry.get("optional-dependencies", {}).values()
+                    for item in group
+                ]
+                + [
+                    item
+                    for group in entry.get("dev-dependencies", {}).values()
+                    for item in group
+                ]
+            )
+        }
+        if orjson_versions != {ORJSON_REVIEWED_VERSION} or users != {
+            ORJSON_REVIEWED_USER
+        }:
+            return False
+        for folder in ("alethical", "scripts"):
+            for source in (root / folder).rglob("*.py"):
+                if (
+                    source.name == "check_technology_health.py"
+                    or "tests" in source.parts
+                ):
+                    continue
+                if re.search(
+                    r"^\s*(import|from)\s+orjson\b",
+                    source.read_text(encoding="utf-8"),
+                    re.MULTILINE,
+                ):
+                    return False
+    except (OSError, UnicodeError, ValueError, KeyError, TypeError):
+        return False
+    return True
+
+
 def python_audit_problems(
-    payload: dict, *, pillow_exception_verified: bool = False
+    payload: dict,
+    *,
+    pillow_exception_verified: bool = False,
+    orjson_exception_verified: bool = False,
 ) -> list[str]:
     if (
         not isinstance(payload, dict)
@@ -588,6 +673,10 @@ def python_audit_problems(
                 dependency, vulnerability
             ):
                 continue
+            if orjson_exception_verified and recorded_orjson_finding(
+                dependency, vulnerability
+            ):
+                continue
             problems.append(
                 f"{dependency['name']} {dependency['version']}: {vulnerability['id']}"
             )
@@ -610,6 +699,7 @@ def security_audit_problems(
     *,
     expected_python: set[tuple[str, str]] | None = None,
     pillow_exception_verified: bool = False,
+    orjson_exception_verified: bool = False,
     braces_repaired: bool = False,
     deepmerge_repaired: bool = False,
     decode_uri_repaired: bool = False,
@@ -620,7 +710,9 @@ def security_audit_problems(
         payload = json.loads(audited.stdout)
         if language == "Python":
             problems = python_audit_problems(
-                payload, pillow_exception_verified=pillow_exception_verified
+                payload,
+                pillow_exception_verified=pillow_exception_verified,
+                orjson_exception_verified=orjson_exception_verified,
             )
             has_findings = any(item["vulns"] for item in payload["dependencies"])
             reported = {
@@ -848,6 +940,12 @@ def run_security_audits(root: Path) -> list[str]:
             problems.append(
                 "The recorded Pillow exception could not verify its source, upstream warning and current production conditions"
             )
+    orjson_exception_verified = verify_orjson_exception(root)
+    if not orjson_exception_verified:
+        print(
+            "The recorded orjson exception does not apply: its review date passed or "
+            "the reviewed versions, users or source changed."
+        )
     research_packages: set[tuple[str, str]] = set()
     try:
         inventory_problems, research_packages, manual_sources = (
@@ -930,6 +1028,7 @@ def run_security_audits(root: Path) -> list[str]:
                             "Python",
                             expected_python=set(batch),
                             pillow_exception_verified=pillow_exception_verified,
+                            orjson_exception_verified=orjson_exception_verified,
                         )
                     )
                 print(
@@ -1182,6 +1281,13 @@ def main() -> int:
             + f" until {IMAGE_SIZE_REVIEW_EXPIRES.isoformat()}, while no patched "
             "release is reported. A changed version or dependency path also "
             "ends the exception.\n"
+            "\nRecorded Python exception: only orjson "
+            f"{ORJSON_REVIEWED_VERSION}, used only by oban {ORJSON_REVIEWED_USER[1]}, "
+            "may retain "
+            + ", ".join(sorted(ORJSON_ADVISORIES))
+            + f" until {ORJSON_REVIEW_EXPIRES.isoformat()}, while no fixed release "
+            "is reported. A changed version, another orjson user or our own code "
+            "importing orjson also ends the exception.\n"
         )
     print(report)
     if args.report:

@@ -1225,3 +1225,119 @@ def test_picomatch_requires_its_installed_repair_and_exact_registry_finding(
         {"version": "1.0.0", "paths": ["new"]},
     ]
     assert health.javascript_audit_problems(report, picomatch_repaired=True) == blocked
+
+
+ORJSON_REPORT = {
+    "dependencies": [
+        {
+            "name": "orjson",
+            "version": "3.11.9",
+            "vulns": [
+                {
+                    "id": "PYSEC-2026-4403",
+                    "fix_versions": [],
+                    "aliases": ["CVE-2026-111182", "GHSA-8w9h-qcf8-jg86"],
+                },
+                {
+                    "id": "PYSEC-2026-4405",
+                    "fix_versions": [],
+                    "aliases": ["GHSA-xx49-6mph-j9xm", "CVE-2026-111189"],
+                },
+                {
+                    "id": "PYSEC-2026-4406",
+                    "fix_versions": [],
+                    "aliases": ["GHSA-x24x-6cph-g679", "CVE-2026-120506"],
+                },
+            ],
+        }
+    ]
+}
+
+
+def test_recorded_orjson_findings_pass_only_when_the_exception_is_verified() -> None:
+    assert check_technology_health.python_audit_problems(ORJSON_REPORT) == [
+        "orjson 3.11.9: PYSEC-2026-4403",
+        "orjson 3.11.9: PYSEC-2026-4405",
+        "orjson 3.11.9: PYSEC-2026-4406",
+    ]
+    assert (
+        check_technology_health.python_audit_problems(
+            ORJSON_REPORT, orjson_exception_verified=True
+        )
+        == []
+    )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda d, v: v.update(id="PYSEC-2026-9999"),
+        lambda d, v: v.update(fix_versions=["3.13.1"]),
+        lambda d, v: v.update(aliases=["CVE-2026-111182"]),
+        lambda d, v: d.update(version="3.13.0"),
+    ],
+)
+def test_any_other_orjson_finding_still_fails(change) -> None:
+    report = json.loads(json.dumps(ORJSON_REPORT))
+    dependency = report["dependencies"][0]
+    change(dependency, dependency["vulns"][0])
+    assert check_technology_health.python_audit_problems(
+        report, orjson_exception_verified=True
+    )
+
+
+def _orjson_tree(tmp_path: Path, lock: str, source: str = "") -> Path:
+    (tmp_path / "uv.lock").write_text(lock, encoding="utf-8")
+    (tmp_path / "alethical").mkdir()
+    (tmp_path / "alethical" / "app.py").write_text(source, encoding="utf-8")
+    (tmp_path / "scripts").mkdir()
+    return tmp_path
+
+
+REVIEWED_LOCK = """
+[[package]]
+name = "oban"
+version = "0.6.5"
+dependencies = [{ name = "click" }, { name = "orjson" }]
+
+[[package]]
+name = "orjson"
+version = "3.11.9"
+"""
+
+
+def test_orjson_exception_holds_on_the_reviewed_tree(tmp_path: Path) -> None:
+    root = _orjson_tree(tmp_path, REVIEWED_LOCK, "import json\n")
+    assert check_technology_health.verify_orjson_exception(
+        root, today=date(2027, 1, 10)
+    )
+
+
+@pytest.mark.parametrize(
+    ("lock", "source", "today"),
+    [
+        (REVIEWED_LOCK, "", date(2027, 1, 11)),
+        (REVIEWED_LOCK, "from orjson import loads\n", date(2026, 12, 11)),
+        (REVIEWED_LOCK.replace("0.6.5", "0.7.0"), "", date(2026, 12, 11)),
+        (REVIEWED_LOCK.replace('"3.11.9"', '"3.12.0"'), "", date(2026, 12, 11)),
+        (
+            REVIEWED_LOCK
+            + '\n[[package]]\nname = "fastapi-extra"\nversion = "1"\n'
+            + 'dependencies = [{ name = "orjson" }]\n',
+            "",
+            date(2026, 12, 11),
+        ),
+        ("not toml [", "", date(2026, 12, 11)),
+    ],
+)
+def test_orjson_exception_closes_when_a_reviewed_condition_changes(
+    tmp_path: Path, lock: str, source: str, today: date
+) -> None:
+    root = _orjson_tree(tmp_path, lock, source)
+    assert not check_technology_health.verify_orjson_exception(root, today=today)
+
+
+def test_current_repository_meets_the_orjson_exception_conditions() -> None:
+    assert check_technology_health.verify_orjson_exception(
+        ROOT, today=date(2026, 12, 11)
+    )
