@@ -47,6 +47,7 @@ jobs:
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
       frontend: ${{ steps.filter.outputs.frontend }}
+      research_search: ${{ steps.research.outputs.research_search }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -61,6 +62,15 @@ jobs:
         with:
           # Shared with local upload checks; JSON is also valid YAML.
           filters: .github/check-paths.json
+
+      # The research browser uses the real Python API, a seeded database, the
+      # whole Vite app (including its routes), shared packages and app fixtures.
+      # Keep this separate from the local upload suite selector.
+      - name: Select changes affecting research search and expense exports
+        id: research
+        uses: dorny/paths-filter@v4
+        with:
+          filters: .github/research-search-paths.json
 
   changes:
     needs: select
@@ -249,7 +259,7 @@ jobs:
       # Pull the same public image directly from Google's cache. Docker's daemon
       # mirror fallback still reached Docker Hub's shared pull limit on CI.
       - name: Start the temporary test database through Google's public cache
-        run: |
+        run: &start-ci-postgres |
           set -euo pipefail
           ci_database_image=mirror.gcr.io/pgvector/pgvector:pg17
           if ! docker pull "$ci_database_image"; then
@@ -781,13 +791,51 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  research-search-browser:
+    needs: select
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.select.outputs.research_search == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgresql+psycopg://alethical:alethical@localhost:5432/alethical
+      # Playwright uses the Chrome already installed on the hosted Linux runner.
+      PLAYWRIGHT_CHANNEL: chrome
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: ".python-version"
+      - uses: astral-sh/setup-uv@v9.0.0
+        with:
+          version: 0.12.5
+          enable-cache: true
+          prune-cache: true
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Start the isolated PostgreSQL database
+        run: *start-ci-postgres
+      - name: Install research browser test dependencies
+        run: |
+          uv sync --frozen
+          pnpm --filter alethical-ai... install --frozen-lockfile
+      - name: Search by either name order and check the selected filing and downloaded CSV
+        run: |
+          google-chrome --version
+          uv run --frozen pytest -q -s alethical/tests/browser_checks/research_name_order.py
+
   # The required `frontend` check. Type check, unit tests, the reader walk and the
   # browser specs run side by side in the 3 jobs above; this job turns their results
   # into 1 answer. A job skipped after a failed prerequisite "may not block merging", so
   # this job runs always and passes only when both ran and passed, or when the path
   # selection said the frontend was not needed and both were skipped.
   frontend:
-    needs: [select, frontend-checks, frontend-browser-reader, frontend-browser-specs]
+    needs: [select, frontend-checks, frontend-browser-reader, frontend-browser-specs, research-search-browser]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
@@ -815,3 +863,17 @@ jobs:
               exit 1
             fi
           done
+      - name: Require the research browser result whenever its inputs changed
+        env:
+          SELECTED: ${{ needs.select.outputs.research_search }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          RESULT: ${{ needs.research-search-browser.result }}
+        run: |
+          case "$SELECTED" in
+            true|false) ;;
+            *) echo "::error::Missing research browser path selection"; exit 1 ;;
+          esac
+          expected=skipped
+          if [ "$SELECTED" = true ] || [ "$MANUAL" = true ]; then expected=success; fi
+          echo "research search and CSV check: selected=$SELECTED result=$RESULT expected=$expected"
+          test "$RESULT" = "$expected"

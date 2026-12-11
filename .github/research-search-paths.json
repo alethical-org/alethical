@@ -1,0 +1,21 @@
+{
+  "research_search": [
+    ".github/check-paths.json",
+    ".github/research-search-paths.json",
+    ".github/workflows/ci.yml",
+    ".python-version",
+    "alembic.ini",
+    "alethical/**",
+    "apps/alethical-ai/**",
+    "package.json",
+    "packages/**",
+    "patches/**",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "pyproject.toml",
+    "scripts/load_sample_data.py",
+    "scripts/local_checks.py",
+    "scripts/tests/test_frontend_ci_commands.py",
+    "uv.lock"
+  ]
+}
