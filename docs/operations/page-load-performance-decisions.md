@@ -2076,7 +2076,9 @@ slow read.
 A cache decides how often a reader waits. This decides how long that reader waits when
 they do, and it is measured at the direct origin
 (`https://alethical-api-production.up.railway.app`) with a unique query value on every
-request, so no cache can answer.
+request, so no cache can answer. Once the origin accepts only traffic that came through
+Cloudflare, such a reading sends the header described in
+[api-cdn-setup.md](api-cdn-setup.md#accepting-only-traffic-that-came-through-cloudflare).
 
 **Read the query plan before blaming the distance to the database.** The API runs on
 Railway in `us-east4-eqdc4a` and the database is Supabase's `us-east-2` pooler, so a

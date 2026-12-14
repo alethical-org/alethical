@@ -76,6 +76,7 @@ from alethical.api.routers.public import (
 )
 from alethical.api.routers.public import router as public_router
 from alethical.api.routers.site_metrics import router as site_metrics_router
+from alethical.api.edge_secret import EdgeSecretMiddleware
 from alethical.api.readiness import database_schema_is_ready
 from alethical.api.request_admission import (
     MAX_IN_FLIGHT_REQUESTS,
@@ -425,4 +426,10 @@ def create_app() -> FastAPI:
     )
     app.include_router(internal_router, prefix="/internal/v1", tags=["internal"])
     app.include_router(search_measurements_router, tags=["search-measurements"])
+    # Added last, so it runs first: a request that did not come through
+    # Cloudflare is refused before any other middleware reads its body, takes an
+    # admission place or touches the database. Off unless ALETHICAL_EDGE_SECRET is
+    # set (docs/operations/api-cdn-setup.md, "Accepting only traffic that came
+    # through Cloudflare").
+    app.add_middleware(EdgeSecretMiddleware)
     return app

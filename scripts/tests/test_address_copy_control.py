@@ -912,6 +912,46 @@ class ProviderTests(unittest.TestCase):
                     "https://alethical-api-production.up.railway.app" + path,
                 )
 
+    def _public_request(self, env):
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = b"{}"
+        opener = MagicMock()
+        opener.open.return_value = response
+        with (
+            patch.object(control.urllib.request, "build_opener", return_value=opener),
+            patch.dict(control.os.environ, env, clear=True),
+        ):
+            control.public_read("/version")
+        return opener.open.call_args.args[0]
+
+    def test_public_requests_carry_the_edge_header_when_the_secret_is_set(self):
+        # The direct address refuses requests without Cloudflare's header once
+        # the API's edge check is on.
+        request = self._public_request({"ALETHICAL_EDGE_SECRET": " edge-value \n"})
+        self.assertEqual(request.get_header("X-alethical-edge-secret"), "edge-value")
+
+    def test_public_requests_send_no_edge_header_without_the_secret(self):
+        request = self._public_request({})
+        self.assertIsNone(request.get_header("X-alethical-edge-secret"))
+
+    def test_a_refused_read_never_prints_the_edge_secret(self):
+        error = control.urllib.error.HTTPError(
+            control.PUBLIC + "/version", 403, "Forbidden", {}, None
+        )
+        opener = MagicMock()
+        opener.open.side_effect = error
+        output = io.StringIO()
+        with (
+            patch.object(control.urllib.request, "build_opener", return_value=opener),
+            patch.dict(control.os.environ, {"ALETHICAL_EDGE_SECRET": PRIVATE}),
+            contextlib.redirect_stdout(output),
+            contextlib.redirect_stderr(output),
+        ):
+            with self.assertRaises(control.Refused) as refused:
+                control.public_read("/version")
+        self.assertEqual(str(refused.exception), "public_read_unavailable")
+        self.assertNotIn(PRIVATE, output.getvalue())
+
     def test_on_timeout_leaves_restoration_budget_inside_job_limit(self):
         seconds = [0.0]
 
