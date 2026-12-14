@@ -13,7 +13,7 @@ import random
 import re
 import uuid
 from datetime import date, datetime, timezone
-from typing import Any, Iterable
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
@@ -136,27 +136,13 @@ def resolve_profile(db: Session, kind: str, profile_id: str) -> tuple[str, str]:
     raise fail(404, "Profile not found", "policy-ads-profile")
 
 
-def _files(db: Session, owner: str, ids: Iterable[uuid.UUID]) -> list[File]:
-    ids = list(dict.fromkeys(ids))
-    if not ids:
-        return []
-    rows = db.scalars(
-        select(File).where(File.id.in_(ids), File.owner_subject == owner)
-    ).all()
-    if len(rows) != len(ids):
-        raise fail(422, "Attach only files you uploaded", "policy-ads-files")
-    return rows
-
-
-def _content(db: Session, owner: str, request_type: str, body: dict) -> dict:
+def _content(db: Session, request_type: str, body: dict) -> dict:
     bill, profile = body.get("bill"), body.get("profile")
     if request_type in {"bill_video", "bill_written"}:
         if bill is None or profile is not None:
             raise fail(422, "Choose a bill for this request", "policy-ads-shape")
     if request_type == "profile_video" and profile is None:
         raise fail(422, "Choose a profile for this request", "policy-ads-shape")
-    if request_type == "bill_written" and body.get("video_file_id"):
-        raise fail(422, "A written position has no video", "policy-ads-shape")
     if request_type != "print" and body.get("print_format"):
         raise fail(422, "Only a print ad has a print format", "policy-ads-shape")
     author = body.get("author")
@@ -182,23 +168,14 @@ def _content(db: Session, owner: str, request_type: str, body: dict) -> dict:
         "review_contact_other": body["review_contact"].get("other") or None,
         "author_name": (author or {}).get("name"),
         "author_organization": (author or {}).get("organization") or None,
+        # Buyers send files by email; only staff attach a prepared video.
+        "supporting_file_ids": [],
     }
     if bill is not None:
         content.update(cited_bill(db, bill))
     if profile is not None:
         content["profile_kind"] = profile["kind"]
         content["profile_id"] = resolve_profile(db, profile["kind"], profile["id"])[0]
-    supporting = _files(db, owner, body.get("supporting_file_ids") or [])
-    if any(f.kind != "supporting" for f in supporting):
-        raise fail(422, "Attach supporting files here", "policy-ads-files")
-    content["supporting_file_ids"] = [str(f.id) for f in supporting]
-    if body.get("video_file_id"):
-        (video,) = _files(db, owner, [body["video_file_id"]])
-        if video.kind != "video":
-            raise fail(
-                422, "Attach a video file as the finished video", "policy-ads-files"
-            )
-        content["video_file_id"] = video.id
     return content
 
 
@@ -224,7 +201,7 @@ def create(db: Session, owner: str, body: dict) -> dict:
         status="in_review",
         revision_number=1,
     )
-    content = _content(db, owner, request.request_type, body)
+    content = _content(db, request.request_type, body)
     db.add(request)
     db.flush()
     db.add(Revision(request_id=request.id, revision_number=1, **content))
@@ -296,7 +273,7 @@ def revise(
     if request.status not in REVISABLE:
         raise fail(409, "This request can no longer be changed", "policy-ads-closed")
     _not_live(db, request)
-    content = _content(db, owner, request.request_type, body)
+    content = _content(db, request.request_type, body)
     _withdraw_scheduled(db, request)
     request.revision_number += 1
     request.status = "in_review"
@@ -1128,7 +1105,7 @@ def save_file(db: Session, owner: str, kind: str, received) -> dict:
 
 def save_admin_file(db: Session, request_id: uuid.UUID, kind: str, received) -> dict:
     """A file an Alethical admin prepared for a customer's video ad. It belongs to
-    that customer's account like their own uploads."""
+    that customer's account, so the customer can open it too."""
     request = db.get(Request, request_id)
     if request is None:
         raise fail(404, "Request not found", "policy-ads-not-found")

@@ -287,8 +287,6 @@ def create_app() -> FastAPI:
                 r"/api/v1/mail-upload/submissions/[0-9a-fA-F-]{36}/images/(front|back)",
                 request.url.path,
             )
-            # Policy ad files stream to storage under their own size limits.
-            and request.url.path != "/api/v1/finance/policy-ads/files"
             and request.url.path.startswith(
                 (
                     "/api/v1/mail-upload/",

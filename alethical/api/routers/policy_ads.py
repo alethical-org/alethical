@@ -126,8 +126,6 @@ class AdRequest(Strict):
     ) = None
     review_contact: Contact
     author: Author | None = None
-    supporting_file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
-    video_file_id: uuid.UUID | None = None
 
 
 class Revision(AdRequest):
@@ -218,22 +216,6 @@ def revise_request(request_id: uuid.UUID, body: Revision, owner_id: Owner, db: D
     payload = body.model_dump(mode="python")
     expected = payload.pop("expected_revision")
     return {"data": ads.revise(db, owner_id, request_id, expected, payload)}
-
-
-@customer.post("/files", status_code=201)
-async def upload_file(
-    request: Request,
-    owner_id: Owner,
-    db: DB,
-    kind: Literal["supporting", "video"] = Query(),
-    filename: str | None = Query(default=None, max_length=300),
-):
-    # Release the connection while the body arrives.
-    db.rollback()
-    received = await receive(request, kind, filename)
-    return {
-        "data": await run_in_threadpool(ads.save_file, db, owner_id, kind, received)
-    }
 
 
 @customer.get("/files/{file_id}")

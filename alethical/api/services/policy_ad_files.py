@@ -24,19 +24,6 @@ CHUNK = 1 << 20
 
 # kind -> (largest accepted file, accepted content types)
 LIMITS: dict[str, tuple[int, frozenset[str]]] = {
-    "supporting": (
-        25 * 1024 * 1024,
-        frozenset(
-            {
-                "application/pdf",
-                "image/jpeg",
-                "image/png",
-                "image/webp",
-                "text/plain",
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            }
-        ),
-    ),
     "video": (
         500 * 1024 * 1024,
         frozenset({"video/mp4", "video/quicktime", "video/webm"}),
