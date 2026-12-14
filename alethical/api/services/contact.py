@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from alethical.api.rate_limit import DailyCap
 from alethical.api.schemas import ContactMessageRequest
 from alethical.db.models import EmailQuotaWarningState
 
@@ -52,7 +53,7 @@ _SAFE_PROVIDER_ERROR_NAMES = frozenset(
 
 
 class ContactDeliveryUnavailable(RuntimeError):
-    """The form could not truthfully say both messages are on their way."""
+    """The form could not truthfully say the message is on its way."""
 
 
 def _enabled(value: str | None) -> bool:
@@ -148,26 +149,11 @@ def _contact_text(message: ContactMessageRequest) -> str:
     )
 
 
-def _sender_copy_text(message: ContactMessageRequest) -> str:
-    return "\n".join(
-        [
-            "We received your message to Alethical. This is your copy.",
-            "",
-            f"Subject: {message.subject}",
-            "",
-            message.message,
-            "",
-            f"Name: {message.name or 'Not provided'}",
-            f"Email: {message.email}",
-            f"Phone: {message.phone or 'Not provided'}",
-            "",
-            "You can reply to this email to reach ask@alethical.com.",
-        ]
-    )
-
-
 def _batch(message: ContactMessageRequest) -> list[dict[str, object]]:
-    sender = str(message.email)
+    """The 1 email a submission sends: to Alethical, never to the typed address.
+
+    The typed address is unverified, so it is only a reply-to on Alethical's copy.
+    """
     from_address = (
         os.environ.get("ALETHICAL_EMAIL_FROM", DEFAULT_FROM).strip() or DEFAULT_FROM
     )
@@ -175,17 +161,10 @@ def _batch(message: ContactMessageRequest) -> list[dict[str, object]]:
         {
             "from": from_address,
             "to": [CONTACT_ADDRESS],
-            "reply_to": sender,
+            "reply_to": str(message.email),
             "subject": f"Contact us: {message.subject}",
             "text": _contact_text(message),
-        },
-        {
-            "from": from_address,
-            "to": [sender],
-            "reply_to": CONTACT_ADDRESS,
-            "subject": f"Your message to Alethical: {message.subject}",
-            "text": _sender_copy_text(message),
-        },
+        }
     ]
 
 
@@ -298,12 +277,14 @@ def _warn_when_free_plan_fills(
     db.commit()
 
 
-def send_contact_message(message: ContactMessageRequest, db: Session) -> None:
-    """Queue the Alethical copy and sender copy in 1 idempotent Resend call.
+def send_contact_message(
+    message: ContactMessageRequest, db: Session, daily_cap: DailyCap | None = None
+) -> None:
+    """Queue the 1 email to Alethical's inbox in 1 idempotent Resend call.
 
     Console and dry-run transports deliberately do not return success here. A
-    browser confirmation says both copies are on their way, so only a live
-    provider acceptance can justify it.
+    browser confirmation says the message is on its way, so only a live provider
+    acceptance can justify it.
     """
 
     request_id = str(message.request_id)
@@ -322,11 +303,20 @@ def send_contact_message(message: ContactMessageRequest, db: Session) -> None:
         )
         raise ContactDeliveryUnavailable("Live contact delivery is not configured")
 
-    recipients = {CONTACT_ADDRESS, str(message.email).lower()}
     allowlist = _allowlist()
-    if allowlist is not None and not recipients.issubset(allowlist):
+    if allowlist is not None and CONTACT_ADDRESS not in allowlist:
         logger.warning("Contact delivery %s refused by the email allowlist", request_id)
         raise ContactDeliveryUnavailable("A contact recipient is outside the allowlist")
+
+    if daily_cap is not None and not daily_cap.take(request_id):
+        # The request id only: no sender address, subject or message text.
+        logger.warning(
+            "Contact delivery %s refused: the daily cap of contact emails is "
+            "reached (cap=%s)",
+            request_id,
+            daily_cap.max_per_day,
+        )
+        raise ContactDeliveryUnavailable("The daily cap of contact emails is reached")
 
     response: httpx.Response | None = None
     batch = _batch(message)
@@ -362,7 +352,7 @@ def send_contact_message(message: ContactMessageRequest, db: Session) -> None:
         data = response.json().get("data", [])
         if (
             not isinstance(data, list)
-            or len(data) != 2
+            or len(data) != len(batch)
             or not all(item.get("id") for item in data)
         ):
             logger.warning(
@@ -372,9 +362,7 @@ def send_contact_message(message: ContactMessageRequest, db: Session) -> None:
                 getattr(response, "status_code", None),
                 len(data) if isinstance(data, list) else None,
             )
-            raise ContactDeliveryUnavailable(
-                "The provider did not accept both messages"
-            )
+            raise ContactDeliveryUnavailable("The provider did not accept the message")
     except (httpx.HTTPError, ValueError, TypeError, AttributeError) as exc:
         provider_response = (
             exc.response if isinstance(exc, httpx.HTTPStatusError) else response
@@ -421,11 +409,11 @@ def send_contact_message(message: ContactMessageRequest, db: Session) -> None:
                 _provider_error_name(provider_response),
             )
         raise ContactDeliveryUnavailable(
-            "The provider did not accept both messages"
+            "The provider did not accept the message"
         ) from exc
 
     logger.info(
-        "Contact delivery %s accepted both messages: attempt=%s "
+        "Contact delivery %s accepted the message: attempt=%s "
         "provider_status=%s provider_item_count=%s",
         request_id,
         attempt,
