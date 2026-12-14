@@ -156,7 +156,7 @@ Set under **Settings** for the `alethical-api` service in production. Verified
 | Project | `alethical` | Prevents a valid project token from checking a different Railway project. | Live |
 | Environment | `production` | Prevents a valid project token from checking a preview environment. | Live |
 | Service | `alethical-api` | Names the production API service. | Live |
-| Production domain | `alethical-api-production.up.railway.app` | Names the direct production API address. | Live |
+| Production domain | `alethical-api-production.up.railway.app` | Names the direct production API address. With `ALETHICAL_EDGE_SECRET` set, it answers only health checks and requests carrying Cloudflare's header ([api-cdn-setup.md](api-cdn-setup.md#accepting-only-traffic-that-came-through-cloudflare)). | Live |
 | Git repository | `alethical-org/alethical`, production branch `main`, automatic releases **on** | Railway's Git connection is the normal API release path. | Live |
 | Wait for CI | **Off** | A GitHub runner outage must not stop Railway from applying a required database change. | Live |
 | Configuration file | Root `railway.json` | Keeps Railway pointed at the reviewed build and release settings in this repository. | Live |
@@ -243,6 +243,9 @@ private-store checks, synthetic save and real-recipient collection hold.
 | `ALETHICAL_EMAIL_FROM` | Present | Sets the verified sender address. | Live |
 | `ALETHICAL_EMAIL_TRANSPORT` | Present | Sends production mail through Resend. | Live |
 | `DATABASE_URL` | Present | Connects the API to the production database. | Live |
+| `ALETHICAL_EDGE_SECRET` | Absent until the turn-on steps in [api-cdn-setup.md](api-cdn-setup.md#accepting-only-traffic-that-came-through-cloudflare) pass, then Present | Makes the API refuse requests that did not come through Cloudflare; unset, nothing is refused. | Live: presence only |
+| `ALETHICAL_EDGE_SECRET_PREVIOUS` | Absent; Present only while rotating that secret | Keeps the old secret accepted until Cloudflare sends the new one. | Live: presence only |
+| `ALETHICAL_EDGE_SECRET_REPORT_ONLY` | Absent; Present only while turning the check on | Counts matching and missing headers without refusing any request. | Live: presence only |
 | `INTERNAL_API_TOKEN` | Absent | No trusted job uses the internal routes; leaving the token unset makes every request fail closed. | Live |
 | `OPENAI_API_KEY` | Present | Powers live question sorting, answers, and search embeddings. | Live |
 | `PYTHON_VERSION` | Present | Pins the Python version Railway uses to build the API. | Live |

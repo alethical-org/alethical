@@ -309,6 +309,109 @@ skips any request carrying `Authorization`, pinned by
 is pinned one group at a time, and swept across every route the app serves, by the
 `_window` tests beside it in `alethical/tests/test_api_contract.py`.
 
+## Accepting only traffic that came through Cloudflare
+
+Railway also serves the API at its own address,
+`alethical-api-production.up.railway.app`, with no Cloudflare in front, so a request
+sent there skips the cache and the bot filtering. The API can refuse those requests:
+Cloudflare adds a secret request header to every request it forwards, and with
+`ALETHICAL_EDGE_SECRET` set the API answers any request without a matching header with
+a plain `403 Forbidden`, marked `Cache-Control: no-store` and giving no reason. The
+check runs before every other middleware, so a refused request reads no body, takes no
+admission place and touches no database (`alethical/api/edge_secret.py`, pinned by
+`alethical/tests/test_edge_secret.py`). Removing Railway's generated address alone
+does not do this: the origin still answers anyone who sends the right host name.
+
+The settings are Railway variables on `alethical-api`. The API reads them when it
+starts, and applying a Railway variable change restarts it.
+
+| Setting | Effect |
+| --- | --- |
+| `ALETHICAL_EDGE_SECRET` | Turns the check on. Unset, nothing is refused, whatever else is set. |
+| `ALETHICAL_EDGE_SECRET_PREVIOUS` | Also accepted while `ALETHICAL_EDGE_SECRET` is set. Present only during rotation. |
+| `ALETHICAL_EDGE_SECRET_REPORT_ONLY` | `true` counts matching, wrong and missing headers and refuses nothing. Present only while turning on. |
+
+**What answers without the header: `/healthz` and `/readyz`, exact paths only.**
+Railway's health check reaches the container directly, never through Cloudflare.
+`railway.json` sets `/readyz`; the dashboard setting that the file overrides names
+`/healthz`, so both stay open and a release can never fail its health check because of
+this guard. Everything else needs the header, including `/version`, `/internal/v1/*`
+and browser preflights. Every other caller reaches the API through
+`api.alethical.com`, where Cloudflare adds the header: both websites, the website's
+server functions, and the scheduled checks. The one tool that deliberately reads
+Railway's address, the
+[Address copy control workflow](../../.github/workflows/address-copy-control.yml),
+sends the header itself from the GitHub Actions secret `ALETHICAL_EDGE_SECRET`.
+
+**The count line.** Once a minute, when there is something to report, the API logs a
+line such as:
+
+```text
+EDGE_SECRET_CHECK mode=enforce public_host matched=812 wrong=0 missing=0 other_host matched=0 wrong=0 missing=14 refused=14
+```
+
+`public_host` counts requests addressed to `api.alethical.com`; `other_host` counts the
+rest, chiefly Railway's own address. With no secret set, the line reports only
+`present` and `missing`, and stays silent until a header arrives. The line never holds
+the secret or any header's value, and health checks are not counted. The API also
+removes the header before the request reaches any route, so no handler or error report
+can repeat it.
+
+**The Cloudflare rule.** In the `alethical.com` zone: **Rules → Transform Rules →
+Modify Request Header → Create rule**. Name it `Edge secret to API`. Under **When
+incoming requests match**, choose **Custom filter expression** and enter
+`(http.host eq "api.alethical.com")`. Under **Then**, choose **Set static**, header name
+`X-Alethical-Edge-Secret`, value the secret. Deploy. **Set static** replaces any value
+a client sends, so nobody can supply their own. The rule applies to every method,
+including the `OPTIONS` preflight a browser sends before a cross-site request, so
+preflights need no exemption. A response Cloudflare serves from its cache never
+reaches the API and is unaffected.
+
+**Turning it on, in order.**
+
+1. Merge and deploy the code. Nothing changes while no setting is present.
+2. Generate the secret with `openssl rand -hex 32` and keep it in the password
+   manager. Never commit it or paste it into an issue, pull request or chat.
+3. Add the Cloudflare rule above with that value.
+4. Add the same value as the GitHub Actions secret `ALETHICAL_EDGE_SECRET`, and add its
+   row to
+   [repo-and-service-settings.md § GitHub Actions secrets](repo-and-service-settings.md#github-actions-secrets).
+5. Confirm the header arrives. Within a few minutes of ordinary traffic, Railway's
+   `alethical-api` logs show `EDGE_SECRET_CHECK mode=off` with `public_host present`
+   above 0 and `public_host missing=0`.
+6. In Railway, set `ALETHICAL_EDGE_SECRET` to the value and
+   `ALETHICAL_EDGE_SECRET_REPORT_ONLY` to `true`, in 1 change. After the restart,
+   confirm `mode=report_only` lines show `public_host wrong=0 missing=0`. A `wrong`
+   above 0 means the Cloudflare and Railway values differ: correct them before going
+   on.
+7. Delete `ALETHICAL_EDGE_SECRET_REPORT_ONLY`. After the restart, confirm:
+   - `curl -s -o /dev/null -w '%{http_code}\n' 'https://alethical-api-production.up.railway.app/api/v1/bills?limit=1'`
+     prints `403`;
+   - the same request to `https://api.alethical.com` prints `200`;
+   - `www.alethical.com` and `alethical.ai` load bills, money pages and sign-in;
+   - the count lines show `mode=enforce` with `public_host wrong=0 missing=0`.
+8. Change the `ALETHICAL_EDGE_SECRET` row in
+   [repo-and-service-settings.md § Railway environment variables](repo-and-service-settings.md#railway-environment-variables)
+   to Present.
+
+**Rotating the secret.**
+
+1. In 1 Railway change, set `ALETHICAL_EDGE_SECRET_PREVIOUS` to the current value and
+   `ALETHICAL_EDGE_SECRET` to a new one. Both are accepted after the restart.
+2. Change the Cloudflare rule's value and the GitHub Actions secret to the new one.
+3. Wait 5 minutes, then delete `ALETHICAL_EDGE_SECRET_PREVIOUS` and confirm the count
+   lines show `public_host wrong=0`.
+
+**Turning it off: delete `ALETHICAL_EDGE_SECRET` in Railway.** After the restart nothing
+is refused, whatever else is set. The Cloudflare rule and the GitHub secret can stay.
+
+**Measuring the origin directly.** Page-speed readings that skip Cloudflare entirely
+read Railway's address with a unique query value on every request. With the check on,
+send the header from the measuring shell, holding the value in an environment variable
+so it stays out of the command line and shell history:
+`curl -H "X-Alethical-Edge-Secret: $ALETHICAL_EDGE_SECRET" 'https://alethical-api-production.up.railway.app/...'`.
+The request still never passes through Cloudflare.
+
 ## Starting topology before 20 July 2026
 
 - Frontend: `alethical.com` / `www` on **Vercel**.
@@ -425,28 +528,37 @@ Done via the Cloudflare API (scoped token in the gitignored `.env` as
   MISS (0.9 s) → HIT (0.13 s); an `Authorization`-bearing request returns
   `DYNAMIC` (never cached). The whole `/api/v1` public GET surface caches now that
   #423 is deployed.
-- **SPF + DMARC** added (see below), both resolving.
+- **SPF + DMARC** records set (see below).
 
-**CDN work is complete.** Remaining optional follow-ups: tighten DMARC after a
-monitoring period, and reduce origin-side latency (issue #364 backend items).
+**CDN work is complete.** Remaining optional follow-up: reduce origin-side latency
+(issue #364 backend items).
 
 ## Email authentication (SPF / DMARC / DKIM)
 
-Adding the zone surfaced that `alethical.com` had **no SPF and no DMARC** — Google
-Workspace mail (`MX → smtp.google.com`) was unprotected against spoofing. Both are
-now added (both additive, zero delivery impact), and DKIM was already present:
+Read back from public DNS on 14 December 2026.
 
-| Type | Name | Value | Status |
+**`alethical.com`** (DNS at Cloudflare):
+
+| Type | Name | Value | For |
 | --- | --- | --- | --- |
-| TXT | `@` | `v=spf1 include:_spf.google.com ~all` | added, resolving |
-| TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:eug@alethical.com` | added, resolving |
-| TXT | `google._domainkey` | `v=DKIM1; …` | already present |
+| TXT | `@` | `v=spf1 include:_spf.google.com ~all` | Google Workspace |
+| TXT | `_dmarc` | `v=DMARC1; p=quarantine` | Policy for mail that fails both checks |
+| TXT | `google._domainkey` | `v=DKIM1; …` | Google Workspace signature |
+| TXT | `resend._domainkey` | Resend's public key, verified in Resend | Resend signature |
+| TXT | `send` | `v=spf1 include:amazonses.com ~all` | Resend's bounce domain, verified |
+| MX | `send` | `feedback-smtp.us-east-1.amazonses.com` | Resend's bounce domain, verified |
 
-DMARC is at `p=none` (monitor only); after a couple weeks of clean reports at
-`rua`, tighten to `p=quarantine` then `p=reject`. **Before tightening**, if
-anything other than Google Workspace sends mail as `@alethical.com` (a marketing
-or transactional-email provider), add its `include:` to the SPF record first, or
-those messages will start failing.
+Two services send as `alethical.com`: Google Workspace and Resend. Each signs its mail
+with a key published on `alethical.com`, so each passes DMARC by a signature that
+matches the domain. DMARC is `p=quarantine` with no report address, so receivers send
+mail that fails both checks to spam. **Any new sender must sign as `alethical.com`
+(its DKIM record added and verified) before its first send, or its mail goes to
+spam.**
+
+**`alethical.ai`** (DNS at Porkbun) sends and receives no mail. Its root TXT
+`v=spf1 -all` and `_dmarc` TXT `v=DMARC1; p=reject` tell receivers to refuse any mail
+claiming to come from it. **Before `alethical.ai` sends mail, add the sender's records
+and relax these 2 first.**
 
 ## Open follow-ups
 
@@ -455,8 +567,6 @@ those messages will start failing.
   on live `alethical.com`: all `/api/v1` calls now go to `api.alethical.com`, and a
   repeat fetch dropped 1197 ms → 66 ms (edge cache). CORS unaffected — browser
   origin stays `alethical.com`.
-- **Tighten DMARC** from `p=none` to `quarantine`/`reject` after a monitoring
-  period (check `rua` reports first; add any non-Google sender to SPF beforehand).
 - **Origin latency:** the uncached first-hit is still ~1–2 s (cross-region
   multi-query DB path) — backend items tracked in #364.
 
@@ -464,5 +574,7 @@ those messages will start failing.
 
 Every step is reversible: unproxy the `api` record (grey-cloud) or point
 `EXPO_PUBLIC_API_URL` back to the Railway host and redeploy — traffic returns to
-the direct origin immediately. Nameservers can be pointed back to Porkbun if
+the direct origin immediately. While `ALETHICAL_EDGE_SECRET` is set, the origin refuses
+every request that skips Cloudflare, so delete it in Railway first
+([Accepting only traffic that came through Cloudflare](#accepting-only-traffic-that-came-through-cloudflare)). Nameservers can be pointed back to Porkbun if
 needed (propagation applies).

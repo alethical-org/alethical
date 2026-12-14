@@ -19,6 +19,8 @@ from scripts import address_copy_capacity as capacity
 
 FLAG = "ALETHICAL_ADDRESS_SUGGESTION_INDEX_ENABLED"
 PUBLIC = "https://alethical-api-production.up.railway.app"
+EDGE_SECRET_ENV = "ALETHICAL_EDGE_SECRET"
+EDGE_SECRET_HEADER = "X-Alethical-Edge-Secret"
 KNOWN_ADDRESS = "350 5th Street South, Minneapolis, MN 55415"
 KNOWN_QUERY = "350 5th Street South"
 ON_WAIT_SECONDS = 480
@@ -83,10 +85,18 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def public_read(path: str, body: dict | None = None) -> dict:
     if path not in {"/version", "/readyz", "/api/v1/address-suggestions"}:
         raise Refused("public_read_unavailable")
+    headers = {"Content-Type": "application/json", "Cache-Control": "no-cache"}
+    # The direct address refuses requests without Cloudflare's header once the
+    # API's edge check is on (docs/operations/api-cdn-setup.md, "Accepting only
+    # traffic that came through Cloudflare"). The value comes from the workflow's
+    # secret and is never printed.
+    edge_secret = os.environ.get(EDGE_SECRET_ENV, "").strip()
+    if edge_secret:
+        headers[EDGE_SECRET_HEADER] = edge_secret
     request = urllib.request.Request(
         PUBLIC + path,
         data=json.dumps(body).encode() if body is not None else None,
-        headers={"Content-Type": "application/json", "Cache-Control": "no-cache"},
+        headers=headers,
     )
     try:
         with urllib.request.build_opener(NoRedirect).open(

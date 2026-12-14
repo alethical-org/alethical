@@ -220,6 +220,10 @@ line. Setup, verification, incident use, cost, and the buy-versus-build decision
 - One Railway service runs the API. It restarts on failure, up to 10 times, and Railway
   calls `/readyz` before switching traffic. That check requires the database schema the
   new code expects (`railway.json`).
+- Readers reach the API through Cloudflare at `api.alethical.com`. With
+  `ALETHICAL_EDGE_SECRET` set, the API refuses every request that skipped Cloudflare
+  except health checks
+  ([API CDN setup](../operations/api-cdn-setup.md#accepting-only-traffic-that-came-through-cloudflare)).
 - The build runs `uv sync --frozen`, which installs exactly the locked versions and fails
   rather than quietly resolving something newer.
 - Railway's Git connection watches `main`. Railway runs the migration inside that release

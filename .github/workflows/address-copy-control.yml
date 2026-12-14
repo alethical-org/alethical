@@ -39,6 +39,9 @@ jobs:
       - name: Change the copy switch and verify the same release privately
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          # Lets the direct Railway address answer once the API accepts only
+          # traffic that came through Cloudflare (docs/operations/api-cdn-setup.md).
+          ALETHICAL_EDGE_SECRET: ${{ secrets.ALETHICAL_EDGE_SECRET }}
           ADDRESS_COPY_ENABLED: ${{ inputs.enabled }}
           ADDRESS_COPY_RELEASE_COMMIT: ${{ inputs.release_commit }}
           ADDRESS_COPY_CONSOLE_STORAGE: ${{ inputs.console_storage }}

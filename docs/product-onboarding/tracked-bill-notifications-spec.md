@@ -348,12 +348,11 @@ Revisit SES above roughly **100,000 emails a month**, which on this model is aro
 70,000 subscribers. Production currently has 3 accounts tracking a bill, so that is not
 a decision this year.
 
-**One prerequisite, and it is free.** `alethical.com` currently authorises only Google
-Workspace to send mail (`v=spf1 include:_spf.google.com ~all`). Adding a provider means
-adding its SPF include and its DKIM record before the first send, or the mail fails
-authentication. `docs/operations/api-cdn-setup.md` § "Email authentication (SPF / DMARC
-/ DKIM)" already flags this and warns that DMARC must not be tightened past `p=none`
-until a new sender is added to SPF. Doing it in the wrong order breaks delivery for a
+**One prerequisite, and it is free.** `alethical.com` publishes `p=quarantine` DMARC,
+and Google Workspace and Resend both sign as `alethical.com`. Any other provider must
+sign as `alethical.com` (its DKIM record added and verified) before its first send, or
+its mail goes to spam. `docs/operations/api-cdn-setup.md` § "Email authentication (SPF /
+DMARC / DKIM)" owns the records. Doing it in the wrong order breaks delivery for a
 sender that then looks broken for reasons nobody can see.
 
 ### 4.4 If the 5-bill assumption is wrong
