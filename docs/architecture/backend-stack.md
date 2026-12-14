@@ -187,7 +187,9 @@ response headers rather than assumed.
 Alethical.AI's sign-in codes use the same transport and provider key, behind the
 separate `ALETHICAL_FINANCE_SIGN_IN_CODE_ENABLED` switch. Resend's free plan allows 100
 emails a day and 3,000 a month, shared by Contact us, comment alerts, alethical.com's
-sign-in emails (Supabase sends them through Resend) and Alethical.AI's codes. Alethical.AI takes at
+sign-in emails (Supabase sends them through Resend) and Alethical.AI's codes. Contact us sends
+1 email per message, only to `ask@alethical.com`, and at most 40 a day across all writers
+(`ALETHICAL_CONTACT_EMAILS_PER_DAY`, counted in process memory per UTC day). Alethical.AI takes at
 most 40 a day, and so at most about 1,200 a month: codes at least 50 seconds apart, 5 an
 hour and 10 a day per address, and 40 a day in total
 ([sign-in-guide.md § Alethical.AI sign-in](../product-onboarding/sign-in-guide.md#alethicalai-sign-in)).

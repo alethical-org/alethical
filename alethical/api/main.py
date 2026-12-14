@@ -21,9 +21,11 @@ from alethical.api.problems import (
 from alethical.api.rate_limit import (
     DEFAULT_ADDRESS_SUGGESTIONS_PER_MINUTE,
     DEFAULT_ASK_PER_MINUTE,
+    DEFAULT_CONTACT_EMAILS_PER_DAY,
     DEFAULT_CONTACT_PER_MINUTE,
     DEFAULT_LOOKUP_PER_MINUTE,
     DEFAULT_PENDING_ACTION_PER_MINUTE,
+    daily_cap_from_env,
     limiter_from_env,
 )
 from alethical.api.routers import policy_ads as policy_ad_routes
@@ -259,6 +261,9 @@ def create_app() -> FastAPI:
     )
     app.state.contact_limiter = limiter_from_env(
         "ALETHICAL_CONTACT_RATE_PER_MIN", DEFAULT_CONTACT_PER_MINUTE
+    )
+    app.state.contact_daily_cap = daily_cap_from_env(
+        "ALETHICAL_CONTACT_EMAILS_PER_DAY", DEFAULT_CONTACT_EMAILS_PER_DAY
     )
     app.state.finance_sign_in_limiter = limiter_from_env(
         "ALETHICAL_FINANCE_SIGN_IN_RATE_PER_MIN", 10

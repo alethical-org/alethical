@@ -18,7 +18,7 @@ export type LegalDocumentContent = {
 
 export const privacyContent: LegalDocumentContent = {
   title: 'Privacy Policy',
-  meta: 'Effective date: August 15, 2026 · Last updated: October 9, 2026',
+  meta: 'Effective date: August 15, 2026 · Last updated: December 14, 2026',
   sections: [
     {
       blocks: [
@@ -77,7 +77,7 @@ export const privacyContent: LegalDocumentContent = {
             'Authenticate you and provide secure access to your account.',
             'Operate, maintain, and improve the Service.',
             'Communicate with you about your account and security. Send research and feature emails separately when you choose them; you can stop either through Email preferences or the unsubscribe link. Stopping these emails keeps your account open and does not stop account security messages.',
-            'Receive and reply to messages you send through Contact us, and send you a copy.',
+            'Receive and reply to messages you send through Contact us.',
             'Review candidate profile claims, manage campaign access, and send applicants and administrators notifications about saved requests and decisions.',
             'Protect against fraud, abuse, and unauthorized access.',
           ],
@@ -126,7 +126,7 @@ export const privacyContent: LegalDocumentContent = {
             'Resend, when you subscribe to Unconcealed. It receives your account email address and the email content to deliver public research you chose to receive. Unconcealed emails do not use open or click tracking.',
             'Resend, when a comment email is sent. It receives the recipient address, public names used in the message, article title, contribution link and private stop links. Comment text is not included. Alethical’s Google Workspace inbox receives administrator alerts with the article title and contribution link.',
             'Resend, when profile claim notifications are sent. It receives each recipient’s current confirmed account email, candidate name, office, voting area, election, message and link. Administrator decision notifications also include the decision, reviewer name or retained account identifier, and saved time. Applicants and eligible administrators receive separate messages. Private supporting links, explanations, review notes and recipient lists are not included.',
-            'Resend, when you use Contact us. It receives the form fields to deliver 1 copy to Alethical’s Google Workspace inbox and 1 copy to you. The Alethical app does not store the form in its database.',
+            'Resend, when you use Contact us. It receives the form fields to deliver them to Alethical’s Google Workspace inbox. The Alethical app does not store the form in its database.',
             'Legal authorities when required by law, regulation, or valid legal process.',
             'A successor entity in connection with a merger, acquisition, or sale of assets, subject to this Policy.',
           ],

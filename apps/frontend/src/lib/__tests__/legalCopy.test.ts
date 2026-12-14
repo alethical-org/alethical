@@ -36,6 +36,9 @@ describe('privacy copy', () => {
     expect(source).toContain('Resend, when you use Contact us');
     expect(source).toContain('Google Workspace inbox');
     expect(source).toContain('does not store the form in its database');
+    // The form emails only Alethical's inbox; nothing goes to the address typed.
+    expect(source).not.toContain('1 copy to you');
+    expect(source).not.toContain('send you a copy');
   });
 
   it('names the anonymous page counter and its privacy limits', () => {

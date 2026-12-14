@@ -13,9 +13,11 @@ multi-instance follow-up. Keying is documented on ``client_ip`` below.
 from __future__ import annotations
 
 import os
+import threading
 import time
 from collections import deque
 from collections.abc import Callable
+from datetime import UTC, date, datetime
 from ipaddress import ip_address
 from math import ceil
 
@@ -27,6 +29,9 @@ DEFAULT_ASK_PER_MINUTE = 20
 DEFAULT_LOOKUP_PER_MINUTE = 10
 DEFAULT_ADDRESS_SUGGESTIONS_PER_MINUTE = 60
 DEFAULT_CONTACT_PER_MINUTE = 5
+# Resend's free plan allows 100 emails a day, shared with sign-in and other product
+# email, so Contact us may use at most this many of them.
+DEFAULT_CONTACT_EMAILS_PER_DAY = 40
 DEFAULT_PENDING_ACTION_PER_MINUTE = 20
 _WINDOW_SECONDS = 60.0
 
@@ -79,6 +84,52 @@ def limiter_from_env(
     if max_requests <= 0:
         max_requests = default_max
     return SlidingWindowLimiter(max_requests, window_seconds)
+
+
+class DailyCap:
+    """A count shared by every caller that allows ``max_per_day`` per UTC day.
+
+    Like the per-minute limiters, the count lives in this process's memory, so a
+    restart starts the day's count again. A request id already counted today is
+    let through again without a second count: a retry of the same submission uses
+    the same provider idempotency key and cannot send a second email.
+    """
+
+    def __init__(
+        self,
+        max_per_day: int,
+        today: Callable[[], date] = lambda: datetime.now(UTC).date(),
+    ) -> None:
+        self.max_per_day = max_per_day
+        self._today = today
+        self._day: date | None = None
+        self._counted: set[str] = set()
+        self._lock = threading.Lock()
+
+    def take(self, request_id: str) -> bool:
+        with self._lock:
+            today = self._today()
+            if today != self._day:
+                self._day = today
+                self._counted = set()
+            if request_id in self._counted:
+                return True
+            if len(self._counted) >= self.max_per_day:
+                return False
+            self._counted.add(request_id)
+            return True
+
+
+def daily_cap_from_env(env_var: str, default_max: int) -> DailyCap:
+    """Build a daily cap from a setting; a missing, invalid or non-positive value
+    falls back to the default."""
+    try:
+        max_per_day = int(os.environ.get(env_var, ""))
+    except ValueError:
+        max_per_day = default_max
+    if max_per_day <= 0:
+        max_per_day = default_max
+    return DailyCap(max_per_day)
 
 
 def client_ip(request: Request) -> str:

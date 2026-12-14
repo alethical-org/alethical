@@ -2499,14 +2499,15 @@ Purpose:
 
 Purpose:
 
-- accept a public Contact us message, deliver it to `ask@alethical.com`, and send the writer a copy
+- accept a public Contact us message and deliver it to `ask@alethical.com`, with the writer's address as reply-to; no email goes to the address the writer typed
 
 Contract:
 
 - name and phone are optional; email, subject, and message are required and checked by the server
-- 1 request identity covers both emails, so retrying a lost response does not create duplicates
-- success means the email provider accepted both messages; disabled or partial delivery returns `503`
-- requests are limited separately from Ask and address lookups
+- 1 request identity covers the email, so retrying a lost response does not create duplicates
+- success means the email provider accepted the message; disabled delivery, a refused or incomplete provider reply, or a used-up daily cap returns `503`
+- requests are limited separately from Ask and address lookups, per connection address reported by Railway's network rather than by request headers
+- at most 40 contact emails a day across all callers by default (`ALETHICAL_CONTACT_EMAILS_PER_DAY`), counted in process memory per UTC day; a retry with the same request identity counts once
 - message text is never written to the Alethical database or logs
 - on the free plan, accepted messages trigger 1 warning to `ask@alethical.com` at 80%, 90%, and 95% of daily or monthly capacity
 - warning failures never turn an already accepted contact message into a failed form submission

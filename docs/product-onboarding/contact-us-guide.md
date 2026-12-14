@@ -1,10 +1,10 @@
-<!-- describes: apps/frontend/src/screens/redesign/ContactUsScreen.tsx, apps/frontend/src/components/SocialIconLink.tsx, apps/frontend/src/lib/contactUs.ts, apps/frontend/src/lib/contactPurposes.ts, apps/frontend/src/hooks/useContactProfile.ts, apps/frontend/src/lib/socialLinks.ts, apps/frontend/src/theme/primitives.tsx, apps/frontend/src/data/api.ts, apps/frontend/src/navigation/webRoutes.ts, alethical/api/main.py, alethical/api/routers/contact.py, alethical/api/services/contact.py, alethical/db/models.py, alethical/logging.py, alethical/alembic/versions/0027_email_quota_warning_state.py -->
+<!-- describes: apps/frontend/src/screens/redesign/ContactUsScreen.tsx, apps/frontend/src/components/SocialIconLink.tsx, apps/frontend/src/lib/contactUs.ts, apps/frontend/src/lib/contactPurposes.ts, apps/frontend/src/hooks/useContactProfile.ts, apps/frontend/src/lib/socialLinks.ts, apps/frontend/src/theme/primitives.tsx, apps/frontend/src/data/api.ts, apps/frontend/src/navigation/webRoutes.ts, alethical/api/main.py, alethical/api/routers/contact.py, alethical/api/services/contact.py, alethical/api/rate_limit.py, alethical/db/models.py, alethical/logging.py, alethical/alembic/versions/0027_email_quota_warning_state.py -->
 
 # How Contact us works
 
 **Net.** The Contact us page gives anyone a direct way to reach Alethical without signing
-in. A successful send delivers the message to `ask@alethical.com` and sends the writer a
-copy.
+in. A successful send delivers the message to `ask@alethical.com`. No email goes to the
+address the writer typed; Alethical replies to it by hand.
 
 ## Ways in
 
@@ -28,7 +28,7 @@ text sends nothing.
 The fields stay in this order:
 
 1. Your name, optional.
-2. Email address, required so Alethical can reply and send the copy.
+2. Email address, required so Alethical can reply.
 3. Phone, optional.
 4. Subject, required.
 5. Message, required.
@@ -141,25 +141,40 @@ stay unchanged.
 ## What happens after Send message
 
 The browser sends the 5 fields to the Alethical API. The API checks the fields again,
-limits repeated requests from 1 address, and asks Resend to accept both emails together.
-If the connection ends before Resend answers, the API tries once more with the exact same
-emails and request identity. Resend keeps that identity for 24 hours, so the retry cannot
-send a second pair. The page says the message is on its way only after Resend accepts both
-copies. The success card says **Message sent** and **On its way to ask@alethical.com**.
+limits repeated requests from 1 connection, and asks Resend to send 1 email to
+`ask@alethical.com` with the writer's address as its reply-to. It sends nothing to the
+address the writer typed, because nothing proves that address belongs to the writer. The
+per-connection limit counts the address Railway's own network reports, which a caller
+cannot change with request headers.
 
-If live email is off, the provider refuses the request, or either copy is not accepted, the
-form remains filled. Below the send button, it says **Couldn't send. Try again, or email
-ask@alethical.com** and links the address as the direct fallback. A retry uses the same
-request identity so a lost response does not create a second pair of messages.
+If the connection ends before Resend answers, the API tries once more with the exact same
+email and request identity. Resend keeps that identity for 24 hours, so the retry cannot
+send a second email. The page says the message is on its way only after Resend accepts it.
+The success card says **Message sent** and **On its way to ask@alethical.com**.
+
+Contact us sends at most 40 emails a day across all writers, because Resend's free plan
+allows 100 a day shared with sign-in and other product email. The count resets at midnight
+UTC and is kept in the API process's memory, so a restart starts the count again. A retry
+with the same request identity does not count twice. The server setting
+`ALETHICAL_CONTACT_EMAILS_PER_DAY` changes the number; a missing or invalid value keeps 40.
+Once the day's count is used, the API sends nothing, logs 1 warning with the request number
+and the cap, and answers like any other failed send.
+
+If live email is off, the day's count is used, the provider refuses the request, or the
+email is not accepted, the form remains filled. Below the send button, it says **Couldn't
+send. Try again, or email ask@alethical.com** and links the address as the direct
+fallback. A retry uses the same request identity so a lost response does not create a
+second email.
 
 ## Data handling
 
-The form sends the name, email address, phone, subject, and message to Resend for delivery.
-One copy goes to Alethical's Google Workspace inbox and 1 goes to the writer. The Alethical
-app does not write a contact submission into its database or logs.
+The form sends the name, email address, phone, subject, and message to Resend for delivery
+to Alethical's Google Workspace inbox. No copy goes to the writer. The Alethical app does
+not write a contact submission into its database or logs.
 
-The sender address, live-delivery switch, provider key, optional recipient allowlist, and
-request limit are server-only settings. Safe local settings send no email.
+The sender address, live-delivery switch, provider key, optional recipient allowlist,
+per-connection request limit, and daily email cap are server-only settings. The allowlist
+needs only `ask@alethical.com`, the 1 recipient. Safe local settings send no email.
 
 ## Free-plan capacity warnings
 
@@ -178,6 +193,7 @@ When the server starts, Railway's private log screen says only whether live deli
 on, the Resend transport is selected, the key is present, and a recipient list is set. A
 failed send adds the attempt number, provider's status number, its short error name, the
 key's length, and true-or-false checks for common key-copy mistakes when those clues exist.
-An accepted pair and an incomplete provider reply are recorded too. These lines use the
+An accepted email, an incomplete provider reply, and a send held back by the daily cap are
+recorded too. These lines use the
 form's random request number and never include its name, email, phone, subject, message,
 full provider reply, or key.

@@ -257,13 +257,13 @@ we hold, and §5 is about it.
 **What it holds.** The name and phone number a person chooses to provide, their email
 address, subject, and full message.
 
-**Where it goes.** Resend receives the fields to deliver 1 copy to Alethical's Google
-Workspace inbox and 1 copy to the sender. The Alethical app does not write the form into
+**Where it goes.** Resend receives the fields to deliver them to Alethical's Google
+Workspace inbox. No copy goes to the sender. The Alethical app does not write the form into
 its database or logs. Resend and Google Workspace keep their delivery and mailbox copies
 under their own service terms; deleting an Alethical account does not delete those emails.
 
 **Retention.** The Alethical inbox copy stays only as long as it is needed to answer and
-keep the support record. The sender controls their copy. Resend's
+keep the support record. Resend's
 [privacy policy](https://resend.com/legal/privacy-policy) says it keeps personal data only
 as long as needed for its service and legal duties; its current plan terms, not this code,
 control the provider copy.

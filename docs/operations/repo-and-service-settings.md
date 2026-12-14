@@ -229,6 +229,7 @@ private-store checks, synthetic save and real-recipient collection hold.
 | `MAIL_UPLOAD_R2_SECRET_ACCESS_KEY` | Present | Authenticates private backup writes and read-back checks; never exposed to the browser. | Live: presence only |
 | `ALETHICAL_MAIL_UPLOAD_RATE_PER_MIN` | Absent | Uses the built-in 60-request/minute throttle; shared database quotas remain separate hard limits. | Live |
 | `ALETHICAL_CONTACT_RATE_PER_MIN` | Present | Limits repeated Contact us requests. | Live |
+| `ALETHICAL_CONTACT_EMAILS_PER_DAY` | Absent | Uses the built-in cap of 40 Contact us emails a day across all writers, inside Resend's shared free-plan allowance. | Live |
 | `ALETHICAL_SOURCE_REFRESH_APP_ID` | Present | Identifies the dedicated `alethical-record-updater` GitHub App, limited to Actions write and metadata read on this repository, that queues due public-record work ([source-refresh-dispatch.md](source-refresh-dispatch.md)). | Live: presence only |
 | `ALETHICAL_SOURCE_REFRESH_INSTALLATION_ID` | Present | Names that App's single-repository installation. | Live: presence only |
 | `ALETHICAL_SOURCE_REFRESH_PRIVATE_KEY` | Present | Signs the App's short-lived installation token requests; never printed or logged. | Live: presence only |
