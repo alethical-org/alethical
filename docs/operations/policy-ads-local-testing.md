@@ -119,7 +119,7 @@ uv run python scripts/policy_ads_local_api_checks.py --base http://127.0.0.1:877
 Each line is PASS or FAIL with a short reason; the script exits with an error when any
 check fails. It covers every request type, the privacy of the buyer's email and
 "Another way to reach you" across every public response, buyer B being unable to see
-buyer A's requests or files, approve, request changes, decline and suspend, preparing a
+buyer A's requests or files, buyers being unable to upload files, approve, request changes, decline and suspend, preparing a
 video ad with and without a video, edits before and after an ad starts, suspend and
 replace, written positions with a Revisor link and with a file-transfer link (and with
 no placement record and no run dates), a payer

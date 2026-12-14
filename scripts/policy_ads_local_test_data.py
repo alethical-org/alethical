@@ -363,7 +363,6 @@ def make_files() -> dict[str, bytes]:
         b"WEBVTT\n\n00:00.000 --> 00:02.000\nE2E test captions, first line.\n\n"
         b"00:02.000 --> 00:04.000\nE2E test captions, second line.\n"
     )
-    files["pdf"] = b"%PDF-1.4\n% E2E test supporting file\n%%EOF\n"
     return files
 
 
@@ -463,18 +462,11 @@ def seed_requests(api: Api, files: dict, legislator_id: str) -> list[str]:
         )
 
     # Bill video ads: support with video and captions, oppose with video, text only.
-    supporting = api.upload(
-        f"{AI}/files?kind=supporting&filename=e2e-brief.pdf",
-        "e2e-buyer-a",
-        files["pdf"],
-        "application/pdf",
-    )
     item = submit(
         "e2e-buyer-a",
         request_type="bill_video",
         bill=bill(1),
         message="E2E test brief: please cut our 30-second spot about the rate cap.",
-        supporting_file_ids=[supporting["id"]],
     )
     item = prepare(item, "E2E test: cap credit card rates at 10%.", "support", True)
     note(

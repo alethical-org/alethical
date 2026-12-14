@@ -28,6 +28,7 @@ from alethical.db.models import (
 from alethical.db.policy_ads import (
     PolicyAdFile,
     PolicyAdRequest,
+    PolicyAdRevision,
     ProfileOwnVideo,
     ProfilePosition,
 )
@@ -300,33 +301,93 @@ def test_only_bills_versions_and_sections_we_hold_can_be_cited(world):
 def test_each_customer_sees_only_its_own_requests_and_files(world):
     client = world["client"]
     assert client.get(f"{AI}/requests").status_code == 401
+    item = submit(client)
+    # Staff collect files by email and attach the prepared video to the
+    # customer's request; it belongs to that customer's account.
     upload = client.post(
-        f"{AI}/files?kind=supporting&filename=brief.pdf",
-        content=b"%PDF-1.4 example",
-        headers={**A, "Content-Type": "application/pdf"},
+        f"{ADMIN}/requests/{item['id']}/files?kind=video&filename=final.mp4",
+        content=b"\x00\x00\x00\x18ftypmp42",
+        headers={**ADMIN_AUTH, "Content-Type": "video/mp4"},
     )
     assert upload.status_code == 201, upload.text
     file_id = upload.json()["data"]["id"]
-    item = submit(client, supporting_file_ids=[file_id])
     assert client.get(f"{AI}/requests", headers=B).json()["data"] == []
     assert client.get(f"{AI}/requests/{item['id']}", headers=B).status_code == 404
     assert client.get(f"{AI}/files/{file_id}", headers=B).status_code == 404
     assert client.get(f"{AI}/files/{file_id}", headers=A).json()["data"]["url"]
-    # Another customer cannot attach this file to its own request.
-    foreign = client.post(
-        f"{AI}/requests", json=ad(supporting_file_ids=[file_id]), headers=B
-    )
-    assert foreign.status_code == 422
     revise = client.put(
         f"{AI}/requests/{item['id']}", json={**ad(), "expected_revision": 1}, headers=B
     )
     assert revise.status_code == 404
-    wrong_type = client.post(
-        f"{AI}/files?kind=supporting",
-        content=b"#!/bin/sh",
-        headers={**A, "Content-Type": "application/x-sh"},
-    )
-    assert wrong_type.status_code == 415
+
+
+def test_buyers_cannot_upload_or_attach_files(world):
+    """Buyers send files by email; the request form and the API take none."""
+    client = world["client"]
+    for kind, content_type in (
+        ("supporting", "application/pdf"),
+        ("video", "video/mp4"),
+    ):
+        result = client.post(
+            f"{AI}/files?kind={kind}&filename=brief",
+            content=b"%PDF-1.4 example",
+            headers={**A, "Content-Type": content_type},
+        )
+        assert result.status_code in {404, 405}, result.text
+    assert world["store"].objects == {}
+    for field, value in (
+        ("supporting_file_ids", [str(uuid.uuid4())]),
+        ("video_file_id", str(uuid.uuid4())),
+    ):
+        result = client.post(f"{AI}/requests", json=ad(**{field: value}), headers=A)
+        assert result.status_code == 422, result.text
+    with get_session_factory()() as db:
+        assert db.scalar(select(PolicyAdFile.id)) is None
+
+
+def test_files_a_buyer_sent_earlier_still_show_and_open(world):
+    """Requests filed before buyer uploads closed keep their files readable."""
+    client = world["client"]
+    item = submit(client)
+    with get_session_factory()() as db:
+        files = {}
+        for kind, name, content_type in (
+            ("supporting", "brief.pdf", "application/pdf"),
+            ("video", "ad.mp4", "video/mp4"),
+        ):
+            row = PolicyAdFile(
+                owner_subject="policy-ads-A",
+                kind=kind,
+                filename=name,
+                content_type=content_type,
+                size_bytes=5,
+                sha256="e" * 64,
+                object_key=f"policy-ads/{uuid.uuid4()}",
+            )
+            db.add(row)
+            db.flush()
+            world["store"].objects[row.object_key] = b"bytes"
+            files[kind] = str(row.id)
+        db.execute(
+            update(PolicyAdRevision)
+            .where(PolicyAdRevision.request_id == uuid.UUID(item["id"]))
+            .values(
+                supporting_file_ids=[files["supporting"]],
+                video_file_id=uuid.UUID(files["video"]),
+            )
+        )
+        db.commit()
+    mine = client.get(f"{AI}/requests/{item['id']}", headers=A).json()["data"]
+    review = client.get(f"{ADMIN}/requests/{item['id']}", headers=ADMIN_AUTH).json()
+    for view in (mine["current"], review["data"]["current"]):
+        assert [f["filename"] for f in view["supporting_files"]] == ["brief.pdf"]
+        assert view["video_file"]["filename"] == "ad.mp4"
+    for file_id in files.values():
+        assert client.get(f"{AI}/files/{file_id}", headers=A).json()["data"]["url"]
+        assert client.get(f"{AI}/files/{file_id}", headers=B).status_code == 404
+        assert client.get(f"{ADMIN}/files/{file_id}", headers=ADMIN_AUTH).json()[
+            "data"
+        ]["url"]
 
 
 def test_review_cycle_approval_names_the_exact_revision(world):
@@ -479,12 +540,7 @@ def test_a_scheduled_ad_can_change_but_a_running_one_is_read_only(world):
 
 def test_suspension_removes_the_player_and_keeps_the_dated_record(world, monkeypatch):
     client = world["client"]
-    upload = client.post(
-        f"{AI}/files?kind=video&filename=ad.mp4",
-        content=b"\x00\x00\x00\x18ftypmp42",
-        headers={**A, "Content-Type": "video/mp4"},
-    )
-    item = submit(client, video_file_id=upload.json()["data"]["id"])
+    item = submit(client)
     approve_now(client, item, amount_paid_cents=250000)
     number = bill_ads(client)["support"][0]["placement_number"]
     assert (
@@ -572,12 +628,7 @@ def test_counts_are_not_counted_yet_until_recorded(world):
 
 def test_ended_record_identifies_the_ad_without_playing_it(world):
     client = world["client"]
-    upload = client.post(
-        f"{AI}/files?kind=video",
-        content=b"video",
-        headers={**A, "Content-Type": "video/mp4"},
-    )
-    item = submit(client, video_file_id=upload.json()["data"]["id"])
+    item = submit(client)
     start = policy_ads.today() - timedelta(days=5)
     approved = decide(
         client,

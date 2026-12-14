@@ -214,7 +214,6 @@ def signed_out(api: Api) -> None:
         ("GET", f"{AI}/requests", None),
         ("POST", f"{AI}/requests", api.body()),
         ("GET", f"{AI}/bills/{BILL_KEY}", None),
-        ("POST", f"{AI}/files?kind=supporting", None),
         ("GET", f"{ADMIN}/requests", None),
         ("GET", f"{ADMIN}/settings", None),
         ("GET", f"{ADMIN}/own-videos", None),
@@ -267,14 +266,9 @@ def submission(api: Api) -> None:
 
 @scenario("isolation")
 def isolation(api: Api) -> None:
-    upload = api.ok(
-        "POST",
-        f"{AI}/files?kind=supporting&filename=check.pdf",
-        "e2e-buyer-a",
-        content=b"%PDF-1.4 E2E check",
-        headers={"Content-Type": "application/pdf"},
-    )
-    item = api.submit(supporting_file_ids=[upload["id"]])
+    item = api.submit()
+    # Buyers send files by email; staff attach the prepared video to the request.
+    upload = {"id": api.upload(item, "video")}
     b_list = api.ok("GET", f"{AI}/requests", "e2e-buyer-b")
     a_list = api.ok("GET", f"{AI}/requests", "e2e-buyer-a")
     record(
@@ -305,16 +299,20 @@ def isolation(api: Api) -> None:
         all(code == 404 for code in statuses.values()),
         ", ".join(f"{k} {v}" for k, v in statuses.items()),
     )
-    attach = api.raw(
-        "POST",
-        f"{AI}/requests",
-        "e2e-buyer-b",
-        json=api.body(supporting_file_ids=[upload["id"]]),
-    )
+    closed = {
+        kind: api.raw(
+            "POST",
+            f"{AI}/files?kind={kind}&filename=check",
+            "e2e-buyer-a",
+            content=b"%PDF-1.4 E2E check",
+            headers={"Content-Type": "application/pdf"},
+        ).status_code
+        for kind in ("supporting", "video")
+    }
     record(
-        "buyer B cannot attach buyer A's file",
-        attach.status_code == 422,
-        str(attach.status_code),
+        "buyers cannot upload files",
+        all(code in {404, 405} for code in closed.values()),
+        ", ".join(f"{k} {v}" for k, v in closed.items()),
     )
     own = api.raw("GET", f"{AI}/files/{upload['id']}", "e2e-buyer-a")
     record(

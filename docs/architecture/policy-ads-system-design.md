@@ -15,8 +15,8 @@ an Alethical admin writes the final public wording, attaches the prepared video 
 caption file when there is one) or leaves it as text only, and approves that exact version.
 Before approving wording or a video that staff wrote or attached, staff get the buyer's OK on
 that exact wording and video by private email; no screen collects it. A written position
-keeps the customer's own words; an admin never edits them. The customer upload routes in
-§4.1 stay in place, unused by any screen.
+keeps the customer's own words; an admin never edits them. The API has no customer upload
+route; only an Alethical admin attaches files to a request (§4.2).
 
 **Legislators' own content runs by hand too.** Legislator profile claims are not built
 ([issue 2618](https://github.com/alethical-org/alethical/issues/2618)) and this experiment
@@ -108,7 +108,7 @@ fills a written position's payer from its author, as an individual).
 | `policy_ad_event` | The review history, append-only: submitted, resubmitted, approved, changes requested (note the customer reads), declined (reason the customer reads), suspended (reason recorded for admins only: the customer sees the status "Suspended", and staff follow up by email), placement updated, prepared (an admin set a video ad's wording and video). The customer's history leaves out placement updated and prepared |
 | `policy_ad_placement` | The dated public record of 1 approved revision: placement number (starts at 1001), first and last day, amount paid (cents, empty until recorded), suspended or withdrawn time |
 | `policy_ad_daily_count` | Times shown and times opened, per placement per Minnesota day |
-| `policy_ad_file` | A customer's uploaded file: kind (supporting, video), name, type, size, SHA-256, private storage key |
+| `policy_ad_file` | A file on a customer's account: kind (supporting, video, captions), name, type, size, SHA-256, private storage key. New files are only the videos and caption files an admin attaches; any supporting file or customer video already on a request stays readable there |
 | `profile_position` | A claimed profile owner's position on an issue: issue, text up to 2,000 characters, optional cited bill (none means "Proposal, no bill"), published and edited dates |
 | `profile_own_video` | A legislator's 1 free own video: file, optional caption file, transcript text, review status, posted date |
 
@@ -141,10 +141,9 @@ figures are numbers and `counts_through` is the newest Minnesota day counted.
 never in Postgres and never in the public source archive or the mail-upload bucket. Every
 upload is read back and checked against its SHA-256 before its row is written. Nobody reads a
 stored object directly: the API checks the reader (owner, admin, or a public placement that
-may play) and returns a link that expires after 5 minutes. Limits: supporting files 25 MB
-(PDF, JPEG, PNG, WebP, plain text, Word), videos 500 MB (MP4, QuickTime, WebM), caption files
-1 MB (WebVTT, SubRip, plain text). Without the bucket setting, uploads and file links answer
-503 and nothing else is affected.
+may play) and returns a link that expires after 5 minutes. Limits: videos 500 MB (MP4,
+QuickTime, WebM), caption files 1 MB (WebVTT, SubRip, plain text). Without the bucket
+setting, uploads and file links answer 503 and nothing else is affected.
 
 ## 3. Who may do what
 
@@ -176,7 +175,6 @@ All under `/api/v1`. Errors are problem documents with a `type` ending in a
 | `POST /finance/policy-ads/requests` | Submit a request (201) |
 | `GET /finance/policy-ads/requests/{id}` | 1 own request: current revision (with files and review contact), review history, placement, results |
 | `PUT /finance/policy-ads/requests/{id}` | Revise and resubmit; body carries `expected_revision` (409 if it changed) |
-| `POST /finance/policy-ads/files?kind=supporting\|video&filename=` | Upload 1 file as the raw request body with its content type (201); returns its id to attach |
 | `GET /finance/policy-ads/files/{id}` | A 5-minute link to 1 own file |
 | `GET /finance/policy-ads/bills/{bill_key}` | Every version and section of a bill we hold, for the request form |
 
@@ -185,7 +183,7 @@ Request body: `request_type`; `bill` {`bill_key`, `version_code`, `section_sourc
 `message`; `print_format`; `payer_name` and `sponsor_type` (required on paid ads, absent on
 a written position); `review_contact` {`email`,
 `other`, and optional `name` and `phone`, which the form does not ask for}; `author` {`name`, `organization`} (written positions only, name
-required); `supporting_file_ids` (up to 10); `video_file_id`. Finding the bill itself uses
+required). The body carries no files. Finding the bill itself uses
 the existing bill search. Each list row and the request itself carry `placement`
 {`placement_number`, `state`} once approved, so the screen can say Live or Ended.
 
@@ -258,7 +256,7 @@ safer side, and an unrecognised value falls back to the default.
   away; the private objects stay.
 - A second copy of uploaded files. Each upload is checked against its SHA-256 when stored,
   and both file tables are marked `object_store: private_policy_ads` so the public source
-  archive's copy job never reads them; a lost object means the customer uploads it again.
+  archive's copy job never reads them; a lost object has to be sent again.
 - Protection against inflated counts: the counting route needs no sign-in and allows 120
   reports a minute from 1 address, so a determined visitor can raise "Times shown" and
   "Times opened".
