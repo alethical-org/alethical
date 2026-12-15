@@ -4812,6 +4812,22 @@ def test_dev_auth_token_refused_when_target_is_production(monkeypatch):
         auth_module.get_supabase_auth_service.cache_clear()
 
 
+def test_dev_auth_token_refused_on_railway_without_a_database_target(monkeypatch):
+    # The hosted API need not set ALETHICAL_DATABASE_TARGET; Railway's own
+    # environment marker is enough to refuse the dev bypass token.
+    from alethical.api.services import auth as auth_module
+
+    monkeypatch.setenv("ALETHICAL_DEV_AUTH_TOKEN", "some-dev-token")
+    monkeypatch.delenv("ALETHICAL_DATABASE_TARGET", raising=False)
+    monkeypatch.setenv("RAILWAY_ENVIRONMENT_NAME", "production")
+    auth_module.get_supabase_auth_service.cache_clear()
+    try:
+        with pytest.raises(RuntimeError, match="ALETHICAL_DEV_AUTH_TOKEN"):
+            auth_module.get_supabase_auth_service()
+    finally:
+        auth_module.get_supabase_auth_service.cache_clear()
+
+
 def _force_router(monkeypatch, intent: str, topic: str | None = None):
     """Force the LLM router to return a fixed intent (+topic) — the offline
     fallback can't emit topic_legislators, so drive it through the LLM path."""
