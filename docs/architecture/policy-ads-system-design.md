@@ -30,7 +30,8 @@ shows a private contact path instead. Candidate owner access is unchanged.
 
 **Status:** backend built; the private bucket `policy-ad-files` exists and the API names
 it in `POLICY_AD_SUPABASE_BUCKET`. The root `vercel.json` allows video from the site itself,
-the API and that storage (`media-src`). Alethical.AI's screens are drawn and signed off.
+the API and that storage (`media-src`). Alethical.AI allows admin video previews
+from the private storage origin using a short-lived link issued after the admin check.
 Alethical.AI's Policy ad studio, request form and Policy ad reviews call these routes; the
 reader-facing guide is [policy-ad-studio-guide.md](../product-onboarding/policy-ad-studio-guide.md).
 On alethical.com the bill page's ads, the placement record page, the profile Positions,
