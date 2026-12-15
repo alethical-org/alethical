@@ -20,15 +20,17 @@ permissions:
 env:
   ALETHICAL_SOURCE_REFRESH_FAMILIES: ${{ vars.SOURCE_REFRESH_FAMILIES || '[]' }}
   ALETHICAL_DATABASE_TARGET: production
-  SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
-  SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
 
 jobs:
   plan:
     runs-on: ubuntu-latest
+    environment: production-keys
     timeout-minutes: 10
     outputs:
       jobs: ${{ steps.due.outputs.jobs }}
+    env:
+      SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
@@ -81,6 +83,8 @@ jobs:
     timeout-minutes: 335
     env:
       PYTHONPATH: .
+      SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       SUPABASE_STORAGE_S3_ENDPOINT: ${{ secrets.SUPABASE_STORAGE_S3_ENDPOINT }}
       SUPABASE_STORAGE_S3_REGION: ${{ secrets.SUPABASE_STORAGE_S3_REGION }}
       SUPABASE_STORAGE_S3_ACCESS_KEY_ID: ${{ secrets.SUPABASE_STORAGE_S3_ACCESS_KEY_ID }}
@@ -164,6 +168,7 @@ jobs:
     needs: [plan, collect]
     if: always()
     runs-on: ubuntu-latest
+    environment: production-keys
     timeout-minutes: 10
     concurrency:
       group: source-record-health
@@ -174,6 +179,8 @@ jobs:
     env:
       PYTHONPATH: .
       GH_TOKEN: ${{ github.token }}
+      SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       SOURCE_REFRESH_PLAN_RESULT: ${{ needs.plan.result }}
       SOURCE_REFRESH_COLLECT_RESULT: ${{ needs.collect.result }}
     steps:
