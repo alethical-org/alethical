@@ -204,7 +204,7 @@ REGISTRY_PINS = (
         "uv",
         VersionSource(
             ".github/workflows/technology-health.yml",
-            r"uses:\s*astral-sh/setup-uv@[^\s]+\s*\n\s*with:\s*\n\s*version:\s*[\"']?([0-9.]+)",
+            r"uses:\s*astral-sh/setup-uv@[^\n]*\n\s*with:\s*\n\s*version:\s*[\"']?([0-9.]+)",
         ),
         "github-release",
         "astral-sh/uv",
