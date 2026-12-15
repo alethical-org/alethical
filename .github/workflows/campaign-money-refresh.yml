@@ -67,6 +67,7 @@ jobs:
   refresh:
     if: ${{ github.event_name != 'schedule' || !contains(fromJSON(vars.SOURCE_REFRESH_FAMILIES || '[]'), 'campaign') }}
     runs-on: ubuntu-latest
+    environment: production-keys
     timeout-minutes: 300
     permissions:
       contents: read

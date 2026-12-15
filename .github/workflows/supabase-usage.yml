@@ -15,6 +15,7 @@ concurrency:
 jobs:
   measure:
     runs-on: ubuntu-latest
+    environment: production-keys
     timeout-minutes: 8
     steps:
       - name: Require trusted main

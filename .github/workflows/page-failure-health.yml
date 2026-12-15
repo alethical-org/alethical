@@ -16,6 +16,7 @@ jobs:
   collect:
     if: github.repository == 'alethical-org/alethical' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment: production-keys
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

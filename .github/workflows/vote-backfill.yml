@@ -23,6 +23,7 @@ jobs:
   backfill:
     if: ${{ github.event_name != 'schedule' || !contains(fromJSON(vars.SOURCE_REFRESH_FAMILIES || '[]'), 'legislative') }}
     runs-on: ubuntu-latest
+    environment: production-keys
     # Build the production URL from the same Supabase inputs the app/migrations
     # use (supabase_database_url), so there is no separate DATABASE_URL copy of
     # the password to rotate out of date (mirrors migrate.yml).
