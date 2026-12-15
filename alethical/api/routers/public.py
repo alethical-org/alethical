@@ -1122,9 +1122,8 @@ def sitemap(db: Session = Depends(get_db), response: Response = None):  # type: 
     )
     return DetailResponse(
         data={
-            # Directory totals deliberately differ from the full URL arrays:
-            # all real detail pages belong in the sitemap, while /bills lists
-            # only bills with a current plain-language summary.
+            # /bills lists every bill of the sitting Legislature, summarized or
+            # not (#2761), so this total equals the bills held for it.
             "bill_directory_total": bill_directory_total,
             "legislator_directory_total": len(legislator_rows),
             # The WHOLE register, so every numbered page of /money/committees is

@@ -157,8 +157,9 @@ def test_has_current_summary_matches_semijoin(seed_database) -> None:
 
 
 def _old_bill_list_ids(db: Session, session_id, sort: str) -> list:
-    """Reconstruct the pre-#505 query (semi-join gate + live CASE sort) so CI can
-    assert the new column-based query returns byte-identical ordered ids."""
+    """Reconstruct the pre-#505 query (live CASE sort) so CI can assert the
+    column-based query returns byte-identical ordered ids. Neither filters on a
+    summary: every bill is listed (#2761)."""
     recency = (
         Bill.latest_action_at.desc().nullslast(),
         Bill.file_number.asc(),
@@ -176,10 +177,7 @@ def _old_bill_list_ids(db: Session, session_id, sort: str) -> list:
         order_by = recency
     stmt = (
         select(Bill.id)
-        .where(
-            Bill.session_id == session_id,
-            Bill.id.in_(current_bill_summary_enrichment_bill_ids()),
-        )
+        .where(Bill.session_id == session_id)
         .order_by(*order_by)
     )
     return list(db.scalars(stmt))

@@ -1072,13 +1072,12 @@ class Bill(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             text("introduced_at DESC NULLS LAST"),
             text("file_number DESC"),
         ),
-        # Serves sort=progress on the Search Bills list (#505): the default screen
-        # sort orders the summary-having bills of a session by legislative-stage
-        # rank, tie-broken by most-recent activity. Column directions match that
-        # ORDER BY exactly and the partial predicate matches the list gate, so the
-        # planner walks this index instead of recomputing a lower()/ILIKE CASE
-        # cascade over every row and quicksorting ~10k results (~250ms → index
-        # scan on the production corpus).
+        # Serves sort=progress on the Search Bills list (#505): it orders every
+        # bill of a session by legislative-stage rank, tie-broken by most-recent
+        # activity. Column directions match that ORDER BY exactly, so the planner
+        # walks this index instead of sorting ~10k rows. It covers every bill, not
+        # only summarized ones, because the list shows every bill (#2761, alembic
+        # 0119).
         Index(
             "ix_bill_session_progress",
             "session_id",
@@ -1086,7 +1085,6 @@ class Bill(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             text("latest_action_at DESC NULLS LAST"),
             "file_number",
             "id",
-            postgresql_where=text("has_current_summary"),
         ),
     )
 
@@ -5303,14 +5301,13 @@ def bill_list_stmt(
         order_by = (title_relevance.desc(), description_relevance.desc(), *order_by)
     return (
         select(Bill)
-        .where(
-            _session_scope_clause(session_id),
-            # Precomputed gate (#505): identical to the
-            # ``current_bill_summary_enrichment_bill_ids`` semi-join (the trigger
-            # maintains the column from that exact predicate), but reads a cheap
-            # bill column instead of seq-scanning + detoasting ai_enrichment.
-            Bill.has_current_summary.is_(True),
-        )
+        # Every bill the session holds, summarized or not (#2761). A bill with no
+        # current plain-language summary is listed with the Legislature's own
+        # short description and "Summary unavailable", never hidden: hiding it
+        # made 6,463 of 10,518 bills unfindable on /bills, search and profiles.
+        # A caller that reads summary TEXT (the Ask router's disambiguation step)
+        # adds ``Bill.has_current_summary`` itself.
+        .where(_session_scope_clause(session_id))
         .options(*options)
         .order_by(*order_by)
     )
@@ -5446,8 +5443,7 @@ def legislator_sponsored_bills_stmt(
         select(Bill)
         .where(
             Bill.session_id == session_id,
-            # Precomputed gate (#505) — identical to the semi-join it replaces.
-            Bill.has_current_summary.is_(True),
+            # Every bill this member authored, summarized or not (#2761).
             # One bill can name this member in both chambers' source lists or
             # in multiple roles. It still occupies one result and one page slot.
             select(Sponsorship.id).where(*sponsorship_conditions).exists(),
@@ -5509,15 +5505,11 @@ def find_my_legislator_stmt(session_id: uuid.UUID, district_ids: list[uuid.UUID]
 def tracked_bills_stmt(user_id: uuid.UUID):
     """Load a user's tracked bills, newest-tracked first, in bounded queries.
 
-    Deliberately NOT filtered on ``has_current_summary`` (#1007), unlike the
-    browse and search statements above. There the gate is a precompute for a
-    list the reader never asked for by name, so a bill still awaiting its AI
-    summary is merely absent. Here the reader picked each row personally: gating
-    it drops a bill they saved, from the one page whose whole job is showing
-    what they saved, with nothing on screen to say a row is missing. Serving it
-    unsummarized is honest (the record's number, title and status are all real);
-    hiding it is not. The card renders no summary line rather than inventing one
-    (``BillResultCard``).
+    Not filtered on ``has_current_summary`` (#1007), like every other bill list
+    (#2761): the reader picked each row personally, and serving a bill
+    unsummarized is honest (the record's number, description and status are all
+    real) where hiding it is not. The card shows "Summary unavailable" rather
+    than inventing one (``BillResultCard``).
 
     ``created_at`` descending is the order, so the list reads newest-saved-first
     and — because a tracked row's ``created_at`` never changes — looks identical

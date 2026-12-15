@@ -466,7 +466,7 @@ def _resolve_bill(db: Session, session_ids, content: str) -> _NumberMatch:
     #868 is named after. There is no evidence in a bare number to break the tie with,
     so nothing here breaks it (grounded rule 1, cite or refuse).
 
-    Unlike ``bill_list_stmt`` this does not require a bill-summary enrichment —
+    Like ``bill_list_stmt`` this does not require a bill-summary enrichment —
     the resolved-bill card (§9.4) is records, not a generated summary. It does
     require ``official_url`` so a resolved card always carries its citation
     (grounded rule 1, cite-or-refuse); a bill without one degrades instead."""
@@ -915,7 +915,14 @@ def _semantic_candidate_bills(db: Session, session_ids, model: str, embedding):
     )
     candidates = []
     for bill_id in ordered_ids:
-        bill = db.scalar(bill_list_stmt(tuple(session_ids)).where(Bill.id == bill_id))
+        # Only summarized bills are candidates: the disambiguation step reads each
+        # candidate's formal summary, and the list statement no longer requires
+        # one (#2761). This keeps the eval-gated path exactly as it was.
+        bill = db.scalar(
+            bill_list_stmt(tuple(session_ids)).where(
+                Bill.id == bill_id, Bill.has_current_summary.is_(True)
+            )
+        )
         if bill is not None and bill.official_url:
             candidates.append(bill)
         if len(candidates) >= _BILL_TEXT_RESOLVE_CANDIDATES:

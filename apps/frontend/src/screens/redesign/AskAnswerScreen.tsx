@@ -8,6 +8,8 @@ import { ResultsHeader, SearchPageShell, SortControl } from '../../components/se
 import { BillResultCard } from '../../components/search/BillResultCard';
 import { CitationCard, SuggestedQuestionChip } from '../../components/billDetail/CitationCard';
 import { LinkArrowLabel } from '../../components/LinkArrow';
+import { SummaryUnavailableLine } from '../../components/SummaryUnavailableLine';
+import { billHeadline } from '../../lib/billHeadline';
 import { SourceLine } from '../../components/billDetail/SourceLine';
 import { Skeleton } from '../../components/Skeleton';
 import { GoBackLink } from '../../components/GoBackLink';
@@ -208,6 +210,13 @@ function AnswerBillCard({
   tracked: boolean;
   onToggleTrack: () => void;
 }) {
+  // Short title, else the Legislature's short description, never the statutory
+  // title while either exists (#2761, lib/billHeadline.ts).
+  const headline = billHeadline({
+    title: bill.title,
+    officialDescription: bill.officialDescription,
+    aiAnalysis: { shortTitle: bill.shortTitle, summary: bill.summary },
+  });
   // RN-Web drops the DOM `title` prop, so set the tooltip on the host node.
   const titleRef = useRef<Text>(null);
   useEffect(() => {
@@ -245,10 +254,18 @@ function AnswerBillCard({
           an accessibilityLabel replaces the visible text rather than adding to it,
           so the one group who cannot see the plain title was the only group
           getting the statute. */}
-      <Text ref={titleRef} style={styles.billTitle} numberOfLines={bill.shortTitle ? undefined : 2}>
-        {bill.shortTitle ?? bill.title}
+      <Text
+        ref={titleRef}
+        style={styles.billTitle}
+        numberOfLines={headline.isStatutoryTitle ? 2 : undefined}
+      >
+        {headline.text}
       </Text>
-      {bill.summary ? <Text style={styles.billSummary}>{bill.summary}</Text> : null}
+      {bill.summary?.trim() ? (
+        <Text style={styles.billSummary}>{bill.summary}</Text>
+      ) : (
+        <SummaryUnavailableLine officialUrl={bill.officialUrl} />
+      )}
       <AnswerDestinationLink
         href={routePath.bill(bill.id)}
         onPress={onOpen}

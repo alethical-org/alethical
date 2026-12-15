@@ -175,6 +175,8 @@ interface ApiBillListItemPayload {
   file_type: string;
   file_number: number;
   title: string;
+  // The Legislature's short description; the headline when no summary (#2761).
+  description?: string | null;
   session?: ApiSessionPayload | null;
   current_status?: string | null;
   status_key?: string | null;
@@ -1532,6 +1534,7 @@ function mapBillSummary(payload: ApiBillListItemPayload): Bill & { sponsorNames:
     id: payload.id,
     identifier: formatBillIdentifier(payload.file_type, payload.file_number),
     title: payload.title,
+    officialDescription: payload.description?.trim() ? payload.description : undefined,
     chamber: toChamber(payload.file_type),
     status: statusLabel(payload.status_key, payload.current_status),
     latestActionText: completeStatusText(payload.current_status, payload.actions),
@@ -1951,6 +1954,7 @@ function mapAskAnswerPayload(payload: ApiAskAnswerPayload): AskAnswer {
     identifier: formatBillIdentifier(bill.file_type, bill.file_number),
     title: bill.title,
     shortTitle: bill.ai_analysis?.short_title ?? undefined,
+    officialDescription: bill.description?.trim() ? bill.description : undefined,
     status: statusLabel(bill.status_key, bill.current_status),
     statusKey: bill.status_key ?? undefined,
     summary: bill.ai_analysis?.summary ?? undefined,

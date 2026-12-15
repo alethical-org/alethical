@@ -78,6 +78,82 @@ def test_current_session_has_start_and_end_dates(client):
         assert row.start_date < row.end_date
 
 
+def test_a_bill_without_a_current_summary_is_still_listed_and_counted(client):
+    """#2761: a bill with no current plain-language summary is listed, never hidden.
+
+    The list used to keep only bills with a current summary, so 6,463 of the
+    10,518 bills production holds vanished from /bills, search and profiles when
+    their summaries stopped being current. Every held bill is now listed, and the
+    session's total equals the number of bills held for it.
+
+    ``94-2025-HF9901`` has no AI enrichment at all; the test asserts that first so
+    a fixture that gains one fails here instead of passing for the wrong reason.
+    """
+    schema = load_schema()
+    no_summary_key = "94-2025-HF9901"
+    with Session(get_engine()) as db:
+        regular = db.scalar(
+            select(schema.LegislativeSession.id).where(
+                schema.LegislativeSession.slug == "94-2025-regular"
+            )
+        )
+        held = db.scalar(
+            select(func.count())
+            .select_from(schema.Bill)
+            .where(schema.Bill.session_id == regular)
+        )
+        summarized = db.scalar(
+            select(func.count())
+            .select_from(schema.Bill)
+            .where(
+                schema.Bill.session_id == regular,
+                schema.Bill.has_current_summary.is_(True),
+            )
+        )
+        has_summary = db.scalar(
+            select(schema.Bill.has_current_summary).where(
+                schema.Bill.bill_key == no_summary_key
+            )
+        )
+    assert has_summary is False, f"{no_summary_key} must be the unsummarized fixture"
+    assert summarized < held, "the fixture must hold at least 1 unsummarized bill"
+
+    response = client.get(
+        "/api/v1/bills", params={"session": "94-2025-regular", "limit": 100}
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    # The session's total is every bill held, not only the summarized ones.
+    assert payload["page"]["total"] == held
+    assert len(payload["data"]) == held
+    row = next(item for item in payload["data"] if item["id"] == no_summary_key)
+    # Served without a summary rather than withheld for lacking one, carrying the
+    # Legislature's short description and the official source the card shows.
+    assert row.get("ai_analysis") is None
+    assert row["description"] == "Fixture bill with no RAG chunks"
+    assert row["official_url"] == "https://example.test/hf9901"
+
+    # Every sort still lists every bill.
+    for sort in ("progress", "latest_action", "introduced"):
+        sorted_page = client.get(
+            "/api/v1/bills",
+            params={"session": "94-2025-regular", "limit": 100, "sort": sort},
+        ).json()
+        assert sorted_page["page"]["total"] == held, sort
+        assert no_summary_key in {item["id"] for item in sorted_page["data"]}, sort
+
+    # Search finds it by its number and by its own words.
+    by_number = client.get(
+        "/api/v1/bills", params={"session": "94-2025-regular", "q": "HF9901"}
+    ).json()
+    assert [item["id"] for item in by_number["data"]] == [no_summary_key]
+    by_words = client.get(
+        "/api/v1/bills",
+        params={"session": "94-2025-regular", "q": "Fixture bill with no RAG chunks"},
+    ).json()
+    assert no_summary_key in {item["id"] for item in by_words["data"]}
+
+
 def test_bill_list_and_bill_detail_support_public_and_signed_in_views(
     client, auth_headers
 ):
@@ -98,11 +174,16 @@ def test_bill_list_and_bill_detail_support_public_and_signed_in_views(
         "signed_into_law",
         "vetoed",
     }
-    assert first_bill["ai_analysis"]["summary"]
-    assert first_bill["ai_analysis"]["policy_areas"]
+    # Unsummarized bills are listed too (#2761); the card-shape checks read the
+    # first one that carries a summary.
+    summarized_bill = next(
+        bill for bill in public_payload["data"] if bill.get("ai_analysis")
+    )
+    assert summarized_bill["ai_analysis"]["summary"]
+    assert summarized_bill["ai_analysis"]["policy_areas"]
     # A result card draws no key points, so this route no longer sends them
     # (#2025). The bill page reads them from its own route, asserted below.
-    assert first_bill["ai_analysis"]["key_points"] == []
+    assert summarized_bill["ai_analysis"]["key_points"] == []
 
     # The list now ships each bill's action feed so a result card can render the
     # same curated latest-action line as the Bill Detail Actions tab (#581 line).
@@ -119,7 +200,7 @@ def test_bill_list_and_bill_detail_support_public_and_signed_in_views(
     assert sf1832["actions"][0]["action_text"]
     assert "action_at" in sf1832["actions"][0]
 
-    listed_bill_id = first_bill["id"]
+    listed_bill_id = summarized_bill["id"]
     seed_tracking_response = client.put(
         f"/api/v1/me/tracked-bills/{listed_bill_id}",
         json={"alerts_enabled": True, "note": None},
@@ -198,8 +279,12 @@ def test_bill_list_sends_what_a_card_draws_and_ask_still_gets_its_prompts(client
     listed = cards.json()["data"]
     assert listed, "the seeded session should list bills"
 
+    # A bill with no current summary is listed with no analysis at all (#2761).
+    assert any(bill.get("ai_analysis") for bill in listed)
     for bill in listed:
-        analysis = bill["ai_analysis"]
+        analysis = bill.get("ai_analysis")
+        if analysis is None:
+            continue
         assert analysis["key_points"] == []
         assert analysis["question_prompts"] == []
         assert analysis["citations"] == []
@@ -209,7 +294,9 @@ def test_bill_list_sends_what_a_card_draws_and_ask_still_gets_its_prompts(client
 
     # Everything a card draws survives, including the whole action feed its
     # latest-action line is built from.
-    with_analysis = next(bill for bill in listed if bill["ai_analysis"].get("summary"))
+    with_analysis = next(
+        bill for bill in listed if (bill.get("ai_analysis") or {}).get("summary")
+    )
     assert with_analysis["ai_analysis"]["policy_areas"]
     with_actions = next(bill for bill in listed if bill.get("actions"))
     assert with_actions["actions"][0]["action_text"]
@@ -313,9 +400,13 @@ def test_featured_bills_returns_requested_summaries_in_order_and_skips_missing(c
     inherit the normal current-session filter. A missing editorial pin is not a
     broken whole page: return the remaining card and let the client render it.
     """
-    source = client.get("/api/v1/bills", params={"limit": 2})
+    source = client.get("/api/v1/bills", params={"limit": 20})
     assert source.status_code == 200
-    first_id, second_id = [item["id"] for item in source.json()["data"]]
+    # Featured cards are editorial picks of summarized bills; the list also holds
+    # unsummarized ones (#2761), so take the first 2 that carry a summary.
+    first_id, second_id = [
+        item["id"] for item in source.json()["data"] if item.get("ai_analysis")
+    ][:2]
 
     response = client.get(
         "/api/v1/bills/featured",
@@ -6619,11 +6710,9 @@ def test_sitemap_lists_every_bill_and_legislator(client):
         expected_directory_bills = db.scalar(
             select(func.count())
             .select_from(schema.Bill)
-            .where(
-                schema.Bill.session_id.in_(legislature_ids),
-                schema.Bill.has_current_summary.is_(True),
-            )
+            .where(schema.Bill.session_id.in_(legislature_ids))
         )
+    # Every held bill of the sitting Legislature, summarized or not (#2761).
     assert payload["bill_directory_total"] == expected_directory_bills
     assert payload["legislator_directory_total"] == len(expected_slugs)
 

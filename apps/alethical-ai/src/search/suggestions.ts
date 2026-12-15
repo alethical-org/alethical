@@ -60,6 +60,8 @@ interface BillRow {
   file_number?: number | null;
   title?: string | null;
   ai_analysis?: { short_title?: string | null } | null;
+  /** The Legislature's short description, for a bill with no current summary. */
+  description?: string | null;
   current_status?: string | null;
 }
 
@@ -174,7 +176,7 @@ export function suggestionGroups(answer: SuggestionsAnswer, limit = 3): Suggesti
     add(
       'bills',
       {
-        name: bill.ai_analysis?.short_title || code || bill.id,
+        name: bill.ai_analysis?.short_title || bill.description || code || bill.id,
         context: join(billSession(bill.id), bill.file_type ? CHAMBERS[bill.file_type] : null),
         code,
       },

@@ -276,7 +276,9 @@ def bills(db, typed: str, limit: int):
     if clause is not None:
         stmt = stmt.where(clause)
     stmt = stmt.options(
-        load_only(m.Bill.bill_key, m.Bill.file_type, m.Bill.file_number),
+        load_only(
+            m.Bill.bill_key, m.Bill.file_type, m.Bill.file_number, m.Bill.description
+        ),
         selectinload(
             m.Bill.enrichments.and_(
                 m.AIEnrichment.enrichment_type == m.EnrichmentType.bill_summary,
@@ -292,6 +294,9 @@ def bills(db, typed: str, limit: int):
                 "id": bill.bill_key,
                 "file_type": bill.file_type,
                 "file_number": bill.file_number,
+                # The Legislature's short description names a bill with no
+                # current summary, which is now listed too (#2761).
+                "description": (bill.description or "").strip() or None,
                 "ai_analysis": {"short_title": analysis.short_title}
                 if analysis
                 else None,
