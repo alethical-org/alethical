@@ -23,6 +23,7 @@ permissions:
 jobs:
   backfill:
     runs-on: ubuntu-latest
+    environment: production-keys
     env:
       ALETHICAL_DATABASE_TARGET: production
       SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}

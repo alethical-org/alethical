@@ -18,6 +18,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    environment: production-keys
     permissions:
       contents: read
       issues: write

@@ -10,6 +10,7 @@ concurrency:
 jobs:
   migrate:
     runs-on: ubuntu-latest
+    environment: production-keys
     permissions:
       contents: read
       issues: write
@@ -95,6 +96,7 @@ jobs:
   check-production-drift:
     needs: migrate
     runs-on: ubuntu-latest
+    environment: production-keys
     permissions:
       contents: read
       issues: write

@@ -69,6 +69,7 @@ jobs:
     if: github.event_name == 'pull_request_target'
     name: Compare proposed settings with live services
     runs-on: ubuntu-latest
+    environment: production-keys
     timeout-minutes: 10
     env:
       GITHUB_READ_TOKEN: ${{ github.token }}
@@ -193,6 +194,7 @@ jobs:
     if: github.event_name != 'pull_request' && github.event_name != 'pull_request_target'
     name: Compare documented and live settings
     runs-on: ubuntu-latest
+    environment: production-keys
     timeout-minutes: 10
     env:
       GITHUB_READ_TOKEN: ${{ github.token }}

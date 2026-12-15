@@ -36,6 +36,7 @@ jobs:
   archive:
     if: ${{ github.event_name != 'schedule' || !contains(fromJSON(vars.SOURCE_REFRESH_FAMILIES || '[]'), 'fcc') }}
     runs-on: ubuntu-latest
+    environment: production-keys
     timeout-minutes: 90
     env:
       PYTHONPATH: .

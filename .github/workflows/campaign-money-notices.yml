@@ -46,6 +46,7 @@ jobs:
   collect:
     if: ${{ github.event_name != 'schedule' || !contains(fromJSON(vars.SOURCE_REFRESH_FAMILIES || '[]'), 'notices') }}
     runs-on: ubuntu-latest
+    environment: production-keys
     timeout-minutes: 335
     permissions:
       contents: read

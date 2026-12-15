@@ -92,6 +92,35 @@ Set under **Settings, Secrets and variables, Actions**. The live check reads nam
 | `VERCEL_TOKEN` | Present | `vercel-deploy.yml`, `hosted-service-settings.yml` | Reads production web settings and supports manual releases. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
 | `ALETHICAL_EDGE_SECRET` | Present | `address-copy-control.yml` | Sends the header the production API requires on its direct Railway address; the same value as Railway's `ALETHICAL_EDGE_SECRET` and the Cloudflare rule. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
 
+### Production keys are readable only from main
+
+A repository secret is readable by a workflow started from any branch, so an
+unreviewed branch could add a workflow that reads every key. The GitHub environment
+`production-keys` admits only runs from `main` (Settings, Environments, deployment
+branches: `main`). Every job that uses a key in the table above names it
+(`environment: production-keys`); `scripts/tests/docs_tree/test_production_keys_environment.py`
+fails any job that uses one of those keys without it. The `collection-ai-review` and
+`pillow-security-runtime` environments admit only `main` too.
+
+The keys sit in the environment only once they are moved there; while they remain
+repository secrets, the environment rule blocks a branch from running these jobs but
+not from reading the keys in a workflow of its own. GitHub never returns a secret's
+value, so `.github/workflows/move-keys-to-main-only-environment.yml`, run by hand
+from `main`, moves them:
+
+1. A repository admin creates a fine-grained GitHub token for `alethical-org/alethical`
+   only, with Secrets and Environments read and write and a 1-day expiry, and saves it
+   as the `production-keys` environment secret `MOVE_KEYS_TOKEN`.
+2. Run the workflow with `copy`. It saves each key into the environment and keeps the
+   repository copy, so nothing can break.
+3. Confirm the next scheduled jobs that use the keys pass, then run it with `delete`.
+   It deletes a repository copy only after confirming the environment holds that key.
+4. Delete `MOVE_KEYS_TOKEN` and revoke the token. Mark each key above as an
+   environment secret so the monthly settings check matches.
+
+Undo: re-add a repository secret with the same name; jobs read an environment secret
+first and a repository secret otherwise.
+
 ## Vercel project
 
 Set under **Settings** for the `alethical-web` project. Verified 2026-08-15.

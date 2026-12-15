@@ -2,8 +2,8 @@
 
 <!-- describes: .github/workflows/**, scripts/**, alethical/pipeline/**, alethical/api/routers/ask.py, alethical/api/routers/me.py, alethical/api/services/ask_router.py, alethical/api/services/candidate_claim_email.py, alethical/api/main.py, api/search-measurements.ts -->
 
-Net: The repository has 43 GitHub Actions workflows. 37 can start automatically
-and 6 run only when a person starts them. Scheduled checks, releases, and local
+Net: The repository has 44 GitHub Actions workflows. 37 can start automatically
+and 7 run only when a person starts them. Scheduled checks, releases, and local
 backups do not call paid AI services. Reader questions and deliberately started
 AI work do. The review of a failed campaign-money collection has a paid AI
 reviewer too, and its switch is off until its limits are approved.
@@ -81,7 +81,7 @@ Time and Central Daylight Time, so their local hour changes by 1 during the year
 
 ## What GitHub runs only by hand
 
-These 6 workflows complete the total of 43:
+These 7 workflows complete the total of 44:
 
 | Workflow | Purpose | Usage-based cost |
 | --- | --- | --- |
@@ -89,6 +89,7 @@ These 6 workflows complete the total of 43:
 | `.github/workflows/address-copy-control.yml` | Switch copied address suggestions on after measured capacity and charges review, or restore live suggestions | No paid AI call or new resource; existing Railway deployment and hosting usage |
 | `.github/workflows/legislator-city-backfill.yml` | Preview or fill missing legislator residence cities | No paid AI call; reads public government sources and the database |
 | `.github/workflows/migrate.yml` | Apply database changes and check for structural drift when the normal Railway release path needs a fallback | No paid AI call; uses GitHub and the existing database service |
+| `.github/workflows/move-keys-to-main-only-environment.yml` | Move the production keys from repository secrets into the main-only `production-keys` environment ([steps](repo-and-service-settings.md#production-keys-are-readable-only-from-main)) | No paid AI call; GitHub's standard free runner |
 | `.github/workflows/railway-deploy.yml` | Release the API when Railway's Git connection needs a fallback | No paid AI call; build and hosting usage stays on the existing Railway account |
 | `.github/workflows/vercel-deploy.yml` | Release the web app when Vercel's Git connection needs a fallback | No paid AI call; build and hosting usage stays on the existing Vercel account |
 
@@ -121,7 +122,7 @@ rechecks remain unfinished.
 
 ## Command-line tools
 
-The `scripts/` folder has 163 runnable files. GitHub jobs call 53 of them
+The `scripts/` folder has 164 runnable files. GitHub jobs call 54 of them
 directly and 3 document checks through `local_checks.py`. The 4 Mac helpers above
 call `worktree_backup.py` and `worktree_cleanup.py`, which uses `worktree_inventory.py`
 for the complete folder report; the older shell command
@@ -146,6 +147,7 @@ Tests inside `scripts/tests/` are excluded from this direct-file inventory.
 | Keep the national FCC archive and grant members access to originals | `national_fcc_objects.py` (prepare and verify private files), `national_fcc_db.py` (stage, publish or restore a snapshot), `national_fcc_db_renew.py` (renew file access), `national_fcc_collect.py` (check every indexed filing for its PDF), `national_fcc_history.py` (store whole FCC history days and fold them into the filing inventory), `national_fcc_search.py` (build, publish and activate the Alethical.AI search file) |
 | Index party spending and refresh refund evidence | `index_party_approved_spending.py` (preview, publish or undo one filing batch), `refresh_pcr_account_evidence.py` (rebuild annual refund rows and source references) |
 | Import official records or test data | `build_legislative_district_boundaries.py`, `build_2026_candidate_geography.py` (rebuild the November 3 election map from the checked source editions), `build_2026_candidate_streets.py` (match archived streets and public facilities to the November voting map), `build_2026_candidate_county_addresses.py` (rebuild dated county address evidence), `build_2026_candidate_address_points.py` (rebuild the packaged October 8 statewide building file from the state's address download; by hand only), `build_zip_state_reference.py`, `load_campaign_finance.py`, `build_finance_graph_summary.py` (one-time catch-up of the Alethical.AI money graph's summary for the live release; optional `--dataset` selects 1 saved file, default all 3; `--rebuild` includes existing summaries and `--dry-run` previews without writing; every later publish writes its own), `build_finance_name_summary.py` (one-time catch-up of the Confirm identities queue's per-name totals for the live release; `--dry-run` counts the names each build would write, `--rebuild` replaces complete builds, `--remove` is the rollback; every later publish writes its own), `collect_campaign_finance_notices.py`, `collect_campaign_finance_statements.py`, `load_campaign_finance_filings.py`, `refresh_campaign_finance.py` (the daily campaign-money refresh, all steps in order), `load_lobbying.py` (paired current lobbyists and spending), `load_lobbying_expenditures.py` (spending-only compatibility command), `load_minnesota_data.py`, `load_refund_summaries.py`, `load_sample_data.py` |
+| Move production keys into the main-only environment | `move_keys_to_main_only_environment.py` (run only by its by-hand workflow; never prints a value) |
 | Check data, code, documents, local tools, and hosted settings | `supabase_usage_report.py`, `audit_repaired_bill_prompt_context.py`, `check_bill_section_gaps.py`, `check_bill_summary_coverage.py`, `check_campaign_finance_stated_spending.py`, `check_campaign_finance_stated_split.py`, `check_declared_dependencies.py`, `check_doc_quotes.py`, `check_doc_references.py`, `check_doc_structure.py`, `check_doc_sync.py`, `check_home_hero_card_literals.py`, `check_hosted_service_settings.py`, `check_jobs_and_scripts_inventory.py`, `check_local_env.py`, `check_lobbyist_donor_evidence.py`, `check_no_cross_committee_total.py`, `check_no_merge_conflict_markers.py`, `check_no_nul_bytes.py`, `check_production_release_reached_readers.py`, `check_public_search_health.py`, `check_page_failure_coverage.py`, `check_pillow_advisory.py`, `check_pillow_exception.py`, `check_pillow_runtime.py`, `pillow_runtime_claim.py`, `pillow_runtime_evidence.py`, `pillow_source_guard.py`, `check_published_piece_links.py`, `check_rag_coverage.py`, `check_schema_drift.py`, `check_shared_checkout_rules_in_sync.py`, `check_site_metrics_health.py`, `check_site_metrics_privacy.py`, `check_technology_health.py`, `check_timeless_docs.py` |
 | Fill missing fields on older records | `backfill_bill_action_committee_name.py`, `backfill_bill_section_body_blocks.py`, `backfill_bill_title_from_current_version.py`, `backfill_campaign_finance_filed_dates.py`, `backfill_campaign_finance_report_documents.py`, `backfill_companion_links.py`, `backfill_rag_bulk.py`, `backfill_vote_event_dates.py`, `enrich_refund_source_metadata.py` |
 | Repair damage from past bugs | `clean_stale_bill_versions.py`, `correct_bill_current_statuses.py`, `dedupe_ai_enrichment.py`, `delete_fixture_bills.py`, `dump_evidence_document.py`, `reanchor_rag_to_current_version.py`, `repair_companion_links.py`, `repair_incomplete_vote_records.py`, `repair_missing_bill_sections.py`, `repair_mojibake_text.py`, `repair_senate_vote_motion_text.py`, `repair_vote_roster_identities.py` |

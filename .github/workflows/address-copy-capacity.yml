@@ -9,6 +9,7 @@ permissions:
 jobs:
   report:
     runs-on: ubuntu-latest
+    environment: production-keys
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
