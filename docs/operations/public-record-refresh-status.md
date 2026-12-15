@@ -78,6 +78,9 @@ its work and is due again; it is not a completed pass.
 | `fcc` | FCC 3 stations | 164 | 0 | 0 | 142 | 22 | 0 | 21:01 |
 | `source-clearing` | Saved-page clearing | 124 | 111 | 0 | 0 | 13 | 0 | 21:01 |
 
+Across all checks in the table: 7,986 tries, of which 2,525 succeeded, 4,185 are continuing, 632 stopped for review, 643 failed and 1 was interrupted. A review stop is its own
+outcome: it is neither a success nor a failure, and it needs a person.
+
 The earliest bill full-inventory attempt in the retained record is October 25, 2026. Neither
 full-inventory check has a completed pass in that record, and the cause is open.
 `source-clearing` is failing: its state shows 2 consecutive failures, last finished 21:01
@@ -102,8 +105,8 @@ Gaps readers can see today:
 
 ### Incident snapshot: December 15, 2026
 
-This snapshot is dated. A person reconciles it after the repair, replacing it with the
-recovery times.
+This snapshot is dated. After each repair, the Alethical admin role reconciles it with
+the live status table, replacing the snapshot with the recovery times.
 
 **Automatic checks stopped.** The last attempt of any check started at 21:33 UTC. The
 wake signal kept dispatching: the updater's state table holds one `dispatch:*` row per
@@ -153,7 +156,9 @@ sections say how often they are checked.
 
 A completed check proves collection. It does not prove delivery, because accepted changes
 still clear saved pages and search before a reader sees them. No record has been timed
-end to end on each surface. Every cell below is unknown, not inferred.
+end to end on each surface. A cell holds a timestamp only when the same item was timed
+on that surface; a page load or a check's success never stands in for delivery. Every cell
+below is "Not timed", which is unknown, not inferred.
 
 | Record | alethical.com | alethical.ai | Site search |
 | --- | --- | --- | --- |
@@ -170,34 +175,41 @@ end to end on each surface. Every cell below is unknown, not inferred.
 A campaign report has 2 dates. The **filing date** is when a committee files it. The
 **public posting date** is later: Minnesota Statutes
 [section 10A.20, subdivision 1b](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.1b)
-holds a report nonpublic until 8 a.m. the day after it was due. We cannot see a report
-before then, so the target above starts at posting.
+holds a report nonpublic until 8 a.m. the day after it was due. That is the earliest a
+report may be public, not proof that the Board has posted it. We cannot see a report
+before it is public, so the target above starts at posting.
 
 ### Report schedule at a glance
 
-The [filing calendar guide](../product-onboarding/campaign-finance-filing-calendar-guide.md)
-owns the money calendar, with the rules behind it. This table summarizes it. Every
-periodic report is nonpublic until 8 a.m. Central the day after its due date
-(section 10A.20, subdivision 1b); a due date that falls on a weekend moves to the next
-business day.
+The [filing calendar guide](../product-onboarding/campaign-finance-filing-calendar-guide.md#the-rules-behind-the-calendars)
+owns the money calendar, with the rules behind it. This table summarizes it. 8 a.m.
+Central the day after a report's due date is the earliest time the report may be public
+([section 10A.20, subdivision 1b](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.1b)).
+It does not show that the Board has posted the report; the 8:15 a.m. probe checks that.
+A due date that falls on a weekend moves to the next business day.
 
 | Filer | Reports | Due rule | Citation |
 | --- | --- | --- | --- |
-| Legislative and district court candidates on the ballot | Pre-primary, pre-general, year-end | 15 days before the primary, 10 days before the general, January 31 | [10A.20 subd. 2(a), (b)](https://www.revisor.mn.gov/statutes/cite/10A.20) |
-| Candidates not on the ballot | Year-end only | January 31 | 10A.20 subd. 2(a), (f) |
-| Constitutional office and appellate court candidates | April, June, pre-primary, 42 days and 10 days before the general, year-end | April 14, June 14, then the day counts shown | 10A.20 subd. 2(e) |
-| State parties, caucuses, political committees and funds, election year | Same 5 periodic reports plus year-end | As above | 10A.20 subd. 2(c) |
-| Local party units, election year | Pre-primary, pre-general, year-end | 15 and 10 days before | 10A.20 subd. 2(d) |
-| Independent expenditure and ballot question committees and funds | Even year: April, June, July pre-primary, September, pre-general, year-end. Odd year: year-end, plus local-election reports once spending passes $200 | 2026: April 14, June 15, July 27, September 22, October 26, February 1, 2027. 2027: January 31, 2028 | [Board handbook](https://cfb.mn.gov/pdf/publications/handbooks/IE_BQ_handbook.pdf) |
-| Any of the above, special election | Reports 7 days before a special primary and a special general, 10 days after the special election cycle | The day counts shown | 10A.20 subd. 2(b), (e)(6) |
-| All filers, year-end after 2026 | 2026 year-end: February 1, 2027. 2027 year-end: January 31, 2028 | Public at 8 a.m. Central on February 2, 2027 and February 1, 2028 | [2027 general disclosure calendar](https://cfb.mn.gov/pdf/calendars/2027_general_disclosure_calendar.pdf) |
-| Large contribution notices | A notice of a contribution above the filer's threshold, received between the last day covered by the last pre-election report and the election | Filer: by the end of the next business day after receipt. Board: posts by the end of the next business day after receipt | 10A.20 subd. 5(a), (b), (d) |
+| Principal campaign committees of legislative and district court candidates whose names are on the ballot that year | Pre-primary, pre-general, year-end | 15 days before the primary, 10 days before the general election, January 31 | [10A.20 subd. 2(a), (b)](https://www.revisor.mn.gov/statutes/cite/10A.20) |
+| Principal campaign committees of constitutional office and appellate court candidates whose seat is on the ballot | April, June, pre-primary, 42 days and 10 days before the general election, year-end | April 14, June 14, 15 days before the primary, 42 and 10 days before the general election, January 31 | 10A.20 subd. 2(a), (e) |
+| Parties, caucuses and party units under subd. 2(c); political committees and funds, general election year | April, June, pre-primary, 42 days and 10 days before the general election, year-end | April 14, June 14, 15 days before the primary, 42 and 10 days before the general election, January 31 | 10A.20 subd. 2(a), (c) |
+| Other party units, general election year | Pre-primary, pre-general, year-end | 15 days before the primary, 10 days before the general election, January 31 | 10A.20 subd. 2(a), (d) |
+| Principal campaign committee of a candidate who did not file for office | Exempt from the June 14 report, the report 15 days before the primary and the report 7 days before a special primary | The other reports in its row above still apply | 10A.20 subd. 2(f)(1) |
+| Principal campaign committee of a candidate whose name will not be on the general election ballot | Exempt from the report 42 days before the general election, the report 10 days before it and the report 7 days before a special general election | The other reports in its row above still apply | 10A.20 subd. 2(f)(2) |
+| Special elections: principal campaign committees of legislative and district court candidates whose names are on the ballot that year | Reports 7 days before a special primary, 7 days before a special general election, 10 days after the special election cycle | The day counts shown | 10A.20 subd. 2(b) |
+| Special elections: constitutional office candidates whose names are on the ballot | The same 3 reports | The day counts shown | 10A.20 subd. 2(e)(6) |
+| Political committees, political funds and political party units in a non-general election year, once they spend more than $200 in aggregate on local candidates, independent expenditures for local candidates, or ballot questions | In addition to year-end: April, June, July (15 days before the local primary, whether or not a primary is held), 42 days and 10 days before the local general election | April 14, June 14, then the day counts shown; they begin with the first report due after spending passes $200 | 10A.20 subd. 2a |
+| Independent expenditure and ballot question committees and funds | Even year: April, June, July pre-primary, September, pre-general, year-end. Odd year: year-end, plus the local-election reports above | 2026: April 14, June 15, July 27, September 22, October 26, February 1, 2027. 2027 local reports: April 14, June 14, July 26, September 21, October 25, January 31, 2028 | [Board handbook](https://cfb.mn.gov/pdf/publications/handbooks/IE_BQ_handbook.pdf) |
+| All filers, year-end after 2026 | 2026 year-end: due February 1, 2027. 2027 year-end: due January 31, 2028 | Earliest public: 8 a.m. Central on February 2, 2027 and February 1, 2028 | [2027 general disclosure calendar](https://cfb.mn.gov/pdf/calendars/2027_general_disclosure_calendar.pdf) |
+| Large contribution notices: any loan, contribution or contributions received between the last day covered by the last report before an election and the election | Above $1,000 from any one source to a political committee or fund; above $2,000 to an appellate court candidate's principal campaign committee; above $400 to a district court judge candidate's; above 50 percent of the election segment contribution limit to a constitutional office or legislative candidate's | Filer: in person or electronically by the end of the next business day after receipt, and again in the next required report. Board: posts by the end of the next business day after it receives the notice | 10A.20 subd. 5(a), (b), (c), (d) |
+| Large contribution notices: who is excluded | A candidate unopposed in a primary (in that primary), a ballot question political committee or fund (in a primary), a candidate not on the general election ballot (in the general election), and an independent expenditure or ballot question committee or fund below the registration threshold of section 10A.14 subd. 1a, unless the contribution triggers registration, when registration and the notice both apply | Not required | 10A.20 subd. 5(d), (e) |
 | Lobbyists | Lobbyist report | January 15 and June 15 | [10A.04 subd. 2](https://www.revisor.mn.gov/statutes/cite/10A.04) |
 | Principals (lobbying spending) | Annual report of the preceding calendar year's spending, to the nearest $5,000 | March 15 | 10A.04 subd. 6 |
 
-Thresholds, exceptions and special-election detail are in the filing calendar guide. A
-lobbyist or principal report has no release rule printed in section 10A.04; this guide
-states none.
+The Board's calendar for candidates not on the 2026 ballot prints year-end reports only;
+the exemptions above are the statute's. A lobbyist or principal report has no release rule
+printed in section 10A.04; this guide states none. The filing calendar guide holds the
+detail rows.
 
 ## Switch to a new Legislature
 
@@ -213,7 +225,7 @@ new members first, and the order the other roster sources switch in, are owned b
 
 - **The 2027 bill list reads as empty** until the first bills are filed, with a link to
   the 2025–2026 bills. The session convenes January 12, 2027, a different date from the
-  start of terms. A bill filed early appears as soon as it is collected.
+  start of terms. Early-filed 2027 bills show immediately: the empty message gives way to the list as soon as a bill is collected.
 - **A failed load reads differently from "no bills yet".** An empty list means the source
   has no bills; a failed load says the list could not be read.
 - **Links to 2025–2026 bills and legislators keep working.**
