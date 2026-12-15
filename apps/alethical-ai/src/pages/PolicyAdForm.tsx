@@ -204,7 +204,7 @@ function RequestForm({
   );
 
   const missing = missingFields(state, version);
-  const where = wherePlacement(state.type, state.bill, state.profile?.name ?? null, state.position);
+  const where = wherePlacement(state.type, state.bill, state.profile, state.position);
   const billChosen = !!state.bill;
   const versionHref = safeExternal(version?.source_url);
 
@@ -313,6 +313,7 @@ function RequestForm({
                         set('profile', {
                           kind: row.kind as 'legislator' | 'candidate',
                           id: row.id,
+                          slug: row.slug,
                           name: row.name,
                           line: rowNote(row),
                         });
@@ -507,16 +508,13 @@ function RequestForm({
               Where it will appear
             </h2>
             <p className="ra-where">
-              {where.href ? (
-                <a href={where.href} target="_blank" rel="noopener noreferrer" className="ra-link">
-                  <span>{where.line}</span>
-                  <ExternalIcon />
-                  <NewTab />
-                </a>
-              ) : (
-                where.line
-              )}
+              <a href={where.href} target="_blank" rel="noopener noreferrer" className="ra-link">
+                <span>{where.line}</span>
+                <ExternalIcon />
+                <NewTab />
+              </a>
             </p>
+            {where.placement && <p className="ra-where ra-muted">{where.placement}</p>}
           </section>
         )}
 

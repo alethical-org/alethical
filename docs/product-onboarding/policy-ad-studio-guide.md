@@ -38,6 +38,12 @@ carries a message. Paid ads also ask for "Paid for by" and "Sponsor type"; the f
 "Alethical will contact you about price and payment". A written position asks for a Name
 and an optional Organization instead, and never shows Paid for by or a sponsor type.
 
+For a profile ad, **Where it will appear** opens the selected profile on Alethical.com
+in a new tab. Look for **Policy ads** while ads are running. On a candidate profile, they
+appear above "Request a paid ad". On a legislator profile, they appear after
+"Chief-Authored Bills". The same profile link and placement appear when the request
+includes an optional bill.
+
 Buyers upload nothing. A video request says "Have a finished video or supporting files?
 We’ll email you to collect them."; the others say "Have supporting files? We’ll email you
 to collect them."

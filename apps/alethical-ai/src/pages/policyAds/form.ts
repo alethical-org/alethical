@@ -86,17 +86,27 @@ export function billPageHref(billKey: string, hash: string): string {
   );
 }
 
-/** "Where it will appear": a plain line naming the spot; a bill's line opens
- * that bill page section. A profile's spot has no address yet. */
+/** Link to the public page where the request would appear. */
 export function wherePlacement(
   type: RequestType,
   bill: { bill_key: string; number: string } | null,
-  profileName: string | null,
+  profile: FormState['profile'],
   position: Position | null,
-): { line: string; href: string | null } | null {
+): { line: string; href: string; placement?: string } | null {
   if (type === 'print') return null;
-  if (type === 'profile_video')
-    return profileName ? { line: profileName + ' profile', href: null } : null;
+  if (type === 'profile_video') {
+    if (!profile?.name) return null;
+    const candidate = profile.kind === 'candidate';
+    const path = candidate ? 'candidates' : 'legislators';
+    const ref = candidate ? profile.id : profile.slug || profile.id;
+    return {
+      line: profile.name + ' profile',
+      href: 'https://alethical.com/' + path + '/' + encodeURIComponent(ref) + '#policy-ads',
+      placement: candidate
+        ? 'In Policy ads, above Request a paid ad'
+        : 'In Policy ads, after Chief-Authored Bills',
+    };
+  }
   if (!bill) return null;
   const written = type === 'bill_written';
   const line =
@@ -168,6 +178,7 @@ export interface FormState {
   profile: {
     kind: 'legislator' | 'candidate';
     id: string;
+    slug?: string;
     name: string;
     line: string;
   } | null;
