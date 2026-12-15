@@ -818,12 +818,16 @@ def get_bill_by_key(db: Session, bill_key: str):
             bill = db.scalar(
                 select(Bill).where(Bill.session_id == current[0], *same_number)
             )
+            now = db.get(LegislativeSession, current[0])
             if bill is None:
                 bill = db.scalar(
                     select(Bill)
                     .join(LegislativeSession, LegislativeSession.id == Bill.session_id)
                     .where(
                         LegislativeSession.session_type == SessionType.regular,
+                        # Never a future Legislature loaded ahead of its term.
+                        LegislativeSession.jurisdiction_id == now.jurisdiction_id,
+                        LegislativeSession.session_number <= now.session_number,
                         *same_number,
                     )
                     .order_by(LegislativeSession.year_start.desc())
