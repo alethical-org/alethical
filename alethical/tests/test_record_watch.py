@@ -502,3 +502,38 @@ def test_review_of_broken_lists_does_not_hide_next_failure(db, select_jobs):
     assert result["status"] == "failed"
     assert not result["review_required"]
     assert result["reason"] == "source_check_failed"
+
+
+def test_first_attempt_history_is_read_once_then_forgotten_on_completion(
+    db, select_jobs
+):
+    from sqlalchemy import event
+
+    job = select_jobs("fcc")["fcc"]
+    _turn(db, job, started_at=PAST, code=75)
+    reads = []
+    history = {}
+
+    def capture(connection, cursor, statement, parameters, context, executemany):
+        if "min(source_refresh_attempt.started_at)" in statement.lower():
+            reads.append(statement)
+
+    engine = db.get_bind()
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        record_watch.assess_record_watch(db, now=NOW, history=history)
+        assert history["initial"][job.name] == PAST
+        _turn(db, job, started_at=NOW, code=75)
+        record_watch.assess_record_watch(
+            db, now=NOW + timedelta(seconds=30), history=history
+        )
+        assert history["initial"][job.name] == PAST
+        assert len(reads) == 1
+        _turn(db, job, started_at=NOW + timedelta(minutes=1))
+        record_watch.assess_record_watch(
+            db, now=NOW + timedelta(minutes=2), history=history
+        )
+        assert job.name not in history["initial"]
+        assert len(reads) == 1
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
