@@ -132,6 +132,20 @@ def _is_confirmation_template(template: str, *, with_code: bool) -> bool:
     )
 
 
+def _template_difference(name: str, live: object, tracked: str | None) -> str:
+    """Say which part of a live email differs and where, without quoting either."""
+    if not isinstance(live, str) or tracked is None:
+        return f"{name} is missing"
+    at = next(
+        (i for i, (a, b) in enumerate(zip(live, tracked)) if a != b),
+        min(len(live), len(tracked)),
+    )
+    return (
+        f"{name} first differs at character {at} "
+        f"(live {len(live)} characters, tracked {len(tracked)})"
+    )
+
+
 def _is_signup_or_code_template(template: str, *, legacy_confirmation: bool) -> bool:
     """Both provider mail types use the requested flow. Existing clients keep their path."""
     guard = (
@@ -1531,20 +1545,30 @@ class Checker:
                 and bool(expected_subjects)
             )
             subject = expected_subjects[0] if expected_subjects else None
-            live_templates_match = (
-                tracked_templates_valid
-                and config.get("mailer_subjects_confirmation") == subject
-                and config.get("mailer_templates_confirmation_content")
-                == confirmation_template
-                and config.get("mailer_subjects_magic_link") == subject
-                and config.get("mailer_templates_magic_link_content")
-                == magic_link_template
-            )
+            differences = [
+                _template_difference(name, config.get(key), tracked)
+                for name, key, tracked in (
+                    ("confirmation subject", "mailer_subjects_confirmation", subject),
+                    (
+                        "confirmation body",
+                        "mailer_templates_confirmation_content",
+                        confirmation_template,
+                    ),
+                    ("magic-link subject", "mailer_subjects_magic_link", subject),
+                    (
+                        "magic-link body",
+                        "mailer_templates_magic_link_content",
+                        magic_link_template,
+                    ),
+                )
+                if config.get(key) != tracked
+            ]
             self.record_hidden(
                 confirmation_row,
-                bool(live_templates_match),
-                "live confirmation or magic-link subject/body does not match its "
-                "tracked email",
+                tracked_templates_valid and not differences,
+                "live email does not match its tracked copy: " + "; ".join(differences)
+                if differences
+                else "the tracked email templates are missing or invalid",
             )
         else:
             confirmation_template = config.get("mailer_templates_confirmation_content")
