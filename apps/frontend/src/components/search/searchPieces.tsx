@@ -1211,6 +1211,7 @@ export function NoResults({
           label={`See ${newLegislature.previousYears} bills`}
           pill
           fullWidth={false}
+          clears={false}
           onPress={newLegislature.onShowPrevious}
         />
       ) : (
@@ -1245,12 +1246,15 @@ function ClearButton({
   accessibilityLabel,
   pill,
   fullWidth,
+  clears = true,
   onPress,
 }: {
   label: string;
   accessibilityLabel?: string;
   pill: boolean;
   fullWidth: boolean;
+  /** False for a button that opens other bills rather than removing filters. */
+  clears?: boolean;
   onPress: () => void;
 }) {
   const [hovered, hover] = useHover();
@@ -1267,7 +1271,7 @@ function ClearButton({
         hovered && styles.clearBtnHover,
       ]}
     >
-      <X size={15} color={t.colors.white} strokeWidth={2.2} />
+      {clears ? <X size={15} color={t.colors.white} strokeWidth={2.2} /> : null}
       <Text style={styles.clearBtnText}>{label}</Text>
     </Pressable>
   );
