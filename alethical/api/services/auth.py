@@ -137,9 +137,13 @@ def get_supabase_auth_service():
     if dev_auth_token:
         # Fail closed: a static dev bypass token must never be active against the
         # production database. Refuse to start rather than silently accept it (#97).
-        if os.environ.get("ALETHICAL_DATABASE_TARGET") == "production":
+        # Railway sets RAILWAY_ENVIRONMENT_NAME on every deploy, so the hosted API
+        # refuses the token even when ALETHICAL_DATABASE_TARGET is not set there.
+        if os.environ.get(
+            "ALETHICAL_DATABASE_TARGET"
+        ) == "production" or os.environ.get("RAILWAY_ENVIRONMENT_NAME"):
             raise RuntimeError(
-                "ALETHICAL_DEV_AUTH_TOKEN must not be set when "
+                "ALETHICAL_DEV_AUTH_TOKEN must not be set on Railway or when "
                 "ALETHICAL_DATABASE_TARGET=production"
             )
         services.append(LocalDevAuthService(token=dev_auth_token))
