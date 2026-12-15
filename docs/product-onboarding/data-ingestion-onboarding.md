@@ -230,11 +230,10 @@ does not change any bill fact. It immediately fetches all 3 official responses a
   to 24 successful ones.
 
 A bill first saved before its text existed holds a placeholder version named `current`. Once
-real text versions arrive the refresh removes that placeholder, unless a section, a search row
-or a bill summary still points at it: those links deliberately do not cascade, so the
-placeholder stays, no longer marked current. A summary's own current flag, not its version's,
-decides what a bill shows. Deleting the placeholder anyway failed the whole bill on every
-refresh.
+real text versions arrive the refresh removes that placeholder only when no section, search row
+or AI enrichment (a summary of any type) points at it; those links do not cascade, so a
+placeholder they point at stays, no longer marked current. An AI enrichment's own current flag,
+not its version's, decides what a bill shows.
 
 The future scheduled refresh
 ([#1323](https://github.com/alethical-org/alethical/issues/1323)) owns turning that
@@ -398,8 +397,15 @@ votes need dedicated adapters (User-Agent `Alethical Vote Backfill/0.1`):
 
   A unanimous roll call prints no "negative" list, so its yes list ends where the roll call
   ends ("So the …", "The motion …", the next bill number or the next "The roll was called"),
-  never at the next roll call's "negative" heading. A page is read bill by bill first, so 2
-  roll calls with the same tally on 1 page each stay with their own bill.
+  never at the next roll call's "negative" heading. One of those words inside a Rule 40 note
+  (a senator casting votes for absent colleagues) can end a list early; the list then fails the
+  tally check and the roll call goes to review, so the cut fails safe.
+
+  Only the bill's own passages of the journal are read: from a mention of its number to the next
+  bill's number, starting on the action's page and widening back up to 2 pages. Only a roll call
+  with the action's own tally is a candidate. A same-tally roll call of another bill, or the
+  bill's own amendment roll call, never becomes its passage vote; an action with no such
+  candidate stays unmatched for review.
 
 Names on a roll call resolve against the members who served in that chamber in that session.
 Service is recorded once per Legislature, on its regular session, so a special session with

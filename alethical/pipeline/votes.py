@@ -1014,7 +1014,20 @@ def _source_vote_for_action(
         pdf_url, internal_page = senate_pdf_for_page(
             action.journal_page, source_session=source_session
         )
-        for first_page in (internal_page, max(1, internal_page - 1)):
+        # Only this bill's own passages of the journal are read: the text from a
+        # mention of its number to the next bill's number. A roll call reached
+        # any other way can be another bill's vote with the same tally, and its
+        # names would be saved under this bill. The bill is usually named on the
+        # action's page or just before it, so the slice widens backwards by a
+        # page at a time; a roll call never found this way stays unmatched and
+        # goes to review, never to a guess. Only a roll call with the action's own
+        # tally is a candidate: a bill can hold an amendment roll call too, and
+        # the page and single-candidate matches below never compare tallies.
+        official_url = f"{pdf_url}#page={internal_page}"
+        for first_page in sorted(
+            {internal_page, max(1, internal_page - 1), max(1, internal_page - 2)},
+            reverse=True,
+        ):
             text_key = f"{pdf_url}#{first_page}-{internal_page + 1}"
             if text_key not in senate_cache:
                 senate_cache[text_key] = pdf_pages_text(
@@ -1023,11 +1036,7 @@ def _source_vote_for_action(
                     internal_page + 1,
                     source_session=source_session,
                 )
-            official_url = f"{pdf_url}#page={internal_page}"
-            # A page can hold 2 roll calls with the same tally for different bills,
-            # so read this bill's own passage of the page first and the whole page
-            # only when that finds nothing.
-            for candidates in (
+            vote = find_matching_vote(
                 [
                     replace(vote, journal_page=action.journal_page)
                     for vote in parse_senate_votes_scoped(
@@ -1036,16 +1045,15 @@ def _source_vote_for_action(
                         bill.file_number,
                         official_url,
                     )
+                    if (vote.yes_count, vote.no_count) == (yes_count, no_count)
                 ],
-                parse_senate_votes_from_pdf(
-                    senate_cache[text_key], action.journal_page, official_url
-                ),
-            ):
-                vote = find_matching_vote(
-                    candidates, action, yes_count, no_count, saved_event
-                )
-                if vote is not None:
-                    return vote
+                action,
+                yes_count,
+                no_count,
+                saved_event,
+            )
+            if vote is not None:
+                return vote
         return None
     if chamber.slug == "senate":
         index_key = f"__journal_index__{special_suffix or ''}"
@@ -1063,9 +1071,13 @@ def _source_vote_for_action(
                 pdf_url, source_session=source_session
             )
         return find_matching_vote(
-            parse_senate_votes_scoped(
-                senate_cache[pdf_url], bill.file_type, bill.file_number, pdf_url
-            ),
+            [
+                vote
+                for vote in parse_senate_votes_scoped(
+                    senate_cache[pdf_url], bill.file_type, bill.file_number, pdf_url
+                )
+                if (vote.yes_count, vote.no_count) == (yes_count, no_count)
+            ],
             action,
             yes_count,
             no_count,

@@ -12,6 +12,8 @@ import json
 import re
 from types import SimpleNamespace
 
+from pathlib import Path
+
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.engine import make_url
@@ -1356,6 +1358,165 @@ def test_senate_special_session_votes_come_from_that_session_s_journal(monkeypat
         senate_cache={},
     )
     assert vote is not None and vote.yes_count == 47
+
+
+_OTHER_BILLS_UNANIMOUS_PAGE = (
+    "H.F. No. 99 was read the third time and placed on its final passage.\n"
+    "The question was taken on the passage of the bill.\n"
+    "The roll was called, and there were yeas 2 and nays 0 as follows:\n"
+    "Those who voted in the affirmative were:\n"
+    "Boldon\nBahr\n"
+    "So the bill passed and its title was agreed to.\n"
+)
+
+
+@pytest.mark.parametrize("saved", [False, True])
+def test_senate_page_holding_only_another_bills_same_tally_matches_nothing(
+    monkeypatch, saved
+):
+    # SF 1075's action names page 100 and a 2-0 tally, but the pages read hold
+    # only H.F. 99's 2-0 roll call. Those names are H.F. 99's: they must never be
+    # saved under SF 1075, whether a roll call is already saved or not.
+    monkeypatch.setattr(
+        votes, "senate_pdf_for_page", lambda *_a, **_kw: ("https://example/j.pdf", 50)
+    )
+    pages = []
+
+    def read_pages(_url, first, last, **_kw):
+        pages.append((first, last))
+        return _OTHER_BILLS_UNANIMOUS_PAGE
+
+    monkeypatch.setattr(votes, "pdf_pages_text", read_pages)
+    action = SimpleNamespace(
+        roll_call_text="2-0",
+        journal_page="100",
+        action_at=datetime(2026, 3, 16, tzinfo=UTC),
+        action_text="Third reading Passed",
+    )
+    vote = votes._source_vote_for_action(
+        action,
+        SimpleNamespace(bill_key="94-2026-SF1075", file_type="SF", file_number=1075),
+        SimpleNamespace(slug="senate"),
+        source_session=None,
+        house_cache={},
+        senate_cache={},
+        saved_event=SimpleNamespace(
+            occurred_at=action.action_at, motion_text="Passage of the bill"
+        )
+        if saved
+        else None,
+    )
+    assert vote is None
+    # The search widened back 2 pages looking for the bill before giving up.
+    assert pages == [(50, 51), (49, 51), (48, 51)]
+
+
+def test_senate_bill_named_a_page_earlier_still_finds_its_own_roll_call(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        votes, "senate_pdf_for_page", lambda *_a, **_kw: ("https://example/j.pdf", 50)
+    )
+    own = (
+        "S.F. No. 1075 was read the third time and placed on its final passage.\n"
+        "The question was taken on the passage of the bill.\n"
+    )
+    roll_call = (
+        "The roll was called, and there were yeas 2 and nays 0 as follows:\n"
+        "Those who voted in the affirmative were:\n"
+        "Abeler\nAnderson\n"
+        "So the bill passed and its title was agreed to.\n"
+    )
+    monkeypatch.setattr(
+        votes,
+        "pdf_pages_text",
+        lambda _url, first, _last, **_kw: (
+            _OTHER_BILLS_UNANIMOUS_PAGE + roll_call
+            if first == 50
+            else own + roll_call + _OTHER_BILLS_UNANIMOUS_PAGE
+        ),
+    )
+    vote = votes._source_vote_for_action(
+        SimpleNamespace(
+            roll_call_text="2-0",
+            journal_page="100",
+            action_at=datetime(2026, 3, 16, tzinfo=UTC),
+            action_text="Third reading Passed",
+        ),
+        SimpleNamespace(bill_key="94-2026-SF1075", file_type="SF", file_number=1075),
+        SimpleNamespace(slug="senate"),
+        source_session=None,
+        house_cache={},
+        senate_cache={},
+    )
+    assert vote is not None
+    assert vote.affirmative_names == ["Abeler", "Anderson"]
+    assert vote.journal_page == "100"
+    assert vote.official_url == "https://example/j.pdf#page=50"
+
+
+def test_real_unanimous_journal_page_reads_each_roll_call_at_its_own_length():
+    # Senate Journal 2026, page 8540: S.F. 4171 passed 67-0 (no negative list,
+    # then a Rule 40 note), followed by S.F. 1943 at 41-26. Reading on to the
+    # next roll call's negative list once made the 67-0 list 108 names long.
+    page = (
+        Path(__file__).parent / "fixtures" / "senate-journal-2026-page-8540.txt"
+    ).read_text()
+    parsed = parse_senate_votes_from_pdf(page, "8540", "https://example/j.pdf")
+    assert [
+        (v.yes_count, v.no_count, len(v.affirmative_names), len(v.negative_names))
+        for v in parsed
+    ] == [(67, 0, 67, 0), (41, 26, 41, 26)]
+    assert parsed[0].affirmative_names[-1] == "Xiong"
+    scoped = parse_senate_votes_scoped(page, "SF", 4171, "https://example/j.pdf")
+    assert [(v.yes_count, len(v.affirmative_names)) for v in scoped] == [(67, 67)]
+
+
+@pytest.mark.parametrize("saved", [False, True])
+def test_senate_bill_roll_call_with_another_tally_is_never_its_passage(
+    monkeypatch, saved
+):
+    # S.F. 10's own passage of the journal holds only a 1-1 amendment roll call;
+    # its passage action says 64-0. The amendment's names must not be saved as
+    # the passage vote, whether a roll call is already saved or not.
+    monkeypatch.setattr(
+        votes, "senate_pdf_for_page", lambda *_a, **_kw: ("https://example/j.pdf", 50)
+    )
+    monkeypatch.setattr(
+        votes,
+        "pdf_pages_text",
+        lambda *_a, **_kw: (
+            "S.F. No. 10 was read the third time.\n"
+            "Senator Abeler moved to amend S.F. No. 10 as follows:\n"
+            "The question was taken on the adoption of the amendment.\n"
+            "The roll was called, and there were yeas 1 and nays 1 as follows:\n"
+            "Those who voted in the affirmative were:\n"
+            "Abeler\n"
+            "Those who voted in the negative were:\n"
+            "Bahr\n"
+            "The motion did not prevail. So the amendment was not adopted.\n"
+        ),
+    )
+    action = SimpleNamespace(
+        roll_call_text="64-0",
+        journal_page="100",
+        action_at=datetime(2026, 3, 16, tzinfo=UTC),
+        action_text="Third reading Passed",
+    )
+    vote = votes._source_vote_for_action(
+        action,
+        SimpleNamespace(bill_key="94-2026-SF10", file_type="SF", file_number=10),
+        SimpleNamespace(slug="senate"),
+        source_session=None,
+        house_cache={},
+        senate_cache={},
+        saved_event=SimpleNamespace(
+            occurred_at=action.action_at, motion_text="Passage of the bill"
+        )
+        if saved
+        else None,
+    )
+    assert vote is None
 
 
 def test_a_tied_tally_goes_to_passage_only_for_a_passage_action():
