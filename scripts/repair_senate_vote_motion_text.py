@@ -31,12 +31,12 @@ the same guard (the row still holds the new motion).
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
 import json
-from pathlib import Path
 import re
 import sys
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import requests
@@ -49,6 +49,7 @@ from alethical.pipeline.source_record_clearing import stage_source_clearing
 from alethical.pipeline.votes import (
     USER_AGENT,
     ParsedVote,
+    legislature_number,
     parse_senate_votes_from_pdf,
     parse_senate_votes_scoped,
     pdf_full_text,
@@ -126,9 +127,10 @@ def _journal_votes(
     journal page.
     """
     special_suffix = special_session_suffix(bill.bill_key)
+    legislature = legislature_number(bill.bill_key) or 94
     if action.journal_page and special_suffix is None:
         pdf_url, internal_page = senate_pdf_for_page(
-            action.journal_page, source_session=source
+            action.journal_page, legislature=legislature, source_session=source
         )
         text = pdf_pages_text(
             pdf_url,
@@ -142,7 +144,9 @@ def _journal_votes(
             parse_senate_votes_scoped(text, bill.file_type, bill.file_number, page_url),
             pdf_url,
         )
-    index = senate_journal_index(source_session=source, special_suffix=special_suffix)
+    index = senate_journal_index(
+        source_session=source, special_suffix=special_suffix, legislature=legislature
+    )
     pdf_url = senate_pdf_for_date(action.action_at, journal_index=index)
     if not pdf_url:
         return [], [], None

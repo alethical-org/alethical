@@ -1316,7 +1316,90 @@ def test_a_special_session_bill_asks_the_house_for_its_own_session(monkeypatch):
         house_cache={},
         senate_cache={},
     )
-    assert asked == []  # an unknown session is refused, never sent to 302
+    # A session the House does not list is refused, never sent to 302.
+    assert not [url for url in asked if "Details" in url]
+
+
+_HOUSE_SESSIONS_PAGE = (
+    Path(__file__).parent / "fixtures" / "house-votes-sessions-2026-12-15.html"
+).read_text()
+
+
+def test_house_vote_session_keys_are_read_from_the_house_session_list():
+    """The real house.mn.gov/votes page: its heading and search script name the
+    current session's key, and each other session is a linked summary."""
+    sessions = votes.house_vote_sessions(_HOUSE_SESSIONS_PAGE)
+    assert sessions["2025 - 2026 regular session"] == "302"
+    assert sessions["2025 special session"] == "304"
+    assert sessions["2020 first special session"] == "252"
+    assert votes.house_session_label("2027") == "2027 - 2028 Regular Session"
+    assert votes.house_session_label("2028") == "2027 - 2028 Regular Session"
+    assert votes.house_session_label("2027s1") == "2027 Special Session"
+
+
+def test_a_95th_legislature_bill_reaches_both_chambers_own_vote_sources(
+    monkeypatch,
+):
+    """2027 bills must reach the 95th Legislature's House session key, Senate
+    journal page lookup and Senate journal list; the 94th's sources would match
+    nothing, or another bill with the same number."""
+    page_2027 = (
+        _HOUSE_SESSIONS_PAGE.replace(
+            "2025 - 2026 Regular Session</h2>", "2027 - 2028 Regular Session</h2>"
+        )
+        .replace("SessionKey: 302", "SessionKey: 306")
+        .replace(
+            '"/Votes/Details?SessionKey=" + 302', '"/Votes/Details?SessionKey=" + 306'
+        )
+    )
+    asked: list[str] = []
+
+    def get_text(url, **_kw):
+        asked.append(url)
+        return page_2027 if url == votes.HOUSE_VOTE_SESSIONS_URL else "<main></main>"
+
+    monkeypatch.setattr(votes, "get_text", get_text)
+    action = SimpleNamespace(
+        roll_call_text="68-65",
+        journal_page="140",
+        action_at=datetime(2027, 3, 1, tzinfo=UTC),
+        action_text="Third reading Passed",
+    )
+    for part in ("2027", "2028"):
+        votes._source_vote_for_action(
+            action,
+            SimpleNamespace(bill_key=f"95-{part}-HF1", file_type="HF", file_number=1),
+            SimpleNamespace(slug="house"),
+            source_session=None,
+            house_cache={},
+            senate_cache={},
+        )
+        assert "SessionKey=306" in asked[-1] and "BillNumber=HF0001" in asked[-1]
+
+    lookups: list[int] = []
+
+    def page_lookup(_page, *, legislature, source_session=None):
+        lookups.append(legislature)
+        return "https://www.senate.mn/journals/2027-2028/2027030101.pdf", 5
+
+    monkeypatch.setattr(votes, "senate_pdf_for_page", page_lookup)
+    monkeypatch.setattr(votes, "pdf_pages_text", lambda *_a, **_kw: "")
+    monkeypatch.setattr(votes, "parse_senate_votes_scoped", lambda *_a, **_kw: [])
+    votes._source_vote_for_action(
+        action,
+        SimpleNamespace(bill_key="95-2027-SF1", file_type="SF", file_number=1),
+        SimpleNamespace(slug="senate"),
+        source_session=None,
+        house_cache={},
+        senate_cache={},
+    )
+    assert lookups == [95]
+
+    asked.clear()
+    votes.senate_journal_index(legislature=95)
+    assert asked == [
+        "https://www.senate.mn/journals/journal_list.php?display_ls_year=95"
+    ]
 
 
 def test_senate_special_session_votes_come_from_that_session_s_journal(monkeypatch):

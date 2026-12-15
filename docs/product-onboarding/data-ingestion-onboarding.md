@@ -372,9 +372,12 @@ votes need dedicated adapters (User-Agent `Alethical Vote Backfill/0.1`):
   (HTML) → parses `"N YEA and M Nay"` plus affirmative/negative name tables. Each session has
   its own key (`HOUSE_VOTE_SESSION_KEYS` in `alethical/pipeline/votes.py`): 302 for the
   2025–2026 regular session and 304 for the 2025 special session. Asking a special-session bill
-  under 302 returns no roll call, and a session with no key is refused rather than guessed.
+  under 302 returns no roll call. A session missing from that table is looked up by name on
+  `https://www.house.mn.gov/votes/` ("2027 - 2028 Regular Session", "2027 Special Session"),
+  whose heading and search script carry the current session's key and whose links carry every
+  other session's; a session the House does not list yet is refused rather than guessed.
 - **Senate:** two hops —
-  1. `GET https://www.senate.mn/api/journal/gotopage?page={p}&ls=94` → JSON with
+  1. `GET https://www.senate.mn/api/journal/gotopage?page={p}&ls={legislature}` → JSON with
      `fileBiennium`, `filename`, `internal_page`.
   2. Download `https://www.senate.mn/journals/{biennium}/{filename}.pdf`, extract
      text with the **`pdftotext` CLI** (poppler — a system dependency), then
@@ -383,6 +386,10 @@ votes need dedicated adapters (User-Agent `Alethical Vote Backfill/0.1`):
   A special session has its own journal (`2025060901_ss1.pdf`) whose page numbers start again
   at 1, so the page lookup above cannot reach it. A special-session roll call is found in that
   day's journal instead, from the Senate's journal list filtered to the session's `_ss` files.
+
+  Journal page numbers start again with each Legislature, so both the page lookup (`ls`) and the
+  journal list (`journal_list.php?display_ls_year=`) take the number from the bill's own key: 94
+  for `94-2026-SF1`, 95 for `95-2027-SF1`.
 
   The `senate.mn` addresses answer with a permanent redirect to `www.mnsenate.gov`; the page
   API, the journal list and the PDFs all resolve through it. The largest 2026 journal PDF is
@@ -1410,7 +1417,9 @@ just pipeline local --write --allow-writes     # commit after review
    limiter.
 5. **`local` vs `production` targets** — `--target production` writes to Supabase.
    Always dry-run first.
-6. **Session is hardcoded to 94th/2025** in multiple places.
+6. **Check every source address names the bill's own Legislature.** The vote sources take
+   it from the bill key; a new adapter that hard-codes one Legislature attaches another
+   Legislature's same-numbered bill or finds nothing after the next election.
 7. **Do not add a content-hash "nothing changed" shortcut to campaign finance.** The
    Board's export shuffles its rows, so the same data hashes differently on every
    download; a byte-hash shortcut would republish the whole set every run, renumber

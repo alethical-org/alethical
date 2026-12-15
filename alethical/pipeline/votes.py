@@ -337,13 +337,21 @@ def get_text(
 
 
 def senate_pdf_for_page(
-    journal_page: str, *, source_session: Any | None = None
+    journal_page: str,
+    *,
+    legislature: int = 94,
+    source_session: Any | None = None,
 ) -> tuple[str, int]:
+    """The journal PDF and its internal page for a page of 1 Legislature's journal.
+
+    Page numbers run on through a Legislature's 2 years and start again with the
+    next one, so the lookup names the Legislature (``ls``) the bill belongs to.
+    """
     page = journal_page.lower().replace("a", "").replace("c", "")
     source = source_session or requests
     payload = source.get(
         "https://www.senate.mn/api/journal/gotopage",
-        params={"page": page, "ls": "94"},
+        params={"page": page, "ls": str(legislature)},
         headers={"User-Agent": USER_AGENT},
         timeout=TIMEOUT_SECONDS,
     )
@@ -387,14 +395,91 @@ def pdf_pages_text(
         return result.stdout
 
 
-SENATE_JOURNAL_LIST_URL = (
-    "https://www.senate.mn/journals/journal_list.php?display_ls_year=94"
-)
+def senate_journal_list_url(legislature: int = 94) -> str:
+    """The Senate's list of 1 Legislature's journals (93 lists 2023-2024)."""
+    return (
+        f"https://www.senate.mn/journals/journal_list.php?display_ls_year={legislature}"
+    )
+
 
 # The House vote site's key for each session of the 94th Legislature, read off the
 # session list on house.mn.gov/votes. A special session has its own key, and asking
 # the regular session's key for a special-session bill returns no vote at all.
+# A session missing here is read from that same list (``house_vote_session_key``).
 HOUSE_VOTE_SESSION_KEYS = {"2025": "302", "2026": "302", "2025s1": "304"}
+HOUSE_VOTE_SESSIONS_URL = "https://www.house.mn.gov/votes/"
+_ORDINALS = "first second third fourth fifth sixth seventh eighth ninth tenth".split()
+
+
+def legislature_number(bill_key: str) -> int | None:
+    """The Legislature a bill key belongs to: '95-2027-HF1' -> 95."""
+    match = re.match(r"(\d{2,3})-", str(bill_key))
+    return int(match.group(1)) if match else None
+
+
+def house_session_label(session_part: str) -> str | None:
+    """The House vote site's name for a bill key's session part.
+
+    '2027' and '2028' -> '2027 - 2028 Regular Session'; '2027s1' -> '2027 Special
+    Session'. Even years belong to the Legislature that began the year before.
+    """
+    match = re.fullmatch(r"(\d{4})(?:s(\d+))?", session_part)
+    if not match:
+        return None
+    year, special = int(match.group(1)), match.group(2)
+    if special is None:
+        start = year if year % 2 else year - 1
+        return f"{start} - {start + 1} Regular Session"
+    return f"{year} Special Session"
+
+
+def house_vote_sessions(html_text: str) -> dict[str, str]:
+    """Each session name on house.mn.gov/votes mapped to its key.
+
+    The page names the current session in its heading and uses its key in its own
+    search script; every other session is a link to ``/Votes/Summary/<key>``.
+    """
+    sessions = {
+        normalize_space(label).casefold(): key
+        for key, label in re.findall(
+            r'href="/Votes/Summary/(\d+)"[^>]*>\s*([^<]+?)\s*</a>', html_text, re.I
+        )
+    }
+    heading = re.search(r'id="PageHeader"[^>]*>\s*([^<]+?)\s*<', html_text, re.I)
+    current = re.findall(r"SessionKey:\s*(\d+)", html_text)
+    if heading and current and len(set(current)) == 1:
+        sessions.setdefault(normalize_space(heading.group(1)).casefold(), current[0])
+    return sessions
+
+
+def house_vote_session_key(
+    bill_key: str, *, cache: dict[str, Any], source_session: Any | None = None
+) -> str | None:
+    """The House vote site's key for this bill's session, or None when the site
+    does not list that session yet. A first special session is also accepted
+    under the "First Special Session" name the site has used before."""
+    part = legislature_session_part(bill_key)
+    if part in HOUSE_VOTE_SESSION_KEYS:
+        return HOUSE_VOTE_SESSION_KEYS[part]
+    label = house_session_label(part)
+    if label is None:
+        return None
+    if "__house_sessions__" not in cache:
+        cache["__house_sessions__"] = house_vote_sessions(
+            get_text(HOUSE_VOTE_SESSIONS_URL, source_session=source_session)
+        )
+    sessions = cache["__house_sessions__"]
+    names = [label]
+    special = re.fullmatch(r"(\d{4})s(\d+)", part)
+    if special and 1 <= int(special.group(2)) <= len(_ORDINALS):
+        ordinal = _ORDINALS[int(special.group(2)) - 1].title()
+        names = (
+            [label, f"{special.group(1)} {ordinal} Special Session"]
+            if special.group(2) == "1"
+            else [f"{special.group(1)} {ordinal} Special Session"]
+        )
+    keys = {sessions[name.casefold()] for name in names if name.casefold() in sessions}
+    return keys.pop() if len(keys) == 1 else None
 
 
 def legislature_session_part(bill_key: str) -> str:
@@ -415,7 +500,10 @@ def special_session_suffix(bill_key: str) -> str | None:
 
 
 def senate_journal_index(
-    *, source_session: Any | None = None, special_suffix: str | None = None
+    *,
+    source_session: Any | None = None,
+    special_suffix: str | None = None,
+    legislature: int = 94,
 ) -> dict[str, str]:
     """Map each session day 'YYYYMMDD' to its Senate journal PDF URL.
 
@@ -425,7 +513,9 @@ def senate_journal_index(
     keeps only that special session's journals; without it they are left out,
     so a regular-session day never resolves to a special-session file.
     """
-    html_text = get_text(SENATE_JOURNAL_LIST_URL, source_session=source_session)
+    html_text = get_text(
+        senate_journal_list_url(legislature), source_session=source_session
+    )
     index: dict[str, str] = {}
     for href in re.findall(r'href="([^"]*\.pdf)"', html_text, flags=re.I):
         name = href.rsplit("/", 1)[-1]
@@ -978,22 +1068,23 @@ def _source_vote_for_action(
     chamber: Any,
     *,
     source_session: Any | None,
-    house_cache: dict[str, list[ParsedVote]],
+    house_cache: dict[str, Any],
     senate_cache: dict[str, Any],
     saved_event: Any | None = None,
 ) -> ParsedVote | None:
-    # The House and Senate endpoints below are the current 94th Legislature
-    # sources. Refuse another session instead of silently attaching a same-number
-    # current vote to an older bill.
-    if not str(bill.bill_key).startswith("94-"):
+    # Every source below is addressed by the bill's own Legislature and session,
+    # so a same-number bill of another session never lends this one its vote. A
+    # session the source does not list yet matches nothing.
+    legislature = legislature_number(bill.bill_key)
+    if legislature is None:
         return None
     counts = parse_roll_call(action.roll_call_text)
     if counts is None:
         return None
     yes_count, no_count = counts
     if chamber.slug == "house":
-        session_key = HOUSE_VOTE_SESSION_KEYS.get(
-            legislature_session_part(bill.bill_key)
+        session_key = house_vote_session_key(
+            bill.bill_key, cache=house_cache, source_session=source_session
         )
         if session_key is None:
             return None
@@ -1024,7 +1115,7 @@ def _source_vote_for_action(
     special_suffix = special_session_suffix(bill.bill_key)
     if chamber.slug == "senate" and action.journal_page and special_suffix is None:
         pdf_url, internal_page = senate_pdf_for_page(
-            action.journal_page, source_session=source_session
+            action.journal_page, legislature=legislature, source_session=source_session
         )
         # Only this bill's own passages of the journal are read: the text from a
         # mention of its number to the next bill's number. A roll call reached
@@ -1068,10 +1159,12 @@ def _source_vote_for_action(
                 return vote
         return None
     if chamber.slug == "senate":
-        index_key = f"__journal_index__{special_suffix or ''}"
+        index_key = f"__journal_index__{legislature}{special_suffix or ''}"
         if index_key not in senate_cache:
             senate_cache[index_key] = senate_journal_index(
-                source_session=source_session, special_suffix=special_suffix
+                source_session=source_session,
+                special_suffix=special_suffix,
+                legislature=legislature,
             )
         pdf_url = senate_pdf_for_date(
             action.action_at, journal_index=senate_cache[index_key]
