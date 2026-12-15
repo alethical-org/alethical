@@ -21,7 +21,7 @@ Each prints JSON with `checked_at`, `published: false`, and `results` containing
 `source`, `status`, `detail`, source-specific `evidence`, and a stable
 `finding_key`. The key excludes daily election countdowns and public JavaScript
 filenames so the same mapping review does not become a new daily finding. Exit 0 means the
-check passed or the next review is not due; 1 means a source was unavailable;
+check passed, the next review is not due, or the check is idle; 1 means a source was unavailable;
 2 means review is required. The shared scheduler must preserve those meanings,
 retain the JSON, and group unchanged findings rather than opening daily duplicate
 issues. A successful source check is not a new publication date.
@@ -34,7 +34,14 @@ issues. A successful source check is not a new publication date.
   proves a safe map replacement.
 - Candidates: daily. Read the public MyBallot application and its main script,
   requiring the street and polling-place request contract used by Alethical.
-  Warn 60 days before the approved election ends and continue warning after it.
+  Require review only inside the 60 days before the approved election. After
+  election day the check reports `idle` (exit 0) with the finding "election
+  <id> has passed; no later supported election is published", so the job stops
+  holding review. The public app publishes no election list: an election ID
+  appears only in an address's polling-place answer, which this check never
+  requests, so `later_elections` stays empty. Choosing the next supported
+  election is a reviewed code change to `SUPPORTED_ELECTION`
+  (`alethical/api/services/candidate_lookup.py`), never automatic.
   This uses no resident address, calls no address-based API, and claims neither
   statewide candidate completeness nor working results for an individual address.
   A new election ID/date still requires official evidence and review.

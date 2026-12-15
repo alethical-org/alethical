@@ -106,13 +106,63 @@ def test_ballot_check_uses_no_address_and_warns_before_election_ends():
     assert result.evidence["days_until_election"] == 27
     assert all("?" not in url for url in seen)
     assert (
-        checks.check_ballot_contract(election, date(2026, 11, 4), fetch).status
+        checks.check_ballot_contract(election, date(2026, 11, 3), fetch).status
         == "review_required"
     )
     assert (
         checks.check_ballot_contract(election, date(2026, 8, 1), fetch).status
         == "unchanged"
     )
+
+
+def test_ballot_check_idles_after_election_day_without_choosing_the_next():
+    def fetch(url):
+        if url == checks.BALLOT_HOME:
+            return b'<script src="main-ABC123.js"></script>'
+        return b"/api/Streets/GetStreets /api/PollingPlaceData/GetPollingPlaceData prodAddressRangeId ElectionId"
+
+    election = {"id": "8334", "date": "2026-11-03"}
+    for today in (date(2026, 11, 4), date(2026, 12, 15), date(2027, 6, 1)):
+        result = checks.check_ballot_contract(election, today, fetch)
+        assert result.status == "idle"
+        assert result.detail == (
+            "election 8334 has passed; no later supported election is published"
+        )
+        assert result.evidence["later_elections"] == []
+        # Daily countdowns do not make a new finding while idle.
+        assert (
+            result.document()["finding_key"]
+            == checks.check_ballot_contract(
+                election, date(2026, 11, 5), fetch
+            ).document()["finding_key"]
+        )
+    # A broken contract still reports, election passed or not.
+    assert (
+        checks.check_ballot_contract(
+            election, date(2026, 12, 15), lambda _: b"<html>Loading</html>"
+        ).status
+        == "unavailable"
+    )
+
+
+def test_idle_ballot_check_does_not_hold_the_candidates_job(monkeypatch):
+    from scripts import check_supporting_sources as script
+
+    def fetch(url):
+        if url == checks.BALLOT_HOME:
+            return b'<script src="main-ABC123.js"></script>'
+        return b"/api/Streets/GetStreets /api/PollingPlaceData/GetPollingPlaceData prodAddressRangeId ElectionId"
+
+    monkeypatch.setattr("sys.argv", ["check", "--source", "candidates"])
+    monkeypatch.setattr(
+        script,
+        "check_ballot_contract",
+        lambda election, today: checks.check_ballot_contract(
+            {"id": "8334", "date": "2026-11-03"}, date(2026, 12, 15), fetch
+        ),
+    )
+    # 2 would hold the shared job for review; 0 lets it finish.
+    assert script.main() == 0
 
 
 def test_ballot_html_shell_is_not_proof_of_working_contract():

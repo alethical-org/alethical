@@ -264,19 +264,36 @@ def check_ballot_contract(
         return CheckResult("candidate-ballot", "unavailable", str(error))
     election_date = date.fromisoformat(election["date"])
     days_left = (election_date - today).days
+    evidence = {
+        "supported_election": election,
+        "days_until_election": days_left,
+        "script_url": main[0],
+        "scope": "Public app contract only; no address-based API response or statewide candidate completeness claim",
+    }
+    if days_left < 0:
+        # Choosing the next supported election is a human decision, so a passed
+        # election idles the check instead of holding review forever. The public
+        # app publishes no election list: an election id appears only in one
+        # address's polling-place answer, which this check never requests.
+        return CheckResult(
+            "candidate-ballot",
+            "idle",
+            f"election {election['id']} has passed; no later supported election is published",
+            {
+                **evidence,
+                "later_elections": [],
+                "later_elections_source": "The public ballot app exposes no election list without an address query",
+            },
+        )
+    # Review applies only inside the 60 days before a supported election.
     review = days_left <= 60
     return CheckResult(
         "candidate-ballot",
         "review_required" if review else "unchanged",
-        "Review the next official election mapping; the approved election is approaching or has ended"
+        "Review the next official election mapping; the approved election is approaching"
         if review
         else "Public ballot app exposes the supported request contract",
-        {
-            "supported_election": election,
-            "days_until_election": days_left,
-            "script_url": main[0],
-            "scope": "Public app contract only; no address-based API response or statewide candidate completeness claim",
-        },
+        evidence,
     )
 
 
