@@ -27,7 +27,7 @@ jobs:
       && github.actor == 'dependabot[bot]'
       && github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 90
     permissions:
       actions: write
       contents: write
@@ -65,13 +65,38 @@ jobs:
         id: metadata
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
 
-      - name: Queue the update to merge once every required check passes
+      # GitHub queues a pull request whose auto-merge this job's token sets only if
+      # its checks have already passed; set while they run, it never enters the
+      # queue. So wait for the 4 required checks on this commit, then queue it.
+      - name: Queue the update once every required check passes
         if: steps.metadata.outputs.update-type != 'version-update:semver-major'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: gh pr merge --auto --match-head-commit "$HEAD_SHA" "$PR_URL"
+        run: |
+          while :; do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/check-runs?per_page=100&filter=all" \
+              --paginate --slurp | jq -c '
+                ["changes","backend","frontend","description-checks"] as $names
+                | [.[].check_runs[] | select(.app.id == 15368)] as $runs
+                | [$names[] as $name
+                  | ([$runs[] | select(.name == $name)] | max_by(.id)) as $run
+                  | {name: $name, status: ($run.status // "missing"),
+                     conclusion: $run.conclusion}]')
+            if jq -e 'all(.[]; .status == "completed")' <<<"$state" >/dev/null; then
+              break
+            fi
+            sleep 30
+          done
+          echo "$state" | jq .
+          if jq -e 'all(.[]; .conclusion == "success" or
+              ((.name == "backend" or .name == "frontend") and .conclusion == "skipped"))' \
+              <<<"$state" >/dev/null; then
+            gh pr merge --auto --match-head-commit "$HEAD_SHA" "$PR_URL"
+          else
+            echo "A required check did not pass; left for a person." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Leave a major version change for a person
         if: steps.metadata.outputs.update-type == 'version-update:semver-major'
