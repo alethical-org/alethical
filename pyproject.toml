@@ -105,4 +105,7 @@ testpaths = ["alethical/tests"]
 pythonpath = ["."]
 
 [dependency-groups]
-dev = ["ruff==0.15.0"]
+dev = [
+    "pyyaml>=6.0.3,<7",
+    "ruff==0.15.0",
+]
