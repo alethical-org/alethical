@@ -554,6 +554,47 @@ describe('Legislation', () => {
     expect(text()).toContain('1 bill · 2025–26 session');
   });
 
+  it('says a new Legislature has no bills yet and links to the last one', async () => {
+    const sessions = [
+      {
+        slug: '95-2027-regular',
+        name: '95th Legislature (2027 - 2028) Regular Session',
+        is_current: true,
+        session_number: 95,
+        year_start: 2027,
+        year_end: 2028,
+      },
+      ...SESSIONS.map((session) => ({ ...session, is_current: false })),
+    ];
+    await renderLegislation('/bills', () => json([], 200, { total: 0 }), sessions);
+    expect(text()).toContain('No 2027–28 bills yet');
+    expect(text()).toContain('New bills show here as soon as we collect them');
+    expect(text()).not.toContain('No matching records');
+    const previous = [...container.querySelectorAll('button')].find(
+      (button) => button.textContent === 'See 2025–26 bills',
+    )!;
+    await act(async () => previous.click());
+    await settle();
+    expect(window.location.search).toContain('session=94-2025-regular');
+  });
+
+  it('keeps the no-match wording when a new Legislature is searched', async () => {
+    const sessions = [
+      {
+        slug: '95-2027-regular',
+        name: '95th Legislature (2027 - 2028) Regular Session',
+        is_current: true,
+        session_number: 95,
+        year_start: 2027,
+        year_end: 2028,
+      },
+      ...SESSIONS.map((session) => ({ ...session, is_current: false })),
+    ];
+    await renderLegislation('/bills?q=zzzz', () => json([], 200, { total: 0 }), sessions);
+    expect(text()).toContain('No matching records');
+    expect(text()).not.toContain('yet');
+  });
+
   it('builds the Session menu from the sessions the server serves, current first', async () => {
     await renderLegislation('/bills', () => json([LIST_ROW], 200, { total: 1 }));
     expect(requests).toContain(`${API}/api/v1/sessions`);

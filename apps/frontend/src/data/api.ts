@@ -1896,9 +1896,17 @@ export async function sendChatMessageToApi(
   return getChatSessionFromApi(accessToken, input.sessionId);
 }
 
-export async function askFromApi(question: string): Promise<AskAnswer> {
+export async function askFromApi(
+  question: string,
+  suggestion?: { billId: string; suggestionIndex: number },
+): Promise<AskAnswer> {
+  // A bill page's own question names its bill, so the answer stays on that bill
+  // after a newer Legislature becomes current.
   const response = await publicApiPost<DetailResponse<ApiAskAnswerPayload>>('/ask', {
     content: question,
+    ...(suggestion
+      ? { bill_id: suggestion.billId, suggestion_index: suggestion.suggestionIndex }
+      : {}),
   });
   return mapAskAnswerPayload(response.data);
 }

@@ -504,6 +504,10 @@ class SavedPlacePatchRequest(BaseModel):
 
 class AskClassifyRequest(BaseModel):
     content: str
+    # A bill page's own suggested question names its bill, so the answer stays on
+    # that bill whichever Legislature is current.
+    bill_id: str | None = None
+    suggestion_index: int | None = None
 
 
 class AskClassificationPayload(BaseModel):

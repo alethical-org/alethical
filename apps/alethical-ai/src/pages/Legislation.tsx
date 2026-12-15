@@ -33,6 +33,7 @@ import {
   sessionShortLabel,
   together,
   type BillListItem,
+  previousLegislatureSession,
   type ServedSession,
 } from './legislationRecords';
 import './legislation.css';
@@ -337,6 +338,11 @@ export function Legislation(_props: { match: RouteMatch }) {
   }
 
   const filtered = sessionValue !== '' || address.chamber !== '' || address.status !== '';
+  // A new Legislature holds no bills until its first are filed. With nothing
+  // searched or filtered, say so and point to the last Legislature's bills.
+  const previous = previousLegislatureSession(sessions.data ?? []);
+  const newLegislatureEmpty =
+    rows.length === 0 && !shownQuery && !filtered && shownSessionRecord?.is_current && previous;
   const copied = counts.data?.current_legislature_bills;
   const updated =
     copied?.state === 'reported' && copied.copied_at ? centralDateLabel(copied.copied_at) : null;
@@ -417,7 +423,26 @@ export function Legislation(_props: { match: RouteMatch }) {
                 {total !== null ? billCountLine(total, shownSessionLabel) : null}
                 {shownQuery && `${total === null ? '' : ' · '}Matching “${shownQuery}”`}
               </div>
-              {rows.length === 0 ? (
+              {rows.length === 0 && newLegislatureEmpty ? (
+                <>
+                  <Empty
+                    title={`No ${shownSessionLabel} bills yet`}
+                    next="New bills show here as soon as we collect them"
+                  />
+                  <button
+                    type="button"
+                    className="f-btn lg-previous-session"
+                    onClick={() =>
+                      setAddress({
+                        session: newLegislatureEmpty.slug,
+                        page: '1',
+                      })
+                    }
+                  >
+                    See {sessionShortLabel(newLegislatureEmpty)} bills
+                  </button>
+                </>
+              ) : rows.length === 0 ? (
                 <Empty title="No matching records" next="Try another name or bill number" />
               ) : (
                 <>
