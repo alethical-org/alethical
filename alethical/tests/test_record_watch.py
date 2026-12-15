@@ -476,3 +476,18 @@ def test_campaign_sample_is_read_only_and_review_is_not_failure(
     definitions = select_jobs("campaign-money", runner.CHECK_JOB)
     _turn(db, definitions["campaign-money"], started_at=NOW, code=0)
     assert record_alarm.observe(now=NOW + timedelta(minutes=1)) == set()
+
+
+def test_review_of_broken_lists_does_not_hide_next_failure(db, select_jobs):
+    name = "campaign-discovery"
+    job = replace(runner.jobs(NOW)[name], review_exit=2)
+    select_jobs(**{name: job})
+    _turn(db, job, code=2, finding={"status": "board_list_broken"})
+    assert _feed(record_watch.assess_record_watch(db, now=NOW), name)["review_required"]
+    _turn(db, job, started_at=NOW, code=1)
+    result = _feed(
+        record_watch.assess_record_watch(db, now=NOW + timedelta(minutes=1)), name
+    )
+    assert result["status"] == "failed"
+    assert not result["review_required"]
+    assert result["reason"] == "source_check_failed"

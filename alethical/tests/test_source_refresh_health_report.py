@@ -404,3 +404,23 @@ def test_temporary_monitor_failure_recovers_before_notifying(monkeypatch):
     )
     monkeypatch.setattr(httpx, "get", lambda *args, **kwargs: next(outcomes))
     assert report.monitor_problems() == []
+
+
+def test_board_outage_names_only_known_lists_and_never_repeats_remote_details():
+    entry = row(
+        "campaign-discovery",
+        finding={
+            "status": "board_list_broken",
+            "unread_lists": {
+                "candidate-reports": "board_view_broken",
+                "pcf-reports": "private text",
+                "private action": "unreadable",
+            },
+        },
+    )
+    body = report.packet([entry])[0]
+    assert "candidate-reports" in body and "pcf-reports" in body
+    assert "private" not in body
+    assert "does not mean no reports were filed" in body
+    entry["finding"]["unread_lists"] = None
+    assert "candidate-reports" not in report.packet([entry])[0]

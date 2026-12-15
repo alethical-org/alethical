@@ -300,6 +300,18 @@ def packet(report: list[dict]) -> tuple[str, str, bool]:
             if detail := public_detail(result):
                 lines.append(f"  - {detail}")
         lines.extend(finding_lines(finding))
+        if row["name"] == "campaign-discovery" and isinstance(
+            unread := finding.get("unread_lists"), dict
+        ):
+            from alethical.pipeline.campaign_finance_refresh import LIST_ACTIONS
+
+            missing = [name for name in LIST_ACTIONS if name in unread]
+            if missing:
+                lines.append(
+                    "  - Could not read these Board lists at the last reported check: "
+                    + ", ".join(missing)
+                    + ". This does not mean no reports were filed."
+                )
         if row["name"] == "record-monitor-unavailable":
             lines.append(
                 "  - Check the hosted API and recent collection starts. The independent "
