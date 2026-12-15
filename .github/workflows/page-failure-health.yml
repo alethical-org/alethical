@@ -18,12 +18,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           persist-credentials: false
           clean: false
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: ".python-version"
       - name: Record setup coverage gap
@@ -35,7 +35,7 @@ jobs:
           from pathlib import Path
           Path("page-failure-health.json").write_text(json.dumps(empty_collection(datetime.now(timezone.utc), 12)) + "\n")
           PY_EVIDENCE
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
       - name: Test bounded collection and privacy offline
@@ -55,7 +55,7 @@ jobs:
             --hours 12 --output page-failure-health.json
       - name: Retain aggregate evidence even when collection fails
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: page-failure-health-${{ github.run_id }}-${{ github.run_attempt }}
           path: page-failure-health.json

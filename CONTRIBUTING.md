@@ -383,10 +383,14 @@ one arrives:
   stopped trimming its saved cache, and `actions/setup-node` v5 started caching
   automatically. [#677](https://github.com/alethical-org/alethical/pull/677) is
   the worked example of what that review looks like.
-- **`astral-sh/setup-uv` is pinned to an exact release on purpose** (`@v9.0.0`,
-  not `@v9`). Upstream stopped publishing floating major tags as supply-chain
-  hardening, so `@v9` does not resolve. The `prune-cache: true` beside it is also
-  deliberate, holding the pre-v9 cache size. Don't "simplify" either.
+- **Every outside workflow tool is locked to one exact commit**, with its release
+  written beside it: `uses: actions/checkout@<40-character commit> # v7.0.1`. A
+  release label such as `@v7` can be moved to other code by the tool's owner; a
+  commit cannot. Dependabot updates the commit and the note together. Locked tools
+  get no Dependabot alerts, so `scripts/check_workflow_tool_advisories.py` looks
+  each release up in GitHub's public advisory list every Monday, and its tests fail
+  any tool asked for by a label. `astral-sh/setup-uv` keeps `prune-cache: true`,
+  holding the pre-v9 cache size; don't "simplify" it.
 - **The tell that a retirement is underway** is a run-log line reading
   `Node.js NN is deprecated. The following actions target Node.js NN but are being
   forced to run on Node.js NN+4`. If you see it, the grace period has already started.
@@ -398,8 +402,11 @@ and ignore that schedule entirely.
 
 - **Alerts and automatic security fixes are on.** Each ecosystem keeps a separate
   `applies-to: security-updates` group so alert-driven fixes arrive together.
-  GitHub's update helper never merges its own changes; the required checks and a
-  reviewed merge still apply. Current alerts are on
+  Ordinary updates are proposed only once a release is 7 days old (`cooldown`);
+  security fixes are not delayed. `.github/workflows/dependabot-accept.yml` queues
+  every Dependabot proposal except a major version change into the merge queue, so
+  it merges only after every required check passes on top of current `main`. A
+  major version change waits for a person. Current alerts are on
   [GitHub's security page](https://github.com/alethical-org/alethical/security/dependabot).
 - **Known package vulnerabilities block release.** The required `changes` job checks
   every locked Python and JavaScript package, including development tools and Python

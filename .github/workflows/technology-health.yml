@@ -21,29 +21,33 @@ jobs:
     runs-on: ubuntu-latest
     # The production proof may wait out an API deploy before it runs.
     timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+      issues: write
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v9.0.0
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
         with:
           version: 0.12.5
           enable-cache: true
           prune-cache: true
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: ".python-version"
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.33.0
 
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 
@@ -63,12 +67,45 @@ jobs:
           python scripts/check_technology_health.py --security-only
           --report "$GITHUB_STEP_SUMMARY"
 
+      # Workflow tools are locked to exact commits, which switches off GitHub's
+      # Dependabot alerts for them; this weekly lookup in GitHub's public
+      # advisory list replaces those alerts.
+      - name: Check workflow tools against GitHub's public warnings
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/check_workflow_tool_advisories.py --report "$GITHUB_STEP_SUMMARY"
+
+      # A failed scheduled run only emails whoever last edited this file, so a
+      # finding becomes an owned GitHub issue instead. Comments on the open
+      # issue rather than filing duplicates; uses the built-in token only.
+      - name: Open or update an issue when the review finds a problem
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Technology and security review found a problem"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" \
+              --body "Still finding a problem as of this run: $RUN_URL"
+          else
+            body=$(printf '%s\n\n%s\n\n%s' \
+              "**Net:** The scheduled review of our software versions and public security warnings found something that needs an owner: a security warning for a package or workflow tool we use, a tool not locked to an exact copy, or an available update. The run summary lists each finding." \
+              "**Next step:** open $RUN_URL, read the summary, then fix the finding (upgrade, patch with a recorded check in docs/operations/technology-health.md, or record why it does not apply). Close this issue when the next run passes." \
+              "Auto-filed by \`.github/workflows/technology-health.yml\`.")
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
+              --label dependencies --body "$body"
+          fi
+
   pillow-upstream:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Recheck the Pillow advisory directly for a fixed release
         env:
