@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { installBrowserAccount } from './browser-account.mjs';
-import { chromium } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
 import { createServer } from 'vite';
 
 const BILL_KEY = '94-2026-HF5162';
@@ -14,6 +14,12 @@ const NEW_ID = '99999999-9999-4999-8999-999999999999';
 const IN_REVIEW = '11111111-1111-4111-8111-111111111111';
 const LIVE = '22222222-2222-4222-8222-222222222222';
 const WRITTEN = '33333333-3333-4333-8333-333333333333';
+const AD_TEXT = 'Ad text shown on Alethical.com';
+const OK_LINE =
+  'Before approving, get the buyer’s approval by email for the exact ad text and video, if included';
+const RESTART_LINE = 'Changing approved ad text or video starts a new review';
+const PRICING_LINE =
+  'Alethical will contact you about pricing and payment and review the complete ad before publication';
 
 const CITABLE = {
   bill_key: BILL_KEY,
@@ -205,7 +211,41 @@ const isQueue = (url) =>
 
 const saved = (id, extra = {}) => ({ data: adminView(id, extra) });
 
-test('The profile link follows the chosen person even when a bill is added', async (t) => {
+test('Fresh requests start with only 4 unselected types', async (t) => {
+  const { browser, origin } = await openBrowser(t);
+  const { page } = await stubbedPage(browser, origin);
+  await page.goto(origin + '/policy-ads/new');
+  const choices = page.getByRole('radiogroup', { name: 'Request an ad' }).getByRole('radio');
+  await expect(choices).toHaveCount(4);
+  assert.deepEqual(await choices.evaluateAll((inputs) => inputs.map((input) => input.checked)), [
+    false,
+    false,
+    false,
+    false,
+  ]);
+  await expect(page.locator('form')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Submit request' })).toHaveCount(0);
+});
+
+async function checkBillRequirements(page, kind, selected) {
+  const requirements = page.getByRole('region', { name: `${kind} requirements` });
+  await expect(requirements.getByRole('heading')).toHaveText(`${kind} requirements`);
+  const bill = [
+    'Address a specific provision of the selected bill',
+    'Match factual claims to the cited bill version, including conditions, exceptions and effective dates',
+  ];
+  const paid = kind === 'Ad';
+  await expect(requirements.getByRole('listitem')).toHaveText([
+    ...(selected ? bill : []),
+    paid
+      ? 'Preserve the original meaning of quotes and edited clips'
+      : 'Preserve the original meaning of quotes',
+    'If you make predictions, present them as possible outcomes',
+    ...(paid ? ['Identify who pays for the ad'] : []),
+  ]);
+}
+
+test('Clearing a selected profile restores search and keeps the optional bill and draft', async (t) => {
   const { browser, origin } = await openBrowser(t);
   const { page, writes } = await stubbedPage(browser, origin, {
     answer: (_, path, body, url) => {
@@ -219,11 +259,25 @@ test('The profile link follows the chosen person even when a bill is added', asy
   });
   await page.goto(origin + '/policy-ads/new');
   await page.getByRole('radio', { name: /candidate or legislator profile/ }).check();
-  const search = page.getByRole('searchbox', { name: 'Candidate or legislator profile' });
+  const profileName = { name: 'Candidate or legislator profile', exact: true };
+  const profile = page
+    .getByRole('searchbox', profileName)
+    .or(page.getByRole('textbox', profileName));
+  const message = page.getByLabel('What do you want to say?');
+  const billName = { name: 'Bill this ad is about (optional)', exact: true };
+  const bill = page.getByRole('searchbox', billName).or(page.getByRole('textbox', billName));
   const where = page.getByRole('region', { name: 'Where it will appear' });
-  assert.equal(await where.count(), 0);
-  await search.fill('Example');
-  await page.getByRole('button', { name: /Sam Example/ }).click();
+  await expect(where).toHaveCount(0);
+  await expect(profile).toHaveAttribute('placeholder', 'Search by name');
+  await expect(bill).toHaveAttribute('placeholder', 'Search by bill number or title');
+  await checkBillRequirements(page, 'Ad', false);
+  await profile.fill('Example');
+  await page.getByRole('button', { name: /Sam Example/ }).press('Enter');
+  await expect(profile).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Clear profile' })).toBeFocused();
+  await expect(profile).toHaveValue(/^Sam Example/);
+  await expect(profile).not.toBeEditable();
   const link = where.getByRole('link');
   assert.equal(
     await link.getAttribute('href'),
@@ -232,19 +286,94 @@ test('The profile link follows the chosen person even when a bill is added', asy
   assert.equal(await link.getAttribute('target'), '_blank');
   await where.getByText('In Policy ads, above Request a paid ad', { exact: true }).waitFor();
   await noSidewaysScroll(page, 'Candidate placement');
-  await search.fill('Example');
+  await message.fill('This is my draft.');
+  await bill.fill('5162');
+  await page.getByRole('button', { name: /HF 5162/ }).press('Enter');
+  await expect(bill).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Clear bill' })).toBeFocused();
+  await checkBillRequirements(page, 'Ad', true);
+  await page.getByRole('button', { name: 'Clear profile' }).click();
+  await expect(profile).toHaveValue('');
+  await expect(profile).toBeFocused();
+  await expect(profile).toBeEditable();
+  await expect(where).toHaveCount(0);
+  await expect(bill).toHaveValue(/^HF 5162/);
+  await expect(message).toHaveValue('This is my draft.');
+  await profile.fill('Example');
   await page.getByRole('button', { name: /Jo Example/ }).click();
-  await page.getByRole('searchbox', { name: /bill number or title/ }).fill('5162');
-  await page.getByRole('button', { name: /HF 5162/ }).click();
+  await expect(profile).toHaveValue(/^Jo Example/);
   assert.equal(
     await link.getAttribute('href'),
     'https://alethical.com/legislators/jo-example#policy-ads',
   );
   await where.getByText('In Policy ads, after Chief-Authored Bills', { exact: true }).waitFor();
   await noSidewaysScroll(page, 'Legislator placement');
+  await page.getByRole('button', { name: 'Clear bill' }).click();
+  await checkBillRequirements(page, 'Ad', false);
+  assert.equal(
+    await link.getAttribute('href'),
+    'https://alethical.com/legislators/jo-example#policy-ads',
+  );
   await page.getByRole('radio', { name: 'Print ad' }).check();
   assert.equal(await where.count(), 0);
+  await expect(page.getByPlaceholder('Search by bill number or title')).toHaveCount(0);
+  await checkBillRequirements(page, 'Ad', false);
+  const sponsor = page.getByLabel('Sponsor type');
+  await expect(sponsor.locator('option:checked')).toHaveText('Choose');
+  await page.getByLabel('What do you want to say?').fill('Please read our ad.');
+  await page.getByLabel('Paid for by').fill('Example PAC');
+  await page.getByLabel('Email').fill('ads@example.org');
+  await page.getByRole('button', { name: 'Submit request' }).click();
+  await expect(sponsor).toBeFocused();
   assert.equal(writes.length, 0);
+});
+
+test('A profile request never silently drops a bill with no citable sections', async (t) => {
+  const { browser, origin } = await openBrowser(t);
+  let failBill = true;
+  const { page, writes } = await stubbedPage(browser, origin, {
+    answer: (method, path, body, url) => {
+      if (path === '/finance/people' && url.searchParams.get('type') === 'candidates')
+        return {
+          data: { rows: [{ kind: 'candidate', name: 'Sam Example', id: 'abc123' }], total: 1 },
+        };
+      if (failBill && path === `/finance/policy-ads/bills/${BILL_KEY}`) return { status: 503 };
+      if (path === `/finance/policy-ads/bills/${BILL_KEY}`)
+        return { data: { ...CITABLE, versions: [{ ...CITABLE.versions[0], sections: [] }] } };
+      if (method === 'POST') return saved(NEW_ID);
+      if (path === `/finance/policy-ads/requests/${NEW_ID}`) return saved(NEW_ID);
+    },
+  });
+  await page.goto(origin + '/policy-ads/new');
+  await page.getByRole('radio', { name: /candidate or legislator profile/ }).check();
+  await page.getByPlaceholder('Search by name').fill('Sam');
+  await page.getByRole('button', { name: /Sam Example/ }).click();
+  await page.getByPlaceholder('Search by bill number or title').fill('5162');
+  await page.getByRole('button', { name: /HF 5162/ }).click();
+  const retry = page.getByRole('button', { name: 'Try again' });
+  await expect(retry).toBeVisible();
+  await expect(page.getByText(/We don’t have sections/)).toHaveCount(0);
+  failBill = false;
+  await retry.click();
+  await page.getByText('As introduced · May 17, 2026').waitFor();
+  await page.getByRole('radio', { name: 'Support this bill' }).check();
+  await page.getByLabel('What do you want to say?').fill('Please keep this draft');
+  await page.getByLabel('Sponsor type').selectOption('pac');
+  await page.getByLabel('Paid for by').fill('Example PAC');
+  await page.getByLabel('Email').fill('ads@example.org');
+  const submit = page.getByRole('button', { name: 'Submit request' });
+  await submit.click();
+  await expect(page.getByPlaceholder('Search by bill number or title')).toBeFocused();
+  await expect(page.getByText(/Clear the bill to continue/)).toBeVisible();
+  assert.equal(writes.length, 0);
+  await page.getByRole('button', { name: 'Clear bill' }).click();
+  await expect(page.getByLabel('What do you want to say?')).toHaveValue('Please keep this draft');
+  await submit.click();
+  await page.waitForURL(`**/policy-ads/${NEW_ID}**`);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].body.bill, undefined);
+  assert.equal(writes[0].body.profile.id, 'abc123');
 });
 
 test('A video ad on a bill sends its bill, section, sponsor and private contact', async (t) => {
@@ -257,24 +386,24 @@ test('A video ad on a bill sends its bill, section, sponsor and private contact'
   });
   await page.goto(origin + '/policy-ads/new?from=%2Fpolicy-ads');
   await page.getByRole('heading', { name: 'Request an ad' }).waitFor();
-  assert.equal(
-    await page.getByRole('radio', { name: 'Video ad on a bill page' }).isChecked(),
-    true,
-  );
+  await page.getByRole('radio', { name: 'Video ad on a bill page' }).check();
+  await expect(page.getByLabel('Sponsor type').locator('option:checked')).toHaveText('Choose');
   await page
     .getByText('Have a finished video or supporting files? We’ll email you to collect them.')
     .waitFor();
-  await page.getByText('Alethical will contact you about price and payment').waitFor();
+  await expect(
+    page.getByRole('region', { name: 'Ad requirements' }).getByText(PRICING_LINE, { exact: true }),
+  ).toBeVisible();
+  await checkBillRequirements(page, 'Ad', false);
 
   // Submitting before choosing a bill keeps the reader on the bill field.
   await page.getByRole('button', { name: 'Submit request' }).click();
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'ra-bill');
   assert.equal(writes.length, 0);
 
-  await page
-    .getByRole('searchbox', { name: 'Search the legislation index by bill number or title' })
-    .fill('5162');
+  await page.getByRole('searchbox', { name: 'Bill this ad is about', exact: true }).fill('5162');
   await page.getByRole('button', { name: /HF 5162/ }).click();
+  await checkBillRequirements(page, 'Ad', true);
   await page.getByLabel('Cited section').waitFor();
   await page.getByText('As introduced · May 17, 2026').waitFor();
   await page.getByLabel('Cited section').selectOption('2');
@@ -330,15 +459,15 @@ test('A written position sends its author and no payer, and a refusal keeps what
   await page.goto(origin + '/policy-ads/new');
   await page.getByRole('radio', { name: 'Written position on a bill (no video)' }).check();
   await page.getByText('Have supporting files? We’ll email you to collect them.').waitFor();
-  assert.equal(
-    await page.getByText('Alethical will contact you about price and payment').count(),
-    0,
-  );
+  await checkBillRequirements(page, 'Position', false);
+  await expect(page.getByText(PRICING_LINE)).toHaveCount(0);
   assert.equal(await page.getByLabel('Paid for by').count(), 0);
+  await expect(page.getByLabel('Sponsor type')).toHaveCount(0);
   await page
-    .getByRole('searchbox', { name: 'Search the legislation index by bill number or title' })
+    .getByRole('searchbox', { name: 'Bill you support or oppose', exact: true })
     .fill('HF 5162');
   await page.getByRole('button', { name: /HF 5162/ }).click();
+  await checkBillRequirements(page, 'Position', true);
   await page.getByRole('radio', { name: 'Supports' }).check();
   await page.getByLabel('What do you want to say?').fill('We support Section 1.');
   await page.getByLabel('Name', { exact: true }).fill('Sam Example');
@@ -375,6 +504,12 @@ test('Revising a request resubmits it against the revision the buyer saw', async
   await page.goto(origin + `/policy-ads/new?revise=${IN_REVIEW}&from=%2Fpolicy-ads`);
   await page.getByRole('button', { name: 'Resubmit request' }).waitFor();
   assert.equal(await page.getByRole('radio', { name: 'Print ad' }).isDisabled(), true);
+  await expect(page.getByRole('radio', { name: 'Video ad on a bill page' })).toBeChecked();
+  await expect(page.getByLabel('Sponsor type')).toHaveValue('company');
+  await expect(
+    page.getByRole('textbox', { name: 'Bill this ad is about', exact: true }),
+  ).toHaveValue(/^HF 5162/);
+  await expect(page.getByRole('radio', { name: 'Support this bill' })).toBeChecked();
   assert.equal(await page.getByLabel('Email').inputValue(), 'ads@example.org');
   await page.getByLabel('What do you want to say?').fill('Section 1 caps rates at ten percent.');
   await page.getByRole('button', { name: 'Resubmit request' }).click();
@@ -382,6 +517,7 @@ test('Revising a request resubmits it against the revision the buyer saw', async
   assert.equal(writes.length, 1);
   assert.equal(writes[0].method, 'PUT');
   assert.equal(writes[0].body.expected_revision, 3);
+  assert.equal(writes[0].body.sponsor_type, 'company');
   assert.equal(writes[0].body.message, 'Section 1 caps rates at ten percent.');
 });
 
@@ -393,7 +529,7 @@ test('Policy ad reviews is Page not found for an account that is not an admin', 
   assert.equal(await page.getByText('Policy ad reviews').count(), 0);
 });
 
-test('Staff set public wording, approve a text-only video ad, and suspend a live one', async (t) => {
+test('Staff set public ad text, approve a text-only video ad, and suspend a live one', async (t) => {
   const { browser, origin } = await openBrowser(t);
   const live = adminView(
     LIVE,
@@ -473,12 +609,8 @@ test('Staff set public wording, approve a text-only video ad, and suspend a live
   await page.getByText('No video attached. This ad will appear as text only.').waitFor();
   await noSidewaysScroll(page, 'Policy ad reviews');
 
-  await page.getByLabel('Public wording', { exact: true }).fill('Ten percent cap');
-  await page
-    .getByText(
-      'Before approving, get the buyer’s OK on this exact wording and video by private email',
-    )
-    .waitFor();
+  await page.getByLabel(AD_TEXT, { exact: true }).fill('Ten percent cap');
+  await page.getByText(OK_LINE, { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Approve' }).click();
   await page.getByText('Approved', { exact: true }).first().waitFor();
   assert.deepEqual(
@@ -486,7 +618,12 @@ test('Staff set public wording, approve a text-only video ad, and suspend a live
     [
       [
         `/admin/policy-ads/requests/${IN_REVIEW}/prepare`,
-        { expected_revision: 1, public_message: 'Ten percent cap', video_file_id: null },
+        {
+          expected_revision: 1,
+          public_message: 'Ten percent cap',
+          video_file_id: null,
+          captions_file_id: null,
+        },
       ],
       [
         `/admin/policy-ads/requests/${IN_REVIEW}/review`,
@@ -495,16 +632,19 @@ test('Staff set public wording, approve a text-only video ad, and suspend a live
     ],
   );
   // Changing an approved ad that has not started reopens its review.
-  await page.getByLabel('Public wording', { exact: true }).fill('Ten percent cap, starting 2027');
-  await page.getByText('Changing approved wording or video starts a new review').waitFor();
+  await page.getByLabel(AD_TEXT, { exact: true }).fill('Ten percent cap, starting 2027');
+  await page.getByText(RESTART_LINE, { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Approve' }).waitFor();
 
   // A live ad is read only; staff can only suspend it.
   await page.getByRole('button', { name: /Example Coalition/ }).click();
   await page.getByRole('heading', { name: 'Example Coalition' }).waitFor();
   await page.getByText('Live wording').waitFor();
-  assert.equal(await page.getByLabel('Public wording', { exact: true }).count(), 0);
+  assert.equal(await page.getByLabel(AD_TEXT, { exact: true }).count(), 0);
   assert.equal(await page.getByRole('button', { name: 'Approve' }).count(), 0);
+  await expect(page.getByRole('button', { name: /(?:Attach|Replace|Remove) video/ })).toHaveCount(
+    0,
+  );
   await page.getByText('Call the front desk').waitFor();
   assert.equal(
     await page.getByRole('link', { name: /View on Alethical.com/ }).getAttribute('href'),
@@ -522,6 +662,145 @@ test('Staff set public wording, approve a text-only video ad, and suspend a live
     query: '',
     body: { expected_revision: 2, reason: 'The cited section was amended.' },
   });
+});
+
+test('Staff retry a private video preview and remove the video and captions before approving again', async (t) => {
+  const { browser, origin } = await openBrowser(t);
+  const video = { id: 'video-1', kind: 'video', filename: 'Example ad.mp4' };
+  const captions = {
+    id: 'captions-1',
+    kind: 'captions',
+    content_type: 'text/vtt',
+    filename: 'Example ad.vtt',
+  };
+  const mediaPath = '/signed-ad-preview.mp4';
+  const previewUrl = origin + mediaPath;
+  const captionsUrl = origin + '/signed-ad-preview.vtt';
+  const publicMessage = 'Ten percent cap';
+  const mediaReadPath = `/admin/policy-ads/files/${video.id}`;
+  const requestPath = `/admin/policy-ads/requests/${IN_REVIEW}`;
+  let failPreview = true;
+  let previewReads = 0;
+  let review = adminView(
+    IN_REVIEW,
+    { status: 'approved', approved_revision_number: 1 },
+    {
+      video_file: video,
+      prepared: {
+        public_message: publicMessage,
+        captions_file: captions,
+        prepared_at: '2026-12-09T16:00:00Z',
+      },
+    },
+  );
+  const { page, writes } = await stubbedPage(browser, origin, {
+    admin: true,
+    answer: (method, path, body) => {
+      if (path === mediaReadPath) {
+        previewReads += 1;
+        return failPreview ? { status: 503 } : { data: { url: previewUrl } };
+      }
+      if (path === `/admin/policy-ads/files/${captions.id}`) return { data: { url: captionsUrl } };
+      if (path === requestPath) return { data: review };
+      if (path === requestPath + '/prepare') {
+        // Match the API: captions require a video.
+        if (!body.video_file_id && body.captions_file_id) return { status: 422 };
+        review = {
+          ...review,
+          status: 'in_review',
+          revision_number: 2,
+          approved_revision_number: null,
+          current: {
+            ...review.current,
+            revision_number: 2,
+            video_file: body.video_file_id ? video : null,
+            prepared: {
+              ...review.current.prepared,
+              public_message: body.public_message,
+              captions_file: body.captions_file_id ? captions : null,
+            },
+          },
+        };
+        return { data: review };
+      }
+      if (path === requestPath + '/review') {
+        review = { ...review, status: 'approved', approved_revision_number: 2 };
+        return { data: review };
+      }
+    },
+  });
+  await page.route(isQueue, (route) => {
+    const status = new URL(route.request().url()).searchParams.get('status');
+    const items = review.status === status ? [review] : [];
+    return route.fulfill({ json: { data: items, total: items.length } });
+  });
+  await page.route(previewUrl, (route) =>
+    route.fulfill({
+      path: fileURLToPath(
+        new URL('../../frontend/public/media/hf-5162/access-to-credit.mp4', import.meta.url),
+      ),
+      contentType: 'video/mp4',
+    }),
+  );
+  await page.route(captionsUrl, (route) =>
+    route.fulfill({
+      body: 'WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nExample ad\n',
+      contentType: 'text/vtt',
+    }),
+  );
+  await page.goto(`${origin}/admin/policy-ads?request=${IN_REVIEW}`);
+  const approve = page.getByRole('button', { name: 'Approve', exact: true });
+  await expect(page.getByText('Couldn’t load the video preview')).toBeVisible();
+  const readsBeforeRetry = previewReads;
+  failPreview = false;
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  const player = page.locator('video[controls]');
+  await expect(player).toHaveAttribute('src', previewUrl);
+  await expect(player.locator('track[kind="captions"]')).toHaveAttribute('src', captionsUrl);
+  assert.ok(previewReads > readsBeforeRetry);
+  // A failed subtitle download must never look like a video without captions.
+  await player.locator('track').dispatchEvent('error');
+  await expect(page.getByText('Couldn’t load the video preview')).toBeVisible();
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(player.locator('track')).toHaveAttribute('src', captionsUrl);
+  await expect(approve).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Replace video' })).toBeVisible();
+  await page.getByRole('button', { name: 'Remove video' }).click();
+  await expect(player).toHaveCount(0);
+  await expect(
+    page.getByText('No video attached. This ad will appear as text only.'),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Attach video' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove video' })).toHaveCount(0);
+  await expect(page.getByText(RESTART_LINE, { exact: true })).toBeVisible();
+  await expect(page.getByLabel(AD_TEXT, { exact: true })).toHaveValue(publicMessage);
+  await approve.click();
+  await expect(approve).toHaveCount(0);
+  assert.deepEqual(
+    writes.map(({ path, body }) => [path, body]),
+    [
+      [
+        requestPath + '/prepare',
+        {
+          expected_revision: 1,
+          public_message: publicMessage,
+          video_file_id: null,
+          captions_file_id: null,
+        },
+      ],
+      [requestPath + '/review', { expected_revision: 2, action: 'approve' }],
+    ],
+  );
+  const readsBeforeReload = previewReads;
+  await page.reload();
+  await expect(
+    page.getByText('No video attached. This ad will appear as text only.'),
+  ).toBeVisible();
+  assert.equal(
+    previewReads,
+    readsBeforeReload,
+    'Reopening the saved request does not look up the removed video',
+  );
 });
 
 test('Staff request changes with a note the customer sees', async (t) => {
@@ -557,7 +836,7 @@ test('Staff request changes with a note the customer sees', async (t) => {
   await page.getByRole('heading', { name: 'Example Group' }).waitFor();
   await page.getByText('By Sam Example, Example Group').waitFor();
   assert.equal(await page.getByText('Paid for by').count(), 0);
-  assert.equal(await page.getByLabel('Public wording', { exact: true }).count(), 0);
+  assert.equal(await page.getByLabel(AD_TEXT, { exact: true }).count(), 0);
   await page.getByRole('button', { name: 'Request changes' }).click({ force: true });
   assert.equal(writes.length, 0, 'Request changes waits for a note');
   await page.getByLabel('Note the customer sees').fill('Please name the section.');
@@ -1072,9 +1351,6 @@ test('Staff decline with a reason: it leaves Waiting for review and the buyer se
   }
 });
 
-const OK_LINE =
-  'Before approving, get the buyer’s OK on this exact wording and video by private email';
-
 /** Whether the buyer-OK line shows directly above Approve: the very next element
  * holds the button, and the line ends above it. */
 async function okAboveApprove(page) {
@@ -1093,7 +1369,7 @@ async function okAboveApprove(page) {
   });
 }
 
-test('A paid ad’s Public wording starts empty until staff type it; a written position keeps its author’s words', async (t) => {
+test('Paid ad text starts empty for staff; a written position keeps its author’s words', async (t) => {
   const { browser, origin } = await openBrowser(t);
   const BUYER = 'Section 1 caps credit card interest at ten percent a year.';
   const STAFF = 'Ask your legislator about HF 5162’s ten percent cap.';
@@ -1142,12 +1418,12 @@ test('A paid ad’s Public wording starts empty until staff type it; a written p
     });
     await page.setViewportSize({ width, height: 900 });
 
-    // 1. A new paid ad: Public wording is empty, never the buyer's message,
+    // 1. A new paid ad: Ad text is empty, never the buyer's message,
     // and Approve stays unavailable.
     await page.goto(`${origin}/admin/policy-ads?request=${IN_REVIEW}`);
-    const wording = page.getByLabel('Public wording', { exact: true });
+    const wording = page.getByLabel(AD_TEXT, { exact: true });
     await wording.waitFor();
-    assert.equal(await wording.inputValue(), '', `${width}: Public wording starts empty`);
+    assert.equal(await wording.inputValue(), '', `${width}: Ad text starts empty`);
     await page.getByText(BUYER).first().waitFor();
     const approve = page.getByRole('button', { name: 'Approve', exact: true });
     assert.equal(await approve.getAttribute('aria-disabled'), 'true', `${width}: Approve waits`);
@@ -1158,7 +1434,7 @@ test('A paid ad’s Public wording starts empty until staff type it; a written p
       true,
       `${width}: the buyer-OK line sits above Approve`,
     );
-    await noSidewaysScroll(page, `Public wording at ${width}`);
+    await noSidewaysScroll(page, `Ad text at ${width}`);
     await shoot(page, `public-wording-empty-${width}`);
 
     // 2. Staff type the wording and save it with their decision; reopening
@@ -1172,16 +1448,17 @@ test('A paid ad’s Public wording starts empty until staff type it; a written p
       expected_revision: 1,
       public_message: STAFF,
       video_file_id: null,
+      captions_file_id: null,
     });
     await page.reload();
     await wording.waitFor();
     assert.equal(await wording.inputValue(), STAFF, `${width}: reopening shows the saved words`);
 
-    // 3. A written position has no Public wording: it publishes the author's
+    // 3. A written position has no Ad text: it publishes the author's
     // own words, and Approve is available.
     await page.goto(`${origin}/admin/policy-ads?request=${WRITTEN}`);
     await page.getByText(AUTHOR).first().waitFor();
-    assert.equal(await page.getByLabel('Public wording', { exact: true }).count(), 0);
+    assert.equal(await page.getByLabel(AD_TEXT, { exact: true }).count(), 0);
     assert.equal(
       await page.getByText(OK_LINE).count(),
       0,
