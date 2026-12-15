@@ -98,6 +98,26 @@ its notices and statements downloads carry no posting time. For these records th
 is measured from the first time our check saw the item, and a measured delay is a ceiling,
 never an exact figure.
 
+## Switch to a new Legislature
+
+On January 4, 2027, the first Monday in January, all terms of office end
+([Minnesota Constitution article VII, section 7](https://www.revisor.mn.gov/constitution/#article_7))
+and new terms begin. Once an official source lists the new members, the whole site
+switches to the 95th Legislature: legislator, committee and roster pages, and bill lists.
+Until an official source lists them, the site stays on the 94th.
+
+- **The 2027 bill list reads as empty** until the first bills are filed, with a link to
+  the 2025–2026 bills. The session convenes January 12, 2027. A bill filed early appears
+  as soon as it is collected.
+- **A failed load reads differently from "no bills yet".** An empty list means the source
+  has no bills; a failed load says the list could not be read.
+- **Links to 2025–2026 bills and legislators keep working.**
+
+The switch is not built. The current-session marker names the 94th Legislature's
+2025–2026 regular session, and the 95th is not current. The
+[bill cadence decision](../architecture/bill-refresh-cadence-decisions.md) owns when its
+checks start.
+
 ## Records
 
 Each record has 1 table. "Job" names the check in the job table. "Last check" is the last
@@ -113,7 +133,7 @@ automatic check before the stop above, in UTC, read December 15, 2026.
 | Target | 15 minutes in a release window |
 | Visible today | alethical.com shows 4,012 regular-session and 43 special-session bills. alethical.ai reads the same records |
 | Gap | 6,460 regular-session bills hidden for lack of a current summary (gap 1 above). The full-inventory check has no completed pass in the record kept since October 24 and failed on 22 of 251 tries in the last 7 days; the cause is open |
-| Year change | The 95th Legislature starts January 12, 2027. Its checks register once that date arrives |
+| Year change | The 95th Legislature convenes January 12, 2027 and its checks register once that date arrives. The site switches to it as [described above](#switch-to-a-new-legislature) |
 | Stops for a person | None |
 | Job | `bills-discovery-<session>`, `bills-<session>`, `bills-backdated-discovery-<session>` |
 | Last check | Discovery 21:21, full inventory 21:33 |
@@ -154,7 +174,7 @@ automatic check before the stop above, in UTC, read December 15, 2026.
 | How often we check | The roster file every 15 minutes; a full refresh every 4 hours |
 | Target | 4 hours |
 | Visible today | Legislator profiles, committee pages and legislator lookup, on both sites |
-| Year change | New members arrive with the 95th Legislature's roster. The roster PDF is the canonical list of who holds office |
+| Year change | Terms end January 4, 2027. The roster PDF is the canonical list of who holds office, and the site switches to the 95th Legislature once an official source lists its members ([described above](#switch-to-a-new-legislature)) |
 | Job | `roster-discovery`, `roster` |
 | Last check | 21:23 and 19:45 |
 
@@ -375,11 +395,12 @@ The FCC collection has 2 parts, and only the first runs on its own.
   totals, automatic identity or donor-proof approvals, recurring paid summaries and real
   user notifications** are separate approvals.
 
-## January 1 checks
+## Year-change checks
 
 | Record | What to check on January 1 |
 | --- | --- |
-| Bills | The 95th Legislature's sitting dates are in the legislative calendar and its jobs register on January 12, 2027 |
+| Bills | The 95th Legislature's sitting dates are in the legislative calendar and its jobs register on January 12, 2027; the bill list reads empty with a link to 2025–2026 until the first filing |
+| Roster and legislator pages | An official source lists the new members, and the site switches from January 4, 2027 |
 | Votes | The House session key for 2027 is added to the vote reader |
 | Sessions | The new session code is reviewed |
 | Campaign payments and totals | The year list extends to 2027 on its own; confirm 2027 rows appear |
