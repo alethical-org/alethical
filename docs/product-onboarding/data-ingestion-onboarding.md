@@ -229,6 +229,13 @@ does not change any bill fact. It immediately fetches all 3 official responses a
 - the chunk continues with its other bills, so 1 rejected bill does not undo up
   to 24 successful ones.
 
+A bill first saved before its text existed holds a placeholder version named `current`. Once
+real text versions arrive the refresh removes that placeholder, unless a section, a search row
+or a bill summary still points at it: those links deliberately do not cascade, so the
+placeholder stays, no longer marked current. A summary's own current flag, not its version's,
+decides what a bill shows. Deleting the placeholder anyway failed the whole bill on every
+refresh.
+
 The future scheduled refresh
 ([#1323](https://github.com/alethical-org/alethical/issues/1323)) owns turning that
 post-retry signal into a GitHub issue. A blank description is non-destructive: it
@@ -388,6 +395,15 @@ votes need dedicated adapters (User-Agent `Alethical Vote Backfill/0.1`):
   the journal's own "The question was taken on …" sentence, or, when that sentence only says
   "the adoption of the motion", the last whole "Senator X moved …" sentence before it. With
   neither, the saved motion is the official action text, never a stray line of the page.
+
+  A unanimous roll call prints no "negative" list, so its yes list ends where the roll call
+  ends ("So the …", "The motion …", the next bill number or the next "The roll was called"),
+  never at the next roll call's "negative" heading. A page is read bill by bill first, so 2
+  roll calls with the same tally on 1 page each stay with their own bill.
+
+Names on a roll call resolve against the members who served in that chamber in that session.
+Service is recorded once per Legislature, on its regular session, so a special session with
+no service of its own uses the regular session of the same Legislature, never another one.
 
 When 2 roll calls on 1 bill share a tally (HF 2 on 9 June 2025: a 34-33 appeal of the chair's
 ruling and a 34-33 passage), a passage action takes the 1 vote the journal labels as passage;

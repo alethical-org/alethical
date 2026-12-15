@@ -3694,9 +3694,9 @@ class MinnesotaIngestionPipeline:
         # carries no dependents. An older placeholder can still hold a section, a
         # search row or a bill summary, whose foreign keys deliberately do not
         # cascade: deleting it then fails the whole bill on every refresh. Leave
-        # such a row for the coordinated one-time cleanup (#531), already demoted
-        # by the current-flag reset above; a summary's own is_current flag, not the
-        # version's, decides what a bill shows.
+        # such a row in place, already demoted by the current-flag reset above; a
+        # summary's own is_current flag, not the version's, decides what a bill
+        # shows.
         if canonical.get("text_versions"):
             stale_current = self.db.scalar(
                 select(BillVersion).where(
