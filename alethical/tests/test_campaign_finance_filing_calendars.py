@@ -365,9 +365,9 @@ def test_a_seat_whose_calendar_is_not_transcribed_gets_no_date() -> None:
 def test_a_year_with_no_transcribed_calendar_is_unknown_rather_than_last_years_dates() -> (
     None
 ):
-    """Next year this file gets 4 new entries. Until it does, 2027 must answer unknown --
-    reusing 2026's dates would be a year wrong on every one."""
-    placed = place(year=2027, catalogued=[], as_of=date(2027, 3, 1))
+    """Each year's calendar is read from its own PDF. Until 2028's is, 2028 must answer
+    unknown -- reusing 2027's dates would be a year wrong on every one."""
+    placed = place(year=2028, catalogued=[], as_of=date(2028, 3, 1))
     assert placed.schedule_class is ScheduleClass.unknown
     assert placed.next_report is None
     assert "has not been transcribed" in placed.reason
