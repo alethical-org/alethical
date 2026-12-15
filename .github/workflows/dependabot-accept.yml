@@ -1,0 +1,46 @@
+name: Accept Dependabot updates
+
+# Dependabot proposes security fixes and routine updates, but a proposal nobody
+# accepts protects nothing: proposals sat open for months. This queues every
+# Dependabot proposal except a major version change to merge through the normal
+# merge queue, so it lands only after every required check passes on top of
+# current main. A major version change can break behaviour our checks do not
+# cover, so it waits for a person. Ordinary updates are already 7 days old when
+# proposed (`cooldown` in .github/dependabot.yml); security fixes are not delayed.
+
+on:
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: dependabot-accept-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  accept:
+    if: >-
+      github.repository == 'alethical-org/alethical'
+      && github.actor == 'dependabot[bot]'
+      && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Read what Dependabot changed
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      - name: Queue the update to merge once every required check passes
+        if: steps.metadata.outputs.update-type != 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: gh pr merge --auto --match-head-commit "$HEAD_SHA" "$PR_URL"
+
+      - name: Leave a major version change for a person
+        if: steps.metadata.outputs.update-type == 'version-update:semver-major'
+        run: echo "Major version change; not queued automatically." >> "$GITHUB_STEP_SUMMARY"

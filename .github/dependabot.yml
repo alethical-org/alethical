@@ -30,6 +30,11 @@ updates:
     directory: "/"
     schedule:
       interval: monthly
+    # Propose an ordinary update only once its release is 7 days old, so a
+    # hijacked release is usually caught and pulled first. Security fixes are
+    # never delayed by this.
+    cooldown:
+      default-days: 7
     groups:
       workflow-actions:
         update-types:
@@ -47,13 +52,19 @@ updates:
     labels:
       - ci
 
-  # astral-sh/setup-uv is pinned to an exact release in the workflows because
-  # upstream stopped publishing floating major tags; Dependabot follows exact
-  # tags, so that pin is covered here rather than left to go stale by hand.
+  # Every workflow tool, astral-sh/setup-uv included, is locked to one commit
+  # with its release noted beside it (`@<commit> # v9.0.0`). The github-actions
+  # entry above updates both together. Locked tools get no Dependabot alerts, so
+  # scripts/check_workflow_tool_advisories.py checks them weekly instead.
   - package-ecosystem: uv
     directory: "/"
     schedule:
       interval: monthly
+    # Propose an ordinary update only once its release is 7 days old, so a
+    # hijacked release is usually caught and pulled first. Security fixes are
+    # never delayed by this.
+    cooldown:
+      default-days: 7
     groups:
       python-dependencies:
         update-types:
@@ -78,6 +89,11 @@ updates:
     directory: "/"
     schedule:
       interval: monthly
+    # Propose an ordinary update only once its release is 7 days old, so a
+    # hijacked release is usually caught and pulled first. Security fixes are
+    # never delayed by this.
+    cooldown:
+      default-days: 7
     # Expo selects one tested set of Expo, React, React Native, and native
     # packages for each SDK. Dependabot compares each package in isolation and
     # mixed SDK 55 with SDK 57 in #1394. Leave routine version moves for these
@@ -157,6 +173,11 @@ updates:
     directory: "/docs/research/evidence/paradigm-2026-10-06"
     schedule:
       interval: monthly
+    # Propose an ordinary update only once its release is 7 days old, so a
+    # hijacked release is usually caught and pulled first. Security fixes are
+    # never delayed by this.
+    cooldown:
+      default-days: 7
     groups:
       research-dependencies:
         update-types:
@@ -178,6 +199,11 @@ updates:
     directory: "/"
     schedule:
       interval: monthly
+    # Propose an ordinary update only once its release is 7 days old, so a
+    # hijacked release is usually caught and pulled first. Security fixes are
+    # never delayed by this.
+    cooldown:
+      default-days: 7
     groups:
       container-images:
         update-types:
@@ -199,6 +225,11 @@ updates:
     directory: "/"
     schedule:
       interval: monthly
+    # Propose an ordinary update only once its release is 7 days old, so a
+    # hijacked release is usually caught and pulled first. Security fixes are
+    # never delayed by this.
+    cooldown:
+      default-days: 7
     groups:
       compose-images:
         update-types:

@@ -12,9 +12,10 @@ run the real `authenticate` over the claim shapes the library actually returns.
 dict branch is the live one; the attribute branch is a fallback and is covered
 too.
 
-The fail-closed guard that refuses the local dev token against production lives
-one layer up in the service factory and is already covered by
-`test_dev_auth_token_refused_when_target_is_production` in
+The fail-closed guard that refuses the local dev token against production or on
+Railway lives one layer up in the service factory and is already covered by
+`test_dev_auth_token_refused_when_target_is_production` and
+`test_dev_auth_token_refused_on_railway_without_a_database_target` in
 `alethical/tests/test_api_contract.py`; the factory tests here cover the rest of
 its branches without duplicating it.
 """

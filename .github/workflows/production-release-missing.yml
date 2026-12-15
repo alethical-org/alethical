@@ -127,7 +127,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The check diffs main's head against the commit production was built
           # from, which can be several commits back. A shallow clone has neither
@@ -136,7 +136,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -188,7 +188,7 @@ jobs:
       # against live production without opening an issue on the board.
       - name: Open or update the one issue when a merge is not reaching readers
         if: steps.check.outputs.status == '1' && github.ref_name == 'main'
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
             const fs = require('fs');
@@ -226,7 +226,7 @@ jobs:
       # a hand-run of this workflow.
       - name: Close the issue once readers have what main has
         if: steps.check.outputs.status == '0' && github.ref_name == 'main'
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
             const fs = require('fs');
