@@ -8,7 +8,7 @@ import re
 import subprocess
 import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Sequence
@@ -37,6 +37,7 @@ Chamber = schema.Chamber
 Legislator = schema.Legislator
 LegislativeSession = schema.LegislativeSession
 LegislatorServicePeriod = schema.LegislatorServicePeriod
+SessionType = schema.SessionType
 VoteEvent = schema.VoteEvent
 VoteRecord = schema.VoteRecord
 VoteValue = schema.VoteValue
@@ -629,6 +630,14 @@ def senate_motion_text(prefix: str) -> str | None:
     return _last_moved_sentence(text)
 
 
+# What follows a roll call's member lists: its result, the next motion or order of
+# business, another bill, or the next roll call.
+_SENATE_ROLL_CALL_END = (
+    r"So the|The motion|President|SPECIAL ORDER|S\.F\. No\.|H\.F\. No\."
+    r"|The roll was called"
+)
+
+
 def _parse_senate_vote_at(
     text: str,
     count_match: re.Match[str],
@@ -655,11 +664,17 @@ def _parse_senate_vote_at(
     if not affirmative_marker:
         return None
     affirmative_start = count_match.end() + affirmative_marker.end()
+    # A unanimous roll call prints no negative list, so the affirmative list must
+    # also stop where the roll call itself ends. Reading on to the next vote's
+    # negative list took the journal's following headings and the next roll
+    # call's names as yes votes: 61 yeas read as 124 names.
     affirmative_names, affirmative_end = names_between(
-        text, affirmative_start, r"Those who voted in the negative were:"
+        text,
+        affirmative_start,
+        rf"(Those who voted in the negative were:|{_SENATE_ROLL_CALL_END})",
     )
 
-    negative_marker = re.search(
+    negative_marker = re.match(
         r"Those who voted in the negative were:", text[affirmative_end:], flags=re.I
     )
     if not negative_marker:
@@ -667,9 +682,7 @@ def _parse_senate_vote_at(
     else:
         negative_start = affirmative_end + negative_marker.end()
         negative_names, _ = names_between(
-            text,
-            negative_start,
-            r"(So the|The motion|President|SPECIAL ORDER|S\.F\. No\.|H\.F\. No\.)",
+            text, negative_start, rf"({_SENATE_ROLL_CALL_END})"
         )
 
     return ParsedVote(
@@ -825,18 +838,39 @@ def build_legislator_index(
     # a member who served this session and later departed (resigned, died, lost
     # the seat) still cast real votes that must resolve. Filtering on is_current
     # dropped Hortman, Vang Her, and Schomacker, losing ~1 in 8 House records.
-    rows = db.scalars(
-        select(Legislator)
-        .join(
-            LegislatorServicePeriod,
-            LegislatorServicePeriod.legislator_id == Legislator.id,
+    def members(session_ids: list[Any]) -> list[Any]:
+        return list(
+            db.scalars(
+                select(Legislator)
+                .join(
+                    LegislatorServicePeriod,
+                    LegislatorServicePeriod.legislator_id == Legislator.id,
+                )
+                .where(
+                    LegislatorServicePeriod.chamber_id == chamber_id,
+                    LegislatorServicePeriod.session_id.in_(session_ids),
+                )
+                .distinct()
+            ).all()
         )
-        .where(
-            LegislatorServicePeriod.chamber_id == chamber_id,
-            LegislatorServicePeriod.session_id == session_id,
+
+    rows = members([session_id])
+    session = db.get(LegislativeSession, session_id) if not rows else None
+    if session is not None and session.session_type == SessionType.special:
+        # Service is recorded once per Legislature, on its regular session, and a
+        # special session sits with those same members. Without this every
+        # special-session name was unresolved, so all its roll calls were refused.
+        rows = members(
+            list(
+                db.scalars(
+                    select(LegislativeSession.id).where(
+                        LegislativeSession.jurisdiction_id == session.jurisdiction_id,
+                        LegislativeSession.session_number == session.session_number,
+                        LegislativeSession.session_type == SessionType.regular,
+                    )
+                ).all()
+            )
         )
-        .distinct()
-    ).all()
     index: dict[tuple[str, tuple[str, ...]], list[Any]] = {}
     for row in rows:
         for key in legislator_keys(row.full_name, row.sort_name):
@@ -989,19 +1023,29 @@ def _source_vote_for_action(
                     internal_page + 1,
                     source_session=source_session,
                 )
-            vote = find_matching_vote(
+            official_url = f"{pdf_url}#page={internal_page}"
+            # A page can hold 2 roll calls with the same tally for different bills,
+            # so read this bill's own passage of the page first and the whole page
+            # only when that finds nothing.
+            for candidates in (
+                [
+                    replace(vote, journal_page=action.journal_page)
+                    for vote in parse_senate_votes_scoped(
+                        senate_cache[text_key],
+                        bill.file_type,
+                        bill.file_number,
+                        official_url,
+                    )
+                ],
                 parse_senate_votes_from_pdf(
-                    senate_cache[text_key],
-                    action.journal_page,
-                    f"{pdf_url}#page={internal_page}",
+                    senate_cache[text_key], action.journal_page, official_url
                 ),
-                action,
-                yes_count,
-                no_count,
-                saved_event,
-            )
-            if vote is not None:
-                return vote
+            ):
+                vote = find_matching_vote(
+                    candidates, action, yes_count, no_count, saved_event
+                )
+                if vote is not None:
+                    return vote
         return None
     if chamber.slug == "senate":
         index_key = f"__journal_index__{special_suffix or ''}"

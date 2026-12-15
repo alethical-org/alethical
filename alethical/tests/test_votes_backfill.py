@@ -42,6 +42,7 @@ from alethical.pipeline.votes import (
     parse_senate_vote_from_pdf,
     parse_senate_votes_from_pdf,
     parse_senate_vote_scoped,
+    parse_senate_votes_scoped,
     reconcile_saved_votes,
     repair_incomplete_vote_records,
     resolve_name,
@@ -210,6 +211,47 @@ def test_parse_senate_vote_scoped_returns_none_when_bill_absent():
     assert parsed is None
 
 
+def test_unanimous_senate_roll_call_stops_at_its_own_end():
+    # A unanimous roll call prints no negative list. The yes list must end where
+    # the roll call ends, not run on into the next roll call's names (61 yeas
+    # once read as 124 names, so every such vote was refused as incomplete).
+    text = (
+        "S.F. No. 1075 was read the third time and placed on its final passage.\n"
+        "The question was taken on the passage of the bill.\n"
+        "The roll was called, and there were yeas 2 and nays 0 as follows:\n"
+        "Those who voted in the affirmative were:\n"
+        "Abeler\nAnderson\n"
+        "So the bill passed and its title was agreed to.\n"
+        "RECESS\n"
+        "REPORTS OF COMMITTEES\n"
+        "H.F. No. 99 was read the third time and placed on its final passage.\n"
+        "The roll was called, and there were yeas 1 and nays 1 as follows:\n"
+        "Those who voted in the affirmative were:\n"
+        "Boldon\n"
+        "Those who voted in the negative were:\n"
+        "Bahr\n"
+        "So the bill passed.\n"
+    )
+    parsed = parse_senate_votes_from_pdf(text, "100", "https://example/j.pdf")
+    assert [(v.yes_count, v.no_count) for v in parsed] == [(2, 0), (1, 1)]
+    assert parsed[0].affirmative_names == ["Abeler", "Anderson"]
+    assert parsed[0].negative_names == []
+    assert parsed[1].affirmative_names == ["Boldon"]
+    assert parsed[1].negative_names == ["Bahr"]
+
+    # Same tally twice on one page: reading by bill returns only this bill's.
+    scoped = parse_senate_votes_scoped(
+        text.replace("yeas 1 and nays 1", "yeas 2 and nays 0").replace(
+            "Boldon\nThose who voted in the negative were:\nBahr\n",
+            "Cwodzinski\nDibble\n",
+        ),
+        "SF",
+        1075,
+        "https://example/j.pdf",
+    )
+    assert [v.affirmative_names for v in scoped] == [["Abeler", "Anderson"]]
+
+
 def test_build_legislator_index_includes_departed_session_members(
     seed_database: None,
 ) -> None:
@@ -263,6 +305,74 @@ def test_build_legislator_index_includes_departed_session_members(
         # The departed member resolves just like the current one.
         assert resolve_name("Departed", index) is not None
         assert resolve_name("Current", index) is not None
+
+
+def test_special_session_votes_resolve_members_of_the_same_legislature(
+    seed_database: None,
+) -> None:
+    # Production records service once per Legislature, on its regular session.
+    # A special session's roll calls must resolve to those members, or every one
+    # of them is refused and the special-session sweep never finishes.
+    with Session(get_engine()) as db:
+        pipeline = MinnesotaIngestionPipeline(db)
+        refs = pipeline.seed_reference_data()
+        house = refs["chambers"]["house"]
+        number = 500 + uuid.uuid4().int % 400
+        sessions = {}
+        for kind in (SessionType.regular, SessionType.special):
+            sessions[kind] = LegislativeSession(
+                jurisdiction_id=refs["jurisdiction"].id,
+                slug=f"test-{kind.value}-{uuid.uuid4().hex[:10]}",
+                session_number=number,
+                session_type=kind,
+                year_start=2099,
+                year_end=2100,
+                name=f"Index test {kind.value}",
+                is_current=False,
+            )
+            db.add(sessions[kind])
+        other = LegislativeSession(
+            jurisdiction_id=refs["jurisdiction"].id,
+            slug=f"test-other-{uuid.uuid4().hex[:10]}",
+            session_number=number + 1,
+            session_type=SessionType.regular,
+            year_start=2101,
+            year_end=2102,
+            name="Index test next Legislature",
+            is_current=False,
+        )
+        db.add(other)
+        db.flush()
+        for full_name, session, code in (
+            ("Ada Member", sessions[SessionType.regular], "10A"),
+            ("Cy Later", other, "11A"),
+        ):
+            legislator = Legislator(
+                jurisdiction_id=refs["jurisdiction"].id,
+                slug=f"{full_name.lower().replace(' ', '-')}-{uuid.uuid4().hex[:6]}",
+                external_key=f"key-{uuid.uuid4().hex}",
+                full_name=full_name,
+                sort_name=f"{full_name.split()[1]}, {full_name.split()[0]}",
+            )
+            db.add(legislator)
+            db.flush()
+            db.add(
+                LegislatorServicePeriod(
+                    legislator_id=legislator.id,
+                    session_id=session.id,
+                    chamber_id=house.id,
+                    district_id=pipeline.upsert_district(refs, house, code).id,
+                    period_sequence=1,
+                    is_current=False,
+                )
+            )
+        db.flush()
+
+        index = build_legislator_index(db, house.id, sessions[SessionType.special].id)
+        assert resolve_name("Member", index) is not None
+        # Only the same Legislature: a later Legislature's member never resolves.
+        assert resolve_name("Later", index) is None
+        db.rollback()
 
 
 def test_official_house_initials_resolve_same_first_initial_members(
