@@ -205,6 +205,48 @@ const isQueue = (url) =>
 
 const saved = (id, extra = {}) => ({ data: adminView(id, extra) });
 
+test('The profile link follows the chosen person even when a bill is added', async (t) => {
+  const { browser, origin } = await openBrowser(t);
+  const { page, writes } = await stubbedPage(browser, origin, {
+    answer: (_, path, body, url) => {
+      if (path !== '/finance/people') return;
+      const row =
+        url.searchParams.get('type') === 'candidates'
+          ? { kind: 'candidate', name: 'Sam Example', id: 'abc123' }
+          : { kind: 'legislator', name: 'Jo Example', id: '123', slug: 'jo-example' };
+      return { data: { rows: [row], total: 1 } };
+    },
+  });
+  await page.goto(origin + '/policy-ads/new');
+  await page.getByRole('radio', { name: /candidate or legislator profile/ }).check();
+  const search = page.getByRole('searchbox', { name: 'Candidate or legislator profile' });
+  const where = page.getByRole('region', { name: 'Where it will appear' });
+  assert.equal(await where.count(), 0);
+  await search.fill('Example');
+  await page.getByRole('button', { name: /Sam Example/ }).click();
+  const link = where.getByRole('link');
+  assert.equal(
+    await link.getAttribute('href'),
+    'https://alethical.com/candidates/abc123#policy-ads',
+  );
+  assert.equal(await link.getAttribute('target'), '_blank');
+  await where.getByText('In Policy ads, above Request a paid ad', { exact: true }).waitFor();
+  await noSidewaysScroll(page, 'Candidate placement');
+  await search.fill('Example');
+  await page.getByRole('button', { name: /Jo Example/ }).click();
+  await page.getByRole('searchbox', { name: /bill number or title/ }).fill('5162');
+  await page.getByRole('button', { name: /HF 5162/ }).click();
+  assert.equal(
+    await link.getAttribute('href'),
+    'https://alethical.com/legislators/jo-example#policy-ads',
+  );
+  await where.getByText('In Policy ads, after Chief-Authored Bills', { exact: true }).waitFor();
+  await noSidewaysScroll(page, 'Legislator placement');
+  await page.getByRole('radio', { name: 'Print ad' }).check();
+  assert.equal(await where.count(), 0);
+  assert.equal(writes.length, 0);
+});
+
 test('A video ad on a bill sends its bill, section, sponsor and private contact', async (t) => {
   const { browser, origin } = await openBrowser(t);
   const { page, writes } = await stubbedPage(browser, origin, {

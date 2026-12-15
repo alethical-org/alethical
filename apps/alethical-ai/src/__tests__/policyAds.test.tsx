@@ -509,6 +509,51 @@ describe('Policy ad studio list', () => {
   });
 });
 
+describe('Where it will appear for profile ads', () => {
+  it.each([
+    {
+      profile: { kind: 'candidate', id: 'candidate-1', name: 'Sam Example' },
+      bill: null,
+      path: 'candidates/candidate-1',
+      placement: 'In Policy ads, above Request a paid ad',
+    },
+    {
+      profile: {
+        kind: 'legislator',
+        id: '090e7ac7-4ea0-49cd-9a91-486a9cf13110',
+        name: 'Jo Example',
+      },
+      bill: BILL,
+      path: 'legislators/090e7ac7-4ea0-49cd-9a91-486a9cf13110',
+      placement: 'In Policy ads, after Chief-Authored Bills',
+    },
+  ] as const)(
+    'links a revised $profile.kind request to its profile',
+    async ({ profile, bill, path, placement }) => {
+      const revised = detail(
+        summary({
+          id: ID_CHANGES,
+          status: 'changes_requested',
+          request_type: 'profile_video',
+          profile,
+          bill,
+        }),
+      );
+      await render(`/policy-ads/new?revise=${ID_CHANGES}`, (url) =>
+        new URL(url).pathname.endsWith('/requests/' + ID_CHANGES)
+          ? json({ data: revised })
+          : answering()(url),
+      );
+      const where = container.querySelector('[aria-labelledby="ra-where-h"]');
+      const link = where?.querySelector('a');
+      expect(link?.querySelector('span')?.textContent).toBe(profile.name + ' profile');
+      expect(link?.getAttribute('href')).toBe('https://alethical.com/' + path + '#policy-ads');
+      expect(link?.getAttribute('target')).toBe('_blank');
+      expect(where?.lastElementChild?.textContent).toBe(placement);
+    },
+  );
+});
+
 describe('Policy ad request page', () => {
   it('shows results, history, facts and How we reach you for a live ad', async () => {
     await render(`/policy-ads/${ID_LIVE}?from=%2Fpolicy-ads`, answering());
