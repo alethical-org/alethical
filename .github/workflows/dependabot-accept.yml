@@ -7,6 +7,9 @@ name: Accept Dependabot updates
 # current main. A major version change can break behaviour our checks do not
 # cover, so it waits for a person. Ordinary updates are already 7 days old when
 # proposed (`cooldown` in .github/dependabot.yml); security fixes are not delayed.
+# Dependabot writes no `Docs check:` line, so a version-only change to a file a
+# guide describes gets one from scripts/dependabot_docs_check.py; any other change
+# still waits for a person to read the guides.
 
 on:
   pull_request:
@@ -24,22 +27,76 @@ jobs:
       && github.actor == 'dependabot[bot]'
       && github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 90
     permissions:
+      actions: write
       contents: write
       pull-requests: write
     steps:
+      - name: Check out the guides the description check reads
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Add the Docs check line to a version-only update
+        id: docs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 -m scripts.dependabot_docs_check "$PR_NUMBER"
+
+      # An edit made with this job's token starts no new workflow run, so rerun the
+      # description check that already read the old description.
+      - name: Re-run the description check on the new description
+        if: steps.docs.outputs.added == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          run_id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow pr-description.yml \
+            --commit "$HEAD_SHA" -L 1 --json databaseId -q '.[0].databaseId')
+          if [ -z "$run_id" ]; then exit 0; fi
+          gh run watch -R "$GITHUB_REPOSITORY" "$run_id" >/dev/null || true
+          if [ "$(gh run view -R "$GITHUB_REPOSITORY" "$run_id" --json conclusion -q .conclusion)" = failure ]; then
+            gh run rerun -R "$GITHUB_REPOSITORY" "$run_id" --failed
+          fi
+
       - name: Read what Dependabot changed
         id: metadata
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
 
-      - name: Queue the update to merge once every required check passes
+      # GitHub queues a pull request whose auto-merge this job's token sets only if
+      # its checks have already passed; set while they run, it never enters the
+      # queue. So wait for the 4 required checks on this commit, then queue it.
+      - name: Queue the update once every required check passes
         if: steps.metadata.outputs.update-type != 'version-update:semver-major'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: gh pr merge --auto --match-head-commit "$HEAD_SHA" "$PR_URL"
+        run: |
+          while :; do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/check-runs?per_page=100&filter=all" \
+              --paginate --slurp | jq -c '
+                ["changes","backend","frontend","description-checks"] as $names
+                | [.[].check_runs[] | select(.app.id == 15368)] as $runs
+                | [$names[] as $name
+                  | ([$runs[] | select(.name == $name)] | max_by(.id)) as $run
+                  | {name: $name, status: ($run.status // "missing"),
+                     conclusion: $run.conclusion}]')
+            if jq -e 'all(.[]; .status == "completed")' <<<"$state" >/dev/null; then
+              break
+            fi
+            sleep 30
+          done
+          echo "$state" | jq .
+          if jq -e 'all(.[]; .conclusion == "success" or
+              ((.name == "backend" or .name == "frontend") and .conclusion == "skipped"))' \
+              <<<"$state" >/dev/null; then
+            gh pr merge --auto --match-head-commit "$HEAD_SHA" "$PR_URL"
+          else
+            echo "A required check did not pass; left for a person." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Leave a major version change for a person
         if: steps.metadata.outputs.update-type == 'version-update:semver-major'

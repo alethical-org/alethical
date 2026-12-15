@@ -258,6 +258,21 @@ class HostedSettingsTest(unittest.TestCase):
             any(result.state is settings.State.MATCH for result in checker.results)
         )
 
+    def test_email_drift_names_the_part_and_position_without_quoting(self) -> None:
+        detail = settings._template_difference(
+            "magic-link body", "<p>Enter code</p>", "<p>Enter code</p>\n"
+        )
+        self.assertEqual(
+            detail,
+            "magic-link body first differs at character 17 "
+            "(live 17 characters, tracked 18)",
+        )
+        self.assertNotIn("Enter", detail)
+        self.assertEqual(
+            settings._template_difference("confirmation subject", None, "Hi"),
+            "confirmation subject is missing",
+        )
+
     def test_github_admin_rows_stay_unchecked_without_admin_token(self) -> None:
         fetch = FakeFetch(
             {
