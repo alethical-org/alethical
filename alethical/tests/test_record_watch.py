@@ -364,8 +364,13 @@ def test_old_missed_deadline_cannot_mask_today_outage(db, select_jobs):
 
 
 def test_same_backlog_growing_across_checks_is_actionable_even_on_review(
-    db, select_jobs
+    db, select_jobs, monkeypatch
 ):
+    from unittest.mock import Mock
+
+    history = {}
+    read = Mock(wraps=record_watch._growing_backlog)
+    monkeypatch.setattr(record_watch, "_growing_backlog", read)
     job = select_jobs("fcc")["fcc"]
     for hour, count in ((3, 2), (2, 4), (1, 5)):
         _turn(
@@ -375,16 +380,22 @@ def test_same_backlog_growing_across_checks_is_actionable_even_on_review(
             code=2,
             finding={"backlog": {"downloads": count}},
         )
-    result = record_watch.assess_record_watch(db, now=NOW)
+    result = record_watch.assess_record_watch(db, now=NOW, history=history)
     assert result["status"] == "degraded"
     feed = _feed(result, "fcc")
     assert feed["review_required"]
     assert feed["reason"] == "growing_backlog"
+    again = record_watch.assess_record_watch(db, now=NOW, history=history)
+    assert _feed(again, "fcc")["reason"] == "growing_backlog"
+    assert read.call_count == 1
     _turn(db, job, started_at=NOW, code=2, finding={"backlog": {"downloads": 1}})
     assert (
-        record_watch.assess_record_watch(db, now=NOW + timedelta(minutes=1))["status"]
+        record_watch.assess_record_watch(
+            db, now=NOW + timedelta(minutes=1), history=history
+        )["status"]
         == "healthy"
     )
+    assert read.call_count == 2
 
 
 def test_production_cannot_silently_drop_a_family(db, select_jobs, monkeypatch):

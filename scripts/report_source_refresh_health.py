@@ -70,7 +70,7 @@ def monitor_problems() -> list[dict]:
     if os.getenv("GITHUB_WORKFLOW_REF") != workflow:
         return []
     url = "https://api.alethical.com/record-updates/health"
-    for delay in (0, 1, 2):
+    for delay in (0, 20, 20):
         if delay:
             time.sleep(delay)
         try:

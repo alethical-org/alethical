@@ -16,7 +16,7 @@ MINNESOTA = ZoneInfo("America/Chicago")
 BOARD_CALENDARS = "https://cfb.mn.gov/reports/"
 REVIEW_STATUS = "review_required"
 # Discovery, a runner start and a full accepted totals load are separate.
-LOAD_BUDGET = timedelta(hours=5, minutes=30)
+LOAD_BUDGET = timedelta(hours=2)
 
 # Match the names on the calendars and in the Board's report catalogue. The
 # catalogue's type letters have changed meaning and vary by filer in the same year.

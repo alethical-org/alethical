@@ -46,9 +46,9 @@ request to start work does not count as collection.
   running. Missing families, disabled dispatch and a failed monitor read also alert.
 - **Campaign reports.** The GitHub issue checks for a matching accepted report
   captured after 8 a.m. Minnesota time the day after the deadline. Allow the first
-  totals check that starts after release to finish, up to 5 hours and 30 minutes
-  for discovery, startup and loading. This check is separate from the 15-minute
-  discovery target. A missing match prompts a review of the Board's publication
+  totals check that starts after 8 a.m. to finish, up to 10 a.m. Central. An
+  earlier check for publication by 8:15 a.m. is planned. A missing match
+  prompts a review of the Board's publication
   and the import without sending a Sentry error. A match proves some coverage
   for that period only. Review the
   next calendar when no future release remains. Check individual filings, amendments,
@@ -58,7 +58,7 @@ The [shared updater check](https://api.alethical.com/record-updates/health) retu
 only `ok`. A missing sample, one at least 3 minutes old or a shared failure returns
 503. A 200 can coexist with individual feed problems. This check does not run
 collection, test every reader page or control deployment readiness. GitHub checks
-it during the regular update workflow and reports 3 consecutive failed reads in the
+it during the regular update workflow and reports 3 failed reads spaced 20 seconds apart in the
 [grouped issue](https://github.com/alethical-org/alethical/issues/2718).
 If GitHub and Railway are both down, neither can warn about the other.
 

@@ -14,7 +14,7 @@ from alethical.pipeline.campaign_finance_filing_calendars import (
 )
 
 RELEASE = datetime(2027, 2, 2, 14, tzinfo=UTC)
-DEADLINE = RELEASE + timedelta(hours=5, minutes=30)
+DEADLINE = RELEASE + timedelta(hours=2)
 PERIOD_END = date(2026, 12, 31)
 
 
@@ -133,7 +133,7 @@ def test_summer_threshold_follows_daylight_saving_time(db: Session) -> None:
         report_type="D",
         period_end=date(2026, 9, 15),
     )
-    deadline = datetime(2026, 10, 27, 18, 30, tzinfo=UTC)
+    deadline = datetime(2026, 10, 27, 15, tzinfo=UTC)
     assert _sources(db, deadline - timedelta(seconds=1)) == []
     assert _sources(db, deadline) == ["expected-campaign-release"]
 

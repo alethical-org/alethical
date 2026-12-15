@@ -54,6 +54,7 @@ dependencies = [
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "pytest-xdist" },
+    { name = "pyyaml" },
     { name = "requests" },
     { name = "sentry-sdk" },
     { name = "shapely" },
@@ -67,7 +68,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "pyyaml" },
     { name = "ruff" },
 ]
 
@@ -99,6 +99,7 @@ requires-dist = [
     { name = "pytest", specifier = ">=9.1.1" },
     { name = "pytest-asyncio", specifier = ">=1.4.0" },
     { name = "pytest-xdist", specifier = ">=3.8.0" },
+    { name = "pyyaml", specifier = "==6.0.3" },
     { name = "requests", specifier = ">=2.34.2" },
     { name = "sentry-sdk", specifier = ">=2.66.1" },
     { name = "shapely", specifier = ">=2.1.2" },
@@ -111,10 +112,7 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-dev = [
-    { name = "pyyaml", specifier = "==6.0.3" },
-    { name = "ruff", specifier = "==0.15.0" },
-]
+dev = [{ name = "ruff", specifier = "==0.15.0" }]
 
 [[package]]
 name = "annotated-doc"

@@ -403,7 +403,10 @@ def test_temporary_monitor_failure_recovers_before_notifying(monkeypatch):
         ]
     )
     monkeypatch.setattr(httpx, "get", lambda *args, **kwargs: next(outcomes))
+    waits = []
+    monkeypatch.setattr(report.time, "sleep", waits.append)
     assert report.monitor_problems() == []
+    assert waits == [20, 20]
 
 
 def test_board_outage_names_only_known_lists_and_never_repeats_remote_details():
