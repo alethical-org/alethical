@@ -258,6 +258,11 @@ class HostedSettingsTest(unittest.TestCase):
             any(result.state is settings.State.MATCH for result in checker.results)
         )
 
+    def test_email_comparison_ignores_the_final_line_break_supabase_drops(self) -> None:
+        self.assertTrue(settings._same_email_text("<p>Hi</p>", "<p>Hi</p>\n"))
+        self.assertFalse(settings._same_email_text("<p>Hi</p>", "<p>Hey</p>\n"))
+        self.assertFalse(settings._same_email_text(None, "<p>Hi</p>\n"))
+
     def test_email_drift_names_the_part_and_position_without_quoting(self) -> None:
         detail = settings._template_difference(
             "magic-link body", "<p>Enter code</p>", "<p>Enter code</p>\n"
