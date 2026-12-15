@@ -591,6 +591,79 @@ describe('Request an ad', () => {
     expect(text()).toContain('Position requirements');
     expect(text()).not.toContain('Identify who pays for the ad');
   });
+
+  it('focuses the real profile and bill selections so the next control is Clear', async () => {
+    await render('/policy-ads/new', (url) => {
+      const path = new URL(url).pathname;
+      if (path === '/api/v1/finance/people')
+        return json({ data: { rows: [{ kind: 'candidate', id: 'c1', name: 'Sam Example' }] } });
+      if (path === '/api/v1/bills')
+        return json({ data: [{ id: BILL.bill_key, file_type: 'hf', file_number: 5162 }] });
+      return answering()(url);
+    });
+    const profileChoice = container.querySelectorAll<HTMLInputElement>('[name="ra-option"]')[1];
+    await act(async () => profileChoice.click());
+
+    async function choose(id: string, query: string, clearLabel: string) {
+      const input = container.querySelector<HTMLInputElement>('#' + id)!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+          input,
+          query,
+        );
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 270)));
+      await settle();
+      const result = container.querySelector<HTMLButtonElement>('.ra-hits button')!;
+      expect(result.textContent).toContain(query);
+      // A keyboard button activation delivers the same click with detail 0.
+      result.focus();
+      await act(async () => result.click());
+      await act(async () => new Promise(requestAnimationFrame));
+      const locked = container.querySelector<HTMLInputElement>('#' + id)!;
+      expect(document.activeElement).toBe(locked);
+      expect(locked.readOnly).toBe(true);
+      expect(locked.nextElementSibling?.getAttribute('aria-label')).toBe(clearLabel);
+    }
+
+    await choose('ra-prof', 'Sam Example', 'Clear profile');
+    await choose('ra-bill', 'HF 5162', 'Clear bill');
+  });
+
+  it('keeps the optional bill and message visible when the bill has no section to cite', async () => {
+    const revised = detail(
+      summary({
+        id: ID_CHANGES,
+        status: 'changes_requested',
+        request_type: 'profile_video',
+        profile: { kind: 'candidate', id: 'c1', name: 'Sam Example' },
+      }),
+    );
+    const writes: string[] = [];
+    await render('/policy-ads/new?revise=' + ID_CHANGES, (url, init) => {
+      if (init?.method === 'PUT') writes.push(url);
+      const path = new URL(url).pathname;
+      if (path.endsWith('/requests/' + ID_CHANGES)) return json({ data: revised });
+      if (path.endsWith('/policy-ads/bills/' + BILL.bill_key))
+        return json({
+          data: { bill_key: BILL.bill_key, versions: [{ version_code: '0', sections: [] }] },
+        });
+      return answering()(url);
+    });
+    expect(text()).toContain('Clear the bill to continue or choose another.');
+    const bill = container.querySelector<HTMLInputElement>('#ra-bill')!;
+    expect(bill.value).toContain('HF 5162');
+    const form = container.querySelector('form')!;
+    await act(async () =>
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+    );
+    expect(document.activeElement).toBe(bill);
+    expect(writes).toHaveLength(0);
+    expect(container.querySelector<HTMLTextAreaElement>('#ra-msg')?.value).toBe(
+      revised.current.message,
+    );
+  });
 });
 
 describe('Where it will appear for profile ads', () => {
@@ -834,6 +907,7 @@ describe('Admin video review', () => {
     id: 'caption-1',
     kind: 'captions',
     filename: 'captions.vtt',
+    content_type: 'text/vtt',
   };
   const words = 'The prepared ad';
   const view: AdminView = {
@@ -936,6 +1010,92 @@ describe('Admin video review', () => {
       { expected_revision: 2, action: 'approve' },
     ]);
   });
+
+  it('returns an approved ad to its list when staff leave an unsaved draft', async () => {
+    const other = { ...view, id: ID_LIVE, payer_name: 'Another advertiser' };
+    await render(pagePath, (url) => {
+      const address = new URL(url);
+      if (
+        address.pathname === admin + '/requests' &&
+        address.searchParams.get('status') === 'approved'
+      )
+        return json({ data: [view, other], total: 2 });
+      if (address.pathname === admin + '/requests/' + other.id) return json({ data: other });
+      if (address.pathname.startsWith(admin + '/files/'))
+        return json({ data: { url: 'https://storage.example.test/file' } });
+      return savedAnswer(url, view);
+    });
+    await act(async () => button('Remove video').click());
+    expect(container.querySelector('#ad-wait-h')).not.toBeNull();
+    expect(text()).toContain('1 pending');
+    const otherRow = [...container.querySelectorAll<HTMLButtonElement>('.ar-item')].find((row) =>
+      row.textContent?.includes(other.payer_name),
+    );
+    await act(async () => otherRow!.click());
+    await settle();
+    expect(container.querySelector('#ad-wait-h')).toBeNull();
+    expect(text()).not.toContain('1 pending');
+    expect(container.querySelectorAll('[aria-labelledby="ad-appr-h"] .ar-item')).toHaveLength(2);
+  });
+
+  it('asks for a fresh preview when the caption lookup or track fails', async () => {
+    let captionReads = 0;
+    await render(pagePath, (url) => {
+      const path = new URL(url).pathname;
+      if (path === admin + '/files/' + video.id) {
+        return json({ data: { url: 'https://storage.example.test/video.mp4' } });
+      }
+      if (path === admin + '/files/' + captions.id) {
+        if (++captionReads === 1) return new Response(null, { status: 500 });
+        return json({
+          data: { url: 'https://storage.example.test/captions.vtt?r=' + captionReads },
+        });
+      }
+      return savedAnswer(url, view);
+    });
+    expect(text()).toContain('Couldn’t load the video preview');
+    expect(container.querySelector('video')).toBeNull();
+    await act(async () => button('Try again').click());
+    await settle();
+    const track = container.querySelector('track')!;
+    expect(track.src).toContain('r=2');
+    act(() => track.dispatchEvent(new Event('error')));
+    expect(text()).toContain('Couldn’t load the video preview');
+    expect(container.querySelector('video')).toBeNull();
+    await act(async () => button('Try again').click());
+    await settle();
+    expect(container.querySelector('track')?.src).toContain('r=3');
+  });
+
+  it.each(['application/x-subrip', 'text/plain'])(
+    'opens saved %s captions separately',
+    async (type) => {
+      const otherView = {
+        ...view,
+        current: {
+          ...view.current,
+          prepared: {
+            ...view.current.prepared,
+            captions_file: { ...captions, content_type: type },
+          },
+        },
+      };
+      await render(pagePath, (url) => {
+        const path = new URL(url).pathname;
+        if (path.startsWith(admin + '/files/'))
+          return json({ data: { url: 'https://storage.example.test/' + path.split('/').pop() } });
+        return savedAnswer(url, otherView);
+      });
+      expect(container.querySelector('video')).not.toBeNull();
+      expect(container.querySelector('track')).toBeNull();
+      const link = [...container.querySelectorAll('a')].find((a) =>
+        a.textContent?.includes('Open captions'),
+      );
+      expect(link?.href).toBe('https://storage.example.test/' + captions.id);
+      expect(link?.target).toBe('_blank');
+      expect(link?.rel).toBe('noopener noreferrer');
+    },
+  );
 
   it('previews an uploaded replacement and removes it without restoring the previously saved video', async () => {
     const uploaded = { ...video, id: 'new-video', filename: 'New video.mp4' };

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { apiGet, apiPath, clearReadCache, useRead } from '../api/read';
 import { useResearchSession } from '../auth/session';
@@ -123,7 +123,10 @@ function Reviews() {
   // The request whose detail to move to once it loads (below computer width).
   const [jump, setJump] = useState<string | null>(null);
   // Approved ads whose wording or video staff are changing wait for review again.
-  const [reopened, setReopened] = useState<Record<string, boolean>>({});
+  const [reopened, setReopened] = useState<string | null>(null);
+  const markReopened = useCallback((id: string, on: boolean) => {
+    setReopened((earlier) => (on ? id : earlier === id ? null : earlier));
+  }, []);
   const loading = reads.some((read) => read.loading);
   const failed = !loading && reads.some((read) => !read.data);
 
@@ -140,7 +143,7 @@ function Reviews() {
         items.push({ item: changed[item.id] ?? item, from });
       }
   const listOf = (item: QueueItem, from: 'waiting' | 'other') => {
-    if (reopened[item.id]) return 'waiting';
+    if (reopened === item.id) return 'waiting';
     const list = reviewList(item);
     // A request decided on this visit keeps its place in Waiting for review.
     if (list === null && from === 'waiting') return 'waiting';
@@ -153,7 +156,7 @@ function Reviews() {
   const all = [...queue, ...approvedAds, ...live].map(({ item }) => item);
   const current = all.find((item) => item.id === picked) ?? all[0] ?? null;
   const pending = queue.filter(
-    ({ item }) => item.status === 'in_review' || reopened[item.id],
+    ({ item }) => item.status === 'in_review' || reopened === item.id,
   ).length;
 
   function pick(id: string) {
@@ -182,7 +185,7 @@ function Reviews() {
               key={item.id}
               item={item}
               on={item.id === current?.id}
-              chip={reopened[item.id] ? undefined : listChip(item)}
+              chip={reopened === item.id ? undefined : listChip(item)}
               onPick={() => pick(item.id)}
             />
           ))}
@@ -232,17 +235,13 @@ function Reviews() {
           <Detail
             key={current.id}
             id={current.id}
-            reopened={!!reopened[current.id]}
+            reopened={reopened === current.id}
             jumpTo={jump === current.id}
             onJumped={() => setJump(null)}
-            onReopened={(on) =>
-              setReopened((earlier) =>
-                !!earlier[current.id] === on ? earlier : { ...earlier, [current.id]: on },
-              )
-            }
+            onReopened={markReopened}
             onChanged={(view) => {
               setChanged((earlier) => ({ ...earlier, [view.id]: view }));
-              setReopened((earlier) => ({ ...earlier, [view.id]: false }));
+              markReopened(view.id, false);
               // The Admin count and the customer's pages read fresh next time.
               clearReadCache();
             }}
@@ -327,7 +326,7 @@ function Detail({
   reopened: boolean;
   jumpTo: boolean;
   onJumped: () => void;
-  onReopened: (on: boolean) => void;
+  onReopened: (id: string, on: boolean) => void;
   onChanged: (view: AdminView) => void;
 }) {
   const { apiBaseUrl, accessToken, userId } = useResearchSession();
@@ -345,6 +344,7 @@ function Detail({
   const savedVideo = shown?.current.video_file ?? null;
   const shownVideo = video === undefined ? savedVideo : video;
   const videoChanged = shownVideo?.id !== savedVideo?.id;
+  const captions = videoChanged ? null : (shown?.current.prepared?.captions_file ?? null);
   const [uploading, setUploading] = useState(false);
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
@@ -363,8 +363,10 @@ function Detail({
     reviewList(shown) === 'approved' &&
     ((wording !== null && wording.trim() !== publicWording(shown).trim()) || videoChanged);
   useEffect(() => {
-    if (editing !== reopened) onReopened(editing);
-  }, [editing, reopened, onReopened]);
+    if (!editing) return;
+    onReopened(id, true);
+    return () => onReopened(id, false);
+  }, [editing, id, onReopened]);
   const loaded = !!shown;
   useEffect(() => {
     if (!jumpTo || !loaded) return;
@@ -712,9 +714,9 @@ function Detail({
             </h3>
             {shownVideo ? (
               <VideoPreview
-                key={JSON.stringify([apiBaseUrl, userId, shownVideo.id])}
+                key={JSON.stringify([apiBaseUrl, userId, shownVideo.id, captions?.id])}
                 file={shownVideo}
-                captionsId={videoChanged ? null : (current.prepared?.captions_file?.id ?? null)}
+                captions={captions}
               />
             ) : (
               <p className="ar-plain">No video attached. This ad will appear as text only.</p>
@@ -1096,7 +1098,9 @@ function Schedule({
   );
 }
 
-function VideoPreview({ file, captionsId }: { file: FileView; captionsId: string | null }) {
+function VideoPreview({ file, captions }: { file: FileView; captions: FileView | null }) {
+  const captionsId = captions?.id;
+  const nativeCaptions = captions?.content_type === 'text/vtt';
   const { apiBaseUrl, accessToken } = useResearchSession();
   const token = useRef(accessToken);
   token.current = accessToken;
@@ -1122,7 +1126,7 @@ function VideoPreview({ file, captionsId }: { file: FileView; captionsId: string
     void Promise.all([readLink(file.id), captionsId ? readLink(captionsId) : null]).then(
       ([url, captions]) => {
         if (controller.signal.aborted) return;
-        setPreview(url ? { url, captions } : 'failed');
+        setPreview(url && (!captionsId || captions) ? { url, captions } : 'failed');
       },
     );
     return () => controller.abort();
@@ -1144,20 +1148,45 @@ function VideoPreview({ file, captionsId }: { file: FileView; captionsId: string
           Couldn’t load the video preview
         </Refused>
       ) : (
-        <video
-          className="ar-video-frame"
-          aria-label={file.filename}
-          crossOrigin={preview.captions ? 'anonymous' : undefined}
-          src={preview.url}
-          controls
-          playsInline
-          preload="metadata"
-          onError={() => setPreview('failed')}
-        >
-          {preview.captions && (
-            <track kind="captions" src={preview.captions} srcLang="en" label="English" />
+        <>
+          <video
+            className="ar-video-frame"
+            aria-label={file.filename}
+            crossOrigin={preview.captions && nativeCaptions ? 'anonymous' : undefined}
+            src={preview.url}
+            controls
+            playsInline
+            preload="metadata"
+            onError={() => setPreview('failed')}
+          >
+            {preview.captions && nativeCaptions && (
+              <track
+                ref={(track) => {
+                  if (!track) return;
+                  const failed = () => setPreview('failed');
+                  track.addEventListener('error', failed);
+                  return () => track.removeEventListener('error', failed);
+                }}
+                kind="captions"
+                src={preview.captions}
+                srcLang="en"
+                label="English"
+              />
+            )}
+          </video>
+          {preview.captions && !nativeCaptions && (
+            <a
+              href={preview.captions}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ra-link"
+            >
+              Open captions
+              <ExternalIcon />
+              <span className="f-visually-hidden"> (opens in a new tab)</span>
+            </a>
           )}
-        </video>
+        </>
       )}
       <figcaption>{file.filename}</figcaption>
     </figure>

@@ -34,7 +34,9 @@ Choose 1 of 4 request types to open the form:
 
 Use **Search by bill number or title** to choose a bill. The form shows the cited
 version, lets you choose a section and asks whether you support or oppose the bill.
-A profile ad can include a bill. A print ad has no bill.
+A profile ad can include a bill. A print ad has no bill. If the selected bill has no
+section to cite, choose another bill or try again later. For a profile ad, you can
+also clear the optional bill and continue.
 
 For a profile ad, start with **Search by name** and choose a **Candidate or legislator
 profile**. **Where it will appear** opens the selected profile on Alethical.com in a
@@ -104,9 +106,11 @@ words are text that the bill removes from current law.
 
 For a video ad, enter the words readers will see in **Ad text shown on Alethical.com**.
 **Approve** becomes available once you enter the ad text. **Attach video** adds a video
-and lets you play it in the review. Saved captions are available in the player. If
-playback fails, **Try again** gets a fresh preview link. Use **Replace video** or **Remove video** before the ad goes live. Removing
-the video clears its captions from the ad too. Without a video the review says
+and lets you play it in the review. WebVTT captions are available in the player.
+**Open captions** opens other saved caption files in a new tab. If the preview fails,
+**Try again** gets fresh preview links. Use **Replace video** or **Remove video** before
+the ad goes live. Removing the video clears its captions from the ad too. Without a
+video the review says
 “No video attached. This ad will appear as text only.”
 
 “Before approving, get the buyer’s approval by email for the exact ad text and video,

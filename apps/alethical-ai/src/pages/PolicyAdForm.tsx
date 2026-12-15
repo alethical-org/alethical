@@ -155,6 +155,7 @@ function RequestForm({
   const [tried, setTried] = useState(false);
   const billField = useRef<HTMLInputElement>(null);
   const profileField = useRef<HTMLInputElement>(null);
+  const lockedProfileField = useRef<HTMLTextAreaElement>(null);
   const type = state.type;
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setState((current) => ({ ...current, [key]: value }));
@@ -178,6 +179,8 @@ function RequestForm({
   );
   const version = citedVersion(citable.data);
   const sections = version?.sections ?? [];
+  const billUnavailable = !!citable.data && sections.length === 0;
+  const billReadFailed = citable.failed || citable.notFound;
 
   // The first section is chosen once the bill's text loads; a revision keeps
   // the section it cited when that label names exactly 1 section.
@@ -271,7 +274,8 @@ function RequestForm({
     // The browser names an empty required field; a bill or profile not yet
     // chosen from the search gets the focus instead.
     if (missing.includes('profile')) return profileField.current?.focus();
-    if (missing.includes('bill')) return billField.current?.focus();
+    if (missing.includes('bill') || missing.includes('version') || missing.includes('section'))
+      return billField.current?.focus();
     if (missing.length) return;
     setSending(true);
     setProblem(null);
@@ -329,6 +333,7 @@ function RequestForm({
                     <>
                       <textarea
                         id="ra-prof"
+                        ref={lockedProfileField}
                         className="ra-in ra-profile-lock"
                         rows={1}
                         readOnly
@@ -377,6 +382,7 @@ function RequestForm({
                               line: rowNote(row),
                             });
                             setProfQ('');
+                            requestAnimationFrame(() => lockedProfileField.current?.focus());
                           }}
                         >
                           <span className="ra-strong">{row.name}</span>{' '}
@@ -416,7 +422,10 @@ function RequestForm({
                       }}
                       autoComplete="off"
                       required={need === 'required' && !state.bill}
-                      aria-invalid={invalid('bill')}
+                      aria-invalid={billUnavailable || billReadFailed || invalid('bill')}
+                      aria-describedby={
+                        billUnavailable || billReadFailed ? 'ra-bill-error' : undefined
+                      }
                     />
                     {state.bill && <ClearSelection name="Clear bill" onClear={clearBill} />}
                   </div>
@@ -440,6 +449,7 @@ function RequestForm({
                                   position: null,
                                 }));
                                 setBillQ('');
+                                requestAnimationFrame(() => billField.current?.focus());
                               }}
                             >
                               <span className="ra-strong f-num">{number}</span>{' '}
@@ -495,30 +505,38 @@ function RequestForm({
                       )}
                     </dl>
                     {citable.loading && <LoadingRows />}
-                    {citable.data && (
+                    {sections.length > 0 && (
                       <div>
                         <label className="ra-lab" htmlFor="ra-sec">
                           Cited section
                         </label>
-                        {sections.length > 0 ? (
-                          <select
-                            id="ra-sec"
-                            className="ra-in"
-                            value={state.section ?? ''}
-                            onChange={(event) => set('section', Number(event.target.value))}
-                          >
-                            {sections.map((section) => (
-                              <option key={section.source_order} value={section.source_order}>
-                                {sectionOption(section)}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <p className="ra-note">
-                            We don’t have this bill’s text yet. Name the section in your message.
-                          </p>
-                        )}
+                        <select
+                          id="ra-sec"
+                          className="ra-in"
+                          value={state.section ?? ''}
+                          onChange={(event) => set('section', Number(event.target.value))}
+                        >
+                          {sections.map((section) => (
+                            <option key={section.source_order} value={section.source_order}>
+                              {sectionOption(section)}
+                            </option>
+                          ))}
+                        </select>
                       </div>
+                    )}
+                    {billReadFailed && (
+                      <div id="ra-bill-error">
+                        <Refused onRetry={citable.retry} retrying={citable.pending}>
+                          Couldn’t load this bill
+                        </Refused>
+                      </div>
+                    )}
+                    {billUnavailable && (
+                      <p id="ra-bill-error" role="alert" className="ra-note">
+                        {need === 'optional'
+                          ? 'We don’t have sections for this bill yet. Clear the bill to continue or choose another.'
+                          : 'We don’t have sections for this bill yet. Choose another bill or try again later.'}
+                      </p>
                     )}
                     <fieldset className="ra-positions" aria-invalid={invalid('position')}>
                       <legend className="ra-lab">Position</legend>

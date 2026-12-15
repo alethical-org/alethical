@@ -272,7 +272,10 @@ test('Clearing a selected profile restores search and keeps the optional bill an
   await expect(bill).toHaveAttribute('placeholder', 'Search by bill number or title');
   await checkBillRequirements(page, 'Ad', false);
   await profile.fill('Example');
-  await page.getByRole('button', { name: /Sam Example/ }).click();
+  await page.getByRole('button', { name: /Sam Example/ }).press('Enter');
+  await expect(profile).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Clear profile' })).toBeFocused();
   await expect(profile).toHaveValue(/^Sam Example/);
   await expect(profile).not.toBeEditable();
   const link = where.getByRole('link');
@@ -285,7 +288,10 @@ test('Clearing a selected profile restores search and keeps the optional bill an
   await noSidewaysScroll(page, 'Candidate placement');
   await message.fill('This is my draft.');
   await bill.fill('5162');
-  await page.getByRole('button', { name: /HF 5162/ }).click();
+  await page.getByRole('button', { name: /HF 5162/ }).press('Enter');
+  await expect(bill).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Clear bill' })).toBeFocused();
   await checkBillRequirements(page, 'Ad', true);
   await page.getByRole('button', { name: 'Clear profile' }).click();
   await expect(profile).toHaveValue('');
@@ -321,6 +327,53 @@ test('Clearing a selected profile restores search and keeps the optional bill an
   await page.getByRole('button', { name: 'Submit request' }).click();
   await expect(sponsor).toBeFocused();
   assert.equal(writes.length, 0);
+});
+
+test('A profile request never silently drops a bill with no citable sections', async (t) => {
+  const { browser, origin } = await openBrowser(t);
+  let failBill = true;
+  const { page, writes } = await stubbedPage(browser, origin, {
+    answer: (method, path, body, url) => {
+      if (path === '/finance/people' && url.searchParams.get('type') === 'candidates')
+        return {
+          data: { rows: [{ kind: 'candidate', name: 'Sam Example', id: 'abc123' }], total: 1 },
+        };
+      if (failBill && path === `/finance/policy-ads/bills/${BILL_KEY}`) return { status: 503 };
+      if (path === `/finance/policy-ads/bills/${BILL_KEY}`)
+        return { data: { ...CITABLE, versions: [{ ...CITABLE.versions[0], sections: [] }] } };
+      if (method === 'POST') return saved(NEW_ID);
+      if (path === `/finance/policy-ads/requests/${NEW_ID}`) return saved(NEW_ID);
+    },
+  });
+  await page.goto(origin + '/policy-ads/new');
+  await page.getByRole('radio', { name: /candidate or legislator profile/ }).check();
+  await page.getByPlaceholder('Search by name').fill('Sam');
+  await page.getByRole('button', { name: /Sam Example/ }).click();
+  await page.getByPlaceholder('Search by bill number or title').fill('5162');
+  await page.getByRole('button', { name: /HF 5162/ }).click();
+  const retry = page.getByRole('button', { name: 'Try again' });
+  await expect(retry).toBeVisible();
+  await expect(page.getByText(/We don’t have sections/)).toHaveCount(0);
+  failBill = false;
+  await retry.click();
+  await page.getByText('As introduced · May 17, 2026').waitFor();
+  await page.getByRole('radio', { name: 'Support this bill' }).check();
+  await page.getByLabel('What do you want to say?').fill('Please keep this draft');
+  await page.getByLabel('Sponsor type').selectOption('pac');
+  await page.getByLabel('Paid for by').fill('Example PAC');
+  await page.getByLabel('Email').fill('ads@example.org');
+  const submit = page.getByRole('button', { name: 'Submit request' });
+  await submit.click();
+  await expect(page.getByPlaceholder('Search by bill number or title')).toBeFocused();
+  await expect(page.getByText(/Clear the bill to continue/)).toBeVisible();
+  assert.equal(writes.length, 0);
+  await page.getByRole('button', { name: 'Clear bill' }).click();
+  await expect(page.getByLabel('What do you want to say?')).toHaveValue('Please keep this draft');
+  await submit.click();
+  await page.waitForURL(`**/policy-ads/${NEW_ID}**`);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].body.bill, undefined);
+  assert.equal(writes[0].body.profile.id, 'abc123');
 });
 
 test('A video ad on a bill sends its bill, section, sponsor and private contact', async (t) => {
@@ -614,7 +667,12 @@ test('Staff set public ad text, approve a text-only video ad, and suspend a live
 test('Staff retry a private video preview and remove the video and captions before approving again', async (t) => {
   const { browser, origin } = await openBrowser(t);
   const video = { id: 'video-1', kind: 'video', filename: 'Example ad.mp4' };
-  const captions = { id: 'captions-1', kind: 'captions', filename: 'Example ad.vtt' };
+  const captions = {
+    id: 'captions-1',
+    kind: 'captions',
+    content_type: 'text/vtt',
+    filename: 'Example ad.vtt',
+  };
   const mediaPath = '/signed-ad-preview.mp4';
   const previewUrl = origin + mediaPath;
   const captionsUrl = origin + '/signed-ad-preview.vtt';
@@ -700,6 +758,11 @@ test('Staff retry a private video preview and remove the video and captions befo
   await expect(player).toHaveAttribute('src', previewUrl);
   await expect(player.locator('track[kind="captions"]')).toHaveAttribute('src', captionsUrl);
   assert.ok(previewReads > readsBeforeRetry);
+  // A failed subtitle download must never look like a video without captions.
+  await player.locator('track').dispatchEvent('error');
+  await expect(page.getByText('Couldn’t load the video preview')).toBeVisible();
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(player.locator('track')).toHaveAttribute('src', captionsUrl);
   await expect(approve).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Replace video' })).toBeVisible();
   await page.getByRole('button', { name: 'Remove video' }).click();

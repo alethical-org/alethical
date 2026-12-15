@@ -255,8 +255,8 @@ export function missingFields(state: FormState, version: ReturnType<typeof cited
   if (need === 'required' && !state.bill) missing.push('bill');
   if (state.bill) {
     if (!version) missing.push('version');
-    // With no held text the reader names the section in the message instead.
-    if (state.section === null && version?.sections.length) missing.push('section');
+    if (!version?.sections.some((section) => section.source_order === state.section))
+      missing.push('section');
     if (!state.position) missing.push('position');
   }
   if (!state.message.trim()) missing.push('message');
