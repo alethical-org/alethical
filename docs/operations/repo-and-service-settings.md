@@ -90,6 +90,7 @@ Set under **Settings, Secrets and variables, Actions**. The live check reads nam
 | `VERCEL_ORG_ID` | Present | `vercel-deploy.yml`, `hosted-service-settings.yml` | Targets Alethical's Vercel account. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
 | `VERCEL_PROJECT_ID` | Present | `vercel-deploy.yml`, `hosted-service-settings.yml` | Targets the production web project. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
 | `VERCEL_TOKEN` | Present | `vercel-deploy.yml`, `hosted-service-settings.yml` | Reads production web settings and supports manual releases. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `ALETHICAL_EDGE_SECRET` | Present | `address-copy-control.yml` | Sends the header the production API requires on its direct Railway address; the same value as Railway's `ALETHICAL_EDGE_SECRET` and the Cloudflare rule. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
 
 ## Vercel project
 
@@ -244,7 +245,7 @@ private-store checks, synthetic save and real-recipient collection hold.
 | `ALETHICAL_EMAIL_FROM` | Present | Sets the verified sender address. | Live |
 | `ALETHICAL_EMAIL_TRANSPORT` | Present | Sends production mail through Resend. | Live |
 | `DATABASE_URL` | Present | Connects the API to the production database. | Live |
-| `ALETHICAL_EDGE_SECRET` | Absent until the turn-on steps in [api-cdn-setup.md](api-cdn-setup.md#accepting-only-traffic-that-came-through-cloudflare) pass, then Present | Makes the API refuse requests that did not come through Cloudflare; unset, nothing is refused. | Live: presence only |
+| `ALETHICAL_EDGE_SECRET` | Present; turned on through the steps in [api-cdn-setup.md](api-cdn-setup.md#accepting-only-traffic-that-came-through-cloudflare) | Makes the API refuse requests that did not come through Cloudflare; unset, nothing is refused. | Live: presence only |
 | `ALETHICAL_EDGE_SECRET_PREVIOUS` | Absent; Present only while rotating that secret | Keeps the old secret accepted until Cloudflare sends the new one. | Live: presence only |
 | `ALETHICAL_EDGE_SECRET_REPORT_ONLY` | Absent; Present only while turning the check on | Counts matching and missing headers without refusing any request. | Live: presence only |
 | `INTERNAL_API_TOKEN` | Absent | No trusted job uses the internal routes; leaving the token unset makes every request fail closed. | Live |

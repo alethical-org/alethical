@@ -322,6 +322,10 @@ admission place and touches no database (`alethical/api/edge_secret.py`, pinned 
 `alethical/tests/test_edge_secret.py`). Removing Railway's generated address alone
 does not do this: the origin still answers anyone who sends the right host name.
 
+The check is on in production. Cloudflare's request-header rule for `api.alethical.com` is
+named "Edge secret to API", and the same value is held as Railway's and GitHub
+Actions' `ALETHICAL_EDGE_SECRET`.
+
 The settings are Railway variables on `alethical-api`. The API reads them when it
 starts, and applying a Railway variable change restarts it.
 

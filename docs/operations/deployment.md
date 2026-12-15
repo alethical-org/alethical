@@ -285,7 +285,7 @@ The control changes only `ALETHICAL_ADDRESS_SUGGESTION_INDEX_ENABLED`, without
 starting an automatic deployment, then redeploys the exact reviewed deployment.
 It uses the public Railway origin (`https://alethical-api-production.up.railway.app`),
 sending the `ALETHICAL_EDGE_SECRET` GitHub Actions secret as the header the origin
-requires once it accepts only traffic that came through Cloudflare
+requires, because it accepts only traffic that came through Cloudflare
 ([api-cdn-setup.md](api-cdn-setup.md#accepting-only-traffic-that-came-through-cloudflare)),
 to require the same release, ready status and a fresh startup line with the requested
 switch. Turning on also requires the known `350 5th Street South, Minneapolis, MN
