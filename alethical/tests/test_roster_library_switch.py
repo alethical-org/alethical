@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime
 import re
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from alethical.db.models import (
@@ -105,7 +105,7 @@ def serve(monkeypatch, rows, records, **listing_options):
     monkeypatch.setattr(roster_lrl, "fetch_text", lambda _sess, url: pages[url])
 
 
-def test_every_seat_is_read_and_an_unlisted_seat_stays_unlisted(monkeypatch):
+def test_a_seat_the_pdf_shows_vacant_stays_unlisted(monkeypatch):
     rows, records = full_house(skip={("house", "21A")})
     records["90001"] = record(
         'Christopher R. "Chris" Knoll, Jr.',
@@ -114,7 +114,8 @@ def test_every_seat_is_read_and_an_unlisted_seat_stays_unlisted(monkeypatch):
         party="Democratic-Farmer-Labor",
     )
     serve(monkeypatch, rows, records)
-    roster = read_library_roster(object(), NEW)
+    held_on_pdf = {(row[2], row[3]) for row in rows}
+    roster = read_library_roster(object(), NEW, required_seats=held_on_pdf)
     assert roster.counts() == {"house": 133, "senate": 67}
     assert roster.unlisted_seats == [("house", "21A")]
     first = roster.members[0]
@@ -139,6 +140,23 @@ def test_every_seat_is_read_and_an_unlisted_seat_stays_unlisted(monkeypatch):
 )
 def test_display_name_uses_the_preferred_first_name(official, shown):
     assert display_name(official) == shown
+
+
+def test_a_list_missing_any_seat_is_refused_when_the_pdf_is_last_terms(monkeypatch):
+    rows, records = full_house(skip={("house", "21A")})
+    serve(monkeypatch, rows, records)
+    with pytest.raises(
+        LibraryRosterError, match="does not list 1 required seats.*house 21A"
+    ):
+        read_library_roster(object(), NEW)
+
+
+def test_a_list_missing_a_seat_the_pdf_shows_held_is_refused(monkeypatch):
+    rows, records = full_house(skip={("senate", "22")})
+    serve(monkeypatch, rows, records)
+    held_on_pdf = {(row[2], row[3]) for row in rows} | {("senate", "22")}
+    with pytest.raises(LibraryRosterError, match="senate 22"):
+        read_library_roster(object(), NEW, required_seats=held_on_pdf)
 
 
 def _broken(kind, monkeypatch):
@@ -167,7 +185,7 @@ def _broken(kind, monkeypatch):
         ("count", "states 202 records but 201"),
         ("session", "different legislature"),
         ("seat twice", "seats twice"),
-        ("partial", "only 60 of 134 house"),
+        ("partial", "does not list 74 required seats"),
         ("term", "does not start on 2027-01-04"),
         ("wrong seat", "no single block for this seat"),
     ],
@@ -256,13 +274,7 @@ def test_take_office_day_rehearsal(seed_database, monkeypatch):
                 legislator.first_name or "",
                 "Someone Else Entirely",
             )
-        leaves_seat = (leaves[1].value, leaves[2])
-        vacant = next(
-            ("house", seat)
-            for seat in HOUSE_SEATS
-            if ("house", seat) not in keep and ("house", seat) != leaves_seat
-        )
-        rows, records = full_house(skip={vacant}, keep=keep)
+        rows, records = full_house(keep=keep)
         serve(monkeypatch, rows, records)
 
         class Source:
@@ -287,8 +299,8 @@ def test_take_office_day_rehearsal(seed_database, monkeypatch):
         )
         assert result["source"] == "library"
         assert result["promoted_current_session"] is True
-        assert result["members_by_chamber"] == {"house": 133, "senate": 67}
-        assert result["unlisted_seats"] == [f"house {vacant[1]}"]
+        assert result["members_by_chamber"] == {"house": 134, "senate": 67}
+        assert result["unlisted_seats"] == []
         # Member-page steps wait; the Library-backed ones run.
         assert ran == [["bio", "service_end"]]
 
@@ -308,8 +320,7 @@ def test_take_office_day_rehearsal(seed_database, monkeypatch):
                     LegislatorServicePeriod.is_current.is_(True),
                 )
             ).all()
-            assert len(new_periods) == 200
-            assert vacant[1] not in {code for _, _, code in new_periods}
+            assert len(new_periods) == 201
 
             # A re-elected member keeps 1 record, its name and both periods.
             stayed = db.get(Legislator, stays[0].id)
@@ -348,3 +359,101 @@ def test_take_office_day_rehearsal(seed_database, monkeypatch):
         assert again["promoted_current_session"] is False
         assert again["roster"]["created"] == 0
         outer.rollback()
+
+
+def _rehearse(monkeypatch, connection, rows, records, pdf_years="2025-2026"):
+    def session_for(_engine):
+        return Session(bind=connection, join_transaction_mode="create_savepoint")
+
+    class Source:
+        def close(self):
+            pass
+
+    serve(monkeypatch, rows, records)
+    monkeypatch.setattr(legislative_refresh, "Session", session_for)
+    monkeypatch.setattr(
+        legislative_refresh, "rate_limited_source_session", lambda *a, **k: Source()
+    )
+    monkeypatch.setattr(
+        roster_pdf, "fetch_roster_pdf_text", lambda **_: _pdf_text(pdf_years)
+    )
+    monkeypatch.setattr(
+        legislative_refresh,
+        "_run_roster_stages",
+        lambda *_: (_ for _ in ()).throw(AssertionError("no stage may run")),
+    )
+    return session_for
+
+
+def _snapshot(db):
+    return (
+        [
+            s.slug
+            for s in db.scalars(
+                select(LegislativeSession).where(LegislativeSession.is_current)
+            )
+        ],
+        sorted(
+            str(p.id)
+            for p in db.scalars(
+                select(LegislatorServicePeriod).where(
+                    LegislatorServicePeriod.is_current
+                )
+            )
+        ),
+        db.scalar(select(func.count()).select_from(Legislator)),
+    )
+
+
+def test_a_short_library_list_changes_nothing(seed_database, monkeypatch):
+    """68 of 134 House seats against last term's 134-seat PDF: nothing moves."""
+    rows, records = full_house()
+    house = [row for row in rows if row[2] == "house"][:68]
+    senate = [row for row in rows if row[2] == "senate"]
+    with get_engine().connect() as connection:
+        outer = connection.begin()
+        session_for = _rehearse(monkeypatch, connection, house + senate, records)
+        with session_for(None) as db:
+            before = _snapshot(db)
+        with pytest.raises(LibraryRosterError, match="does not list 66 required seats"):
+            legislative_refresh.refresh_roster(
+                object(), session_code="0952027", target="local", today=date(2027, 1, 4)
+            )
+        with session_for(None) as db:
+            assert _snapshot(db) == before
+        outer.rollback()
+
+
+def test_member_page_fallback_requires_every_seat_the_pdf_shows_held(monkeypatch):
+    class Source:
+        def close(self):
+            pass
+
+    held = [
+        roster_pdf.RosterMember("house", "21A", "Knoll", "Chris", "R"),
+        roster_pdf.RosterMember("senate", "22", "Munson", "Jeremy", "R"),
+    ]
+    asked = {}
+
+    def read(_source, _definition, required_seats=None):
+        asked["seats"] = required_seats
+        raise LibraryRosterError("stop here")
+
+    def not_ready(*_args):
+        raise legislative_refresh._MemberPagesNotReady()
+
+    monkeypatch.setattr(
+        legislative_refresh, "rate_limited_source_session", lambda *a, **k: Source()
+    )
+    monkeypatch.setattr(
+        roster_pdf, "fetch_roster_pdf_text", lambda **_: _pdf_text("2027-2028")
+    )
+    monkeypatch.setattr(roster_pdf, "parse_roster_pdf", lambda _text: held)
+    monkeypatch.setattr(legislative_refresh, "_save_member_page_roster", not_ready)
+    monkeypatch.setattr(legislative_refresh, "_owe_roster_clearing", lambda _e: None)
+    monkeypatch.setattr(roster_lrl, "read_library_roster", read)
+    with pytest.raises(LibraryRosterError, match="stop here"):
+        legislative_refresh.refresh_roster(
+            object(), session_code="0952027", target="local", today=date(2027, 1, 4)
+        )
+    assert asked["seats"] == {("house", "21A"), ("senate", "22")}

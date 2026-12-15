@@ -247,8 +247,17 @@ def parse_member_record(
     return name, party, block.get("Labelresidence") or None
 
 
-def read_library_roster(sess, definition: SessionDef) -> LibraryRoster:
-    """Read and check the Library's whole member list for ``definition``."""
+def read_library_roster(
+    sess, definition: SessionDef, required_seats=None
+) -> LibraryRoster:
+    """Read and check the Library's whole member list for ``definition``.
+
+    ``required_seats`` is every (chamber, district) the list must name: the seats
+    the roster PDF shows as held, when the PDF is already this legislature's, and
+    otherwise all 201. A list missing any of them is refused before anything is
+    saved, the same bar the House and Senate member pages must clear, so a short
+    list can never end the service of a member it leaves out.
+    """
     listed = parse_session_list(
         fetch_text(sess, LRL_SESSION_LIST_URL.format(number=definition.session_number)),
         definition,
@@ -260,12 +269,18 @@ def read_library_roster(sess, definition: SessionDef) -> LibraryRoster:
     ids = Counter(member.member_id for member in listed)
     if any(held > 1 for held in ids.values()):
         raise LibraryRosterError("The Library lists a member twice")
-    for chamber, all_seats in SEATS.items():
-        held = sum(1 for seat in seats if seat[0] == chamber)
-        if held <= len(all_seats) // 2:
-            raise LibraryRosterError(
-                f"The Library lists only {held} of {len(all_seats)} {chamber} seats"
-            )
+    required = (
+        {(chamber, seat) for chamber, all_seats in SEATS.items() for seat in all_seats}
+        if required_seats is None
+        else {(chamber, _seat(chamber, seat)) for chamber, seat in required_seats}
+    )
+    missing = sorted(required - set(seats))
+    if missing:
+        raise LibraryRosterError(
+            f"The Library does not list {len(missing)} required seats; keeping the "
+            "saved roster: "
+            + ", ".join(f"{chamber} {seat}" for chamber, seat in missing)
+        )
     members = []
     for member in listed:
         record_url = LRL_RECORD_URL.format(leg_id=member.member_id)

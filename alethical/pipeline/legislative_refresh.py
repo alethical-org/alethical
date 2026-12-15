@@ -260,7 +260,14 @@ def refresh_roster(
                         )
                     )
                 except _MemberPagesNotReady:
-                    library = read_library_roster(source, definition)
+                    library = read_library_roster(
+                        source,
+                        definition,
+                        required_seats={
+                            (member.chamber, member.district_code)
+                            for member in pdf_members
+                        },
+                    )
             if library is not None:
                 with Session(engine) as db:
                     pipeline = MinnesotaIngestionPipeline(
