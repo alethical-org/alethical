@@ -226,6 +226,43 @@ class ListReading:
     content_hash: Optional[str]
     rows: Optional[int]
     error: Optional[str] = None
+    #: The Board's own route said its database view behind this list is broken.
+    board_broken: bool = False
+
+
+#: How the Board's list route words a failure in the database view behind a list, as
+#: read on 15 December 2026: ``Problem with View_DW_DYN_CandidateReportFilers in
+#: campaign_finance_data``. Matched case-insensitively, because the 3 report views
+#: are spelled ``View_`` and ``view_``.
+BOARD_VIEW_PROBLEM = "problem with view"
+
+
+def board_view_problem(
+    http: requests.Session, action: str, base_url: str = BOARD_BASE_URL
+) -> Optional[str]:
+    """The Board's own words when it says the view behind ``action`` is broken.
+
+    ``action=grid_info`` answers the list's column names as JSON when the list works
+    and plain text naming the failed view when it does not. Asked before the rows,
+    because a broken report view answers the rows with ``[]`` or with HTTP 500 after
+    60 seconds, retried 3 times; the column question answers in under a second either
+    way. Any other answer, including a failure to reach the Board, returns ``None``
+    and the rows are asked for as before, so this question never adds a failure.
+    """
+    form = {**list_form(action), "action": "grid_info"}
+    try:
+        response = filings.post_form(http, filings.directory_url(base_url), form)
+    except requests.RequestException:
+        return None
+    if response.status_code != 200:
+        return None
+    body = getattr(response, "body", b"")
+    if not isinstance(body, (bytes, bytearray)):
+        return None
+    text_body = bytes(body).decode("utf-8", errors="replace")
+    if text_body.strip().lower().startswith(BOARD_VIEW_PROBLEM):
+        return " ".join(text_body.split())[:200]
+    return None
 
 
 def read_lists(
@@ -235,10 +272,24 @@ def read_lists(
 
     HTTP failure, a body that is not JSON, and a body in the wrong shape are all the
     same thing to the plan: the list could not be read, so whether it changed is
-    unknown. None of them is hashed, so none can be recorded as handled.
+    unknown. None of them is hashed, so none can be recorded as handled. When the
+    Board itself says the view behind a list is broken (:func:`board_view_problem`),
+    the reading carries the Board's words and ``board_broken``, still unhashed.
     """
     readings: list[ListReading] = []
     for action in LIST_ACTIONS:
+        problem = board_view_problem(http, action, base_url)
+        if problem is not None:
+            readings.append(
+                ListReading(
+                    action,
+                    None,
+                    None,
+                    f"the Board says its own list is broken: {problem}",
+                    board_broken=True,
+                )
+            )
+            continue
         try:
             response = filings.post_form(
                 http, filings.directory_url(base_url), list_form(action)

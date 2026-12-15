@@ -22,27 +22,50 @@ from alethical.pipeline.record_refresh import request_refresh  # noqa: E402
 from alethical.pipeline.request_limits import DatabaseRequestLimiter, RateLimitedSession  # noqa: E402
 
 
+#: The shared runner's review exit for this job: the Board says a list is broken.
+BOARD_LIST_BROKEN = 2
+
+
 def discover(engine):
+    """Compare the 6 lists with the last handled set and ask for collection on a change.
+
+    A list read cleanly is compared even when another list could not be read, so a
+    changed register still starts collection while the Board has 1 list down. An
+    unread list keeps its last handled hash, so it is compared again once it reads.
+    Exit 0 when all 6 read; 2 (review) when every unread list is one the Board itself
+    says is broken; 1 for any other failure to read.
+    """
     http = RateLimitedSession(filings.http_session(), DatabaseRequestLimiter(engine))
     try:
         with redirect_stdout(sys.stderr):
             readings = read_lists(http)
     finally:
         http.close()
-    failed = any(r.error or not r.content_hash for r in readings) or len(readings) != 6
-    if failed:
-        return 1, {
-            "status": "incomplete",
-            "lists_read": sum(not r.error for r in readings),
-        }
-    hashes = {r.action: r.content_hash for r in readings}
+    read = {
+        r.action: r.content_hash for r in readings if not r.error and r.content_hash
+    }
+    unread = [r for r in readings if r.action not in read]
     with Session(engine) as db:
-        previous = state_get(db, "source_discovery:campaign")
-        changed = previous != hashes
+        previous = state_get(db, "source_discovery:campaign") or {}
+        changed = sorted(a for a, h in read.items() if previous.get(a) != h)
         if changed:
             request_refresh(db, "campaign-money", now=datetime.now(UTC))
-            state_set(db, "source_discovery:campaign", hashes)
-    return 0, {"status": "complete", "lists_read": 6, "collection_requested": changed}
+            state_set(db, "source_discovery:campaign", {**previous, **read})
+    finding = {
+        "status": "complete" if not unread and len(readings) == 6 else "incomplete",
+        "lists_read": len(read),
+        "collection_requested": bool(changed),
+    }
+    if changed:
+        finding["changed_lists"] = changed
+    if unread:
+        finding["unread_lists"] = {r.action: r.error for r in unread}
+    if not unread and len(readings) == 6:
+        return 0, finding
+    if unread and all(r.board_broken for r in unread):
+        finding["status"] = "board_list_broken"
+        return BOARD_LIST_BROKEN, finding
+    return 1, finding
 
 
 def main():

@@ -114,6 +114,93 @@ def test_a_failed_or_wrong_shaped_list_is_a_reading_error_never_a_change(
         assert readings[action].content_hash is None, action
 
 
+# The Board's own answer to ``action=grid_info`` on 15 December 2026, byte for byte,
+# while its 3 current-report views were broken (``docs/operations``: money Feb 2 notes).
+BOARD_VIEW_BROKEN = (
+    b"Problem with View_DW_DYN_CandidateReportFilers in campaign_finance_data"
+)
+
+
+@dataclass
+class BodyResponse:
+    """A response carrying raw bytes, as ``filings.post_form`` returns them."""
+
+    status_code: int = 200
+    body: bytes = b""
+
+    def json(self) -> Any:
+        try:
+            return json.loads(self.body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return None
+
+
+def test_a_list_the_board_says_is_broken_is_named_in_its_words_and_rows_are_not_asked(
+    monkeypatch,
+) -> None:
+    """The real 15 December 2026 failure: a broken view answers grid_info in plain text."""
+    asked: list[tuple[str, str]] = []
+    info_ok = BodyResponse(200, json.dumps({"cols": {"A": "a"}}).encode())
+    answers = {
+        # (grid_info, grid_data) per list, as the Board answered that day
+        "all-registered-candidates": (
+            info_ok,
+            BodyResponse(200, json.dumps(GRID).encode()),
+        ),
+        "all-registered-ptus": (info_ok, BodyResponse(200, json.dumps(GRID).encode())),
+        "all-registered-pcfs": (
+            BodyResponse(500),
+            BodyResponse(200, json.dumps(GRID).encode()),
+        ),
+        "candidate-reports": (
+            BodyResponse(200, BOARD_VIEW_BROKEN),
+            BodyResponse(200, b"[]"),
+        ),
+        "ptu-reports": (
+            BodyResponse(
+                200,
+                b"Problem with view_DW_DYN_PTUReportFilers in campaign_finance_data",
+            ),
+            BodyResponse(200, b"[]"),
+        ),
+        # The rows answer an empty body; the column question answers nothing useful.
+        "pcf-reports": (BodyResponse(200, b""), BodyResponse(200, b"")),
+    }
+
+    def post_form(http, url, form):
+        asked.append((form["data[action]"], form["action"]))
+        info, data = answers[form["data[action]"]]
+        return info if form["action"] == "grid_info" else data
+
+    monkeypatch.setattr(refresh.filings, "post_form", post_form)
+    readings = {r.action: r for r in refresh.read_lists(object())}
+
+    broken = readings["candidate-reports"]
+    assert broken.board_broken and broken.content_hash is None
+    assert broken.error == (
+        "the Board says its own list is broken: Problem with "
+        "View_DW_DYN_CandidateReportFilers in campaign_finance_data"
+    )
+    assert readings["ptu-reports"].board_broken
+    # A broken view's rows are never asked for: they cost up to 3 minutes of retries.
+    assert ("candidate-reports", "grid_data") not in asked
+    assert ("ptu-reports", "grid_data") not in asked
+    # A failed column question never adds a failure: the rows are asked as before.
+    assert readings["all-registered-pcfs"].error is None
+    # An empty body is unreadable, but not the Board's confirmed breakage.
+    empty = readings["pcf-reports"]
+    assert empty.error and not empty.board_broken and empty.content_hash is None
+    for action in ("all-registered-candidates", "all-registered-ptus"):
+        assert readings[action].error is None and readings[action].content_hash
+
+
+def test_a_renamed_column_reads_as_a_changed_list_not_as_an_unreadable_one() -> None:
+    """A changed column starts a full checked refresh rather than hiding as a failure."""
+    renamed = {**GRID, "cols": ["RegisteredEntityID", "FullName", "TerminationDate"]}
+    assert refresh.grid_shape_error(renamed) is None
+    assert refresh.stable_hash(renamed) != refresh.stable_hash(GRID)
+
+
 def _readings(**hashes: str) -> list[refresh.ListReading]:
     return [
         refresh.ListReading(action, hashes.get(action, "same"), 2)

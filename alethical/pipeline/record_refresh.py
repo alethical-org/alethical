@@ -430,6 +430,7 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
                 "https://cfb.mn.gov/",
                 "Detect changes to the 6 official register/report lists",
                 capture_json=True,
+                review_exit=2,
                 lane="campaign-discovery",
                 priority=7,
             ),

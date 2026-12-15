@@ -44,6 +44,57 @@ def test_campaign_discovery_only_advances_after_all_6_lists(seed_database, monke
         assert state_get(db, "source_discovery:campaign") == before
 
 
+def test_campaign_discovery_acts_on_readable_lists_while_the_board_has_lists_down(
+    seed_database, monkeypatch
+):
+    """15 December 2026: 3 report views broken on the Board's side, 3 registers fine."""
+    engine = get_engine()
+    with Session(engine) as db:
+        db.execute(delete(schema.SourceRefreshState))
+        db.execute(delete(schema.CampaignFinanceRefreshState))
+        db.commit()
+    monkeypatch.setattr(
+        campaign, "RateLimitedSession", lambda *a: SimpleNamespace(close=lambda: None)
+    )
+    monkeypatch.setattr(campaign.filings, "http_session", lambda: None)
+    readings = [ListReading(action, "a" * 64, 1) for action in LIST_ACTIONS]
+    monkeypatch.setattr(campaign, "read_lists", lambda *a: readings)
+    assert campaign.discover(engine)[0] == 0
+    with Session(engine) as db:
+        db.execute(delete(schema.SourceRefreshState))
+        db.commit()
+
+    broken = "the Board says its own list is broken: Problem with view"
+    readings[:] = [
+        ListReading(a, "b" * 64, 1)
+        if a.startswith("all-registered")
+        else ListReading(a, None, None, broken, board_broken=True)
+        for a in LIST_ACTIONS
+    ]
+    code, finding = campaign.discover(engine)
+    assert code == campaign.BOARD_LIST_BROKEN == 2
+    assert finding["status"] == "board_list_broken" and finding["lists_read"] == 3
+    assert finding["collection_requested"]
+    assert set(finding["unread_lists"]) == {
+        "candidate-reports",
+        "ptu-reports",
+        "pcf-reports",
+    }
+    with Session(engine) as db:
+        stored = state_get(db, "source_discovery:campaign")
+        # Read lists advance; an unread list keeps its last handled hash.
+        assert stored["all-registered-ptus"] == "b" * 64
+        assert stored["ptu-reports"] == "a" * 64
+        assert db.get(schema.SourceRefreshState, "signal:campaign-money") is not None
+    # Unchanged readable lists ask for nothing more.
+    assert not campaign.discover(engine)[1]["collection_requested"]
+
+    # A list unread for any other reason is still a failure, never a review.
+    readings[0] = ListReading(LIST_ACTIONS[0], None, None, "answered HTTP 500")
+    code, finding = campaign.discover(engine)
+    assert code == 1 and finding["status"] == "incomplete"
+
+
 def bill(number):
     return BillSearchResult(
         "House",
