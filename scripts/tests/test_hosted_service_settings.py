@@ -206,6 +206,58 @@ class HostedSettingsTest(unittest.TestCase):
             all(result.state is settings.State.UNVERIFIED for result in base_results)
         )
 
+    def test_production_keys_must_live_only_in_the_main_only_environment(self) -> None:
+        rows = {
+            key: row
+            for key, row in self.rows.items()
+            if key[0] == "GitHub Actions secrets"
+        }
+        names = sorted(name for _, name in rows)
+        moved = [name for name in names if name != "VERCEL_TOKEN"]
+        fetch = FakeFetch(
+            {
+                "/environments/production-keys/secrets": settings.HttpResponse(
+                    200, {"secrets": [{"name": name} for name in moved]}
+                ),
+                "/actions/secrets": settings.HttpResponse(
+                    200,
+                    {"secrets": [{"name": "RAILWAY_TOKEN"}, {"name": "STRAY_KEY"}]},
+                ),
+            }
+        )
+        checker = settings.Checker(rows, env={}, fetch=fetch)
+        checker._check_github_secrets("alethical-org/alethical", {})
+        found = {result.setting: result for result in checker.results}
+
+        self.assertIs(found["SUPABASE_DB_PASSWORD"].state, settings.State.MATCH)
+        self.assertIs(found["VERCEL_TOKEN"].state, settings.State.DRIFT)
+        self.assertIn("missing from the production-keys", found["VERCEL_TOKEN"].detail)
+        self.assertIs(found["RAILWAY_TOKEN"].state, settings.State.DRIFT)
+        self.assertIn("repository copy", found["RAILWAY_TOKEN"].detail)
+        self.assertEqual(found["Undocumented names"].detail, "STRAY_KEY")
+
+    def test_unreadable_environment_secret_list_is_not_a_match(self) -> None:
+        rows = {
+            key: row
+            for key, row in self.rows.items()
+            if key[0] == "GitHub Actions secrets"
+        }
+        fetch = FakeFetch(
+            {
+                "/environments/production-keys/secrets": settings.HttpResponse(
+                    403, None
+                ),
+                "/actions/secrets": settings.HttpResponse(200, {"secrets": []}),
+            }
+        )
+        checker = settings.Checker(rows, env={}, fetch=fetch)
+        checker._check_github_secrets("alethical-org/alethical", {})
+
+        self.assertTrue(checker.results)
+        self.assertFalse(
+            any(result.state is settings.State.MATCH for result in checker.results)
+        )
+
     def test_github_admin_rows_stay_unchecked_without_admin_token(self) -> None:
         fetch = FakeFetch(
             {

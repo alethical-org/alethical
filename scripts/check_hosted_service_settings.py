@@ -43,6 +43,7 @@ EMAIL_CONFIRMATION_TEMPLATE = ROOT / "supabase/templates/email-confirmation.html
 MAGIC_LINK_TEMPLATE = ROOT / "supabase/templates/account-code.html"
 
 GITHUB_API = "https://api.github.com"
+PRODUCTION_KEYS_ENVIRONMENT = "production-keys"
 VERCEL_API = "https://api.vercel.com"
 RAILWAY_API = "https://backboard.railway.com/graphql/v2"
 SUPABASE_API = "https://api.supabase.com"
@@ -657,49 +658,86 @@ class Checker:
                 force_row, "GitHub omitted force-push or branch-deletion fields"
             )
 
-    def _check_github_secrets(self, repo_name: str, headers: Mapping[str, str]) -> None:
-        rows = [
-            row for row in self.rows.values() if row.section == "GitHub Actions secrets"
-        ]
-        response = self.cached_fetch(
-            "github-actions-secrets",
-            "GET",
-            f"{GITHUB_API}/repos/{repo_name}/actions/secrets?per_page=100",
-            headers,
-        )
-        representative = (
-            rows[0] if rows else self.row("GitHub Actions secrets", "Secret inventory")
-        )
+    def _secret_names(
+        self, key: str, url: str, headers: Mapping[str, str], rows: list, representative
+    ) -> set[str] | None:
+        response = self.cached_fetch(key, "GET", url, headers)
         data = self._json_object(response, representative)
         if data is None:
             self.unavailable_rows(
                 rows, response.error or "GitHub secret-name list unreadable"
             )
-            return
+            return None
         secrets = data.get("secrets")
         if not isinstance(secrets, list):
             self.unavailable(
                 representative, "GitHub did not return the secret-name list"
             )
-            return
-        expected = {_plain(row.setting) for row in rows}
-        actual = {
+            return None
+        return {
             str(item.get("name"))
             for item in secrets
             if isinstance(item, dict) and item.get("name")
         }
-        extra = sorted(actual - expected)
+
+    def _check_github_secrets(self, repo_name: str, headers: Mapping[str, str]) -> None:
+        rows = [
+            row for row in self.rows.values() if row.section == "GitHub Actions secrets"
+        ]
+        representative = (
+            rows[0] if rows else self.row("GitHub Actions secrets", "Secret inventory")
+        )
+        repository = self._secret_names(
+            "github-actions-secrets",
+            f"{GITHUB_API}/repos/{repo_name}/actions/secrets?per_page=100",
+            headers,
+            rows,
+            representative,
+        )
+        if repository is None:
+            return
+        environment = self._secret_names(
+            "github-production-keys-secrets",
+            f"{GITHUB_API}/repos/{repo_name}/environments/"
+            f"{PRODUCTION_KEYS_ENVIRONMENT}/secrets?per_page=100",
+            headers,
+            rows,
+            representative,
+        )
+        if environment is None:
+            return
+        in_environment = {
+            _plain(row.setting)
+            for row in rows
+            if PRODUCTION_KEYS_ENVIRONMENT in _plain(row.intended)
+        }
+        in_repository = {_plain(row.setting) for row in rows} - in_environment
         for row in rows:
             name = _plain(row.setting)
             self.handled.add(row.key)
+            if name in in_environment:
+                if name in repository:
+                    detail = "a repository copy is still readable from any branch"
+                elif name not in environment:
+                    detail = (
+                        f"missing from the {PRODUCTION_KEYS_ENVIRONMENT} environment"
+                    )
+                else:
+                    detail = ""
+            else:
+                detail = "" if name in repository else "missing from GitHub Actions"
             self.results.append(
                 Result(
-                    State.MATCH if name in actual else State.DRIFT,
+                    State.DRIFT if detail else State.MATCH,
                     row.section,
                     name,
-                    "" if name in actual else "missing from GitHub Actions",
+                    detail,
                 )
             )
+        extra = sorted(
+            (repository - in_repository - in_environment)
+            | (environment - in_environment)
+        )
         if extra:
             self.results.append(
                 Result(

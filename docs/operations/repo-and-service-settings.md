@@ -68,58 +68,46 @@ request description refreshes `description-checks`, not the saved code-test resu
 
 ## GitHub Actions secrets
 
-Set under **Settings, Secrets and variables, Actions**. The live check reads names only.
+Every key below is an environment secret of `production-keys` (Settings, Environments), not a repository secret, so only a job running from `main` can read it. The live check reads names only and reports drift for a key missing from the environment or still kept as a repository secret.
 
 | Secret | Intended | Used by | For | Automated check |
 | --- | --- | --- | --- | --- |
-| `OPENAI_API_KEY` | Present | `source-record-refresh.yml` bill jobs only | Refreshes search for changed official text under [issue 1323](https://github.com/alethical-org/alethical/issues/1323); automatic summaries remain off. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
-| `CLOUDFLARE_R2_ACCESS_KEY_ID` | Present | `mirror-raw-files.yml` | Writes the backup copy of source files. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
-| `CLOUDFLARE_R2_BUCKET` | Present | `mirror-raw-files.yml` | Names the backup bucket. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
-| `CLOUDFLARE_R2_ENDPOINT` | Present | `mirror-raw-files.yml` | Reaches the backup bucket. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
-| `CLOUDFLARE_R2_SECRET_ACCESS_KEY` | Present | `mirror-raw-files.yml` | Authenticates writes to the backup bucket. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
-| `RAILWAY_TOKEN` | Present | `railway-deploy.yml`, `hosted-service-settings.yml`, `railway-timings.yml` | Targets the production Railway project for manual releases and read-only checks. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
-| `SUPABASE_OAUTH_CLIENT_ID` | Present | `hosted-service-settings.yml` | Names the Supabase OAuth app that can read sign-in settings only. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
-| `SUPABASE_OAUTH_CLIENT_SECRET` | Present | `hosted-service-settings.yml` | Authenticates the narrow Supabase OAuth app when it refreshes access. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
-| `SUPABASE_OAUTH_REFRESH_TOKEN` | Present | `hosted-service-settings.yml` | Starts the first read-only Supabase check; each later rotating token comes from the encrypted workflow artifact. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
-| `SUPABASE_DB_PASSWORD` | Present | database maintenance workflows | Builds the production database address. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
-| `SUPABASE_PROJECT_URL` | Present | database maintenance workflows | Targets the production Supabase project. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
-| `SUPABASE_STORAGE_S3_ACCESS_KEY_ID` | Present | `mirror-raw-files.yml` | Reads the main source-file store. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
-| `SUPABASE_STORAGE_S3_ENDPOINT` | Present | `mirror-raw-files.yml` | Reaches the main source-file store. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
-| `SUPABASE_STORAGE_S3_REGION` | Present | `mirror-raw-files.yml` | Names the main source-file store region. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
-| `SUPABASE_STORAGE_S3_SECRET_ACCESS_KEY` | Present | `mirror-raw-files.yml` | Authenticates reads from the main source-file store. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
-| `VERCEL_ORG_ID` | Present | `vercel-deploy.yml`, `hosted-service-settings.yml` | Targets Alethical's Vercel account. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
-| `VERCEL_PROJECT_ID` | Present | `vercel-deploy.yml`, `hosted-service-settings.yml` | Targets the production web project. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
-| `VERCEL_TOKEN` | Present | `vercel-deploy.yml`, `hosted-service-settings.yml` | Reads production web settings and supports manual releases. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
-| `ALETHICAL_EDGE_SECRET` | Present | `address-copy-control.yml` | Sends the header the production API requires on its direct Railway address; the same value as Railway's `ALETHICAL_EDGE_SECRET` and the Cloudflare rule. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `OPENAI_API_KEY` | Present in `production-keys` | `source-record-refresh.yml` bill jobs only | Refreshes search for changed official text under [issue 1323](https://github.com/alethical-org/alethical/issues/1323); automatic summaries remain off. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `CLOUDFLARE_R2_ACCESS_KEY_ID` | Present in `production-keys` | `mirror-raw-files.yml` | Writes the backup copy of source files. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `CLOUDFLARE_R2_BUCKET` | Present in `production-keys` | `mirror-raw-files.yml` | Names the backup bucket. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `CLOUDFLARE_R2_ENDPOINT` | Present in `production-keys` | `mirror-raw-files.yml` | Reaches the backup bucket. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `CLOUDFLARE_R2_SECRET_ACCESS_KEY` | Present in `production-keys` | `mirror-raw-files.yml` | Authenticates writes to the backup bucket. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `RAILWAY_TOKEN` | Present in `production-keys` | `railway-deploy.yml`, `hosted-service-settings.yml`, `railway-timings.yml` | Targets the production Railway project for manual releases and read-only checks. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `SUPABASE_OAUTH_CLIENT_ID` | Present in `production-keys` | `hosted-service-settings.yml` | Names the Supabase OAuth app that can read sign-in settings only. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `SUPABASE_OAUTH_CLIENT_SECRET` | Present in `production-keys` | `hosted-service-settings.yml` | Authenticates the narrow Supabase OAuth app when it refreshes access. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `SUPABASE_OAUTH_REFRESH_TOKEN` | Present in `production-keys` | `hosted-service-settings.yml` | Starts the first read-only Supabase check; each later rotating token comes from the encrypted workflow artifact. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `SUPABASE_DB_PASSWORD` | Present in `production-keys` | database maintenance workflows | Builds the production database address. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `SUPABASE_PROJECT_URL` | Present in `production-keys` | database maintenance workflows | Targets the production Supabase project. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `SUPABASE_STORAGE_S3_ACCESS_KEY_ID` | Present in `production-keys` | `mirror-raw-files.yml` | Reads the main source-file store. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `SUPABASE_STORAGE_S3_ENDPOINT` | Present in `production-keys` | `mirror-raw-files.yml` | Reaches the main source-file store. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `SUPABASE_STORAGE_S3_REGION` | Present in `production-keys` | `mirror-raw-files.yml` | Names the main source-file store region. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `SUPABASE_STORAGE_S3_SECRET_ACCESS_KEY` | Present in `production-keys` | `mirror-raw-files.yml` | Authenticates reads from the main source-file store. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `VERCEL_ORG_ID` | Present in `production-keys` | `vercel-deploy.yml`, `hosted-service-settings.yml` | Targets Alethical's Vercel account. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `VERCEL_PROJECT_ID` | Present in `production-keys` | `vercel-deploy.yml`, `hosted-service-settings.yml` | Targets the production web project. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `VERCEL_TOKEN` | Present in `production-keys` | `vercel-deploy.yml`, `hosted-service-settings.yml` | Reads production web settings and supports manual releases. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `ALETHICAL_EDGE_SECRET` | Present in `production-keys` | `address-copy-control.yml` | Sends the header the production API requires on its direct Railway address; the same value as Railway's `ALETHICAL_EDGE_SECRET` and the Cloudflare rule. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `CLOUDFLARE_API_TOKEN` | Present in `production-keys` | `campaign-money-refresh.yml`, `source-record-refresh.yml` | Clears saved answers from the Cloudflare cache after a refresh, only when that clearing is switched on. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
+| `CLOUDFLARE_ZONE_ID` | Present in `production-keys` | `campaign-money-refresh.yml`, `source-record-refresh.yml` | Names the Cloudflare zone whose cache that clearing targets. | Live with `REPO_SETTINGS_TOKEN`; [#1557](https://github.com/alethical-org/alethical/issues/1557) |
 
 ### Production keys are readable only from main
 
 A repository secret is readable by a workflow started from any branch, so an
-unreviewed branch could add a workflow that reads every key. The GitHub environment
-`production-keys` admits only runs from `main` (Settings, Environments, deployment
-branches: `main`). Every job that uses a key in the table above names it
+unreviewed branch could add a workflow that reads every key. The keys therefore live
+only in the GitHub environment `production-keys`, which admits only runs from `main`
+(Settings, Environments, deployment branches: `main`). Every job that uses one names it
 (`environment: production-keys`); `scripts/tests/docs_tree/test_production_keys_environment.py`
 fails any job that uses one of those keys without it. The `collection-ai-review` and
 `pillow-security-runtime` environments admit only `main` too.
 
-The keys sit in the environment only once they are moved there; while they remain
-repository secrets, the environment rule blocks a branch from running these jobs but
-not from reading the keys in a workflow of its own. GitHub never returns a secret's
-value, so `.github/workflows/move-keys-to-main-only-environment.yml`, run by hand
-from `main`, moves them:
-
-1. A repository admin creates a fine-grained GitHub token for `alethical-org/alethical`
-   only, with Secrets and Environments read and write and a 1-day expiry, and saves it
-   as the `production-keys` environment secret `MOVE_KEYS_TOKEN`.
-2. Run the workflow with `copy`. It saves each key into the environment and keeps the
-   repository copy, so nothing can break.
-3. Confirm the next scheduled jobs that use the keys pass, then run it with `delete`.
-   It deletes a repository copy only after confirming the environment holds that key.
-4. Delete `MOVE_KEYS_TOKEN` and revoke the token. Mark each key above as an
-   environment secret so the monthly settings check matches.
-
-Undo: re-add a repository secret with the same name; jobs read an environment secret
-first and a repository secret otherwise.
+To add or replace a key, save it under Settings, Environments, `production-keys`,
+Environment secrets, never as a repository secret, and add its row to the table above.
+A repository copy of any of these names is reported as drift by the monthly
+hosted-settings check.
 
 ## Vercel project
 
