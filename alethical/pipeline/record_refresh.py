@@ -1165,7 +1165,7 @@ def run_due(
             with session_factory() as db:
                 owed = _clearing_owed(db)
                 engine = db.get_bind()
-            if owed and not drain_source_clearing(engine, target=target):
+            if owed and not drain_source_clearing(engine, target=target).cleared:
                 # The records stay published; the obligation stays for the
                 # dedicated clearing job, and this run does not report success.
                 failed = True
