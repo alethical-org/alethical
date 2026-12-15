@@ -65,6 +65,13 @@ due and what stretch of time it covers. There are 4 of them, one per kind of fil
 | State parties and legislative caucuses | 7 money reports |
 | Political committees and funds | The same 7 |
 
+**2027 is already typed in.** The Board's 2027 general calendar, read from its PDF on
+15 December 2026, gives regular candidate committees 2 money reports, both year-end:
+closing 2026 (due 1 February 2027) and closing 2027 (due 31 January 2028). So from
+1 January 2027 a committee with no 2027 election report reads as "not on the ballot",
+next report due 31 January 2028, instead of "we do not know". 2028 stays unknown until
+its calendar is read.
+
 They are short documents, published once each July, and they do not change. So they are
 **typed into our code by hand**
 ([`campaign_finance_filing_calendars.py`](../../alethical/pipeline/campaign_finance_filing_calendars.py)),

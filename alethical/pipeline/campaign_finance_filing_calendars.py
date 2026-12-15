@@ -89,6 +89,7 @@ from typing import Iterable, Optional, Sequence
 from alethical.pipeline.campaign_finance_calendar_sources import (
     TRANSCRIPTIONS,
     TRANSCRIBED_ON as HISTORICAL_TRANSCRIBED_ON,
+    TRANSCRIBED_ON_BY_FILE,
 )
 
 
@@ -442,7 +443,9 @@ for _year, _key, _filename, _sha256, _offices, _reports in TRANSCRIPTIONS:
     )
     CALENDAR_SOURCES[(_calendar, _year)] = {
         "url": "https://cfb.mn.gov/pdf/calendars/" + _filename,
-        "transcribed_on": date.fromisoformat(HISTORICAL_TRANSCRIBED_ON),
+        "transcribed_on": date.fromisoformat(
+            TRANSCRIBED_ON_BY_FILE.get(_filename, HISTORICAL_TRANSCRIBED_ON)
+        ),
         "sha256": _sha256,
     }
     if _offices:
@@ -450,7 +453,7 @@ for _year, _key, _filename, _sha256, _offices, _reports in TRANSCRIPTIONS:
 
 # These are actual general calendars, not years selected by odd/even arithmetic.
 # They publish annual receipts/expenditures reports for regular candidate committees.
-GENERAL_CALENDAR_YEARS = frozenset({2015, 2017, 2019, 2021, 2023, 2025})
+GENERAL_CALENDAR_YEARS = frozenset({2015, 2017, 2019, 2021, 2023, 2025, 2027})
 
 # The 2016 calendar calls the pre-primary "First Report". Its printed primary-election
 # section supplies this identity; the report title alone cannot do so.
