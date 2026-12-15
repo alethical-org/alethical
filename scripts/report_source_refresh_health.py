@@ -11,6 +11,7 @@ import re
 import tempfile
 import subprocess
 
+import httpx
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from alethical.db.session import database_url_for_target, NO_PREPARED_STATEMENTS
@@ -37,9 +38,54 @@ _CHECK = re.compile(r"[A-Za-z0-9_ ./:-]{1,80}")
 
 def health(db):
     # Keep the public warning usable even if a new collector cannot import.
-    from alethical.pipeline.record_refresh import health as source_health
+    from alethical.pipeline.record_refresh import (
+        enabled_families,
+        health as source_health,
+    )
 
-    return source_health(db)
+    rows = source_health(db)
+    if "campaign" in enabled_families():
+        try:
+            from alethical.api.services.expected_reports import expected_report_problems
+
+            rows.extend(expected_report_problems(db, now=datetime.now(UTC)))
+        except Exception:
+            # Preserve the earlier feed findings when this separate proof fails.
+            rows.append(
+                {
+                    "name": "campaign-release-check",
+                    "status": "failed",
+                    "running": False,
+                    "overdue": False,
+                    "source": "https://cfb.mn.gov/reports/",
+                }
+            )
+    return rows
+
+
+def monitor_problems() -> list[dict]:
+    """GitHub can still report a silent API worker, even if its DB read failed."""
+    workflow = f"{REPO}/.github/workflows/source-record-refresh.yml@refs/heads/main"
+    if os.getenv("GITHUB_WORKFLOW_REF") != workflow:
+        return []
+    url = "https://api.alethical.com/record-updates/health"
+    try:
+        response = httpx.get(url, timeout=5, follow_redirects=False)
+        if response.status_code == 200:
+            sample = response.json()
+            if isinstance(sample, dict) and sample.get("ok") is True:
+                return []
+    except (httpx.HTTPError, ValueError):
+        pass
+    return [
+        {
+            "name": "record-monitor-unavailable",
+            "status": "failed",
+            "overdue": False,
+            "running": False,
+            "source": url,
+        }
+    ]
 
 
 def workflow_problems() -> list[dict]:
@@ -71,6 +117,15 @@ def public_detail(result: dict) -> str | None:
         )
     if status != "review_required":
         return None
+    if source == "expected-campaign-release":
+        return (
+            "No verified copy of the expected campaign report release is in our "
+            "current records. Check the Board's public files and our latest accepted copy."
+        )
+    if source == "campaign-calendar":
+        return (
+            "Check the next campaign calendar before relying on future release alerts."
+        )
     if source == "campaign-totals-catch-up":
         return (
             "The Board's summary has covered a later period than our published "
@@ -241,6 +296,11 @@ def packet(report: list[dict]) -> tuple[str, str, bool]:
             if detail := public_detail(result):
                 lines.append(f"  - {detail}")
         lines.extend(finding_lines(finding))
+        if row["name"] == "record-monitor-unavailable":
+            lines.append(
+                "  - Check the hosted API and recent collection starts. The independent "
+                "monitor could not confirm that the shared updater is working."
+            )
         if (
             row["name"] == "donor-proof-preparation"
             and row["status"] == "review_required"
@@ -319,7 +379,9 @@ def main():
                     "source": f"https://github.com/{REPO}/actions/workflows/source-record-refresh.yml",
                 }
             ]
-        body, fingerprint, open_needed = packet(rows + workflow_problems())
+        body, fingerprint, open_needed = packet(
+            rows + workflow_problems() + monitor_problems()
+        )
         # Exact marker proves ownership; a matching title alone is not permission
         # to edit an unrelated person's issue.
         issues = json.loads(

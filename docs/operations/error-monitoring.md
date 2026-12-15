@@ -1,8 +1,9 @@
-<!-- describes: pyproject.toml, .env.example, alethical/monitoring.py, alethical/logging.py, alethical/api/main.py, alethical/api/problems.py, alethical/api/auth.py, alethical/api/routers/me.py, alethical/pipeline/minnesota.py, alethical/pipeline/oban.py, apps/frontend/src/screens/LegalScreens.tsx, apps/frontend/src/lib/legalContent.ts -->
+<!-- describes: alethical/api/services/record_alarm.py, alethical/api/services/record_watch.py, alethical/api/services/expected_reports.py, scripts/report_source_refresh_health.py, pyproject.toml, .env.example, alethical/monitoring.py, alethical/logging.py, alethical/api/main.py, alethical/api/problems.py, alethical/api/auth.py, alethical/api/routers/me.py, alethical/pipeline/minnesota.py, alethical/pipeline/oban.py, apps/frontend/src/screens/LegalScreens.tsx, apps/frontend/src/lib/legalContent.ts -->
 
 # Error monitoring
 
-**Net:** Sentry emails the maintainer when a Minnesota import, Supabase sign-in check,
+**Net:** Sentry alerts the maintainer to new issues when public-record checks stop or
+a Minnesota import, Supabase sign-in check,
 Anthropic or OpenAI answer request, or unexpected API request fails. Normal requests and
 expected mistakes stay quiet. No question, message, account detail, request body, or log
 line goes to Sentry.
@@ -11,6 +12,7 @@ line goes to Sentry.
 
 | Failure | What appears in Sentry | What never appears |
 | --- | --- | --- |
+| Public-record update missed | Feed name or shared failure type | Record contents, database errors, source responses |
 | Minnesota import failed | Error class, code stack, adapter, public target type and bill key; or one queue summary with failed-job counts | Downloaded response body and error sentence |
 | Supabase sign-in service unavailable | Error class, code stack, safe route pattern, status 503 | Token, email address, account id, or provider reply |
 | Anthropic or OpenAI answer request failed | Error class, code stack, provider name and public bill key | Question, answer, bill passages, key, or provider reply |
@@ -25,6 +27,45 @@ Sentry's automatic request, web-framework, logging, performance, session, metric
 local-variable collection is off. Alethical sends only the failures above. Before each
 event leaves the process, it removes any request, user, log message, extra field,
 breadcrumb, exception sentence, and saved local variable a future caller could add.
+
+## When public records stop updating
+
+Both sites use the same collection jobs. The production API on Railway checks the
+saved schedule and actual starts every minute in a read-only transaction. It works
+with the maintainer’s computer off, even when GitHub cannot start a job. An accepted
+request to start work does not count as collection.
+
+- **One feed.** Check for failed or interrupted work, starts missed by 4 minutes,
+  timeouts, repeated attempts that never finish, or 3 growing backlog counts for
+  campaign completion or broadcast files. Allow 1 sampling interval for detection.
+  Waiting for another job using the same slot, a quiet source or a record held
+  for review alone does not mean the updater stopped.
+- **Shared outage.** If 2 or more source families miss starts and no job has started
+  since the latest missed deadline, check database access, the job plan and the
+  hosted dispatch settings first. Check these even if an earlier import is still
+  running. Missing families, disabled dispatch and a failed monitor read also alert.
+- **Campaign reports.** At 8:15 a.m. Minnesota time the day after a scheduled
+  deadline, check the current accepted copy for a matching filed report captured
+  since 8 a.m. A missing match calls for checking the Board's actual publication
+  and the import. A match proves some coverage for that period only. Review the
+  next calendar when no future release remains. Check individual filings, amendments,
+  totals and notices separately in the [coverage guide](public-record-refresh-status.md).
+
+The [shared updater check](https://api.alethical.com/record-updates/health) returns
+only `ok`. A missing sample, one at least 3 minutes old or a shared failure returns
+503. A 200 can coexist with individual feed problems. This check does not run
+collection, test every reader page or control deployment readiness. GitHub checks
+it during the regular update workflow and includes failures in the
+[grouped issue](https://github.com/alethical-org/alethical/issues/2718).
+If GitHub and Railway are both down, neither can warn about the other.
+
+For an alert, compare the latest successful source check, outstanding work and
+reader results on both sites. Restore access only to the protected jobs, let
+overdue work retry, and verify new completions and the grouped issue before
+resolving the alert. Sentry submissions repeat at most once per problem per
+running API process in 24 hours after acceptance. A restart resets that clock.
+Sentry controls email delivery. Test failures locally with the record watch,
+alarm, expected reports and source health tests, never by removing live access.
 
 ## Why Sentry, not the other choices
 
