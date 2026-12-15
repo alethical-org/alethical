@@ -402,10 +402,15 @@ votes need dedicated adapters (User-Agent `Alethical Vote Backfill/0.1`):
   tally check and the roll call goes to review, so the cut fails safe.
 
   Only the bill's own passages of the journal are read: from a mention of its number to the next
-  bill's number, starting on the action's page and widening back up to 2 pages. Only a roll call
-  with the action's own tally is a candidate. A same-tally roll call of another bill, or the
-  bill's own amendment roll call, never becomes its passage vote; an action with no such
-  candidate stays unmatched for review.
+  bill's number, starting on the action's page and widening back up to 2 pages. A same-tally roll
+  call of another bill never becomes this bill's vote; an action with no candidate stays
+  unmatched for review.
+
+In both chambers only a roll call with the action's own tally is a candidate, so the bill's own
+amendment roll call never becomes its passage vote. The same rule means an official roll call
+whose count was corrected after the bill action was written (the action still shows the old
+tally) is not matched and goes to review rather than being saved; the safe side of that choice
+is a held correction, never another roll call's names.
 
 Names on a roll call resolve against the members who served in that chamber in that session.
 Service is recorded once per Legislature, on its regular session, so a special session with
@@ -423,7 +428,7 @@ gap is visible rather than a bare "review required".
 The daily job still fills only missing roll calls. Saved roll calls use a separate correction
 path: an accepted changed bill action rechecks that exact bill, and a small rotating sample catches
 official corrections made without a bill-action change. The correction is accepted only when the
-official tally equals the complete resolved member list. An accepted change replaces the roll-call
+official tally equals both the action's tally and the complete resolved member list. An accepted change replaces the roll-call
 facts and member votes together; an incomplete or ambiguous official response changes nothing.
 
 A saved-vote correction names its database in exactly 1 way. `--target production` always builds

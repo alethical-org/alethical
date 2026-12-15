@@ -901,9 +901,9 @@ def find_matching_vote(
     def unique(items: list[ParsedVote]) -> ParsedVote | None:
         return items[0] if len(items) == 1 else None
 
-    # Stable identity fields come before the tally. That lets the safety sweep
-    # find a roll call after the government corrects its count, which is exactly
-    # when matching only the old count would lose the vote we need to repair.
+    # Stable identity fields come before the tally. Callers pass only roll calls
+    # with the action's own tally, so these steps choose among those; without
+    # that filter they could pick another roll call on the same page.
     if saved_event is not None and action.journal_page:
         page_match = unique(
             [vote for vote in votes if vote.journal_page == action.journal_page]
@@ -1006,8 +1006,20 @@ def _source_vote_for_action(
             house_cache[url] = parse_house_votes(
                 get_text(url, source_session=source_session), bill_number, url
             )
+        # The House page lists every roll call on the bill, amendments included,
+        # and the page and single-candidate matches never compare tallies: only a
+        # roll call with the action's own tally is a candidate. A count the House
+        # corrected after the action was written therefore goes to review.
         return find_matching_vote(
-            house_cache[url], action, yes_count, no_count, saved_event
+            [
+                vote
+                for vote in house_cache[url]
+                if (vote.yes_count, vote.no_count) == (yes_count, no_count)
+            ],
+            action,
+            yes_count,
+            no_count,
+            saved_event,
         )
     special_suffix = special_session_suffix(bill.bill_key)
     if chamber.slug == "senate" and action.journal_page and special_suffix is None:

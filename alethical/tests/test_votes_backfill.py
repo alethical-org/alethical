@@ -7,6 +7,7 @@ parser is exercised against the shapes it actually meets in production.
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime
 import json
 import re
@@ -779,9 +780,13 @@ def test_incomplete_vote_repair_ignores_large_gaps(
         assert source.urls == []
 
 
-def test_reconciliation_finds_independent_tally_correction_by_vote_identity(
+def test_house_roll_call_with_another_tally_goes_to_review_not_saved(
     seed_database: None,
 ) -> None:
+    # The House page's only roll call on the action's journal page says 1-2; the
+    # action says 2-1. It may be a later count correction or another roll call on
+    # the bill (an amendment): neither can be told apart here, so nothing is
+    # saved and the saved roll call stays for review.
     with Session(get_engine()) as db:
         bill, action, legislators = _vote_reconciliation_fixture(db)
         suffix = legislators[0].full_name.removeprefix("Ada Able")
@@ -803,22 +808,20 @@ def test_reconciliation_finds_independent_tally_correction_by_vote_identity(
             source_session=_StaticSourceSession(html),
         )
 
-        assert [item.bill_key for item in report.updated] == [bill.bill_key], report
+        assert not report.updated
+        assert [(item.bill_key, item.reason) for item in report.rejected] == [
+            (bill.bill_key, "official roll call did not match uniquely")
+        ]
         event = db.scalar(
             select(VoteEvent).where(VoteEvent.bill_action_id == action.id)
         )
         assert event is not None
-        assert (event.yes_count, event.no_count) == (1, 2)
-        records = db.scalars(
-            select(VoteRecord)
-            .where(VoteRecord.vote_event_id == event.id)
-            .order_by(VoteRecord.sort_order)
-        ).all()
-        assert [(row.legislator_id, row.vote_value) for row in records] == [
-            (legislators[0].id, VoteValue.yes),
-            (legislators[1].id, VoteValue.no),
-            (legislators[2].id, VoteValue.no),
-        ]
+        assert (event.yes_count, event.no_count, event.motion_text) == (
+            2,
+            1,
+            "Old motion",
+        )
+        db.rollback()
 
 
 def test_targeted_reconciliation_fills_a_new_roll_call_and_refreshes_counts(
@@ -1509,6 +1512,35 @@ def test_senate_bill_roll_call_with_another_tally_is_never_its_passage(
         SimpleNamespace(slug="senate"),
         source_session=None,
         house_cache={},
+        senate_cache={},
+        saved_event=SimpleNamespace(
+            occurred_at=action.action_at, motion_text="Passage of the bill"
+        )
+        if saved
+        else None,
+    )
+    assert vote is None
+
+
+@pytest.mark.parametrize("saved", [False, True])
+def test_house_amendment_roll_call_is_never_the_bills_passage(saved):
+    # The bill's House page holds only an amendment roll call (1-1) on the
+    # action's journal page; the passage action says 64-0. Its names must not be
+    # saved as the passage vote.
+    amendment = replace(_parsed(1, 1, "Adoption of the amendment"), journal_page="100")
+    url = "https://www.house.mn.gov/votes/Details?BillNumber=HF0010&SessionKey=302"
+    action = SimpleNamespace(
+        roll_call_text="64-0",
+        journal_page="100",
+        action_at=datetime(2026, 3, 16, tzinfo=UTC),
+        action_text="Bill was passed",
+    )
+    vote = votes._source_vote_for_action(
+        action,
+        SimpleNamespace(bill_key="94-2026-HF10", file_type="HF", file_number=10),
+        SimpleNamespace(slug="house"),
+        source_session=None,
+        house_cache={url: [amendment]},
         senate_cache={},
         saved_event=SimpleNamespace(
             occurred_at=action.action_at, motion_text="Passage of the bill"
