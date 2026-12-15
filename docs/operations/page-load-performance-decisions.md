@@ -325,8 +325,8 @@ the maintainer can create
 ([issue 1979](https://github.com/alethical-org/alethical/issues/1979)): My Profile →
 API Tokens → Create Token → Create Custom Token, permission **Zone → Cache Purge →
 Purge**, zone resources **Include → Specific zone → alethical.com**, saved as the
-GitHub Actions secret `CLOUDFLARE_API_TOKEN` and as the same name in the production
-environment. The zone's own id is on the Cloudflare dashboard's overview page and is
+`production-keys` GitHub environment secret `CLOUDFLARE_API_TOKEN` and as the same name in
+the production environment. The zone's own id is on the Cloudflare dashboard's overview page and is
 saved as `CLOUDFLARE_ZONE_ID`. Until both exist the deadline is the whole protection
 rather than a backstop, which is why it is 20 minutes rather than merely shorter than
 a day.

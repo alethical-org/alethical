@@ -377,8 +377,8 @@ reaches the API and is unaffected.
 2. Generate the secret with `openssl rand -hex 32` and keep it in the password
    manager. Never commit it or paste it into an issue, pull request or chat.
 3. Add the Cloudflare rule above with that value.
-4. Add the same value as the GitHub Actions secret `ALETHICAL_EDGE_SECRET`, and add its
-   row to
+4. Add the same value as the `ALETHICAL_EDGE_SECRET` secret of the GitHub environment
+   `production-keys` (never a repository secret), and add its row to
    [repo-and-service-settings.md § GitHub Actions secrets](repo-and-service-settings.md#github-actions-secrets).
 5. Confirm the header arrives. Within a few minutes of ordinary traffic, Railway's
    `alethical-api` logs show `EDGE_SECRET_CHECK mode=off` with `public_host present`
@@ -402,7 +402,7 @@ reaches the API and is unaffected.
 
 1. In 1 Railway change, set `ALETHICAL_EDGE_SECRET_PREVIOUS` to the current value and
    `ALETHICAL_EDGE_SECRET` to a new one. Both are accepted after the restart.
-2. Change the Cloudflare rule's value and the GitHub Actions secret to the new one.
+2. Change the Cloudflare rule's value and the `production-keys` environment secret to the new one.
 3. Wait 5 minutes, then delete `ALETHICAL_EDGE_SECRET_PREVIOUS` and confirm the count
    lines show `public_host wrong=0`.
 
