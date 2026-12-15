@@ -135,63 +135,85 @@ class BodyResponse:
             return None
 
 
-def test_a_list_the_board_says_is_broken_is_named_in_its_words_and_rows_are_not_asked(
-    monkeypatch,
+class ColumnQuestion:
+    """The column question's session: 1 ``post`` per list, recorded with its limit."""
+
+    def __init__(self, answers):
+        self.answers = answers
+        self.asked: list[tuple[str, Any]] = []
+
+    def post(self, url, data, timeout):
+        self.asked.append((data["data[action]"], timeout))
+        answer = self.answers[data["data[action]"]]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+@dataclass
+class ContentResponse:
+    status_code: int = 200
+    content: bytes = b""
+
+
+def test_a_list_the_board_says_is_broken_is_named_and_its_rows_are_not_asked(
+    monkeypatch, capsys
 ) -> None:
     """The real 15 December 2026 failure: a broken view answers grid_info in plain text."""
-    asked: list[tuple[str, str]] = []
-    info_ok = BodyResponse(200, json.dumps({"cols": {"A": "a"}}).encode())
-    answers = {
-        # (grid_info, grid_data) per list, as the Board answered that day
-        "all-registered-candidates": (
-            info_ok,
-            BodyResponse(200, json.dumps(GRID).encode()),
-        ),
-        "all-registered-ptus": (info_ok, BodyResponse(200, json.dumps(GRID).encode())),
-        "all-registered-pcfs": (
-            BodyResponse(500),
-            BodyResponse(200, json.dumps(GRID).encode()),
-        ),
-        "candidate-reports": (
-            BodyResponse(200, BOARD_VIEW_BROKEN),
-            BodyResponse(200, b"[]"),
-        ),
-        "ptu-reports": (
-            BodyResponse(
+    rows_asked: list[str] = []
+    info_ok = ContentResponse(200, json.dumps({"cols": {"A": "a"}}).encode())
+    question = ColumnQuestion(
+        {
+            "all-registered-candidates": info_ok,
+            "all-registered-ptus": requests_timeout(),
+            "all-registered-pcfs": ContentResponse(500),
+            "candidate-reports": ContentResponse(200, BOARD_VIEW_BROKEN),
+            "ptu-reports": ContentResponse(
                 200,
                 b"Problem with view_DW_DYN_PTUReportFilers in campaign_finance_data",
             ),
-            BodyResponse(200, b"[]"),
-        ),
-        # The rows answer an empty body; the column question answers nothing useful.
-        "pcf-reports": (BodyResponse(200, b""), BodyResponse(200, b"")),
+            # An empty answer to both questions: unreadable, not the Board's breakage.
+            "pcf-reports": ContentResponse(200, b""),
+        }
+    )
+    rows = {
+        "all-registered-candidates": BodyResponse(200, json.dumps(GRID).encode()),
+        "all-registered-ptus": BodyResponse(200, json.dumps(GRID).encode()),
+        "all-registered-pcfs": BodyResponse(200, json.dumps(GRID).encode()),
+        "pcf-reports": BodyResponse(200, b""),
     }
 
     def post_form(http, url, form):
-        asked.append((form["data[action]"], form["action"]))
-        info, data = answers[form["data[action]"]]
-        return info if form["action"] == "grid_info" else data
+        rows_asked.append(form["data[action]"])
+        return rows[form["data[action]"]]
 
     monkeypatch.setattr(refresh.filings, "post_form", post_form)
-    readings = {r.action: r for r in refresh.read_lists(object())}
+    readings = {r.action: r for r in refresh.read_lists(question)}
 
     broken = readings["candidate-reports"]
     assert broken.board_broken and broken.content_hash is None
-    assert broken.error == (
-        "the Board says its own list is broken: Problem with "
-        "View_DW_DYN_CandidateReportFilers in campaign_finance_data"
-    )
+    # Our words in the reading (it reaches the alert issue); the Board's in the log.
+    assert broken.error == "the Board says the database view behind this list is broken"
+    assert "View_DW_DYN_CandidateReportFilers" in capsys.readouterr().err
     assert readings["ptu-reports"].board_broken
     # A broken view's rows are never asked for: they cost up to 3 minutes of retries.
-    assert ("candidate-reports", "grid_data") not in asked
-    assert ("ptu-reports", "grid_data") not in asked
-    # A failed column question never adds a failure: the rows are asked as before.
+    assert "candidate-reports" not in rows_asked and "ptu-reports" not in rows_asked
+    # 1 column question per list, each with the short limit, never retried.
+    assert sorted(a for a, _ in question.asked) == sorted(refresh.LIST_ACTIONS)
+    assert {t for _, t in question.asked} == {
+        refresh.BOARD_VIEW_QUESTION_TIMEOUT_SECONDS
+    }
+    # A timed-out or failed column question adds no failure: rows asked as before.
+    assert readings["all-registered-ptus"].error is None
     assert readings["all-registered-pcfs"].error is None
-    # An empty body is unreadable, but not the Board's confirmed breakage.
     empty = readings["pcf-reports"]
     assert empty.error and not empty.board_broken and empty.content_hash is None
-    for action in ("all-registered-candidates", "all-registered-ptus"):
-        assert readings[action].error is None and readings[action].content_hash
+
+
+def requests_timeout():
+    import requests
+
+    return requests.Timeout("read timed out after 10 seconds")
 
 
 def test_a_renamed_column_reads_as_a_changed_list_not_as_an_unreadable_one() -> None:
@@ -1561,3 +1583,42 @@ def test_clearing_only_cli_isolated_action_and_busy_lease_failure(
             (stage, "skipped") in stages
             for stage in ("lists", "totals", "payments", "rechecks")
         )
+
+
+def test_the_quick_read_asks_each_list_once_with_a_limit_and_never_retries(
+    monkeypatch,
+) -> None:
+    """15 Dec 2026: the committee-report column question stalled past 30 seconds."""
+    import requests
+
+    calls: list[tuple[str, str, Any]] = []
+
+    class Http:
+        def post(self, url, data, timeout):
+            calls.append((data["data[action]"], data["action"], timeout))
+            if data["data[action]"] == "pcf-reports":
+                raise requests.Timeout("stalled")
+            if data["action"] == "grid_info":
+                return ContentResponse(200, b'{"cols": {}}')
+            return requests_response(json.dumps(GRID).encode())
+
+    monkeypatch.setattr(
+        refresh.filings,
+        "post_form",
+        lambda *a: pytest.fail("the quick read never uses the retrying post_form"),
+    )
+    readings = {r.action: r for r in refresh.read_lists(Http(), "https://x.test", 20)}
+    assert readings["pcf-reports"].error.startswith("not reachable")
+    assert not readings["pcf-reports"].board_broken
+    assert readings["candidate-reports"].content_hash
+    assert len(calls) == 12  # 1 column question and 1 row read per list
+    assert {t for _, kind, t in calls if kind == "grid_data"} == {20}
+
+
+def requests_response(body: bytes):
+    import requests
+
+    response = requests.Response()
+    response.status_code = 200
+    response._content = body
+    return response
