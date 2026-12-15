@@ -235,6 +235,12 @@ does not change any bill fact. It immediately fetches all 3 official responses a
 - the chunk continues with its other bills, so 1 rejected bill does not undo up
   to 24 successful ones.
 
+A bill first saved before its text existed holds a placeholder version named `current`. Once
+real text versions arrive the refresh removes that placeholder only when no section, search row
+or AI enrichment (a summary of any type) points at it; those links do not cascade, so a
+placeholder they point at stays, no longer marked current. An AI enrichment's own current flag,
+not its version's, decides what a bill shows.
+
 The future scheduled refresh
 ([#1323](https://github.com/alethical-org/alethical/issues/1323)) owns turning that
 post-retry signal into a GitHub issue. A blank description is non-destructive: it
@@ -395,6 +401,27 @@ votes need dedicated adapters (User-Agent `Alethical Vote Backfill/0.1`):
   "the adoption of the motion", the last whole "Senator X moved …" sentence before it. With
   neither, the saved motion is the official action text, never a stray line of the page.
 
+  A unanimous roll call prints no "negative" list, so its yes list ends where the roll call
+  ends ("So the …", "The motion …", the next bill number or the next "The roll was called"),
+  never at the next roll call's "negative" heading. One of those words inside a Rule 40 note
+  (a senator casting votes for absent colleagues) can end a list early; the list then fails the
+  tally check and the roll call goes to review, so the cut fails safe.
+
+  Only the bill's own passages of the journal are read: from a mention of its number to the next
+  bill's number, starting on the action's page and widening back up to 2 pages. A same-tally roll
+  call of another bill never becomes this bill's vote; an action with no candidate stays
+  unmatched for review.
+
+In both chambers only a roll call with the action's own tally is a candidate, so the bill's own
+amendment roll call never becomes its passage vote. The same rule means an official roll call
+whose count was corrected after the bill action was written (the action still shows the old
+tally) is not matched and goes to review rather than being saved; the safe side of that choice
+is a held correction, never another roll call's names.
+
+Names on a roll call resolve against the members who served in that chamber in that session.
+Service is recorded once per Legislature, on its regular session, so a special session with
+no service of its own uses the regular session of the same Legislature, never another one.
+
 When 2 roll calls on 1 bill share a tally (HF 2 on 9 June 2025: a 34-33 appeal of the chair's
 ruling and a 34-33 passage), a passage action takes the 1 vote the journal labels as passage;
 any other tie stays unmatched.
@@ -407,7 +434,7 @@ gap is visible rather than a bare "review required".
 The daily job still fills only missing roll calls. Saved roll calls use a separate correction
 path: an accepted changed bill action rechecks that exact bill, and a small rotating sample catches
 official corrections made without a bill-action change. The correction is accepted only when the
-official tally equals the complete resolved member list. An accepted change replaces the roll-call
+official tally equals both the action's tally and the complete resolved member list. An accepted change replaces the roll-call
 facts and member votes together; an incomplete or ambiguous official response changes nothing.
 
 A saved-vote correction names its database in exactly 1 way. `--target production` always builds

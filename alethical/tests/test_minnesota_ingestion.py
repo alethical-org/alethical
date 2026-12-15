@@ -853,6 +853,78 @@ def test_current_placeholder_guard_is_scoped(seed_database: None) -> None:
         assert codes == {"0", "1"}
 
 
+def test_current_placeholder_holding_a_summary_is_kept_not_deleted(
+    seed_database: None,
+) -> None:
+    """A refresh must not fail a bill forever on an old "current" row.
+
+    29 bills in production stored their bill summary against the legacy "current"
+    row, whose foreign key does not cascade. Deleting the row failed the whole bill
+    refresh on every turn, so the full bill sweep could never finish. The row is
+    now kept, demoted, and the bill still refreshes and keeps its summary."""
+    with Session(get_engine()) as session:
+        pipeline = MinnesotaIngestionPipeline(session)
+        refs = pipeline.seed_reference_data()
+        run = pipeline.start_run("bill", "94-2025-HF6666")
+        artifact = pipeline.record_artifact(
+            run, ArtifactType.html, "https://example.test/hf6666.html", "<html></html>"
+        )
+        bill = Bill(
+            session_id=refs["session"].id,
+            chamber_id=refs["chambers"]["house"].id,
+            bill_key="94-2025-HF6666",
+            file_type="HF",
+            file_number=6666,
+            title="Summary on the legacy row",
+        )
+        session.add(bill)
+        session.flush()
+        bill_text: dict = _complete_hand_built_bill_text(
+            {"sections": [], "articles": []}
+        )
+        pipeline.upsert_versions_and_sections(
+            bill, {"text_versions": []}, bill_text, artifact
+        )
+        legacy = session.scalar(
+            select(BillVersion).where(
+                BillVersion.bill_id == bill.id, BillVersion.version_code == "current"
+            )
+        )
+        summary = AIEnrichment(
+            bill_id=bill.id,
+            bill_version_id=legacy.id,
+            enrichment_type=EnrichmentType.bill_summary,
+            model_name="test-model",
+            content_json={"summary": "Changes a test rule."},
+            is_current=True,
+        )
+        session.add(summary)
+        session.flush()
+
+        pipeline.upsert_versions_and_sections(
+            bill,
+            {
+                "text_versions": [
+                    {"document_engrossment": "0", "document_name": "Intro"}
+                ]
+            },
+            bill_text,
+            artifact,
+        )
+        session.flush()
+
+        versions = {
+            v.version_code: v.is_current
+            for v in session.scalars(
+                select(BillVersion).where(BillVersion.bill_id == bill.id)
+            ).all()
+        }
+        assert versions == {"current": False, "0": True}
+        session.refresh(summary)
+        assert summary.is_current and summary.bill_version_id == legacy.id
+        session.rollback()
+
+
 # A bill's text versions in the real MN shape, taken verbatim from HF 2438's live
 # status XML (#467). It exhibits BOTH collision shapes at once:
 #   - shape 1: the official 1st engrossment and the unofficial 1st engrossment
