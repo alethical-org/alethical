@@ -13,6 +13,12 @@ import { billSession } from '../search/suggestions';
 import { LoadingRows, Updating } from '../ui/controls';
 import { RecordMark, type RecordKind } from '../ui/marks';
 import { BackLink } from '../ui/parts';
+import { BillSummaryUnavailable } from './BillSummaryUnavailable';
+import {
+  listedBillHasSummary,
+  listedBillHeading,
+  type BillListPresentation,
+} from './legislationRecords';
 import './search.css';
 
 /**
@@ -83,11 +89,10 @@ export interface MoneySearch {
   groups: MoneyGroup[];
 }
 
-export interface BillRow {
+export interface BillRow extends BillListPresentation {
   id: string;
   file_type?: string | null;
   file_number?: number | null;
-  ai_analysis?: { short_title?: string | null } | null;
 }
 
 export interface Row {
@@ -97,6 +102,8 @@ export interface Row {
   /** Null when the record's page is not built yet: the row is plain text. */
   href: string | null;
   code?: string;
+  summaryUnavailable?: boolean;
+  officialBillUrl?: string | null;
 }
 
 /** A family's count: exact, or a proven floor. Never a capped number as a total. */
@@ -272,10 +279,12 @@ export function billFamily(bills: BillRow[]): FamilyState {
         : undefined;
     return {
       key: `bill-${bill.id}`,
-      name: bill.ai_analysis?.short_title || code || bill.id,
+      name: listedBillHeading(bill, code || bill.id),
       note: join(billSession(bill.id), bill.file_type ? CHAMBERS[bill.file_type] : null),
       code,
       href: linked('bill', { id: bill.id }),
+      summaryUnavailable: !listedBillHasSummary(bill),
+      officialBillUrl: bill.official_url,
     };
   });
   return {
@@ -579,6 +588,9 @@ function Family({
                     <div className="sr-row" tabIndex={-1}>
                       {body}
                     </div>
+                  )}
+                  {row.summaryUnavailable && (
+                    <BillSummaryUnavailable officialUrl={row.officialBillUrl} />
                   )}
                 </li>
               );

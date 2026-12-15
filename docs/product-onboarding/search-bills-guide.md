@@ -125,6 +125,9 @@ Above the list you always see:
   you can always get to the real thing. If you want the legal wording of a bill, open the
   bill and use that section, or follow the source link to the Legislature's own site
   (revisor.mn.gov).
+- **Summary unavailable** appears when the bill has no current summary. The card uses the
+  Legislature's short description as its headline when available and links to the
+  **Official bill page**. You can still find and open the bill as soon as we collect it.
 - **An "OMNIBUS" tag** when the bill is one of the big bundled bills.
 - **Chief author** — the lead legislator, clickable to their profile.
 - **The latest action and its date** — e.g. "Referred to Ways and Means · Mar 12, 2026".

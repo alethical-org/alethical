@@ -480,6 +480,8 @@ export interface AskAnswerBill {
    *  stays a hover tooltip / screen-reader label only
    *  (.claude/rules/grounded-answers.md rule 10). */
   shortTitle?: string;
+  /** The Legislature's short description: the headline when no summary (#2761). */
+  officialDescription?: string;
   status: string;
   statusKey?: string;
   summary?: string;

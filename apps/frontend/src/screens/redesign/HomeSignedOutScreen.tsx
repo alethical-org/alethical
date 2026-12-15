@@ -25,6 +25,8 @@ import { sessionWatch } from '../../lib/sessionWatch';
 import { lastVisitFrom } from '../../lib/trackedBillsLastVisit';
 import { BillResultCard } from '../../components/search/BillResultCard';
 import { formatNiceDate, plainBillSummary } from '../../lib/billDetail';
+import { billHeadline, hasCurrentSummary } from '../../lib/billHeadline';
+import { SummaryUnavailableLine } from '../../components/SummaryUnavailableLine';
 import { HOT_ISSUE_BILL_KEYS } from '../../lib/hotIssues';
 import { HomeLegislatorFinder } from '../../components/home/HomeLegislatorFinder';
 import { HOME_BILL_GROUP_CONTINUATIONS, HOME_PUBLIC_INTRO } from '../../lib/homepage';
@@ -1074,8 +1076,9 @@ function statusToProgress(status: string): { filled: number; vetoed: boolean } {
   return { filled: 1, vetoed: false };
 }
 
-/** A cleaner display title: prefer the AI short title, fall back to the legal title. */
-const billHeadline = (bill: Bill) => bill.aiAnalysis?.shortTitle || bill.title;
+/** The card headline: the AI short title, else the Legislature's short description,
+ *  never the statutory title while either exists (#2761, lib/billHeadline.ts). */
+const homeBillHeadline = (bill: Bill) => billHeadline(bill).text;
 
 /** Green mono bill badge (e.g. "HF 4138"). */
 function BillBadge({ label, signedOut = false }: { label: string; signedOut?: boolean }) {
@@ -1121,11 +1124,15 @@ function NewsCardMobile({
           </View>
         ) : null}
       </View>
-      <Text style={[m.newsTitle, signedOut && m.publicNewsTitle]}>{billHeadline(bill)}</Text>
+      <Text style={[m.newsTitle, signedOut && m.publicNewsTitle]}>{homeBillHeadline(bill)}</Text>
       {summary ? (
         <Text style={[m.newsSummary, signedOut && m.publicNewsSummary]} numberOfLines={4}>
           {summaryCopy}
         </Text>
+      ) : !hasCurrentSummary(bill) ? (
+        // The whole card is one link, so the label shows without its own link;
+        // the bill page one tap away carries the official bill page.
+        <SummaryUnavailableLine showLink={false} />
       ) : null}
       <View style={[m.cardMeta, signedOut && { marginTop: 12 }]}>
         <Text style={[m.metaStatus, signedOut && m.publicNewsStatus]}>{bill.status}</Text>
@@ -1239,11 +1246,13 @@ function ActivityCardMobile({
       <View style={m.activityProgress}>
         <ProgressSteps filled={filled} vetoed={vetoed} />
       </View>
-      <Text style={m.activityTitle}>{billHeadline(bill)}</Text>
+      <Text style={m.activityTitle}>{homeBillHeadline(bill)}</Text>
       {summary ? (
         <Text style={m.newsSummary} numberOfLines={3}>
           {summary}
         </Text>
+      ) : !hasCurrentSummary(bill) ? (
+        <SummaryUnavailableLine showLink={false} />
       ) : null}
       {showUpdatedStamp ? (
         <View style={m.cardMeta}>

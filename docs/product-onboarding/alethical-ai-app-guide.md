@@ -269,9 +269,9 @@ an unavailable source is not a no-match result.
   spending by outside groups by contest, committees (each opening its members' accounts;
   a current member with none held reads "No current committee assignments on record", as
   on a new Legislature's first days before its committee seats are posted),
-  chief-authored bills with held summaries, 20 a page using that list's own count, and
-  related records as two-line links. A session with none says "No chief-authored bills with
-  summaries are available for this session". Media buys follows Campaign finance.
+  all held chief-authored bills for the session, 20 a page using that list's own count,
+  and related records as two-line links. A session with none says "No chief-authored bills
+  are available for this session". Media buys follows Campaign finance.
 - **Candidate profile (`/candidates/:id`)**: the held candidacy facts, the election and its
   result, and confirmed related records. The office and district print once each, as on
   People. Campaign finance and the header figures read only accounts confirmed for
@@ -552,6 +552,10 @@ an unavailable source is not a no-match result.
   still reads "No matching records", and a failed load still reads "Couldn’t load
   results". Until the new Legislature holds a matching bill, bill suggestions under the
   search box come from the 2025–26 regular session, each opening its own bill.
+  Legislation, Search and legislator bill lists include held bills as soon as we collect
+  them. Without a current summary, a row uses the Legislature's short description when
+  available, says "Summary unavailable" and links to the "Official bill page" when the
+  source address is held. Bill suggestions show the same description and summary status.
 - **Legislation research (`/research/bills`)**: Overview names the session once ("Session
   2025–26") above Bills (with House and Senate links), Recorded roll calls and Committees with
   rosters, each summed over every held session, so a figure matches the unfiltered count on its

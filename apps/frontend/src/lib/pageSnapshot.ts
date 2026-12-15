@@ -71,6 +71,7 @@ import {
   stageLabel,
   statusLabel,
 } from './billDetail';
+import { SUMMARY_UNAVAILABLE_LABEL } from './billHeadline';
 import { citationSectionHref, citationsForRenderedText, renderedTextVersion } from './billText';
 import type { CommitteeConfirmation, MoneyFilingsFeed } from '../data/types';
 import { CONFIRMATION_UNAVAILABLE_LINE } from './committeeConfirmation';
@@ -367,6 +368,7 @@ export interface SnapshotLink {
 export interface SnapshotRecordLink extends SnapshotLink {
   /** A second text run the app also draws, such as a bill title or district. */
   detail?: string;
+  sourceLink?: SnapshotLink;
 }
 
 export interface PageSnapshot {
@@ -419,6 +421,7 @@ export interface SnapshotSectionItem {
   detail?: string;
   /** Absent when the record cannot identify one safe destination. */
   href?: string;
+  sourceLink?: SnapshotLink;
 }
 
 /**
@@ -543,7 +546,10 @@ export function findMyLegislatorPageSnapshot(): PageSnapshot {
 
 export interface BillDirectorySnapshotSource {
   id: string;
-  ai_analysis?: { short_title?: string | null } | null;
+  ai_analysis?: { short_title?: string | null; summary?: string | null } | null;
+  description?: string | null;
+  official_url?: string | null;
+  summary_available?: boolean;
   current_status?: string | null;
   status_key?: string | null;
   session?: {
@@ -564,16 +570,27 @@ function billDirectoryRecord(bill: BillDirectorySnapshotSource): SnapshotRecordL
         yearEnd: session.year_end ?? undefined,
       })
     : '';
+  const shortTitle = clean(bill.ai_analysis?.short_title);
+  const summaryAvailable =
+    bill.summary_available ?? Boolean(clean(bill.ai_analysis?.summary) || shortTitle);
+  const officialUrl = summaryAvailable
+    ? undefined
+    : billOverviewUrl(bill.official_url ?? undefined);
   return {
     label: billNumberFromId(bill.id),
     detail: [
-      clean(bill.ai_analysis?.short_title) ||
+      shortTitle ||
+        clean(bill.description) ||
         stageLabel(statusLabel(bill.status_key, bill.current_status)),
+      summaryAvailable ? '' : SUMMARY_UNAVAILABLE_LABEL,
       sessionLabel,
     ]
       .filter(Boolean)
       .join(' · '),
     href: `/bills/${encodeURIComponent(bill.id)}`,
+    ...(officialUrl && /^https?:\/\//i.test(officialUrl)
+      ? { sourceLink: { href: officialUrl, label: 'Official bill page' } }
+      : {}),
   };
 }
 
@@ -3004,6 +3021,12 @@ function renderHomeSnapshot(snapshot: PageSnapshot): string {
   ].join('');
 }
 
+function renderRecordSourceLink(link?: SnapshotLink): string {
+  return link
+    ? `<a class="ps-record-detail" href="${escapeHtml(link.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.label)}</a>`
+    : '';
+}
+
 /**
  * The snapshot as HTML. Every value is escaped: 10,471 AI-written summaries are
  * 10,471 chances for one stray character to break the markup.
@@ -3069,9 +3092,9 @@ export function renderPageSnapshot(snapshot: PageSnapshot): string {
             .map((item) =>
               item.href
                 ? item.detail
-                  ? `<li><a href="${escapeHtml(item.href)}"><span class="ps-record-label">${escapeHtml(item.label)}</span><span class="ps-record-detail">${escapeHtml(item.detail)}</span></a></li>`
-                  : `<li><a href="${escapeHtml(item.href)}">${escapeHtml(item.label)}</a></li>`
-                : `<li>${escapeHtml(item.label)}${item.detail ? `<span class="ps-record-detail">${escapeHtml(item.detail)}</span>` : ''}</li>`,
+                  ? `<li><a href="${escapeHtml(item.href)}"><span class="ps-record-label">${escapeHtml(item.label)}</span><span class="ps-record-detail">${escapeHtml(item.detail)}</span></a>${renderRecordSourceLink(item.sourceLink)}</li>`
+                  : `<li><a href="${escapeHtml(item.href)}">${escapeHtml(item.label)}</a>${renderRecordSourceLink(item.sourceLink)}</li>`
+                : `<li>${escapeHtml(item.label)}${item.detail ? `<span class="ps-record-detail">${escapeHtml(item.detail)}</span>` : ''}${renderRecordSourceLink(item.sourceLink)}</li>`,
             )
             .join('')}</ul>`
         : '';
@@ -3105,7 +3128,7 @@ export function renderPageSnapshot(snapshot: PageSnapshot): string {
     ? `<ol class="ps-records">${snapshot.records
         .map(
           (record) =>
-            `<li><a href="${escapeHtml(record.href)}"><span class="ps-record-label">${escapeHtml(record.label)}</span>${record.detail ? `<span class="ps-record-detail">${escapeHtml(record.detail)}</span>` : ''}</a></li>`,
+            `<li><a href="${escapeHtml(record.href)}"><span class="ps-record-label">${escapeHtml(record.label)}</span>${record.detail ? `<span class="ps-record-detail">${escapeHtml(record.detail)}</span>` : ''}</a>${renderRecordSourceLink(record.sourceLink)}</li>`,
         )
         .join('')}</ol>`
     : '';

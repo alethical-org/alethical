@@ -436,6 +436,9 @@ describe('Legislation', () => {
             id: '94-2025-HF9',
             file_type: 'HF',
             file_number: 9,
+            description: 'Official description for the House bill',
+            official_url: 'https://www.revisor.mn.gov/bills/94/2025/0/HF/9/versions/1/',
+            summary_available: false,
             ai_analysis: null,
           },
         ],
@@ -457,8 +460,16 @@ describe('Legislation', () => {
     const meta = rows[0].querySelector('.lg-row-meta')?.textContent;
     // Each dot ends its line, so the date never starts a phone line with one.
     expect(meta).toBe('2025–26\u00a0· Senate\u00a0· Signed into Law\u00a0· May\u00a017,\u00a02026');
-    // No plain-language title: the bill's number, never its legal title.
-    expect(rows[1].querySelector('.lg-row-title')?.textContent).toBe('HF 9');
+    expect(rows[1].querySelector('.lg-row-title')?.textContent).toBe(
+      'Official description for the House bill',
+    );
+    const unavailable = rows[1].closest('li')!.querySelector('.f-bill-summary-unavailable')!;
+    expect(unavailable.textContent).toContain('Summary unavailable');
+    expect(unavailable.querySelector('a')?.getAttribute('href')).toBe(
+      'https://www.revisor.mn.gov/bills/94/2025/0/HF/9/',
+    );
+    expect(rows[1].querySelector('a')).toBeNull();
+    expect(rows[1].getAttribute('href')).toBe('/bills/94-2025-HF9?from=%2Fbills');
     expect(text()).toContain('Page 1 of 201');
     expect(text()).not.toContain('Clear all');
   });

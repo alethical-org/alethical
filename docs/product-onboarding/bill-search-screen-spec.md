@@ -36,8 +36,8 @@ distinct from AI-generated analysis (`docs/product-onboarding/product-scope.md` 
 ## Page anatomy (top → bottom)
 
 1. **Header** — H1 "Search bills"; a quiet secondary link "Looking for a legislator?
-   Search legislators →" to the other split screen. No coverage claims in the subhead:
-   search only surfaces AI-summarized bills, so copy may not say "every Minnesota bill"
+   Search legislators →" to the other split screen. Search includes every bill we hold in
+   the selected session or Legislature. Any coverage claim must stay within that scope
    (`.claude/rules/grounded-answers.md` #6).
 2. **Search bar** — placeholder "Search by keyword or bill number". The example bill
    numbers the first draft carried were dropped once number search shipped
@@ -191,20 +191,18 @@ Two tiers: a **primary** tier for scanning, a **secondary** meta block one glanc
   home shows the flag in search results too. Off by default (`hotIssue` prop).
 - **Bill title (short, plain-language)** — the card headline, largest text, clamped to 2
   lines. It leads with an AI-generated neutral `short_title` (`AIEnrichment`
-  `bill_summary.short_title`) and falls back to the official statutory title when no
-  `short_title` has been generated yet. The full official title always stays reachable via
+  `bill_summary.short_title`) and falls back to the Legislature's short description. The
+  statutory title is used only when both shorter titles are missing. The full official title stays reachable via
   the headline's `aria-label` + web hover tooltip and on the bill detail page. (Rationale:
   `Bill.title` is an 827-char statutory run-on — no short title exists in any source — so a
   neutral generated headline is scannable while official data still leads on the detail
   page; Phase 1 clamp [#303](https://github.com/alethical-org/alethical/pull/303),
   short_title [#304](https://github.com/alethical-org/alethical/pull/304).)
-- **AI summary** — 2–3 lines, no eyebrow label. (`AIEnrichment` `bill_summary`.) Always
-  present *on this screen*, because its backing query still requires one
-  (`bill_list_stmt` gates on `Bill.has_current_summary`) — but the shared card itself does
-  not guarantee a summary line, and omits it entirely rather than falling back to the
-  official statutory title when a surface hands it a bill with no summary yet
-  ([#1007](https://github.com/alethical-org/alethical/issues/1007), the Tracked page). Read
-  this bullet as this screen's contract, not the component's. This
+- **AI summary** — 2–3 lines, no eyebrow label. (`AIEnrichment` `bill_summary`.) If the
+  current summary is unavailable, the card says "Summary unavailable" and offers the
+  "Official bill page" link when the record has an official address
+  ([#2761](https://github.com/alethical-org/alethical/issues/2761)). The summary position
+  never reuses stale text or repeats the statutory title. This
   originally specified a small purple "AI SUMMARY" eyebrow so official record and AI
   analysis were "distinguishable at a glance". That label was removed for a cleaner card in
   [#345](https://github.com/alethical-org/alethical/pull/345), and **the removal is the

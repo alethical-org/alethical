@@ -74,6 +74,8 @@ import { Skeleton, useOneScreenTall } from '../../components/Skeleton';
 import { VoteCountLinkChip } from '../../components/VoteCountLinkChip';
 import { formatLegislatureLabel, type SessionDisplaySource } from '../../lib/sessionLabel';
 import { BillTrackButton } from '../../components/billDetail/BillTrackButton';
+import { SummaryUnavailableLine } from '../../components/SummaryUnavailableLine';
+import { billHeadline, hasCurrentSummary } from '../../lib/billHeadline';
 import { useBillTracking } from '../../hooks/useBillTracking';
 import {
   CARD_CONTENT_LAYER,
@@ -653,7 +655,9 @@ function ChiefBillCard({
   const stage = billStage(bill.status);
   const filled = stage.index + 1;
   const label = stageLabel(bill.status);
-  const title = bill.aiAnalysis?.shortTitle ?? bill.title;
+  // Short title, else the Legislature's short description; never the statutory
+  // title as the heading or the link's screen-reader name (#2761, rule 10).
+  const title = billHeadline(bill).text;
   const summary = plainBillSummary(bill.aiAnalysis?.summary, { firstSentenceOnly: true });
   const topics = bill.aiAnalysis?.policyAreas ?? [];
   const coAuthors = coAuthorCount(bill);
@@ -708,6 +712,12 @@ function ChiefBillCard({
         </View>
         <Text style={styles.billTitle}>{title}</Text>
         {summary ? <Text style={styles.billSummary}>{summary}</Text> : null}
+        {!hasCurrentSummary(bill) ? (
+          <SummaryUnavailableLine
+            officialUrl={bill.officialLinks?.[0]?.url}
+            linkLayerStyle={styles.billCardControl}
+          />
+        ) : null}
         {coChiefs.length > 0 || coAuthors > 0 ? (
           <Text style={styles.coauthorLine}>
             {coChiefs.length > 0 ? (

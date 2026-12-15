@@ -467,9 +467,7 @@ describe('Legislator profile', () => {
         },
       ),
     );
-    expect(text()).toContain(
-      'No chief-authored bills with summaries are available for this session',
-    );
+    expect(text()).toContain('No chief-authored bills are available for this session');
   });
 
   it('a former legislator inherits no current title, party, district or committees', async () => {
@@ -487,9 +485,7 @@ describe('Legislator profile', () => {
     expect(text()).not.toContain('Party as recorded');
     expect(text()).toContain('Committee assignments are held for current service only');
     expect(text()).toContain('No campaign committee is confirmed for this service record');
-    expect(text()).toContain(
-      'No chief-authored bills with summaries are available for this session',
-    );
+    expect(text()).toContain('No chief-authored bills are available for this session');
     expect(text()).not.toContain('Official source website');
     expect(requests.some((url) => url.includes('/finance/legislative-committees'))).toBe(false);
   });

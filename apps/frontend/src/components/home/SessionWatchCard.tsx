@@ -3,6 +3,7 @@ import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-nativ
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { ChangeBlock } from '../ChangeBlock';
+import { billHeadline } from '../../lib/billHeadline';
 import { LinkArrowLabel, linkArrowRow } from '../LinkArrow';
 import { Skeleton } from '../Skeleton';
 import { isWeb, useHover } from '../billDetail/interactions';
@@ -303,7 +304,7 @@ function WatchRow({
         <Text style={styles.status}>{bill.status}</Text>
       </View>
       <Text style={styles.rowTitle} numberOfLines={2}>
-        {bill.aiAnalysis?.shortTitle ?? bill.title}
+        {billHeadline(bill).text}
       </Text>
       {change ? (
         <View style={styles.rowChange}>
