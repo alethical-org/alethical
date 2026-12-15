@@ -1,4 +1,5 @@
 from copy import deepcopy
+import json
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock
@@ -41,7 +42,9 @@ def setup(monkeypatch, count=3):
         "discover_complete_session_bills",
         lambda *_args, **_kw: [item(n) for n in range(1, count + 1)],
     )
-    monkeypatch.setattr(scheduled, "check_pending_votes", lambda *_args, **_kw: [])
+    monkeypatch.setattr(
+        scheduled, "check_pending_votes", lambda *_args, **_kw: ([], {})
+    )
     monkeypatch.setattr(scheduled, "CHUNK_SIZE", 2)
     return state, writes
 
@@ -147,7 +150,8 @@ def test_vote_failure_does_not_hold_up_remaining_bill_inventory(monkeypatch):
         scheduled,
         "check_pending_votes",
         lambda *_args, **kwargs: (
-            [item(1).bill_key] if item(1).bill_key in kwargs["bill_keys"] else []
+            [item(1).bill_key] if item(1).bill_key in kwargs["bill_keys"] else [],
+            {},
         ),
     )
     assert run() == 75
@@ -158,7 +162,9 @@ def test_vote_failure_does_not_hold_up_remaining_bill_inventory(monkeypatch):
     assert run() == 1
     assert state["failed_votes"] == [item(1).bill_key]
 
-    monkeypatch.setattr(scheduled, "check_pending_votes", lambda *_args, **_kw: [])
+    monkeypatch.setattr(
+        scheduled, "check_pending_votes", lambda *_args, **_kw: ([], {})
+    )
     assert run() == 75
     assert run() == 0
     assert "failed_votes" not in state
@@ -211,7 +217,8 @@ def test_persistent_failure_cannot_freeze_new_bills_or_later_corrections(
         lambda *_args, **kw: (
             [item(2).bill_key]
             if failure_kind == "vote" and item(2).bill_key in kw["bill_keys"]
-            else []
+            else [],
+            {},
         ),
     )
 
@@ -265,3 +272,114 @@ def test_due_discovery_rejection_preserves_failed_pass_and_vote_evidence(monkeyp
             now=datetime(2026, 3, 1, 4, tzinfo=UTC),
         )
     assert state == held
+
+
+def test_failure_check_names_bill_and_step_and_keeps_names_out():
+    # The line is printed on a public issue: a member's name after the colon
+    # is dropped, and the line stays within the issue's 80-character check.
+    check = scheduled.failure_check(
+        "94-2026-SF2498", "roll call", "official member name did not resolve: Smith"
+    )
+    assert check == "94-2026-SF2498 roll call: official member name did not resolve"
+    assert "Smith" not in check
+    long = scheduled.refresh_failure_check(
+        {
+            "bill_key": "94-2026-SF2498",
+            "error": "fk_ai_enrichment_bill_version_id_bill_version",
+        }
+    )
+    assert long == (
+        "94-2026-SF2498 bill refresh: fk_ai_enrichment_bill_version_id_bill_version"
+    )
+    thin = scheduled.refresh_failure_check(
+        {"bill_key": "94-2026-SF1", "drops": {"actions": {}, "sections": {}}}
+    )
+    assert thin == "94-2026-SF1 bill refresh: fewer actions sections than stored"
+
+
+def test_a_failed_retry_records_which_bill_and_step_failed(monkeypatch, tmp_path):
+    state, _ = setup(monkeypatch, count=2)
+    summary = tmp_path / "summary.jsonl"
+    monkeypatch.setenv("COLLECTION_RUN_SUMMARY", str(summary))
+    monkeypatch.setattr(
+        scheduled,
+        "refresh_bills",
+        lambda *_a, **kw: {
+            "failed": [{"bill_key": item(2).bill_key, "error": "IntegrityError"}]
+        },
+    )
+    assert run() == 75
+    assert run() == 75
+    assert not summary.exists()  # finishing the pass is not a failure to explain
+    assert run() == 1
+    (record,) = [json.loads(line) for line in summary.read_text().splitlines()]
+    assert record["stage"] == "bill sweep" and record["status"] == "failed"
+    assert record["failed_checks"] == [
+        f"{item(2).bill_key} bill refresh: IntegrityError"
+    ]
+    assert record["counts"]["bills failing refresh"] == 1
+
+
+def test_roll_calls_the_record_disagrees_with_finish_the_pass_for_review(
+    monkeypatch,
+):
+    state, _ = setup(monkeypatch, count=2)
+    monkeypatch.setattr(scheduled, "refresh_bills", lambda *_a, **_kw: {"failed": []})
+    disputed = (
+        f"{item(1).bill_key} roll call: official roll call did not match uniquely"
+    )
+    calls = []
+
+    def check(*_a, **kw):
+        calls.append(kw["bill_keys"])
+        return [], (
+            {item(1).bill_key: disputed} if item(1).bill_key in kw["bill_keys"] else {}
+        )
+
+    monkeypatch.setattr(scheduled, "check_pending_votes", check)
+    report = {}
+    assert run() == 75
+    assert run() == 75
+    # The pass ends at once for review: the disputed roll call is not retried.
+    assert (
+        scheduled.run_chunk(
+            Mock(),
+            name="bills",
+            token="owned",
+            target="local",
+            session_code="0942025",
+            report=report,
+        )
+        == scheduled.REVIEW
+    )
+    assert calls == [[item(1).bill_key, item(2).bill_key]]
+    assert report["status"] == "review_required"
+    assert report["corrections"] == {"rejected": 1}
+    assert report["stages"] == [{"stage": "bill sweep", "failed_checks": [disputed]}]
+    assert "inventory" not in state
+
+
+@pytest.mark.parametrize("code", [0, 75, 2, 1])
+def test_standard_output_is_only_the_finding(monkeypatch, capsys, code):
+    # The runner reads standard output as this job's finding and counts a turn
+    # that printed anything else as failed, so collector output must go elsewhere.
+    monkeypatch.setenv("ALETHICAL_REFRESH_JOB_NAME", "bills-0942025")
+    monkeypatch.setenv("ALETHICAL_REFRESH_JOB_TOKEN", "owned")
+    monkeypatch.setattr(
+        scheduled, "database_url_for_target", lambda _t: "postgresql://x"
+    )
+    monkeypatch.setattr(scheduled, "_validated_database_target", lambda *_a: None)
+    monkeypatch.setattr(scheduled, "create_engine", lambda *_a, **_kw: Mock())
+
+    def chunk(*_a, report, **_kw):
+        print("collector progress line")
+        report.update(status="continuing")
+        return code
+
+    monkeypatch.setattr(scheduled, "run_chunk", chunk)
+    assert scheduled.main(["--target", "local", "--session-code", "0942025"]) == code
+    out, err = capsys.readouterr()
+    assert "collector progress line" in err
+    assert (json.loads(out) if out else None) == (
+        None if code == 1 else {"status": "continuing"}
+    )

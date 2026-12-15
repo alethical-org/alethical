@@ -291,6 +291,9 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
                 "https://www.revisor.mn.gov/bills/",
                 "Finish the whole official bill inventory and its vote follow-ups",
                 lane="legislative",
+                # Saved roll calls the official record disagrees with finish the
+                # pass for review instead of failing it on every retry.
+                review_exit=2,
             )
         )
     current_code, _ = max(

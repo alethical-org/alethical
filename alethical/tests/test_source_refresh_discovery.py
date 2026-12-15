@@ -89,7 +89,7 @@ def test_action_candidates_are_reread_even_when_listing_fields_stay_the_same(
         return {"accepted_bill_keys": [candidate.bill_key]}
 
     monkeypatch.setattr(bills, "refresh_bills", collect)
-    monkeypatch.setattr(bills, "check_pending_votes", lambda *a, **k: [])
+    monkeypatch.setattr(bills, "check_pending_votes", lambda *a, **k: ([], {}))
     args = dict(target="local", session_code="0942026", name="test", token="test")
     assert bills.refresh(None, **args) == 75
     assert saved["pending_votes"] == [candidate.bill_key]
@@ -126,7 +126,9 @@ def test_failed_old_vote_does_not_block_discovery_of_another_new_bill(monkeypatc
     old, new = bill(1), bill(2)
     saved = setup_bill_discovery(monkeypatch, [old, new], {old.bill_key})
     saved["pending_votes"] = [old.bill_key]
-    monkeypatch.setattr(bills, "check_pending_votes", lambda *a, **k: [old.bill_key])
+    monkeypatch.setattr(
+        bills, "check_pending_votes", lambda *a, **k: ([old.bill_key], {})
+    )
     monkeypatch.setattr(
         bills, "refresh_bills", lambda *a, **k: {"accepted_bill_keys": [new.bill_key]}
     )
@@ -170,3 +172,19 @@ def test_filed_date_count_requires_an_actual_stored_row(changed, expected):
         dates._store(db, "snapshot", SimpleNamespace(row_number=1), date(2026, 10, 24))
         is expected
     )
+
+
+def test_disputed_roll_call_is_not_retried_by_discovery(monkeypatch):
+    # A roll call the official record disagrees with cannot change by retrying,
+    # so recent-action discovery finishes; the full bill pass holds it for review.
+    old = bill(1)
+    saved = setup_bill_discovery(monkeypatch, [], set())
+    saved["pending_votes"] = [old.bill_key]
+    monkeypatch.setattr(
+        bills,
+        "check_pending_votes",
+        lambda *a, **k: ([], {old.bill_key: f"{old.bill_key} roll call: disputed"}),
+    )
+    args = dict(target="local", session_code="0942026", name="test", token="test")
+    assert bills.refresh(None, **args) == 0
+    assert saved.get("pending_votes") == []
