@@ -154,6 +154,7 @@ def _years(values) -> str:
 def finding_lines(finding: dict) -> list[str]:
     """Code-owned facts from a structured finding, checked before they are printed."""
     lines = []
+    bill_review = False
     for stage in finding.get("stages", [])[:8]:
         name = str(stage.get("stage", ""))
         if not _CHECK.fullmatch(name):
@@ -164,7 +165,13 @@ def finding_lines(finding: dict) -> list[str]:
             for c in stage.get("affected_committees", [])
             if _REGISTRATION.fullmatch(str(c))
         ]
-        line = f"  - Stage **{name}** did not finish"
+        if name == "bill sweep" and finding.get("status") == "review_required":
+            # The sweep finishes and groups any disputes by bill. The votes
+            # job below counts each roll call instead.
+            bill_review = True
+            line = "  - The bill sweep finished with votes to review"
+        else:
+            line = f"  - Stage **{name}** did not finish"
         if checks:
             line += ": " + ", ".join(f"`{c}`" for c in checks[:6])
         if committees:
@@ -188,7 +195,12 @@ def finding_lines(finding: dict) -> list[str]:
         )
     corrections = finding.get("corrections")
     rejected = corrections.get("rejected") if isinstance(corrections, dict) else None
-    if type(rejected) is int and rejected > 0:
+    if type(rejected) is int and rejected > 0 and bill_review:
+        unit = "bill has" if rejected == 1 else "bills have"
+        lines.append(
+            f"  - {rejected} {unit} disputed votes. Saved votes stay unchanged until checked."
+        )
+    elif type(rejected) is int and rejected > 0:
         lines.append(
             f"  - {rejected} saved roll call(s) no longer match the official record "
             "and were kept unchanged until a person checks them."

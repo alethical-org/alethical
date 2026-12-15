@@ -427,3 +427,22 @@ def test_board_outage_names_only_known_lists_and_never_repeats_remote_details():
     assert "does not mean no reports were filed" in body
     entry["finding"]["unread_lists"] = None
     assert "candidate-reports" not in report.packet([entry])[0]
+
+
+def test_disputes_count_bills_on_sweeps_and_individual_votes_on_vote_checks():
+    finding = {
+        "status": "review_required",
+        "corrections": {"rejected": 2},
+        "stages": [
+            {
+                "stage": "bill sweep",
+                "failed_checks": ["94-2026-SF10 roll call: disputed"],
+            }
+        ],
+    }
+    body = "\n".join(report.finding_lines(finding))
+    assert "94-2026-SF10" in body
+    assert "2 bills" in body and "2 saved roll call" not in body
+    assert "did not finish" not in body
+    body = "\n".join(report.finding_lines({"corrections": {"rejected": 2}}))
+    assert "2 saved roll call" in body
