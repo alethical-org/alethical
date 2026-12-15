@@ -201,9 +201,11 @@ states none.
 
 ## Switch to a new Legislature
 
-On January 4, 2027, the first Monday in January, all terms of office end
-([Minnesota Constitution article VII, section 7](https://www.revisor.mn.gov/constitution/#article_7))
-and new terms begin. Once an official source lists the new members, the whole site
+All terms of office end on the first Monday in January, which in 2027 is January 4
+([Minnesota Constitution article VII, section 7](https://www.revisor.mn.gov/constitution/#article_7)).
+The Legislative Reference Library records each new term as beginning that same day
+([term "1/4/2027 to 12/31/2028"](https://www.lrl.mn.gov/legdb/fulldetail?id=15659)).
+Once an official source lists the new members, the whole site
 switches to the 95th Legislature: legislator, committee and roster pages, and bill lists.
 Until an official source lists them, the site stays on the 94th. Which source carries the
 new members first, and the order the other roster sources switch in, are owned by
@@ -411,7 +413,9 @@ pre-election report through the day before the election; for 2026 that is July 2
 **Lobbying report deadlines.** A lobbyist files a report by January 15 and by June 15
 ([section 10A.04, subdivision 2](https://www.revisor.mn.gov/statutes/cite/10A.04)). A
 principal files an annual report of the preceding calendar year's lobbying spending by
-March 15, rounded to the nearest $5,000 (subdivision 6). The Board may charge $25 per day,
+March 15, rounded to the nearest $5,000 (subdivision 6). An entity or lobbyist whose
+activities another lobbyist reports owes that lobbyist its information 5 days before the
+filing date (subdivision 3). The Board may charge $25 per day,
 to $1,000, for a late report (subdivision 5). The spending rows above come from the
 principal reports. Lobbyist reports are not loaded (see [Not loaded](#not-loaded)).
 
