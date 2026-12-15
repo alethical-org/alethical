@@ -15,7 +15,8 @@ from alethical.pipeline.campaign_finance_filing_calendars import CALENDARS
 MINNESOTA = ZoneInfo("America/Chicago")
 BOARD_CALENDARS = "https://cfb.mn.gov/reports/"
 REVIEW_STATUS = "review_required"
-GRACE_PERIOD = timedelta(minutes=15)
+# Discovery, a runner start and a full accepted totals load are separate.
+LOAD_BUDGET = timedelta(hours=5, minutes=30)
 
 # Match the names on the calendars and in the Board's report catalogue. The
 # catalogue's type letters have changed meaning and vary by filer in the same year.
@@ -124,7 +125,25 @@ def expected_report_problems(db: Session, *, now: datetime) -> list[dict]:
             )
 
     problems = []
-    elapsed = [due for due in schedule if now >= _public_at(due) + GRACE_PERIOD]
+    # Wait for the first full check after the release, but never wait
+    # indefinitely if the job is broken or no runner starts.
+    attempt = models.SourceRefreshAttempt
+    elapsed = []
+    for due in schedule:
+        public = _public_at(due)
+        if now < public:
+            continue
+        if now >= public + LOAD_BUDGET or db.scalar(
+            select(attempt.id)
+            .where(
+                attempt.name == "campaign-money",
+                attempt.started_at >= public,
+                attempt.finished_at <= now,
+                attempt.status.in_(("succeeded", "review_required")),
+            )
+            .limit(1)
+        ):
+            elapsed.append(due)
     if elapsed:
         latest = max(elapsed)
         expected = schedule[latest]

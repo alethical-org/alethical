@@ -109,3 +109,15 @@ async def test_alarm_survives_failure_and_stops_with_api(monkeypatch):
     n = len(seen)
     await asyncio.sleep(0.05)
     assert n >= 2 and len(seen) == n
+
+
+def test_missing_reporter_retries_without_logging_every_minute(monkeypatch):
+    sent = []
+    monkeypatch.setattr(
+        alarm, "capture_operational_error", lambda *a, **kw: sent.append(kw)
+    )
+    alerts = alarm.Alerts()
+    now = datetime.now(UTC)
+    for minute in (0, 1, 2, 5):
+        alerts.update({"updater_outage"}, now + timedelta(minutes=minute))
+    assert len(sent) == 2

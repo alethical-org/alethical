@@ -106,6 +106,6 @@ pythonpath = ["."]
 
 [dependency-groups]
 dev = [
-    "pyyaml>=6.0.3,<7",
+    "pyyaml==6.0.3",
     "ruff==0.15.0",
 ]

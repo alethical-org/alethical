@@ -14,7 +14,7 @@ from alethical.pipeline.campaign_finance_filing_calendars import (
 )
 
 RELEASE = datetime(2027, 2, 2, 14, tzinfo=UTC)
-DEADLINE = RELEASE + timedelta(minutes=15)
+DEADLINE = RELEASE + timedelta(hours=5, minutes=30)
 PERIOD_END = date(2026, 12, 31)
 
 
@@ -133,7 +133,7 @@ def test_summer_threshold_follows_daylight_saving_time(db: Session) -> None:
         report_type="D",
         period_end=date(2026, 9, 15),
     )
-    deadline = datetime(2026, 10, 27, 13, 15, tzinfo=UTC)
+    deadline = datetime(2026, 10, 27, 18, 30, tzinfo=UTC)
     assert _sources(db, deadline - timedelta(seconds=1)) == []
     assert _sources(db, deadline) == ["expected-campaign-release"]
 
@@ -199,3 +199,30 @@ def test_a_later_transcribed_calendar_extends_coverage(
     snapshot = _snapshot(db, RELEASE)
     _report(db, snapshot)
     assert _sources(db, DEADLINE) == []
+
+
+def test_no_missing_copy_warning_while_first_load_can_still_finish(db):
+    from uuid import uuid4
+
+    october = _snapshot(db, datetime(2026, 10, 27, 13, tzinfo=UTC))
+    _report(
+        db,
+        october,
+        name="2026 Pre-General Report",
+        report_type="E",
+        period_end=date(2026, 10, 19),
+    )
+    assert _sources(db, RELEASE + timedelta(minutes=15)) == []
+    db.add(
+        models.SourceRefreshAttempt(
+            id=uuid4(),
+            name="campaign-money",
+            started_at=RELEASE,
+            finished_at=RELEASE + timedelta(minutes=30),
+            status="succeeded",
+        )
+    )
+    assert _sources(db, RELEASE + timedelta(minutes=31)) == [
+        "expected-campaign-release",
+        "campaign-calendar",
+    ]

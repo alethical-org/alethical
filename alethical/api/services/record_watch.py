@@ -191,7 +191,11 @@ def _growing_backlog(db: Session, name: str) -> bool:
 
 
 def assess_record_watch(
-    db: Session, *, now: datetime | None = None, require_dispatch: bool = False
+    db: Session,
+    *,
+    now: datetime | None = None,
+    require_dispatch: bool = False,
+    history: dict | None = None,
 ) -> RecordWatch:
     """Distinguish missed starts, failed checks, and known review work.
 
@@ -232,6 +236,7 @@ def assess_record_watch(
         set(active)
         | {f"dispatch:{name}" for name in active}
         | {f"signal:{name}" for name in active}
+        | {f"lane:{job.lane}" for job in active.values() if job.lane}
         | set(MARKERS)
     )
     # One narrow lookup for the finite job registry. Active leases must match
@@ -276,6 +281,14 @@ def assess_record_watch(
     occupied_lanes = {
         lane for name in running if name in active and (lane := active[name].lane)
     }
+    occupied_lanes.update(
+        job.lane
+        for job in active.values()
+        if job.lane
+        and (lane := rows.get(f"lane:{job.lane}"))
+        and lane.lease_expires_at
+        and lane.lease_expires_at > now
+    )
     held_backlog = {
         row.name
         for row, _, fcc_backlog, board_ahead_count in evidence
@@ -355,18 +368,32 @@ def assess_record_watch(
         for name, row in rows.items()
         if name in active and row.last_status in {"continuing", "deferred"}
     }
-    first_attempt = {}
-    initial = [name for name in unfinished if rows[name].last_checked_at is None]
+    # Cache only bounded history summaries per worker. Always reread the
+    # current state and lease. A new completion invalidates backlog evidence.
+    if history is None:
+        history = {}
+    first_attempt = history.setdefault("initial", {})
+    for name in list(first_attempt):
+        if name not in unfinished or rows[name].last_checked_at:
+            del first_attempt[name]
+    initial = [
+        name
+        for name in unfinished
+        if rows[name].last_checked_at is None and name not in first_attempt
+    ]
     if initial:
-        first_attempt = dict(
-            db.execute(
-                select(attempt.name, func.min(attempt.started_at))
-                .where(attempt.name.in_(initial))
-                .group_by(attempt.name)
+        first_attempt.update(
+            dict(
+                db.execute(
+                    select(attempt.name, func.min(attempt.started_at))
+                    .where(attempt.name.in_(initial))
+                    .group_by(attempt.name)
+                )
+                .tuples()
+                .all()
             )
-            .tuples()
-            .all()
         )
+    backlog = history.setdefault("backlog", {})
     for feed in result["feeds"]:
         name = feed["name"]
         if name in unfinished and feed["status"] in {
@@ -383,12 +410,12 @@ def assess_record_watch(
                     overdue=True,
                     stale=True,
                 )
-        if (
-            feed["name"] in held_backlog
-            and not feed["reason"]
-            and _growing_backlog(db, feed["name"])
-        ):
-            feed.update(status="stalled", reason="growing_backlog", overdue=True)
+        if name in held_backlog and not feed["reason"]:
+            stamp = rows[name].last_checked_at
+            if name not in backlog or backlog[name][0] != stamp:
+                backlog[name] = (stamp, _growing_backlog(db, name))
+            if backlog[name][1]:
+                feed.update(status="stalled", reason="growing_backlog", overdue=True)
     problem_feeds = [
         feed
         for feed in result["feeds"]

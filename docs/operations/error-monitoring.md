@@ -44,10 +44,13 @@ request to start work does not count as collection.
   since the latest missed deadline, check database access, the job plan and the
   hosted dispatch settings first. Check these even if an earlier import is still
   running. Missing families, disabled dispatch and a failed monitor read also alert.
-- **Campaign reports.** At 8:15 a.m. Minnesota time the day after a scheduled
-  deadline, check the current accepted copy for a matching filed report captured
-  since 8 a.m. A missing match calls for checking the Board's actual publication
-  and the import. A match proves some coverage for that period only. Review the
+- **Campaign reports.** The GitHub issue checks for a matching accepted report
+  captured after 8 a.m. Minnesota time the day after the deadline. Allow the first
+  totals check that starts after release to finish, up to 5 hours and 30 minutes
+  for discovery, startup and loading. This check is separate from the 15-minute
+  discovery target. A missing match prompts a review of the Board's publication
+  and the import without sending a Sentry error. A match proves some coverage
+  for that period only. Review the
   next calendar when no future release remains. Check individual filings, amendments,
   totals and notices separately in the [coverage guide](public-record-refresh-status.md).
 
@@ -55,7 +58,7 @@ The [shared updater check](https://api.alethical.com/record-updates/health) retu
 only `ok`. A missing sample, one at least 3 minutes old or a shared failure returns
 503. A 200 can coexist with individual feed problems. This check does not run
 collection, test every reader page or control deployment readiness. GitHub checks
-it during the regular update workflow and includes failures in the
+it during the regular update workflow and reports 3 consecutive failed reads in the
 [grouped issue](https://github.com/alethical-org/alethical/issues/2718).
 If GitHub and Railway are both down, neither can warn about the other.
 
@@ -64,7 +67,8 @@ reader results on both sites. Restore access only to the protected jobs, let
 overdue work retry, and verify new completions and the grouped issue before
 resolving the alert. Sentry submissions repeat at most once per problem per
 running API process in 24 hours after acceptance. A restart resets that clock.
-Sentry controls email delivery. Test failures locally with the record watch,
+Failed submissions retry after 5 minutes. Sentry controls email delivery.
+Test failures locally with the record watch,
 alarm, expected reports and source health tests, never by removing live access.
 
 ## Why Sentry, not the other choices

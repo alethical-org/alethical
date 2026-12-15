@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import time
 import subprocess
 
 import httpx
@@ -69,14 +70,17 @@ def monitor_problems() -> list[dict]:
     if os.getenv("GITHUB_WORKFLOW_REF") != workflow:
         return []
     url = "https://api.alethical.com/record-updates/health"
-    try:
-        response = httpx.get(url, timeout=5, follow_redirects=False)
-        if response.status_code == 200:
-            sample = response.json()
-            if isinstance(sample, dict) and sample.get("ok") is True:
-                return []
-    except (httpx.HTTPError, ValueError):
-        pass
+    for delay in (0, 1, 2):
+        if delay:
+            time.sleep(delay)
+        try:
+            response = httpx.get(url, timeout=5, follow_redirects=False)
+            if response.status_code == 200:
+                sample = response.json()
+                if isinstance(sample, dict) and sample.get("ok") is True:
+                    return []
+        except (httpx.HTTPError, ValueError):
+            pass
     return [
         {
             "name": "record-monitor-unavailable",

@@ -443,3 +443,36 @@ def test_rescheduled_work_cannot_defer_forever_without_finishing(db, select_jobs
         record_watch.assess_record_watch(db, now=NOW + timedelta(minutes=1))["status"]
         == "healthy"
     )
+
+
+def test_manual_refresh_owns_its_lane_until_expiry(db, select_jobs):
+    job = select_jobs("campaign-money")["campaign-money"]
+    assert job.lane
+    db.add_all(
+        [
+            SourceRefreshState(name=job.name, next_due_at=PAST),
+            SourceRefreshState(
+                name=f"lane:{job.lane}", next_due_at=PAST, lease_expires_at=NEXT
+            ),
+        ]
+    )
+    db.commit()
+    assert (
+        _feed(record_watch.assess_record_watch(db, now=NOW), job.name)["reason"]
+        == "shared_lane_busy"
+    )
+    assert _feed(record_watch.assess_record_watch(db, now=NEXT), job.name)["overdue"]
+
+
+def test_campaign_sample_is_read_only_and_review_is_not_failure(
+    db, select_jobs, monkeypatch
+):
+    from alethical.api.services import record_alarm
+
+    monkeypatch.setenv(
+        "ALETHICAL_SOURCE_REFRESH_FAMILIES", json.dumps(sorted(runner.FAMILIES))
+    )
+    monkeypatch.setattr(record_watch, "configuration", lambda: object())
+    definitions = select_jobs("campaign-money", runner.CHECK_JOB)
+    _turn(db, definitions["campaign-money"], started_at=NOW, code=0)
+    assert record_alarm.observe(now=NOW + timedelta(minutes=1)) == set()

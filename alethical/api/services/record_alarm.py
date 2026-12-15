@@ -47,14 +47,16 @@ async def record_updates_health(request: Request) -> JSONResponse:
 
 @dataclass
 class Alerts:
-    last: dict[str, datetime] = field(default_factory=dict)
+    retry_after: dict[str, datetime] = field(default_factory=dict)
+    history: dict = field(default_factory=dict)
 
     def update(self, problems: set[str], now: datetime) -> None:
         # Keep the quiet period through transient recoveries and workflow retries.
-        self.last = {k: t for k, t in self.last.items() if now - t < REPEAT}
+        self.retry_after = {k: t for k, t in self.retry_after.items() if now < t}
         for name in sorted(problems):
-            if name in self.last:
+            if name in self.retry_after:
                 continue
+            self.retry_after[name] = now + timedelta(minutes=5)
             logger.error("Public record update needs attention: %s", name)
             try:
                 event = capture_operational_error(
@@ -66,18 +68,17 @@ class Alerts:
                 logger.error("Unable to report public record failure")
                 continue
             if event:
-                self.last[name] = now
+                self.retry_after[name] = now + REPEAT
 
 
-def observe(*, now: datetime) -> set[str]:
+def observe(*, now: datetime, history: dict | None = None) -> set[str]:
     # A broken collector import should stop this sample, not the API.
     from alethical.api.services.record_watch import assess_record_watch
-    from alethical.api.services.expected_reports import expected_report_problems
 
     with get_session_factory()() as db:
         db.execute(text("SET TRANSACTION READ ONLY"))
         db.execute(text("SET LOCAL statement_timeout = '5s'"))
-        watch = assess_record_watch(db, now=now, require_dispatch=True)
+        watch = assess_record_watch(db, now=now, require_dispatch=True, history=history)
         if watch["status"] in SYSTEM:
             return {watch["status"]}
         problems = {
@@ -85,18 +86,13 @@ def observe(*, now: datetime) -> set[str]:
             for feed in watch["feeds"]
             if feed["overdue"] or feed["status"] == "failed"
         }
-        if any(
-            f["family"] == "campaign" and f["status"] != "disabled"
-            for f in watch["feeds"]
-        ):
-            problems.update(p["name"] for p in expected_report_problems(db, now=now))
         return problems
 
 
 def tick(alerts: Alerts) -> Sample:
     now = datetime.now(UTC)
     try:
-        problems = observe(now=now)
+        problems = observe(now=now, history=alerts.history)
     except Exception:
         # No exception chain or connection details in telemetry.
         problems = {"watch_unavailable"}

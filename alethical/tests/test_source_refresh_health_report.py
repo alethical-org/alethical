@@ -12,6 +12,8 @@ from scripts import report_source_refresh_health as report
 
 @pytest.fixture(autouse=True)
 def clean_workflow_results(monkeypatch):
+    monkeypatch.setattr(report.time, "sleep", lambda seconds: None)
+    monkeypatch.delenv("GITHUB_WORKFLOW_REF", raising=False)
     for stage in ("PLAN", "COLLECT"):
         monkeypatch.delenv(f"SOURCE_REFRESH_{stage}_RESULT", raising=False)
 
@@ -384,3 +386,21 @@ def test_missing_railway_monitor_gets_independent_github_warning(
     assert report.main() == 0
     assert ("record-monitor-unavailable" in str(calls)) == (not healthy)
     assert "private details" not in str(calls)
+
+
+def test_temporary_monitor_failure_recovers_before_notifying(monkeypatch):
+    import httpx
+
+    monkeypatch.setenv(
+        "GITHUB_WORKFLOW_REF",
+        "alethical-org/alethical/.github/workflows/source-record-refresh.yml@refs/heads/main",
+    )
+    outcomes = iter(
+        [
+            httpx.Response(503),
+            httpx.Response(502),
+            httpx.Response(200, json={"ok": True}),
+        ]
+    )
+    monkeypatch.setattr(httpx, "get", lambda *args, **kwargs: next(outcomes))
+    assert report.monitor_problems() == []
