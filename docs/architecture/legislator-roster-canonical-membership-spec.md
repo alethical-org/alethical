@@ -92,6 +92,27 @@ The Alethical.AI Legislators directory (`/finance/people`, `alethical/api/servic
 
 The roster scheduler selects the newest started, reviewed regular session. A complete official PDF must name that biennium and account for all 201 seats, including explicit vacancies, before any profile writes. The new session must already contain accepted official bill records. The importer then stages all profiles and reconciles every occupied PDF seat in the same transaction. Only complete agreement promotes the new session: the old current service and committee flags become false, the new session becomes the sole current session, and all historical rows remain. A failed source or reconciliation rolls back the transaction and retains the previous roster.
 
+### Take-office date and the sources that carry a new legislature
+
+Members elected in November take office on the first Monday of the following January, a week before the session convenes. `legislature_term_start` in `alethical/pipeline/sessions.py` computes that day from the session definition; its test pins both bienniums the library records state.
+
+| Fact | 2025-2026 (94th) | 2027-2028 (95th) | Official source |
+|---|---|---|---|
+| Terms begin | Mon 1/6/2025 | Mon 1/4/2027 | [Minnesota Constitution art. VII sec. 7](https://www.revisor.mn.gov/constitution/#article_7) (official year begins, and every term ends, on the first Monday in January) |
+| Session convenes, members sworn | Tue 1/14/2025 | Tue 1/12/2027 | [Minn. Stat. 3.011](https://www.revisor.mn.gov/statutes/cite/3.011) (first Tuesday after the second Monday in January, odd years) and [3.05](https://www.revisor.mn.gov/statutes/cite/3.05) (members sworn at noon that day) |
+| Library Term of Office | 1/6/2025 to 1/3/2027 | 1/4/2027 to 12/31/2028 (House), 1/4/2027 to 1/5/2031 (Senate); oath 1/12/2027 | [Legislative Reference Library legislator records](https://www.lrl.mn.gov/legdb/fulldetail?id=15659) |
+
+The 4 membership sources switch to a new legislature at different times. Observed on 15 December 2026, with the 2025 change read from Internet Archive captures:
+
+| Source | Carries | Switch to the new legislature |
+|---|---|---|
+| [Legislative Reference Library](https://www.lrl.mn.gov/legdb/) records (`fulldetail?id=N`) | Name, chamber, district, party, residence, Term of Office | Before the term: on 15 December 2026 it held 95th records for 198 of 201 seats (132 House, 66 Senate; House 14B and 55B and Senate 22 not yet recorded) |
+| [All Members Roster PDF](https://www.house.mn.gov/hinfo/leginfo/memroster.pdf) | Who holds each seat | Around the term start: still "2025-2026" on 15 December 2026 (last modified 10 July 2026); the 2025 change landed between captures of 18 November 2024 and 15 January 2025 |
+| [House member list](https://www.house.mn.gov/members/list) and profiles | Profile link, email, photo, office, committees | Days after the term starts: the 2025 list changed between captures of 6 and 9 January 2025 (the term began 6 January) |
+| [Senate member list](https://www.mnsenate.gov/members?id=alphabetical) and [leg.mn.gov list](https://www.leg.mn.gov/leg/legislators) | Same detail for the Senate, and the combined list the roster refresh reads | Not observed closely enough to date; still the 94th on 15 December 2026 |
+
+So on the day members take office, only the library is certain to list them. The library is the membership source for that day; the roster PDF and the House and Senate pages supply profile detail as each one switches, and a field with no source yet is absent rather than guessed.
+
 Human-reviewed campaign-account links and their reviewed office/year bounds are not copied, widened, or otherwise changed during rollover. New members still require their own campaign-link review. Later committee, service-history and biography stages report their failures separately; a partial stage cannot claim a completely refreshed job. Missing member profile links block whole-list committee replacement, and unreadable biography responses preserve held biographies.
 
 Profile refreshes accept nonempty official contact, party, address and photo corrections. A field missing from a partial profile does not erase its held value; clearing requires a recognized source absence signal.

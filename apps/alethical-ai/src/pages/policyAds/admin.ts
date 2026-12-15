@@ -136,15 +136,13 @@ export function moneyText(cents: number): string {
   return '$' + dollarsField(cents);
 }
 
-/** The public wording staff saved last. A paid video ad's wording starts empty
+/** The ad text staff saved last. A paid video ad's text starts empty
  * until staff type it; it never starts as the buyer's message. */
 export function publicWording(view: AdminView): string {
   return view.current.prepared?.public_message ?? '';
 }
 
-/** Whether a request carries Public wording and a video: a paid video ad. Only these
- * show Public wording, and the line asking staff to get the buyer's OK by email
- * always sits above their Approve. Written positions and print ads have neither. */
+/** Only paid video ads show ad text, a video and the email approval reminder. */
 export function isVideoAd(view: Pick<AdminView, 'request_type'>): boolean {
   return view.request_type === 'bill_video' || view.request_type === 'profile_video';
 }

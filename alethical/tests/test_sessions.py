@@ -215,3 +215,19 @@ def test_reviewed_future_session_preserves_current_and_unknown_end():
     assert future.end_date is None
     assert not future.is_current
     assert session_definition("0942026").is_current
+
+
+def test_legislature_term_starts_on_the_first_monday_in_january():
+    """Members take office before the session convenes (Const. art. VII sec. 7)."""
+    from datetime import date
+
+    from alethical.pipeline.sessions import legislature_term_start
+
+    # The Legislative Reference Library's Term of Office starts for both terms.
+    assert legislature_term_start(session_definition("0942025")) == date(2025, 1, 6)
+    assert legislature_term_start(session_definition("0952027")) == date(2027, 1, 4)
+    # The term begins before the convening day, never after it.
+    future = session_definition("0952027")
+    assert legislature_term_start(future) < future.start_date.date()
+    with pytest.raises(ValueError, match="regular"):
+        legislature_term_start(session_definition("1942025"))
