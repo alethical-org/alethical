@@ -578,6 +578,37 @@ describe('Legislation', () => {
     expect(window.location.search).toContain('session=94-2025-regular');
   });
 
+  it('returns an out-of-range page to held bills without saying there are none', async () => {
+    const sessions = [
+      {
+        slug: '95-2027-regular',
+        name: '95th Legislature (2027 - 2028) Regular Session',
+        is_current: true,
+        session_number: 95,
+        year_start: 2027,
+        year_end: 2028,
+      },
+      ...SESSIONS.map((session) => ({ ...session, is_current: false })),
+    ];
+    let finish: (response: Response) => void = () => {};
+    const lastPage = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    await renderLegislation(
+      '/bills?page=3',
+      (url) => (url.includes('offset=40') ? json([], 200, { total: 21 }) : lastPage),
+      sessions,
+    );
+    expect(text()).toContain('21 bills');
+    expect(text()).not.toContain('No 2027–28 bills yet');
+    expect(text()).not.toContain('No matching records');
+    expect(text()).not.toContain('See 2025–26 bills');
+    await act(async () => finish(json([LIST_ROW], 200, { total: 21 })));
+    await settle();
+    expect(window.location.search).toContain('page=2');
+    expect(text()).toContain('Page 2 of 2');
+  });
+
   it('keeps the no-match wording when a new Legislature is searched', async () => {
     const sessions = [
       {

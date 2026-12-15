@@ -576,6 +576,7 @@ export function SearchBillsScreen() {
             emptyLegislature={
               legislatureScope && currentSession && previousSession
                 ? {
+                    total: billsQuery.isPlaceholderData ? null : total,
                     years: formatLegislativeYearRange(
                       currentSession.yearStart,
                       currentSession.yearEnd,

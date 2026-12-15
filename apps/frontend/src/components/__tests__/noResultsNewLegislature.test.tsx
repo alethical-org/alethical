@@ -57,7 +57,7 @@ describe('empty bill list for a new Legislature', () => {
       <NoResults
         variant="bills"
         filterCount={0}
-        emptyLegislature={{ years: '2027–28', previousYears: '2025–26', onShowPrevious }}
+        emptyLegislature={{ total: 0, years: '2027–28', previousYears: '2025–26', onShowPrevious }}
         onClear={onClear}
       />,
     );
@@ -73,13 +73,36 @@ describe('empty bill list for a new Legislature', () => {
     expect(onClear).not.toHaveBeenCalled();
   });
 
+  it.each([25, null])('does not claim no bills yet when the total is %s', async (total) => {
+    const host = await render(
+      <NoResults
+        variant="bills"
+        filterCount={0}
+        emptyLegislature={{
+          total,
+          years: '2027–28',
+          previousYears: '2025–26',
+          onShowPrevious: vi.fn(),
+        }}
+        onClear={vi.fn()}
+      />,
+    );
+    expect(host.textContent).not.toContain('No 2027–28 bills yet');
+    expect(host.textContent).not.toContain('See 2025–26 bills');
+  });
+
   it('keeps the filter wording when the reader has set a filter', async () => {
     const host = await render(
       <NoResults
         variant="bills"
         filterCount={1}
         query="tax"
-        emptyLegislature={{ years: '2027–28', previousYears: '2025–26', onShowPrevious: vi.fn() }}
+        emptyLegislature={{
+          total: 0,
+          years: '2027–28',
+          previousYears: '2025–26',
+          onShowPrevious: vi.fn(),
+        }}
         onClear={vi.fn()}
       />,
     );

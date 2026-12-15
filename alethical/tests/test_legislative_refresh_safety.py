@@ -324,9 +324,10 @@ def test_committee_collection_refuses_a_current_member_without_profile():
 
 
 @pytest.mark.parametrize(
-    "failure", ["write_errors", "source_errors", "no_profile_url", "stage_errors"]
+    "failure",
+    ["write_errors", "source_errors", "no_profile_url", "stage_errors", "service_end"],
 )
-def test_roster_command_reports_bio_incomplete_as_failure(monkeypatch, failure):
+def test_roster_command_reports_incomplete_stages_as_failure(monkeypatch, failure):
     from scripts import refresh_legislative_records as command
 
     monkeypatch.setattr(command, "database_url_for_target", lambda *_: "local")
@@ -346,6 +347,7 @@ def test_roster_command_reports_bio_incomplete_as_failure(monkeypatch, failure):
         lambda *_a, **_kw: {
             "service": {"fetch_errors": 0, "write_errors": 0, "no_data": 0},
             "bio": bio,
+            "service_end": {"fetch_errors": int(failure == "service_end")},
             "stage_errors": {"committees": "RuntimeError: x"}
             if failure == "stage_errors"
             else {},

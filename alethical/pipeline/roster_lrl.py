@@ -14,11 +14,8 @@ reads both and accepts the list only when it is internally whole:
   no seat held twice;
 * each member's own record has a block for that legislature whose term of
   office starts on the take-office day;
-* each chamber lists at least a majority of its seats, so a broken or partial
-  page can never replace a full roster.
-
-A seat the Library does not list is reported as unlisted, never filled from
-anything else.
+* the list accounts for every seat unless the current roster PDF shows it
+  vacant; if that PDF is available, both sources must name the same members.
 """
 
 from __future__ import annotations
@@ -31,7 +28,11 @@ from datetime import date
 
 from alethical.pipeline.legislator_service_end import LRL_RECORD_URL
 from alethical.pipeline.minnesota import fetch_text
-from alethical.pipeline.roster_pdf import RosterMember
+from alethical.pipeline.roster_pdf import (
+    RosterMember,
+    name_matches,
+    normalize_name_tokens,
+)
 from alethical.pipeline.sessions import SessionDef, legislature_term_start
 
 LRL_SESSION_LIST_URL = (
@@ -248,15 +249,13 @@ def parse_member_record(
 
 
 def read_library_roster(
-    sess, definition: SessionDef, required_seats=None
+    sess, definition: SessionDef, *, pdf_members: list[RosterMember] | None = None
 ) -> LibraryRoster:
     """Read and check the Library's whole member list for ``definition``.
 
-    ``required_seats`` is every (chamber, district) the list must name: the seats
-    the roster PDF shows as held, when the PDF is already this legislature's, and
-    otherwise all 201. A list missing any of them is refused before anything is
-    saved, the same bar the House and Senate member pages must clear, so a short
-    list can never end the service of a member it leaves out.
+    Until the PDF names this Legislature, the Library must list all 201 seats.
+    Once the PDF is current, its occupied seats and their members must agree
+    with the Library, and seats marked vacant must be absent from the list.
     """
     listed = parse_session_list(
         fetch_text(sess, LRL_SESSION_LIST_URL.format(number=definition.session_number)),
@@ -269,10 +268,15 @@ def read_library_roster(
     ids = Counter(member.member_id for member in listed)
     if any(held > 1 for held in ids.values()):
         raise LibraryRosterError("The Library lists a member twice")
+    pdf_by_seat = (
+        {(member.chamber, member.district_code): member for member in pdf_members}
+        if pdf_members is not None
+        else None
+    )
     required = (
         {(chamber, seat) for chamber, all_seats in SEATS.items() for seat in all_seats}
-        if required_seats is None
-        else {(chamber, _seat(chamber, seat)) for chamber, seat in required_seats}
+        if pdf_by_seat is None
+        else set(pdf_by_seat)
     )
     missing = sorted(required - set(seats))
     if missing:
@@ -281,19 +285,45 @@ def read_library_roster(
             "saved roster: "
             + ", ".join(f"{chamber} {seat}" for chamber, seat in missing)
         )
+    if extra := sorted(set(seats) - required):
+        raise LibraryRosterError(
+            "The Library lists seats the roster PDF shows vacant: "
+            + ", ".join(f"{chamber} {seat}" for chamber, seat in extra)
+        )
+
     members = []
     for member in listed:
         record_url = LRL_RECORD_URL.format(leg_id=member.member_id)
         name, party, residence = parse_member_record(
             fetch_text(sess, record_url), definition, member
         )
+        last_name = _last_name(member.list_name)
+        if pdf_by_seat is not None:
+            pdf_member = pdf_by_seat[member.chamber, member.district_code]
+            # The Library's listing and detail can use different given names.
+            # The detail's display name preserves the member's preferred name.
+            pdf_given = normalize_name_tokens(pdf_member.first_name)[:1]
+            listed_name = member.list_name.rsplit(",", 1)[-1]
+            listed_given = normalize_name_tokens(listed_name)[:1]
+            preferred_given = normalize_name_tokens(name)[:1]
+            if (
+                normalize_name_tokens(pdf_member.last_name)
+                != normalize_name_tokens(last_name)
+                or not name_matches(last_name, name)
+                or not pdf_given
+                or pdf_given not in (listed_given, preferred_given)
+            ):
+                raise LibraryRosterError(
+                    f"The Library and the roster PDF name different members for "
+                    f"{member.chamber} {member.district_code}; keeping the saved roster"
+                )
         members.append(
             LibraryMember(
                 member_id=member.member_id,
                 chamber=member.chamber,
                 district_code=member.district_code,
                 name=name,
-                last_name=_last_name(member.list_name),
+                last_name=last_name,
                 party=party,
                 residence=residence,
                 photo_url=member.photo_url,
@@ -349,6 +379,7 @@ def ingest_library_roster(pipeline, refs: dict, roster: LibraryRoster) -> dict:
                 .limit(1)
             )
             profile_url = same_chamber_page or profile_url
+        pipeline.merge_bill_author_placeholder(refs, member.member_id, legislator)
         period = pipeline.upsert_service_period(
             refs,
             legislator,

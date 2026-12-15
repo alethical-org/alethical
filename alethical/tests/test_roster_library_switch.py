@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 import re
 
@@ -10,14 +11,17 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from alethical.db.models import (
+    Bill,
     Chamber,
     District,
     LegislativeSession,
     Legislator,
     LegislatorServicePeriod,
+    Sponsorship,
 )
 from alethical.db.session import get_engine
 from alethical.pipeline import legislative_refresh, roster_lrl, roster_pdf
+from alethical.pipeline.minnesota import MinnesotaIngestionPipeline
 from alethical.pipeline.record_refresh import jobs
 from alethical.pipeline.roster_lrl import (
     HOUSE_SEATS,
@@ -105,26 +109,37 @@ def serve(monkeypatch, rows, records, **listing_options):
     monkeypatch.setattr(roster_lrl, "fetch_text", lambda _sess, url: pages[url])
 
 
+def _pdf_members(rows):
+    return [
+        roster_pdf.RosterMember(chamber, seat, *list_name.split(", "), "R")
+        for _, list_name, chamber, seat in rows
+    ]
+
+
 def test_a_seat_the_pdf_shows_vacant_stays_unlisted(monkeypatch):
-    rows, records = full_house(skip={("house", "21A")})
-    records["90001"] = record(
+    rows, records = full_house(
+        skip={("house", "21A")},
+        keep={("house", "01A"): ("90999", "Knoll", "Christopher", "Chris Knoll")},
+    )
+    records["90999"] = record(
         'Christopher R. "Chris" Knoll, Jr.',
         "house",
         "01A",
         party="Democratic-Farmer-Labor",
     )
     serve(monkeypatch, rows, records)
-    held_on_pdf = {(row[2], row[3]) for row in rows}
-    roster = read_library_roster(object(), NEW, required_seats=held_on_pdf)
+    held_on_pdf = _pdf_members(rows)
+    held_on_pdf[0] = replace(held_on_pdf[0], first_name="Chris")
+    roster = read_library_roster(object(), NEW, pdf_members=held_on_pdf)
     assert roster.counts() == {"house": 133, "senate": 67}
     assert roster.unlisted_seats == [("house", "21A")]
     first = roster.members[0]
     assert (first.name, first.last_name, first.party) == (
         "Chris Knoll",
-        "Member90001",
+        "Knoll",
         "DFL",
     )
-    assert first.record_url == "https://www.lrl.mn.gov/legdb/fulldetail?id=90001"
+    assert first.record_url == "https://www.lrl.mn.gov/legdb/fulldetail?id=90999"
     assert first.residence == "Brainerd"
     assert roster.members[-1].party == "R"
 
@@ -154,9 +169,31 @@ def test_a_list_missing_any_seat_is_refused_when_the_pdf_is_last_terms(monkeypat
 def test_a_list_missing_a_seat_the_pdf_shows_held_is_refused(monkeypatch):
     rows, records = full_house(skip={("senate", "22")})
     serve(monkeypatch, rows, records)
-    held_on_pdf = {(row[2], row[3]) for row in rows} | {("senate", "22")}
+    held_on_pdf = [
+        *_pdf_members(rows),
+        roster_pdf.RosterMember("senate", "22", "Member", "Pat", "R"),
+    ]
     with pytest.raises(LibraryRosterError, match="senate 22"):
-        read_library_roster(object(), NEW, required_seats=held_on_pdf)
+        read_library_roster(object(), NEW, pdf_members=held_on_pdf)
+
+
+@pytest.mark.parametrize("field", ["first_name", "last_name", "detail", "vacant"])
+def test_the_library_cannot_override_the_roster_pdf(field, monkeypatch):
+    rows, records = full_house()
+    if field == "detail":
+        member_id, _, chamber, seat = rows[0]
+        records[member_id] = record("Pat Different", chamber, seat)
+    serve(monkeypatch, rows, records)
+    held_on_pdf = _pdf_members(rows)
+    if field == "vacant":
+        held_on_pdf.pop(0)
+        message = "roster PDF shows vacant"
+    else:
+        if field != "detail":
+            held_on_pdf[0] = replace(held_on_pdf[0], **{field: "Different"})
+        message = "name different members for house 01A"
+    with pytest.raises(LibraryRosterError, match=message):
+        read_library_roster(object(), NEW, pdf_members=held_on_pdf)
 
 
 def _broken(kind, monkeypatch):
@@ -276,6 +313,38 @@ def test_take_office_day_rehearsal(seed_database, monkeypatch):
             )
         rows, records = full_house(keep=keep)
         serve(monkeypatch, rows, records)
+        newcomer_id = next(
+            member_id for member_id, _, _, _ in rows if member_id.startswith("900")
+        )
+        with session_for(None) as db:
+            pipeline = MinnesotaIngestionPipeline(db)
+            refs = pipeline.seed_reference_data("0952027")
+            bill = Bill(
+                session_id=refs["session"].id,
+                chamber_id=refs["chambers"]["house"].id,
+                bill_key="95-2027-HF1",
+                file_type="HF",
+                file_number=1,
+                title="Test bill filed before roster collection",
+            )
+            db.add(bill)
+            db.flush()
+            bill_id = bill.id
+            pipeline.replace_sponsorships(
+                refs,
+                bill,
+                {
+                    "authors": {
+                        "house": [
+                            {"member_name": "Pat New", "legislator_key": newcomer_id}
+                        ]
+                    }
+                },
+            )
+            placeholder_id = db.scalar(
+                select(Sponsorship.legislator_id).where(Sponsorship.bill_id == bill_id)
+            )
+            db.commit()
 
         class Source:
             def close(self):
@@ -321,6 +390,17 @@ def test_take_office_day_rehearsal(seed_database, monkeypatch):
                 )
             ).all()
             assert len(new_periods) == 201
+
+            # An early bill stays filed under the new Legislature, and its
+            # placeholder author now points to the accepted roster member.
+            assert db.get(Bill, bill_id).session_id == current[0].id
+            author_key = db.scalar(
+                select(Legislator.external_key)
+                .join(Sponsorship)
+                .where(Sponsorship.bill_id == bill_id)
+            )
+            assert author_key == roster_lrl.LRL_RECORD_URL.format(leg_id=newcomer_id)
+            assert db.get(Legislator, placeholder_id) is None
 
             # A re-elected member keeps 1 record, its name and both periods.
             stayed = db.get(Legislator, stays[0].id)
@@ -435,8 +515,8 @@ def test_member_page_fallback_requires_every_seat_the_pdf_shows_held(monkeypatch
     ]
     asked = {}
 
-    def read(_source, _definition, required_seats=None):
-        asked["seats"] = required_seats
+    def read(_source, _definition, *, pdf_members=None):
+        asked["members"] = pdf_members
         raise LibraryRosterError("stop here")
 
     def not_ready(*_args):
@@ -456,4 +536,4 @@ def test_member_page_fallback_requires_every_seat_the_pdf_shows_held(monkeypatch
         legislative_refresh.refresh_roster(
             object(), session_code="0952027", target="local", today=date(2027, 1, 4)
         )
-    assert asked["seats"] == {("house", "21A"), ("senate", "22")}
+    assert asked["members"] == held

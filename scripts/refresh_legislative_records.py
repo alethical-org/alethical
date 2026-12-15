@@ -56,12 +56,14 @@ def main(argv: list[str] | None = None) -> int:
             # Before a new legislature takes office there is nothing to do; after,
             # each follow-on step reports for itself and any failure fails the run.
             service = report.get("service") or {}
+            service_end = report.get("service_end") or {}
             bio = report.get("bio") or {}
             failed = bool(
                 report.get("stage_errors")
                 or service.get("fetch_errors")
                 or service.get("write_errors")
                 or service.get("no_data")
+                or service_end.get("fetch_errors")
                 or bio.get("fetch_errors")
                 or bio.get("write_errors")
                 or bio.get("source_errors")

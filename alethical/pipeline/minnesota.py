@@ -2481,6 +2481,16 @@ class MinnesotaIngestionPipeline:
         self.db.flush()
         return moved
 
+    def merge_bill_author_placeholder(
+        self, refs: dict[str, Any], member_key: str | None, legislator: Any
+    ) -> None:
+        """Attach early bill authorship to the confirmed roster identity."""
+        placeholder = self._find_placeholder_author(
+            refs, member_key, exclude_id=legislator.id
+        )
+        if placeholder is not None:
+            self._merge_legislator(placeholder, legislator)
+
     def _column_exists(self, table: str, column: str) -> bool:
         """Whether public.<table>.<column> exists.
 
@@ -2739,13 +2749,7 @@ class MinnesotaIngestionPipeline:
             # numeric member id. Follow the member to the current source without
             # creating a second person when they change chambers.
             legislator.external_key = external_key
-        # Fold in any bill-author placeholder created before this roster row
-        # existed (a bill ingested first), so there is one row per member (#302).
-        placeholder = self._find_placeholder_author(
-            refs, member_key, exclude_id=legislator.id
-        )
-        if placeholder is not None:
-            self._merge_legislator(placeholder, legislator)
+        self.merge_bill_author_placeholder(refs, member_key, legislator)
         self.upsert_service_period(refs, legislator, chamber, district, profile)
         self.upsert_committees(refs, legislator, chamber, profile)
         return legislator
@@ -2759,8 +2763,8 @@ class MinnesotaIngestionPipeline:
         validated_session_transition: bool = False,
     ) -> dict[str, Any]:
         definition = session_definition(session_code)
-        # The scheduled caller validates the full PDF's biennium and seats,
-        # locks the current DB session, and checks accepted next-session bills.
+        # The scheduled caller validates the full PDF's biennium and seats
+        # and locks the current DB session before a roster transition.
         if not definition.is_current and not validated_session_transition:
             raise ValueError(
                 "The live roster can only populate the reviewed current session"

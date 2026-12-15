@@ -1125,6 +1125,7 @@ export function NoResults({
    * the reader is told the list is empty, not that their search missed.
    */
   emptyLegislature?: {
+    total: number | null;
     years: string;
     previousYears: string;
     onShowPrevious: () => void;
@@ -1142,7 +1143,8 @@ export function NoResults({
   // A count of 0 with no filters means the current Legislature has no bills yet;
   // the screen passes emptyLegislature for it. Without that, it falls through to
   // the multi-filter wording.
-  const newLegislature = variant === 'bills' && !filterCount && emptyLegislature;
+  const newLegislature =
+    variant === 'bills' && !filterCount && emptyLegislature?.total === 0 && emptyLegislature;
   const onlyFilterIsQuery = filterCount === 1 && !!query;
   const onlyFilterIsFacet = filterCount === 1 && !query;
   let heading: string;
