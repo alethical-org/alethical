@@ -205,7 +205,9 @@ On January 4, 2027, the first Monday in January, all terms of office end
 ([Minnesota Constitution article VII, section 7](https://www.revisor.mn.gov/constitution/#article_7))
 and new terms begin. Once an official source lists the new members, the whole site
 switches to the 95th Legislature: legislator, committee and roster pages, and bill lists.
-Until an official source lists them, the site stays on the 94th.
+Until an official source lists them, the site stays on the 94th. Which source carries the
+new members first, and the order the other roster sources switch in, are owned by
+[the roster spec's take-office date section](../architecture/legislator-roster-canonical-membership-spec.md#take-office-date-and-the-sources-that-carry-a-new-legislature).
 
 - **The 2027 bill list reads as empty** until the first bills are filed, with a link to
   the 2025–2026 bills. The session convenes January 12, 2027, a different date from the
@@ -274,7 +276,7 @@ December 15, 2026 unless a row says otherwise.
 | How often we check | The roster file every 15 minutes; a full refresh every 4 hours |
 | Target | 4 hours |
 | Visible today | Legislator profiles, committee pages and legislator lookup, on both sites |
-| Year change | Terms end January 4, 2027. The roster PDF is the canonical list of who holds office, and the site switches to the 95th Legislature once an official source lists its members ([described above](#switch-to-a-new-legislature)) |
+| Year change | Terms end January 4, 2027, and the site switches to the 95th Legislature once an official source lists its members ([described above](#switch-to-a-new-legislature)). The roster spec's [take-office date section](../architecture/legislator-roster-canonical-membership-spec.md#take-office-date-and-the-sources-that-carry-a-new-legislature) owns which source lists them first |
 | Check | `roster-discovery`, `roster` |
 
 ### Legislative sessions
