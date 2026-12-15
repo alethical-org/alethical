@@ -266,7 +266,9 @@ an unavailable source is not a no-match result.
 - **Legislator profile (`/legislators/:id`)**: current or former service (a former legislator
   carries no current title, party, district or committees), each confirmed campaign account
   with its own year and figures (its link opens that report on the committee page),
-  spending by outside groups by contest, committees (each opening its members' accounts),
+  spending by outside groups by contest, committees (each opening its members' accounts;
+  a current member with none held reads "No current committee assignments on record", as
+  on a new Legislature's first days before its committee seats are posted),
   chief-authored bills with held summaries, 20 a page using that list's own count, and
   related records as two-line links. A session with none says "No chief-authored bills with
   summaries are available for this session". Media buys follows Campaign finance.
