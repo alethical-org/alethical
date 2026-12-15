@@ -14,9 +14,8 @@ checks and ordinary collection use free official reads and existing infrastructu
 Changed bill text keeps the approved search-index update; automatic AI summaries
 and the paid failure reviewer remain switched off.
 
-[Public-record updates: coverage and recovery](public-record-refresh-status.md)
-tracks the measured freshness gaps and the completion checks for the existing shared
-update work. A listed timer does not establish that its latest records are live.
+[Data ingestion guide](public-record-refresh-status.md)
+lists each tracked record, its check interval, its target and its measured gaps. A listed timer does not establish that its latest records are live.
 
 ## What starts automatically
 
@@ -231,8 +230,8 @@ family is off. The same GitHub family setting disables a legacy scheduled collec
 and enables its replacement; manual repair paths remain. No family is active by
 default. [Independent public-record wakeups](source-refresh-dispatch.md#staged-family-activation)
 owns the setup, proof and rollback steps.
-[Coverage and recovery](public-record-refresh-status.md#current-state) records the
-7 enabled families and their automatic-run evidence.
+The [data ingestion guide](public-record-refresh-status.md#current-state) lists the
+7 enabled families and the latest outcome of each check.
 The shared health warning closes only when the current source state is clear;
 private evidence and exception text never enter its public issue. A failed
 collection's stage, check names, committee numbers and years do appear there, and a
