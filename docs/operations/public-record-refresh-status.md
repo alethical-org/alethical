@@ -135,11 +135,12 @@ when the source posts new items and a person is likely waiting.
 | Campaign payment rows | None | 1 day |
 | Official campaign totals | None | The morning after posting, shown only once validated |
 
-The totals target has 2 parts on a release day: by 8:15 a.m. Central a probe records
+The totals target has 2 parts on a release day: by 8:15 a.m. Central a probe (planned, not live) records
 whether at least 1 year-end report is released on the Board, and by 10:00 a.m. Central
 the full totals are verified. On the day after each due date, an automatic 8 a.m. trigger
 requests the totals run, independent of the Board's lists. That trigger is planned, not
-merged.
+merged. The probe and the trigger stay marked planned in this guide until the pull request that adds
+them merges; whoever merges that pull request changes the word to live in the same change.
 
 **A first-sighting delay is a lower bound.** Where the source carries no posting time (the
 Board's lobbying, notice and statement downloads, and bill actions and votes, which carry
@@ -185,7 +186,7 @@ The [filing calendar guide](../product-onboarding/campaign-finance-filing-calend
 owns the money calendar, with the rules behind it. This table summarizes it. 8 a.m.
 Central the day after a report's due date is the earliest time the report may be public
 ([section 10A.20, subdivision 1b](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.1b)).
-It does not show that the Board has posted the report; the 8:15 a.m. probe checks that.
+It does not show that the Board has posted the report; the 8:15 a.m. probe, which is planned and not live, is to check that.
 A due date that falls on a weekend moves to the next business day.
 
 | Filer | Reports | Due rule | Citation |
@@ -328,7 +329,7 @@ Contributions, general expenditures and independent expenditures, each its own f
 | What we hold | The Board's reported totals for 1,594 filers across 5,569 filings, years 2022–2026, copied December 8, 2026 |
 | Official source | The Board's committee reports ([cfb.mn.gov](https://cfb.mn.gov/)) |
 | How often we check | An hourly check asks the Board about filers whose newest report is past their published totals, and requests totals when the Board is ahead, at most every 6 hours |
-| Target | The morning after posting, shown only once validated; on a release day, by 8:15 a.m. Central a probe records whether at least 1 year-end report is released, and by 10:00 a.m. Central the full totals are verified. An automatic 8 a.m. trigger the day after each due date is planned, not merged |
+| Target | The morning after posting, shown only once validated; on a release day, by 8:15 a.m. Central a probe (planned, not live) records whether at least 1 year-end report is released, and by 10:00 a.m. Central the full totals are verified. An automatic 8 a.m. trigger the day after each due date is planned, not merged |
 | Visible today | Totals beside each committee's payments, on both sites |
 | Gap | Held since December 8 (gap 2 above). Held totals are not replaced by newer ones until a person accepts them |
 | Stops for a person | Yes: a quarantined copy never publishes on its own |
@@ -534,7 +535,10 @@ in the live status above, are listed in the same issue and answered the same way
 To prove a target was met, read `source_refresh_attempt` for the record's check: `started_at`
 and `finished_at` bound each check and `status` says how it ended. A target is met when an
 item first appeared at the source, a check that began after it finished with `succeeded`
-within the target, and the item is visible on the public page. A check that is `continuing`
+within the target, and the same record is timed on each site where it applies
+(alethical.com and alethical.ai) and in site search, with a timestamp for each surface.
+One public page alone is insufficient: a record visible on 1 surface says nothing about
+the others. A check that is `continuing`
 did part of its work. A check that stopped for review may or may not have published; read
 its `finding`. For a record with no posting time, the delay is measured from the first
 successful check that saw the item and is a lower bound: the posting time lies between the
