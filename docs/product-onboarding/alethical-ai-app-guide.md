@@ -543,7 +543,13 @@ an unavailable source is not a no-match result.
   earlier page, it returns to Campaign money.
 - **Legislation (`/bills`)**: bills searched by words or number, with Session, Chamber and
   Status menus, 20 a page. The Session menu lists the sessions the server holds, the
-  current one first; with 1 session held it shows 1 option.
+  current one first; with 1 session held it shows 1 option. A new Legislature holds no
+  bills until its first are filed; with nothing searched or filtered, its list reads "No
+  2027–28 bills yet" with "New bills show here as soon as we collect them" and a "See
+  2025–26 bills" button that opens the 2025–26 regular session. A search with no match
+  still reads "No matching records", and a failed load still reads "Couldn’t load
+  results". Until the new Legislature holds a matching bill, bill suggestions under the
+  search box come from the 2025–26 regular session, each opening its own bill.
 - **Legislation research (`/research/bills`)**: Overview names the session once ("Session
   2025–26") above Bills (with House and Senate links), Recorded roll calls and Committees with
   rosters, each summed over every held session, so a figure matches the unfiltered count on its

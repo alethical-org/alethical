@@ -378,10 +378,11 @@ never cleared).
 The copy **branches on how many filters are active**, because one generic message is wrong in
 the most common zero-result state — a typo'd search with nothing else applied — where it names
 a filter stack the user never built. The count is already computed for the chip row. None of
-the three states takes a terminal period.
+the four states takes a terminal period.
 
 | Active filters | Heading | Subtitle |
 | --- | --- | --- |
+| None, on the current Legislature, which holds no bills yet | No {2027–28} bills yet | New bills show here as soon as we collect them |
 | 2 or more | No bills match all of these filters | Remove filters above, or clear them all, to widen your search |
 | 1, the search term | No bills match “{query}” | Try fewer or different words, or check the spelling |
 | 1, a single facet (issue / chamber / status / omnibus) | No bills match that filter | Try a different one, or clear it to see every bill |
@@ -393,6 +394,13 @@ words doing one word's job, and the query *is* one of the chips). The 2+ subtitl
 plural on purpose: with several stacked, removing one often still returns zero, so a singular
 instruction sets the user up to fail on the first try. The query heading takes
 `overflow-wrap: anywhere` so a long search term cannot overflow the card.
+
+With no filters, a zero count means the new Legislature has taken office (the first Monday
+in January) before its first bill is filed, so there is nothing to clear: that state's pill
+reads **"See {2025–26} bills"** and switches the Session menu to the previous Legislature's
+regular session. It appears only when the previous Legislature's regular session is loaded;
+otherwise the multi-filter wording stands. A failed load keeps its own "Couldn’t load bills
+right now" line.
 
 The button is the same **black pill labelled "Clear all"** as the chip row's, because it is the
 same action and both are on screen at once (shape and label conventions:

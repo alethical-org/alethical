@@ -181,3 +181,17 @@ to wipe your filters and start over:
 
 Your filter tags stay visible just above the message, so you can drop one without
 starting over.
+
+A new Legislature holds no bills until its first are filed. Members take office on the
+first Monday in January, about a week before the session convenes, so for those days
+the list has nothing to show. With no search or filter on, it says **"No 2027–28 bills
+yet"**, adds that new bills show here as soon as we collect them, and offers a **"See
+2025–26 bills"** button that switches the session to the 2025–26 regular session. The
+first 2027 bill we collect replaces the message. If the list cannot be read at all, the
+page says **"Couldn’t load bills right now"** instead, so a failed load never reads as
+an empty Legislature.
+
+A bill address with no year, such as `/bills/SF2483`, opens that number in the current
+Legislature. When the current Legislature has no bill with that number yet, it opens the
+same number in the most recent Legislature that has one, so links shared before January
+keep opening the bill they named.
