@@ -139,7 +139,7 @@ specifically the ingestion that _builds the retrieval corpus_ those depend on.
 | #   | Domain                                   | Source                                                                                 | Protocol / Format                          | Auth             | Code                                                                                                                                 |
 | --- | ---------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | A   | Bills, actions, sponsors, versions, text | MN Revisor                                                                             | HTTP `GET`, XML + HTML                     | none             | [minnesota.py](../../alethical/pipeline/minnesota.py)                                                                                |
-| B   | Legislator roster & profiles, committees | Joint directory + House/Senate member pages                                            | HTTP `GET`, HTML (regex)                   | none             | [minnesota.py](../../alethical/pipeline/minnesota.py), [committee_memberships.py](../../alethical/pipeline/committee_memberships.py) |
+| B   | Legislator roster & profiles, committees | Joint directory + House/Senate member pages; Legislative Reference Library list at a new legislature's start | HTTP `GET`, HTML (regex)                   | none             | [minnesota.py](../../alethical/pipeline/minnesota.py), [roster_lrl.py](../../alethical/pipeline/roster_lrl.py), [committee_memberships.py](../../alethical/pipeline/committee_memberships.py) |
 | C   | Roll-call votes                          | House vote pages + Senate journal API→PDF                                              | HTTP `GET`, HTML + JSON + PDF              | none             | [votes.py](../../alethical/pipeline/votes.py)                                                                                        |
 | D   | District lookup (Find My Legislator)     | US Census geocoder + MN statewide address points + bundled official LCC-GIS boundaries | HTTP `GET` JSON + local compressed GeoJSON | none             | [representative_lookup.py](../../alethical/api/services/representative_lookup.py)                                                    |
 | E   | AI bill summaries                        | Anthropic Messages and Message Batches in production; OpenAI Batch and subscription command-line alternatives | HTTPS, JSON or a local command | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or a subscription login | [anthropic_enrichment.py](../../alethical/pipeline/anthropic_enrichment.py), [ai_enrichment.py](../../alethical/pipeline/ai_enrichment.py), [codex_enrichment.py](../../alethical/pipeline/codex_enrichment.py) |
@@ -352,10 +352,27 @@ this section exists to prevent.
   or the seat is now held by someone else). Rows are never deleted. Run it via
   `just reconcile-roster` (dry-run) / `just reconcile-roster apply=true`, or
   `scripts/load_minnesota_data.py --reconcile-only [--dry-run]`; the normal
-  roster load also runs it when passed `--reconcile-roster`. **Re-run at each new
-  biennium (~every 2 years, against the new `--session-slug`) and whenever a
-  member leaves mid-session.** Spec:
+  roster load also runs it when passed `--reconcile-roster`. The scheduled roster
+  job runs it every 4 hours, so a member who leaves mid-session drops off on the
+  next run. Spec:
   [legislator-roster-canonical-membership-spec.md](../architecture/legislator-roster-canonical-membership-spec.md).
+- **New legislature (every 2 years, no hand step):** members take office on the
+  first Monday in January (January 4, 2027), about a week before the session
+  convenes. From that day the roster job fills the new legislature, and the whole
+  site switches to it, as soon as an official member list for it is accepted;
+  a date alone never switches it. Until the roster PDF names the new
+  legislature, that list is the
+  [Legislative Reference Library](https://www.lrl.mn.gov/legdb/) session search
+  ([roster_lrl.py](../../alethical/pipeline/roster_lrl.py)), checked seat by seat:
+  its stated count must equal the rows read, no seat may be listed twice, each
+  member's record must start its term that day, and each chamber must list more
+  than half its seats. A seat it does not list stays empty. New members get the
+  Library's name, party, residence and photo, with the Library record as their
+  profile link until the House or Senate roster lists them; committee seats and
+  service history wait for those member pages. Before that day, a roster PDF that
+  already names the next legislature leaves the saved roster unchanged. Which
+  source switches when is in the spec's
+  [take-office date section](../architecture/legislator-roster-canonical-membership-spec.md#take-office-date-and-the-sources-that-carry-a-new-legislature).
 
 ## C — Roll-call votes (chamber-specific)
 

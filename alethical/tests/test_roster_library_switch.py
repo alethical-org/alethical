@@ -1,0 +1,350 @@
+"""The new legislature takes office from the Library's list, seat by seat."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+import re
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from alethical.db.models import (
+    Chamber,
+    District,
+    LegislativeSession,
+    Legislator,
+    LegislatorServicePeriod,
+)
+from alethical.db.session import get_engine
+from alethical.pipeline import legislative_refresh, roster_lrl, roster_pdf
+from alethical.pipeline.record_refresh import jobs
+from alethical.pipeline.roster_lrl import (
+    HOUSE_SEATS,
+    SENATE_SEATS,
+    LibraryRosterError,
+    display_name,
+    read_library_roster,
+)
+from alethical.pipeline.sessions import session_definition
+
+NEW = session_definition("0952027")
+TERM = {"house": "1/4/2027 to 12/31/2028", "senate": "1/4/2027 to 1/5/2031"}
+
+
+def _list_district(chamber: str, seat: str) -> str:
+    return str(int(seat)) if chamber == "senate" else f"{int(seat[:-1])}{seat[-1]}"
+
+
+def listing(rows, *, stated=None, session="95th (2027-2028)") -> str:
+    """The Library's session search page, in its own markup."""
+    body = []
+    for n, (member_id, list_name, chamber, seat) in enumerate(rows, start=2):
+        body.append(
+            f'<tr><td><a id="ctl00_Main_GridView_results_ctl{n:02d}_HyperLink_Legid"'
+            f' href="fulldetail.aspx?ID={member_id}">{list_name}  </a>'
+            f'<img id="i{n}" class="photo_hidden" src="https://www.leg.mn.gov/archive/'
+            f'legdb/MemberPhotos/ls95/thumbnails/{member_id}.jpg" alt="legislator headshot" />'
+            f'</td><td class="legdb_table_td"><span id="ctl00_Main_GridView_results_ctl'
+            f'{n:02d}_Label_svc"> House  2019-2020  (District 1A);  {chamber.title()}  '
+            f"2027-Present   (District {_list_district(chamber, seat)})</span></td></tr>"
+        )
+    count = len(rows) if stated is None else stated
+    return (
+        f'<span id="ctl00_Main_Label_results">{count} records matched session search '
+        f"for:<b><br />Session = {session}<br />Body = House; Senate</b></span>"
+        f"<table>{''.join(body)}</table>"
+    )
+
+
+def record(name: str, chamber: str, seat: str, *, party="Republican", term=None):
+    """One member's Library record, with a block for the 95th Legislature."""
+    prefix = "ctl00_Main_ListView_termdata_ctrl0_"
+    return (
+        f'<span id="ctl00_Main_ListView_bio_ctrl0_Label_displayname">{name}</span>'
+        f'<a id="{prefix}HyperLink_sessiondetails" href="http://www.leg.state.mn.us/'
+        f'lrl/timecapsule/session.aspx?sess=95">Session Details</a>'
+        f'<span id="{prefix}Label_body">{chamber.title()}</span>'
+        f'<span id="{prefix}Labeldist">{_list_district(chamber, seat)}</span>'
+        f'<span id="{prefix}Labelresidence">Brainerd</span>'
+        f'<span id="{prefix}Labelterm">{term or TERM[chamber]}</span>'
+        f'<span id="{prefix}Labelpartydata">{party}</span>'
+    )
+
+
+def full_house(*, skip=(), keep=None):
+    """Synthetic members for every seat, ids from 90000, skipping ``skip``."""
+    keep = keep or {}
+    rows, records = [], {}
+    next_id = 90000
+    for chamber, seats in (("house", HOUSE_SEATS), ("senate", SENATE_SEATS)):
+        for seat in seats:
+            if (chamber, seat) in skip:
+                continue
+            if (chamber, seat) in keep:
+                member_id, last, first, name = keep[(chamber, seat)]
+            else:
+                next_id += 1
+                member_id, last, first = str(next_id), f"Member{next_id}", "Pat"
+                name = f'Patricia "Pat" Member{next_id}'
+            rows.append((member_id, f"{last}, {first}", chamber, seat))
+            records[member_id] = record(name, chamber, seat)
+    return rows, records
+
+
+def serve(monkeypatch, rows, records, **listing_options):
+    pages = {
+        roster_lrl.LRL_SESSION_LIST_URL.format(number=95): listing(
+            rows, **listing_options
+        ),
+        **{
+            roster_lrl.LRL_RECORD_URL.format(leg_id=member_id): page
+            for member_id, page in records.items()
+        },
+    }
+    monkeypatch.setattr(roster_lrl, "fetch_text", lambda _sess, url: pages[url])
+
+
+def test_every_seat_is_read_and_an_unlisted_seat_stays_unlisted(monkeypatch):
+    rows, records = full_house(skip={("house", "21A")})
+    records["90001"] = record(
+        'Christopher R. "Chris" Knoll, Jr.',
+        "house",
+        "01A",
+        party="Democratic-Farmer-Labor",
+    )
+    serve(monkeypatch, rows, records)
+    roster = read_library_roster(object(), NEW)
+    assert roster.counts() == {"house": 133, "senate": 67}
+    assert roster.unlisted_seats == [("house", "21A")]
+    first = roster.members[0]
+    assert (first.name, first.last_name, first.party) == (
+        "Chris Knoll",
+        "Member90001",
+        "DFL",
+    )
+    assert first.record_url == "https://www.lrl.mn.gov/legdb/fulldetail?id=90001"
+    assert first.residence == "Brainerd"
+    assert roster.members[-1].party == "R"
+
+
+@pytest.mark.parametrize(
+    "official, shown",
+    [
+        ('Thomas J. "Tom" Sexton', "Tom Sexton"),
+        ("Jared J. Gapinski", "Jared J. Gapinski"),
+        ("Bidal Duran, Jr.", "Bidal Duran"),
+        ("Amáda Márquez Simula", "Amáda Márquez Simula"),
+    ],
+)
+def test_display_name_uses_the_preferred_first_name(official, shown):
+    assert display_name(official) == shown
+
+
+def _broken(kind, monkeypatch):
+    rows, records = full_house()
+    options = {}
+    if kind == "count":
+        options["stated"] = len(rows) + 1
+    elif kind == "session":
+        options["session"] = "94th (2025-2026)"
+    elif kind == "seat twice":
+        rows[1] = (rows[1][0], rows[1][1], rows[0][2], rows[0][3])
+    elif kind == "partial":
+        rows = rows[:60] + rows[134:]
+    elif kind == "term":
+        member_id, _, chamber, seat = rows[0]
+        records[member_id] = record("Pat A", chamber, seat, term="1/6/2025 to 1/3/2027")
+    elif kind == "wrong seat":
+        member_id, _, chamber, _seat = rows[0]
+        records[member_id] = record("Pat A", chamber, "02B")
+    serve(monkeypatch, rows, records, **options)
+
+
+@pytest.mark.parametrize(
+    "kind, message",
+    [
+        ("count", "states 202 records but 201"),
+        ("session", "different legislature"),
+        ("seat twice", "seats twice"),
+        ("partial", "only 60 of 134 house"),
+        ("term", "does not start on 2027-01-04"),
+        ("wrong seat", "no single block for this seat"),
+    ],
+)
+def test_an_incomplete_or_inconsistent_list_is_refused(monkeypatch, kind, message):
+    _broken(kind, monkeypatch)
+    with pytest.raises(LibraryRosterError, match=message):
+        read_library_roster(object(), NEW)
+
+
+def test_the_roster_job_follows_the_legislature_that_has_taken_office():
+    def roster_code(when):
+        command = jobs(when)["roster"].arguments
+        return command[command.index("--session-code") + 1]
+
+    # Midnight on Jan 4 in Minnesota is 6 a.m. UTC.
+    assert roster_code(datetime(2027, 1, 4, 5, 59, tzinfo=UTC)) == "0942026"
+    assert roster_code(datetime(2027, 1, 4, 6, 0, tzinfo=UTC)) == "0952027"
+
+
+def test_the_switch_never_runs_on_a_date_alone():
+    with pytest.raises(ValueError, match="has not taken office"):
+        legislative_refresh.refresh_roster(
+            object(), session_code="0952027", target="local", today=date(2027, 1, 3)
+        )
+
+
+def _pdf_text(years: str) -> str:
+    return f"{years} Minnesota House of Representatives Members\n"
+
+
+def test_a_next_legislature_pdf_waits_before_take_office_day(monkeypatch):
+    class Source:
+        def close(self):
+            pass
+
+    monkeypatch.setattr(
+        legislative_refresh, "rate_limited_source_session", lambda *a, **k: Source()
+    )
+    monkeypatch.setattr(
+        roster_pdf, "fetch_roster_pdf_text", lambda **_: _pdf_text("2027-2028")
+    )
+    result = legislative_refresh.refresh_roster(
+        object(), session_code="0942026", target="local", today=date(2027, 1, 3)
+    )
+    assert result["waiting"].startswith("The roster PDF names a legislature")
+
+
+def test_take_office_day_rehearsal(seed_database, monkeypatch):
+    """Jan 4, 2027 against the sample roster: who stays, who leaves, who arrives."""
+    engine = get_engine()
+    with engine.connect() as connection:
+        outer = connection.begin()
+
+        def session_for(_engine):
+            return Session(bind=connection, join_transaction_mode="create_savepoint")
+
+        with session_for(None) as db:
+            sitting = db.execute(
+                select(Legislator, Chamber.chamber_type, District.code)
+                .join(
+                    LegislatorServicePeriod,
+                    LegislatorServicePeriod.legislator_id == Legislator.id,
+                )
+                .join(Chamber, Chamber.id == LegislatorServicePeriod.chamber_id)
+                .join(District, District.id == LegislatorServicePeriod.district_id)
+                .join(
+                    LegislativeSession,
+                    LegislativeSession.id == LegislatorServicePeriod.session_id,
+                )
+                .where(
+                    LegislatorServicePeriod.is_current.is_(True),
+                    LegislativeSession.slug == "94-2025-regular",
+                    District.code.not_like("%-unknown"),
+                    Legislator.external_key.op("~")(r"\d+\s*$"),
+                )
+            ).all()
+        assert len(sitting) >= 2, "the sample roster needs sitting members"
+        stays, leaves = sitting[0], sitting[1]
+        keep = {}
+        for legislator, chamber_type, code in (stays,):
+            member_id = re.search(r"(\d+)\s*$", legislator.external_key).group(1)
+            keep[(chamber_type.value, code)] = (
+                member_id,
+                legislator.last_name or legislator.full_name.split()[-1],
+                legislator.first_name or "",
+                "Someone Else Entirely",
+            )
+        leaves_seat = (leaves[1].value, leaves[2])
+        vacant = next(
+            ("house", seat)
+            for seat in HOUSE_SEATS
+            if ("house", seat) not in keep and ("house", seat) != leaves_seat
+        )
+        rows, records = full_house(skip={vacant}, keep=keep)
+        serve(monkeypatch, rows, records)
+
+        class Source:
+            def close(self):
+                pass
+
+        monkeypatch.setattr(legislative_refresh, "Session", session_for)
+        monkeypatch.setattr(
+            legislative_refresh, "rate_limited_source_session", lambda *a, **k: Source()
+        )
+        monkeypatch.setattr(
+            roster_pdf, "fetch_roster_pdf_text", lambda **_: _pdf_text("2025-2026")
+        )
+        ran = []
+        monkeypatch.setattr(
+            legislative_refresh,
+            "_run_roster_stages",
+            lambda _e, _s, stages: ran.append(stages) or {"stage_errors": {}},
+        )
+        result = legislative_refresh.refresh_roster(
+            object(), session_code="0952027", target="local", today=date(2027, 1, 4)
+        )
+        assert result["source"] == "library"
+        assert result["promoted_current_session"] is True
+        assert result["members_by_chamber"] == {"house": 133, "senate": 67}
+        assert result["unlisted_seats"] == [f"house {vacant[1]}"]
+        # Member-page steps wait; the Library-backed ones run.
+        assert ran == [["bio", "service_end"]]
+
+        with session_for(None) as db:
+            current = db.scalars(
+                select(LegislativeSession).where(LegislativeSession.is_current)
+            ).all()
+            assert [session.slug for session in current] == ["95-2027-regular"]
+            new_periods = db.execute(
+                select(LegislatorServicePeriod, Legislator, District.code)
+                .join(
+                    Legislator, Legislator.id == LegislatorServicePeriod.legislator_id
+                )
+                .join(District, District.id == LegislatorServicePeriod.district_id)
+                .where(
+                    LegislatorServicePeriod.session_id == current[0].id,
+                    LegislatorServicePeriod.is_current.is_(True),
+                )
+            ).all()
+            assert len(new_periods) == 200
+            assert vacant[1] not in {code for _, _, code in new_periods}
+
+            # A re-elected member keeps 1 record, its name and both periods.
+            stayed = db.get(Legislator, stays[0].id)
+            assert stayed.full_name == stays[0].full_name
+            periods = db.scalars(
+                select(LegislatorServicePeriod).where(
+                    LegislatorServicePeriod.legislator_id == stayed.id
+                )
+            ).all()
+            assert {p.is_current for p in periods} == {True, False}
+
+            # A departing member keeps their history and is no longer current.
+            left = db.scalars(
+                select(LegislatorServicePeriod).where(
+                    LegislatorServicePeriod.legislator_id == leaves[0].id
+                )
+            ).all()
+            assert left and not any(p.is_current for p in left)
+
+            # A new member's page shows only what the Library states.
+            period, member, code = next(
+                row for row in new_periods if row[1].full_name.startswith("Pat Member")
+            )
+            assert member.external_key.startswith("https://www.lrl.mn.gov/legdb/")
+            assert period.profile_url == member.external_key
+            assert period.party == "R"
+            assert period.represented_city == "Brainerd"
+            assert period.photo_url.endswith(".jpg")
+            assert (period.email, period.phone, period.office_address) == (None,) * 3
+            assert period.start_date is None and period.end_date is None
+
+        # Running again the same day changes nothing.
+        again = legislative_refresh.refresh_roster(
+            object(), session_code="0952027", target="local", today=date(2027, 1, 4)
+        )
+        assert again["promoted_current_session"] is False
+        assert again["roster"]["created"] == 0
+        outer.rollback()

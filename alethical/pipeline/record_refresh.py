@@ -20,6 +20,7 @@ import sys
 import tempfile
 import time
 import uuid
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, func, text
 from sqlalchemy.dialects.postgresql import insert
@@ -31,7 +32,7 @@ from alethical.db.models import (
     CampaignFinanceFilingCurrentSnapshot,
 )
 from alethical.pipeline.legislative_calendar import session_refresh_interval
-from alethical.pipeline.sessions import SESSION_DEFINITIONS
+from alethical.pipeline.sessions import SESSION_DEFINITIONS, legislature_term_start
 from alethical.pipeline.source_record_clearing import MARKERS, drain_source_clearing
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -345,6 +346,23 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
             priority=1,
         )
     )
+    # Members take office on the first Monday in January, about a week before
+    # the session convenes, so the roster follows the newest legislature that
+    # has taken office in Minnesota rather than the newest session that began.
+    minnesota_today = now.astimezone(ZoneInfo("America/Chicago")).date()
+    roster_code, _ = max(
+        (
+            (code, definition)
+            for code, definition in SESSION_DEFINITIONS.items()
+            if definition.session_type == "regular"
+            and legislature_term_start(definition) <= minnesota_today
+        ),
+        key=lambda item: (
+            item[1].session_number,
+            item[1].year_start,
+            int(item[0][-4:]),
+        ),
+    )
     definitions.extend(
         [
             RefreshJob(
@@ -358,7 +376,7 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
                     "--target",
                     "{target}",
                     "--session-code",
-                    current_code,
+                    roster_code,
                 ),
                 "https://www.leg.mn.gov/",
                 "Refresh members, contacts, service and committee membership",

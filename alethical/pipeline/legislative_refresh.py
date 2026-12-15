@@ -9,8 +9,9 @@ changes owe saved-page clearing in the same transaction as the records.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -22,7 +23,7 @@ from alethical.pipeline.minnesota import (
     MinnesotaIngestionPipeline,
     discover_session_bills,
 )
-from alethical.pipeline.sessions import session_definition
+from alethical.pipeline.sessions import legislature_term_start, session_definition
 from alethical.pipeline.source_record_clearing import stage_source_clearing
 from alethical.pipeline.votes import (
     backfill_votes,
@@ -182,108 +183,220 @@ def refresh_votes(
         source.close()
 
 
-def refresh_roster(engine: Any, *, session_code: str, target: str) -> dict[str, Any]:
+def minnesota_today() -> date:
+    return datetime.now(ZoneInfo("America/Chicago")).date()
+
+
+class _MemberPagesNotReady(RuntimeError):
+    """The House and Senate member pages do not yet list every PDF seat."""
+
+
+def refresh_roster(
+    engine: Any, *, session_code: str, target: str, today: date | None = None
+) -> dict[str, Any]:
+    """Keep ``session_code``'s legislature's members current from official sources.
+
+    The roster PDF and the House and Senate member pages are the full source.
+    From the day a new legislature takes office until the PDF names it, the
+    Legislative Reference Library's member list says who holds each seat
+    (``roster_lrl``), and the member-page steps wait. Before that day, a PDF that
+    already names the next legislature leaves the saved roster unchanged.
+    """
     definition = session_definition(session_code)
     from alethical.pipeline.roster_rollover import (
         promote_roster_session,
         roster_session_transition,
     )
 
+    today = today or minnesota_today()
     if (
         definition.session_type != "regular"
-        or definition.start_date.date() > date.today()
+        or legislature_term_start(definition) > today
     ):
-        raise ValueError("The reviewed regular session has not started")
+        raise ValueError("The reviewed legislature has not taken office")
     source = rate_limited_source_session(engine, target=target)
     try:
-        # Read and validate the complete canonical PDF before any roster writes.
+        # Read and validate the complete canonical sources before any writes.
+        from alethical.pipeline.roster_lrl import (
+            ingest_library_roster,
+            read_library_roster,
+        )
         from alethical.pipeline.roster_pdf import (
             fetch_roster_pdf_text,
             parse_roster_pdf,
-            validate_roster_biennium,
+            roster_biennium,
         )
 
         roster_text = fetch_roster_pdf_text(session=source)
-        validate_roster_biennium(
-            roster_text, year_start=definition.year_start, year_end=definition.year_end
+        years = roster_biennium(roster_text)
+        if years is None:
+            raise ValueError("The roster PDF does not name its legislature")
+        if years[0] > definition.year_start:
+            # The next legislature has not taken office yet; keep this one.
+            return {
+                "session_slug": definition.slug,
+                "waiting": "The roster PDF names a legislature that has not taken office",
+            }
+        pdf_members = (
+            parse_roster_pdf(roster_text)
+            if years == (definition.year_start, definition.year_end)
+            else None
         )
-        members = parse_roster_pdf(roster_text)
+        library = None
+        if pdf_members is None:
+            library = read_library_roster(source, definition)
         # The roster and its follow-on backfills commit separately. Owe clearing
         # before the first commit, so a crash midway still clears, and again after
         # the last, so a clear another job drains meanwhile cannot leave later
         # roster commits uncleared.
         _owe_roster_clearing(engine)
         try:
-            with Session(engine) as db:
-                previous, target_session = roster_session_transition(
-                    db, definition, today=date.today()
-                )
-                pipeline = MinnesotaIngestionPipeline(
-                    db, sess=source, conditional_bill_text=True
-                )
-                stats = pipeline.ingest_roster(
-                    session_code=session_code, validated_session_transition=True
-                )
-                report = pipeline.reconcile_current_members(
-                    definition.slug, roster_members=members
-                )
-                if report.missing:
-                    raise RuntimeError(
-                        "The HTML roster does not cover every occupied PDF seat; retaining saved roster"
+            result: dict[str, Any] = {"session_slug": definition.slug}
+            if pdf_members is not None:
+                try:
+                    result.update(
+                        _save_member_page_roster(
+                            engine, source, definition, session_code, pdf_members, today
+                        )
                     )
-                promoted = promote_roster_session(db, previous, target_session)
-                db.commit()
-            from alethical.pipeline.committee_memberships import backfill
-
-            with Session(engine) as db:
-                committees = backfill(
-                    db, dry_run=False, cleanup_orphans=False, source_session=source
+                except _MemberPagesNotReady:
+                    library = read_library_roster(source, definition)
+            if library is not None:
+                with Session(engine) as db:
+                    pipeline = MinnesotaIngestionPipeline(
+                        db, sess=source, conditional_bill_text=True
+                    )
+                    refs = pipeline.seed_reference_data(session_code)
+                    previous, target_session = roster_session_transition(
+                        db, definition, today=today
+                    )
+                    stats = ingest_library_roster(pipeline, refs, library)
+                    report = pipeline.reconcile_current_members(
+                        definition.slug,
+                        roster_members=[m.roster_member() for m in library.members],
+                    )
+                    if report.missing:
+                        raise RuntimeError(
+                            "The library list does not cover every seat it names; retaining saved roster"
+                        )
+                    promoted = promote_roster_session(db, previous, target_session)
+                    db.commit()
+                result.update(
+                    {
+                        "source": "library",
+                        "promoted_current_session": promoted,
+                        "roster": stats,
+                        "members": report.pdf_total,
+                        "members_by_chamber": library.counts(),
+                        "unlisted_seats": [
+                            f"{chamber} {seat}"
+                            for chamber, seat in library.unlisted_seats
+                        ],
+                        "deactivated": len(report.deactivated),
+                        "awaiting": "House and Senate member pages for this legislature",
+                    }
                 )
-            from alethical.pipeline.legislator_service import (
-                backfill as service_backfill,
-            )
-
-            with Session(engine) as db:
-                service = service_backfill(
-                    db, dry_run=False, only_missing=False, sess=source
-                )
-            from alethical.pipeline.legislator_bio_backfill import (
-                backfill as bio_backfill,
-            )
-
-            with Session(engine) as db:
-                bio = bio_backfill(
-                    db,
-                    dry_run=False,
-                    only_missing=False,
-                    limit=None,
-                    legislator=None,
-                    chamber=None,
-                    source_session=source,
-                )
-            from alethical.pipeline.legislator_service_end import (
-                backfill as service_end_backfill,
-            )
-
-            # The roster says who left; only the official record says when.
-            with Session(engine) as db:
-                service_end = service_end_backfill(db, dry_run=False, sess=source)
-            service_end.proposals = []
-            return {
-                "promoted_current_session": promoted,
-                "service_end": vars(service_end),
-                "session_slug": definition.slug,
-                "bio": vars(bio),
-                "roster": stats,
-                "members": report.pdf_total,
-                "deactivated": len(report.deactivated),
-                "committees": vars(committees),
-                "service": service,
-            }
+            stages = ["bio", "service_end"]
+            if library is None:
+                stages = ["committees", "service", *stages]
+            result.update(_run_roster_stages(engine, source, stages))
+            return result
         finally:
             _owe_roster_clearing(engine)
     finally:
         source.close()
+
+
+def _save_member_page_roster(
+    engine: Any, source: Any, definition: Any, session_code: str, members, today
+) -> dict[str, Any]:
+    from alethical.pipeline.roster_rollover import (
+        promote_roster_session,
+        roster_session_transition,
+    )
+
+    with Session(engine) as db:
+        pipeline = MinnesotaIngestionPipeline(
+            db, sess=source, conditional_bill_text=True
+        )
+        pipeline.seed_reference_data(session_code)
+        previous, target_session = roster_session_transition(
+            db, definition, today=today
+        )
+        stats = pipeline.ingest_roster(
+            session_code=session_code, validated_session_transition=True
+        )
+        report = pipeline.reconcile_current_members(
+            definition.slug, roster_members=members
+        )
+        if report.missing:
+            db.rollback()
+            raise _MemberPagesNotReady(
+                "The HTML roster does not cover every occupied PDF seat"
+            )
+        promoted = promote_roster_session(db, previous, target_session)
+        db.commit()
+    return {
+        "source": "member pages",
+        "promoted_current_session": promoted,
+        "roster": stats,
+        "members": report.pdf_total,
+        "deactivated": len(report.deactivated),
+    }
+
+
+def _run_roster_stages(engine: Any, source: Any, stages: list[str]) -> dict[str, Any]:
+    """Run each follow-on step on its own, so 1 failing source stops only itself."""
+    from alethical.pipeline.committee_memberships import backfill as committee_backfill
+    from alethical.pipeline.legislator_bio_backfill import backfill as bio_backfill
+    from alethical.pipeline.legislator_service import backfill as service_backfill
+    from alethical.pipeline.legislator_service_end import (
+        backfill as service_end_backfill,
+    )
+
+    def committees(db):
+        return vars(
+            committee_backfill(
+                db, dry_run=False, cleanup_orphans=False, source_session=source
+            )
+        )
+
+    def service(db):
+        return service_backfill(db, dry_run=False, only_missing=False, sess=source)
+
+    def bio(db):
+        return vars(
+            bio_backfill(
+                db,
+                dry_run=False,
+                only_missing=False,
+                limit=None,
+                legislator=None,
+                chamber=None,
+                source_session=source,
+            )
+        )
+
+    def service_end(db):
+        # The roster says who left; only the official record says when.
+        found = service_end_backfill(db, dry_run=False, sess=source)
+        found.proposals = []
+        return vars(found)
+
+    steps = {
+        "committees": committees,
+        "service": service,
+        "bio": bio,
+        "service_end": service_end,
+    }
+    report: dict[str, Any] = {"stage_errors": {}}
+    for name in stages:
+        try:
+            with Session(engine) as db:
+                report[name] = steps[name](db)
+        except Exception as exc:  # noqa: BLE001 - report it; later steps still run
+            report["stage_errors"][name] = f"{type(exc).__name__}: {exc}"
+    return report
 
 
 def _owe_roster_clearing(engine: Any) -> None:
