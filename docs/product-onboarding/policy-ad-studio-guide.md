@@ -4,7 +4,7 @@
 
 Policy ad studio is where an Alethical.AI customer asks to place a policy ad or a written
 position on alethical.com and follows each request through review. Policy ad reviews is
-where Alethical admins read each request, set an ad's public wording and video, approve,
+where Alethical admins read each request, set the ad text and video, approve,
 request changes or decline, schedule an approved ad and suspend a live one. The rules the
 system follows are in
 [policy-ads-system-design.md](../architecture/policy-ads-system-design.md).
@@ -23,7 +23,7 @@ system follows are in
 
 ## Requesting an ad
 
-The form offers 4 kinds of request:
+Choose 1 of 4 request types to open the form:
 
 | Choice | What it places |
 | --- | --- |
@@ -32,17 +32,22 @@ The form offers 4 kinds of request:
 | Written position on a bill (no video) | A free written statement in the bill page's Written positions |
 | Print ad | A print ad |
 
-A bill request picks the bill, the version and section it cites, and whether it supports
-or opposes the bill; the form shows where on the bill page it will appear. Every request
-carries a message. Paid ads also ask for "Paid for by" and "Sponsor type"; the form says
-"Alethical will contact you about price and payment". A written position asks for a Name
-and an optional Organization instead, and never shows Paid for by or a sponsor type.
+Use **Search by bill number or title** to choose a bill. The form shows the cited
+version, lets you choose a section and asks whether you support or oppose the bill.
+A profile ad can include a bill. A print ad has no bill.
 
-For a profile ad, **Where it will appear** opens the selected profile on Alethical.com
-in a new tab. Look for **Policy ads** while ads are running. On a candidate profile, they
-appear above "Request a paid ad". On a legislator profile, they appear after
-"Chief-Authored Bills". The same profile link and placement appear when the request
-includes an optional bill.
+For a profile ad, start with **Search by name** and choose a **Candidate or legislator
+profile**. **Where it will appear** opens the selected profile on Alethical.com in a
+new tab. Look for **Policy ads** while ads are running. On a candidate profile, they
+appear above **Request a paid ad**. On a legislator profile, they appear after
+**Chief-Authored Bills**. **Clear profile** brings back the search and keeps other
+entries, including any optional bill.
+
+Every request carries a message. For paid ads, enter **Paid for by** and choose a
+**Sponsor type**. Alethical will contact you about pricing and payment and review the
+complete ad before publication. A written position asks for a **Name** and an optional
+**Organization**. **Ad requirements** and **Position requirements** show what the
+message must cover and add bill-specific requirements once you pick a bill.
 
 Buyers upload nothing. A video request says "Have a finished video or supporting files?
 We’ll email you to collect them."; the others say "Have supporting files? We’ll email you
@@ -92,20 +97,21 @@ On a computer the request opens beside the lists. On a tablet or phone it opens 
 them: the page moves to the request's name once it loads, and Back returns to the list
 where the reader left it.
 
-Opening a request shows its message, facts, How we reach you, the surrounding bill text
-and, for a video ad, its Public wording and Video. The Bill version reads as alethical.com
-names it ("As introduced · May 17, 2026") and links to that version on revisor.mn.gov. The
-surrounding bill text labels each section the way alethical.com's bill page numbers it
-("SEC. 1"), shows each paragraph on its own, and strikes through wording the bill removes
-from current law. A video ad's Public wording starts empty, never as the buyer's message:
-staff type the words that will run, and Approve stays unavailable while it is empty. The
-saved wording shows again whenever the request is reopened. Staff also attach the video;
-with no video the page says "No video attached. This ad will appear as text only." On every
-video ad awaiting a decision, "Before approving, get the buyer’s OK on this exact wording
-and video by private email" shows directly above Approve. A written position has no Public
-wording and no such line: it publishes the author's own words. Changing the wording or
-video of an approved ad that is not live shows "Changing approved wording or video starts
-a new review".
+Opening a request shows the buyer's private message, facts, contact details and
+surrounding bill text. The Bill version uses the name on Alethical.com and links to
+the source on revisor.mn.gov. The section labels match the bill page. Struck-through
+words are text that the bill removes from current law.
+
+For a video ad, enter the words readers will see in **Ad text shown on Alethical.com**.
+**Approve** becomes available once you enter the ad text. **Attach video** adds a video
+and lets you play it in the review. Saved captions are available in the player. If
+playback fails, **Try again** gets a fresh preview link. Use **Replace video** or **Remove video** before the ad goes live. Removing
+the video clears its captions from the ad too. Without a video the review says
+“No video attached. This ad will appear as text only.”
+
+“Before approving, get the buyer’s approval by email for the exact ad text and video,
+if included” appears above **Approve**. Changing approved ad text or video starts a
+new review. A written position publishes the author's own words.
 
 Approve, Request changes (with a "Note the customer sees") and Decline (with a "Reason the
 customer sees") decide the request. A live ad is read only: staff can view it on

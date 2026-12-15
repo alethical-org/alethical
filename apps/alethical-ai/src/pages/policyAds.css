@@ -505,9 +505,12 @@
 }
 
 /* Request an ad (Request an ad drawing). */
-.ra-form {
+.ra-flow {
   margin-top: 20px;
   max-width: 860px;
+}
+.ra-flow,
+.ra-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 20px;
@@ -607,7 +610,7 @@
   padding-right: 48px;
   background: #f7f9fa;
 }
-.ra-bill-field {
+.ra-picker-field {
   position: relative;
 }
 .ra-clear {
@@ -642,17 +645,16 @@
     border-color: #0e6a82;
   }
 }
-.ra-picked {
-  margin-top: 10px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: #f1f7fa;
-  border: 1px solid #cfe2ea;
+.ra-profile-lock {
+  display: block;
+  field-sizing: content;
+  overflow-wrap: anywhere;
+  resize: none;
+}
+.ra-profile-detail {
+  margin: 0;
   font-size: 15px;
+  line-height: 1.5;
 }
 .ra-strong {
   font-weight: 700;
@@ -798,11 +800,12 @@
   line-height: 1.6;
   color: #22303b;
 }
-.ra-price {
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.5;
-  font-weight: 600;
+.ra-requirements {
+  display: grid;
+  gap: 8px;
+}
+.ra-requirements ul {
+  padding-inline-start: 22px;
 }
 .ra-problem {
   margin: 0;
@@ -1110,9 +1113,13 @@
   aspect-ratio: 16 / 9;
   border-radius: 8px;
   background: #1d2b35;
+  display: block;
+  width: 100%;
+}
+.ar-video-actions {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .ar-video figcaption {
   margin-top: 8px;
@@ -1247,6 +1254,9 @@
   }
   .ra-link {
     min-height: 44px;
+  }
+  .ar-video-actions {
+    width: 100%;
   }
   .f-btn.pa-btn.ra-submit,
   .ar-btn {

@@ -5,7 +5,7 @@ import type { Position, RequestDetail, RequestType } from './model';
 
 /**
  * The request form's words and rules (Request an ad drawing, Alethical.AI UX
- * v178). What a reader chooses here becomes `POST /finance/policy-ads/requests`
+ * v201). What a reader chooses here becomes `POST /finance/policy-ads/requests`
  * (or `PUT …/{id}` for a revision); docs/architecture/policy-ads-system-design.md.
  */
 
@@ -17,8 +17,8 @@ export const REQUEST_TYPES: ReadonlyArray<RequestType> = [
 ];
 
 /** Which bill a request type takes: required, optional (a profile ad), or none (print). */
-export function billNeed(type: RequestType): 'required' | 'optional' | 'none' {
-  if (type === 'print') return 'none';
+export function billNeed(type: RequestType | null): 'required' | 'optional' | 'none' {
+  if (!type || type === 'print') return 'none';
   return type === 'profile_video' ? 'optional' : 'required';
 }
 
@@ -27,10 +27,9 @@ export function isVideo(type: RequestType): boolean {
 }
 
 export function billSearchLabel(type: RequestType): string {
-  return (
-    'Search the legislation index by bill number or title' +
-    (billNeed(type) === 'optional' ? ' (optional)' : '')
-  );
+  if (type === 'profile_video') return 'Bill this ad is about (optional)';
+  if (type === 'bill_written') return 'Bill you support or oppose';
+  return 'Bill this ad is about';
 }
 
 /** The position choices keep their approved words; a written position's are the
@@ -56,24 +55,23 @@ export function filesLine(type: RequestType): string {
     : 'Have supporting files? We’ll email you to collect them.';
 }
 
-/** The required copy above Submit: the first 2 sentences only when a bill is chosen. */
-export function requiredCopy(type: RequestType, billChosen: boolean): string {
-  if (type === 'bill_written')
-    return (
-      (billChosen
-        ? 'Your position must address a specific provision of the selected bill. Factual claims must match the cited bill version, including conditions, exceptions and effective dates. '
-        : '') +
-      'Quotations must preserve their original meaning. Identify predictions as possible outcomes. Alethical reviews the complete position before publication.'
-    );
-  return (
-    (billChosen
-      ? 'Your ad must address a specific provision of the selected bill. Factual claims must match the cited bill version, including conditions, exceptions and effective dates. '
-      : '') +
-    'Quotations and edited clips must preserve their original meaning. Identify predictions as possible outcomes and identify who paid for the ad. Alethical reviews the complete ad before publication.'
-  );
+/** The bill-specific requirements apply once the request cites a bill. */
+export function requirements(type: RequestType, billChosen: boolean): string[] {
+  const written = type === 'bill_written';
+  return [
+    ...(billChosen
+      ? [
+          'Address a specific provision of the selected bill',
+          'Match factual claims to the cited bill version, including conditions, exceptions and effective dates',
+        ]
+      : []),
+    written
+      ? 'Preserve the original meaning of quotes'
+      : 'Preserve the original meaning of quotes and edited clips',
+    'If you make predictions, present them as possible outcomes',
+    ...(written ? [] : ['Identify who pays for the ad']),
+  ];
 }
-
-export const PRICE_LINE = 'Alethical will contact you about price and payment';
 
 /** The bill's page on alethical.com, opened at the section the request would
  * appear in: the summary tab before a position is chosen. */
@@ -88,12 +86,12 @@ export function billPageHref(billKey: string, hash: string): string {
 
 /** Link to the public page where the request would appear. */
 export function wherePlacement(
-  type: RequestType,
+  type: RequestType | null,
   bill: { bill_key: string; number: string } | null,
   profile: FormState['profile'],
   position: Position | null,
 ): { line: string; href: string; placement?: string } | null {
-  if (type === 'print') return null;
+  if (!type || type === 'print') return null;
   if (type === 'profile_video') {
     if (!profile?.name) return null;
     const candidate = profile.kind === 'candidate';
@@ -171,7 +169,7 @@ export function sectionOption(section: { section: string | null; heading: string
 }
 
 export interface FormState {
-  type: RequestType;
+  type: RequestType | null;
   bill: { bill_key: string; number: string; title: string | null } | null;
   section: number | null;
   position: Position | null;
@@ -193,7 +191,7 @@ export interface FormState {
 
 export function blankForm(): FormState {
   return {
-    type: 'bill_video',
+    type: null,
     bill: null,
     section: null,
     position: null,
@@ -201,7 +199,7 @@ export function blankForm(): FormState {
     message: '',
     byName: '',
     byOrg: '',
-    sponsorType: 'company',
+    sponsorType: '',
     paidFor: '',
     email: '',
     other: '',
@@ -236,7 +234,7 @@ export function formFromRequest(detail: RequestDetail, billTitle: string | null)
     message: current.message ?? '',
     byName: detail.author?.name ?? '',
     byOrg: detail.author?.organization ?? '',
-    sponsorType: current.sponsor_type || 'company',
+    sponsorType: current.sponsor_type ?? '',
     paidFor: current.payer_name ?? '',
     email: current.review_contact?.email ?? '',
     other: current.review_contact?.other ?? '',
@@ -250,6 +248,7 @@ function numberFromKey(key: string): string {
 
 /** Whether Submit may send: every field the request type needs is filled. */
 export function missingFields(state: FormState, version: ReturnType<typeof citedVersion>) {
+  if (!state.type) return ['type'];
   const missing: string[] = [];
   const need = billNeed(state.type);
   if (state.type === 'profile_video' && !state.profile) missing.push('profile');
@@ -263,7 +262,11 @@ export function missingFields(state: FormState, version: ReturnType<typeof cited
   if (!state.message.trim()) missing.push('message');
   if (state.type === 'bill_written') {
     if (!state.byName.trim()) missing.push('name');
-  } else if (!state.paidFor.trim()) missing.push('paid');
+  } else {
+    if (!SPONSOR_CHOICES.some((choice) => choice.value === state.sponsorType))
+      missing.push('sponsor');
+    if (!state.paidFor.trim()) missing.push('paid');
+  }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email.trim())) missing.push('email');
   return missing;
 }
@@ -271,7 +274,10 @@ export function missingFields(state: FormState, version: ReturnType<typeof cited
 /** The request body the server takes. A written position names its author and
  * no payer; a paid ad names its payer and sponsor type. Only email and the
  * optional other way reach Alethical. */
-export function requestBody(state: FormState, version: ReturnType<typeof citedVersion>) {
+export function requestBody(
+  state: FormState & { type: RequestType },
+  version: ReturnType<typeof citedVersion>,
+) {
   const written = state.type === 'bill_written';
   const other = state.other.trim();
   return {
