@@ -600,6 +600,12 @@ def test_roster_owes_clearing_before_its_first_and_after_its_last_commit(
         lambda *a: order.append("roster commit") or False,
     )
     pipeline = Mock()
+
+    def remember(**kwargs):
+        kwargs["profile_pages"]["url"] = "current profile"
+        return {"members_ingested": 1}
+
+    pipeline.ingest_roster.side_effect = remember
     pipeline.reconcile_current_members.return_value = SimpleNamespace(
         missing=[], pdf_total=1, deactivated=[]
     )
@@ -610,6 +616,7 @@ def test_roster_owes_clearing_before_its_first_and_after_its_last_commit(
     monkeypatch.setattr(legislator_service, "backfill", lambda *a, **k: {})
 
     def bio(*args, **kwargs):
+        assert kwargs["profile_pages"] == {"url": "current profile"}
         order.append("bio commit")
         if bio_fails:
             raise RuntimeError("bio source unavailable")
@@ -773,7 +780,7 @@ def test_roster_keeps_service_end_finding_without_failing_unresolved_dates(
                 "not_yet_ended": 3,
                 "fetch_errors": fetch_errors,
             },
-            "committees": {"profiles_without_assignments": 6},
+            "committees": {"profiles_without_assignments": 6, "profiles_reused": 7},
         }
 
     monkeypatch.setattr(command, "refresh_roster", collect)
@@ -785,7 +792,10 @@ def test_roster_keeps_service_end_finding_without_failing_unresolved_dates(
     expected = {"service_end_no_single_match": 2, "service_end_no_exact_end": 1}
     if fetch_errors:
         expected["service_end_fetch_errors"] = fetch_errors
-    assert json.loads(captured.out) == {"needs_review": expected}
+    assert json.loads(captured.out) == {
+        "needs_review": expected,
+        "profiles_reused": {"committees": 7},
+    }
     assert "collector diagnostics" in captured.err
 
 
@@ -816,3 +826,102 @@ def test_listing_and_fetched_bill_must_agree_before_upsert(monkeypatch, wrong, s
         pipeline._ingest_bill_target_result({}, target)
     db.scalar.assert_not_called()
     upsert.assert_not_called()
+
+
+def test_only_validated_profiles_from_this_read_are_retained(monkeypatch):
+    from alethical.pipeline import minnesota as mn
+
+    pipeline = Mock()
+    url = "https://www.house.mn.gov/members/profile/1"
+    monkeypatch.setattr(
+        mn, "parse_roster", lambda _: {"members": [{"profile_url": url}]}
+    )
+    fetch = Mock(
+        side_effect=[
+            "list",
+            SPEAKER_PAGE,
+            "list",
+            "incomplete",
+            "list",
+            SPEAKER_PAGE + " " * 524288,
+        ]
+    )
+    monkeypatch.setattr(mn, "fetch_text", fetch)
+
+    def read(pages):
+        mn.MinnesotaIngestionPipeline.ingest_roster(
+            pipeline, session_code="0942026", profile_pages=pages
+        )
+
+    first = {}
+    read(first)
+    assert first == {url: SPEAKER_PAGE}
+    second = {}
+    with pytest.raises(mn.MinnesotaIngestionError, match="Incomplete member profile"):
+        read(second)
+    assert not second
+    read(second)
+    assert not second  # oversized page still parsed, but never retained
+    assert fetch.call_count == 6
+    assert pipeline.ingest_member_profile.call_count == 2
+
+
+@pytest.mark.parametrize("case", ["match", "different_url", "incomplete"])
+def test_roster_stages_reuse_exact_page_only_and_still_read_library(monkeypatch, case):
+    from unittest.mock import MagicMock
+    from alethical.pipeline import (
+        legislative_refresh,
+        legislator_bio_backfill as bio,
+        legislator_service as service,
+    )
+
+    url = "https://www.house.mn.gov/members/profile/1"
+    member = SimpleNamespace(
+        id=1, full_name="Member", profile_url=url, current_chamber_type="house"
+    )
+    monkeypatch.setattr(legislative_refresh, "Session", MagicMock())
+    monkeypatch.setattr(
+        committee_memberships,
+        "current_legislator_rows",
+        lambda *_: [(member, SimpleNamespace(slug="house"), url)],
+    )
+    monkeypatch.setattr(committee_memberships, "clear_current_memberships", Mock())
+    monkeypatch.setattr(committee_memberships, "refresh_committee_stats", Mock())
+    monkeypatch.setattr(service, "_load_targets", Mock(return_value=[member]))
+    monkeypatch.setattr(
+        bio, "current_service_rows", Mock(return_value=[(member, member, "house")])
+    )
+    page = SPEAKER_PAGE + (
+        "<ul><li><strong>Elected:</strong> 2020</li><li><strong>Term:</strong> 3rd</li>"
+        "<li><strong>Occupation:</strong> Teacher</li></ul>"
+        '<h4>Committee Assignments:</h4><ul><li><a href="?comm=10">Finance</a></li></ul>'
+    )
+    fetch = Mock(return_value=page)
+    upsert = Mock(return_value=True)
+    monkeypatch.setattr(committee_memberships, "upsert_assignment", upsert)
+    monkeypatch.setattr(service, "_chamber_ids", Mock(return_value={"house": 1}))
+    member.legislator_id = 1
+    for mod in (committee_memberships, service, bio):
+        monkeypatch.setattr(mod, "fetch_text", fetch)
+    pages = {
+        url + "0" if case == "different_url" else url: SPEAKER_PAGE
+        if case == "incomplete"
+        else page
+    }
+    stages = ["committees", "service", "bio"]
+    result = legislative_refresh._run_roster_stages(Mock(), Mock(), stages, pages)
+    assert result["stage_errors"] == {}
+    upsert.assert_called_once()
+    assert upsert.call_args.args[-1].name == "Finance"
+    assert result["service"]["written"] == 1
+    assert result["bio"]["elected_parsed"] == 1
+    match = case == "match"
+    assert [result[stage]["profiles_reused"] for stage in stages] == [int(match)] * 3
+    assert (
+        result["committees"]["profiles_fetched"]
+        == result["bio"]["profiles_fetched"]
+        == int(not match)
+    )
+    urls = [call.args[1] for call in fetch.call_args_list]
+    assert urls[:-1] == ([] if match else [url] * 3)
+    assert urls[-1] == bio.LRL_BIO_URL.format(leg_id="1")

@@ -358,10 +358,14 @@ def test_take_office_day_rehearsal(seed_database, monkeypatch):
             roster_pdf, "fetch_roster_pdf_text", lambda **_: _pdf_text("2025-2026")
         )
         ran = []
+
+        def stages_for_library(_engine, _source, stages, profile_pages):
+            assert profile_pages is None
+            ran.append(stages)
+            return {"stage_errors": {}}
+
         monkeypatch.setattr(
-            legislative_refresh,
-            "_run_roster_stages",
-            lambda _e, _s, stages: ran.append(stages) or {"stage_errors": {}},
+            legislative_refresh, "_run_roster_stages", stages_for_library
         )
         result = legislative_refresh.refresh_roster(
             object(), session_code="0952027", target="local", today=date(2027, 1, 4)
@@ -436,6 +440,33 @@ def test_take_office_day_rehearsal(seed_database, monkeypatch):
         again = legislative_refresh.refresh_roster(
             object(), session_code="0952027", target="local", today=date(2027, 1, 4)
         )
+        assert again["promoted_current_session"] is False
+        assert again["roster"]["created"] == 0
+
+        # Even if the new PDF arrives first, partial member pages from
+        # a rolled-back attempt must not reach the library-backed stages.
+        def not_ready(*args):
+            args[-1]["url"] = "provisional profile"
+            raise legislative_refresh._MemberPagesNotReady()
+
+        monkeypatch.setattr(
+            roster_pdf, "fetch_roster_pdf_text", lambda **_: _pdf_text("2027-2028")
+        )
+        fallback = read_library_roster(Source(), NEW)
+        monkeypatch.setattr(
+            roster_pdf,
+            "parse_roster_pdf",
+            lambda _: [m.roster_member() for m in fallback.members],
+        )
+        monkeypatch.setattr(legislative_refresh, "_save_member_page_roster", not_ready)
+        monkeypatch.setattr(
+            roster_lrl, "read_library_roster", lambda *_a, **_k: fallback
+        )
+        ran.clear()
+        again = legislative_refresh.refresh_roster(
+            object(), session_code="0952027", target="local", today=date(2027, 1, 4)
+        )
+        assert ran == [["bio", "service_end"]]
         assert again["promoted_current_session"] is False
         assert again["roster"]["created"] == 0
         outer.rollback()

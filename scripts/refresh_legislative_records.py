@@ -87,7 +87,14 @@ def main(argv: list[str] | None = None) -> int:
             if "service_end" in (report.get("stage_errors") or {}):
                 report["needs_review"]["service_end_failed"] = 1
             if args.roster_finding:
+                reused = {
+                    name: report[name]["profiles_reused"]
+                    for name in ("committees", "service", "bio")
+                    if (report.get(name) or {}).get("profiles_reused")
+                }
                 report = {"needs_review": report["needs_review"]}
+                if reused:
+                    report["profiles_reused"] = reused
         else:
             # Keep collector diagnostics away from the retained JSON finding.
             with redirect_stdout(sys.stderr):

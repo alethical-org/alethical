@@ -620,7 +620,9 @@ require review.
 | --- | --- |
 | What we hold | 200 legislators with a current service period (206 legislators on record), 46 committees, 610 current committee seats |
 | Official source | The [House roster PDF](https://www.house.mn.gov/hinfo/leginfo/memroster.pdf) and each chamber's member pages on [leg.mn.gov](https://www.leg.mn.gov/) |
-| How often we check | The roster file every 15 minutes; a full refresh every 4 hours |
+| How often we check | The roster file every 15 minutes. A full refresh every 4 hours. |
+| Why bills can wait | Bills, votes and the full roster take turns to avoid conflicting changes. On December 16 a [14½-minute roster run](https://github.com/alethical-org/alethical/actions/runs/49852045838) helped stretch the gap between bill checks to 31 minutes. |
+| How we cut the wait | Committees, service history and biographies can use the same verified page for each member within 1 full update. A missing section, a different address or the next update calls for a fresh read. A separate library check covers both House address formats and the Senate. |
 | Target | 4 hours |
 | Visible today | Legislator profiles, committee pages and legislator lookup, on both sites |
 | Year change | The [January 4 switch](#switch-to-a-new-legislature) needs all 201 seats accounted for. Committee assignments can follow. |

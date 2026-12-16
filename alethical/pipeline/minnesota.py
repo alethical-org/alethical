@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import html
 import re
+import sys
 import time
 import uuid
 import xml.etree.ElementTree as ET
@@ -2899,6 +2900,7 @@ class MinnesotaIngestionPipeline:
         fetch_profiles: bool = True,
         session_code: str = DEFAULT_SESSION_CODE,
         validated_session_transition: bool = False,
+        profile_pages: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         definition = session_definition(session_code)
         # The scheduled caller validates the full PDF's biennium and seats
@@ -2938,6 +2940,14 @@ class MinnesotaIngestionPipeline:
                     raise MinnesotaIngestionError(
                         f"Incomplete member profile at {profile_url}; keeping the saved roster"
                     )
+                # Share only this run's validated member pages. Bound retained
+                # text to 201 seats x 512 KiB. A miss takes the normal read path.
+                if (
+                    profile_pages is not None
+                    and len(profile_pages) < 201
+                    and sys.getsizeof(profile_html) <= 512 * 1024
+                ):
+                    profile_pages[profile_url] = profile_html
                 profile.update(parsed_profile)
                 profile["image_url"] = member.get("image_url")
             self.ingest_member_profile(refs, profile)
