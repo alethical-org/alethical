@@ -328,6 +328,14 @@ These are not delays measured from a new posting to a reader.
 | Lobbying publication checks | 22 | 62 min | 123 min |
 | Full roster | 6 | 246 min | 289 min |
 
+**After the schedule changed on December 16**, the first
+[automatic notice check](https://github.com/alethical-org/alethical/actions/runs/49846899028)
+finished at 16:34:28 UTC, 17 minutes after the
+[prior check](https://github.com/alethical-org/alethical/actions/runs/49843240097).
+The next check was due at 16:46:05, 15 minutes after the 16:31:05
+start. The 62-minute median above describes the earlier schedule.
+Neither gap measures how long a notice took to appear on a site.
+
 For each check, sort successful finishes inside the period, subtract each
 previous finish, then round the median and maximum gaps to whole minutes.
 This leaves out time before the first or after the last finish. If a source
@@ -546,8 +554,8 @@ December 15, 2026 unless a row says otherwise.
 **Before a new legislature opens**, we check both numbered lists every
 15 minutes for 30 days. A bill can appear before it has a dated action.
 The Revisor already offered both 2027 searches on December 16, 2026.
-Both returned 0 bills. A first empty list is acceptable through opening
-day only when both searches are readable and there are no earlier bills
+Both returned 0 bills. An empty list is acceptable through opening day
+only when both searches are readable and there are no earlier bills
 or pending work. If a bill goes missing or its official record belongs
 to another session, we hold the affected update and report the problem.
 
