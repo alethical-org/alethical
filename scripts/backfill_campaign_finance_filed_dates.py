@@ -31,13 +31,12 @@ Safe to re-run and safe to interrupt. Each batch commits as it lands, a row that
 carries a date is never asked about again, and nothing here ever deletes or overwrites a
 date. Re-running after an interrupted pass resumes where it stopped.
 
-**Why most rows will stay blank, and why that is the correct result rather than a
-shortfall.** Measured 31 Aug 2026 on a 54-report sample spanning 2021 to 2026: all 9
+**Some dates need review.** Measured 31 Aug 2026 on a 54-report sample spanning 2021 to 2026: all 9
 sampled 2021 reports and 5 of 9 sampled 2022 ones came back as the HTML page §9.4
 measures at 30,424 bytes, and 2 of the 38 served documents were scans that ``pypdf``
 reads as 0 lines. So ``--year-from`` defaults to 2023, the boundary §9.4 walked, and a
-blank date is Minnesota's silence. **Nothing in this script may fall back to the period
-end**: that is the fabricated fact #1670 exists to prevent.
+blank date says nothing about what is visible in a scan. **Never fall back to the
+period end**: that is the fabricated fact #1670 exists to prevent.
 
 Design: ``docs/architecture/campaign-finance-system-design.md`` §9.4 (report PDFs are a
 fallback, not a route) and §9.6 (which version is effective).
@@ -46,6 +45,8 @@ fallback, not a route) and §9.6 (which version is effective).
 from __future__ import annotations
 
 import argparse
+import csv
+import hashlib
 import json
 import os
 import sys
@@ -53,6 +54,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
+from functools import cache
 from pathlib import Path
 
 import requests
@@ -145,6 +147,51 @@ class Wanted:
     kind: FilerKind
 
 
+@cache
+def _reviewed_receipts() -> dict:
+    """First-page receipt stamps read from retained Minnesota Board report PDFs.
+
+    Each row identifies the Board's exact document_form request, the original
+    cf_report_document SHA-256 and the date visibly stamped on that copy. Keep
+    only visually checked stamps with a matching registration and filing period.
+    Never take a date from OCR alone, a due date or a signature.
+    """
+    path = ROOT / "alethical/pipeline/data/reviewed_receipt_stamps.csv"
+    reviews = {}
+    hashes = set()
+    with path.open(encoding="utf-8", newline="") as stream:
+        for row in csv.DictReader(stream):
+            key = (
+                row["registration_number"],
+                int(row["filing_year"]),
+                row["report_type"],
+                {"0": False, "1": True}[row["special_election"]],
+                int(row["amendment_index"]),
+                FilerKind(row["kind"]),
+            )
+            digest = row["document_hash"]
+            if key in reviews or digest in hashes:
+                raise ValueError("Duplicate reviewed receipt or original PDF")
+            hashes.add(digest)
+            reviews[key] = digest, date.fromisoformat(row["received_date"])
+    return reviews
+
+
+def _reviewed_receipt(item: Wanted, body: bytes) -> date | None:
+    key = (
+        item.registration_number,
+        item.filing_year,
+        item.report_type,
+        item.special_election,
+        item.amendment_index,
+        item.kind,
+    )
+    review = _reviewed_receipts().get(key)
+    if review and hashlib.sha256(body).hexdigest() == review[0]:
+        return review[1]
+    return None
+
+
 @dataclass
 class Report:
     """What one pass did, in the terms an operator has to act on."""
@@ -153,6 +200,7 @@ class Report:
     dated: int = 0
     asked: int = 0
     outcomes: Counter = field(default_factory=Counter)
+    receipt_gaps: Counter = field(default_factory=Counter)
     unreadable: list[str] = field(default_factory=list)
     snapshot_changed: bool = False
     incomplete: bool = False
@@ -191,6 +239,7 @@ class Report:
             "documents_asked": self.asked,
             "dates_stored": self.dated,
             "outcomes": dict(self.outcomes),
+            "receipt_gaps": dict(self.receipt_gaps),
             "snapshot_changed": self.snapshot_changed,
             "incomplete": self.incomplete,
             "filings_snapshot_id": self.snapshot_id,
@@ -204,11 +253,10 @@ class Report:
         ]
         for name, count in sorted(self.outcomes.items(), key=lambda pair: -pair[1]):
             lines.append(f"  {name}: {count:,}")
+        for reason, count in sorted(self.receipt_gaps.items()):
+            lines.append(f"  {reason}: {count:,}")
         if self.unreadable:
-            lines.append(
-                f"{len(self.unreadable)} document(s) served but carry no readable "
-                "received stamp, which is Minnesota's gap and not a failure here:"
-            )
+            lines.append("Documents needing a receipt date check:")
             lines.extend(f"  {note}" for note in self.unreadable[:20])
         return "\n".join(lines)
 
@@ -377,14 +425,28 @@ def backfill(
         report.asked += 1
         report.outcomes["http_error" if outcome is None else outcome.value] += 1
         if outcome is DocumentOutcome.served:
-            lines, _pages = extract_lines(response.body)
+            lines, pages = extract_lines(response.body)
             filed_date, errors = filed_date_from_lines(lines)
+            # A valid stamp cannot resolve a second stamp we failed to read.
+            if errors:
+                filed_date = None
+            elif filed_date is None and pages:
+                filed_date = _reviewed_receipt(item, response.body)
             if filed_date is None:
+                if pages is None:
+                    reason = "pdf_unreadable"
+                elif not any(line.strip() for line in lines):
+                    reason = "no_extractable_text"
+                elif errors:
+                    reason = "invalid_or_conflicting_stamp"
+                else:
+                    reason = "no_matching_stamp"
+                report.receipt_gaps[reason] += 1
                 report.outcomes["served_without_a_readable_date"] += 1
                 report.unreadable.append(
                     f"{item.registration_number} {item.filing_year} "
                     f"{item.report_type} a{item.amendment_index}: "
-                    + ("; ".join(errors) if errors else "no received stamp in the text")
+                    + ("; ".join(errors) if errors else reason)
                 )
             else:
                 if before_write is not None:
@@ -437,6 +499,10 @@ def run_batch(
                 "outcomes": {},
             }
         base = dict(scope)
+        # A pass started before this breakdown existed still has its earlier total.
+        if "receipt_gaps" not in base:
+            earlier = base["outcomes"].get("served_without_a_readable_date", 0)
+            base["receipt_gaps"] = {"unclassified": earlier} if earlier else {}
 
         def fence(session):
             owner = session.execute(
@@ -455,6 +521,7 @@ def run_batch(
                 dated=base["dated"] + report.dated,
                 asked=base["asked"] + report.asked,
                 outcomes=dict(Counter(base["outcomes"]) + report.outcomes),
+                receipt_gaps=dict(Counter(base["receipt_gaps"]) + report.receipt_gaps),
             )
             saved["filing_date_pass"] = scope
             save_progress(engine, name, token, saved)
@@ -482,6 +549,7 @@ def run_batch(
             dated=scope["dated"],
             asked=scope["asked"],
             outcomes=Counter(scope["outcomes"]),
+            receipt_gaps=Counter(scope["receipt_gaps"]),
             snapshot_id=base["snapshot_id"],
             snapshot_changed=report.snapshot_changed,
             incomplete=report.incomplete,

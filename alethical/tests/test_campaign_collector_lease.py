@@ -128,6 +128,7 @@ def test_statement_pdfs_the_board_does_not_hold_ask_for_review(
         notice_amendments=0,
         failures=failures,
         not_served=not_served,
+        not_served_with_copy=int(bool(failures)),
     )
     monkeypatch.setattr(command, "Session", session)
     monkeypatch.setattr(command, "load_reference", lambda engine: reference)
@@ -158,6 +159,10 @@ def test_statement_pdfs_the_board_does_not_hold_ask_for_review(
     summary = json.loads(capsys.readouterr().out)
     assert summary["status"] == status
     assert summary["pdfs_not_served"] == len(not_served)
+    assert summary["pdfs_not_served_with_copy"] == int(bool(failures))
+    assert summary["pdfs_not_served_without_copy"] == len(not_served) - int(
+        bool(failures)
+    )
 
 
 _PRIMARY = b"02270301;Brady Rouhoff;0227;State Representative District 20B;88;03;R"

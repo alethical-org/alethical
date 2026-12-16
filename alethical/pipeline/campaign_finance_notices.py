@@ -1240,6 +1240,7 @@ class StatementRunReport:
     notice_amendments: int = 0
     failures: list[str] = field(default_factory=list)
     not_served: list[str] = field(default_factory=list)
+    not_served_with_copy: int = 0
 
 
 @synchronized_notice_writer
@@ -1311,11 +1312,13 @@ def fetch_missing_statement_pdfs(
     now: Optional[datetime] = None,
     from_year: int = KEEP_STATEMENT_PDFS_FROM,
     refresh_existing: bool = False,
+    report: Optional[StatementRunReport] = None,
 ) -> tuple[int, list[str], list[str]]:
     """Fetch and keep each listed statement's PDF that is not yet held, once.
 
     Returns (fetched, failures, not served): a statement the Board says it does not hold
-    is not a failure, and stays without a PDF until a later run finds it served.
+    stays due. A recheck can also miss a PDF we already kept. Count those
+    separately without dropping the old copy or claiming it is still current.
     """
     cache = cache or PdfCache(None)
     now = now or datetime.now(UTC)
@@ -1342,6 +1345,12 @@ def fetch_missing_statement_pdfs(
             f"{row.report_period}{row.statement_number}.pdf",
         )
         if body is None:
+            if (
+                failure == NOT_SERVED
+                and row.document_hash is not None
+                and report is not None
+            ):
+                report.not_served_with_copy += 1
             (not_served if failure == NOT_SERVED else failures).append(
                 f"{url}: {failure}"
             )
@@ -1423,7 +1432,12 @@ def scan_catalogues_for_statements(
                     report.notice_amendments += 1
     if not dry_run:
         fetched, failures, not_served = fetch_missing_statement_pdfs(
-            db, http, store, cache=cache, refresh_existing=refresh_existing
+            db,
+            http,
+            store,
+            cache=cache,
+            refresh_existing=refresh_existing,
+            report=report,
         )
         report.pdfs_fetched = fetched
         report.failures.extend(failures)

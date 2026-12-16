@@ -411,7 +411,7 @@ The calendar gives the due date. The document can give a receipt date. Neither p
 | What we hold | At 04:46 UTC on December 16, 2026, the copy had receipt dates for 13,870 of 14,829 filed reports from 2022–2026. Of the 959 missing dates, 704 are from 2022 and 48 from 2026. The check of 2025–2026 reports recovered 19 dates. Of the 92 still missing for those 2 years, 87 documents had no readable date and 5 were unavailable. Scheduled reports without a filing are excluded |
 | Official source | The Board's report documents |
 | How often we check | Recent reports hourly; all reports daily |
-| Stops for a person | Yes. A report with no readable date needs a person |
+| Stops for a person | If the text has no date, a visually checked receipt stamp applies only to the same registration, year, period, election type, amendment, filer kind and exact file. The December 16 replay recovered 62 dates from 349 archived copies. A changed file, conflicting stamps or an unclear date stays unresolved |
 | Year change | The daily check starts at 2022. The hourly check covers last year and this year, so on January 1 it moves to the new year by itself |
 | Check | `filing-dates`, `filing-dates-recent` |
 
@@ -444,7 +444,7 @@ pre-election report through the day before the election; for 2026 that is July 2
 | What we hold | 1,483 statements, years 2012–2026, the newest listed December 11, 2026 |
 | Official source | The Board's statement catalogues |
 | How often we check | Weekly |
-| Stops for a person | A statement PDF the Board lists but does not serve goes to a person. The last read found 1 new statement and 7 such PDFs |
+| Stops for a person | A statement PDF the Board lists but does not serve goes to a person. The December 11 check found 1 new statement and 7 unavailable PDFs. We held earlier copies for 3 and had no copy for 4. An older copy cannot prove the current contents |
 | Year change | No yearly setting |
 | Check | `statement-amendments` |
 
