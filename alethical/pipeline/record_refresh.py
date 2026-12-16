@@ -1010,7 +1010,7 @@ def finish_job(
         row.failures = 0
         row.next_due_at = max(now, claim.started_at + claim.job.interval)
     elif code == 77 and claim.job.name == "campaign-money":
-        # Purchase schedules failed after the core collection finished. Preserve a
+        # Lists or purchase schedules failed after collection finished. Preserve a
         # failed attempt and finding without re-downloading all payment files early.
         row.failures += 1
         row.next_due_at = max(now, claim.started_at + claim.job.interval)
