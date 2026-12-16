@@ -136,6 +136,7 @@ FULL_REFRESH_EVERY = timedelta(days=7)
 REPORT_OUTAGE_SPACING = timedelta(hours=23)
 
 LAST_FULL_REFRESH_KEY = "totals_last_full_refresh_at"
+OUTAGE_ATTEMPT_KEY = "totals_report_outage_attempt_at"
 #: Written by the completion check when the Board is ahead of our totals; the same key
 #: as ``campaign_money_completion.CATCH_UP_KEY``, kept here so the planner imports
 #: nothing that reaches the network.
@@ -742,6 +743,7 @@ class Plan:
     reasons: list[str] = field(default_factory=list)
     changed_lists: list[str] = field(default_factory=list)
     unreadable_lists: list[str] = field(default_factory=list)
+    outage_fallback: bool = False
 
 
 def plan_totals_refresh(
@@ -753,6 +755,7 @@ def plan_totals_refresh(
     force: bool = False,
     catch_up: Optional[Mapping[str, Any]] = None,
     release: Optional[str] = None,
+    last_outage_attempt: Optional[datetime] = None,
 ) -> Plan:
     """Whether the official totals are refreshed today, and why.
 
@@ -793,7 +796,15 @@ def plan_totals_refresh(
             f"last full totals refresh was {last_full_refresh_at.date().isoformat()}, "
             f"{(now - last_full_refresh_at).days} days ago (weekly regardless)"
         )
-    elif report_outage and now - last_full_refresh_at >= REPORT_OUTAGE_SPACING:
+    elif (
+        report_outage
+        and now - last_full_refresh_at >= REPORT_OUTAGE_SPACING
+        and (
+            last_outage_attempt is None
+            or not timedelta(0) <= now - last_outage_attempt < REPORT_OUTAGE_SPACING
+        )
+    ):
+        plan.outage_fallback = True
         plan.totals_due = True
         plan.reasons.append(
             "daily check of all filer reports while report lists are unavailable"
@@ -1055,6 +1066,7 @@ def refresh_campaign_money(
     report.readings = read_lists(http, base_url)
     handled = {action: state_get(db, f"list:{action}") for action in LIST_ACTIONS}
     last_full = state_get(db, LAST_FULL_REFRESH_KEY)
+    attempt = state_get(db, OUTAGE_ATTEMPT_KEY)
     last_full_at = datetime.fromisoformat(last_full) if last_full else None
     catch_up = state_get(db, TOTALS_CATCH_UP_KEY)
     release = latest_release(started)
@@ -1068,6 +1080,7 @@ def refresh_campaign_money(
         report.readings,
         handled,
         last_full_at,
+        last_outage_attempt=datetime.fromisoformat(attempt) if attempt else None,
         now=started,
         force=force_totals,
         catch_up=catch_up,
@@ -1094,6 +1107,10 @@ def refresh_campaign_money(
                 + " and was skipped"
             )
         else:
+            # A failed or interrupted full scan must not repeat thousands of
+            # reads on every short list retry. Never count an attempt as proof.
+            if report.plan.outage_fallback:
+                state_set(db, OUTAGE_ATTEMPT_KEY, started.isoformat())
             try:
                 report.totals = load_totals(
                     db,
@@ -1135,7 +1152,8 @@ def refresh_campaign_money(
                     state_update(
                         db,
                         set_values=handled_now,
-                        delete_keys=[TOTALS_CATCH_UP_KEY] if settled else [],
+                        delete_keys=[OUTAGE_ATTEMPT_KEY]
+                        + ([TOTALS_CATCH_UP_KEY] if settled else []),
                     )
                     report.lines.append(
                         "totals: published a new snapshot"
