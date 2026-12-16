@@ -370,8 +370,12 @@ December 15 review, 30 published editions matched their original documents
 across 483 purchases and 190 contributions. This is a check of published
 rows only. Reports with unmatched amounts, beneficiaries or vendors stay
 out. The [December 16 UTC run](https://github.com/alethical-org/alethical/actions/runs/49700576529)
-still flagged 16 payer-years for missing or unverified records. This did not
-block the separate totals and payment releases. Never infer that an unmatched purchase was zero. See the
+flagged 16 payer-years. A [subsequent check](https://github.com/alethical-org/alethical/pull/3227)
+published 5 verified 2024 year-end reports with 17 purchases and 9 supporting
+contributions. The December 16, 12:44 UTC count was 35 reports, 500 purchases
+and 199 supporting contributions. Of the 11 remaining payer-years, 1 showed
+only empty periods and 10 lacked a complete verified edition. These gaps did
+not block the separate totals and payment releases. Never infer that an unmatched purchase was zero. See the
 [collection limits](source-refresh-dispatch.md) for the daily rotation and
 the steps for rechecking earlier editions.
 
