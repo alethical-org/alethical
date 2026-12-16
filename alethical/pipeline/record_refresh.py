@@ -42,6 +42,8 @@ CLEARING_JOB = "source-clearing"
 CHECK_JOB = "campaign-rechecks"
 #: Daily official-returns check during an election's counting window.
 ELECTION_RESULTS_JOB = "election-results"
+#: Starts the money refresh at each Board release time and records proof of release.
+RELEASE_JOB = "campaign-release"
 #: Where a collector writes its own stage records (``collection_run_summary.py``).
 SUMMARY_ENV = "COLLECTION_RUN_SUMMARY"
 
@@ -58,11 +60,15 @@ class RefreshJob:
     review_exit: int | None = None
     lane: str | None = None
     priority: int = 0
+    window_start: datetime | None = None
 
 
 def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
     """Return supported source jobs; cadence is not inferred from recent activity."""
+    from alethical.pipeline.campaign_report_release import TOTALS_TARGET, active_release
+
     now = now or datetime.now(UTC)
+    release = active_release(now)
     definitions = [
         RefreshJob(
             "lobbying",
@@ -88,6 +94,7 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
             "Refresh supported totals, payment files and party-approved purchases",
             lane="campaign",
             priority=7,
+            window_start=release.at if release else None,
         ),
         RefreshJob(
             "campaign-completion",
@@ -495,6 +502,26 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
                 priority=3,
             )
         )
+    if release:
+        # The minute dispatcher can queue the first turn at 8 a.m. Central.
+        # Keep checking incomplete work hourly after the 2-hour totals target.
+        definitions.append(
+            RefreshJob(
+                RELEASE_JOB,
+                timedelta(minutes=5)
+                if now < release.at + TOTALS_TARGET
+                else timedelta(hours=1),
+                timedelta(minutes=5),
+                ("scripts/check_campaign_report_release.py", "--target", "{target}"),
+                "https://cfb.mn.gov/",
+                "Queue totals and check a sample for the scheduled release",
+                capture_json=True,
+                review_exit=2,
+                lane="campaign-release",
+                priority=8,
+                window_start=release.at,
+            )
+        )
     definitions.append(
         RefreshJob(
             CLEARING_JOB,
@@ -537,6 +564,7 @@ def job_family(name: str) -> str:
         "campaign-rechecks",
         "campaign-discovery",
         "campaign-completion",
+        RELEASE_JOB,
         "filing-dates",
         "filing-dates-recent",
         "refunds",
@@ -618,13 +646,33 @@ def save_progress(engine, name: str, token: str, progress: dict) -> None:
             )
 
 
-def _next_due_at(row: SourceRefreshState, job: RefreshJob) -> datetime:
+def _next_due_at(
+    row: SourceRefreshState, job: RefreshJob, *, release_complete: bool | None = None
+) -> datetime:
     """A shorter source cadence advances completed work, never a retry or lease.
 
     Completion schedules from its pass start, matching finish_job. A stored
     weekly deadline must not suppress the first active-session 4-hour check.
     Deferred, failed and continuing runs keep their own saved resume deadline.
     """
+    if job.window_start:
+        # Never inherit the previous deadline's retry, finding or completion.
+        if not row.last_started_at or row.last_started_at < job.window_start:
+            return job.window_start
+        if (
+            job.name == RELEASE_JOB
+            and row.last_status == "succeeded"
+            and row.last_finished_at
+            and row.last_finished_at >= row.last_started_at
+            and (
+                (row.finding or {}).get("complete") is True
+                if release_complete is None
+                else release_complete
+            )
+        ):
+            from alethical.pipeline.campaign_report_release import RELEASE_WINDOW
+
+            return job.window_start + RELEASE_WINDOW
     if (
         row.last_status in {"succeeded", "review_required"}
         and row.failures == 0
@@ -704,7 +752,12 @@ def due_names(db: Session, *, now: datetime | None = None) -> list[str]:
         # Lateness grows without a cap, so old reconciliation eventually outranks
         # fresh discovery. Equal-age jobs retain their durable oldest-first order.
         age = max(0, (now - due).total_seconds()) / 3600
-        return (-(age + job.priority), due, name)
+        # Reserve the first two dispatch slots only until this release's
+        # probe and totals have started. Neither depends on the other.
+        opening = job.window_start is not None and (
+            not row or not row.last_started_at or row.last_started_at < job.window_start
+        )
+        return (not opening, -(age + job.priority), due, name)
 
     ready.sort(key=urgency)
     # Start the oldest work in a shared source lane first. Other due work remains
@@ -902,13 +955,17 @@ def finish_job(
         .where(SourceRefreshState.name == f"signal:{claim.job.name}")
         .with_for_update()
     )
-    if signal_row is not None:
+    if signal_row is not None and signal_row.last_started_at is not None:
         if (
             code in (0, claim.job.review_exit)
             and signal_row.last_started_at <= claim.started_at
         ):
             db.delete(signal_row)
-        elif code in (0, claim.job.review_exit):
+        elif code in (0, claim.job.review_exit) or (
+            claim.job.name == "campaign-money"
+            and signal_row.last_started_at > claim.started_at
+        ):
+            # Even if a pre-release run fails, a newer request is still owed.
             row.next_due_at = now
     db.commit()
     return True
@@ -1093,6 +1150,9 @@ def health(db: Session, *, now: datetime | None = None) -> list[dict]:
         overdue = enabled and (
             completed is None or now > completed + job.interval + job.timeout
         )
+        if name == RELEASE_JOB and job.window_start:
+            due = _next_due_at(row, job) if row else job.window_start
+            overdue = enabled and now > due + job.timeout
         if name == CHECK_JOB and enabled and not _money_checks_owed(db):
             overdue = False
         if name == CLEARING_JOB:

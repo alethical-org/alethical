@@ -47,11 +47,13 @@ request to start work does not count as collection.
 - **Campaign reports.** The GitHub issue checks for a matching accepted report
   captured after 8 a.m. Minnesota time the day after the deadline. Allow the first
   totals check that starts after 8 a.m. to finish, up to 10 a.m. Central. An
-  earlier check for publication by 8:15 a.m. is planned. A missing match
-  prompts a review of the Board's publication
-  and the import without sending a Sentry error. A match proves some coverage
-  for that period only. Review the
-  next calendar when no future release remains. Check individual filings, amendments,
+  independent check looks for a matching public report and summary by 8:15 a.m.
+  on legislative report days. At 10 a.m. the accepted copy needs matching totals
+  for the same committee, year and period. This check continues after the 3-day
+  source check ends, until the next release takes its place. Missing evidence
+  prompts review of the Board's publication and the import without a Sentry
+  error. A match proves some coverage for that period only. Review the next
+  calendar when no future release remains. Check individual filings, amendments,
   totals and notices separately in the [coverage guide](public-record-refresh-status.md).
 
 The [shared updater check](https://api.alethical.com/record-updates/health) returns

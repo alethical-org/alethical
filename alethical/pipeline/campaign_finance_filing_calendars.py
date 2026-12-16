@@ -10,7 +10,7 @@ established is reported as unknown and never defaulted onto one
 
 Two halves, and the split is the point:
 
-* ``CALENDARS`` holds the Board's published disclosure calendars for 2015–2026.
+* ``CALENDARS`` holds the Board's published disclosure calendars for 2015–2027.
   ``CALENDAR_SOURCES`` records each year/class source and reading date. Historical
   source PDFs and their hashes are kept with the focused tests; the original 2026
   party/fund entries remain here. New years require reading the actual calendars.

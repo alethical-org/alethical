@@ -27,7 +27,7 @@ hand-started run and a laptop run all follow (D3 on
    current-report lists), hash their content with row order removed, and compare with
    the versions the last successful run handled. A change to any of them means a
    filer registered, terminated or filed a report, which is what moves the official
-   totals. On a change, and once a week regardless, run a **full totals refresh for
+   totals. On a change, a report release or a weekly check, run a **full totals refresh for
    every supported year**: a publication of the totals replaces the whole set, so a
    2-year run would erase 2022 to 2023. A list that could not be read, or that came
    back in the wrong shape, is neither a change nor a no-change: it is named, the run
@@ -101,6 +101,11 @@ from alethical.pipeline.campaign_finance_recheck import (
     RecheckReport,
     recheck_stated_figures,
     recheck_years,
+)
+from alethical.pipeline.campaign_report_release import (
+    CENTRAL,
+    latest_release,
+    release_reason,
 )
 from alethical.pipeline.cache_purge import (
     A_FILINGS_RELEASE,
@@ -744,6 +749,7 @@ def plan_totals_refresh(
     now: datetime,
     force: bool = False,
     catch_up: Optional[Mapping[str, Any]] = None,
+    release: Optional[str] = None,
 ) -> Plan:
     """Whether the official totals are refreshed today, and why.
 
@@ -757,7 +763,7 @@ def plan_totals_refresh(
     be read is neither a change nor a no-change: it is named in ``unreadable_lists``,
     the run that carries this plan is reported as incomplete, and it never blocks the
     payments half of the run. The totals still refresh when they are due for another
-    reason (a readable list changed, the weekly rule, a first run, or a request). A
+    reason (a calendar release, readable list change, weekly check, first run or request). A
     list read for the first time (nothing handled yet) is a change, because nothing has
     been compared against it.
     """
@@ -787,6 +793,12 @@ def plan_totals_refresh(
             f"{len(catch_up.get('filer_years') or [])} committee-year(s) "
             f"(seen {catch_up.get('detected_at', 'at an unknown time')})"
         )
+    if release:
+        # A Board release time passed since the last full run: due whatever the lists
+        # say, since the lists can be unreadable on release morning
+        # (``alethical/pipeline/campaign_report_release.py``).
+        plan.totals_due = True
+        plan.reasons.append(release)
     if force:
         plan.totals_due = True
         plan.reasons.append("a full totals refresh was asked for")
@@ -985,6 +997,7 @@ def refresh_campaign_money(
     never waives a check, and a quarantined set waits for a person.
     """
     started = now or datetime.now(UTC)
+    today = today or started.astimezone(CENTRAL).date()
     report = RefreshReport(started_at=started, dry_run=dry_run)
     if http is None:
         from alethical.pipeline.request_limits import (
@@ -1014,6 +1027,13 @@ def refresh_campaign_money(
     last_full = state_get(db, LAST_FULL_REFRESH_KEY)
     last_full_at = datetime.fromisoformat(last_full) if last_full else None
     catch_up = state_get(db, TOTALS_CATCH_UP_KEY)
+    release = latest_release(started)
+    release_state = state_get(db, release.key) if release else None
+    verified_after_run = (
+        datetime.fromisoformat(release_state["release_verified_at"])
+        if release_state and release_state.get("retry_at")
+        else None
+    )
     report.plan = plan_totals_refresh(
         report.readings,
         handled,
@@ -1021,6 +1041,9 @@ def refresh_campaign_money(
         now=started,
         force=force_totals,
         catch_up=catch_up,
+        release=release_reason(
+            started, last_full_at, verified_after_run=verified_after_run
+        ),
     )
     log("\n".join(report.summary().splitlines()[1:]))
     if report.plan.unreadable_lists:
