@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import sys
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -20,7 +21,7 @@ if str(ROOT) not in sys.path:
 
 from sqlalchemy import create_engine, select  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
-from alethical.db.models import Bill, LegislativeSession  # noqa: E402
+from alethical.db.models import Bill, LegislativeSession, SourceRefreshState  # noqa: E402
 from alethical.db.session import NO_PREPARED_STATEMENTS, database_url_for_target  # noqa: E402
 from alethical.pipeline.collection_run_summary import record_stage, run_script  # noqa: E402
 from alethical.pipeline.record_refresh import load_progress, save_progress  # noqa: E402
@@ -140,13 +141,27 @@ def run_chunk(
     if "inventory" in progress and "pass_started_at" not in progress:
         progress["pass_started_at"] = now.isoformat()
         save_progress(engine, name, token, progress)
-    refresh_inventory = bool(
-        progress.get("pass_complete")
-        and (progress.get("failures") or progress.get("failed_votes"))
-        and now
-        >= datetime.fromisoformat(progress["pass_started_at"])
-        + session_refresh_interval(session_code, now.date())
-    )
+    refresh_inventory = False
+    if progress.get("pass_complete") and (
+        progress.get("failures") or progress.get("failed_votes")
+    ):
+        pass_start = datetime.fromisoformat(progress["pass_started_at"])
+        interval = session_refresh_interval(
+            session_code, now.astimezone(ZoneInfo("America/Chicago")).date()
+        )
+        refresh_inventory = now >= pass_start + interval
+        if not refresh_inventory:
+            # A capped dated view may owe bills outside our old retry inventory.
+            with Session(engine) as db:
+                refresh_inventory = (
+                    db.scalar(
+                        select(SourceRefreshState.name).where(
+                            SourceRefreshState.name == f"signal:{name}",
+                            SourceRefreshState.last_started_at > pass_start,
+                        )
+                    )
+                    is not None
+                )
     if "inventory" not in progress or refresh_inventory:
         source = rate_limited_source_session(engine, target=target)
         try:
@@ -222,6 +237,7 @@ def run_chunk(
                 "session_code": session_code,
                 "previous_inventory_keys": sorted(item.bill_key for item in inventory),
                 "last_inventory_sha256": progress["inventory_sha256"],
+                "last_inventory_started_at": progress["pass_started_at"],
             },
         )
         if rejected_votes:

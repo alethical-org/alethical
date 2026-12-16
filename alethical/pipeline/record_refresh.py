@@ -272,15 +272,16 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
             review_exit=2,
         )
     )
+    mn_date = now.astimezone(ZoneInfo("America/Chicago")).date()
     by_slug = {}
     for code, definition in sorted(SESSION_DEFINITIONS.items()):
-        if definition.start_date <= now:
+        if definition.start_date.date() <= mn_date:
             by_slug[definition.slug] = (code, definition)
     for code, definition in by_slug.values():
         definitions.append(
             RefreshJob(
                 f"bills-{code}",
-                session_refresh_interval(code, now.date()),
+                session_refresh_interval(code, mn_date),
                 timedelta(minutes=45),
                 (
                     "scripts/run_scheduled_bill_refresh.py",
@@ -313,7 +314,7 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
         RefreshJob(
             f"bills-discovery-{current_code}",
             timedelta(minutes=5)
-            if session_refresh_interval(current_code, now.date()) <= timedelta(hours=4)
+            if session_refresh_interval(current_code, mn_date) <= timedelta(hours=4)
             else timedelta(minutes=15),
             timedelta(minutes=30),
             (
@@ -352,13 +353,12 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
     # Members take office on the first Monday in January, about a week before
     # the session convenes, so the roster follows the newest legislature that
     # has taken office in Minnesota rather than the newest session that began.
-    minnesota_today = now.astimezone(ZoneInfo("America/Chicago")).date()
     roster_code, _ = max(
         (
             (code, definition)
             for code, definition in SESSION_DEFINITIONS.items()
             if definition.session_type == "regular"
-            and legislature_term_start(definition) <= minnesota_today
+            and legislature_term_start(definition) <= mn_date
         ),
         key=lambda item: (
             item[1].session_number,
@@ -388,7 +388,7 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
             RefreshJob(
                 "votes",
                 min(
-                    session_refresh_interval(current_code, now.date()),
+                    session_refresh_interval(current_code, mn_date),
                     timedelta(hours=1),
                 ),
                 timedelta(hours=2),
@@ -901,13 +901,21 @@ def finish_job(
         .where(SourceRefreshState.name == f"signal:{claim.job.name}")
         .with_for_update()
     )
-    if signal_row is not None:
-        if (
-            code in (0, claim.job.review_exit)
-            and signal_row.last_started_at <= claim.started_at
-        ):
+    if signal_row is not None and code in (0, claim.job.review_exit):
+        checked_from = claim.started_at
+        if claim.job.name.removeprefix("bills-") in SESSION_DEFINITIONS:
+            # One inventory can span many leases. Its final turn cannot clear
+            # a signal for records that arrived after it listed the source.
+            pass_start = db.scalar(
+                select(
+                    SourceRefreshState.progress["last_inventory_started_at"].astext
+                ).where(SourceRefreshState.name == claim.job.name)
+            )
+            if pass_start:
+                checked_from = datetime.fromisoformat(pass_start)
+        if signal_row.last_started_at <= checked_from:
             db.delete(signal_row)
-        elif code in (0, claim.job.review_exit):
+        else:
             row.next_due_at = now
     db.commit()
     return True

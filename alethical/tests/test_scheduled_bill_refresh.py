@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 from copy import deepcopy
 import json
 from dataclasses import asdict
@@ -25,6 +26,11 @@ def item(number: int) -> BillSearchResult:
 def setup(monkeypatch, count=3):
     state = {}
     monkeypatch.setattr(scheduled, "stored_bill_keys", lambda *_: set())
+    monkeypatch.setattr(
+        scheduled,
+        "Session",
+        lambda *_: nullcontext(Mock(scalar=Mock(return_value=None))),
+    )
     writes = []
     monkeypatch.setattr(scheduled, "load_progress", lambda *_: deepcopy(state))
 

@@ -105,6 +105,21 @@ legacy clocks resume without changing records. Preserve unfinished source signal
 leases, exact-input check progress and previous good releases. Other families keep
 running. No migration, credential, switch or source job is activated by these docs.
 
+## Heavy bill filing days
+
+When the Legislature returns 500 results for a date range, split it into shorter
+ranges. If 1 chamber still reaches the cap on 1 day, keep the dated check open
+and make a full inventory due. A pass that started before that request cannot
+clear it. Finish the saved inventory, then read a fresh one even if individual
+bills or votes still need another try. Session jobs change at Minnesota midnight.
+
+The [1,000-bill rehearsal](../../alethical/tests/test_local_bill_burst_rehearsal.py)
+uses simulated responses and a temporary database. The dated path needed 41
+turns. A separate full pass finished in 21 turns, including recovery after a
+worker stopped. At the shared half-second spacing, 2 reads per bill alone take
+at least 16 minutes 40 seconds for 1,000 bills. Queues, other reads and retries
+add time. Check actual publication and reader times before reporting a delay.
+
 ## Checks
 
 Focused tests cover fixed target and token scope, simultaneous claims, accepted

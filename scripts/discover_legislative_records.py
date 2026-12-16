@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import asdict
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 import os
 from pathlib import Path
 import sys
@@ -15,11 +15,20 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from sqlalchemy import create_engine  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
 from alethical.db.session import database_url_for_target, NO_PREPARED_STATEMENTS  # noqa: E402
 from alethical.pipeline.legislative_refresh import refresh_bills  # noqa: E402
-from alethical.pipeline.minnesota import BillSearchResult, discover_recent_action_bills  # noqa: E402
+from alethical.pipeline.minnesota import (  # noqa: E402
+    BillSearchResult,
+    DatedActionWindowCapped,
+    discover_recent_action_bills,
+)
 from alethical.pipeline.votes import rate_limited_source_session  # noqa: E402
-from alethical.pipeline.record_refresh import load_progress, save_progress  # noqa: E402
+from alethical.pipeline.record_refresh import (  # noqa: E402
+    load_progress,
+    request_refresh,
+    save_progress,
+)
 from alethical.pipeline.collection_run_summary import record_stage, run_script  # noqa: E402
 from scripts.run_scheduled_bill_refresh import (  # noqa: E402
     check_pending_votes,
@@ -40,6 +49,17 @@ def refresh(engine, *, target, session_code, name, token, lookback_days=2):
             recent = discover_recent_action_bills(
                 source, session_code=session_code, start=start, end=today
             )
+        except DatedActionWindowCapped as capped:
+            capped_day = capped.day.isoformat()
+            if progress.get("last_capped_day") != capped_day:
+                with Session(engine) as db:
+                    request_refresh(db, f"bills-{session_code}", now=datetime.now(UTC))
+                    db.commit()
+                # A date can stay capped for the entire lookback. Keep normal full
+                # cadence after its first wake instead of queuing full work on every retry.
+                progress["last_capped_day"] = capped_day
+                save_progress(engine, name, token, progress)
+            raise
         finally:
             source.close()
         records = {item.bill_key: asdict(item) for item in recent}
