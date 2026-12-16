@@ -1329,12 +1329,36 @@ def test_house_vote_session_keys_are_read_from_the_house_session_list():
     """The real house.mn.gov/votes page: its heading and search script name the
     current session's key, and each other session is a linked summary."""
     sessions = votes.house_vote_sessions(_HOUSE_SESSIONS_PAGE)
-    assert sessions["2025 - 2026 regular session"] == "302"
-    assert sessions["2025 special session"] == "304"
-    assert sessions["2020 first special session"] == "252"
+    assert sessions["2025 - 2026 regular session"] == {"302"}
+    assert sessions["2025 special session"] == {"304"}
+    assert sessions["2020 first special session"] == {"252"}
     assert votes.house_session_label("2027") == "2027 - 2028 Regular Session"
     assert votes.house_session_label("2028") == "2027 - 2028 Regular Session"
     assert votes.house_session_label("2027s1") == "2027 Special Session"
+
+
+@pytest.mark.parametrize("part", ["2027s0", "2027s11"])
+def test_a_special_session_with_no_house_name_is_refused(monkeypatch, capsys, part):
+    """Special session 0 or 11 has no name the House site uses; it must never fall
+    back to the first special session's key."""
+    page = _HOUSE_SESSIONS_PAGE.replace("2025 Special Session", "2027 Special Session")
+    monkeypatch.setattr(votes, "get_text", lambda *_a, **_kw: page)
+    bill_key = f"95-{part}-HF1"
+    assert votes.house_vote_session_key(bill_key, cache={}) is None
+    assert bill_key in capsys.readouterr().out
+
+
+def test_a_session_name_listed_under_2_keys_is_refused(monkeypatch, capsys):
+    page = _HOUSE_SESSIONS_PAGE.replace(
+        '<ul class="list-unstyled">',
+        '<ul class="list-unstyled">'
+        '<a href="/Votes/Summary/306">2027 - 2028 Regular Session</a>'
+        '<a href="/Votes/Summary/307">2027 - 2028 Regular Session</a>',
+        1,
+    )
+    monkeypatch.setattr(votes, "get_text", lambda *_a, **_kw: page)
+    assert votes.house_vote_session_key("95-2027-HF1", cache={}) is None
+    assert "keys 306, 307" in capsys.readouterr().out
 
 
 def test_a_95th_legislature_bill_reaches_both_chambers_own_vote_sources(

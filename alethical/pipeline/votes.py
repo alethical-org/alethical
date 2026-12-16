@@ -433,52 +433,67 @@ def house_session_label(session_part: str) -> str | None:
     return f"{year} Special Session"
 
 
-def house_vote_sessions(html_text: str) -> dict[str, str]:
-    """Each session name on house.mn.gov/votes mapped to its key.
+def house_vote_sessions(html_text: str) -> dict[str, set[str]]:
+    """Each session name on house.mn.gov/votes mapped to the keys it appears under.
 
     The page names the current session in its heading and uses its key in its own
-    search script; every other session is a link to ``/Votes/Summary/<key>``.
+    search script; every other session is a link to ``/Votes/Summary/<key>``. A name
+    listed under 2 keys keeps both, so the lookup can refuse to choose.
     """
-    sessions = {
-        normalize_space(label).casefold(): key
-        for key, label in re.findall(
-            r'href="/Votes/Summary/(\d+)"[^>]*>\s*([^<]+?)\s*</a>', html_text, re.I
-        )
-    }
+    sessions: dict[str, set[str]] = {}
+    for key, label in re.findall(
+        r'href="/Votes/Summary/(\d+)"[^>]*>\s*([^<]+?)\s*</a>', html_text, re.I
+    ):
+        sessions.setdefault(normalize_space(label).casefold(), set()).add(key)
     heading = re.search(r'id="PageHeader"[^>]*>\s*([^<]+?)\s*<', html_text, re.I)
-    current = re.findall(r"SessionKey:\s*(\d+)", html_text)
-    if heading and current and len(set(current)) == 1:
-        sessions.setdefault(normalize_space(heading.group(1)).casefold(), current[0])
+    current = set(re.findall(r"SessionKey:\s*(\d+)", html_text))
+    if heading and len(current) == 1:
+        sessions.setdefault(normalize_space(heading.group(1)).casefold(), set()).update(
+            current
+        )
     return sessions
 
 
 def house_vote_session_key(
     bill_key: str, *, cache: dict[str, Any], source_session: Any | None = None
 ) -> str | None:
-    """The House vote site's key for this bill's session, or None when the site
-    does not list that session yet. A first special session is also accepted
-    under the "First Special Session" name the site has used before."""
+    """The House vote site's key for this bill's session, or None.
+
+    None when the site does not list that session yet, when the bill key names a
+    special session other than the first to tenth, or when the site lists the
+    session's name under more than 1 key. A first special session is also
+    accepted under the "First Special Session" name the site has used before.
+    """
     part = legislature_session_part(bill_key)
     if part in HOUSE_VOTE_SESSION_KEYS:
         return HOUSE_VOTE_SESSION_KEYS[part]
     label = house_session_label(part)
     if label is None:
         return None
+    names = [label]
+    special = re.fullmatch(r"(\d{4})s(\d+)", part)
+    if special:
+        number = int(special.group(2))
+        if not 1 <= number <= len(_ORDINALS):
+            print(
+                f"{bill_key}: no House vote session name for special session {number}"
+            )
+            return None
+        ordinal = _ORDINALS[number - 1].title()
+        names = [f"{special.group(1)} {ordinal} Special Session"]
+        if number == 1:
+            names.insert(0, label)
     if "__house_sessions__" not in cache:
         cache["__house_sessions__"] = house_vote_sessions(
             get_text(HOUSE_VOTE_SESSIONS_URL, source_session=source_session)
         )
     sessions = cache["__house_sessions__"]
-    names = [label]
-    special = re.fullmatch(r"(\d{4})s(\d+)", part)
-    if special and 1 <= int(special.group(2)) <= len(_ORDINALS):
-        ordinal = _ORDINALS[int(special.group(2)) - 1].title()
-        names = (
-            [label, f"{special.group(1)} {ordinal} Special Session"]
-            if special.group(2) == "1"
-            else [f"{special.group(1)} {ordinal} Special Session"]
+    keys = set().union(*(sessions.get(name.casefold(), set()) for name in names))
+    if len(keys) > 1:
+        print(
+            f"{bill_key}: the House vote site lists {' or '.join(names)} under "
+            f"keys {', '.join(sorted(keys))}; refusing to choose"
         )
-    keys = {sessions[name.casefold()] for name in names if name.casefold() in sessions}
     return keys.pop() if len(keys) == 1 else None
 
 
