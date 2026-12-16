@@ -435,10 +435,11 @@ def _library_announced(
 
 
 def _library_table(
-    rows: list[list[tuple[str, list[str]]]], since: date | None
+    rows: list[list[tuple[str, list[str]]]], today: date
 ) -> list[CalendarElection]:
-    """Every row must carry a readable date; rows from ``since`` on must also
-    name a House or Senate seat. Older rows (territorial bodies) are history."""
+    """Every row must carry a readable date; rows dated today or later are
+    scheduled elections and must also name a House or Senate seat. Earlier rows
+    (territorial bodies among them) are history and are never returned."""
     if not rows:
         raise ValueError("Library special election table has no header")
     header = [text.casefold() for text, _ in rows[0]]
@@ -456,7 +457,7 @@ def _library_table(
             raise ValueError("Library special election table has an unreadable date")
         month, day_text, year = (int(part) for part in match.groups())
         day = date(year, month, day_text)
-        if since is None or day < since:
+        if day < today:
             continue
         chamber = row[body_column][0].title()
         district = row[district_column][0]
@@ -472,21 +473,29 @@ def _library_table(
     return events
 
 
-def library_special_elections(body: bytes) -> list[CalendarElection]:
-    """Read the Legislative Reference Library's announced legislative specials.
+def library_special_elections(body: bytes, today: date) -> list[CalendarElection]:
+    """Read the Legislative Reference Library's legislative special elections.
 
-    The announcement paragraph is the only list of scheduled elections; the
-    table records past ones and adds a row only on or after the announced date.
-    No announcement means nothing is scheduled. A page with neither is not read.
+    Two lists count: the announcement paragraph (special elections and special
+    primaries, with writ links) and every table row dated today or later. The
+    same date, seat and kind in both is 1 event carrying both writ links. A
+    page with neither an announcement nor the table is not read.
     """
     page = _LibraryPage()
     page.feed(body.decode("utf-8"))
     if not page.announcements and not page.has_table:
         raise ValueError("Library special elections page is unreadable")
-    events = set()
+    found = []
     for text, links in page.announcements:
-        events.update(_library_announced(text, links))
-    first = min((item.day for item in events), default=None)
+        found.extend(_library_announced(text, links))
     if page.has_table:
-        events.update(_library_table(page.rows, first))
-    return sorted(events)
+        found.extend(_library_table(page.rows, today))
+    merged: dict[tuple[date, str, str, str], set[str]] = {}
+    for item in found:
+        merged.setdefault((item.day, item.kind, item.label, item.scope), set()).update(
+            item.links
+        )
+    return sorted(
+        CalendarElection(day, kind, label, scope, tuple(sorted(links)))
+        for (day, kind, label, scope), links in merged.items()
+    )

@@ -588,7 +588,7 @@ def _library_special_result(blocked: str, today: date, fetch: Callable) -> Check
     is still a review, never a quiet "unchanged"."""
     time.sleep(3)
     try:
-        listed = library_special_elections(fetch(LIBRARY_SPECIAL_URL))
+        listed = library_special_elections(fetch(LIBRARY_SPECIAL_URL), today)
     except ValueError as error:
         return CheckResult(
             "candidate-special-calendar",

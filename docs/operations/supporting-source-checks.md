@@ -64,8 +64,9 @@ issues. A successful source check is not a new publication date.
   When the Special Elections page answers a bot check, the check reads the
   Legislative Reference Library's
   [Special Elections](https://www.lrl.mn.gov/history/spelect) page instead and
-  reports a review naming the scheduled legislative special elections it lists,
-  or that it lists none; only when that page also cannot be read does the
+  reports a review naming the scheduled legislative special elections it lists
+  in its announcement or in table rows dated today or later, or that it lists
+  none; only when that page also cannot be read does the
   special calendar give exit 1, with both reasons. The Library page covers
   legislative special elections only, so county, city and school special
   elections stay unchecked until the Secretary of State's page answers again.
