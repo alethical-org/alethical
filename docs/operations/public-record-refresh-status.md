@@ -553,9 +553,9 @@ December 15, 2026 unless a row says otherwise.
 
 **Before a new legislature opens**, we check both numbered lists every
 15 minutes for 30 days. A bill can appear before it has a dated action.
-The Revisor already offered both 2027 searches on December 16, 2026.
-Both returned 0 bills. An empty list is acceptable through opening day
-only when both searches are readable and there are no earlier bills
+The [first automatic 2027 check](https://github.com/alethical-org/alethical/actions/runs/49850912141)
+finished December 16, 2026 at 16:49 UTC. Both chambers returned 0 bills.
+An empty list is acceptable through opening day only when both searches are readable and there are no earlier bills
 or pending work. If a bill goes missing or its official record belongs
 to another session, we hold the affected update and report the problem.
 
