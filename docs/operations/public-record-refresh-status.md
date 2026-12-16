@@ -2,88 +2,163 @@
 
 <!-- describes: alethical/pipeline/record_refresh.py, alethical/pipeline/legislative_refresh.py, alethical/pipeline/legislative_calendar.py, alethical/pipeline/sessions.py, alethical/pipeline/campaign_finance_notices.py, alethical/pipeline/election_results_refresh.py, scripts/report_source_refresh_health.py, scripts/refresh_fcc_records.py, scripts/discover_legislative_records.py, scripts/discover_campaign_records.py, .github/workflows/source-record-refresh.yml -->
 
-**Both sites use the same cloud collector.** Turning off a personal computer does
-not stop it. Public records arrive on different schedules. Start with the
-[release schedule](#when-public-records-appear), then find the [record](#records)
-to see where it comes from, how often we check, where readers see it and what
-can hold it back. Times for Minnesota filings are Central.
-
-**Is it working now?** Check [open feed problems](https://github.com/alethical-org/alethical/issues/2718)
-and [the collector heartbeat](https://api.alethical.com/record-updates/health).
-A healthy heartbeat means there is no detected system-wide interruption.
-Individual sources can still be late. The [snapshot](#live-status) below is dated.
-The [timing test](#timing-test) checks delivery to both sites.
-
-How to run ingestion by hand is a different subject, owned by the
-[full-stack ingestion onboarding guide](../product-onboarding/data-ingestion-onboarding.md).
-Recovery steps for a stalled or damaged refresh are in
-[production ingestion refresh](production-ingestion-refresh.md). [What runs, when, and
-what it costs](jobs-and-scripts.md) owns the job inventory, and [the build
-plan](../implementation/sitewide-record-refresh.md#source-cadence-lanes-and-clearing) owns
-each job's cadence.
-
 ## When public records appear
 
-**We pull records automatically, including overnight.** We check each source on a
-schedule. If a bill goes online at 10:01 and the next successful check is at 10:05,
-it can be found then. Readers see it after import, checks and updates to search
-and saved pages. A delayed check, blocked download or disputed match can take
-longer. The last accepted copy stays available where possible.
+**Start with the record.** Some have the same deadline each year. Others
+follow an election or a changing calendar. Some appear only when someone
+acts. Even a single contribution can appear twice, first in a notice and
+later in a report. Count the money once.
 
-**3 times matter.** The deadline tells a filer when to submit. The release time
-tells us when a record may first be public. The next check is our chance to
-find it. Only a [timed check on each site](#timing-test) proves when readers
-could see it. All dates and hours below use Minnesota time unless marked otherwise.
-
-### Recurring dates and release windows
-
-| Record | What we know in advance | What Alethical does |
+| How to remember it | What to look up | Example |
 | --- | --- | --- |
-| [Year-end campaign reports](#official-campaign-totals) | Normally due January 31, adjusted for nonbusiness days. [Board calendar](https://cfb.mn.gov/pdf/calendars/2027_general_disclosure_calendar.pdf) lists February 1, 2027 for 2026 and January 31, 2028 for 2027 | Request totals from 8 a.m. February 2, 2027 and February 1, 2028 respectively. See [release checks and alerts](#targets-from-official-posting-to-readers) |
-| [General election reports](#report-schedule-at-a-glance) | Dates depend on the election and filer. The [2026 state party calendar](https://cfb.mn.gov/pdf/calendars/current_year_state_parties.pdf?t=1776729600) includes April 14, June 15, July 27, September 22 and October 26, plus year-end | Start checking for each release at 8 a.m. the next day. Verify the calendar each cycle. Some candidates owe fewer reports |
-| [Conditional local election reports](https://cfrlite.cfb.mn.gov/pdf/publications/handbooks/IE_BQ_handbook.pdf#page=39) | In 2027, April 14, June 14, July 26, September 21 and October 25. For [qualifying filers](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.2a), start with the first report due after the period in which spending in any 1 qualifying category exceeded $200 | [Request totals](https://github.com/alethical-org/alethical/pull/3238) at 8 a.m. on April 15, June 15, July 27, September 22 and October 26. This does not assign a duty to any specific filer |
-| [Lobbying](#lobbying) | [State law](https://www.revisor.mn.gov/statutes/cite/10A.04) sets January 15 and June 15 for lobbyist reports and March 15 for organizations’ annual spending. No verified posting hour | We check registration and spending files every 15 minutes and refresh the pair hourly. We do **not** import the 2 individual lobbyist reports |
-| [ZIP references](#zip-references) | [HUD](https://www.huduser.gov/portal/datasets/usps_crosswalk.html) aims to release quarterly files by the end of January, April, July and October | Check the review deadline daily. A person must obtain and check the workbook |
-| [Refunds](#refunds) | Yearly summaries. No verified posting date | Recheck every 30 days |
+| [1. Fixed recurring dates](#fixed-recurring-dates) | Month and day, then any weekend or holiday adjustment | Year-end campaign report |
+| [2. Recurring dates that vary](#recurring-dates-that-vary) | Which year, election, office or reporting period applies | Pre-primary report |
+| [3. Ad hoc records](#records-posted-as-events-happen) | What happened, then any deadline it starts | Large contribution notice |
 
-**The calendar also tells us when to watch for changes.** These dates do not
-guarantee an online posting. Verify each cycle against the official calendar.
+**Due, public and visible are different.** A deadline tells the filer when
+to submit. A receipt confirms delivery to the agency. A release rule can
+keep the contents private even after receipt. The agency can post them
+later still. Only finding the same version on a site proves a reader could
+see it there.
 
-| Event | Recurring rule and next example | What changes |
-| --- | --- | --- |
-| [New Legislature](#switch-to-a-new-legislature) | Terms start on the first Monday in January of odd years. The [session opens](https://www.revisor.mn.gov/statutes/cite/3.011) on the Tuesday after the second Monday. In 2027, January 4 and January 12 | Check all 201 seats before switching. Scheduled bill collection for the new session starts January 12. Check earlier filings separately |
-| [Candidate filing](https://www.revisor.mn.gov/statutes/cite/204B.09) | Most state general-election filings run 84 to 70 days before the primary. May 16–30, 2028 under current law | Check official filings separately from the ballot. An election date alone cannot identify the correct ballot |
-| [State elections](https://www.revisor.mn.gov/statutes/cite/204D.03) | In even years the primary is the second Tuesday in August and the general is the Tuesday after the first Monday in November. August 8 and November 7, 2028 | Verify each ballot and count window. [Special elections](https://www.revisor.mn.gov/statutes/cite/204D.19) follow individual orders |
-| [Official vote review](https://www.revisor.mn.gov/statutes/cite/204C.33) | Counties meet 3 to 8 days after the general election. The state meets on day 16 or the next business day if it is a state holiday. In 2028 day 16 falls on [Thanksgiving](https://www.revisor.mn.gov/statutes/cite/645.44). Check the official calendar for the actual meeting | Keep preliminary results separate from certification. Check corrections after the count |
+For example, the [2026 year-end report](https://cfb.mn.gov/pdf/calendars/2027_general_disclosure_calendar.pdf)
+covers activity through December 31. January 31, 2027 falls on Sunday, so the
+deadline moves to Monday, February 1. The earliest public release is
+**Tuesday, February 2 at 8 a.m. Central**. That is when watching for the
+contents makes sense. A filing marked received in December proves nothing
+about the availability of its totals.
 
-For regular Board campaign reports, [8 a.m. the day after the due date](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.1b)
-is the **earliest** public release. A late filing or delayed upload may appear
-later. Special elections follow the [actual election dates and filer rules](#report-schedule-at-a-glance).
-Never copy last year’s dates forward.
+[January to December](#january-to-december) · [How Alethical checks](#how-updates-run) ·
+[Coverage and gaps](#current-state) · [Annual review](#year-change-checks)
+
+## Recurring dates and release windows
+
+Dates below use Minnesota time unless marked otherwise. “Board” means the
+[Minnesota Campaign Finance and Public Disclosure Board](https://cfb.mn.gov/).
+For scheduled [campaign reports](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.1b),
+**next morning** means 8 a.m. Central on the calendar day after the actual
+due date. It is the earliest release, even if someone files early. Check
+[weekend and holiday rules](https://www.revisor.mn.gov/statutes/cite/645.15)
+and the official calendar before applying that rule. Never assume the
+same release hour for lobbying, elections or other agencies.
+
+### Fixed recurring dates
+
+| Record | Publisher | Normal deadline | When the public can see it |
+| --- | --- | --- | --- |
+| [Year-end campaign receipts and spending](https://cfb.mn.gov/pdf/calendars/2027_general_disclosure_calendar.pdf) | Board | January 31 for the preceding year, adjusted when needed | Next morning. February 2, 2027 for 2026 and February 1, 2028 for 2027 |
+| [Individual lobbyist reports](https://www.revisor.mn.gov/statutes/cite/10A.04) | Board | January 15 and June 15 | No confirmed web posting hour. These reports differ from the registration list |
+| [Annual spending by organizations represented by lobbyists](https://www.revisor.mn.gov/statutes/cite/10A.04#stat.10A.04.6) | Board | March 15 for the preceding calendar year | When the Board releases the figures. No confirmed web posting hour |
+
+### Recurring dates that vary
+
+Some dates in this table have a fixed month and day, but only apply in
+certain years or to certain filers. The [filer table](#report-schedule-at-a-glance)
+lists who owes each report. An election, meeting or filing date is a reason
+to watch for records, never proof of publication.
+
+| Record or event | Publisher and rule | Dates to remember | When it becomes public |
+| --- | --- | --- | --- |
+| Spring campaign reports | [Board](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.2), qualifying filers in state general election years | April 14 and June 14 before adjustments. In [2026](https://cfb.mn.gov/pdf/calendars/current_year_state_parties.pdf?t=1776729600) these were April 14 and June 15 | Next morning, April 15 and June 16 in 2026 |
+| Pre-primary and pre-general reports | [Board](https://www.revisor.mn.gov/statutes/cite/10A.20), 15 days before the primary, 42 and 10 days before the general, depending on filer | In 2026, July 27, September 22 and October 26 | Next morning, July 28, September 23 and October 27 in 2026 |
+| Conditional local campaign reports | [Board handbook, p. 39](https://cfrlite.cfb.mn.gov/pdf/publications/handbooks/IE_BQ_handbook.pdf#page=39). In a non-general election year, start with the first report due after the period in which spending in any 1 [qualifying category](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.2a) exceeds $200 | In 2027, April 14, June 14, July 26, September 21 and October 25. The July rule applies even without a primary | Next morning, April 15, June 15, July 27, September 22 and October 26 in 2027 |
+| New legislators and districts represented | [Legislature](https://www.revisor.mn.gov/constitution/#article_7), terms start the first Monday of January in odd years | January 4, 2027 | Rosters and committee assignments appear as the chambers publish them, sometimes separately |
+| Regular legislative session | [Legislature](https://www.revisor.mn.gov/statutes/cite/3.011), Tuesday after the second Monday of January in odd years. Check the adopted schedule in even years | January 12, 2027 | Opening day does not set an hour for posting bills or votes |
+| Candidate filings | [Secretary of State](https://www.revisor.mn.gov/statutes/cite/204B.09), generally 84 to 70 days before the state primary for state general-election offices | May 16–30, 2028 under current law | A filing may be public before the official ballot is ready |
+| State primary and general election results | [Secretary of State](https://www.revisor.mn.gov/statutes/cite/204D.03), even years. Second Tuesday in August and Tuesday after the first Monday in November | August 8 and November 7, 2028 | [Preliminary returns](https://electionresults.sos.mn.gov/) appear as reported. They can change |
+| Official review of general election returns | [County and state canvassing boards](https://www.revisor.mn.gov/statutes/cite/204C.33). Counties meet 3 to 8 days afterward. State meets on day 16 or the next business day if a state holiday | In 2028 day 16 is [Thanksgiving](https://www.revisor.mn.gov/statutes/cite/645.44). Confirm the actual meeting date | Check the signed result separately. Meeting time does not establish web posting time |
+| Political contribution refund summaries | [Board](https://cfb.mn.gov/), yearly summaries | No confirmed release month | When the Board posts the summary |
+| ZIP code reference files | [HUD](https://www.huduser.gov/portal/datasets/usps_crosswalk.html), quarterly | End of January, April, July and October are targets for the preceding quarter | When the new workbook is available. A target can slip |
 
 ### Records posted as events happen
 
-| Record | When we look | What readers can expect |
-| --- | --- | --- |
-| [Bills](#bills), [actions](#bill-actions) and [votes](#roll-call-votes) | Every 5 minutes during known sittings and for 14 days afterward. Regular sessions otherwise every 15 minutes. Changed bills trigger vote checks. The current regular session also has an hourly vote check | 15-minute goal during active periods. Votes may wait for the official roll or the hourly check. Bills can appear before summaries |
-| [Members and committees](#legislators-committees-and-the-roster), [sessions](#legislative-sessions) | Roster every 15 minutes, full roster every 4 hours, sessions daily | Roster goal of 4 hours. [New terms](#switch-to-a-new-legislature) need a complete roster and checked session identifiers |
-| [Large contribution notices](#large-contribution-notices) | Every 15 minutes in July, August, October and November (UTC), hourly otherwise. Recheck corrections weekly | [Filer and Board](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.5) each have a next-business-day deadline. The clock for our checks starts at public posting. A contribution can precede that by days |
-| [Filings](#newly-posted-campaign-reports), [payments](#campaign-payments) and corrections | Check lists every 15 minutes, collect changes and run daily. Check [party purchases](#party-purchases) in daily groups. Check recent [receipt dates](#filing-dates) hourly and older ones daily | Aim for lists within 15 minutes in release windows and payments within a day. Purchases, totals and dates need separate proof. Blocked lists can slow discovery |
-| [Disclosure statements](#disclosure-statements) and donor evidence | Statements weekly, donor evidence daily | Missing originals need review. Private donor evidence stays private |
-| [Candidates](#candidates) and [election returns](#election-returns) | Election calendars hourly. Returns daily during an active count | Verify the ballot first. Results on Alethical.AI and candidate lookup on alethical.com. Results can change until certified. No election-night live count |
-| [District maps](#district-maps) | Look for releases hourly, compare daily | A changed map needs review before replacement |
-| [TV political files](#fcc-advertising-files) | Check 3 Minnesota stations hourly. National inventory covers completed Eastern days, then search updates separately | National search can take hours after the day closes. Alethical.AI members can search filings. Local originals are for editors. No TV file list on alethical.com. A listing does not establish ad spending |
+**Ad hoc means the event starts the clock.** Some events still carry a
+filing deadline. Others have no confirmed public posting time. “No confirmed
+time” means this guide has no reliable publication deadline to give.
 
-These are planned intervals. For actual gaps see [measured checks](#measured-checks).
-See [scope limits](#not-loaded) for records outside the current collection.
+| Record | Publisher and trigger | Filing or posting rule | What becomes public |
+| --- | --- | --- | --- |
+| Bills and amendments | [Revisor](https://www.revisor.mn.gov/bills/), introduction or new text | No confirmed posting hour | Official descriptions, text and versions can arrive separately |
+| Actions and votes | [Revisor](https://www.revisor.mn.gov/bills/status_search.php), [House](https://www.house.mn.gov/votes/) and [Senate](https://www.mnsenate.gov/journals/), action or roll call | No confirmed posting hour | An action can appear before the individual votes |
+| Special sessions and midterm member or committee changes | [Legislature](https://www.leg.mn.gov/), call, vacancy, replacement or assignment | Follow the official announcement | Session, roster and committee records update separately |
+| Special elections and related reports | [Secretary of State](https://www.revisor.mn.gov/statutes/cite/204D.19) and [Board](https://www.revisor.mn.gov/statutes/cite/10A.20). An election order sets the dates | For applicable candidates, 7 days before each special primary and general election, then 10 days after the special election cycle | Check the order, ballot and returns separately. Scheduled campaign reports follow the next-morning rule |
+| Large contribution notices | [Board](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.5), a qualifying loan or contribution in a pre-election window | Filer by the end of the next business day after receiving the money. Board by the end of the next business day after receiving the notice | The notice can precede the full report. For a Friday gift reported Monday, posting can be Tuesday if neither day is a holiday |
+| Campaign registrations | [Board](https://www.revisor.mn.gov/statutes/cite/10A.14), qualifying campaign activity | Deadlines depend on the type of filer and event, including accelerated notice rules | Registration can precede any payment or totals file |
+| Campaign payments, party purchases and report totals | [Board](https://cfb.mn.gov/), a report is released or revised | Follow the underlying report deadline. A payment date alone starts no public posting clock | The filing list, report, receipt stamp and downloadable figures can arrive separately |
+| Disclosure statements | [Board](https://www.revisor.mn.gov/statutes/cite/10A.27), qualifying gifts from unregistered associations | For a statement under subdivision 15 the recipient files a copy before its next applicable report deadline after receipt | Check the recipient’s catalogue for the document. No confirmed posting hour |
+| Changed or corrected filings | [Board](https://www.revisor.mn.gov/statutes/cite/10A.025), material change or discovery of an inaccuracy | Report the change within 10 days of the event or learning of the error, as applicable | Check for a revised edition. The correction deadline does not tell us when it appeared online |
+| Lobbyist registrations and client links | [Board](https://www.revisor.mn.gov/statutes/cite/10A.03), qualifying as a lobbyist or taking on a new client | Register within 5 days | Look for the updated registration list, separate from spending reports |
+| TV political files | [FCC public files](https://publicfiles.fcc.gov/), covered broadcast requests and related updates | [Broadcast rule](https://www.law.cornell.edu/cfr/text/47/73.1943) generally requires immediate placement unless circumstances are unusual | A listed file can still lack a downloadable copy. A request is not proof of money spent |
+| District maps | [Legislative Coordinating Commission](https://gis.lcc.mn.gov/html/download.html), redistricting or corrections | No confirmed annual release day | Check the new official boundaries and version |
 
-**When a person must check.** The collector can keep working while a disputed
-item waits. Examples include a new session code, a new ballot, a replacement
-map or ZIP workbook, and a purchase that fails to match its original. Unreadable
-documents stay flagged. Extracted TV amounts and private donor evidence never
-publish automatically.
+### January to December
+
+Use this as a memory aid. **Annual** items recur. **2027** and **2028**
+are examples for the named year only. All campaign dates in this table
+are due dates unless marked public. Use the tables above for sources and
+exceptions. Watch [event-driven records](#records-posted-as-events-happen)
+every month, including months with no scheduled release.
+
+| Month | What to watch |
+| --- | --- |
+| January | Annual lobbyist report on the 15th, usual campaign year-end deadline on the 31st, quarterly ZIP target. In 2027 terms start on the 4th and the session opens on the 12th |
+| February | 2026 year-end due February 1, 2027, public from February 2 at 8 a.m. at the earliest. 2027 year-end due January 31, 2028, public from February 1 at 8 a.m. at the earliest |
+| March | Annual organization lobbying spending due on the 15th |
+| April | Spring campaign deadline on the 14th where applicable, including conditional 2027 filings. Quarterly ZIP target |
+| May | State candidate filing period in 2028, May 16–30 |
+| June | Annual lobbyist report on the 15th. Campaign deadline normally the 14th for applicable filers, including conditional 2027 filings |
+| July | Pre-primary reports. Conditional local deadline July 26, 2027. Quarterly ZIP target |
+| August | State primary in even years, August 8 in 2028. Watch large notices before the election |
+| September | The 42-day pre-general report where applicable. Conditional local deadline September 21, 2027 |
+| October | The 10-day pre-general report where applicable. Conditional local deadline October 25, 2027. Watch large notices. Quarterly ZIP target |
+| November | State general election in even years, November 7 in 2028. Watch notices before the election, then returns and official review |
+| December | Year-end reporting period closes on the 31st. The deadline comes the following year |
 
 ## How updates run
+
+**Alethical pulls records on a schedule, even when your computer is off.**
+For example, if an agency posts at 10:01 and the next successful check is
+at 10:05, that check can find the record. Import, verification, search and
+saved pages add time. A busy queue, blocked file or missing source can add
+more. We cannot promise an upper limit.
+
+### What reaches each site
+
+The site columns describe where to look. A check interval tells you how
+often we try. A goal concerns the time until readers can see the change.
+“Unverified” means there is no confirmed reader path in this guide.
+See [actual check gaps](#measured-checks) and [how to measure delivery](#timing-test).
+
+| Record | Planned checks | Reader goal or limit | .com | .ai | What needs a person |
+| --- | --- | --- | --- | --- | --- |
+| [Bills](#bills) and [actions](#bill-actions) | 5 min during a mapped sitting and 14 days afterward. Newest regular session otherwise 15 min | 15 min while active. Older or undated corrections may need the full inventory | Bill list, history | Research, history | Disputed record or unmapped session. No summary required |
+| [Roll calls](#roll-call-votes) | Changed bills plus hourly regular-session checks | 15 min while active is a goal. A missing official roll can take longer | Votes tab, some motions excluded | Vote detail | Conflicting lists or unverified session |
+| [Legislators and committees](#legislators-committees-and-the-roster) | Roster every 15 min, full check every 4 hours | 4 hours | Profiles and lookup | Profiles and lookup | Resolve incomplete or conflicting rosters |
+| [Sessions](#legislative-sessions) | Daily | New session needs matching official codes | Bill lists | Bill lists | Confirm new code and dates |
+| [Registrations and reports](#newly-posted-campaign-reports) | Lists every 15 min, individual comparisons hourly | 15 min for lists in release windows. A broken source can delay discovery | Money pages | Committee research | Disputed matches and blocked sources |
+| [Official totals](#official-campaign-totals) | On change and at scheduled releases. Direct checks if lists fail | [Release checks](#targets-from-official-posting-to-readers) start at 8 a.m. Central | Committee totals | Committee totals | Unexplained loss or wrong period |
+| [Payments](#campaign-payments) | On change and daily | 1 day for accepted rows | Money pages | Money research | Failed quality checks |
+| [Party purchases](#party-purchases) | Daily in groups | No fixed wait for a particular report | Separate purchase view unverified | Purchase detail | Unmatched evidence |
+| [Filing receipt dates](#filing-dates) | Recent hourly, older daily | Until a readable receipt is found | Filing lists | Filing lists | Unreadable or ambiguous stamp |
+| [Large notices](#large-contribution-notices) | Every 15 min in July, August, October and November (UTC), hourly otherwise. Weekly corrections | Goal of 15 min in election windows, 1 hour otherwise | Committee notices | Committee notices | Unverified ballot or matching issue |
+| [Disclosure statements](#disclosure-statements) | Weekly | Can wait for scans and matching | Payment details | Statement panel | Unavailable documents or scanned details |
+| [Refunds](#refunds) | Every 30 days | Latest accepted summary | Committee records | Refund research | Unmatched accounts |
+| [Lobbying](#lobbying) | Download links every 15 min, publish the pair hourly | 1 hour for registrations, client links and principal spending | Lobbying pages | Lobbying research | Failed verification. Individual lobbyist reports are outside both feeds |
+| [Donor evidence](#lobbying) | Daily | Private preparation only | Private | Private | Always reviewed before any release |
+| [Candidates](#candidates) | Calendars hourly | Calendars do not prove ballot availability | Candidate lookup | Election research | Verify each new ballot |
+| [Election returns](#election-returns) | Daily during a count | No election-night live count | Candidate lookup only | Results | Changed races, candidates or certification |
+| [District maps](#district-maps) | Check hourly, compare daily | Review before replacement | District lookup | District reference | Check boundaries |
+| [ZIP references](#zip-references) | Check review deadline daily | Depends on workbook availability | Lookup support | Reference data | Obtain and review new file |
+| [Minnesota TV files](#fcc-advertising-files) | Hourly for 3 stations | A listing can precede or lack a PDF | No list | Editors only | Unreadable files and ad amounts |
+| [National TV files](#fcc-advertising-files) | Daily for completed Eastern days, then separate search release | Can take hours after the day ends | No list | Member search | Access failures or smaller replacement |
+
+### Reliability and safeguards
+
+Check [active problems](https://github.com/alethical-org/alethical/issues/2718)
+and [updater health](https://api.alethical.com/record-updates/health).
+A healthy system can still have a late individual feed. When a source
+fails we keep the last accepted version where possible. Missing data
+does not mean zero spending, no votes or no filings.
 
 - **One shared updater.** The server checks for due work every minute.
   A GitHub worker checks the deadline, access and exclusive right to collect
@@ -108,6 +183,44 @@ publish automatically.
   ran past its time limit. It also tracks how old the last check is.
 - **Accepted changes reach readers** by clearing Cloudflare's saved API answers and the
   website's saved pages. A failed clear stays owed and is retried.
+
+### Delivery is separate from collection
+
+A successful check can find no new records. A stored change still needs
+to reach the reader. No feed has a verified time from official posting to
+both sites and search. Check the exact record and revision on each.
+
+The [delivery monitor](error-monitoring.md#when-public-records-stop-updating)
+samples public answers for bill lists, bill search, committee filings and
+large notices every 5 minutes after startup. It allows time for saved pages to catch up. Repeated differences trigger an alert.
+It cannot see a signed-in research screen, verify every row or tell when the
+official source first posted an item. See the [timing test](#timing-test).
+
+## Who responds
+
+The maintainer owns this guide and follows up on unread Board lists, blocked calendars and missing FCC files in the [feed issue](https://github.com/alethical-org/alethical/issues/2718). The person changing a feed updates its row,
+calendar, source, trigger, retry rule and reader checks in the same change.
+A second reviewer compares them with the actual job and returned records.
+Refresh the dated evidence after repairs. Use the issue for ongoing incidents
+so a dated table never becomes the only warning.
+
+1. **Nothing starts.** Compare scheduled times with actual starts. Check the
+   planner, credentials, queue and database access. Restore the missing access
+   in its intended environment. Keep private settings out of logs and issues.
+2. **A check runs but data is missing.** Compare official dates, IDs, totals
+   and revisions. Preserve the previous verified copy. Retry the missing range
+   and include corrections to earlier records. Never infer a zero from an error.
+3. **A saved record is absent on a site.** Check the exact list, search, detail
+   and source link as that reader. Clear stale responses. Recheck each site and
+   record the first successful read before marking delivery complete.
+
+When a check fails or goes overdue, a single health issue,
+[issue 2718](https://github.com/alethical-org/alethical/issues/2718), names the record, the
+reason and the years or committees affected. The maintainer (GitHub account `euglopi`) is
+mentioned for each new problem, and that same problem is mentioned again no sooner than
+24 hours later. A failure of the updater's own steps is listed but never mentioned on
+its own. A failed refresh of saved pages stays due even if collection succeeded.
+[Error monitoring](error-monitoring.md) owns alerting for the rest of the system.
 
 ## Current state
 
@@ -232,6 +345,34 @@ document tools skip this step.
 A delayed start, an incomplete source and an old page require different fixes.
 See [error monitoring](error-monitoring.md) and [the response steps](#who-responds).
 
+## Not loaded
+
+- **Lobbyist reports** (the January 15 and June 15 reports above). Alethical does not load
+  them. Loading them is a proposal, not built.
+- **Federal Election Commission filings.** The updater does not import them. The
+  [approved money scope](../product-onboarding/product-scope.md) limits record pages to
+  Minnesota Campaign Finance Board filings. Adding federal campaigns is a separate scope
+  decision.
+- **Expanding the 3-station Minnesota review, automatic publication of extracted amounts, 2015–2021 campaign
+  totals, automatic identity or donor-proof approvals, recurring paid summaries and real
+  user notifications** are separate approvals.
+
+## Year-change checks
+
+| Record | What to check |
+| --- | --- |
+| Terms and roster | From January 4, 2027, verify all 201 seats before the 95th becomes current |
+| Bills | Check early filings separately before scheduled collection starts January 12, then confirm the active schedule and older bill links |
+| Votes | Check the official House session key and Senate journal before accepting a new term’s votes |
+| Sessions | The new session code is reviewed |
+| Campaign payments and totals | The year list extends to 2027 on its own; confirm 2027 rows appear |
+| Report calendars | Each year and when a special election is called, compare the Board calendars and handbook with the [filing calendar guide](../product-onboarding/campaign-finance-filing-calendar-guide.md). Check conditional dates separately. Test the next 8 a.m. opening in Central time, including weekends and daylight saving changes. Leave unverified dates unknown |
+| Filing dates | The hourly check moves to the new year on its own |
+| Large contribution notices | Use the [notice rules](#large-contribution-notices). Never copy the 2026 dates into a new election |
+| Candidates | The calendars follow new elections automatically. Verify the next ballot before switching the lookup |
+| Election returns | Confirm the 2026 results check retires after December 31 |
+| Donor evidence | Reads the last completed year on its own |
+
 ## Targets: from official posting to readers
 
 A target is the time from the official source posting an item to that item being visible
@@ -281,17 +422,22 @@ Outside a release window, see the normal polling intervals below.
 Election returns, FCC files, candidates, maps and ZIP references have no target; their
 sections say how often they are checked.
 
-### Delivery is separate from collection
+## Timing test
 
-A successful check can find no new records. A stored change still needs
-to reach the reader. No feed has a verified time from official posting to
-both sites and search. Check the exact record and revision on each.
-
-The [delivery monitor](error-monitoring.md#when-public-records-stop-updating)
-samples public answers for bill lists, bill search, committee filings and
-large notices every 5 minutes after startup. It allows time for saved pages to catch up. Repeated differences trigger an alert.
-It cannot see a signed-in research screen, verify every row or tell when the
-official source first posted an item. See the [timing test](#timing-test).
+To prove a target was met, read `source_refresh_attempt` for the record's check: `started_at`
+and `finished_at` bound each check and `status` says how it ended. A target is met when an
+item first appeared at the source, a check that began after it finished with `succeeded`
+within the target, and the same record is timed on each site where it applies
+(alethical.com and alethical.ai) and in site search, with a timestamp for each surface.
+One public page alone is insufficient: a record visible on 1 surface says nothing about
+the others. A check that is `continuing`
+did part of its work. A check that stopped for review may or may not have published; read
+its `finding`. For a record with no posting time, the delay is measured from the first
+successful check that saw the item and is a lower bound: the posting time lies between the
+last check that did not see it and that first check. `source_refresh_state` holds each
+check's `last_checked_at`, `last_succeeded_at`, `next_due_at` and `finding`, and a
+`dispatch:*` row per check with `last_dispatched_at`. Cite the day you read the table,
+because every figure on this page is a reading, not a promise.
 
 ## What each source posts, and when
 
@@ -659,77 +805,6 @@ Neither collection publishes a TV file list on alethical.com.
 | Stops for a person | The 3-station check stops for review while files are missing or unreadable. Extracted amounts never publish on their own |
 | Check | `fcc` covers the 3 stations. The API separately warns of expiring national access, failed loads or checks, stale dates and missing or inconsistent search totals |
 
-## Not loaded
-
-- **Lobbyist reports** (the January 15 and June 15 reports above). Alethical does not load
-  them. Loading them is a proposal, not built.
-- **Federal Election Commission filings.** The updater does not import them. The
-  [approved money scope](../product-onboarding/product-scope.md) limits record pages to
-  Minnesota Campaign Finance Board filings. Adding federal campaigns is a separate scope
-  decision.
-- **Expanding the 3-station Minnesota review, automatic publication of extracted amounts, 2015–2021 campaign
-  totals, automatic identity or donor-proof approvals, recurring paid summaries and real
-  user notifications** are separate approvals.
-
-## Year-change checks
-
-| Record | What to check |
-| --- | --- |
-| Terms and roster | From January 4, 2027, verify all 201 seats before the 95th becomes current |
-| Bills | Check early filings separately before scheduled collection starts January 12, then confirm the active schedule and older bill links |
-| Votes | Check the official House session key and Senate journal before accepting a new term’s votes |
-| Sessions | The new session code is reviewed |
-| Campaign payments and totals | The year list extends to 2027 on its own; confirm 2027 rows appear |
-| Report calendars | Each year and when a special election is called, compare the Board calendars and handbook with the [filing calendar guide](../product-onboarding/campaign-finance-filing-calendar-guide.md). Check conditional dates separately. Test the next 8 a.m. opening in Central time, including weekends and daylight saving changes. Leave unverified dates unknown |
-| Filing dates | The hourly check moves to the new year on its own |
-| Large contribution notices | Use the [notice rules](#large-contribution-notices). Never copy the 2026 dates into a new election |
-| Candidates | The calendars follow new elections automatically. Verify the next ballot before switching the lookup |
-| Election returns | Confirm the 2026 results check retires after December 31 |
-| Donor evidence | Reads the last completed year on its own |
-
-## Who responds
-
-The maintainer owns this guide and follows up on unread Board lists, blocked calendars and missing FCC files in the [feed issue](https://github.com/alethical-org/alethical/issues/2718). The person changing a feed updates its row,
-calendar, source, trigger, retry rule and reader checks in the same change.
-A second reviewer compares them with the actual job and returned records.
-Refresh the dated evidence after repairs. Use the issue for ongoing incidents
-so a dated table never becomes the only warning.
-
-1. **Nothing starts.** Compare scheduled times with actual starts. Check the
-   planner, credentials, queue and database access. Restore the missing access
-   in its intended environment. Keep private settings out of logs and issues.
-2. **A check runs but data is missing.** Compare official dates, IDs, totals
-   and revisions. Preserve the previous verified copy. Retry the missing range
-   and include corrections to earlier records. Never infer a zero from an error.
-3. **A saved record is absent on a site.** Check the exact list, search, detail
-   and source link as that reader. Clear stale responses. Recheck each site and
-   record the first successful read before marking delivery complete.
-
-When a check fails or goes overdue, a single health issue,
-[issue 2718](https://github.com/alethical-org/alethical/issues/2718), names the record, the
-reason and the years or committees affected. The maintainer (GitHub account `euglopi`) is
-mentioned for each new problem, and that same problem is mentioned again no sooner than
-24 hours later. A failure of the updater's own steps is listed but never mentioned on
-its own. A failed refresh of saved pages stays due even if collection succeeded.
-[Error monitoring](error-monitoring.md) owns alerting for the rest of the system.
-
-## Timing test
-
-To prove a target was met, read `source_refresh_attempt` for the record's check: `started_at`
-and `finished_at` bound each check and `status` says how it ended. A target is met when an
-item first appeared at the source, a check that began after it finished with `succeeded`
-within the target, and the same record is timed on each site where it applies
-(alethical.com and alethical.ai) and in site search, with a timestamp for each surface.
-One public page alone is insufficient: a record visible on 1 surface says nothing about
-the others. A check that is `continuing`
-did part of its work. A check that stopped for review may or may not have published; read
-its `finding`. For a record with no posting time, the delay is measured from the first
-successful check that saw the item and is a lower bound: the posting time lies between the
-last check that did not see it and that first check. `source_refresh_state` holds each
-check's `last_checked_at`, `last_succeeded_at`, `next_due_at` and `finding`, and a
-`dispatch:*` row per check with `last_dispatched_at`. Cite the day you read the table,
-because every figure on this page is a reading, not a promise.
-
 ## Where to go next
 
 - [Production ingestion refresh](production-ingestion-refresh.md): recover a stalled or
@@ -742,3 +817,5 @@ because every figure on this page is a reading, not a promise.
 - [Lobbying guide](../product-onboarding/lobbying-guide.md): lobbying pages and data.
 - [Full-stack ingestion onboarding guide](../product-onboarding/data-ingestion-onboarding.md):
   run ingestion by hand.
+
+- [What runs, when, and what it costs](jobs-and-scripts.md) lists background work.
