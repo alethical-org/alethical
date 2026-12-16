@@ -299,7 +299,7 @@ December 15, 2026 unless a row says otherwise.
 | Visible today | Votes tab on each bill and each legislator's votes, on both sites |
 | Gap | The last missing-vote pass saw 19 actions, all mirrored from the other chamber, created no roll calls and found none without a source match. It rejected 20 proposed corrections and left 80 unchanged ([issue 2723](https://github.com/alethical-org/alethical/issues/2723)) |
 | Stops for a person | The vote check stops for review while a mismatch is open: a person decides each correction. Its last pass created 0 roll calls and updated 0 |
-| Year change | The House session key list in the vote reader needs the 2027 session added before its votes load |
+| Year change | The vote reader uses the House’s listed session key and the Senate’s journals for the 95th Legislature. A new roll call needs a matching action, date, tally and complete set of member names. An unresolved roll call stays open for retry. The count of ambiguous or missing names counts affected actions, once each |
 | Check | `votes` |
 
 ### Legislators, committees and the roster

@@ -8,14 +8,15 @@ import re
 import subprocess
 import tempfile
 import time
+from collections import defaultdict
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Sequence
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import requests
-from sqlalchemy import create_engine, delete, func, select
+from sqlalchemy import create_engine, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from alethical.pipeline.http_text import response_text
@@ -337,22 +338,41 @@ def get_text(
 
 
 def senate_pdf_for_page(
-    journal_page: str, *, source_session: Any | None = None
-) -> tuple[str, int]:
+    journal_page: str,
+    *,
+    legislature: int = 94,
+    source_session: Any | None = None,
+) -> tuple[str, int] | None:
+    """The journal PDF and its internal page for a page of 1 Legislature's journal.
+
+    Page numbers run on through a Legislature's 2 years and start again with the
+    next one, so the lookup names the Legislature (``ls``) the bill belongs to.
+    """
     page = journal_page.lower().replace("a", "").replace("c", "")
     source = source_session or requests
     payload = source.get(
         "https://www.senate.mn/api/journal/gotopage",
-        params={"page": page, "ls": "94"},
+        params={"page": page, "ls": str(legislature)},
         headers={"User-Agent": USER_AGENT},
         timeout=TIMEOUT_SECONDS,
     )
     payload.raise_for_status()
     data = payload.json()
-    return (
-        f"https://www.senate.mn/journals/{data['fileBiennium']}/{data['filename']}.pdf",
-        int(data["internal_page"]),
-    )
+    years = _legislature_years(legislature)
+    biennium = f"{years[0]}-{years[1]}"
+    filename = data.get("filename")
+    if data.get("fileBiennium") != biennium or not isinstance(filename, str):
+        return None
+    if _senate_journal_date(filename, years) is None:
+        return None
+    internal_page = data.get("internal_page")
+    if isinstance(internal_page, str) and re.fullmatch(r"[0-9]{1,9}", internal_page):
+        internal_page = int(internal_page)
+    if type(internal_page) is not int:
+        raise ValueError("Senate journal returned an invalid internal page")
+    if internal_page < 1:
+        return None
+    return f"https://www.senate.mn/journals/{biennium}/{filename}.pdf", internal_page
 
 
 def pdf_pages_text(
@@ -387,14 +407,122 @@ def pdf_pages_text(
         return result.stdout
 
 
-SENATE_JOURNAL_LIST_URL = (
-    "https://www.senate.mn/journals/journal_list.php?display_ls_year=94"
-)
+def senate_journal_list_url(legislature: int = 94) -> str:
+    """The Senate's list of 1 Legislature's journals (93 lists 2023-2024)."""
+    return (
+        f"https://www.senate.mn/journals/journal_list.php?display_ls_year={legislature}"
+    )
+
 
 # The House vote site's key for each session of the 94th Legislature, read off the
 # session list on house.mn.gov/votes. A special session has its own key, and asking
 # the regular session's key for a special-session bill returns no vote at all.
+# A session missing here is read from that same list (``house_vote_session_key``).
 HOUSE_VOTE_SESSION_KEYS = {"2025": "302", "2026": "302", "2025s1": "304"}
+HOUSE_VOTE_SESSIONS_URL = "https://www.house.mn.gov/votes/"
+_ORDINALS = "first second third fourth fifth sixth seventh eighth ninth tenth".split()
+
+
+def _legislature_years(legislature: int) -> tuple[int, int]:
+    # Minnesota increments the Legislature number once per two-year term.
+    first = 2025 + 2 * (legislature - 94)
+    return first, first + 1
+
+
+def legislature_number(bill_key: str) -> int | None:
+    """The Legislature of a key whose session year agrees with its number."""
+    match = re.fullmatch(
+        r"([1-9]\d{1,2})-(\d{4})(?:s[1-9]\d*)?-[A-Za-z]{2}-?\d+", str(bill_key)
+    )
+    if not match:
+        return None
+    # Use one set of supported ordinals for both chambers and motion repair.
+    if house_session_label(legislature_session_part(bill_key)) is None:
+        return None
+    number, year = map(int, match.groups())
+    return number if year in _legislature_years(number) else None
+
+
+def house_session_label(session_part: str) -> str | None:
+    """The House vote site's name for a bill key's session part.
+
+    '2027' and '2028' -> '2027 - 2028 Regular Session'; '2027s1' -> '2027 Special
+    Session'. Even years belong to the Legislature that began the year before.
+    """
+    match = re.fullmatch(r"(\d{4})(?:s(\d+))?", session_part)
+    if not match:
+        return None
+    year, special = int(match.group(1)), match.group(2)
+    if special is None:
+        start = year if year % 2 else year - 1
+        return f"{start} - {start + 1} Regular Session"
+    ordinal = int(special)
+    if not 1 <= ordinal <= len(_ORDINALS):
+        return None
+    if ordinal == 1:
+        return f"{year} Special Session"
+    return f"{year} {_ORDINALS[ordinal - 1].title()} Special Session"
+
+
+def house_vote_sessions(html_text: str) -> dict[str, str | None]:
+    """Each session name on house.mn.gov/votes mapped to its unambiguous key.
+
+    The page names the current session in its heading and uses its key in its own
+    search script; every other session is a link to ``/Votes/Summary/<key>``.
+    """
+    keys_by_label: dict[str, set[str]] = defaultdict(set)
+    for key, label in re.findall(
+        r'href="/Votes/Summary/(\d+)"[^>]*>\s*([^<]+?)\s*</a>', html_text, re.I
+    ):
+        keys_by_label[normalize_space(label).casefold()].add(key)
+    current = re.findall(r"SessionKey:\s*(\d+)", html_text)
+    if current:
+        for heading in re.findall(
+            r'id="PageHeader"[^>]*>\s*([^<]+?)\s*<', html_text, re.I
+        ):
+            keys_by_label[normalize_space(heading).casefold()].update(current)
+
+    labels_by_key: dict[str, set[str]] = defaultdict(set)
+    for label, keys in keys_by_label.items():
+        canonical = re.sub(
+            r"^(\d{4}) first special session$", r"\1 special session", label
+        )
+        for key in keys:
+            labels_by_key[key].add(canonical)
+    sessions: dict[str, str | None] = {}
+    for label, keys in keys_by_label.items():
+        key = next(iter(keys)) if len(keys) == 1 else None
+        sessions[label] = key if key and len(labels_by_key[key]) == 1 else None
+    return sessions
+
+
+def house_vote_session_key(
+    bill_key: str, *, cache: dict[str, Any], source_session: Any | None = None
+) -> str | None:
+    """The House vote site's key for this bill's session, or None when the site
+    does not list that session yet. A first special session is also accepted
+    under the "First Special Session" name the site has used before."""
+    if legislature_number(bill_key) is None:
+        return None
+    part = legislature_session_part(bill_key)
+    if part in HOUSE_VOTE_SESSION_KEYS:
+        return HOUSE_VOTE_SESSION_KEYS[part]
+    label = house_session_label(part)
+    if label is None:
+        return None
+    if "__house_sessions__" not in cache:
+        cache["__house_sessions__"] = house_vote_sessions(
+            get_text(HOUSE_VOTE_SESSIONS_URL, source_session=source_session)
+        )
+    sessions = cache["__house_sessions__"]
+    names = [label]
+    if part.endswith("s1"):
+        names.append(f"{part[:4]} First Special Session")
+    keys = {sessions[name.casefold()] for name in names if name.casefold() in sessions}
+    if len(keys) != 1:
+        return None
+    key = keys.pop()
+    return None if key in HOUSE_VOTE_SESSION_KEYS.values() else key
 
 
 def legislature_session_part(bill_key: str) -> str:
@@ -414,8 +542,21 @@ def special_session_suffix(bill_key: str) -> str | None:
     return f"_ss{match.group(1)}" if match else None
 
 
+def _senate_journal_date(
+    stem: str, years: tuple[int, int], special_suffix: str | None = None
+) -> str | None:
+    match = re.fullmatch(r"(\d{8})\d+(_ss[1-9]\d*)?", stem.lower())
+    if not match or match.group(2) != special_suffix:
+        return None
+    day = match.group(1)
+    return day if int(day[:4]) in years else None
+
+
 def senate_journal_index(
-    *, source_session: Any | None = None, special_suffix: str | None = None
+    *,
+    source_session: Any | None = None,
+    special_suffix: str | None = None,
+    legislature: int = 94,
 ) -> dict[str, str]:
     """Map each session day 'YYYYMMDD' to its Senate journal PDF URL.
 
@@ -425,29 +566,42 @@ def senate_journal_index(
     keeps only that special session's journals; without it they are left out,
     so a regular-session day never resolves to a special-session file.
     """
-    html_text = get_text(SENATE_JOURNAL_LIST_URL, source_session=source_session)
-    index: dict[str, str] = {}
+    html_text = get_text(
+        senate_journal_list_url(legislature), source_session=source_session
+    )
+    years = _legislature_years(legislature)
+    biennium = f"{years[0]}-{years[1]}"
+    journals: dict[str, set[str]] = defaultdict(set)
     for href in re.findall(r'href="([^"]*\.pdf)"', html_text, flags=re.I):
-        name = href.rsplit("/", 1)[-1]
-        match = re.match(r"(\d{8})", name)
-        if not match:
+        try:
+            address = urlsplit(href)
+        except ValueError:
             continue
-        stem = name.rsplit(".", 1)[0].lower()
-        if special_suffix:
-            if not stem.endswith(special_suffix):
-                continue
-        elif re.search(r"_ss\d+$", stem):
+        if address.scheme not in ("", "https", "http") or address.netloc not in (
+            "",
+            "www.senate.mn",
+            "www.mnsenate.gov",
+        ):
             continue
-        path = re.sub(r"/{2,}", "/", href)
-        url = path if path.startswith("http") else f"https://www.senate.mn{path}"
-        index.setdefault(match.group(1), url)
-    return index
+        path = re.sub(r"/{2,}", "/", address.path)
+        match = re.fullmatch(rf"/journals/{biennium}/([^/]+)\.pdf", path, re.I)
+        if match is None:
+            continue
+        day = _senate_journal_date(match.group(1), years, special_suffix)
+        if day is not None:
+            journals[day].add(f"https://www.senate.mn{path}")
+    return {day: urls.pop() for day, urls in journals.items() if len(urls) == 1}
 
 
 def senate_pdf_for_date(
-    action_at: datetime | None, *, journal_index: dict[str, str]
+    action_at: datetime | None,
+    *,
+    journal_index: dict[str, str],
+    special_session_year: int | None = None,
 ) -> str | None:
     if action_at is None:
+        return None
+    if special_session_year is not None and action_at.year != special_session_year:
         return None
     return journal_index.get(action_at.strftime("%Y%m%d"))
 
@@ -891,6 +1045,24 @@ def resolve_name(
     return candidates[0] if len(candidates) == 1 else None
 
 
+_PASSAGE_ACTION = re.compile(r"\b(?:re)?passed\b", re.I)
+_PASSAGE_MOTION = re.compile(r"\b(?:re)?passage of the bill\b", re.I)
+_OTHER_MOTION = re.compile(
+    r"\b(?:amend|amendments?|appeal)\b|\bdecision of (?:the )?(?:president|chair)\b",
+    re.I,
+)
+
+
+def vote_conflicts_with_passage(vote: ParsedVote, action: Any) -> bool:
+    """An explicitly different question cannot supply a passage vote's names."""
+    motion = vote.motion_text or ""
+    return bool(
+        _PASSAGE_ACTION.search(getattr(action, "action_text", None) or "")
+        and not _PASSAGE_MOTION.search(motion)
+        and _OTHER_MOTION.search(motion)
+    )
+
+
 def find_matching_vote(
     votes: list[ParsedVote],
     action: Any,
@@ -901,6 +1073,9 @@ def find_matching_vote(
     def unique(items: list[ParsedVote]) -> ParsedVote | None:
         return items[0] if len(items) == 1 else None
 
+    # A partial source can hold only an amendment or a ruling of the chair.
+    # Even an identical page and tally cannot make it a bill's passage.
+    votes = [vote for vote in votes if not vote_conflicts_with_passage(vote, action)]
     # Stable identity fields come before the tally. Callers pass only roll calls
     # with the action's own tally, so these steps choose among those; without
     # that filter they could pick another roll call on the same page.
@@ -955,15 +1130,11 @@ def find_matching_vote(
     # HF 2's 34-33 appeal of the chair's ruling and its 34-33 passage. A passage
     # action takes the 1 tied vote the journal itself labels as passage; any other
     # tie stays unmatched.
-    if len(tally_matches) > 1 and re.search(
-        r"\b(?:re)?passed\b", action.action_text or "", flags=re.I
-    ):
+    if len(tally_matches) > 1 and _PASSAGE_ACTION.search(action.action_text or ""):
         passage = [
             vote
             for vote in tally_matches
-            if re.search(
-                r"\b(?:re)?passage of the bill\b", vote.motion_text or "", flags=re.I
-            )
+            if _PASSAGE_MOTION.search(vote.motion_text or "")
         ]
         if len(passage) == 1:
             return passage[0]
@@ -978,22 +1149,32 @@ def _source_vote_for_action(
     chamber: Any,
     *,
     source_session: Any | None,
-    house_cache: dict[str, list[ParsedVote]],
+    house_cache: dict[str, Any],
     senate_cache: dict[str, Any],
     saved_event: Any | None = None,
 ) -> ParsedVote | None:
-    # The House and Senate endpoints below are the current 94th Legislature
-    # sources. Refuse another session instead of silently attaching a same-number
-    # current vote to an older bill.
-    if not str(bill.bill_key).startswith("94-"):
+    # Every source below is addressed by the bill's own Legislature and session,
+    # so a same-number bill of another session never lends this one its vote. A
+    # session the source does not list yet matches nothing.
+    legislature = legislature_number(bill.bill_key)
+    if legislature is None:
         return None
     counts = parse_roll_call(action.roll_call_text)
     if counts is None:
         return None
     yes_count, no_count = counts
+    special_suffix = special_session_suffix(bill.bill_key)
+    special_session_year = (
+        int(legislature_session_part(bill.bill_key)[:4]) if special_suffix else None
+    )
     if chamber.slug == "house":
-        session_key = HOUSE_VOTE_SESSION_KEYS.get(
-            legislature_session_part(bill.bill_key)
+        years = (
+            (special_session_year,)
+            if special_session_year
+            else _legislature_years(legislature)
+        )
+        session_key = house_vote_session_key(
+            bill.bill_key, cache=house_cache, source_session=source_session
         )
         if session_key is None:
             return None
@@ -1015,17 +1196,21 @@ def _source_vote_for_action(
                 vote
                 for vote in house_cache[url]
                 if (vote.yes_count, vote.no_count) == (yes_count, no_count)
+                and vote.occurred_at is not None
+                and vote.occurred_at.year in years
             ],
             action,
             yes_count,
             no_count,
             saved_event,
         )
-    special_suffix = special_session_suffix(bill.bill_key)
     if chamber.slug == "senate" and action.journal_page and special_suffix is None:
-        pdf_url, internal_page = senate_pdf_for_page(
-            action.journal_page, source_session=source_session
+        journal = senate_pdf_for_page(
+            action.journal_page, legislature=legislature, source_session=source_session
         )
+        if journal is None:
+            return None
+        pdf_url, internal_page = journal
         # Only this bill's own passages of the journal are read: the text from a
         # mention of its number to the next bill's number. A roll call reached
         # any other way can be another bill's vote with the same tally, and its
@@ -1068,13 +1253,17 @@ def _source_vote_for_action(
                 return vote
         return None
     if chamber.slug == "senate":
-        index_key = f"__journal_index__{special_suffix or ''}"
+        index_key = f"__journal_index__{legislature}{special_suffix or ''}"
         if index_key not in senate_cache:
             senate_cache[index_key] = senate_journal_index(
-                source_session=source_session, special_suffix=special_suffix
+                source_session=source_session,
+                special_suffix=special_suffix,
+                legislature=legislature,
             )
         pdf_url = senate_pdf_for_date(
-            action.action_at, journal_index=senate_cache[index_key]
+            action.action_at,
+            journal_index=senate_cache[index_key],
+            special_session_year=special_session_year,
         )
         if not pdf_url:
             return None
@@ -1179,6 +1368,7 @@ def _saved_vote_signature(event: Any, records: Sequence[Any]) -> tuple[Any, ...]
         tuple(
             (record.legislator_id, record.vote_value)
             for record in sorted(records, key=lambda item: item.sort_order)
+            if record.vote_value in (VoteValue.yes, VoteValue.no)
         ),
     )
 
@@ -1196,9 +1386,20 @@ def _validated_vote_signature(vote: _ValidatedVote) -> tuple[Any, ...]:
 
 
 def _replace_vote_records(
-    db: Session, event: Any, records: Sequence[tuple[Any, VoteValue, int]]
+    db: Session,
+    event: Any,
+    records: Sequence[tuple[Any, VoteValue, int]],
 ) -> None:
-    db.execute(delete(VoteRecord).where(VoteRecord.vote_event_id == event.id))
+    prior = delete(VoteRecord).where(VoteRecord.vote_event_id == event.id)
+    # The parsed source knows who voted yea or nay. Keep an independently
+    # recorded abstention or absence unless the roll call names that voter.
+    prior = prior.where(
+        or_(
+            VoteRecord.vote_value.in_((VoteValue.yes, VoteValue.no)),
+            VoteRecord.legislator_id.in_([member for member, _, _ in records]),
+        )
+    )
+    db.execute(prior)
     for legislator_id, value, sort_order in records:
         db.add(
             VoteRecord(
@@ -1227,27 +1428,35 @@ def _refresh_vote_counts(
             )
             or 0
         )
-    for legislator_id in affected_legislator_ids:
-        stats = db.scalar(
-            select(schema.LegislatorStats).where(
-                schema.LegislatorStats.legislator_id == legislator_id,
-                schema.LegislatorStats.session_id == session_id,
-            )
+    if not affected_legislator_ids:
+        return
+    # A full House vote can touch 134 members. Lock in the same order across
+    # actions, then recount once for the session after preceding writers commit.
+    stats_rows = db.scalars(
+        select(schema.LegislatorStats)
+        .where(
+            schema.LegislatorStats.legislator_id.in_(affected_legislator_ids),
+            schema.LegislatorStats.session_id == session_id,
         )
-        if stats is not None:
-            stats.vote_record_count = int(
-                db.scalar(
-                    select(func.count())
-                    .select_from(VoteRecord)
-                    .join(VoteEvent, VoteEvent.id == VoteRecord.vote_event_id)
-                    .join(Bill, Bill.id == VoteEvent.bill_id)
-                    .where(
-                        VoteRecord.legislator_id == legislator_id,
-                        Bill.session_id == session_id,
-                    )
-                )
-                or 0
+        .order_by(schema.LegislatorStats.legislator_id)
+        .with_for_update()
+    ).all()
+    counts = dict(
+        db.execute(
+            select(VoteRecord.legislator_id, func.count())
+            .join(VoteEvent, VoteEvent.id == VoteRecord.vote_event_id)
+            .join(Bill, Bill.id == VoteEvent.bill_id)
+            .where(
+                VoteRecord.legislator_id.in_(affected_legislator_ids),
+                Bill.session_id == session_id,
             )
+            .group_by(VoteRecord.legislator_id)
+        )
+        .tuples()
+        .all()
+    )
+    for stats in stats_rows:
+        stats.vote_record_count = counts.get(stats.legislator_id, 0)
 
 
 def _sweep_event_ids(db: Session, *, limit: int, now: datetime) -> list[Any]:
@@ -1397,7 +1606,7 @@ def reconcile_saved_votes(
             seen_event_ids.add(event_id)
             seen_action_ids.add(action.id)
 
-    house_cache: dict[str, list[ParsedVote]] = {}
+    house_cache: dict[str, Any] = {}
     senate_cache: dict[str, Any] = {}
     legislator_indexes: dict[
         tuple[Any, Any], dict[tuple[str, tuple[str, ...]], list[Any]]
@@ -1631,7 +1840,7 @@ def repair_incomplete_vote_records(
         "failed": [],
     }
     records_added = 0
-    house_cache: dict[str, list[ParsedVote]] = {}
+    house_cache: dict[str, Any] = {}
     legislator_indexes: dict[
         tuple[Any, Any], dict[tuple[str, tuple[str, ...]], list[Any]]
     ] = {}
@@ -1671,7 +1880,9 @@ def repair_incomplete_vote_records(
                 VoteReconciliationItem(
                     *item_args,
                     "rejected",
-                    "official roll call did not match uniquely",
+                    "unsupported bill session"
+                    if legislature_number(bill.bill_key) is None
+                    else "official roll call did not match uniquely",
                 )
             )
             continue
@@ -1849,7 +2060,7 @@ def backfill_votes(
         "source_errors": 0,
         "cross_chamber_mirror": 0,
     }
-    house_cache: dict[str, list[ParsedVote]] = {}
+    house_cache: dict[str, Any] = {}
     senate_cache: dict[str, Any] = {}
     legislator_indexes: dict[
         tuple[Any, Any], dict[tuple[str, tuple[str, ...]], list[Any]]
@@ -1864,8 +2075,6 @@ def backfill_votes(
             if bill is None or chamber is None or counts is None:
                 stats["no_source_match"] += 1
                 continue
-            yes_count, no_count = counts
-
             # Cross-chamber mirror: one chamber's journal records the other
             # chamber's conference-committee repassage as an action on this bill
             # (e.g. "Senate adopted conference committee report, bill repassed"
@@ -1901,96 +2110,102 @@ def backfill_votes(
             )
             continue
 
-        if dry_run:
-            stats["events_created"] += 1
-            stats["records_created"] += len(parsed_vote.affirmative_names) + len(
-                parsed_vote.negative_names
-            )
-            continue
-
-        action_exists = db.scalar(
-            select(func.count())
-            .select_from(BillAction)
-            .where(BillAction.id == action.id)
-        )
-        if not action_exists:
-            stats["no_source_match"] += 1
-            print(
-                f"stale action: {bill.bill_key} action {action.action_number} {chamber.slug} {action.id}"
-            )
-            continue
-
-        # Commit per action and isolate write failures: one bad action rolls back
-        # only itself (leaving it to be retried on a re-run) instead of crashing
-        # the whole backfill and losing every event created so far.
-        local_records = 0
-        local_ambiguous = 0
+        # Validate before previewing or touching an event. A partial event
+        # would make the next only-missing scan skip these still-owed votes.
         try:
-            db.execute(
-                delete(VoteRecord).where(
-                    VoteRecord.vote_event_id.in_(
-                        select(VoteEvent.id).where(
-                            VoteEvent.bill_action_id == action.id
+            validated, rejection = _validate_complete_vote(
+                db,
+                parsed_vote=parsed_vote,
+                action=action,
+                bill=bill,
+                chamber=chamber,
+                legislator_indexes=legislator_indexes,
+            )
+            if validated is None:
+                stats["ambiguous_or_missing_names"] += 1
+                reason = (rejection or "incomplete member list").split(":", 1)[0]
+                print(
+                    f"unverified vote: {bill.bill_key} action {action.action_number}: {reason}"
+                )
+                continue
+            if dry_run:
+                stats["events_created"] += 1
+                stats["records_created"] += len(validated.records)
+                continue
+
+            # Serialize writers of this action and recheck after reading the
+            # source. A disappeared or changed action needs a fresh attribution.
+            owned_action = db.scalar(
+                select(BillAction.id)
+                .where(
+                    BillAction.id == action.id,
+                    BillAction.bill_id == bill.id,
+                    BillAction.chamber_id == chamber.id,
+                    BillAction.action_text == action.action_text,
+                    BillAction.action_at == action.action_at,
+                    BillAction.journal_page == action.journal_page,
+                    BillAction.roll_call_text == action.roll_call_text,
+                )
+                .with_for_update()
+            )
+            if owned_action is None:
+                stats["no_source_match"] += 1
+                print(f"stale action: {bill.bill_key} action {action.action_number}")
+                continue
+
+            events = db.scalars(
+                select(VoteEvent)
+                .where(VoteEvent.bill_action_id == action.id)
+                .with_for_update()
+            ).all()
+            if len(events) > 1:
+                stats["no_source_match"] += 1
+                print(
+                    f"multiple saved roll calls: {bill.bill_key} action {action.action_number}"
+                )
+                db.rollback()
+                continue
+            if events and only_missing:
+                db.rollback()
+                continue
+
+            event = (
+                events[0]
+                if events
+                else VoteEvent(
+                    bill_id=bill.id,
+                    bill_action_id=action.id,
+                    chamber_id=chamber.id,
+                    yes_count=validated.yes_count,
+                    no_count=validated.no_count,
+                )
+            )
+            affected_members = {member for member, _, _ in validated.records}
+            if not events:
+                db.add(event)
+            else:
+                affected_members.update(
+                    db.scalars(
+                        select(VoteRecord.legislator_id).where(
+                            VoteRecord.vote_event_id == event.id
                         )
                     )
                 )
-            )
-            db.execute(delete(VoteEvent).where(VoteEvent.bill_action_id == action.id))
-            event = VoteEvent(
-                bill_id=bill.id,
-                bill_action_id=action.id,
-                chamber_id=chamber.id,
-                motion_text=parsed_vote.motion_text or action.action_text,
-                result_text=action.action_text,
-                occurred_at=parsed_vote.occurred_at or action.action_at,
-                official_url=parsed_vote.official_url,
-                yes_count=yes_count,
-                no_count=no_count,
-            )
-            db.add(event)
+            event.motion_text = validated.motion_text
+            event.result_text = validated.result_text
+            event.occurred_at = validated.occurred_at
+            event.official_url = validated.official_url
+            event.yes_count = validated.yes_count
+            event.no_count = validated.no_count
             db.flush()
-
-            index_key = (chamber.id, bill.session_id)
-            if index_key not in legislator_indexes:
-                legislator_indexes[index_key] = build_legislator_index(
-                    db, chamber.id, bill.session_id
-                )
-            index = legislator_indexes[index_key]
-            sort_order = 0
-            seen_legislator_ids: set[Any] = set()
-            for vote_value, names in [
-                (VoteValue.yes, parsed_vote.affirmative_names),
-                (VoteValue.no, parsed_vote.negative_names),
-            ]:
-                for name in names:
-                    legislator = resolve_name(name, index)
-                    if legislator is None or legislator.id in seen_legislator_ids:
-                        local_ambiguous += 1
-                        continue
-                    seen_legislator_ids.add(legislator.id)
-                    sort_order += 1
-                    db.add(
-                        VoteRecord(
-                            vote_event_id=event.id,
-                            legislator_id=legislator.id,
-                            vote_value=vote_value,
-                            sort_order=sort_order,
-                        )
-                    )
-                    local_records += 1
-
-            bill_stats = db.scalar(
-                select(BillStats).where(BillStats.bill_id == bill.id)
+            _replace_vote_records(db, event, validated.records)
+            db.flush()
+            _refresh_vote_counts(
+                db,
+                bill_id=bill.id,
+                session_id=bill.session_id,
+                affected_legislator_ids=affected_members,
             )
-            if bill_stats is not None:
-                bill_stats.vote_event_count = (
-                    db.scalar(
-                        select(func.count())
-                        .select_from(VoteEvent)
-                        .where(VoteEvent.bill_id == bill.id)
-                    )
-                    or 0
-                )
             stage_source_clearing(db, "legislative")
             db.commit()
         except Exception as exc:  # noqa: BLE001
@@ -2002,8 +2217,7 @@ def backfill_votes(
             continue
 
         stats["events_created"] += 1
-        stats["records_created"] += local_records
-        stats["ambiguous_or_missing_names"] += local_ambiguous
+        stats["records_created"] += len(validated.records)
 
     return BackfillStats(**stats)
 

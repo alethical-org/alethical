@@ -573,6 +573,230 @@ def _fixture_vote_html(bill: Bill, legislators: list[Legislator]) -> str:
     return _corrected_house_vote_html(bill.file_number, suffix)
 
 
+@pytest.fixture
+def isolated_votes(seed_database):
+    # The importer commits between actions. Roll back the outer transaction
+    # when the connection closes so later tests still start with an empty term.
+    with get_engine().connect() as connection:
+        connection.begin()
+        with Session(connection, join_transaction_mode="create_savepoint") as session:
+            yield session
+
+
+@pytest.mark.parametrize("first_members", [0, 2])
+def test_missing_95th_votes_wait_for_complete_membership_and_recover(
+    isolated_votes: Session, monkeypatch: pytest.MonkeyPatch, first_members: int
+) -> None:
+    with isolated_votes as db:
+        bill, action, legislators = _vote_reconciliation_fixture(db)
+        refs = MinnesotaIngestionPipeline(db).seed_reference_data("0952027")
+        session_id = refs["session"].id
+        bill.session_id = session_id
+        bill.bill_key = f"95-2027-HF{bill.file_number}"
+        action.action_at = datetime(2027, 1, 14, tzinfo=UTC)
+        event = db.scalar(
+            select(VoteEvent).where(VoteEvent.bill_action_id == action.id)
+        )
+        assert event is not None
+        db.query(VoteRecord).filter(VoteRecord.vote_event_id == event.id).delete()
+        db.delete(event)
+        bill_stats = db.scalar(select(BillStats).where(BillStats.bill_id == bill.id))
+        assert bill_stats is not None
+        bill_stats.vote_event_count = 0
+        member_stats = LegislatorStats(
+            legislator_id=legislators[0].id, session_id=session_id, vote_record_count=0
+        )
+        db.add(member_stats)
+        db.commit()
+
+        url = f"https://www.house.mn.gov/votes/Details?BillNumber=HF{bill.file_number}&SessionKey=306"
+        html = _fixture_vote_html(bill, legislators).replace("05/11/2026", "01/14/2027")
+        responses = {
+            votes.HOUSE_VOTE_SESSIONS_URL: '<a href="/Votes/Summary/306">2027 - 2028 Regular Session</a>',
+            url: html,
+        }
+        requests = []
+
+        def read(url, **_kwargs):
+            requests.append(url)
+            return responses[url]
+
+        monkeypatch.setattr(votes, "get_text", read)
+
+        def run(*, dry_run=False):
+            return votes.backfill_votes(
+                db,
+                limit=None,
+                dry_run=dry_run,
+                only_missing=True,
+                bill=f"HF{bill.file_number}",
+            )
+
+        def add_service(legislator):
+            earlier = db.scalar(
+                select(LegislatorServicePeriod).where(
+                    LegislatorServicePeriod.legislator_id == legislator.id
+                )
+            )
+            db.add(
+                LegislatorServicePeriod(
+                    legislator_id=legislator.id,
+                    session_id=session_id,
+                    chamber_id=bill.chamber_id,
+                    district_id=earlier.district_id,
+                    period_sequence=1,
+                    is_current=True,
+                )
+            )
+
+        for member in legislators[:first_members]:
+            add_service(member)
+        db.commit()
+        for preview in (False, True):
+            stats = run(dry_run=preview)
+            assert (stats.events_created, stats.records_created) == (0, 0)
+            assert stats.actions_seen == stats.ambiguous_or_missing_names == 1
+            assert (
+                db.scalar(
+                    select(VoteEvent).where(VoteEvent.bill_action_id == action.id)
+                )
+                is None
+            )
+            assert bill_stats.vote_event_count == 0
+
+        for member in legislators[first_members:]:
+            add_service(member)
+        db.commit()
+        # A complete roster does not make a truncated official member list safe.
+        responses[url] = html.replace(
+            f"<td>{legislators[2].full_name.split()[-1]}</td>", "<td></td>"
+        )
+        truncated = run()
+        assert truncated.ambiguous_or_missing_names == 1
+        assert truncated.events_created == 0
+        assert (
+            db.scalar(select(VoteEvent).where(VoteEvent.bill_action_id == action.id))
+            is None
+        )
+
+        responses[url] = html
+        preview = run(dry_run=True)
+        assert (preview.events_created, preview.records_created) == (1, 3)
+        assert (
+            db.scalar(select(VoteEvent).where(VoteEvent.bill_action_id == action.id))
+            is None
+        )
+
+        replace_records = votes._replace_vote_records
+
+        def interrupted(db, event, records, **options):
+            replace_records(db, event, records[:2], **options)
+            db.flush()
+            raise RuntimeError("write interrupted")
+
+        with monkeypatch.context() as fault:
+            fault.setattr(votes, "_replace_vote_records", interrupted)
+            failed = run()
+        assert failed.write_errors == 1
+        assert failed.events_created == failed.records_created == 0
+        assert (
+            db.scalar(select(VoteEvent).where(VoteEvent.bill_action_id == action.id))
+            is None
+        )
+        assert bill_stats.vote_event_count == 0
+
+        saved = run()
+        assert (saved.events_created, saved.records_created) == (1, 3)
+        event = db.scalar(
+            select(VoteEvent).where(VoteEvent.bill_action_id == action.id)
+        )
+        assert event is not None
+        assert (event.yes_count, event.no_count, event.occurred_at) == (
+            2,
+            1,
+            action.action_at,
+        )
+        assert event.official_url == url
+        assert [
+            (r.legislator_id, r.vote_value)
+            for r in db.scalars(
+                select(VoteRecord)
+                .where(VoteRecord.vote_event_id == event.id)
+                .order_by(VoteRecord.sort_order)
+            )
+        ] == [
+            (legislators[0].id, VoteValue.yes),
+            (legislators[2].id, VoteValue.yes),
+            (legislators[1].id, VoteValue.no),
+        ]
+        assert bill_stats.vote_event_count == 1
+        assert member_stats.vote_record_count == 1
+        assert run().actions_seen == 0
+        assert requests == [votes.HOUSE_VOTE_SESSIONS_URL, url] * 6
+
+
+def test_rechecking_historical_vote_keeps_a_saved_abstention(
+    isolated_votes: Session,
+) -> None:
+    with isolated_votes as db:
+        bill, action, legislators = _vote_reconciliation_fixture(db)
+        event = db.scalar(
+            select(VoteEvent).where(VoteEvent.bill_action_id == action.id)
+        )
+        assert event is not None
+        extra = db.scalar(
+            select(Legislator)
+            .where(Legislator.id.not_in([member.id for member in legislators]))
+            .limit(1)
+        )
+        assert extra is not None
+        abstention = VoteRecord(
+            vote_event_id=event.id,
+            legislator_id=extra.id,
+            vote_value=VoteValue.abstain,
+            sort_order=4,
+        )
+        db.add(abstention)
+        db.commit()
+        old_event_id, abstention_id = event.id, abstention.id
+
+        html = _fixture_vote_html(bill, legislators).replace(
+            "<a>1234</a>", "<a>1235</a>"
+        )
+        incomplete = html.replace(
+            f"<td>{legislators[2].full_name.split()[-1]}</td>", "<td></td>"
+        )
+        for body, accepted in ((incomplete, False), (html, True)):
+            stats = votes.backfill_votes(
+                db,
+                limit=None,
+                dry_run=False,
+                bill=f"HF{bill.file_number}",
+                source_session=_StaticSourceSession(body),
+            )
+            assert stats.events_created == int(accepted)
+            assert stats.ambiguous_or_missing_names == int(not accepted)
+            event = db.scalar(
+                select(VoteEvent).where(VoteEvent.bill_action_id == action.id)
+            )
+            assert event is not None and event.id == old_event_id
+            saved = db.get(VoteRecord, abstention_id)
+            assert saved is not None and saved.vote_value == VoteValue.abstain
+            assert len(event.records) == 4
+        event.motion_text = "Stale wording"
+        db.commit()
+        for outcome in ("updated", "unchanged"):
+            report = reconcile_saved_votes(
+                db,
+                bill_keys=[bill.bill_key],
+                dry_run=False,
+                source_session=_StaticSourceSession(html),
+            )
+            assert len(getattr(report, outcome)) == 1, report
+            assert db.get(VoteRecord, abstention_id) is not None
+            assert len(event.records) == 4
+
+
 def test_reconciliation_replaces_changed_event_and_member_votes_together(
     seed_database: None,
 ) -> None:
@@ -1316,7 +1540,286 @@ def test_a_special_session_bill_asks_the_house_for_its_own_session(monkeypatch):
         house_cache={},
         senate_cache={},
     )
-    assert asked == []  # an unknown session is refused, never sent to 302
+    # A session the House does not list is refused, never sent to 302.
+    assert not [url for url in asked if "Details" in url]
+
+
+_HOUSE_SESSIONS_PAGE = (
+    Path(__file__).parent / "fixtures" / "house-votes-sessions-2026-12-15.html"
+).read_text()
+
+
+def test_house_vote_session_keys_are_read_from_the_house_session_list():
+    """The real house.mn.gov/votes page: its heading and search script name the
+    current session's key, and each other session is a linked summary."""
+    sessions = votes.house_vote_sessions(_HOUSE_SESSIONS_PAGE)
+    assert sessions["2025 - 2026 regular session"] == "302"
+    assert sessions["2025 special session"] == "304"
+    assert sessions["2020 first special session"] == "252"
+    assert votes.house_session_label("2027") == "2027 - 2028 Regular Session"
+    assert votes.house_session_label("2028") == "2027 - 2028 Regular Session"
+    assert votes.house_session_label("2027s1") == "2027 Special Session"
+
+
+@pytest.mark.parametrize("ordinal", (0, 11))
+def test_unknown_special_session_does_not_use_the_first_session(monkeypatch, ordinal):
+    monkeypatch.setattr(
+        votes,
+        "get_text",
+        lambda *_a, **_kw: '<a href="/Votes/Summary/307">2027 Special Session</a>',
+    )
+    assert votes.house_vote_session_key(f"95-2027s{ordinal}-HF1", cache={}) is None
+
+
+@pytest.mark.parametrize(
+    "listing",
+    (
+        '<a href="/Votes/Summary/306">2027 - 2028 Regular Session</a>'
+        '<a href="/Votes/Summary/308">2027 - 2028 Regular Session</a>',
+        '<h2 id="PageHeader">2027 - 2028 Regular Session</h2>SessionKey: 306'
+        '<a href="/Votes/Summary/308">2027 - 2028 Regular Session</a>',
+        '<h2 id="PageHeader">2027 - 2028 Regular Session</h2>SessionKey: 302'
+        '<a href="/Votes/Summary/302">2025 - 2026 Regular Session</a>',
+    ),
+)
+def test_house_refuses_conflicting_session_keys(monkeypatch, listing):
+    monkeypatch.setattr(votes, "get_text", lambda *_a, **_kw: listing)
+    assert votes.house_vote_session_key("95-2027-HF1", cache={}) is None
+
+
+def test_house_matches_only_the_requested_special_session(monkeypatch):
+    listing = (
+        '<a href="/Votes/Summary/306">2027 - 2028 Regular Session</a>'
+        '<a href="/Votes/Summary/307">2027 Special Session</a>'
+        '<a href="/Votes/Summary/307">2027 First Special Session</a>'
+        '<a href="/Votes/Summary/308">2027 Second Special Session</a>'
+    )
+    monkeypatch.setattr(votes, "get_text", lambda *_a, **_kw: listing)
+    cache = {}
+    assert votes.house_vote_session_key("95-2027s1-HF1", cache=cache) == "307"
+    assert votes.house_vote_session_key("95-2027s2-HF1", cache=cache) == "308"
+    assert votes.house_vote_session_key("95-2028-HF1", cache=cache) == "306"
+    assert votes.house_vote_session_key("95-2025-HF1", cache=cache) is None
+
+
+@pytest.mark.parametrize(
+    "payload",
+    (
+        {"filename": "2025021700", "internal_page": 23, "fileBiennium": "2025-2026"},
+        {
+            "filename": "2027021700_ss1",
+            "internal_page": 23,
+            "fileBiennium": "2027-2028",
+        },
+        {"error": "Sorry, the journal page you searched does not exist."},
+    ),
+)
+def test_a_senate_page_from_the_wrong_session_or_missing_page_is_refused(payload):
+    source = SimpleNamespace(
+        get=lambda *_a, **_kw: SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: payload,
+        )
+    )
+    assert (
+        votes.senate_pdf_for_page("417", legislature=95, source_session=source) is None
+    )
+
+
+def test_same_senate_page_number_reads_the_named_legislature():
+    def get(_url, *, params, **_kwargs):
+        legislature = params["ls"]
+        assert params["page"] == "417"
+        response = {
+            "94": {
+                "filename": "2025021700",
+                "internal_page": 23,
+                "fileBiennium": "2025-2026",
+            },
+            "95": {
+                "filename": "2027021700",
+                "internal_page": 8,
+                "fileBiennium": "2027-2028",
+            },
+        }[legislature]
+        return SimpleNamespace(raise_for_status=lambda: None, json=lambda: response)
+
+    source = SimpleNamespace(get=get)
+    assert votes.senate_pdf_for_page("417", legislature=94, source_session=source) == (
+        "https://www.senate.mn/journals/2025-2026/2025021700.pdf",
+        23,
+    )
+    assert votes.senate_pdf_for_page("417", legislature=95, source_session=source) == (
+        "https://www.senate.mn/journals/2027-2028/2027021700.pdf",
+        8,
+    )
+
+
+def test_95th_house_bill_rejects_old_vote_rows_even_when_number_and_tally_match(
+    monkeypatch,
+):
+    listing = '<a href="/Votes/Summary/306">2027 - 2028 Regular Session</a>'
+    detail = (
+        '<main><div class="panel-content">'
+        "<H3>HF0001</H3><H3>1 YEA and 0 Nay</H3>"
+        "<b>Date:</b>02/17/{year}</div>"
+        "Those who voted in the affirmative were:<table><td>{name}</td></table></main>"
+    )
+    responses = {votes.HOUSE_VOTE_SESSIONS_URL: listing}
+    requested = (
+        "https://www.house.mn.gov/votes/Details?BillNumber=HF0001&SessionKey=306"
+    )
+    monkeypatch.setattr(votes, "get_text", lambda url, **_kw: responses[url])
+    action = SimpleNamespace(roll_call_text="1-0", journal_page=None, action_at=None)
+    bill = SimpleNamespace(bill_key="95-2027-HF1", file_type="HF", file_number=1)
+    chamber = SimpleNamespace(slug="house")
+
+    responses[requested] = detail.format(year=2025, name="Old Member")
+    assert (
+        votes._source_vote_for_action(
+            action, bill, chamber, source_session=None, house_cache={}, senate_cache={}
+        )
+        is None
+    )
+    dated = detail.format(year=2027, name="New Member")
+    for bad_date in ("", "<b>Date:</b>02/30/2027"):
+        responses[requested] = dated.replace("<b>Date:</b>02/17/2027", bad_date)
+        assert (
+            votes._source_vote_for_action(
+                action,
+                bill,
+                chamber,
+                source_session=None,
+                house_cache={},
+                senate_cache={},
+            )
+            is None
+        )
+
+    responses[requested] = detail.format(year=2027, name="New Member")
+    vote = votes._source_vote_for_action(
+        action, bill, chamber, source_session=None, house_cache={}, senate_cache={}
+    )
+    assert (
+        vote is not None
+        and vote.affirmative_names == ["New Member"]
+        and vote.official_url == requested
+    )
+
+
+def test_senate_day_index_requires_one_pdf_in_the_requested_biennium(monkeypatch):
+    listing = (
+        '<a href="/journals//2025-2026/2027021700.pdf">Wrong biennium</a>'
+        '<a href="/journals//2027-2028/2027030100.pdf">Regular session</a>'
+        '<a href="https://www.mnsenate.gov/journals/2027-2028/2027030100.pdf">Same file</a>'
+        '<a href="/journals//2027-2028/2027030100_ss1.pdf">Special session</a>'
+        '<a href="/journals//2027-2028/2027030200.pdf">Unclear source</a>'
+        '<a href="/journals//2027-2028/2027030201.pdf">Different file, same day</a>'
+    )
+    monkeypatch.setattr(votes, "get_text", lambda *_a, **_kw: listing)
+    assert votes.senate_journal_index(legislature=95) == {
+        "20270301": "https://www.senate.mn/journals/2027-2028/2027030100.pdf"
+    }
+    assert votes.senate_journal_index(legislature=95, special_suffix="_ss1") == {
+        "20270301": "https://www.senate.mn/journals/2027-2028/2027030100_ss1.pdf"
+    }
+
+
+def test_senate_special_session_number_is_not_reused_in_the_other_year(monkeypatch):
+    monkeypatch.setattr(
+        votes,
+        "get_text",
+        lambda *_a, **_kw: (
+            '<a href="/journals//2027-2028/2028030100_ss1.pdf">2028 special session</a>'
+        ),
+    )
+
+    def unexpected_pdf(*_a, **_kw):
+        pytest.fail("A 2027 special-session bill requested a 2028 journal")
+
+    monkeypatch.setattr(votes, "pdf_full_text", unexpected_pdf)
+    action = SimpleNamespace(
+        roll_call_text="47-20",
+        journal_page="16",
+        action_at=datetime(2028, 3, 1, tzinfo=UTC),
+    )
+    bill = SimpleNamespace(bill_key="95-2027s1-SF1", file_type="SF", file_number=1)
+    assert (
+        votes._source_vote_for_action(
+            action,
+            bill,
+            SimpleNamespace(slug="senate"),
+            source_session=None,
+            house_cache={},
+            senate_cache={},
+        )
+        is None
+    )
+
+
+def test_a_95th_legislature_bill_reaches_both_chambers_own_vote_sources(
+    monkeypatch,
+):
+    """2027 bills must reach the 95th Legislature's House session key, Senate
+    journal page lookup and Senate journal list; the 94th's sources would match
+    nothing, or another bill with the same number."""
+    page_2027 = (
+        _HOUSE_SESSIONS_PAGE.replace(
+            "2025 - 2026 Regular Session</h2>", "2027 - 2028 Regular Session</h2>"
+        )
+        .replace("SessionKey: 302", "SessionKey: 306")
+        .replace(
+            '"/Votes/Details?SessionKey=" + 302', '"/Votes/Details?SessionKey=" + 306'
+        )
+    )
+    asked: list[str] = []
+
+    def get_text(url, **_kw):
+        asked.append(url)
+        return page_2027 if url == votes.HOUSE_VOTE_SESSIONS_URL else "<main></main>"
+
+    monkeypatch.setattr(votes, "get_text", get_text)
+    action = SimpleNamespace(
+        roll_call_text="68-65",
+        journal_page="140",
+        action_at=datetime(2027, 3, 1, tzinfo=UTC),
+        action_text="Third reading Passed",
+    )
+    for part in ("2027", "2028"):
+        votes._source_vote_for_action(
+            action,
+            SimpleNamespace(bill_key=f"95-{part}-HF1", file_type="HF", file_number=1),
+            SimpleNamespace(slug="house"),
+            source_session=None,
+            house_cache={},
+            senate_cache={},
+        )
+        assert "SessionKey=306" in asked[-1] and "BillNumber=HF0001" in asked[-1]
+
+    lookups: list[int] = []
+
+    def page_lookup(_page, *, legislature, source_session=None):
+        lookups.append(legislature)
+        return "https://www.senate.mn/journals/2027-2028/2027030101.pdf", 5
+
+    monkeypatch.setattr(votes, "senate_pdf_for_page", page_lookup)
+    monkeypatch.setattr(votes, "pdf_pages_text", lambda *_a, **_kw: "")
+    monkeypatch.setattr(votes, "parse_senate_votes_scoped", lambda *_a, **_kw: [])
+    votes._source_vote_for_action(
+        action,
+        SimpleNamespace(bill_key="95-2027-SF1", file_type="SF", file_number=1),
+        SimpleNamespace(slug="senate"),
+        source_session=None,
+        house_cache={},
+        senate_cache={},
+    )
+    assert lookups == [95]
+
+    asked.clear()
+    votes.senate_journal_index(legislature=95)
+    assert asked == [
+        "https://www.senate.mn/journals/journal_list.php?display_ls_year=95"
+    ]
 
 
 def test_senate_special_session_votes_come_from_that_session_s_journal(monkeypatch):
@@ -1371,6 +1874,43 @@ _OTHER_BILLS_UNANIMOUS_PAGE = (
     "Boldon\nBahr\n"
     "So the bill passed and its title was agreed to.\n"
 )
+
+
+def test_senate_motion_repair_does_not_read_another_bills_sole_matching_vote(
+    monkeypatch,
+):
+    from scripts import repair_senate_vote_motion_text as repair
+
+    bill = SimpleNamespace(bill_key="95-2027-HF1", file_type="HF", file_number=1)
+    action = SimpleNamespace(
+        journal_page="140", action_number=3, action_text="Third reading Passed"
+    )
+    db = SimpleNamespace(
+        get=lambda model, _id: bill if model is repair.Bill else action
+    )
+    event = SimpleNamespace(
+        id="vote",
+        bill_id="bill",
+        bill_action_id="action",
+        yes_count=2,
+        no_count=0,
+        motion_text="140",
+    )
+    monkeypatch.setattr(
+        repair,
+        "senate_pdf_for_page",
+        lambda *_a, **_kw: (
+            "https://www.senate.mn/journals/2027-2028/2027030100.pdf",
+            7,
+        ),
+    )
+    monkeypatch.setattr(
+        repair, "pdf_pages_text", lambda *_a, **_kw: _OTHER_BILLS_UNANIMOUS_PAGE
+    )
+
+    result = repair.rederive(db, event, None)
+    assert result.status == "left"
+    assert result.new_motion is None
 
 
 @pytest.mark.parametrize("saved", [False, True])
@@ -1476,12 +2016,12 @@ def test_real_unanimous_journal_page_reads_each_roll_call_at_its_own_length():
 
 
 @pytest.mark.parametrize("saved", [False, True])
-def test_senate_bill_roll_call_with_another_tally_is_never_its_passage(
-    monkeypatch, saved
+@pytest.mark.parametrize("tally", ["64-0", "1-1"])
+def test_senate_amendment_roll_call_is_never_the_bills_passage(
+    monkeypatch, saved, tally
 ):
-    # S.F. 10's own passage of the journal holds only a 1-1 amendment roll call;
-    # its passage action says 64-0. The amendment's names must not be saved as
-    # the passage vote, whether a roll call is already saved or not.
+    # A partial source can hold only the amendment vote on this bill. That
+    # vote's names must never replace the missing passage vote's names.
     monkeypatch.setattr(
         votes, "senate_pdf_for_page", lambda *_a, **_kw: ("https://example/j.pdf", 50)
     )
@@ -1501,7 +2041,7 @@ def test_senate_bill_roll_call_with_another_tally_is_never_its_passage(
         ),
     )
     action = SimpleNamespace(
-        roll_call_text="64-0",
+        roll_call_text=tally,
         journal_page="100",
         action_at=datetime(2026, 3, 16, tzinfo=UTC),
         action_text="Third reading Passed",
@@ -1523,14 +2063,14 @@ def test_senate_bill_roll_call_with_another_tally_is_never_its_passage(
 
 
 @pytest.mark.parametrize("saved", [False, True])
-def test_house_amendment_roll_call_is_never_the_bills_passage(saved):
-    # The bill's House page holds only an amendment roll call (1-1) on the
-    # action's journal page; the passage action says 64-0. Its names must not be
-    # saved as the passage vote.
+@pytest.mark.parametrize("tally", ["64-0", "1-1"])
+def test_house_amendment_roll_call_is_never_the_bills_passage(saved, tally):
+    # Even a matching journal page and tally cannot turn an amendment into a
+    # passage vote.
     amendment = replace(_parsed(1, 1, "Adoption of the amendment"), journal_page="100")
     url = "https://www.house.mn.gov/votes/Details?BillNumber=HF0010&SessionKey=302"
     action = SimpleNamespace(
-        roll_call_text="64-0",
+        roll_call_text=tally,
         journal_page="100",
         action_at=datetime(2026, 3, 16, tzinfo=UTC),
         action_text="Bill was passed",
@@ -1565,3 +2105,164 @@ def test_a_tied_tally_goes_to_passage_only_for_a_passage_action():
     assert votes.find_matching_vote(tied, other, 34, 33) is None
     two_passages = [_parsed(34, 33, "Passage of the bill")] * 2
     assert votes.find_matching_vote(two_passages, passed, 34, 33) is None
+
+
+@pytest.mark.parametrize("ordinal", ["0", "11", "01"])
+def test_unsupported_special_session_never_looks_up_a_senate_journal(
+    monkeypatch, ordinal
+):
+    key = f"95-2027s{ordinal}-SF1"
+
+    def unexpected(**_kwargs):
+        pytest.fail("an unsupported session must not reach the journal source")
+
+    monkeypatch.setattr(votes, "senate_journal_index", unexpected)
+    assert (
+        votes._source_vote_for_action(
+            SimpleNamespace(roll_call_text="1-0", journal_page=None, action_at=None),
+            SimpleNamespace(bill_key=key, file_type="SF", file_number=1),
+            SimpleNamespace(slug="senate"),
+            source_session=None,
+            house_cache={},
+            senate_cache={},
+        )
+        is None
+    )
+    assert votes.legislature_number(key) is None
+
+
+@pytest.mark.parametrize("page", [True, 2.75, None])
+def test_senate_lookup_refuses_invalid_internal_pdf_pages(page):
+    session = SimpleNamespace(
+        get=lambda *_a, **_kw: SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {
+                "fileBiennium": "2027-2028",
+                "filename": "2027021700",
+                "internal_page": page,
+            },
+        )
+    )
+    with pytest.raises(ValueError, match="invalid internal page"):
+        votes.senate_pdf_for_page("417", legislature=95, source_session=session)
+
+
+def test_senate_motion_repair_refuses_the_only_same_tally_amendment():
+    from scripts import repair_senate_vote_motion_text as repair
+
+    action = SimpleNamespace(action_text="Third reading Passed")
+    amendment = _parsed(34, 33, "Adoption of the amendment")
+    vote, _reason = repair._pick([amendment], action)
+    assert vote is None
+
+
+def test_future_house_votes_retry_a_source_error_and_keep_sessions_apart(monkeypatch):
+    import requests
+
+    listing = (
+        '<a href="/Votes/Summary/306">2027 - 2028 Regular Session</a>'
+        '<a href="/Votes/Summary/307">2027 Special Session</a>'
+    )
+    detail = (
+        '<main><div class="panel-content"><H3>HF0001</H3>'
+        "<H3>1 YEA and 0 Nay</H3><b>Date:</b>02/17/2027</div>"
+        "Those who voted in the affirmative were:<table><td>{name}</td></table></main>"
+    )
+    pending = [
+        (votes.HOUSE_VOTE_SESSIONS_URL, 500, "Temporary upstream failure"),
+        (votes.HOUSE_VOTE_SESSIONS_URL, 200, listing),
+        (
+            "https://www.house.mn.gov/votes/Details?BillNumber=HF0001&SessionKey=306",
+            200,
+            detail.format(name="Regular Member"),
+        ),
+        (
+            "https://www.house.mn.gov/votes/Details?BillNumber=HF0001&SessionKey=307",
+            200,
+            detail.format(name="Special Member"),
+        ),
+    ]
+    sleeps = []
+
+    def get(url, **kwargs):
+        wanted, status, body = pending.pop(0)
+        assert url == wanted
+        assert kwargs["timeout"] == votes.TIMEOUT_SECONDS
+        response = requests.Response()
+        response.status_code = status
+        response.url = url
+        response._content = body.encode()
+        response.encoding = "utf-8"
+        return response
+
+    monkeypatch.setattr(votes.time, "sleep", sleeps.append)
+    cache = {}
+    action = SimpleNamespace(roll_call_text="1-0", journal_page=None, action_at=None)
+    for part, name in (("2027", "Regular Member"), ("2027s1", "Special Member")):
+        parsed = votes._source_vote_for_action(
+            action,
+            SimpleNamespace(bill_key=f"95-{part}-HF1", file_type="HF", file_number=1),
+            SimpleNamespace(slug="house"),
+            source_session=SimpleNamespace(get=get),
+            house_cache=cache,
+            senate_cache={},
+        )
+        assert parsed is not None and parsed.affirmative_names == [name]
+    assert not pending
+    assert sleeps == [2.0]
+
+
+def test_future_senate_regular_and_special_reused_numbers_read_their_own_votes(
+    monkeypatch,
+):
+    regular = "https://www.senate.mn/journals/2027-2028/2027030100.pdf"
+    special = "https://www.senate.mn/journals/2027-2028/2027030100_ss1.pdf"
+    lookup = "https://www.senate.mn/api/journal/gotopage"
+    requests_to_source = []
+    bodies = {
+        regular: _OTHER_BILLS_UNANIMOUS_PAGE.replace("H.F. No. 99", "S.F. No. 1"),
+        special: _OTHER_BILLS_UNANIMOUS_PAGE.replace(
+            "H.F. No. 99", "S.F. No. 1"
+        ).replace("Boldon\nBahr", "Abeler\nBahr"),
+    }
+
+    def get(url, **kwargs):
+        requests_to_source.append(url)
+        if url == lookup:
+            assert kwargs["params"] == {"page": "19", "ls": "95"}
+            return SimpleNamespace(
+                raise_for_status=lambda: None,
+                json=lambda: {
+                    "filename": "2027030100",
+                    "fileBiennium": "2027-2028",
+                    "internal_page": "8",
+                },
+            )
+        assert url == votes.senate_journal_list_url(95)
+        listing = f'<a href="{regular}">Regular</a><a href="{special}">Special</a>'
+        return _StaticSourceSession(listing).get(url)
+
+    monkeypatch.setattr(votes, "pdf_pages_text", lambda url, *_a, **_kw: bodies[url])
+    monkeypatch.setattr(votes, "pdf_full_text", lambda url, **_kw: bodies[url])
+    action = SimpleNamespace(
+        roll_call_text="2-0",
+        action_text="Third reading Passed",
+        journal_page="19",
+        action_at=datetime(2027, 3, 1, tzinfo=UTC),
+    )
+    cache = {}
+    for key, name, url in (
+        ("95-2027-SF1", "Boldon", regular + "#page=8"),
+        ("95-2027s1-SF1", "Abeler", special),
+    ):
+        result = votes._source_vote_for_action(
+            action,
+            SimpleNamespace(bill_key=key, file_type="SF", file_number=1),
+            SimpleNamespace(slug="senate"),
+            source_session=SimpleNamespace(get=get),
+            house_cache={},
+            senate_cache=cache,
+        )
+        assert result is not None
+        assert result.official_url == url and result.affirmative_names == [name, "Bahr"]
+    assert requests_to_source == [lookup, votes.senate_journal_list_url(95)]
