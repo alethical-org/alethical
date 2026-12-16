@@ -14,10 +14,11 @@ reads both and accepts the list only when it is internally whole:
   no seat held twice;
 * each member's own record has a block for that legislature whose term of
   office starts on the take-office day;
-* each chamber lists at least a majority of its seats, so a broken or partial
-  page can never replace a full roster.
+* it names every required seat (all 201, or every seat the roster PDF shows
+  held once the PDF is this legislature's), so a broken or partial page can
+  never end the service of a member it leaves out.
 
-A seat the Library does not list is reported as unlisted, never filled from
+A seat the PDF shows vacant is reported as unlisted, never filled from
 anything else.
 """
 

@@ -371,8 +371,10 @@ this section exists to prevent.
   [Legislative Reference Library](https://www.lrl.mn.gov/legdb/) session search
   ([roster_lrl.py](../../alethical/pipeline/roster_lrl.py)), checked seat by seat:
   its stated count must equal the rows read, no seat may be listed twice, each
-  member's record must start its term that day, and each chamber must list more
-  than half its seats. A seat it does not list stays empty. New members get the
+  member's record must start its term that day, and it must name every seat (or,
+  once the roster PDF names the new legislature, every seat the PDF shows held).
+  A list missing any of them changes nothing and names the missing seats; a seat
+  the PDF shows vacant stays empty. New members get the
   Library's name, party, residence and photo, with the Library record as their
   profile link until the House or Senate roster lists them; committee seats and
   service history wait for those member pages. Before that day, a roster PDF that
