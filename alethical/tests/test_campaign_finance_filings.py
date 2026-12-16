@@ -2911,3 +2911,102 @@ def test_recovery_proof_checks_prior_archive_format_without_changing_publication
     db.flush()
     with pytest.raises(filings.CampaignFinanceFilingsRefusal):
         recovery.capture_baseline(db, store)
+
+
+def test_publish_groups_filings_without_mixing_their_figures(
+    db, board, store, monkeypatch
+):
+    from sqlalchemy import event
+
+    monkeypatch.setattr(filings, "FILING_BATCH_SIZE", 5)
+    batches = []
+
+    def count_writes(session, context):
+        parents = sum(
+            isinstance(row, models.CampaignFinanceFiling) for row in session.new
+        )
+        if parents:
+            batches.append(parents)
+
+    event.listen(db, "after_flush", count_writes)
+    try:
+        published = publish_first(db, board, store)
+    finally:
+        event.remove(db, "after_flush", count_writes)
+    count = len(published.filings)
+    full, tail = divmod(count, 5)
+    assert batches == [5] * full + ([tail] if tail else [])
+    assert full and tail
+    # Read from a different connection to check what was actually committed.
+    with get_session_factory()() as reader:
+        rows = reader.scalars(
+            select(models.CampaignFinanceFiling).where(
+                models.CampaignFinanceFiling.snapshot_id == published.snapshot_id
+            )
+        ).all()
+        assert len(rows) == count
+        assert {
+            (row.registration_number, row.filing_year): {
+                v.line_key: (v.label_as_served, v.amount) for v in row.figures
+            }
+            for row in rows
+        } == {
+            (f.registration_number, f.filing_year): {
+                k: (f.served_labels.get(k, ""), v) for k, v in f.amounts.items()
+            }
+            for f in published.filings
+        }
+
+
+def test_interrupted_filing_batch_leaves_no_partial_publication(
+    db, board, store, monkeypatch
+):
+    from sqlalchemy import event
+
+    first = publish_first(db, board, store)
+    board.amount_overrides[("11880", 2025)] = {
+        "Individuals contributions": "$13,000.00"
+    }
+    monkeypatch.setattr(filings, "FILING_BATCH_SIZE", 2)
+    seen = []
+
+    def interrupt(session, context):
+        group = [r for r in session.new if isinstance(r, models.CampaignFinanceFiling)]
+        if not group:
+            return
+        seen.append(group[0].snapshot_id)
+        if len(seen) == 2:
+            with get_session_factory()() as reader:
+                assert filings.live_filings_snapshot(reader).id == first.snapshot_id
+                assert (
+                    reader.scalar(
+                        select(func.count())
+                        .select_from(models.CampaignFinanceFiling)
+                        .where(models.CampaignFinanceFiling.snapshot_id == seen[0])
+                    )
+                    == 0
+                )
+            raise RuntimeError("interrupted filing batch")
+
+    event.listen(db, "after_flush", interrupt)
+    try:
+        with pytest.raises(RuntimeError, match="interrupted filing batch"):
+            run(db, board, store)
+    finally:
+        event.remove(db, "after_flush", interrupt)
+        db.rollback()
+    assert len(seen) == 2
+    assert filings.live_filings_snapshot(db).id == first.snapshot_id
+    assert (
+        db.scalar(
+            select(func.count())
+            .select_from(models.CampaignFinanceFiling)
+            .where(models.CampaignFinanceFiling.snapshot_id == seen[0])
+        )
+        == 0
+    )
+    retry = run(db, board, store)
+    assert retry.published
+    assert figures_of(db, retry.snapshot_id, "11880", 2025)[
+        "individuals_contributions"
+    ] == Decimal("13000.00")
