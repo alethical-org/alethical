@@ -2,7 +2,10 @@
 
 <!-- describes: alethical/api/services/finance_media_buys.py, alethical/api/services/finance_station_checks.py, alethical/api/routers/finance_media_buys.py, alethical/api/finance_media_buys_schemas.py, alethical/api/routers/tv_ads.py, alethical/api/services/tv_ads.py, alethical/api/services/tv_ad_review.py, alethical/pipeline/tv_ad_redaction.py -->
 
-TV ad records collect station files from KSTP-TV, KARE and KMSP-TV. They help readers distinguish what was ordered, billed, credited or reported in campaign records. A title alone does not prove an ad aired or a bill was paid. TV ad records and review are available in Alethical.AI. The former alethical.com reader and review addresses return page not found.
+The original station listings are available through the FCC for
+[KSTP-TV](https://publicfiles.fcc.gov/tv-profile/kstp-tv/political-files),
+[KARE](https://publicfiles.fcc.gov/tv-profile/kare/political-files) and
+[KMSP-TV](https://publicfiles.fcc.gov/tv-profile/kmsp-tv/political-files). They help readers distinguish what was ordered, billed, credited or reported in campaign records. A title alone does not prove an ad aired or a bill was paid. TV ad records and review are available in Alethical.AI. The former alethical.com reader and review addresses return page not found.
 
 ## In Alethical.AI (Media buys)
 
@@ -45,6 +48,8 @@ In the editor's view:
 
 ### Checking an original in Alethical.AI
 
+Only editors can open this queue, check originals or withdraw a check.
+
 `GET /api/v1/finance/media-buys/queue` lists the newest held version of each file,
 with exact totals and paging, original name/folder search, a station filter, and
 suggested or newest-first order. Suggested order first uses an exact agency name
@@ -59,7 +64,7 @@ the readable original text, and whether that field/value is already checked on
 that version. Repeated values retain all their pages in one suggestion; malformed
 drafts are omitted. Neither reading nor choosing a suggestion saves a check.
 
-Every Alethical.AI account records facts, dates and file connections on an exact original
+Only editors can record facts, dates and file connections on an exact original
 version, under `/files/{key}/versions/{content hash}/`: `target-preview?kind=&target_id=`
 (with `election_stage`, `money_office`, `money_district` and `role` where a target needs
 them), then `POST facts` or `POST connections`. `POST /facts/{id}/withdraw` and
@@ -82,7 +87,7 @@ only its `id` and `status`.
   Folder relationships and expense review suggestions belong to the retained review records.
 - **Keyed by exact version, never by a copy** (`finance_tv_fact`,
   `finance_tv_connection`). Withdrawing or changing a retained publication copy never
-  changes an Alethical.AI check. An Alethical.AI account may withdraw a copied public check from
+  changes an Alethical.AI check. An editor may withdraw a copied public check from
   Alethical.AI’s reads through a separate immutable `finance_tv_copy_withdrawal` record.
   The withdrawal applies to Alethical.AI reads alone.
 - **Append-only.** A correction is a new fact naming the standing fact it replaces, 1
