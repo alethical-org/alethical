@@ -5,6 +5,8 @@
 The lobbyist directory can use donor-specific report evidence when a receiving
 committee's whole-year comparison cannot support an amount. This does not replace
 the contribution download, change its rows, or publish a committee total.
+The public .com directory and the signed-in .ai directory use the same checks for
+annual amounts. The profile on each site reads the same verified row associations.
 
 ## Evidence contract
 
@@ -100,7 +102,8 @@ name. Missing source payments need a source refresh; ambiguous identities need a
 official evidence. A disclaimer cannot turn either into a supported number.
 
 The 2015–2021 historical-source expansion remains separately held under
-[issue 2150](https://github.com/alethical-org/alethical/issues/2150). The supported
+[issue 2150](https://github.com/alethical-org/alethical/issues/2150). Proof publication
+accepts completed years from 2022 onward. The supported
 2022–2026 totals replacement shipped under
 [issue 2142](https://github.com/alethical-org/alethical/issues/2142). This procedure
 never runs or changes that replacement or rewrites its published committee comparisons.
@@ -116,6 +119,15 @@ storage credentials, but no saved local files and no paid model. It rejects a
 source release changing during collection. Current-year and held 2015–2021
 expansion are excluded.
 
+Preparation starts with every recipient-year that has a held Lobbyist-type
+contribution, including rows without a registration number. An Individual-type
+row without a number can also point to a report when its printed name matches
+the current Board lobbyist list after case and spacing are normalized. This only
+chooses reports to read. The report still has to prove the donor registration
+and match the complete transactions. Previously reviewed recipient-years are
+checked again even if a payment correction removed their last direct lobbyist
+row. This preserves the coverage check before a new proof can replace the old one.
+
 The command writes a content-addressed `.tar.gz` bundle under the private
 `campaign-finance/lobbyist-evidence/prepared/` prefix. It contains `audit.json`,
 `manifest.json`, and the complete `sources/` directory, including refused inputs.
@@ -126,9 +138,18 @@ IDs, hashes, object key and counts. No database rows, donor proof, or human iden
 matches change. Failed or missing sources remain unavailable in the audit.
 
 After downloading a candidate privately and verifying the archive and manifest
-hashes, reviewers can use the extracted `sources/` with the existing
-`check_lobbyist_donor_evidence.py` command. Recompute the audit before review and
-use its newly printed hash for any separately approved `--publish`; a candidate
-bundle is never authorization to activate proof. Fresh source IDs or altered
-inputs require a new review. Schedule preparation after successful campaign source
-and comparison refreshes, with one preparation job at a time.
+hashes, check that its payment release and filing snapshot still match the live
+pointers before reviewing its contents. If either moved, prepare a new candidate
+after the source jobs finish. For a dry run against the verified retained sources,
+use the manifest's exact years and omit `--collect` and `--publish`:
+
+```sh
+python scripts/check_lobbyist_donor_evidence.py \
+  --target production --sources /absolute/private/path/to/candidate/sources \
+  --years 2022 2023 2024 2025 --output /absolute/private/path/to/recomputed.json
+```
+
+Use its audit hash for separately approved publication after independent review.
+Altered inputs and new source IDs require a new review. Schedule preparation after
+successful campaign source and comparison refreshes, with one preparation job at
+a time.
