@@ -1425,3 +1425,41 @@ def test_per_file_history_reads_match_grouping_every_observation(db):
     assert first_listed[("23079", "e")] == (scans["s1"].started_at,)
     assert ("28010", "never-observed") not in found(archive.FIRST_LISTED)
     assert archive.for_listed_files(db, [], archive.LATEST_ATTEMPT) == []
+
+
+def test_reviewed_gap_retries_recovers_then_refuses_again(db, monkeypatch):
+    """A real saved version permanently disqualifies a previous refusal."""
+    from alethical.pipeline import fcc_document_text, fcc_refresh
+    from scripts.refresh_fcc_records import outcome
+
+    key = archive.file_key(STATION.facility_id, FILE.file_id)
+    reviewed = {key: "http_401"}
+    attempts = []
+    store = MemoryStore()
+
+    class Refused(factory()):
+        def download(self, file):
+            attempts.append(file.file_id)
+            raise FCCFetchError(file.url, "HTTP 401", 401)
+
+    monkeypatch.setattr(fcc_refresh, "DEFAULT_STATIONS", (STATION,))
+    monkeypatch.setattr(fcc_refresh, "acknowledged_gaps", lambda: reviewed)
+    monkeypatch.setattr(fcc_document_text, "extract_document", lambda *args: reading())
+    mirror = MemoryStore()
+
+    def run(client):
+        monkeypatch.setattr(fcc_refresh, "FCCClient", lambda **kwargs: client())
+        result = fcc_refresh.refresh(db, store, mirror, workers=1)
+        return outcome(result, int(result["needs_attention"]), reviewed)
+
+    assert run(Refused)[1]["status"] == "current_with_gaps"
+    assert run(Refused)[0] == 0
+    assert attempts == [FILE.file_id, FILE.file_id]
+    assert run(factory(files=()))[0] == 2
+    assert run(factory())[1]["status"] == "complete"
+    assert run(factory())[0] == 0
+    db.scalar(select(m.FCCDocument)).last_downloaded_at = archive.now() - timedelta(
+        days=8
+    )
+    db.commit()
+    assert run(Refused)[0] == 2
