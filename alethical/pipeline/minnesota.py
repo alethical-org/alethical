@@ -74,6 +74,8 @@ SessionType = schema.SessionType
 SourceArtifact = schema.SourceArtifact
 Sponsorship = schema.Sponsorship
 SponsorshipRole = schema.SponsorshipRole
+VoteEvent = schema.VoteEvent
+VoteRecord = schema.VoteRecord
 
 
 class MinnesotaIngestionError(RuntimeError):
@@ -2081,6 +2083,22 @@ def parse_member_profile(html_text: str, source_url: str) -> dict[str, object]:
     return parse_senate_profile(html_text, source_url)
 
 
+def legislator_vote_counts(
+    db: Session, session_id: Any, legislator_ids: set[Any] | None = None
+) -> dict[Any, int]:
+    """Count held member vote records by the bill's session, including special sessions."""
+    stmt = (
+        select(VoteRecord.legislator_id, func.count(VoteRecord.id))
+        .join(VoteEvent, VoteEvent.id == VoteRecord.vote_event_id)
+        .join(Bill, Bill.id == VoteEvent.bill_id)
+        .where(Bill.session_id == session_id)
+        .group_by(VoteRecord.legislator_id)
+    )
+    if legislator_ids is not None:
+        stmt = stmt.where(VoteRecord.legislator_id.in_(legislator_ids))
+    return dict(db.execute(stmt).all())
+
+
 class MinnesotaIngestionPipeline:
     def __init__(
         self,
@@ -3942,7 +3960,13 @@ class MinnesotaIngestionPipeline:
             len(actions) for actions in canonical.get("actions", {}).values()
         )
         stats.version_count = max(1, len(canonical.get("text_versions", [])))
-        stats.vote_event_count = len(bill.vote_events)
+        # The relationship may have been loaded before separate vote writes.
+        stats.vote_event_count = (
+            self.db.scalar(
+                select(func.count(VoteEvent.id)).where(VoteEvent.bill_id == bill.id)
+            )
+            or 0
+        )
 
     def ingest_bills(self, targets: list[BillTarget]) -> dict[str, Any]:
         # Reference data is resolved per session code, not once per batch: a special
@@ -4033,16 +4057,20 @@ class MinnesotaIngestionPipeline:
         if legislator_ids is not None:
             query = query.where(Legislator.id.in_(legislator_ids))
         legislators = self.db.scalars(query).all()
+        if not legislators:
+            return
+        session_id = refs["session"].id
+        vote_counts = legislator_vote_counts(self.db, session_id, legislator_ids)
         for legislator in legislators:
             stats = self.db.scalar(
                 select(LegislatorStats).where(
                     LegislatorStats.legislator_id == legislator.id,
-                    LegislatorStats.session_id == refs["session"].id,
+                    LegislatorStats.session_id == session_id,
                 )
             )
             if stats is None:
                 stats = LegislatorStats(
-                    legislator_id=legislator.id, session_id=refs["session"].id
+                    legislator_id=legislator.id, session_id=session_id
                 )
                 self.db.add(stats)
             sponsorships = self.db.scalars(
@@ -4056,7 +4084,7 @@ class MinnesotaIngestionPipeline:
                     if item.role == SponsorshipRole.chief_author
                 ]
             )
-            stats.vote_record_count = 0
+            stats.vote_record_count = vote_counts.get(legislator.id, 0)
             # Committees, not rows: an officer's seat can be held as 2 rows.
             stats.committee_count = len(
                 {

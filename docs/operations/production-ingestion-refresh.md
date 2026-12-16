@@ -116,3 +116,15 @@ The refresh's own goal (fresh actions/status) is met even though these two check
 
 ## Related
 Spec/onboarding: `docs/product-onboarding/data-ingestion-onboarding.md` (Orchestration). Grounded-answer currency invariant (why staleness matters): `.claude/rules/grounded-answers.md` rule 7 ([#155]). Parallelization follow-up: [#253].
+
+## Check vote totals after a refresh
+
+A roll call and the names recorded on it are separate facts. Compare both to the
+official journal before correcting a member vote. For a discrepancy in the displayed
+counts alone, run `uv run python -m scripts.repair_vote_counts --target production --session <slug>`
+for each exact session, including special sessions. Keep the before and after values
+privately. Check that no vote import is writing the same session. Add `--write` only
+after comparing the preview with the saved roll calls. This recount touches no
+individual vote. It queues a refresh of cached results. Run the preview again and
+check the affected profile. A bill missing its entire stats row needs regular bill
+ingestion. Do not infer a vote from a total.
