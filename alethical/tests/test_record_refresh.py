@@ -621,3 +621,11 @@ def test_named_collection_keeps_filing_priority(sessions, monkeypatch):
         assert runner.due_names(db, now=NOW, requested="campaign-money") == [
             "campaign-completion"
         ]
+
+
+def test_cached_committee_comparisons_do_not_expand_network_or_time_budget():
+    job = runner.jobs(NOW)["campaign-rechecks"]
+    args = job.arguments
+    assert args[args.index("--recheck-requests") + 1] == "10"
+    assert args[args.index("--recheck-seconds") + 1] == "120"
+    assert args[args.index("--recheck-limit") + 1] == "20"

@@ -345,7 +345,8 @@ December 15, 2026 unless a row says otherwise.
 
 Contributions, general expenditures and independent expenditures each have
 their own file. A payment can be visible before it has been compared with a
-report. Each turn compares up to 10 committee-years. A full check can take
+report. Each turn compares up to 20 committee-years within the same 120 seconds
+and 10 Board requests. Stored reports need no new Board request. A full check can take
 more than 2 days. A changed file, new totals or a change to how we read
 reports can restart the affected checks. Only checks for the exact inputs
 count. Unchanged downloads do not restart them. After a replacement, start

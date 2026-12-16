@@ -79,8 +79,8 @@ exact versions and compatible reporting periods or withhold its result.
 clears public pages promptly, leaving PDF comparisons pending. It does not retry hours
 of older comparisons before collecting current records.
 
-`--recheck-limit 10 --recheck-seconds 120 --recheck-requests 10` takes the same money
-writer lease for 1 turn, checks at most 10 exact committee-years for 1 owed file, and
+`--recheck-limit 20 --recheck-seconds 120 --recheck-requests 10` takes the same money
+writer lease for 1 turn, checks at most 20 exact committee-years for 1 owed file, and
 releases it. The turn caps source requests including retries and interrupts slow
 network or parsing work at its elapsed-time budget. Its lease expiry is the time budget
 plus 120 seconds, so a crashed short turn does not retain a 6-hour collection hold.

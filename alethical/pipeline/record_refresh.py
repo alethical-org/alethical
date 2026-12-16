@@ -235,15 +235,17 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
                 "scripts/refresh_campaign_finance.py",
                 "--target",
                 "{target}",
+                # Let retained reports use spare time without asking the
+                # Board for more documents per turn.
                 "--recheck-limit",
-                "10",
+                "20",
                 "--recheck-seconds",
                 "120",
                 "--recheck-requests",
                 "10",
             ),
             "https://cfb.mn.gov/",
-            "Finish at most 10 exact committee-year checks with saved progress",
+            "Finish at most 20 exact committee-year checks with saved progress",
             lane="campaign",
         )
     )
