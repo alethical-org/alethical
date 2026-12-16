@@ -356,7 +356,7 @@ def senate_pdf_for_page(
     page = journal_page.lower().replace("a", "").replace("c", "")
     source = source_session or requests
     payload = source.get(
-        "https://www.senate.mn/api/journal/gotopage",
+        "https://www.mnsenate.gov/api/journal/gotopage",
         params={"page": page, "ls": str(legislature)},
         headers={"User-Agent": USER_AGENT},
         timeout=TIMEOUT_SECONDS,
@@ -377,7 +377,7 @@ def senate_pdf_for_page(
         raise ValueError("Senate journal returned an invalid internal page")
     if internal_page < 1:
         return None
-    return f"https://www.senate.mn/journals/{biennium}/{filename}.pdf", internal_page
+    return f"https://www.mnsenate.gov/journals/{biennium}/{filename}.pdf", internal_page
 
 
 def pdf_pages_text(
@@ -415,9 +415,7 @@ def pdf_pages_text(
 
 def senate_journal_list_url(legislature: int = 94) -> str:
     """The Senate's list of 1 Legislature's journals (93 lists 2023-2024)."""
-    return (
-        f"https://www.senate.mn/journals/journal_list.php?display_ls_year={legislature}"
-    )
+    return f"https://www.mnsenate.gov/journals/journal_list.html?display_ls_year={legislature}"
 
 
 # The House vote site's key for each session of the 94th Legislature, read off the
@@ -595,7 +593,7 @@ def senate_journal_index(
             continue
         day = _senate_journal_date(match.group(1), years, special_suffix)
         if day is not None:
-            journals[day].add(f"https://www.senate.mn{path}")
+            journals[day].add(f"https://www.mnsenate.gov{path}")
     return {day: urls.pop() for day, urls in journals.items() if len(urls) == 1}
 
 
