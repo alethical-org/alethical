@@ -38,6 +38,30 @@ MAX_BYTES = 20_000_000
 BOT_CHECK_HOSTS = {"validate.perfdrive.com"}
 CANDIDATE_REVIEW_DAYS = 60
 REVIEWED_MAP_PLAN_YEAR = 2023
+MAP_SUFFIXES = {"house": "hse", "senate": "sen"}
+
+
+@dataclass(frozen=True)
+class ReviewedMapExport:
+    geojson_content_sha256: str
+    shapefile_sha256: str
+    differing_districts: tuple[str, ...] = ()
+
+
+# The LCC's separately advertised shapefiles reproduce the packaged map
+# exactly after the importer's transformation. Accept this pair only as proof
+# the held map is still supported. See docs/operations/supporting-source-checks.md.
+REVIEWED_MAP_EXPORTS = {
+    "house": ReviewedMapExport(
+        "0421d6f2349aaf69f1d4c87318dde54cd60ad582dba49affc19763a6809342fc",
+        "45bbb9725546b045d6e3043a95d49993af60ac3387dfdf06c7f002372fc571a4",
+    ),
+    "senate": ReviewedMapExport(
+        "62164d58e7c00bf601e5ddd60aedba815588277d7d7a2019555b15e4c90cf1d5",
+        "0e5e1cc9fafa3a75fbc160960bab86c9e276ee935cd354e2e65eb4ad4419e51e",
+        ("3", "8"),
+    ),
+}
 
 
 @dataclass
@@ -183,21 +207,25 @@ class PageLinks(HTMLParser):
 def current_map_links(body: bytes) -> dict[str, str]:
     parser = PageLinks()
     parser.feed(body.decode("utf-8"))
+    return _map_links(parser.options)
+
+
+def _map_links(options: list[str]) -> dict[str, str]:
     selected = {}
-    for chamber, suffix in (("house", "hse"), ("senate", "sen")):
+    for chamber, suffix in MAP_SUFFIXES.items():
         # The official download page lists all old releases. Pick the latest
         # named legislative plan, not unrelated census or election-result files.
         matches = []
-        for url in parser.options:
+        for url in options:
             match = re.fullmatch(
-                rf"https://gis\.lcc\.mn\.gov/data/geojson/L(\d{{4}})_0{suffix}\.zip",
+                rf"https://gis\.lcc\.mn\.gov/data/geojson/L(\d{{4}})_(0|[1-9]\d{{0,2}}){suffix}\.zip",
                 url,
             )
             if match:
-                matches.append((int(match[1]), url))
+                matches.append((int(match[1]), int(match[2]), url))
         if not matches:
             raise SourceUnavailable(f"No official {chamber} GeoJSON download found")
-        selected[chamber] = max(matches)[1]
+        selected[chamber] = max(matches)[2]
     return selected
 
 
@@ -322,7 +350,9 @@ def check_maps(
     from shapely.errors import ShapelyError
 
     try:
-        links = current_map_links(fetch(MAP_INDEX))
+        page = PageLinks()
+        page.feed(fetch(MAP_INDEX).decode("utf-8"))
+        links = _map_links(page.options)
     except (SourceUnavailable, ValueError, UnicodeError) as error:
         return [CheckResult("district-map-index", "unavailable", str(error))]
     results = []
@@ -333,28 +363,63 @@ def check_maps(
             payload, content_digest = _map_archive(body)
             _validate_map_payload(payload, chamber)
             digest = hashlib.sha256(body).hexdigest()
-            reviewed_plan = url.rsplit("/", 1)[-1].startswith(
-                f"L{REVIEWED_MAP_PLAN_YEAR}_"
+            filename = url.rsplit("/", 1)[-1]
+            reviewed_plan = (
+                filename == f"L{REVIEWED_MAP_PLAN_YEAR}_0{MAP_SUFFIXES[chamber]}.zip"
             )
             changed = digest != approved_hashes[chamber] or not reviewed_plan
-            results.append(
-                CheckResult(
-                    f"district-map-{chamber}",
-                    "review_required" if changed else "unchanged",
-                    "Official download could not be matched to the reviewed source; check district data before replacing the map"
-                    if changed
-                    else "Official download matches the reviewed copy",
-                    {
-                        "url": url,
-                        "sha256": digest,
-                        "content_sha256": content_digest,
-                        "approved_sha256": approved_hashes[chamber],
-                        "districts": len(payload["features"]),
-                        "coordinate_system": payload.get("crs", {})
-                        .get("properties", {})
-                        .get("name", "GeoJSON longitude/latitude"),
-                    },
+            status = "review_required" if changed else "unchanged"
+            detail = (
+                "Official download could not be matched to the reviewed source; check district data before replacing the map"
+                if changed
+                else "Official download matches the reviewed copy"
+            )
+            evidence = {
+                "url": url,
+                "sha256": digest,
+                "content_sha256": content_digest,
+                "approved_sha256": approved_hashes[chamber],
+                "districts": len(payload["features"]),
+                "coordinate_system": payload.get("crs", {})
+                .get("properties", {})
+                .get("name", "GeoJSON longitude/latitude"),
+            }
+            review = REVIEWED_MAP_EXPORTS.get(chamber)
+            if (
+                changed
+                and reviewed_plan
+                and review is not None
+                and content_digest == review.geojson_content_sha256
+            ):
+                companion_url = (
+                    "https://gis.lcc.mn.gov/data/Redist2020/Plans/legislative/"
+                    f"L{REVIEWED_MAP_PLAN_YEAR}/{filename}"
                 )
+                evidence.update(
+                    shapefile_url=companion_url,
+                    reviewed_shapefile_sha256=review.shapefile_sha256,
+                    geojson_differing_districts=list(review.differing_districts),
+                )
+                if companion_url not in page.options:
+                    detail = "Official index no longer lists the reviewed shapefile"
+                else:
+                    time.sleep(3)
+                    try:
+                        shapefile_sha256 = hashlib.sha256(
+                            fetch(companion_url)
+                        ).hexdigest()
+                    except SourceUnavailable as error:
+                        status = "unavailable"
+                        detail = f"Could not check the reviewed shapefile: {error}"
+                    else:
+                        evidence["shapefile_sha256"] = shapefile_sha256
+                        if shapefile_sha256 == review.shapefile_sha256:
+                            status = "unchanged"
+                            detail = "Official shapefile matches the reviewed geometry; GeoJSON export matches the checked variant"
+                        else:
+                            detail = "Official shapefile differs from the reviewed copy"
+            results.append(
+                CheckResult(f"district-map-{chamber}", status, detail, evidence)
             )
         except (
             ValueError,

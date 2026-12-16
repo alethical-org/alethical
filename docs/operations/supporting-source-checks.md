@@ -32,8 +32,11 @@ issues. A successful source check is not a new publication date.
   importer's reviewed plan and exact ZIP hashes as the approval check. For an
   unreviewed download, also fingerprint the contents so ZIP packaging and JSON
   formatting alone do not create another alert. The fingerprint covers file names,
-  companion files, exact coordinates and every GeoJSON field. A new plan, changed
-  district data or unreadable file stays visible for review. The check never
+  companion files, exact coordinates and every GeoJSON field. For the two checked
+  L2023-0 export variants, the check also confirms that the index still lists the
+  official shapefile and its archive has the reviewed hash. The shapefile supports
+  the held geometry. The report names known differences in the GeoJSON variant.
+  A new plan or changed, missing or unreadable input still surfaces. The check never
   replaces the held map.
 - Candidates: hourly. Read the public MyBallot app and the Secretary of State's
   [Elections Calendar](https://www.sos.mn.gov/election-administration-campaigns/elections-calendar/)
@@ -62,11 +65,15 @@ issues. A successful source check is not a new publication date.
   or an election ID. Choosing another election still requires official ballot
   evidence and a reviewed change to `SUPPORTED_ELECTION`
   (`alethical/api/services/candidate_lookup.py`). No resident address is used.
-- ZIP reference: weekly availability/review-deadline checks for the quarterly release. HUD aims to publish by
-  the end of the month following each quarter. Compare that review deadline with
-  the held reference's actual quarter-end. A due review is not evidence that a
-  workbook is available. HUD requires sign-in; a complete authenticated workbook
-  still goes through the existing reviewed import and national coverage checks.
+- ZIP reference: check the quarterly review deadline daily. HUD aims to publish
+  by the end of the month following each quarter. The check compares that deadline
+  with the held reference's actual quarter-end. HUD requires sign-in to see the
+  files. Its [ZIP crosswalk API](https://www.huduser.gov/portal/dataset/uspszip-api.html)
+  documents a full national ZIP-to-county query (`type=2`, `query=All`) with an
+  account token. A signed-out sample returned HTTP 401 on December 16, 2026.
+  [Census ZIP Code Tabulation Areas](https://www.census.gov/programs-surveys/geography/guidance/geo-areas/zctas.html)
+  generalize ZIP geography and omit some valid ZIPs. An authenticated full HUD
+  workbook still goes through the reviewed import and national coverage checks.
 
 Public GETs reject redirects and unapproved hosts, use 3 attempts at most, cap
 response size and time, and space consecutive source reads. No new paid service,
@@ -106,7 +113,24 @@ covered by only one of the two versions. Both new downloads use implicit
 longitude and latitude. The reviewed archives used EPSG:26915 and the importer
 transformed their coordinates for the app. The shipped map omits the source
 metadata and some identifiers. Its polygons cannot verify that a replacement
-has the same source content. Both review findings remain open.
+has the same source content.
+
+The December 16 comparison checked the separately listed L2023-0 shapefiles.
+After converting from EPSG:26915 and rounding to seven decimal places, all 134
+House polygons and all 67 Senate polygons exactly matched the packaged map.
+The shapefile and held Senate polygons for districts 3 and 8 also exactly
+equaled the unions of House districts 3A/3B and 8A/8B, respectively. The Senate
+GeoJSON removed about 6,209 km² from district 3 and 262 km² from district 8,
+with no added area. The GeoJSON also adds member names where the shapefiles
+leave the name field blank. The [LCC metadata](https://gis.lcc.mn.gov/metadata/S2022.htm)
+identifies the corrected L2023-0 shapefile as the current dataset. This confirms
+the held boundaries through a separately listed format. The export difference
+remains in the check evidence, and the packaged map stays in place.
+
+The verified [House shapefile](https://gis.lcc.mn.gov/data/Redist2020/Plans/legislative/L2023/L2023_0hse.zip)
+has SHA-256 `45bbb9725546b045d6e3043a95d49993af60ac3387dfdf06c7f002372fc571a4`.
+The verified [Senate shapefile](https://gis.lcc.mn.gov/data/Redist2020/Plans/legislative/L2023/L2023_0sen.zip)
+has SHA-256 `0e5e1cc9fafa3a75fbc160960bab86c9e276ee935cd354e2e65eb4ad4419e51e`.
 
 MyBallot's current public script exposes the supported request contract. The
 approved election is 8334, 3 November 2026, which has passed. The public application
@@ -114,9 +138,9 @@ contract exposes address-based requests, not a proven address-free election or
 candidate catalogue. Future mappings and background candidate replacement remain
 review work, not fabricated from a calendar date or a candidate-results file.
 
-The held ZIP reference covers 30 June 2026. The next review is due 31 October
-2026 for the quarter ending 30 September. The public HUD page states sign-in is
-required for files; an unauthenticated empty response is not a release check.
+The held ZIP reference covers 30 June 2026. The 31 October review deadline for
+the quarter ending 30 September has passed. Publication of the new workbook
+requires confirmation through the signed-in catalogue.
 
 ## Election calendar evidence, 15 December 2026
 
