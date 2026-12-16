@@ -537,3 +537,32 @@ def test_first_attempt_history_is_read_once_then_forgotten_on_completion(
         assert len(reads) == 1
     finally:
         event.remove(engine, "before_cursor_execute", capture)
+
+
+def test_new_release_has_its_own_grace_after_old_failure(db, select_jobs):
+    at = datetime(2027, 2, 2, 14, tzinfo=UTC)
+    name = "campaign-release"
+    job = runner.jobs(at)[name]
+    select_jobs(**{name: job})
+    for key in (name, "dispatch:" + name):
+        db.add(
+            SourceRefreshState(
+                name=key,
+                next_due_at=PAST,
+                last_started_at=PAST,
+                last_finished_at=NOW,
+                last_status="failed",
+            )
+        )
+    db.flush()
+    first = _feed(record_watch.assess_record_watch(db, now=at), name)
+    assert not first["overdue"] and first["status"] != "failed"
+    assert first["next_due_at"] == at
+    assert _feed(
+        record_watch.assess_record_watch(db, now=at + timedelta(minutes=5)), name
+    )["overdue"]
+    _turn(db, job, started_at=at + timedelta(minutes=6), finding={"complete": True})
+    done = _feed(
+        record_watch.assess_record_watch(db, now=at + timedelta(hours=8)), name
+    )
+    assert not done["overdue"] and done["status"] != "failed"

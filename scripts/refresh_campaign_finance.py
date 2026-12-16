@@ -2,7 +2,7 @@
 
 Net: this is the command the daily GitHub Actions job runs, and the same one a person
 runs by hand. It reads the Board's 6 small lists, refreshes the official totals for
-every supported year when a list changed or a week has passed, downloads the 3 payment
+every supported year on a release, list change or weekly check, downloads the 3 payment
 files, publishes whatever passes every check, re-checks the published figures against
 the filed reports, and clears the saved pages. Every publication route takes the same
 run-wide lease first (a row in ``cf_refresh_state``, 6-hour expiry), so 2 starts at the

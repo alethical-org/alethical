@@ -36,7 +36,10 @@ each job's cadence.
   work and is due again); deferred; failed; or interrupted. A check can also stop for
   review, which needs a person. What a review stop published before it stopped differs by
   record, and each record's table says so where it is known. Where a table is silent,
-  that is not established.
+  that is not established. A run asked for a check that another run already holds, that
+  is not due yet, or that has too little time left ends clean with a "not started" line,
+  because nothing is wrong; only a forced check, or a check that is switched off, reports
+  that as deferred.
 - **A check is overdue** when the current time passes its last check plus its interval
   plus its time limit.
 - **Accepted changes reach readers** by clearing Cloudflare's saved API answers and the
@@ -459,10 +462,10 @@ so nothing is shown. It covers 2022–2025: 828 collected, 46 unavailable. Check
 | | |
 | --- | --- |
 | What we hold | 459 candidate records for the November 3, 2026 general election; 6 for 2024 |
-| Official source | [Secretary of State's My Ballot](https://myballotmn.sos.mn.gov/) |
+| Official sources | [My Ballot](https://myballotmn.sos.mn.gov/), [Elections Calendar](https://www.sos.mn.gov/election-administration-campaigns/elections-calendar/) and [Special Elections](https://www.sos.mn.gov/election-administration-campaigns/elections-calendar/special-elections/) |
 | How often we check | Hourly |
-| Stops for a person | Daily. The check supports only the November 3, 2026 ballot and that election has passed, so it reports for review every time |
-| Year change | A new election needs its ballot added to the check before candidates load |
+| Stops for a person | The hourly check flags primary, general and announced special candidate elections within 60 days. Changed dates for the approved election also need review. It checks the ballot lookup without using a voter address |
+| Year change | New dates are read automatically. A new ballot needs a verified election ID before candidates load |
 | Check | `candidates` |
 
 ### Election returns
@@ -532,7 +535,7 @@ The FCC collection has 2 parts, and only the first runs on its own.
 | Campaign payments and totals | The year list extends to 2027 on its own; confirm 2027 rows appear |
 | Filing dates | The hourly check moves to the new year on its own |
 | Large contribution notices | 2027 has no windows defined in the product until they are added |
-| Candidates | The check supports only the 2026 ballot |
+| Candidates | The calendars follow new elections automatically. Verify the next ballot before switching the lookup |
 | Election returns | The 2026 window has closed |
 | Donor evidence | Reads the last completed year on its own |
 
