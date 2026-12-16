@@ -123,8 +123,13 @@ def run_chunk(
         failed_votes, rejected = check_pending_votes(
             engine, target=target, bill_keys=checked
         )
-        previous = set(progress.get("failed_votes", [])) - set(checked)
-        progress["failed_votes"] = sorted(previous | set(failed_votes))
+        # Keep the saved retry order; only roll calls newly owed join the back.
+        owed = (set(progress.get("failed_votes", [])) - set(checked)) | set(
+            failed_votes
+        )
+        progress["failed_votes"] = [
+            key for key in progress.get("failed_votes", []) if key in owed
+        ] + [key for key in failed_votes if key not in progress.get("failed_votes", [])]
         progress["rejected_votes"] = {
             key: check
             for key, check in progress.get("rejected_votes", {}).items()
@@ -183,8 +188,12 @@ def run_chunk(
     inventory = [BillSearchResult(**item) for item in progress["inventory"]]
     retrying = progress.get("pass_complete", False)
     if retrying:
-        failures = set(progress.get("failures", []))
-        work = [item for item in inventory if item.bill_key in failures][:CHUNK_SIZE]
+        # Retry in saved order: a retried record moves to the back of its list,
+        # so a bounded chunk reaches every failed record before any repeats.
+        by_key = {item.bill_key: item for item in inventory}
+        work = [by_key[key] for key in progress.get("failures", []) if key in by_key][
+            :CHUNK_SIZE
+        ]
         # Failed bills and unread roll calls take turns. A bill that fails every
         # retry would otherwise keep the roll calls owed on other bills unread.
         if progress.get("failed_votes") and (
@@ -208,9 +217,7 @@ def run_chunk(
             still_failed, rejected = check_pending_votes(
                 engine, target=target, bill_keys=retry_votes
             )
-            progress["failed_votes"] = sorted(
-                set(failed_votes[CHUNK_SIZE:]) | set(still_failed)
-            )
+            progress["failed_votes"] = failed_votes[CHUNK_SIZE:] + still_failed
             progress["rejected_votes"] = {
                 key: check
                 for key, check in progress.get("rejected_votes", {}).items()
@@ -259,9 +266,10 @@ def run_chunk(
         inventory=work,
     )
     failed = {item["bill_key"] for item in refreshed["failed"]}
-    prior_failures = set(progress.get("failures", []))
     worked = {item.bill_key for item in work}
-    progress["failures"] = sorted((prior_failures - worked) | failed)
+    progress["failures"] = [
+        key for key in progress.get("failures", []) if key not in worked
+    ] + [item.bill_key for item in work if item.bill_key in failed]
     progress["failure_checks"] = {
         key: check
         for key, check in progress.get("failure_checks", {}).items()

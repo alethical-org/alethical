@@ -240,6 +240,42 @@ def test_persistent_bill_and_roll_call_failures_take_turns(monkeypatch):
     assert state["failed_votes"] == [item(1).bill_key]
 
 
+def test_bounded_retries_reach_every_failed_bill_and_roll_call(monkeypatch):
+    """5 bills and 5 roll calls fail forever with a 2-record chunk: every one of
+    the 10 is retried before any record is retried a third time."""
+    state, _ = setup(monkeypatch, count=5)
+    bills, votes = [], []
+
+    def refresh(*_args, **kwargs):
+        keys = [row.bill_key for row in kwargs["inventory"]]
+        bills.append(keys)
+        return {"failed": [{"bill_key": key} for key in keys]}
+
+    def check(*_args, **kwargs):
+        votes.append(list(kwargs["bill_keys"]))
+        return list(kwargs["bill_keys"]), {}
+
+    monkeypatch.setattr(scheduled, "refresh_bills", refresh)
+    monkeypatch.setattr(scheduled, "check_pending_votes", check)
+    for _ in range(6):
+        run()
+    assert len(state["failures"]) == len(state["failed_votes"]) == 5
+    bills.clear()
+    votes.clear()
+    for _ in range(15):
+        run()
+    # A retried record moves to the back of its list, so with 5 records and a
+    # 2-record chunk no record is retried a third time before every record
+    # has been retried twice, and both lists stay full and visible.
+    retried_bills = [key for keys in bills for key in keys]
+    read_votes = [key for keys in votes for key in keys]
+    for retried in (retried_bills, read_votes):
+        counts = [retried.count(item(n).bill_key) for n in range(1, 6)]
+        assert min(counts) >= 1, counts
+        assert max(counts) - min(counts) <= 1, counts
+    assert len(state["failures"]) == len(state["failed_votes"]) == 5
+
+
 def test_first_scheduled_inventory_must_cover_existing_saved_bills(monkeypatch):
     setup(monkeypatch, count=2)
     monkeypatch.setattr(scheduled, "stored_bill_keys", lambda *_: {item(3).bill_key})
