@@ -993,22 +993,37 @@ def parse_terminations_payload(
             f"({type(payload).__name__})"
         ]
     columns = payload["cols"]
-    if "RegisteredEntityID" not in columns or "TerminationDate" not in columns:
+    if (
+        not isinstance(columns, list)
+        or not all(isinstance(label, str) for label in columns)
+        or columns.count("RegisteredEntityID") != 1
+        or columns.count("TerminationDate") != 1
+    ):
         return {}, [
             f"the {TERMINATIONS_ACTION_BY_KIND[kind]} list does not carry "
             "RegisteredEntityID and TerminationDate"
         ]
+    malformed = [
+        f"malformed closure evidence on the {TERMINATIONS_ACTION_BY_KIND[kind]} list"
+    ]
     groups = payload["data"]
-    rows = (
-        [row for group in groups.values() for row in group]
-        if isinstance(groups, dict)
-        else list(groups)
-    )
+    if isinstance(groups, dict):
+        if not all(isinstance(group, list) for group in groups.values()):
+            return {}, malformed
+        rows = [row for group in groups.values() for row in group]
+    elif isinstance(groups, list):
+        rows = groups
+    else:
+        return {}, malformed
     dated: dict[str, date] = {}
     for row in rows:
+        if not isinstance(row, list) or len(row) != len(columns):
+            return {}, malformed
         record = dict(zip(columns, row))
         registration = str(record.get("RegisteredEntityID") or "").strip()
         ended = _timestamp_date(record.get("TerminationDate"))
+        if record.get("TerminationDate") not in (None, "") and ended is None:
+            return {}, malformed
         if registration and ended is not None:
             if registration in dated and dated[registration] != ended:
                 return {}, [

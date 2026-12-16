@@ -2780,3 +2780,29 @@ def test_named_legacy_archive_still_replays_but_fresh_run_cannot_reuse_it(
     fresh = run(db, board, store)
     assert fresh.record_set_hash != held.record_set_hash
     assert fresh.closed_filer_years == replay.closed_filer_years
+
+
+@pytest.mark.parametrize(
+    "columns,rows",
+    [
+        (
+            ["RegisteredEntityID", "TerminationDate"],
+            {"18999": [["18999", "2025-12-03", "surplus"]]},
+        ),
+        (
+            ["RegisteredEntityID", "TerminationDate", "TerminationDate"],
+            {"18999": [["18999", "2025-11-03", "2025-12-03"]]},
+        ),
+        (["RegisteredEntityID", "TerminationDate"], {"18999": None}),
+        (
+            ["RegisteredEntityID", "TerminationDate"],
+            [["18999", "2025-12-03"], ["18999", "bad date"]],
+        ),
+        (["RegisteredEntityID", "TerminationDate"], None),
+    ],
+)
+def test_malformed_list_never_proves_a_closure_or_crashes_the_loader(columns, rows):
+    dated, errors = filings.parse_terminations_payload(
+        {"cols": columns, "data": rows}, FilerKind.candidate_committee
+    )
+    assert errors and not dated
