@@ -29,7 +29,7 @@ Activation and per-family automatic-run acceptance completed October 25.
 Follow-up remains in Codex chat `01a1731c-352c-7213-8435-65f7a90017a4`, working folder
 `/Users/eug/.codex/worktrees/bb22/Alethical`, branch
 `codex/finish-record-refresh-activation`. The earlier implementation folders remain
-retained. [Coverage and recovery](../operations/public-record-refresh-status.md)
+retained. The [data ingestion guide](../operations/public-record-refresh-status.md)
 owns the live settings, source holds and completed-run evidence.
 
 ## Source cadence, lanes and clearing
@@ -182,7 +182,7 @@ local tests alone cannot prove those live facts.
 the source and independent-payment integration. Production runs schema
 `0074_source_refresh`, after migrations `0072` and `0073`. The merged release and
 follow-up pull requests retain their current-head checks and independent reviews;
-[coverage and recovery](../operations/public-record-refresh-status.md#current-state)
+the [data ingestion guide](../operations/public-record-refresh-status.md#current-state)
 records the deployed source outcomes.
 
 Source-only October 24 measurements distinguish the full inventory from dated-action
