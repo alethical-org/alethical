@@ -20,6 +20,30 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import requests
 
+RESULT_FILE = re.compile(
+    r"https://electionresultsfiles\.sos\.mn\.gov/[0-9]{8}/[A-Za-z0-9._-]+\.txt"
+)
+AGENT = "AlethicalElectionSources/1.0 (+https://alethical.com)"
+
+
+def strong_tag(url: str, value: object) -> str | None:
+    """Accept only direct official filenames and a single bounded, quoted strong tag."""
+    if (
+        RESULT_FILE.fullmatch(url)
+        and isinstance(value, str)
+        and re.fullmatch(r'"[a-zA-Z0-9:._-]{1,100}"', value)
+    ):
+        return value
+    return None
+
+
+def request_headers(url: str) -> dict[str, str]:
+    headers = {"User-Agent": AGENT}
+    if RESULT_FILE.fullmatch(url):
+        headers["Cache-Control"] = "no-cache"
+    return headers
+
+
 _BODY_LOCK = Lock()
 
 
@@ -77,6 +101,18 @@ def page_links(body: bytes, url: str, encoding: str = "utf-8") -> list[dict]:
     return parser.links
 
 
+def bounded_body(response, max_bytes: int) -> bytes:
+    body = bytearray()
+    start = time.monotonic()
+    for chunk in response.iter_content(65536):
+        body.extend(chunk)
+        if len(body) > max_bytes or time.monotonic() - start > 60:
+            raise CaptureError("Source exceeds the collection limit")
+    if not body:
+        raise CaptureError("Source returned an empty body")
+    return bytes(body)
+
+
 def capture(
     spec: dict,
     directory: Path,
@@ -120,9 +156,7 @@ def capture(
                 timeout=(5, 25),
                 stream=True,
                 allow_redirects=False,
-                headers={
-                    "User-Agent": "AlethicalElectionSources/1.0 (+https://alethical.com)"
-                },
+                headers=request_headers(url),
             ) as response:
                 receipt["http_status"] = response.status_code
                 receipt["final_url"] = url
@@ -136,15 +170,7 @@ def capture(
                     continue
                 if response.status_code != 200:
                     raise CaptureError(f"Source returned HTTP {response.status_code}")
-                body = bytearray()
-                start = time.monotonic()
-                for chunk in response.iter_content(65536):
-                    body.extend(chunk)
-                    if len(body) > max_bytes or time.monotonic() - start > 60:
-                        raise CaptureError("Source exceeds the collection limit")
-                if not body:
-                    raise CaptureError("Source returned an empty body")
-                original = bytes(body)
+                original = bounded_body(response, max_bytes)
                 fingerprint = hashlib.sha256(original).hexdigest()
                 directory.mkdir(parents=True, exist_ok=True)
                 path = directory / f"{fingerprint}.body"
@@ -158,6 +184,8 @@ def capture(
                         with path.open("xb") as handle:
                             handle.write(original)
                 content_type = response.headers.get("Content-Type", "")
+                if tag := strong_tag(url, response.headers.get("ETag")):
+                    receipt["etag"] = tag
                 if last_modified := response.headers.get("Last-Modified"):
                     # The publisher's own date for these bytes, kept as sent.
                     receipt["last_modified"] = last_modified[:200]

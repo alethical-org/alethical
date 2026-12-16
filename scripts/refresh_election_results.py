@@ -26,6 +26,7 @@ if str(ROOT) not in sys.path:
 from sqlalchemy import create_engine  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
+from alethical.db.models import SourceRefreshState  # noqa: E402
 from alethical.db.session import NO_PREPARED_STATEMENTS, database_url_for_target  # noqa: E402
 from alethical.pipeline.election_results_refresh import (  # noqa: E402
     Steps,
@@ -71,7 +72,14 @@ def main(argv: list[str] | None = None) -> int:
             return read_source(raw_file_store_from_env(), source)
 
     try:
+        prior = None
+        if args.execute and args.today is None:
+            with Session(engine) as db:
+                row = db.get(SourceRefreshState, "election-results")
+                if row is not None and row.last_status == "succeeded":
+                    prior = row.finding
         code, finding = run(
+            prior_finding=prior,
             target=args.target,
             execute=args.execute,
             read=read,

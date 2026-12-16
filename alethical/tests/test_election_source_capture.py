@@ -218,3 +218,28 @@ def test_collect_passes_a_larger_size_limit_to_each_capture(tmp_path, monkeypatc
     sources.collect([SPEC], tmp_path / "default")
     sources.collect([SPEC], tmp_path / "large", max_bytes=100_000_000)
     assert seen == [20_000_000, 100_000_000]
+
+
+@pytest.mark.parametrize(
+    "tag", ['"abc:0"', 'W/"abc:0"', "*", '"abc"\r\nOther: tag', None]
+)
+def test_strong_tags_only_for_official_results(tmp_path, tag):
+    host = "electionresultsfiles.sos.mn.gov"
+    official = {
+        "id": "cand.txt",
+        "url": f"https://{host}/20261103/cand.txt",
+        "allowed_hosts": [host],
+    }
+
+    def fetch(url, **kwargs):
+        assert kwargs["headers"].get("Cache-Control") == (
+            "no-cache" if url == official["url"] else None
+        )
+        return Response(headers={"ETag": tag})
+
+    for spec in [official, SPEC]:
+        receipt = sources.capture(spec, tmp_path, get=fetch)
+        assert receipt["state"] == "captured"
+        assert receipt.get("etag") == (
+            tag if spec == official and tag == '"abc:0"' else None
+        )
