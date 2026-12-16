@@ -799,16 +799,48 @@ def test_a_filing_whose_folder_has_no_year_is_searchable_under_its_upload_year(
 
 
 @pytest.mark.parametrize("reason", ["grant", "start"])
-def test_loading_can_retry_after_failed_start(monkeypatch, tmp_path, reason):
+@pytest.mark.parametrize("prior_copy", [False, True])
+def test_loading_can_retry_after_failed_start(
+    monkeypatch, tmp_path, ready, reason, prior_copy
+):
+    from shutil import copyfile
+
     from fastapi import HTTPException
 
-    files = search.SearchFiles(tmp_path)
+    now = [0.0]
+    files = search.SearchFiles(tmp_path, clock=lambda: now[0])
+    previous = search.Ready("r0", ready.path, ready.meta)
+    if prior_copy:
+        files.ready = previous
     db = FakeDatabase("r1")
     started = []
     no_threads(monkeypatch, started)
+    failed_calls = []
 
     def fail(*args, **kwargs):
+        failed_calls.append(reason)
         raise RuntimeError("private error")
+
+    def current_or_503():
+        if prior_copy:
+            assert files.current(db) is previous
+            assert (
+                search.filings(
+                    previous,
+                    q="Adams",
+                    year=2026,
+                    doctype="all",
+                    pdf_only=False,
+                    sort="date",
+                    page=1,
+                )["total"]
+                == 1
+            )
+        else:
+            with pytest.raises(HTTPException) as raised:
+                files.current(db)
+            assert raised.value.status_code == 503
+            assert "private error" not in str(raised.value.detail)
 
     with monkeypatch.context() as isolated:
         if reason == "grant":
@@ -817,13 +849,98 @@ def test_loading_can_retry_after_failed_start(monkeypatch, tmp_path, reason):
             isolated.setattr(
                 search.threading, "Thread", lambda **kwargs: SimpleNamespace(start=fail)
             )
-        with pytest.raises(RuntimeError):
-            files.current(db)
+        current_or_503()
+        current_or_503()
+    assert failed_calls == [reason]
     assert files.loading is None and files.failed == "RuntimeError"
-    with pytest.raises(HTTPException) as raised:
-        files.current(db)
-    assert raised.value.status_code == 503 and started == ["r1"]
+
+    now[0] += 31
+    current_or_503()
+    assert started == ["r1"] and files.loading == "r1"
+    assert files.failed == "RuntimeError"
+
+    release = db.release()
+    release.sqlite_sha256 = search._digest(ready.path)
+    copyfile(ready.path, tmp_path / f"{release.sqlite_sha256}.sqlite")
+    files._load(release, store=None)
+    assert files.current(db).release_id == "r1"
     assert files.failed is None
+
+
+def test_interrupted_replacement_is_not_restarted_by_every_reader(
+    monkeypatch, tmp_path
+):
+    now = [0.0]
+    files = search.SearchFiles(tmp_path, clock=lambda: now[0])
+    files.ready = search.Ready("r0", tmp_path / "r0.sqlite", {})
+    db = FakeDatabase("r1")
+    started = []
+    no_threads(monkeypatch, started)
+
+    def missing(*args):
+        raise OSError("private response")
+
+    monkeypatch.setattr(search, "_download", missing)
+    assert files.current(db).release_id == "r0"
+    files._load(db.release(), store=None)
+    assert files.failed == "OSError"
+    assert files.current(db).release_id == "r0" and started == ["r1"]
+    now[0] += 31
+    assert files.current(db).release_id == "r0" and started == ["r1", "r1"]
+    assert files.failed == "OSError"
+
+
+def test_a_verified_rollback_resolves_the_replacement_failure(monkeypatch, tmp_path):
+    now = [0.0]
+    files = search.SearchFiles(tmp_path, clock=lambda: now[0])
+    files.ready = search.Ready("r0", tmp_path / "r0.sqlite", {})
+    db = FakeDatabase("r1")
+    started = []
+    no_threads(monkeypatch, started)
+
+    def missing(*args):
+        raise OSError("private response")
+
+    monkeypatch.setattr(search, "_download", missing)
+    assert files.current(db).release_id == "r0"
+    files._load(db.release(), store=None)
+    assert files.failed == "OSError"
+    db.release_id = "r0"
+    now[0] += 31
+    assert files.current(db).release_id == "r0"
+    assert files.failed is None and started == ["r1"]
+
+
+def test_old_file_cleanup_cannot_clear_a_new_release_claim(
+    monkeypatch, tmp_path, ready
+):
+    from shutil import copyfile
+
+    now = [0.0]
+    files = search.SearchFiles(tmp_path, clock=lambda: now[0])
+    files.ready = search.Ready("r0", ready.path, ready.meta)
+    db = FakeDatabase("r1")
+    started = []
+    no_threads(monkeypatch, started)
+    assert files.current(db).release_id == "r0"
+    release = db.release()
+    release.sqlite_sha256 = search._digest(ready.path)
+    copyfile(ready.path, tmp_path / f"{release.sqlite_sha256}.sqlite")
+
+    original_unlink = Path.unlink
+
+    def cleanup(path, *args, **kwargs):
+        if path != ready.path:
+            return original_unlink(path, *args, **kwargs)
+        now[0] += 31
+        db.release_id = "r2"
+        assert files.current(db).release_id == "r1"
+        raise PermissionError("could not remove old file")
+
+    monkeypatch.setattr(Path, "unlink", cleanup)
+    files._load(release, store=None)
+    assert started == ["r1", "r2"]
+    assert files.loading == "r2" and files.failed is None
 
 
 def test_replacement_does_not_race_an_unfinished_download(monkeypatch, tmp_path):

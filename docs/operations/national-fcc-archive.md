@@ -165,7 +165,9 @@ counts disagree, the index falls more than 2 Eastern days behind, or pending PDF
 checks have a saved update date more than 2 UTC days old. Failure to run this check
 has its own alert. These checks cannot prove an individual PDF opens. Check the
 grant renewal job, inventory and search runs, then retry a member search after
-access returns. A failed start releases the download slot for the next request.
+access returns. A failed start releases the download slot. A request after 30 seconds can retry.
+Authorized readers keep the previous verified search until the new one loads.
+Without a verified copy, search returns a temporary error.
 An access failure never widens permissions.
 
 ### How the file is arranged

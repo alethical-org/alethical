@@ -36,6 +36,7 @@ PAGE_SIZE = 25
 PREVIEW_SIZE = 5
 MAX_PAGE = 100_000
 RELEASE_TTL_SECONDS = 30.0
+LOAD_RETRY_SECONDS = 30.0
 SERVICE_LABEL = {
     "TV": "TV",
     "FM": "FM radio",
@@ -72,6 +73,7 @@ class SearchFiles:
         self.ready: Ready | None = None
         self.loading: str | None = None
         self.failed: str | None = None
+        self.retry_not_before = 0.0
         self.release = None
         self.release_read_at: float | None = None
 
@@ -103,29 +105,41 @@ class SearchFiles:
         with self.lock:
             ready = self.ready
             if ready is not None and ready.release_id == release.release_id:
+                # A rollback can make the verified copy current again.
+                self.failed = None
+                self.retry_not_before = 0.0
                 return ready
             # One writer at a time. A failed grant lookup or thread start never
             # reaches _load, so it must release its own claim for the next try.
-            if self.loading is None:
+            if self.loading is None and self.clock() >= self.retry_not_before:
                 self.loading = release.release_id
-                self.failed = None
                 try:
                     store = _member_store(db)
                     threading.Thread(
                         target=self._load, args=(release, store), daemon=True
                     ).start()
                 except Exception as error:
-                    self.loading = None
-                    self.failed = type(error).__name__
-                    raise
+                    self._record_load_failure(error)
+            loading = self.loading is not None
         if ready is not None:
             return ready
+        if not loading:
+            raise problem_exception(
+                503, "Search unavailable", "Filings could not be loaded. Try again."
+            )
         raise problem_exception(
             503,
             "Search is starting",
             "Filings are loading. Try again in a moment.",
             type_slug="search-loading",
         )
+
+    def _record_load_failure(self, error: Exception) -> None:
+        # Called with the lock held. Keep the failure visible until verified
+        # bytes are served, and bound retries triggered by reader traffic.
+        self.loading = None
+        self.failed = type(error).__name__
+        self.retry_not_before = self.clock() + LOAD_RETRY_SECONDS
 
     def _load(self, release, store) -> None:
         try:
@@ -139,19 +153,27 @@ class SearchFiles:
             meta = _meta(target)
             if meta.get("format") != FORMAT:
                 raise ValueError("The search file has a format this server cannot read")
-            with self.lock:
-                previous = self.ready
-                self.ready = Ready(release.release_id, target, meta)
-                self.loading = None
-            if previous and previous.path != target:
-                previous.path.unlink(missing_ok=True)
         except Exception as error:  # noqa: BLE001 - reported, the old copy keeps serving
             log.warning(
                 "National FCC search file did not load: %s", type(error).__name__
             )
             with self.lock:
-                self.loading = None
-                self.failed = type(error).__name__
+                self._record_load_failure(error)
+            return
+        with self.lock:
+            previous = self.ready
+            self.ready = Ready(release.release_id, target, meta)
+            self.loading = None
+            self.failed = None
+            self.retry_not_before = 0.0
+        if previous and previous.path != target:
+            try:
+                previous.path.unlink(missing_ok=True)
+            except OSError as error:
+                log.warning(
+                    "Old national FCC search file could not be removed: %s",
+                    type(error).__name__,
+                )
 
 
 def _member_store(db):
