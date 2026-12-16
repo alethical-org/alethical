@@ -346,6 +346,10 @@ async def test_hosted_readback_is_separate_and_survives_errors(monkeypatch):
     monkeypatch.setattr(record_refresh, "enabled_families", lambda: {"legislative"})
     monkeypatch.setattr(delivery, "delivery_problems", read)
     monkeypatch.setattr(alarm, "observe", lambda **kw: set())
+    # The independent TV check can report a problem during a reader outage.
+    monkeypatch.setattr(
+        alarm, "national_fcc_problems", lambda now: {"national-fcc-access"}
+    )
     monkeypatch.setattr(
         alarm,
         "capture_operational_error",
@@ -367,7 +371,11 @@ async def test_hosted_readback_is_separate_and_survives_errors(monkeypatch):
     count = len(calls)
     await asyncio.sleep(0.04)
     assert len(calls) == count
-    assert sent == ["delivery-unavailable", "bill-search-http"]
+    assert sorted(sent) == [
+        "bill-search-http",
+        "delivery-unavailable",
+        "national-fcc-access",
+    ]
 
 
 def test_real_public_bill_probes_require_fields_the_sites_display(client):

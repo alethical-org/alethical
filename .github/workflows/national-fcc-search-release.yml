@@ -1,7 +1,11 @@
 name: Publish the Alethical.AI national FCC search
 on:
   schedule:
-    - cron: "41 5,17 * * *"
+    - cron: "41 17 * * *"
+  workflow_run:
+    workflows: ["Keep the national FCC filing inventory current"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -12,7 +16,15 @@ concurrency:
 
 jobs:
   release:
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    # Build from the default branch and private storage only. Never load a
+    # triggering run's checkout, cache or artifacts.
+    if: >-
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'schedule' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.head_branch == github.event.repository.default_branch))
     runs-on: ubuntu-latest
     environment: production-keys
     timeout-minutes: 180
