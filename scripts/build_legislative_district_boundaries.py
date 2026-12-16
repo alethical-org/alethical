@@ -26,6 +26,16 @@ SOURCE_SHA256 = {
     "house": "bdd58e070e39282cee12f54579d3d6fe3e3f48ac7a0373b8f280403b87f60c25",
     "senate": "2e888ad3afa8eee91cc4c6257ffe68895ffa98d99b20219dc8b79b454c09a546",
 }
+#: Re-encoded official downloads whose every district matched the approved map
+#: within GEOMETRY_TOLERANCE_DEGREES (alethical/pipeline/supporting_source_checks.py).
+#: The map check treats them as unchanged. This builder still rebuilds only from
+#: the approved EPSG:26915 downloads above; these copies add no new boundary.
+#: House L2023_0hse.zip (GeoJSON longitude/latitude, no declared CRS): all 134
+#: districts matched exactly on December 15, 2026. The Senate re-encoding is not
+#: listed: districts 3 and 8 differ from the approved map.
+VERIFIED_REENCODED_SHA256 = {
+    "house": ("cccc70e2fd1f26c49ecc0fc24f9dbf5fad5ee0134abc59b68b94a38bb61db50e",),
+}
 
 
 def _canonical_district_code(value: object) -> str:

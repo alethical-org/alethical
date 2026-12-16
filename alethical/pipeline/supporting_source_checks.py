@@ -7,6 +7,7 @@ map, election, candidate identity, or ZIP reference. No visitor address is used.
 from __future__ import annotations
 
 import calendar
+import gzip
 import hashlib
 import io
 import json
@@ -16,6 +17,7 @@ import zipfile
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import Callable
 from urllib.parse import urljoin, urlsplit
 
@@ -25,6 +27,19 @@ MAP_INDEX = "https://gis.lcc.mn.gov/html/download.html"
 BALLOT_HOME = "https://myballotmn.sos.mn.gov/"
 HUD_INDEX = "https://www.huduser.gov/portal/datasets/usps_crosswalk.html"
 MAX_BYTES = 20_000_000
+#: The approved House and Senate boundaries, as the reviewed importer built them
+#: from the approved EPSG:26915 downloads: longitude/latitude, rounded to 7 places.
+HELD_MAP = (
+    Path(__file__).resolve().parents[1]
+    / "api/data/legislative_districts_2022.geojson.gz"
+)
+#: Largest distance, in degrees, any point of a district may sit from the approved
+#: boundary (and the reverse) for a re-encoded download to count as the same map.
+#: 0.000001 degrees is about 11 cm north-south and 8 cm east-west in Minnesota. The
+#: approved copy is rounded to 0.0000001 degrees and a reprojection moves a point
+#: by far less, so an identical boundary passes; moving any boundary by a parcel,
+#: a street or even a metre fails.
+GEOMETRY_TOLERANCE_DEGREES = 1e-6
 
 
 @dataclass
@@ -190,13 +205,84 @@ def map_payload(body: bytes, chamber: str) -> dict:
     return payload
 
 
+def held_map_features(path: Path = HELD_MAP) -> dict[str, dict[str, dict]]:
+    """The approved boundaries by chamber and district code."""
+    with gzip.open(path) as source:
+        payload = json.load(source)
+    held: dict[str, dict[str, dict]] = {"house": {}, "senate": {}}
+    for feature in payload["features"]:
+        properties = feature["properties"]
+        held[properties["chamber"]][properties["district"]] = feature["geometry"]
+    return held
+
+
+def compare_geometry(payload: dict, held: dict[str, dict]) -> dict:
+    """Compare every district of a download with the approved boundary.
+
+    An EPSG:26915 download is projected to longitude/latitude first, exactly as
+    the reviewed importer does. Every district must be present on both sides and
+    within GEOMETRY_TOLERANCE_DEGREES; a partial match is never a match.
+    """
+    from shapely.geometry import shape
+    from shapely.ops import transform
+
+    project = None
+    if payload.get("crs", {}).get("properties", {}).get("name") == "EPSG:26915":
+        from pyproj import Transformer
+
+        project = Transformer.from_crs(
+            "EPSG:26915", "EPSG:4326", always_xy=True
+        ).transform
+    downloaded = {}
+    for feature in payload["features"]:
+        raw = str(feature["properties"]["DISTRICT"]).upper()
+        match = re.fullmatch(r"0*(\d{1,2})([AB]?)", raw)
+        geometry = shape(feature["geometry"])
+        downloaded[f"{int(match[1])}{match[2]}"] = (
+            transform(project, geometry) if project else geometry
+        )
+    differing = {}
+    for code in sorted(set(held) | set(downloaded), key=_district_order):
+        if code not in held or code not in downloaded:
+            differing[code] = None
+            continue
+        distance = shape(held[code]).hausdorff_distance(downloaded[code])
+        if not distance <= GEOMETRY_TOLERANCE_DEGREES:
+            differing[code] = round(distance, 7)
+    return {
+        "districts_compared": len(held),
+        "differing_districts": list(differing),
+        "largest_difference_degrees": {
+            code: distance for code, distance in differing.items()
+        },
+        "tolerance_degrees": GEOMETRY_TOLERANCE_DEGREES,
+    }
+
+
+def _district_order(code: str) -> tuple[int, str]:
+    match = re.fullmatch(r"(\d+)([AB]?)", code)
+    return (int(match[1]), match[2]) if match else (0, code)
+
+
 def check_maps(
-    approved_hashes: dict[str, str], fetch: Callable = fetch_public
+    approved_hashes: dict[str, str],
+    fetch: Callable = fetch_public,
+    *,
+    verified_hashes: dict[str, tuple[str, ...]] | None = None,
+    held: dict[str, dict[str, dict]] | None = None,
 ) -> list[CheckResult]:
+    """Compare each chamber's download with the approved map.
+
+    Matching bytes, or bytes already proven geometry-identical, are unchanged.
+    Other bytes are compared district by district; only a download whose every
+    district matches counts as a re-encoding. Any difference keeps the review
+    hold and names the districts, because a boundary change is a person's call.
+    """
     try:
         links = current_map_links(fetch(MAP_INDEX))
     except (SourceUnavailable, ValueError, UnicodeError) as error:
         return [CheckResult("district-map-index", "unavailable", str(error))]
+    verified_hashes = verified_hashes or {}
     results = []
     for chamber, url in links.items():
         try:
@@ -204,24 +290,45 @@ def check_maps(
             body = fetch(url)
             payload = map_payload(body, chamber)
             digest = hashlib.sha256(body).hexdigest()
-            changed = digest != approved_hashes[chamber]
-            results.append(
-                CheckResult(
-                    f"district-map-{chamber}",
-                    "review_required" if changed else "unchanged",
-                    "Official download differs from the reviewed copy; compare geometry before replacing the map"
-                    if changed
-                    else "Official download matches the reviewed copy",
-                    {
-                        "url": url,
-                        "sha256": digest,
-                        "approved_sha256": approved_hashes[chamber],
-                        "districts": len(payload["features"]),
-                        "coordinate_system": payload.get("crs", {})
-                        .get("properties", {})
-                        .get("name", "GeoJSON longitude/latitude"),
-                    },
+            evidence = {
+                "url": url,
+                "sha256": digest,
+                "approved_sha256": approved_hashes[chamber],
+                "districts": len(payload["features"]),
+                "coordinate_system": payload.get("crs", {})
+                .get("properties", {})
+                .get("name", "GeoJSON longitude/latitude"),
+            }
+            if digest == approved_hashes[chamber]:
+                status, detail = (
+                    "unchanged",
+                    "Official download matches the reviewed copy",
                 )
+            elif digest in verified_hashes.get(chamber, ()):
+                status, detail = (
+                    "unchanged",
+                    "Official download is a re-encoding already proven to match the reviewed map",
+                )
+            else:
+                if held is None:
+                    held = held_map_features()
+                comparison = compare_geometry(payload, held[chamber])
+                evidence["geometry"] = comparison
+                if comparison["differing_districts"]:
+                    status = "review_required"
+                    detail = (
+                        "Official download differs from the reviewed map in districts "
+                        + ", ".join(comparison["differing_districts"])
+                        + "; a person decides whether the boundary changed"
+                    )
+                else:
+                    status = "unchanged"
+                    detail = (
+                        f"Official download is re-encoded; all {comparison['districts_compared']} "
+                        "districts match the reviewed map within the tolerance"
+                    )
+            results.append(
+                CheckResult(f"district-map-{chamber}", status, detail, evidence)
             )
         except (SourceUnavailable, ValueError, KeyError, zipfile.BadZipFile) as error:
             results.append(

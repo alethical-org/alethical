@@ -29,9 +29,15 @@ issues. A successful source check is not a new publication date.
 - Maps: weekly. Read the official LCC download index, then the latest named House
   and Senate GeoJSON archives. Compare the bytes with the importer's approved
   hashes, require the complete unique 134 House and 67 Senate district codes,
-  valid shapes and a recognized coordinate system. Changed files need a geometry
-  comparison and reviewed import. Neither matching row counts nor a new timestamp
-  proves a safe map replacement.
+  valid shapes and a recognized coordinate system. Changed bytes get a geometry
+  comparison with the reviewed map (`alethical/api/data/legislative_districts_2022.geojson.gz`,
+  the approved EPSG:26915 downloads projected to longitude/latitude): every district
+  must lie within `GEOMETRY_TOLERANCE_DEGREES` (0.000001 degrees, about 11 cm) of
+  its reviewed boundary, in both directions, for the download to count as a
+  re-encoding. Any differing or missing district keeps review and is named in the
+  finding. A proven re-encoding is listed in `VERIFIED_REENCODED_SHA256` so it is not
+  recompared; the importer still builds only from the approved downloads. Neither
+  matching row counts nor a new timestamp proves a safe map replacement.
 - Candidates: daily. Read the public MyBallot application and its main script,
   requiring the street and polling-place request contract used by Alethical.
   Warn 60 days before the approved election ends and continue warning after it.

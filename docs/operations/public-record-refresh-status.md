@@ -100,8 +100,10 @@ Gaps readers can see today:
    December 8, 2026. 15 newer copies, the newest started December 15 at 18:35 UTC, are
    held back because a quality check fails: a filer that had published figures would lose
    them. Payment rows are not affected.
-3. **District maps await review.** Both official downloads differ from the reviewed
-   copy, so nothing replaced it. The map check publishes nothing until a person approves.
+3. **The Senate district map awaits review.** The LCC now serves both maps re-encoded as
+   GeoJSON longitude/latitude. All 134 House districts match the reviewed map, so the
+   House file is accepted. Senate districts 3 and 8 differ from it, so the reviewed map
+   stays in place and the check holds for a person. The map check publishes nothing.
 
 ### Incident snapshot: December 15, 2026
 
@@ -467,8 +469,9 @@ so nothing is shown. It covers 2022–2025: 828 collected, 46 unavailable. Check
 | What we hold | The reviewed House (134 districts) and Senate (67 districts) boundary copies |
 | Official source | The [Legislative Coordinating Commission GIS downloads](https://gis.lcc.mn.gov/html/download.html) |
 | How often we check | Hourly for new releases; a full comparison daily |
-| Stops for a person | Always. A replacement map is not published until a person reviews it; the last finding reads published: false |
-| Gap | Both current downloads differ from the reviewed copy (gap 3 above) |
+| Re-encoded files | A download whose bytes differ from the reviewed copy is compared district by district with the reviewed map, after projecting to longitude/latitude. It counts as the same map only when every district (all 134 House or all 67 Senate) lies within 0.000001 degrees of the reviewed boundary, about 11 cm; that absorbs the 7-place rounding of the reviewed copy and nothing larger. A proven re-encoding is pinned in `VERIFIED_REENCODED_SHA256` (`scripts/build_legislative_district_boundaries.py`) |
+| Stops for a person | When any district differs. The finding names the districts; a boundary change is a person's decision, and no replacement map is published automatically |
+| Gap | Senate districts 3 and 8 differ from the reviewed map (gap 3 above) |
 | Check | `maps-discovery`, `maps` |
 
 ### ZIP references

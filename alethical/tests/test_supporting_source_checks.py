@@ -68,10 +68,165 @@ def test_maps_compare_both_downloads_and_stage_changed_bytes():
         "unchanged",
     ]
     approved["house"] = "old-reviewed-hash"
-    results = checks.check_maps(approved, fetch)
+    # The toy EPSG:26915 shapes are nowhere near the approved boundaries.
+    results = checks.check_maps(approved, fetch, held=lonlat_held())
     assert results[0].status == "review_required"
     assert results[0].evidence["districts"] == 134
     assert results[1].evidence["districts"] == 67
+
+
+HOUSE_CODES = [f"{n}{letter}" for n in range(1, 68) for letter in "AB"]
+SENATE_CODES = [str(n) for n in range(1, 68)]
+
+
+def square(index, *, shift=0.0):
+    west = -95 + index * 0.02 + shift
+    return {
+        "type": "Polygon",
+        "coordinates": [
+            [
+                [west, 45],
+                [west + 0.01, 45],
+                [west + 0.01, 45.01],
+                [west, 45.01],
+                [west, 45],
+            ]
+        ],
+    }
+
+
+def lonlat_held(shift=None):
+    shift = shift or {}
+    return {
+        chamber: {
+            code: square(i, shift=shift.get(code, 0.0)) for i, code in enumerate(codes)
+        }
+        for chamber, codes in (("house", HOUSE_CODES), ("senate", SENATE_CODES))
+    }
+
+
+def lonlat_zip(chamber, *, shift=None):
+    """A re-encoded download: GeoJSON longitude/latitude with no declared CRS."""
+    shift = shift or {}
+    codes = HOUSE_CODES if chamber == "house" else SENATE_CODES
+    payload = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "properties": {"DISTRICT": code.zfill(2)},
+                "geometry": square(i, shift=shift.get(code, 0.0)),
+            }
+            for i, code in enumerate(codes)
+        ],
+    }
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w") as archive:
+        archive.writestr("L2023_0hse.geojson", json.dumps(payload))
+    return output.getvalue()
+
+
+def map_fetch(bodies):
+    return lambda url: (
+        index()
+        if url == checks.MAP_INDEX
+        else bodies["house" if "hse" in url else "senate"]
+    )
+
+
+def test_reencoded_map_with_identical_districts_is_unchanged():
+    bodies = {"house": lonlat_zip("house"), "senate": lonlat_zip("senate")}
+    # Smaller than the rounding the approved copy already carries.
+    bodies["senate"] = lonlat_zip("senate", shift={"5": 4e-7})
+    results = checks.check_maps(
+        {"house": "approved-old", "senate": "approved-old"},
+        map_fetch(bodies),
+        held=lonlat_held(),
+    )
+    assert [r.status for r in results] == ["unchanged", "unchanged"]
+    assert "all 134 districts match" in results[0].detail
+    assert results[1].evidence["geometry"]["differing_districts"] == []
+
+
+def test_one_moved_district_keeps_the_review_hold_and_names_it():
+    bodies = {
+        "house": lonlat_zip("house", shift={"12B": 0.001}),
+        "senate": lonlat_zip("senate", shift={"3": 0.5, "8": 2e-6}),
+    }
+    results = checks.check_maps(
+        {"house": "approved-old", "senate": "approved-old"},
+        map_fetch(bodies),
+        held=lonlat_held(),
+    )
+    assert [r.status for r in results] == ["review_required", "review_required"]
+    assert results[0].evidence["geometry"]["differing_districts"] == ["12B"]
+    assert results[1].evidence["geometry"]["differing_districts"] == ["3", "8"]
+    assert "districts 3, 8" in results[1].detail
+
+
+def test_a_partial_match_is_never_accepted():
+    held = lonlat_held()
+    # The approved map lacks a district the download has: not a match.
+    del held["senate"]["67"]
+    comparison = checks.compare_geometry(
+        json.loads(
+            zipfile.ZipFile(io.BytesIO(lonlat_zip("senate"))).read("L2023_0hse.geojson")
+        ),
+        held["senate"],
+    )
+    assert comparison["differing_districts"] == ["67"]
+
+
+def test_epsg26915_download_is_projected_before_comparing():
+    from pyproj import Transformer
+
+    to_lonlat = Transformer.from_crs("EPSG:26915", "EPSG:4326", always_xy=True)
+    ring = [[400000, 5000000], [401000, 5000000], [401000, 5001000], [400000, 5000000]]
+    held = {
+        "1": {
+            "type": "Polygon",
+            "coordinates": [
+                [[round(v, 7) for v in to_lonlat.transform(x, y)] for x, y in ring]
+            ],
+        }
+    }
+    payload = {
+        "crs": {"properties": {"name": "EPSG:26915"}},
+        "features": [
+            {
+                "properties": {"DISTRICT": "01"},
+                "geometry": {"type": "Polygon", "coordinates": [ring]},
+            }
+        ],
+    }
+    assert checks.compare_geometry(payload, held)["differing_districts"] == []
+    payload["features"][0]["geometry"]["coordinates"][0][1] = [401020, 5000000]
+    assert checks.compare_geometry(payload, held)["differing_districts"] == ["1"]
+
+
+def test_a_proven_reencoding_skips_the_comparison():
+    bodies = {"house": lonlat_zip("house"), "senate": lonlat_zip("senate")}
+    digest = hashlib.sha256(bodies["house"]).hexdigest()
+
+    class Untouchable(dict):
+        def __getitem__(self, key):
+            raise AssertionError("compared a proven re-encoding")
+
+    results = checks.check_maps(
+        {
+            "house": "approved-old",
+            "senate": hashlib.sha256(bodies["senate"]).hexdigest(),
+        },
+        map_fetch(bodies),
+        verified_hashes={"house": (digest,)},
+        held=Untouchable(),
+    )
+    assert [r.status for r in results] == ["unchanged", "unchanged"]
+
+
+def test_held_map_has_every_approved_district():
+    held = checks.held_map_features()
+    assert sorted(held["house"]) == sorted(HOUSE_CODES)
+    assert sorted(held["senate"]) == sorted(SENATE_CODES)
 
 
 def test_missing_map_district_is_failure_not_new_release():

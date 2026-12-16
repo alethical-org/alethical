@@ -26,9 +26,14 @@ def main() -> int:
     today = datetime.now(timezone.utc).date()
     results = []
     if args.source in ("maps", "all"):
-        from scripts.build_legislative_district_boundaries import SOURCE_SHA256
+        from scripts.build_legislative_district_boundaries import (
+            SOURCE_SHA256,
+            VERIFIED_REENCODED_SHA256,
+        )
 
-        results.extend(check_maps(SOURCE_SHA256))
+        results.extend(
+            check_maps(SOURCE_SHA256, verified_hashes=VERIFIED_REENCODED_SHA256)
+        )
     if args.source in ("candidates", "all"):
         from alethical.api.services.candidate_lookup import SUPPORTED_ELECTION
 
