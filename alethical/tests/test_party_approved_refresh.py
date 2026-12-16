@@ -120,6 +120,96 @@ def test_daily_turn_supersedes_edition_even_if_pdf_is_unavailable_then_retries(
     assert sorted(finance_db.scalars(select(ApprovedReport.amendment))) == [0, 3]
 
 
+def test_posted_edition_gets_a_turn_ahead_of_placeholders(finance_db, monkeypatch):
+    from dataclasses import replace
+
+    from alethical.pipeline.party_approved_index import record_catalogue
+
+    future = replace(ORIGINAL, report_type="A", amendment=None)
+    record_catalogue(
+        finance_db,
+        payer=ORIGINAL.payer,
+        year=ORIGINAL.year,
+        checked_at=NOW,
+        editions=[future, ORIGINAL],
+        batch=uuid4(),
+    )
+    finance_db.commit()
+    entries = [
+        CatalogueReport(
+            e.payer,
+            e.year,
+            e.report_type,
+            e.report_type,
+            e.cutoff,
+            e.special,
+            e.amendment,
+            None,
+            None,
+        )
+        for e in (future, ORIGINAL)
+    ]
+    monkeypatch.setattr(
+        refresh,
+        "eligible_cohorts",
+        lambda *_: (set(), {(ORIGINAL.payer, ORIGINAL.year)}),
+    )
+    monkeypatch.setattr(index, "fetch_catalogue", lambda *_: (None, entries, []))
+    calls = []
+
+    def get_pdf(_http, **form):
+        calls.append(form["report_type"])
+        return SimpleNamespace(body=b"original"), index.DocumentOutcome.served, ""
+
+    monkeypatch.setattr(index, "fetch_document", get_pdf)
+    monkeypatch.setattr(index, "parse_pdf", lambda *a, **kw: parse())
+    turn = refresh.refresh_party_approved(finance_db, lease=LEASE, now=NOW)
+    assert calls == [ORIGINAL.report_type]
+    assert turn.published == 1
+    assert refresh.missing_periods(finance_db, ORIGINAL.payer, ORIGINAL.year) == ["A"]
+    assert any("missing editions in periods A" in item for item in turn.missing)
+
+
+def test_exact_independent_release_clears_stale_pending_period(finance_db, monkeypatch):
+    from dataclasses import replace
+
+    from alethical.pipeline.party_approved_index import record_catalogue
+
+    key = f"{ORIGINAL.payer}/{ORIGINAL.year}"
+    advertised = replace(ORIGINAL, amendment=1)
+    record_catalogue(
+        finance_db,
+        payer=ORIGINAL.payer,
+        year=ORIGINAL.year,
+        checked_at=NOW,
+        editions=[advertised],
+        batch=uuid4(),
+    )
+    publish(finance_db, ORIGINAL, parse(), uuid4())
+    finance_db.commit()
+    refresh.state_set(
+        finance_db,
+        refresh.STATE,
+        {
+            key: {
+                "attempt": NOW.isoformat(),
+                "outstanding": "missing editions in periods E",
+                "failed": False,
+            }
+        },
+    )
+    monkeypatch.setattr(refresh, "cohort_order", lambda *_: [])
+    before = refresh.refresh_party_approved(finance_db, lease=LEASE, now=NOW)
+    assert before.missing == [f"{key}: missing editions in periods E"]
+
+    publish(finance_db, advertised, parse(), uuid4())
+    finance_db.commit()
+    after = refresh.refresh_party_approved(finance_db, lease=LEASE, now=NOW)
+    assert not after.missing
+    assert not after.failures
+    assert refresh.state_get(finance_db, refresh.STATE)[key]["outstanding"] == ""
+
+
 def test_budget_counts_retries_and_stops_an_oversized_body():
     import time
     from unittest.mock import Mock
