@@ -81,10 +81,25 @@ def release_at(due_date: date) -> datetime:
     return local.astimezone(UTC)
 
 
-def releases(calendars=CALENDARS) -> list[Release]:
+# Board IE/BQ handbook, p. 39, and Minn. Stat. 10A.20 subd. 2a.
+# Only some local spending triggers these reports. Wake the collector without
+# assigning a filing obligation to any particular committee or candidate.
+LOCAL_REPORT_DUE_DATES = (
+    date(2027, 4, 14),
+    date(2027, 6, 14),
+    date(2027, 7, 26),
+    date(2027, 9, 21),
+    date(2027, 10, 25),
+)
+
+
+def releases(calendars=None) -> list[Release]:
     """Every release the transcribed calendars name, oldest first, 1 per due date."""
     member: dict[date, tuple[str, date]] = {}
     dues: set[date] = set()
+    if calendars is None:
+        calendars = CALENDARS
+        dues.update(LOCAL_REPORT_DUE_DATES)
     for (key, _year), entries in calendars.items():
         for entry in entries:
             dues.add(entry.due_date)
@@ -96,13 +111,13 @@ def releases(calendars=CALENDARS) -> list[Release]:
     ]
 
 
-def latest_release(now: datetime, calendars=CALENDARS) -> Optional[Release]:
+def latest_release(now: datetime, calendars=None) -> Optional[Release]:
     """The newest release at or before ``now``."""
     passed = [r for r in releases(calendars) if r.at <= now]
     return passed[-1] if passed else None
 
 
-def active_release(now: datetime, calendars=CALENDARS) -> Optional[Release]:
+def active_release(now: datetime, calendars=None) -> Optional[Release]:
     """The release whose window holds ``now``, if any."""
     release = latest_release(now, calendars)
     return release if release and now < release.at + RELEASE_WINDOW else None
@@ -111,7 +126,7 @@ def active_release(now: datetime, calendars=CALENDARS) -> Optional[Release]:
 def release_reason(
     now: datetime,
     last_full_refresh_at: Optional[datetime],
-    calendars=CALENDARS,
+    calendars=None,
     *,
     verified_after_run: datetime | None = None,
 ) -> Optional[str]:

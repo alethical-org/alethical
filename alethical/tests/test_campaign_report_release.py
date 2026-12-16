@@ -514,3 +514,27 @@ def test_fresh_amounts_without_matching_filed_report_cannot_stop_checks(
         report.effective_amendment_index = 0
         db.commit()
     assert script.run(connection, START + 121 * MIN)[0]["complete"]
+
+
+@pytest.mark.parametrize("month,day", [(4, 14), (6, 14), (7, 26), (9, 21), (10, 25)])
+def test_2027_conditional_local_reports_request_totals_without_member_claims(
+    connection, month, day
+):
+    due = date(2027, month, day)
+    start = datetime(2027, month, day + 1, 13, tzinfo=UTC)
+    assert rule.active_release(start - MIN) is None
+    assert rule.release_reason(start - MIN, start - MIN) is None
+    assert rule.release_reason(start, start - MIN)
+    assert not rule.release_reason(start, start)
+    assert rule.active_release(start) == rule.Release(due, start)
+    assert runner.jobs(start)["campaign-money"].window_start == start
+    assert "campaign-release" not in runner.jobs(start - MIN)
+    assert rule.active_release(start, calendars={}) is None
+    result, code = script.run(connection, start)
+    assert code == 0 and result["complete"]
+    assert result["member_report"] is None and not result["release_verified"]
+    assert (
+        script.run(connection, start + MIN)[0]["money_requested_at"]
+        == start.isoformat()
+    )
+    assert rule.active_release(start + rule.RELEASE_WINDOW) is None

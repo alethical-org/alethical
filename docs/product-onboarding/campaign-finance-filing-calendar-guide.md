@@ -72,13 +72,15 @@ closing 2026 (due 1 February 2027) and closing 2027 (due 31 January 2028). So fr
 next report due 31 January 2028, instead of "we do not know". 2028 stays unknown until
 its calendar is read.
 
-They are short documents, published once each July, and they do not change. So they are
-**typed into our code by hand**
-([`campaign_finance_filing_calendars.py`](../../alethical/pipeline/campaign_finance_filing_calendars.py)),
-each one recording the web address it was read from and the date it was read. Next
-year's update is an edit to that one file, not a new investigation.
+Each year, check the Board’s latest calendars for changes. Copy each filer’s
+dates, source link and date checked into
+[the filing calendars](../../alethical/pipeline/campaign_finance_filing_calendars.py).
+Also check the [Board handbook, page 39](https://cfrlite.cfb.mn.gov/pdf/publications/handbooks/IE_BQ_handbook.pdf#page=39)
+for conditional local reports. Record those dates separately in
+[the release schedule](../../alethical/pipeline/campaign_report_release.py).
+They start a check for new reports without saying any specific filer owes one.
 
-Every date in it is copied off the document. None is worked out from the others, even
+Copy every date from the source. None is worked out from the others, even
 where the pattern is obvious — a period that begins on 1 January is written down as
 1 January **because the document prints it**, not because we assumed it. One kind of
 filer's period genuinely does not start there, so assuming would eventually print a
@@ -95,6 +97,12 @@ that means February 2, 2027. Publication can take longer.
 The hosted updater marks a full totals check due at the start of each public window,
 even if the Board’s report lists are down or unchanged. A running job keeps its
 place. The new request survives a run that started before the window opened.
+
+The [Board handbook](https://cfrlite.cfb.mn.gov/pdf/publications/handbooks/IE_BQ_handbook.pdf#page=39)
+also lists 5 conditional local reporting dates in 2027. The updater checks
+for new totals at 8 a.m. Central on April 15, June 15, July 27, September 22
+and October 26. These checks do not mark a particular committee as owing
+a report. Confirm the dates against each new calendar before adding a year.
 
 On dates that include legislative candidates, the updater also checks up to 4
 confirmed committees of sitting members per turn. A matching filed report and the
