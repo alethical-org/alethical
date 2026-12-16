@@ -1084,7 +1084,7 @@ def active_release(target: str):
     with engine.connect() as conn:
         row = conn.execute(
             text(
-                "SELECT release_id, saved, unavailable, unchecked"
+                "SELECT release_id, saved, unavailable, unchecked, index_through"
                 " FROM national_fcc_search_release WHERE active"
             )
         ).one_or_none()
@@ -1135,6 +1135,15 @@ def cmd_release(args):
     if current is not None and released_digest(files, current[0]) == inputs["digest"]:
         print(json.dumps({"skipped": "inputs unchanged", "active": current[0]}))
         return
+    if current is not None:
+        _, saved, unavailable, unchecked, through = current
+        rows = inputs["inventory"].get("rows")
+        if inputs["index_through"] < through.isoformat() or (
+            rows is not None and rows < saved + unavailable + unchecked
+        ):
+            raise ValueError(
+                "National inventory is older or smaller than the active search"
+            )
     database = prepare_release(args.target, files, inputs, args.work)
     release_id = "fcc-search-" + datetime.now(UTC).strftime("%Y%m%d%H%M")
     cmd_publish(

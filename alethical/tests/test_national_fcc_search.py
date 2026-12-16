@@ -569,13 +569,40 @@ def release_args(tmp_path):
     )
 
 
+@pytest.mark.parametrize("through, rows", [("2026-11-16", None), ("2026-12-14", 4)])
+def test_smaller_or_older_inventory_stops_before_download(
+    monkeypatch, tmp_path, through, rows
+):
+    files = FakeStore({})
+    inventory = (
+        {"kind": "inventory", "rows": rows}
+        if rows is not None
+        else {"kind": "snapshot"}
+    )
+    inputs = inputs_for(files, inventory=inventory, index_through=through)
+    calls = release_harness(
+        monkeypatch,
+        files,
+        inputs,
+        ("r1", 3, 1, 1, datetime(2026, 12, 13).date()),
+        "older",
+    )
+    with pytest.raises(ValueError, match="inventory"):
+        builder.cmd_release(release_args(tmp_path))
+    assert calls == [] and files.puts == []
+
+
 def test_release_skips_restore_build_and_upload_when_inputs_are_unchanged(
     monkeypatch, tmp_path, capsys
 ):
     files = FakeStore({})
     inputs = inputs_for(files)
     calls = release_harness(
-        monkeypatch, files, inputs, ("r1", 3, 1, 1), inputs["digest"]
+        monkeypatch,
+        files,
+        inputs,
+        ("r1", 3, 1, 1, datetime(2026, 11, 16).date()),
+        inputs["digest"],
     )
     builder.cmd_release(release_args(tmp_path))
     assert calls == [] and files.puts == []
@@ -589,7 +616,13 @@ def test_release_publishes_changed_inputs_even_when_the_counts_are_equal(
     files = FakeStore({})
     inputs = inputs_for(files)
     # Same saved, unavailable and unchecked totals as the active release.
-    calls = release_harness(monkeypatch, files, inputs, ("r1", 3, 1, 1), "older")
+    calls = release_harness(
+        monkeypatch,
+        files,
+        inputs,
+        ("r1", 3, 1, 1, datetime(2026, 11, 16).date()),
+        "older",
+    )
     builder.cmd_release(release_args(tmp_path))
     (_, built), (_, published), (_, activated) = calls
     assert built[2] is inputs

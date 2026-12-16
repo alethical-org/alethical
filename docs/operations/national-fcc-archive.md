@@ -148,6 +148,9 @@ because a full-inventory build needs about 25 GB of scratch space at its peak.
    for and keeps its current copy when the active release has another format. Withdraw by
    activating the previous release the same way.
 
+Before downloading, the automatic job rejects an older inventory date or a
+known inventory count below the active filing count. Saved PDF totals can
+only be compared after building the new file.
 Automatic activation leaves the last verified search in place if the filing or
 saved PDF count falls, either coverage date moves backward, or the counts do
 not reconcile. Check the stored inputs and inventory days before retrying.
