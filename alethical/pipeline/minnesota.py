@@ -1397,6 +1397,45 @@ def _located_paragraphs(fragment: str) -> list[tuple[int, int, str]]:
         position = end
 
 
+# SF 2498 has a citation followed by just an effective date, without
+# a numbered section. Claim only this complete, plain-text shape. No change
+# to the proof format or to previously accepted, section-linked references.
+_DATE_ONLY_LAW = re.compile(
+    r"""<div\s+class=["']repealed_laws["']>\s*"""
+    r"""<p\b[^>]*>(Laws \d{4}, chapter \d+[^<]*)</p>\s*"""
+    r"""(<div\s+class=["']sec_eff_date["']>\s*"""
+    r"""<h2\s+class=["']effective_date["']>EFFECTIVE DATE\.</h2>\s*"""
+    r"""<p>[^<]*\S</p>\s*</div>)\s*</div>""",
+    flags=re.I,
+)
+
+
+def _date_only_session_laws(appendix_html: str):
+    """Use the same spans for saved references and coverage verification."""
+    sections = locate_div_blocks(appendix_html, "bill_section")
+    for wrapper in _outer_div_blocks(appendix_html, "repealed_laws"):
+        start = int(wrapper["start"])
+        if any(
+            int(section["start"]) <= start < int(section["end"]) for section in sections
+        ):
+            continue
+        match = _DATE_ONLY_LAW.fullmatch(str(wrapper["html"]))
+        if not match:
+            continue
+        body = match.group(2)
+        blocks = parse_section_blocks(body)
+        if len(blocks) != 1 or not str(blocks[0].get("text") or "").strip():
+            continue
+        payload = _appendix_reference_payload(
+            reference_kind="repealed_session_law",
+            official_reference=_one_line(normalize_space(match.group(1))),
+            raw_text=normalize_space(body),
+            body_blocks=blocks,
+        )
+        payload["standalone_effective_date"] = True
+        yield start, int(wrapper["end"]), payload
+
+
 def _parse_appendix_references(
     html_text: str,
     *,
@@ -1460,6 +1499,9 @@ def _parse_appendix_references(
                             reference,
                         )
                     )
+
+        for start, _end, payload in _date_only_session_laws(appendix_html):
+            located.append((appendix_start + start, payload))
 
         for section_block in appendix_sections:
             section_html = str(section_block["html"])
@@ -1674,6 +1716,8 @@ def _appendix_block_coverage_complete(
         (int(candidate["start"]), int(candidate["end"]))
         for candidate in appendix_sections
     ]
+    for start, end, _payload in _date_only_session_laws(appendix_html):
+        covered.append((start, end))
     for section in appendix_sections:
         section_start = int(section["start"])
         section_end = int(section["end"])
@@ -1866,7 +1910,21 @@ def replace_bill_version_appendix_references(
         linked_section_id = None
         raw_text: str | None = str(reference.get("raw_text") or "")
         body_blocks = reference.get("body_blocks") or None
-        if reference_kind == "repealed_session_law":
+        if (
+            reference_kind == "repealed_session_law"
+            and reference.get("standalone_effective_date") is True
+        ):
+            if (
+                "linked_section_id_text" in reference
+                or "linked_section_source_order" in reference
+                or not body_blocks
+                or not raw_text.strip()
+                or content_hash(raw_text) != source_hash
+            ):
+                raise MinnesotaIngestionError(
+                    "Bill APPENDIX effective date is incomplete"
+                )
+        elif reference_kind == "repealed_session_law":
             linked_order = int(reference.get("linked_section_source_order") or 0)
             linked_section = section_rows.get(linked_order)
             if (

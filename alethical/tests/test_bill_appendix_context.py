@@ -859,3 +859,80 @@ def test_sf3755_proposed_text_keeps_added_and_carried_forward_roles() -> None:
         hashlib.sha256(str(section["text"]).encode()).hexdigest()
         == hashlib.sha256(str(legacy["text"]).encode()).hexdigest()
     )
+
+
+# SF 2498 (94th Legislature), introduced version. The reference has its
+# own effective date but no numbered section to attach it to.
+_DATE_ONLY = """
+<div class="rlang">
+  <h2 class="title">APPENDIX</h2>
+  <p>Repealed Minnesota Session Laws: 25-03797</p>
+  <div class="repealed_laws">
+    <p style="font-weight: bold">Laws 2023, chapter 57, article 2, section 66 by Laws 2025, chapter 20, section 290; as amended by Laws 2025, First Special Session chapter 4, article 5, section 9</p>
+    <div class="sec_eff_date">
+      <h2 class="effective_date">EFFECTIVE DATE.</h2>
+      <p>This section is effective the day following final enactment.</p>
+    </div>
+  </div>
+</div>
+"""
+
+
+def test_session_law_date_only_has_its_own_checked_text():
+    parsed = parse_bill_text_html(_DATE_ONLY, SOURCE_URL)
+    assert parsed["appendix_parse_complete"]
+    assert not parsed["sections"]
+    (ref,) = parsed["appendix_references"]
+    assert ref["reference_kind"] == "repealed_session_law"
+    assert ref["official_reference"].endswith(
+        "First Special Session chapter 4, article 5, section 9"
+    )
+    assert ref["raw_text"].startswith("EFFECTIVE DATE.")
+    assert ref["raw_text"].endswith("following final enactment.")
+    assert ref["source_hash"] == hashlib.sha256(ref["raw_text"].encode()).hexdigest()
+    with Session(get_engine()) as db:
+        version = schema.BillVersion(
+            bill_id=db.scalar(select(schema.Bill.id).limit(1)),
+            version_code="date-only-test",
+            sequence_number=99,
+            is_current=False,
+        )
+        db.add(version)
+        db.flush()
+        replace_bill_version_prompt_context(db, version, parsed)
+        db.flush()
+        stored = db.scalars(
+            select(schema.BillVersionAppendixReference).where(
+                schema.BillVersionAppendixReference.bill_version_id == version.id
+            )
+        ).one()
+        assert stored.raw_text == ref["raw_text"]
+        assert stored.bill_version_section_id is None
+        assert stored.body_blocks[0]["text"].endswith("following final enactment.")
+        for field, value in (
+            ("raw_text", "changed"),
+            ("linked_section_id_text", "laws.0.1.0"),
+        ):
+            invalid = {**parsed, "appendix_references": [{**ref, field: value}]}
+            with pytest.raises(MinnesotaIngestionError):
+                replace_bill_version_prompt_context(db, version, invalid)
+
+
+@pytest.mark.parametrize(
+    "before,after",
+    [
+        ("Laws 2023", "Unidentified law"),
+        ("<p>This section", "<p>Unknown extra text</p><p>This section"),
+        (
+            "<p>This section is effective the day following final enactment.</p>",
+            "<p> </p>",
+        ),
+        ("sec_eff_date", "unknown"),
+        ("EFFECTIVE DATE.", "APPLICABILITY."),
+        ('<div class="sec_eff_date">', 'Unclaimed text<div class="sec_eff_date">'),
+    ],
+)
+def test_incomplete_date_only_law_stays_unread(before, after):
+    assert not parse_bill_text_html(_DATE_ONLY.replace(before, after), SOURCE_URL)[
+        "appendix_parse_complete"
+    ]
