@@ -573,6 +573,220 @@ def _fixture_vote_html(bill: Bill, legislators: list[Legislator]) -> str:
     return _corrected_house_vote_html(bill.file_number, suffix)
 
 
+@pytest.mark.parametrize("first_members", [0, 2])
+def test_missing_95th_votes_wait_for_complete_membership_and_recover(
+    seed_database: None, monkeypatch: pytest.MonkeyPatch, first_members: int
+) -> None:
+    with Session(get_engine()) as db:
+        bill, action, legislators = _vote_reconciliation_fixture(db)
+        refs = MinnesotaIngestionPipeline(db).seed_reference_data("0952027")
+        session_id = refs["session"].id
+        bill.session_id = session_id
+        bill.bill_key = f"95-2027-HF{bill.file_number}"
+        action.action_at = datetime(2027, 1, 14, tzinfo=UTC)
+        event = db.scalar(
+            select(VoteEvent).where(VoteEvent.bill_action_id == action.id)
+        )
+        assert event is not None
+        db.query(VoteRecord).filter(VoteRecord.vote_event_id == event.id).delete()
+        db.delete(event)
+        bill_stats = db.scalar(select(BillStats).where(BillStats.bill_id == bill.id))
+        assert bill_stats is not None
+        bill_stats.vote_event_count = 0
+        member_stats = LegislatorStats(
+            legislator_id=legislators[0].id, session_id=session_id, vote_record_count=0
+        )
+        db.add(member_stats)
+        db.commit()
+
+        url = f"https://www.house.mn.gov/votes/Details?BillNumber=HF{bill.file_number}&SessionKey=306"
+        html = _fixture_vote_html(bill, legislators).replace("05/11/2026", "01/14/2027")
+        responses = {
+            votes.HOUSE_VOTE_SESSIONS_URL: '<a href="/Votes/Summary/306">2027 - 2028 Regular Session</a>',
+            url: html,
+        }
+        requests = []
+
+        def read(url, **_kwargs):
+            requests.append(url)
+            return responses[url]
+
+        monkeypatch.setattr(votes, "get_text", read)
+
+        def run(*, dry_run=False):
+            return votes.backfill_votes(
+                db,
+                limit=None,
+                dry_run=dry_run,
+                only_missing=True,
+                bill=f"HF{bill.file_number}",
+            )
+
+        def add_service(legislator):
+            earlier = db.scalar(
+                select(LegislatorServicePeriod).where(
+                    LegislatorServicePeriod.legislator_id == legislator.id
+                )
+            )
+            db.add(
+                LegislatorServicePeriod(
+                    legislator_id=legislator.id,
+                    session_id=session_id,
+                    chamber_id=bill.chamber_id,
+                    district_id=earlier.district_id,
+                    period_sequence=1,
+                    is_current=True,
+                )
+            )
+
+        for member in legislators[:first_members]:
+            add_service(member)
+        db.commit()
+        for preview in (False, True):
+            stats = run(dry_run=preview)
+            assert (stats.events_created, stats.records_created) == (0, 0)
+            assert stats.actions_seen == stats.ambiguous_or_missing_names == 1
+            assert (
+                db.scalar(
+                    select(VoteEvent).where(VoteEvent.bill_action_id == action.id)
+                )
+                is None
+            )
+            assert bill_stats.vote_event_count == 0
+
+        for member in legislators[first_members:]:
+            add_service(member)
+        db.commit()
+        # A complete roster does not make a truncated official member list safe.
+        responses[url] = html.replace(
+            f"<td>{legislators[2].full_name.split()[-1]}</td>", "<td></td>"
+        )
+        truncated = run()
+        assert truncated.ambiguous_or_missing_names == 1
+        assert truncated.events_created == 0
+        assert (
+            db.scalar(select(VoteEvent).where(VoteEvent.bill_action_id == action.id))
+            is None
+        )
+
+        responses[url] = html
+        preview = run(dry_run=True)
+        assert (preview.events_created, preview.records_created) == (1, 3)
+        assert (
+            db.scalar(select(VoteEvent).where(VoteEvent.bill_action_id == action.id))
+            is None
+        )
+
+        replace_records = votes._replace_vote_records
+
+        def interrupted(db, event, records, **options):
+            replace_records(db, event, records[:2], **options)
+            db.flush()
+            raise RuntimeError("write interrupted")
+
+        with monkeypatch.context() as fault:
+            fault.setattr(votes, "_replace_vote_records", interrupted)
+            failed = run()
+        assert failed.write_errors == 1
+        assert failed.events_created == failed.records_created == 0
+        assert (
+            db.scalar(select(VoteEvent).where(VoteEvent.bill_action_id == action.id))
+            is None
+        )
+        assert bill_stats.vote_event_count == 0
+
+        saved = run()
+        assert (saved.events_created, saved.records_created) == (1, 3)
+        event = db.scalar(
+            select(VoteEvent).where(VoteEvent.bill_action_id == action.id)
+        )
+        assert event is not None
+        assert (event.yes_count, event.no_count, event.occurred_at) == (
+            2,
+            1,
+            action.action_at,
+        )
+        assert event.official_url == url
+        assert [
+            (r.legislator_id, r.vote_value)
+            for r in db.scalars(
+                select(VoteRecord)
+                .where(VoteRecord.vote_event_id == event.id)
+                .order_by(VoteRecord.sort_order)
+            )
+        ] == [
+            (legislators[0].id, VoteValue.yes),
+            (legislators[2].id, VoteValue.yes),
+            (legislators[1].id, VoteValue.no),
+        ]
+        assert bill_stats.vote_event_count == 1
+        assert member_stats.vote_record_count == 1
+        assert run().actions_seen == 0
+        assert requests == [votes.HOUSE_VOTE_SESSIONS_URL, url] * 6
+
+
+def test_rechecking_historical_vote_keeps_a_saved_abstention(
+    seed_database: None,
+) -> None:
+    with Session(get_engine()) as db:
+        bill, action, legislators = _vote_reconciliation_fixture(db)
+        event = db.scalar(
+            select(VoteEvent).where(VoteEvent.bill_action_id == action.id)
+        )
+        assert event is not None
+        extra = db.scalar(
+            select(Legislator)
+            .where(Legislator.id.not_in([member.id for member in legislators]))
+            .limit(1)
+        )
+        assert extra is not None
+        abstention = VoteRecord(
+            vote_event_id=event.id,
+            legislator_id=extra.id,
+            vote_value=VoteValue.abstain,
+            sort_order=4,
+        )
+        db.add(abstention)
+        db.commit()
+        old_event_id, abstention_id = event.id, abstention.id
+
+        html = _fixture_vote_html(bill, legislators).replace(
+            "<a>1234</a>", "<a>1235</a>"
+        )
+        incomplete = html.replace(
+            f"<td>{legislators[2].full_name.split()[-1]}</td>", "<td></td>"
+        )
+        for body, accepted in ((incomplete, False), (html, True)):
+            stats = votes.backfill_votes(
+                db,
+                limit=None,
+                dry_run=False,
+                bill=f"HF{bill.file_number}",
+                source_session=_StaticSourceSession(body),
+            )
+            assert stats.events_created == int(accepted)
+            assert stats.ambiguous_or_missing_names == int(not accepted)
+            event = db.scalar(
+                select(VoteEvent).where(VoteEvent.bill_action_id == action.id)
+            )
+            assert event is not None and event.id == old_event_id
+            saved = db.get(VoteRecord, abstention_id)
+            assert saved is not None and saved.vote_value == VoteValue.abstain
+            assert len(event.records) == 4
+        event.motion_text = "Stale wording"
+        db.commit()
+        for outcome in ("updated", "unchanged"):
+            report = reconcile_saved_votes(
+                db,
+                bill_keys=[bill.bill_key],
+                dry_run=False,
+                source_session=_StaticSourceSession(html),
+            )
+            assert len(getattr(report, outcome)) == 1, report
+            assert db.get(VoteRecord, abstention_id) is not None
+            assert len(event.records) == 4
+
+
 def test_reconciliation_replaces_changed_event_and_member_votes_together(
     seed_database: None,
 ) -> None:
@@ -1457,6 +1671,21 @@ def test_95th_house_bill_rejects_old_vote_rows_even_when_number_and_tally_match(
         )
         is None
     )
+    dated = detail.format(year=2027, name="New Member")
+    for bad_date in ("", "<b>Date:</b>02/30/2027"):
+        responses[requested] = dated.replace("<b>Date:</b>02/17/2027", bad_date)
+        assert (
+            votes._source_vote_for_action(
+                action,
+                bill,
+                chamber,
+                source_session=None,
+                house_cache={},
+                senate_cache={},
+            )
+            is None
+        )
+
     responses[requested] = detail.format(year=2027, name="New Member")
     vote = votes._source_vote_for_action(
         action, bill, chamber, source_session=None, house_cache={}, senate_cache={}

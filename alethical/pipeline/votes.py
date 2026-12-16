@@ -16,7 +16,7 @@ from typing import Any, Sequence
 from urllib.parse import urlencode, urlsplit
 
 import requests
-from sqlalchemy import create_engine, delete, func, select
+from sqlalchemy import create_engine, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from alethical.pipeline.http_text import response_text
@@ -1196,7 +1196,8 @@ def _source_vote_for_action(
                 vote
                 for vote in house_cache[url]
                 if (vote.yes_count, vote.no_count) == (yes_count, no_count)
-                and (vote.occurred_at is None or vote.occurred_at.year in years)
+                and vote.occurred_at is not None
+                and vote.occurred_at.year in years
             ],
             action,
             yes_count,
@@ -1367,6 +1368,7 @@ def _saved_vote_signature(event: Any, records: Sequence[Any]) -> tuple[Any, ...]
         tuple(
             (record.legislator_id, record.vote_value)
             for record in sorted(records, key=lambda item: item.sort_order)
+            if record.vote_value in (VoteValue.yes, VoteValue.no)
         ),
     )
 
@@ -1384,9 +1386,20 @@ def _validated_vote_signature(vote: _ValidatedVote) -> tuple[Any, ...]:
 
 
 def _replace_vote_records(
-    db: Session, event: Any, records: Sequence[tuple[Any, VoteValue, int]]
+    db: Session,
+    event: Any,
+    records: Sequence[tuple[Any, VoteValue, int]],
 ) -> None:
-    db.execute(delete(VoteRecord).where(VoteRecord.vote_event_id == event.id))
+    prior = delete(VoteRecord).where(VoteRecord.vote_event_id == event.id)
+    # The parsed source knows who voted yea or nay. Keep an independently
+    # recorded abstention or absence unless the roll call names that voter.
+    prior = prior.where(
+        or_(
+            VoteRecord.vote_value.in_((VoteValue.yes, VoteValue.no)),
+            VoteRecord.legislator_id.in_([member for member, _, _ in records]),
+        )
+    )
+    db.execute(prior)
     for legislator_id, value, sort_order in records:
         db.add(
             VoteRecord(
@@ -1415,27 +1428,35 @@ def _refresh_vote_counts(
             )
             or 0
         )
-    for legislator_id in affected_legislator_ids:
-        stats = db.scalar(
-            select(schema.LegislatorStats).where(
-                schema.LegislatorStats.legislator_id == legislator_id,
-                schema.LegislatorStats.session_id == session_id,
-            )
+    if not affected_legislator_ids:
+        return
+    # A full House vote can touch 134 members. Lock in the same order across
+    # actions, then recount once for the session after preceding writers commit.
+    stats_rows = db.scalars(
+        select(schema.LegislatorStats)
+        .where(
+            schema.LegislatorStats.legislator_id.in_(affected_legislator_ids),
+            schema.LegislatorStats.session_id == session_id,
         )
-        if stats is not None:
-            stats.vote_record_count = int(
-                db.scalar(
-                    select(func.count())
-                    .select_from(VoteRecord)
-                    .join(VoteEvent, VoteEvent.id == VoteRecord.vote_event_id)
-                    .join(Bill, Bill.id == VoteEvent.bill_id)
-                    .where(
-                        VoteRecord.legislator_id == legislator_id,
-                        Bill.session_id == session_id,
-                    )
-                )
-                or 0
+        .order_by(schema.LegislatorStats.legislator_id)
+        .with_for_update()
+    ).all()
+    counts = dict(
+        db.execute(
+            select(VoteRecord.legislator_id, func.count())
+            .join(VoteEvent, VoteEvent.id == VoteRecord.vote_event_id)
+            .join(Bill, Bill.id == VoteEvent.bill_id)
+            .where(
+                VoteRecord.legislator_id.in_(affected_legislator_ids),
+                Bill.session_id == session_id,
             )
+            .group_by(VoteRecord.legislator_id)
+        )
+        .tuples()
+        .all()
+    )
+    for stats in stats_rows:
+        stats.vote_record_count = counts.get(stats.legislator_id, 0)
 
 
 def _sweep_event_ids(db: Session, *, limit: int, now: datetime) -> list[Any]:
@@ -2054,8 +2075,6 @@ def backfill_votes(
             if bill is None or chamber is None or counts is None:
                 stats["no_source_match"] += 1
                 continue
-            yes_count, no_count = counts
-
             # Cross-chamber mirror: one chamber's journal records the other
             # chamber's conference-committee repassage as an action on this bill
             # (e.g. "Senate adopted conference committee report, bill repassed"
@@ -2091,96 +2110,102 @@ def backfill_votes(
             )
             continue
 
-        if dry_run:
-            stats["events_created"] += 1
-            stats["records_created"] += len(parsed_vote.affirmative_names) + len(
-                parsed_vote.negative_names
-            )
-            continue
-
-        action_exists = db.scalar(
-            select(func.count())
-            .select_from(BillAction)
-            .where(BillAction.id == action.id)
-        )
-        if not action_exists:
-            stats["no_source_match"] += 1
-            print(
-                f"stale action: {bill.bill_key} action {action.action_number} {chamber.slug} {action.id}"
-            )
-            continue
-
-        # Commit per action and isolate write failures: one bad action rolls back
-        # only itself (leaving it to be retried on a re-run) instead of crashing
-        # the whole backfill and losing every event created so far.
-        local_records = 0
-        local_ambiguous = 0
+        # Validate before previewing or touching an event. A partial event
+        # would make the next only-missing scan skip these still-owed votes.
         try:
-            db.execute(
-                delete(VoteRecord).where(
-                    VoteRecord.vote_event_id.in_(
-                        select(VoteEvent.id).where(
-                            VoteEvent.bill_action_id == action.id
+            validated, rejection = _validate_complete_vote(
+                db,
+                parsed_vote=parsed_vote,
+                action=action,
+                bill=bill,
+                chamber=chamber,
+                legislator_indexes=legislator_indexes,
+            )
+            if validated is None:
+                stats["ambiguous_or_missing_names"] += 1
+                reason = (rejection or "incomplete member list").split(":", 1)[0]
+                print(
+                    f"unverified vote: {bill.bill_key} action {action.action_number}: {reason}"
+                )
+                continue
+            if dry_run:
+                stats["events_created"] += 1
+                stats["records_created"] += len(validated.records)
+                continue
+
+            # Serialize writers of this action and recheck after reading the
+            # source. A disappeared or changed action needs a fresh attribution.
+            owned_action = db.scalar(
+                select(BillAction.id)
+                .where(
+                    BillAction.id == action.id,
+                    BillAction.bill_id == bill.id,
+                    BillAction.chamber_id == chamber.id,
+                    BillAction.action_text == action.action_text,
+                    BillAction.action_at == action.action_at,
+                    BillAction.journal_page == action.journal_page,
+                    BillAction.roll_call_text == action.roll_call_text,
+                )
+                .with_for_update()
+            )
+            if owned_action is None:
+                stats["no_source_match"] += 1
+                print(f"stale action: {bill.bill_key} action {action.action_number}")
+                continue
+
+            events = db.scalars(
+                select(VoteEvent)
+                .where(VoteEvent.bill_action_id == action.id)
+                .with_for_update()
+            ).all()
+            if len(events) > 1:
+                stats["no_source_match"] += 1
+                print(
+                    f"multiple saved roll calls: {bill.bill_key} action {action.action_number}"
+                )
+                db.rollback()
+                continue
+            if events and only_missing:
+                db.rollback()
+                continue
+
+            event = (
+                events[0]
+                if events
+                else VoteEvent(
+                    bill_id=bill.id,
+                    bill_action_id=action.id,
+                    chamber_id=chamber.id,
+                    yes_count=validated.yes_count,
+                    no_count=validated.no_count,
+                )
+            )
+            affected_members = {member for member, _, _ in validated.records}
+            if not events:
+                db.add(event)
+            else:
+                affected_members.update(
+                    db.scalars(
+                        select(VoteRecord.legislator_id).where(
+                            VoteRecord.vote_event_id == event.id
                         )
                     )
                 )
-            )
-            db.execute(delete(VoteEvent).where(VoteEvent.bill_action_id == action.id))
-            event = VoteEvent(
-                bill_id=bill.id,
-                bill_action_id=action.id,
-                chamber_id=chamber.id,
-                motion_text=parsed_vote.motion_text or action.action_text,
-                result_text=action.action_text,
-                occurred_at=parsed_vote.occurred_at or action.action_at,
-                official_url=parsed_vote.official_url,
-                yes_count=yes_count,
-                no_count=no_count,
-            )
-            db.add(event)
+            event.motion_text = validated.motion_text
+            event.result_text = validated.result_text
+            event.occurred_at = validated.occurred_at
+            event.official_url = validated.official_url
+            event.yes_count = validated.yes_count
+            event.no_count = validated.no_count
             db.flush()
-
-            index_key = (chamber.id, bill.session_id)
-            if index_key not in legislator_indexes:
-                legislator_indexes[index_key] = build_legislator_index(
-                    db, chamber.id, bill.session_id
-                )
-            index = legislator_indexes[index_key]
-            sort_order = 0
-            seen_legislator_ids: set[Any] = set()
-            for vote_value, names in [
-                (VoteValue.yes, parsed_vote.affirmative_names),
-                (VoteValue.no, parsed_vote.negative_names),
-            ]:
-                for name in names:
-                    legislator = resolve_name(name, index)
-                    if legislator is None or legislator.id in seen_legislator_ids:
-                        local_ambiguous += 1
-                        continue
-                    seen_legislator_ids.add(legislator.id)
-                    sort_order += 1
-                    db.add(
-                        VoteRecord(
-                            vote_event_id=event.id,
-                            legislator_id=legislator.id,
-                            vote_value=vote_value,
-                            sort_order=sort_order,
-                        )
-                    )
-                    local_records += 1
-
-            bill_stats = db.scalar(
-                select(BillStats).where(BillStats.bill_id == bill.id)
+            _replace_vote_records(db, event, validated.records)
+            db.flush()
+            _refresh_vote_counts(
+                db,
+                bill_id=bill.id,
+                session_id=bill.session_id,
+                affected_legislator_ids=affected_members,
             )
-            if bill_stats is not None:
-                bill_stats.vote_event_count = (
-                    db.scalar(
-                        select(func.count())
-                        .select_from(VoteEvent)
-                        .where(VoteEvent.bill_id == bill.id)
-                    )
-                    or 0
-                )
             stage_source_clearing(db, "legislative")
             db.commit()
         except Exception as exc:  # noqa: BLE001
@@ -2192,8 +2217,7 @@ def backfill_votes(
             continue
 
         stats["events_created"] += 1
-        stats["records_created"] += local_records
-        stats["ambiguous_or_missing_names"] += local_ambiguous
+        stats["records_created"] += len(validated.records)
 
     return BackfillStats(**stats)
 
