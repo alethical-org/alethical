@@ -40,7 +40,8 @@ issues. A successful source check is not a new publication date.
   and [Special Elections](https://www.sos.mn.gov/election-administration-campaigns/elections-calendar/special-elections/)
   pages, even after the reviewed election has passed. Check that the public script
   still describes the street and polling-place requests. Review that mapping
-  during the 60 days through election day. MyBallot publishes no list of
+  from 60 days before election day until a newer election is reviewed; a past
+  reviewed election stays flagged. MyBallot publishes no list of
   elections without a street address, so the 2 calendar pages are the only
   address-free official source of upcoming dates. Every upcoming entry is
   recorded with a scope: `legislature` for a Minnesota House or Senate contest
