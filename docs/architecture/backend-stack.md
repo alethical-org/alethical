@@ -151,7 +151,9 @@ fetch can take minutes.
   filing dates, notices, statements and refunds. Reference-source checks flag maps,
   ZIP data, candidates and unknown calendars for review rather than guessing values.
 - Changed bill text and its search rows update together. Automatic AI summaries stay
-  off. Review findings and failed reads never advance successful publication dates.
+  off, so a bill whose text changed, and every newly filed bill, is listed with its official
+  description and "Summary unavailable" until a summary is written; it is never hidden
+  ([#2761](https://github.com/alethical-org/alethical/issues/2761)). Review findings and failed reads never advance successful publication dates.
 - [Independent public-record wakeups](../operations/source-refresh-dispatch.md)
   owns App scope, settings and activation. [What runs, when, and what it costs](../operations/jobs-and-scripts.md)
   owns the complete source inventory and intervals.

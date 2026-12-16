@@ -266,7 +266,9 @@ For every bill in `summary_changed_bill_keys`, the same transaction marks its di
 ([#1321](https://github.com/alethical-org/alethical/issues/1321)) and `Bill.short_title`, the copy
 of that summary's plain-language headline that keyword search matches (alembic 0033). The product
 therefore shows the new official record without a summary rather than pairing it with an older
-draft's explanation, and search stops matching a headline the bill no longer displays.
+draft's explanation, and search stops matching a headline the bill no longer displays. The bill
+stays listed and counted, with its official description and "Summary unavailable"
+([#2761](https://github.com/alethical-org/alethical/issues/2761)).
 Metadata-only updates and rejected thin responses keep the summary that still matches. The same
 saved change records 1 exact replacement request after all proposal roles and APPENDIX references
 are complete. Recording the request does not call a model or spend money. The automatic worker
