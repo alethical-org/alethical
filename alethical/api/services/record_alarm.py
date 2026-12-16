@@ -20,6 +20,8 @@ from alethical.monitoring import capture_operational_error
 
 logger = logging.getLogger(__name__)
 INTERVAL = 60
+DELIVERY_START = 60
+DELIVERY_INTERVAL = 300
 MAX_AGE = timedelta(minutes=3)
 REPEAT = timedelta(days=1)
 SYSTEM = {"updater_outage", "configuration_error", "watch_unavailable"}
@@ -100,6 +102,34 @@ def tick(alerts: Alerts) -> Sample:
     return Sample(now, not SYSTEM.intersection(problems))
 
 
+def delivery_tick(alerts: Alerts) -> None:
+    now = datetime.now(UTC)
+    try:
+        from alethical.api.services.record_delivery import delivery_problems
+        from alethical.db.session import get_engine
+        from alethical.pipeline.record_refresh import enabled_families
+
+        problems = set(delivery_problems(get_engine(), enabled_families(), now))
+    except Exception:
+        problems = {"delivery-unavailable"}
+    alerts.update(problems, now)
+
+
+async def _delivery_worker(stop: asyncio.Event):
+    # Keep reader checks off the collector heartbeat. A slow public route must
+    # never keep a missed start or lost database access from being reported.
+    alerts = Alerts()
+    delay = DELIVERY_START
+    while not stop.is_set():
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=delay)
+            return
+        except TimeoutError:
+            pass
+        await asyncio.to_thread(delivery_tick, alerts)
+        delay = DELIVERY_INTERVAL
+
+
 @asynccontextmanager
 async def record_alarm_lifespan(app):
     if os.getenv("RAILWAY_ENVIRONMENT_NAME", "").lower() != "production":
@@ -117,8 +147,9 @@ async def record_alarm_lifespan(app):
                 pass
 
     task = asyncio.create_task(worker())
+    delivery = asyncio.create_task(_delivery_worker(stop))
     try:
         yield
     finally:
         stop.set()
-        await task
+        await asyncio.gather(task, delivery)

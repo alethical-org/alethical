@@ -1,4 +1,4 @@
-<!-- describes: alethical/api/services/record_alarm.py, alethical/api/services/record_watch.py, alethical/api/services/expected_reports.py, scripts/report_source_refresh_health.py, pyproject.toml, .env.example, alethical/monitoring.py, alethical/logging.py, alethical/api/main.py, alethical/api/problems.py, alethical/api/auth.py, alethical/api/routers/me.py, alethical/pipeline/minnesota.py, alethical/pipeline/oban.py, apps/frontend/src/screens/LegalScreens.tsx, apps/frontend/src/lib/legalContent.ts -->
+<!-- describes: alethical/api/services/record_delivery.py, alethical/api/services/record_alarm.py, alethical/api/services/record_watch.py, alethical/api/services/expected_reports.py, scripts/report_source_refresh_health.py, pyproject.toml, .env.example, alethical/monitoring.py, alethical/logging.py, alethical/api/main.py, alethical/api/problems.py, alethical/api/auth.py, alethical/api/routers/me.py, alethical/pipeline/minnesota.py, alethical/pipeline/oban.py, apps/frontend/src/screens/LegalScreens.tsx, apps/frontend/src/lib/legalContent.ts -->
 
 # Error monitoring
 
@@ -53,6 +53,15 @@ request to start work does not count as collection.
   for that period only. Review the
   next calendar when no future release remains. Check individual filings, amendments,
   totals and notices separately in the [coverage guide](public-record-refresh-status.md).
+
+- **Public records missing from results.** A separate worker starts 1 minute
+  after startup and waits 5 minutes between samples. It compares saved records
+  with the public API for bill cards, bill search, the older bill directory,
+  committee filings and large contribution notices. It allows 15 minutes for
+  changes to reach readers. Check the named sample against the public result
+  and saved copy. If the sample itself fails, check API access and database
+  reads. Alerts contain the check name only. A match cannot prove every
+  filing arrived, that pages rendered or that signed-in research works.
 
 The [shared updater check](https://api.alethical.com/record-updates/health) returns
 only `ok`. A missing sample, one at least 3 minutes old or a shared failure returns
