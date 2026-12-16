@@ -1,6 +1,6 @@
 # When a committee's next money report is due (plain English)
 
-<!-- describes: alethical/pipeline/campaign_finance_filing_calendars.py, alethical/api/services/committee_filing_schedule.py -->
+<!-- describes: alethical/pipeline/campaign_report_release.py, scripts/check_campaign_report_release.py, alethical/pipeline/campaign_finance_filing_calendars.py, alethical/api/services/committee_filing_schedule.py -->
 
 *Why a legislator's money page can honestly show nothing for a whole year, and what we
 say instead of leaving it blank. Written for everyone on the team. The engineering
@@ -65,6 +65,13 @@ due and what stretch of time it covers. There are 4 of them, one per kind of fil
 | State parties and legislative caucuses | 7 money reports |
 | Political committees and funds | The same 7 |
 
+**2027 is already typed in.** The Board's 2027 general calendar, read from its PDF on
+15 December 2026, gives regular candidate committees 2 money reports, both year-end:
+closing 2026 (due 1 February 2027) and closing 2027 (due 31 January 2028). So from
+1 January 2027 a committee with no 2027 election report reads as "not on the ballot",
+next report due 31 January 2028, instead of "we do not know". 2028 stays unknown until
+its calendar is read.
+
 They are short documents, published once each July, and they do not change. So they are
 **typed into our code by hand**
 ([`campaign_finance_filing_calendars.py`](../../alethical/pipeline/campaign_finance_filing_calendars.py)),
@@ -76,6 +83,35 @@ where the pattern is obvious — a period that begins on 1 January is written do
 1 January **because the document prints it**, not because we assumed it. One kind of
 filer's period genuinely does not start there, so assuming would eventually print a
 wrong date range that looks perfectly plausible.
+
+## Filing day
+
+A deadline tells us when to start checking. Under [Minnesota law, section 10A.20,
+subdivision 1b](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.1b), a
+report can first become public at 8 a.m. Minnesota time the next day. For the
+[2026 year-end report](https://cfb.mn.gov/pdf/calendars/2027_general_disclosure_calendar.pdf),
+that means February 2, 2027. Publication can take longer.
+
+The hosted updater marks a full totals check due at the start of each public window,
+even if the Board’s report lists are down or unchanged. A running job keeps its
+place. The new request survives a run that started before the window opened.
+
+On dates that include legislative candidates, the updater also checks up to 4
+confirmed committees of sitting members per turn. A matching filed report and the
+Board’s summary through the same period show that 1 report is available. A separate
+check looks for a matching period in newly collected, accepted totals. These samples
+cannot establish that every committee has filed or that both sites show every figure.
+
+The source check is due every 5 minutes, then hourly after 10 a.m. It stops on
+verification or after 3 days. The 8:15 a.m. source check and 10 a.m. totals check
+flag missing evidence for review. A failed source read retries. A newly verified
+summary after an early unchanged pass can trigger another totals run. A failed
+publication check keeps the last accepted totals in place. Ordinary collection
+continues when the special checks end.
+
+In the saved job history, look for `campaign-release` and the due date
+(`release_due`). Compare `release_verified_at` and `totals_verified_at` with
+the window start (`released_at`). All 3 times are stored in UTC.
 
 ## How we work out which calendar a committee is on
 

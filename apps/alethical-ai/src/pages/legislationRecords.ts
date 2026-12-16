@@ -364,7 +364,11 @@ export function voteForAction(row: ActionRow, votes: ServedVote[]): ServedVote |
 /** Roll calls newest first. */
 export function orderVotes(votes: ServedVote[]): ServedVote[] {
   return votes
-    .map((vote, index) => ({ vote, index, time: dayValue(vote.occurred_at) ?? 0 }))
+    .map((vote, index) => ({
+      vote,
+      index,
+      time: dayValue(vote.occurred_at) ?? 0,
+    }))
     .sort((a, b) => b.time - a.time || a.index - b.index)
     .map((entry) => entry.vote);
 }
@@ -579,4 +583,18 @@ export function seatLabel(district: string | null | undefined, chamber: string |
   if (!value) return null;
   const name = chamberName(chamber);
   return name && /^District\b/i.test(value) ? `${name} ${value}` : value;
+}
+
+/** The regular session of the Legislature before the current one, if served. A new
+ * Legislature takes office about a week before its first bills are filed; its
+ * empty bill list points here. */
+export function previousLegislatureSession(
+  sessions: readonly ServedSession[],
+): ServedSession | undefined {
+  const currentNumber = sessions.find((session) => session.is_current)?.session_number;
+  if (currentNumber == null) return undefined;
+  return sessions.find(
+    (session) =>
+      session.session_number === currentNumber - 1 && !/special session/i.test(session.name),
+  );
 }

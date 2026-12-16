@@ -166,8 +166,10 @@ export function useAskAnswer(question?: string, identity?: SuggestedAnswerIdenti
     retry: false,
   });
   const postQuery = useQuery({
-    queryKey: ['ask', trimmed ?? ''],
-    queryFn: () => askFromApi(trimmed!),
+    queryKey: validIdentity
+      ? ['ask', trimmed ?? '', identity!.billId, identity!.suggestionIndex]
+      : ['ask', trimmed ?? ''],
+    queryFn: () => askFromApi(trimmed!, validIdentity ? identity : undefined),
     enabled:
       Boolean(trimmed) && (!validIdentity || (savedQuery.isSuccess && savedQuery.data === null)),
   });

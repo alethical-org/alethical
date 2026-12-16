@@ -21,6 +21,27 @@ Dispatch rows retain only outcome, times and the optional GitHub run ID. They
 never advance source-copy dates, successful collection dates or publication.
 Credentials, HTTP response bodies and exception messages are not retained.
 
+## Queue a named App request once
+
+The first automatic dispatch of a listed job on `main` skips the separate plan
+runner. The collect runner validates the exact job name and checks the same due
+list before collection. That check still applies family switches, handles work
+owed only when new records arrive, and respects the order of work sharing a
+source lane. A due job must still take its normal database lease. A request
+that is no longer due skips collection and still checks health.
+
+The workflow identifies the App by its GitHub actor ID `347571867`. Its list of
+direct jobs includes the filing-day check and the reviewed 2027 bill jobs. Other
+names, FCC, the hourly schedule, manual requests, verification turns and reruns
+keep the plan job. FCC keeps its existing artifact and issue report. The
+production environment and job permissions stay scoped to `main`.
+
+Before this change, the notices dispatch on December 15, 2026, waited 4m 28s for the
+plan runner, ran the plan for 23s, and then waited another 9m 16s for the collect
+runner. A direct dispatch removes the plan runner and its queue wait. GitHub
+still queues the collect runner, so the time saved varies.
+[Notices dispatch timing](https://github.com/alethical-org/alethical/actions/runs/49683059991)
+
 ## Dedicated GitHub App
 
 Use a private organization-owned GitHub App, installed on only

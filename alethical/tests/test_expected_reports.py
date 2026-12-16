@@ -89,6 +89,24 @@ def _report(
     )
 
 
+def _total(db, snapshot, period=PERIOD_END):
+    row = models.CampaignFinanceFiling(
+        snapshot_id=snapshot.id,
+        registration_number="11223",
+        filer_kind=models.CampaignFinanceFilerKind.candidate_committee,
+        filing_year=period.year,
+        segment_start=2026,
+        segment_end=2027,
+        block_heading="2026",
+        reported_through=period,
+        response_hash="1" * 64,
+        archive_line=1,
+        captured_at=snapshot.fetch_completed_at,
+    )
+    db.add(row)
+    return row
+
+
 def _sources(db: Session, now: datetime) -> list[str]:
     db.flush()
     return [
@@ -108,6 +126,7 @@ def test_february_threshold_uses_minnesota_time_and_keeps_calendar_gap_distinct(
         report_type="E",
         period_end=date(2026, 10, 19),
     )
+    _total(db, october, date(2026, 10, 19))
 
     assert _sources(db, RELEASE - timedelta(seconds=1)) == []
     assert _sources(db, RELEASE) == []
@@ -133,6 +152,7 @@ def test_summer_threshold_follows_daylight_saving_time(db: Session) -> None:
         report_type="D",
         period_end=date(2026, 9, 15),
     )
+    _total(db, september, date(2026, 9, 15))
     deadline = datetime(2026, 10, 27, 15, tzinfo=UTC)
     assert _sources(db, deadline - timedelta(seconds=1)) == []
     assert _sources(db, deadline) == ["expected-campaign-release"]
@@ -173,10 +193,12 @@ def test_only_the_accepted_matching_filed_release_clears_the_alert(db: Session) 
     assert _sources(db, DEADLINE) == ["expected-campaign-release", "campaign-calendar"]
 
     _report(db, active, number=6, version=0)
+    _total(db, active)
     assert _sources(db, DEADLINE) == ["campaign-calendar"]
 
     recovered = _snapshot(db, DEADLINE)
     _report(db, recovered, version=3)
+    _total(db, recovered)
     assert _sources(db, DEADLINE) == ["expected-campaign-release", "campaign-calendar"]
     assert _sources(db, DEADLINE + timedelta(minutes=11)) == ["campaign-calendar"]
 
@@ -198,6 +220,7 @@ def test_a_later_transcribed_calendar_extends_coverage(
     )
     snapshot = _snapshot(db, RELEASE)
     _report(db, snapshot)
+    _total(db, snapshot)
     assert _sources(db, DEADLINE) == []
 
 
@@ -212,6 +235,7 @@ def test_no_missing_copy_warning_while_first_load_can_still_finish(db):
         report_type="E",
         period_end=date(2026, 10, 19),
     )
+    _total(db, october, date(2026, 10, 19))
     assert _sources(db, RELEASE + timedelta(minutes=15)) == []
     db.add(
         models.SourceRefreshAttempt(
@@ -226,3 +250,91 @@ def test_no_missing_copy_warning_while_first_load_can_still_finish(db):
         "expected-campaign-release",
         "campaign-calendar",
     ]
+
+
+def test_release_proof_fails_closed_even_when_job_never_starts(db):
+    import uuid
+    from alethical.api.services.expected_reports import publication_problems
+
+    at = RELEASE + timedelta(minutes=15)
+    assert publication_problems(db, now=at - timedelta(seconds=1)) == []
+    assert publication_problems(db, now=at)[0]["name"] == "campaign-publication"
+    event = models.SourceRefreshAttempt(
+        id=uuid.uuid4(),
+        name="campaign-release",
+        started_at=RELEASE,
+        finished_at=at,
+        status="succeeded",
+        finding={},
+    )
+    db.add(event)
+    for due, stamp in [
+        ("2026-02-02", RELEASE.isoformat()),
+        ("2027-02-01", "bad"),
+        ("2027-02-01", (RELEASE - timedelta(minutes=1)).isoformat()),
+        ("2027-02-01", (at + timedelta(minutes=1)).isoformat()),
+    ]:
+        event.finding = {
+            "release_verified": True,
+            "release_due": due,
+            "release_verified_at": stamp,
+        }
+        db.flush()
+        assert publication_problems(db, now=at)
+    event.finding = {**event.finding, "release_verified_at": RELEASE.isoformat()}
+    db.flush()
+    assert publication_problems(db, now=at) == []
+    assert publication_problems(db, now=datetime(2026, 4, 16, 14, tzinfo=UTC)) == []
+
+
+def test_totals_check_outlives_expiring_probe_and_detects_a_regression(db):
+    from alethical.api.services.expected_reports import publication_problems
+
+    active = _snapshot(db, RELEASE)
+    _report(db, active)
+    expiry = RELEASE + timedelta(days=3)
+    assert publication_problems(db, now=expiry) == []
+    for when in (DEADLINE, expiry):
+        assert "expected-campaign-totals" in _sources(db, when)
+    filing = _total(db, active)
+    filing.captured_at = RELEASE - timedelta(minutes=1)
+    assert "expected-campaign-totals" in _sources(db, expiry)
+    filing.captured_at = active.fetch_completed_at
+    filing.reported_through = date(2026, 10, 19)
+    assert "expected-campaign-totals" in _sources(db, expiry)
+    filing.reported_through = PERIOD_END
+    assert _sources(db, expiry) == ["campaign-calendar"]
+    # A later accepted copy may lose the matching total. Prior proof cannot hide this.
+    newer = _snapshot(db, DEADLINE)
+    _report(db, newer)
+    assert "expected-campaign-totals" in _sources(db, expiry)
+
+
+def test_a_publication_cannot_be_observed_after_its_attempt_finished(db):
+    from uuid import uuid4
+    from alethical.api.services.expected_reports import publication_problems
+
+    db.add(
+        models.SourceRefreshAttempt(
+            id=uuid4(),
+            name="campaign-release",
+            started_at=RELEASE,
+            finished_at=RELEASE + timedelta(minutes=1),
+            status="succeeded",
+            finding={
+                "release_due": "2027-02-01",
+                "release_verified": True,
+                "release_verified_at": (RELEASE + timedelta(minutes=8)).isoformat(),
+            },
+        )
+    )
+    db.flush()
+    assert publication_problems(db, now=RELEASE + timedelta(minutes=15))
+
+
+def test_earlier_total_can_roll_forward_before_a_new_check_finishes(db):
+    current = _snapshot(db, RELEASE)
+    _report(db, current, name="2026 Pre-General Report", period_end=date(2026, 10, 19))
+    _report(db, current, number=2)
+    _total(db, current)
+    assert _sources(db, DEADLINE - timedelta(seconds=1)) == []

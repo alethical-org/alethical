@@ -2559,3 +2559,317 @@ def test_publication_crash_before_pruning_keeps_retry_work(
     assert result.ok and checks == [True] and clears
     assert refresh.state_get(db, refresh.RECHECK_PENDING_KEY) is None
     assert refresh.state_get(db, refresh.CLEARING_PENDING_KEY) is None
+
+
+def _mark_closed(monkeypatch, board, day="2025-12-03"):
+    kind = FilerKind.candidate_committee
+    row = next(r for r in DIRECTORY_ROWS[kind] if r["RegisteredEntityID"] == "18999")
+    monkeypatch.setitem(row, "TerminationDate", f"{day} 00:00:00.000")
+    board.terminations[kind] = [dict(row)]
+    board.empty_filers.add("18999")
+
+
+def test_matching_closure_retains_only_year_of_termination(
+    db, board, store, monkeypatch
+):
+    first = publish_first(db, board, store)
+    _mark_closed(monkeypatch, board)
+    attempt = run(db, board, store)
+    assert attempt.blocked
+    check = checks_of(attempt)["no_published_filer_year_lost_its_figures"]
+    assert check.status == "failed"
+    assert "18999 2024" in check.detail and "18999 2025" not in check.detail
+    assert attempt.closed_filer_years == [("18999", 2025)]
+    published = run(
+        db,
+        board,
+        store,
+        publish_hash=attempt.record_set_hash,
+        waive=[*BAND_WAIVERS, "no_published_filer_year_lost_its_figures:18999/2024"],
+        decision="test: older year only",
+    )
+    assert not published.blocked, published.summary()
+    assert published.retained_filer_years == [("18999", 2024)]
+    assert published.closed_filer_years == [("18999", 2025)]
+    assert figures_of(db, published.snapshot_id, "18999", 2025) == figures_of(
+        db, first.snapshot_id, "18999", 2025
+    )
+    held = filings.newest_held_filing(db, "18999", 2025)
+    assert held.retained_from_snapshot_id == first.snapshot_id
+    assert (
+        held.captured_at
+        == db.get(
+            models.CampaignFinanceFilingSnapshot, first.snapshot_id
+        ).fetch_completed_at
+    )
+    assert db.get(
+        models.CampaignFinanceFilingSnapshot, published.snapshot_id
+    ).measurements["closed_filer_years"] == ["18999/2025"]
+
+
+@pytest.mark.parametrize("reason", ["no-list", "different", "later", "no-register"])
+def test_unconfirmed_closure_never_releases_missing_figures(
+    db, board, store, monkeypatch, reason
+):
+    publish_first(db, board, store)
+    _mark_closed(
+        monkeypatch, board, "2099-01-01" if reason == "later" else "2025-12-03"
+    )
+    rows = board.terminations[FilerKind.candidate_committee]
+    if reason == "no-list":
+        rows.clear()
+    if reason == "different":
+        rows[0]["TerminationDate"] = "2025-12-04 00:00:00.000"
+    if reason == "no-register":
+        board.undated_filers.add("18999")
+    attempt = run(db, board, store)
+    assert (
+        checks_of(attempt)["no_published_filer_year_lost_its_figures"].status
+        == "failed"
+    )
+    assert (
+        "18999 2025"
+        in checks_of(attempt)["no_published_filer_year_lost_its_figures"].detail
+    )
+
+
+@pytest.mark.parametrize("same_kind_list_present", [True, False])
+def test_other_kind_cannot_prove_closure(
+    db, board, store, monkeypatch, same_kind_list_present
+):
+    publish_first(db, board, store)
+    _mark_closed(monkeypatch, board)
+    rows = board.terminations[FilerKind.candidate_committee]
+    board.terminations[FilerKind.political_committee_or_fund] = [dict(rows[0])]
+    if not same_kind_list_present:
+        rows.clear()
+    attempt = run(db, board, store)
+    assert not attempt.closed_filer_years
+    assert (
+        "18999 2025"
+        in checks_of(attempt)["no_published_filer_year_lost_its_figures"].detail
+    )
+
+
+def test_disagreeing_closures_do_not_pick_last_row():
+    dated, errors = filings.parse_terminations_payload(
+        {
+            "cols": ["RegisteredEntityID", "TerminationDate"],
+            "data": {
+                "18999": [
+                    ["18999", "2025-12-02 00:00:00.000"],
+                    ["18999", "2025-12-03 00:00:00.000"],
+                ]
+            },
+        },
+        FilerKind.candidate_committee,
+    )
+    assert errors and not dated
+
+
+def _hide_only_closing_year(monkeypatch, board, *, explicit=True):
+    import re
+
+    financial = board.financial_payload
+
+    def answer(registration, segment):
+        body = financial(registration, segment)
+        if registration != "18999" or 2025 not in segment:
+            return body
+        text = re.sub(
+            r'<table class="spec-spreadsheet"><tr><th colspan="2">2025.*?</table>',
+            "<div>Data not available for 2025</div>" if explicit else "",
+            body["tabcontent"],
+            count=1,
+        )
+        return {"tabcontent": text}
+
+    monkeypatch.setattr(board, "financial_payload", answer)
+
+
+def test_healthy_closure_publishes_without_waiver_and_does_not_redate(
+    db,
+    board,
+    store,
+    monkeypatch,
+):
+    from alethical.api.services.committee_finance import filings_copied_at
+
+    kind = FilerKind.candidate_committee
+    rows = DIRECTORY_ROWS[kind]
+    monkeypatch.setitem(
+        DIRECTORY_ROWS,
+        kind,
+        [
+            *rows,
+            *(dict(rows[0], RegisteredEntityID=str(i)) for i in range(25000, 25100)),
+        ],
+    )
+    first = publish_first(db, board, store)
+    old_date = filings_copied_at(db, "18999", 2025)
+    before = figures_of(db, first.snapshot_id, "18999", 2025)
+    _mark_closed(monkeypatch, board)
+    board.empty_filers.clear()
+    _hide_only_closing_year(monkeypatch, board)
+
+    refreshed = run(db, board, store)
+    assert refreshed.published, refreshed.summary()
+    assert refreshed.closed_filer_years == [("18999", 2025)]
+    assert not refreshed.retained_filer_years
+    assert filings_copied_at(db, "18999", 2024) > old_date
+    assert filings_copied_at(db, "18999", 2025) == old_date
+    assert figures_of(db, refreshed.snapshot_id, "18999", 2025) == before
+
+
+def test_closing_year_still_refuses_malformed_figures(
+    db,
+    board,
+    store,
+    monkeypatch,
+):
+    first = publish_first(db, board, store)
+    _mark_closed(monkeypatch, board)
+    board.empty_filers.clear()
+    _hide_only_closing_year(monkeypatch, board, explicit=False)
+    attempt = run(db, board, store)
+    assert checks_of(attempt)["every_response_was_read"].status == "failed"
+    assert filings.live_filings_snapshot(db).id == first.snapshot_id
+
+
+@pytest.mark.parametrize("ambiguous_first", [True, False])
+def test_reusing_archive_never_substitutes_another_closure_source(
+    db, board, store, monkeypatch, ambiguous_first
+):
+    publish_first(db, board, store)
+    _mark_closed(monkeypatch, board)
+    kind = FilerKind.candidate_committee
+    other = FilerKind.political_committee_or_fund
+    row = board.terminations[kind][0]
+
+    def check(ambiguous):
+        board.terminations[other] = [dict(row)] if ambiguous else []
+        result = run(db, board, store)
+        # The missing 2024 figures hold both attempts. Check the 2025 treatment separately.
+        assert result.blocked
+        assert result.closed_filer_years == ([] if ambiguous else [("18999", 2025)])
+        return result
+
+    first = check(ambiguous_first)
+    second = check(not ambiguous_first)
+    assert first.record_set_hash != second.record_set_hash
+
+
+def test_named_legacy_archive_still_replays_but_fresh_run_cannot_reuse_it(
+    db, board, store, monkeypatch
+):
+    publish_first(db, board, store)
+    _mark_closed(monkeypatch, board)
+    original = filings.FilingsRun.compute_record_set_hash
+    with monkeypatch.context() as legacy:
+        legacy.setattr(
+            filings.FilingsRun,
+            "compute_record_set_hash",
+            lambda self: original(self, include_termination_sources=False),
+        )
+        held = run(db, board, store)
+    replay = filings.publish_stored_filings(
+        db, held.record_set_hash, store=store, decision="test", log=lambda message: None
+    )
+    assert replay.record_set_hash == held.record_set_hash and replay.blocked
+    assert replay.closed_filer_years == [("18999", 2025)]
+    fresh = run(db, board, store)
+    assert fresh.record_set_hash != held.record_set_hash
+    assert fresh.closed_filer_years == replay.closed_filer_years
+
+
+@pytest.mark.parametrize(
+    "columns,rows",
+    [
+        (
+            ["RegisteredEntityID", "TerminationDate"],
+            {"18999": [["18999", "2025-12-03", "surplus"]]},
+        ),
+        (
+            ["RegisteredEntityID", "TerminationDate", "TerminationDate"],
+            {"18999": [["18999", "2025-11-03", "2025-12-03"]]},
+        ),
+        (["RegisteredEntityID", "TerminationDate"], {"18999": None}),
+        (
+            ["RegisteredEntityID", "TerminationDate"],
+            [["18999", "2025-12-03"], ["18999", "bad date"]],
+        ),
+        (
+            ["RegisteredEntityID", "TerminationDate"],
+            [["18999", "2025-12-03"], ["18999", None]],
+        ),
+        (
+            ["RegisteredEntityID", "TerminationDate"],
+            [["18999", "2025-12-03"], [None, "2025-12-04"]],
+        ),
+        (["RegisteredEntityID", "TerminationDate"], None),
+    ],
+)
+def test_malformed_list_never_proves_a_closure_or_crashes_the_loader(columns, rows):
+    dated, errors = filings.parse_terminations_payload(
+        {"cols": columns, "data": rows}, FilerKind.candidate_committee
+    )
+    assert errors and not dated
+
+
+def test_missing_retained_year_quarantines_without_partial_rows(
+    db, board, store, monkeypatch
+):
+    kind = FilerKind.candidate_committee
+    rows = DIRECTORY_ROWS[kind]
+    monkeypatch.setitem(
+        DIRECTORY_ROWS,
+        kind,
+        [
+            *rows,
+            *(dict(rows[0], RegisteredEntityID=str(i)) for i in range(25000, 25100)),
+        ],
+    )
+    first = publish_first(db, board, store)
+    before = figures_of(db, first.snapshot_id, "18999", 2025)
+    assert before
+    _mark_closed(monkeypatch, board)
+    board.empty_filers.clear()
+    _hide_only_closing_year(monkeypatch, board)
+    monkeypatch.setattr(filings, "newest_held_filing", lambda *a, **kw: None)
+    with pytest.raises(
+        filings.CampaignFinanceFilingsRefusal, match="required older filing"
+    ):
+        run(db, board, store)
+    db.rollback()
+    assert filings.live_filings_snapshot(db).id == first.snapshot_id
+    assert figures_of(db, first.snapshot_id, "18999", 2025) == before
+    snapshot = db.scalars(
+        select(models.CampaignFinanceFilingSnapshot).where(
+            models.CampaignFinanceFilingSnapshot.id != first.snapshot_id
+        )
+    ).one()
+    assert snapshot.status == models.CampaignFinanceSnapshotStatus.quarantined
+    assert "required older filing" in snapshot.error_text
+    assert any(
+        c["name"] == "all_required_years_retained" and c["status"] == "failed"
+        for c in snapshot.validation_json["checks"]
+    )
+    assert (
+        db.scalars(
+            select(models.CampaignFinanceFiling).where(
+                models.CampaignFinanceFiling.snapshot_id == snapshot.id
+            )
+        ).first()
+        is None
+    )
+
+
+def test_unreadable_archived_termination_response_does_not_mean_empty():
+    assert filings.parse_terminations_payload([], FilerKind.candidate_committee) == (
+        {},
+        [],
+    )
+    dated, errors = filings.parse_terminations_payload(
+        None, FilerKind.candidate_committee
+    )
+    assert errors and not dated

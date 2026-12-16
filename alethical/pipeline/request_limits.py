@@ -169,10 +169,15 @@ class RateLimitedSession:
             url = destination
         raise requests.TooManyRedirects("Source exceeded 10 redirects")
 
-    def post(self, url: str, **kwargs: Any) -> requests.Response:
+    def post(
+        self, url: str, *, deadline: float | None = None, **kwargs: Any
+    ) -> requests.Response:
         # CFB's directory and catalogue use POST; reserve the same host budget
         # as notice GETs and honor its busy response before any other source job.
-        self.limiter.wait(url)
+        if deadline is None:
+            self.limiter.wait(url)
+        else:
+            self.limiter.wait(url, deadline=deadline)
         response = self.session.post(url, allow_redirects=False, **kwargs)
         if response.status_code in {429, 503}:
             self.limiter.defer(
