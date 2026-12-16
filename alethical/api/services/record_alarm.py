@@ -49,6 +49,7 @@ async def record_updates_health(request: Request) -> JSONResponse:
 
 @dataclass
 class Alerts:
+    previous_sample: set[str] = field(default_factory=set)
     retry_after: dict[str, datetime] = field(default_factory=dict)
     history: dict = field(default_factory=dict)
 
@@ -112,7 +113,10 @@ def delivery_tick(alerts: Alerts) -> None:
         problems = set(delivery_problems(get_engine(), enabled_families(), now))
     except Exception:
         problems = {"delivery-unavailable"}
-    alerts.update(problems, now)
+    # The public hostname can still route to the previous revision while
+    # this process warms up. Only reader samples wait for confirmation.
+    alerts.update(problems & alerts.previous_sample, now)
+    alerts.previous_sample = problems
 
 
 async def _delivery_worker(stop: asyncio.Event):

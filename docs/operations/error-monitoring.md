@@ -58,8 +58,14 @@ request to start work does not count as collection.
   after startup and waits 5 minutes between samples. It compares saved records
   with the public API for bill cards, bill search, the older bill directory,
   committee filings and large contribution notices. It allows 15 minutes for
-  changes to reach readers. Check the named sample against the public result
-  and saved copy. If the sample itself fails, check API access and database
+  newly stored records to reach readers. A late publication or cache refresh can
+  outlast that grace period. A sample must fail twice in a row before it alerts.
+  The separate check for missed starts still alerts on its first finding.
+  A full pass normally makes up to 8 public reads before retries. When a new
+  term is empty, the check also searches the prior term. For a bill alert compare
+  the latest eligible bill and latest without a summary. For a filing or notice
+  compare the selected committee with the [sample queries](../../alethical/api/services/record_delivery.py)
+  in a private session. Keep record identifiers out of alerts. If the sample itself fails, check API access and database
   reads. Alerts contain the check name only. A match cannot prove every
   filing arrived, that pages rendered or that signed-in research works.
 

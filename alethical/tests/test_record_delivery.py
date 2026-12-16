@@ -323,7 +323,7 @@ async def test_hosted_readback_is_separate_and_survives_errors(monkeypatch):
 
     def read(engine, families, now):
         calls.append(families)
-        if len(calls) == 1:
+        if len(calls) in (1, 2):
             raise RuntimeError("sensitive")
         return ["bill-search"]
 
@@ -345,7 +345,7 @@ async def test_hosted_readback_is_separate_and_survives_errors(monkeypatch):
     monkeypatch.setenv("RAILWAY_ENVIRONMENT_NAME", "production")
     async with alarm.record_alarm_lifespan(app):
         async with asyncio.timeout(2):
-            while len(calls) < 3:
+            while len(calls) < 4:
                 await asyncio.sleep(0.01)
         assert app.state.record_alarm.ok
     count = len(calls)
@@ -439,3 +439,26 @@ def test_expired_budget_does_not_report_an_unattempted_page_as_broken(monkeypatc
     assert delivery.delivery_problems(
         get_engine(), {"legislative", "campaign"}, NOW
     ) == ["bill-list", "delivery-unavailable"]
+
+
+def test_delivery_requires_two_consecutive_failures_of_the_same_sample(monkeypatch):
+    from alethical.api.services import record_alarm as alarm
+    from alethical.pipeline import record_refresh
+
+    sent = []
+    answers = iter(
+        [["bill-list"], [], ["bill-list"], ["bill-directory"], ["bill-directory"]]
+    )
+    monkeypatch.setattr(record_refresh, "enabled_families", lambda: {"legislative"})
+    monkeypatch.setattr(delivery, "delivery_problems", lambda *args: next(answers))
+    monkeypatch.setattr(
+        alarm,
+        "capture_operational_error",
+        lambda exc, **kw: sent.append(kw["operation"]) or "event",
+    )
+    alerts = alarm.Alerts()
+    for _ in range(4):
+        alarm.delivery_tick(alerts)
+        assert not sent
+    alarm.delivery_tick(alerts)
+    assert sent == ["bill-directory"]

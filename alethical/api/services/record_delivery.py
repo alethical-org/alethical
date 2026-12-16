@@ -18,7 +18,10 @@ import httpx
 from sqlalchemy import func, select, true, tuple_
 
 from alethical.api.services.committee_notices import latest_notice_copy
-from alethical.api.services.legislative_sessions import current_legislature_scope
+from alethical.api.services.legislative_sessions import (
+    current_legislature_scope,
+    legislature_scope_for,
+)
 from alethical.db import models as m
 from alethical.pipeline.campaign_finance_filings import live_filings_snapshot
 from alethical.pipeline.campaign_finance_notices import NOTICE_WINDOWS
@@ -154,6 +157,26 @@ def bill_probes(db, cutoff):
         primary_total,
         page_size=DIRECTORY_SIZE,
     )
+    # Between the term change and the first filing, still exercise the
+    # prior Legislature link instead of accepting only empty responses.
+    previous = not total
+    if previous:
+        term = m.LegislativeSession
+        prior = db.scalar(
+            select(term)
+            .join(bill, bill.session_id == term.id)
+            .where(
+                term.jurisdiction_id == scope.primary.jurisdiction_id,
+                term.session_number < scope.primary.session_number,
+                bill.created_at <= cutoff,
+            )
+            .order_by(term.session_number.desc(), term.year_start.desc(), term.slug)
+            .limit(1)
+        )
+        if prior is None:
+            return
+        scope = legislature_scope_for(db, prior)
+        held = (bill.session_id.in_(scope.ids), bill.created_at <= cutoff)
     # Check the newest addition and a bill without a summary. A correct count
     # alone cannot prove either one is searchable.
     seen = set()
@@ -175,19 +198,20 @@ def bill_probes(db, cutoff):
             "file_type": row.file_type,
             "file_number": row.file_number,
         }
-        yield Probe(
-            "bill-search",
-            f"/bills?{CARD_PAGE}&q={number}&scope=legislature&sort=relevance",
-            "bills",
-            expected,
-            1,
-            page_size=CARD_SIZE,
-        )
         session = scope.by_id(row.session_id)
         if not isinstance(session, m.LegislativeSession):
             raise ValueError("Missing session")
         if not re.fullmatch(r"[a-zA-Z0-9_-]+", session.slug):
             raise ValueError("Unexpected session")
+        selected = f"session={session.slug}" if previous else "scope=legislature"
+        yield Probe(
+            "bill-search",
+            f"/bills?{CARD_PAGE}&q={number}&{selected}&sort=relevance",
+            "bills",
+            expected,
+            1,
+            page_size=CARD_SIZE,
+        )
         yield Probe(
             "bill-directory",
             f"/bills?{DIRECTORY_PAGE}&q={number}&session={session.slug}",
