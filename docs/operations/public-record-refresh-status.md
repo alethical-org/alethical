@@ -444,7 +444,7 @@ so nothing is shown. It covers 2022–2025: 828 collected, 46 unavailable. Check
 | What we hold | 459 candidate records for the November 3, 2026 general election; 6 for 2024 |
 | Official source | [Secretary of State's My Ballot](https://myballotmn.sos.mn.gov/) |
 | How often we check | Hourly |
-| Stops for a person | Daily. The check supports only the November 3, 2026 ballot and that election has passed, so it reports for review every time |
+| Stops for a person | Only in the 60 days before a supported election. The check supports only the November 3, 2026 ballot (election 8334); that election has passed, so the check stays idle with the finding "election 8334 has passed; no later supported election is published". My Ballot publishes no list of elections without an address, so a person chooses the next election and adds it to the check |
 | Year change | A new election needs its ballot added to the check before candidates load |
 | Check | `candidates` |
 
@@ -515,7 +515,7 @@ The FCC collection has 2 parts, and only the first runs on its own.
 | Campaign payments and totals | The year list extends to 2027 on its own; confirm 2027 rows appear |
 | Filing dates | The hourly check moves to the new year on its own |
 | Large contribution notices | 2027 has no windows defined in the product until they are added |
-| Candidates | The check supports only the 2026 ballot |
+| Candidates | The check supports only the 2026 ballot and idles until a person adds the next election |
 | Election returns | The 2026 window has closed |
 | Donor evidence | Reads the last completed year on its own |
 
