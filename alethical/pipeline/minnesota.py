@@ -82,6 +82,16 @@ class MinnesotaIngestionError(RuntimeError):
     pass
 
 
+class DatedActionWindowCapped(MinnesotaIngestionError):
+    """A dated search could not verify all rows for one day."""
+
+    def __init__(self, day: date):
+        super().__init__(
+            "Official dated-action search reached its single-day cap; full reconciliation remains due"
+        )
+        self.day = day
+
+
 class BillRefreshRejected(MinnesotaIngestionError):
     """A source response that would shrink already-stored bill facts.
 
@@ -700,9 +710,7 @@ def discover_recent_action_bills(
             )
             if len(rows) >= 500:
                 if left == right:
-                    raise MinnesotaIngestionError(
-                        "Official dated-action search reached its single-day cap; full reconciliation remains due"
-                    )
+                    raise DatedActionWindowCapped(left)
                 middle = left + timedelta(days=(right - left).days // 2)
                 pending.extend(((left, middle), (middle + timedelta(days=1), right)))
                 continue

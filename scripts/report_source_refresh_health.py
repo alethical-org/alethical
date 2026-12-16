@@ -20,6 +20,7 @@ from alethical.pipeline.candidate_election_calendar import (
     CALENDAR_URL,
     SPECIAL_CALENDAR_URL,
 )
+from alethical.pipeline.roll_call_review import roll_call_identity
 
 REPO = "alethical-org/alethical"
 TITLE = "Public-record updates need attention"
@@ -190,10 +191,64 @@ def _years(values) -> str:
     )
 
 
-def finding_lines(finding: dict) -> list[str]:
+def _is_vote_review_stage(stage, status):
+    name = stage.get("stage")
+    if name not in ("roll call review", "bill sweep", "bill discovery"):
+        return False
+    return stage.get("status") == "review_required" or (
+        "status" not in stage
+        and (name == "roll call review" or status == "review_required")
+    )
+
+
+def _roll_calls(finding):
+    calls = {}
+    items = finding.get("rejected_roll_calls")
+    for item in items if isinstance(items, list) else []:
+        if isinstance(item, dict) and (identity := roll_call_identity(item)):
+            check = item.get("check")
+            if isinstance(check, str) and _CHECK.fullmatch(check):
+                calls[identity] = check
+    return calls
+
+
+def _review_overflow(finding):
+    value = finding.get("roll_call_review_overflow")
+    return (
+        value
+        if isinstance(value, str) and re.fullmatch("[a-f0-9]{16}", value)
+        else None
+    )
+
+
+def _roll_call_lines(calls, *, overflow=False):
+    if not calls and not overflow:
+        return []
+    count = len(calls)
+    if overflow:
+        title = (
+            f"At least {count} roll calls need review"
+            if count
+            else "Roll calls need review"
+        )
+    else:
+        title = (
+            "1 roll call needs review"
+            if count == 1
+            else f"{count} roll calls need review"
+        )
+    lines = [f"  - {title}."]
+    lines.extend(f"    - {check}" for check in sorted(calls.values())[:12])
+    return lines
+
+
+def finding_lines(finding: dict, *, status=None, include_roll_calls=True) -> list[str]:
     """Code-owned facts from a structured finding, checked before they are printed."""
     lines = []
     bill_review = False
+    status = status or finding.get("status")
+    calls = _roll_calls(finding)
+    typed = "rejected_roll_calls" in finding
     for stage in finding.get("stages", [])[:8]:
         name = str(stage.get("stage", ""))
         if not _CHECK.fullmatch(name):
@@ -204,11 +259,11 @@ def finding_lines(finding: dict) -> list[str]:
             for c in stage.get("affected_committees", [])
             if _REGISTRATION.fullmatch(str(c))
         ]
-        if name == "bill sweep" and finding.get("status") == "review_required":
-            # The sweep finishes and groups any disputes by bill. The votes
-            # job below counts each roll call instead.
-            bill_review = True
-            line = "  - The bill sweep finished with votes to review"
+        if _is_vote_review_stage(stage, status):
+            if typed:
+                continue  # The specific roll calls are listed once below.
+            bill_review = name in ("bill sweep", "bill discovery")
+            line = "  - Roll calls need review"
         else:
             line = f"  - Stage **{name}** did not finish"
         if checks:
@@ -230,11 +285,30 @@ def finding_lines(finding: dict) -> list[str]:
     if type(unmatched) is int and unmatched > 0:
         lines.append(
             f"  - {unmatched} official roll call(s) matched no House vote page or "
-            "Senate journal, so their bills show no recorded vote."
+            "Senate journal. Those roll calls remain unrecorded."
         )
     corrections = finding.get("corrections")
     rejected = corrections.get("rejected") if isinstance(corrections, dict) else None
-    if type(rejected) is int and rejected > 0 and bill_review:
+    if typed:
+        unidentified = finding.get("bills_with_unidentified_roll_calls") or []
+        if unidentified:
+            checks = sorted(
+                {
+                    item["check"]
+                    for item in unidentified
+                    if isinstance(item, dict)
+                    and _CHECK.fullmatch(str(item.get("check", "")))
+                }
+            )
+            lines.append(
+                "  - Some bills have disputed votes without a recorded roll-call identity."
+            )
+            lines.extend(f"    - {check}" for check in checks[:12])
+        if include_roll_calls:
+            lines.extend(
+                _roll_call_lines(calls, overflow=bool(_review_overflow(finding)))
+            )
+    elif type(rejected) is int and rejected > 0 and bill_review:
         unit = "bill has" if rejected == 1 else "bills have"
         lines.append(
             f"  - {rejected} {unit} disputed votes. Saved votes stay unchanged until checked."
@@ -267,19 +341,58 @@ def finding_lines(finding: dict) -> list[str]:
 
 
 def problem_keys(problems: list[dict]) -> list[str]:
-    """1 key per problem and reason: the same problem repeating keeps its key."""
-    keys = []
+    """Use the same key for one disputed roll call, regardless of which job saw it."""
+    keys = set()
     for row in problems:
         finding = row.get("finding") or {}
-        reasons = [str(finding.get("finding_key") or "")] + sorted(
+        calls = _roll_calls(finding)
+        overflow = _review_overflow(finding)
+        keys.update(
+            "roll-call-review:" + hashlib.sha256(identity.encode()).hexdigest()[:16]
+            for identity in calls
+        )
+        if overflow:
+            keys.add(f"roll-call-review:more:{overflow}")
+        other_stages = [
+            stage
+            for stage in finding.get("stages", [])
+            if not _is_vote_review_stage(stage, row["status"])
+        ]
+        missing = finding.get("missing") or {}
+        missing_checks = [
+            key
+            for key in ("no_source_match", "ambiguous_or_missing_names")
+            if missing.get(key)
+        ]
+        has_review = bool(calls or overflow)
+        if (
+            has_review
+            and row["status"] == "review_required"
+            and not row["overdue"]
+            and not (
+                other_stages
+                or missing_checks
+                or finding.get("results")
+                or finding.get("bills_with_unidentified_roll_calls")
+            )
+        ):
+            continue
+        reasons = sorted(
             str(r.get("finding_key") or r.get("source") or "")
             for r in finding.get("results", [])
         )
-        # Hashed, because a finding key can be private evidence; the job name stays
-        # readable so the notice can say which job is new.
+        if has_review:
+            # Separate genuine collection failures and other missing roll calls
+            # from the review keys, so a new failure still gets announced.
+            reasons.extend(
+                sorted(json.dumps(stage, sort_keys=True) for stage in other_stages)
+            )
+            reasons.extend(missing_checks)
+        else:
+            reasons.append(str(finding.get("finding_key") or ""))
         reason = hashlib.sha256("|".join(reasons).encode()).hexdigest()[:12]
-        keys.append(f"{row['name']}:{row['status']}:{reason}")
-    return sorted(set(keys))
+        keys.add(f"{row['name']}:{row['status']}:{reason}")
+    return sorted(keys)
 
 
 def recent_mentions(body: str | None, now: datetime) -> dict[str, str]:
@@ -343,6 +456,8 @@ def packet(report: list[dict]) -> tuple[str, str, bool]:
         or (row["overdue"] and not row["running"])
     ]
     stable = []
+    review_checks = {}
+    review_overflow = set()
     lines = [
         "Net: These public-record updates need attention; previously accepted records remain available.",
         "",
@@ -369,7 +484,13 @@ def packet(report: list[dict]) -> tuple[str, str, bool]:
         for result in finding.get("results", []):
             if detail := public_detail(result):
                 lines.append(f"  - {detail}")
-        lines.extend(finding_lines(finding))
+        for identity, check in _roll_calls(finding).items():
+            review_checks.setdefault(identity, check)
+        if overflow := _review_overflow(finding):
+            review_overflow.add(overflow)
+        lines.extend(
+            finding_lines(finding, status=row["status"], include_roll_calls=False)
+        )
         if row["name"] == "campaign-discovery" and isinstance(
             unread := finding.get("unread_lists"), dict
         ):
@@ -419,6 +540,16 @@ def packet(report: list[dict]) -> tuple[str, str, bool]:
             )
             if years:
                 lines.append(f"  - {label}: {', '.join(map(str, years))}.")
+    if review_checks or review_overflow:
+        # These findings belong to several checks, never to the last job.
+        lines.extend(["", "## Roll calls", ""])
+        lines.extend(
+            line.removeprefix("  ")
+            for line in _roll_call_lines(review_checks, overflow=bool(review_overflow))
+        )
+        stable.append(
+            ("roll-call-review", sorted(review_checks.items()), sorted(review_overflow))
+        )
     fingerprint = hashlib.sha256(
         json.dumps(stable, sort_keys=True).encode()
     ).hexdigest()
