@@ -145,7 +145,8 @@ the check time, batch, received file hash when available and reason. No PDF
 means the source was unavailable. A different file failing validation says
 nothing about the published bytes. The same file failing validation requires
 review of the held report and the reader. It does not establish a filing error.
-A later outage cannot erase that finding. A response matching an older
+A later outage keeps both the rejected original and replacement findings,
+including the file hashes and reasons. A response matching an older
 retained version of the same amendment also stays open for review. It cannot
 confirm the newer version or automatically switch the published version back.
 

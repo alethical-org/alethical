@@ -69,7 +69,11 @@ def open_rechecks(db):
 
 
 def recheck_message(report, item):
-    failure = item.get("published_rejection") or item["failure"]
+    failure = (
+        item.get("published_rejection")
+        or item.get("replacement_rejection")
+        or item["failure"]
+    )
     return (
         f"{report.payer}/{report.year} {report.report_type}/{report.amendment} "
         f"retained filing {report.id}: {failure['status']} ({failure['reason']}). "
@@ -114,11 +118,15 @@ def record_recheck(
             status = "different_bytes_rejected"
         failure = {**attempt, "status": status, "reason": reason}
         value["failure"] = failure
-        # A temporary outage must not hide a previous failure on the held PDF.
+        # Keep both kinds of document evidence through an outage. Never carry
+        # a resolved rejection into a new incident on the same edition.
+        if not prior.get("open"):
+            value.pop("published_rejection", None)
+            value.pop("replacement_rejection", None)
         if status == "published_bytes_rejected":
             value["published_rejection"] = failure
-        elif not prior.get("open"):
-            value.pop("published_rejection", None)
+        elif status == "different_bytes_rejected":
+            value["replacement_rejection"] = failure
     if row is None:
         db.add(m.CampaignFinanceRefreshState(key=key, value=value))
     else:

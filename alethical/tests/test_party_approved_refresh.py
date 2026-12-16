@@ -389,10 +389,16 @@ def test_failed_manual_recheck_survives_and_retries_only_the_exact_edition(
     assert calls == [False] and retry.status() == "failed"
     assert category in str(retry.failures)
     assert "private upstream body" not in str(retry.details())
-    if failure == "same":
+    if failure in ("same", "other"):
+        from alethical.pipeline.party_approved_index import open_rechecks
+
+        rejected = open_rechecks(finance_db)[0][1]["failure"]
         failure = "offline"
         retry = refresh.refresh_party_approved(finance_db, lease=LEASE, now=NOW)
-        assert "published_bytes_rejected" in str(retry.failures)
+        assert category in str(retry.failures)
+        evidence = open_rechecks(finance_db)[0][1]
+        assert evidence["failure"]["status"] == "source_unavailable"
+        assert rejected in evidence.values()
         assert "subtotal" in str(retry.failures)
     calls.clear()
     failure = None
