@@ -245,6 +245,12 @@ def test_eligible_amendment_and_notice_samples(finance_db, client):
         if row["id"] == str(eligible.id)
     )
     assert "treasurer_name" not in eligible_response
+    eligible_response["amount"] = "1.00"
+    assert not notice_probe.matches({"data": data})
+    stale = client.get("/api/v1" + filing.path).json()
+    stale["data"]["snapshot_id"] = "prior"
+    assert not filing.matches(stale)
+    assert [p.site for p in delivery._site_probes([notice_probe])] == ["com", "ai"]
 
     # The newest successful source copy no longer claims 2026 coverage. A
     # 2026 notice can remain stored while the public page properly hides it.
@@ -291,7 +297,10 @@ def test_readback_uses_current_scope_and_excludes_just_added_bills(seed_database
             "bill-search",
             "bill-directory",
         }
-        assert "98761" in str(probes) and "98762" not in str(probes)
+        paths = [p.path for p in probes]
+        assert any("98761" in path for path in paths)
+        assert not any("98762" in path for path in paths)
+        assert any(path.endswith("&q=SF98761") for path in paths)
         db.rollback()
 
 
@@ -491,7 +500,11 @@ def test_sample_reads_the_public_version_endpoint_and_keeps_the_reader_url(monke
                 version.status_code, content=version.content, headers=version.headers
             )
         assert url == delivery.API + bill_path
-        return httpx.Response(200, json={"page": {"total": 1}, "data": [BILL]})
+        return httpx.Response(
+            200,
+            headers={"Access-Control-Allow-Origin": request.headers["origin"]},
+            json={"page": {"total": 1}, "data": [BILL]},
+        )
 
     client = httpx.Client(transport=httpx.MockTransport(serve))
     monkeypatch.setattr(delivery.httpx, "Client", lambda **kwargs: client)
@@ -656,3 +669,73 @@ def test_changing_records_need_three_consecutive_checks_on_current_release(monke
     ]
     sends, _ = _drive_delivery(monkeypatch, frames)
     assert all(not row for row in sends)
+
+
+def test_reader_origin_and_browser_permission_must_both_match():
+    paths = []
+
+    def serve(request):
+        paths.append(request.headers.get("origin"))
+        assert (
+            "authorization" not in request.headers and "cookie" not in request.headers
+        )
+        return httpx.Response(
+            200,
+            headers={"Access-Control-Allow-Origin": "https://www.alethical.com"},
+            json={
+                "page": {"total": 1},
+                "data": [{**BILL, "file_number": 1, "summary_available": False}],
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(serve)) as client:
+        assert (
+            delivery.check(
+                client, delivery.Probe("bill-search", "/bills", "bills", {"id": "HF1"})
+            )
+            is None
+        )
+        failure = delivery.check(
+            client,
+            delivery.Probe("bill-directory", "/bills", "directory", {"id": "HF1"}),
+        )
+        assert paths == ["https://www.alethical.com", "https://alethical.ai"]
+        assert failure and failure.reason == "browser-access"
+
+
+def test_fresh_records_measured_without_skipping_mature_guard(monkeypatch, caplog):
+    from alethical.db.session import get_engine
+
+    checked = []
+
+    def build(db, cutoff):
+        fresh = cutoff == NOW
+        return [
+            delivery.Probe(
+                "bill-search",
+                "/unlogged-identifier-" + ("new" if fresh else "old"),
+                "bills",
+                {"id": "unlogged-identifier"},
+                observed_at=NOW - timedelta(minutes=3 if fresh else 21),
+            )
+        ]
+
+    def check(client, probe):
+        checked.append(probe.path)
+        return delivery.Failure(probe.name, "content", probe.path)
+
+    monkeypatch.setattr(delivery, "bill_probes", build)
+    monkeypatch.setattr(delivery, "check", check)
+    with caplog.at_level("INFO"):
+        result = delivery.delivery_problems(get_engine(), {"legislative"}, NOW)
+        assert checked == ["/unlogged-identifier-old", "/unlogged-identifier-new"]
+        assert result.failures == [
+            delivery.Failure("bill-search", "content", checked[0])
+        ]
+        monkeypatch.setattr(delivery, "check", lambda *_: None)
+        assert not delivery.delivery_problems(
+            get_engine(), {"legislative"}, NOW
+        ).failures
+    assert "unlogged-identifier" not in caplog.text
+    assert "result=content" in caplog.text and "result=matched" in caplog.text
+    assert "site=com" in caplog.text and "since_bill_insert_seconds=" in caplog.text
