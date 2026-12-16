@@ -201,6 +201,7 @@ def run_recheck_batch(
         slots,
         key=lambda name: (
             slots[name].get("filing_snapshot_id") != live.filings_snapshot_id,
+            name == marker.get("last_attempted"),
             name,
         ),
     )
@@ -222,6 +223,11 @@ def run_recheck_batch(
             f"{dataset} remains pending: its accepted file is not paired with the current totals; no documents were requested"
         )
         return report
+    if len(names) > 1:
+        # Yield the next turn even if reading the population fails or times out.
+        # This is scheduling state only. Neither file's proof advances here.
+        marker["last_attempted"] = dataset
+        refresh.state_set(db, refresh.RECHECK_PENDING_KEY, marker)
     totals_id = refresh.live_filings_snapshot(db).id
     module = split if dataset == "contributions" else spending
     years = recheck_years()

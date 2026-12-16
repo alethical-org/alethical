@@ -1328,6 +1328,7 @@ def stage_publication_followups(
                 "after": clearing.event,
                 **live.as_marker(),
                 "pending_files": owed,
+                "last_attempted": previous.get("last_attempted"),
             }
     elif recheck_files is None or list(recheck_files):
         updates[RECHECK_PENDING_KEY] = {

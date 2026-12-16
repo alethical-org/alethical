@@ -83,6 +83,33 @@ def test_exact_committee_year_cap_and_next_turn_resume_without_full_completion(
     assert refresh.state_get(db, refresh.RECHECK_PENDING_KEY) is None
 
 
+@pytest.mark.parametrize("failed", [False, True])
+def test_paired_files_take_turns_even_after_failure_or_republication(
+    db, prepared, monkeypatch, failed
+):
+    options, proof, calls = prepared
+    monkeypatch.setattr(batches.spending, "reader_identity", lambda: proof["value"])
+
+    def publish():
+        refresh.stage_publication_followups(db, batches.when_the_money_checks_finish())
+        db.commit()
+
+    publish()
+    with monkeypatch.context() as patch:
+        if failed:
+            patch.setattr(split, "targets", lambda *a: [])
+        first = batches.run_recheck_batch(db, limit=1, **options)
+    assert first.dataset == "contributions" and first.unfinished
+    assert first.ok is not failed
+    publish()
+    second = batches.run_recheck_batch(db, limit=1, **options)
+    assert second.dataset == "expenditures" and second.ok
+    assert second.checked == second.completed == 1 and second.requests == 0
+    third = batches.run_recheck_batch(db, limit=1, **options)
+    assert third.dataset == "contributions" and third.ok
+    assert third.completed == len(set(calls)) == (1 if failed else 2)
+
+
 def test_new_reader_with_one_batch_cannot_reuse_previous_full_population_proof(
     db, prepared
 ):
