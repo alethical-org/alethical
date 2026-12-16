@@ -131,13 +131,31 @@ leads. Only the Board's effective original and a checked Schedule B2B establish 
 purchase. Other party units and years can remain uncovered.
 
 For each selected payer-year, the collector reads the Board's full report register,
-including regular and special reports. It fetches at most 2 missing current
-editions per payer-year, rotates missing report periods and skips already indexed
-editions. A new amendment takes precedence as soon as the register identifies it.
+including regular and special reports. It fetches at most 2 current editions
+per payer-year, rotating missing periods and open rechecks. It skips other
+indexed editions. A new amendment takes precedence as soon as the register identifies it.
 An unavailable or unreadable replacement stays missing. Its predecessor remains
 available by its original citation. A change under the same amendment number can
 be checked with an explicit, separately scoped `index_party_approved_spending.py
 --recheck` run.
+
+A failed recheck keeps the published filing and its citation. The private
+`cf_refresh_state` entry keyed by `party-approved-recheck:<filing ID>` records
+the check time, batch, received file hash when available and reason. No PDF
+means the source was unavailable. A different file failing validation says
+nothing about the published bytes. The same file failing validation requires
+review of the held report and the reader. It does not establish a filing error.
+A later outage cannot erase that finding. A response matching an older
+retained version of the same amendment also stays open for review. It cannot
+confirm the newer version or automatically switch the published version back.
+
+Open checks keep the party stage in failure even when another payer is checked.
+The daily turn retries flagged current editions within its normal limits. For
+a superseded amendment, compare the retained filing with the original and run
+the indexer with the exact payer, year and period plus `--history --recheck`
+and `--apply` under the normal operating rules. A successful check records the
+accepted filing ID and closes the finding for that edition. A different
+amendment or a catalogue check alone cannot close it.
 
 The existing Board host throttle covers every request and retry. The turn stops
 at 12 requests, 90 seconds or 8 MiB of decoded response bodies (the final

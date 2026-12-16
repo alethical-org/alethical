@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from hashlib import sha256
 import json
 from urllib.parse import urlencode
@@ -50,6 +50,82 @@ class Edition:
 
     def source(self):
         return document_url() + "&" + urlencode(document_form(**self.form()))
+
+
+RECHECK_PREFIX = "party-approved-recheck:"
+
+
+def open_rechecks(db):
+    """Private review records for retained filings only, including historical ones."""
+    state = m.CampaignFinanceRefreshState
+    return list(
+        db.execute(
+            select(ApprovedReport, state.value)
+            .join(state, state.key == RECHECK_PREFIX + ApprovedReport.id)
+            .where(state.value.contains({"open": True}))
+            .order_by(ApprovedReport.indexed_at, ApprovedReport.id)
+        )
+    )
+
+
+def recheck_message(report, item):
+    failure = item.get("published_rejection") or item["failure"]
+    return (
+        f"{report.payer}/{report.year} {report.report_type}/{report.amendment} "
+        f"retained filing {report.id}: {failure['status']} ({failure['reason']}). "
+        "Compare the original and recheck this edition, including history if superseded."
+    )
+
+
+def record_recheck(
+    db,
+    report,
+    *,
+    batch,
+    checked_at,
+    reason=None,
+    digest=None,
+    accepted=None,
+    older_revision=None,
+):
+    """Save the evidence alongside publication. Never remove a report on a failed read."""
+    from alethical.api.services import finance_tracking_approved
+
+    finance_tracking_approved.lock(db)
+    key = RECHECK_PREFIX + report.id
+    row = db.get(m.CampaignFinanceRefreshState, key, populate_existing=True)
+    prior = row.value if row else {}
+    if prior.get("checked_at", "") > checked_at.isoformat():
+        return
+    attempt = {
+        "checked_at": checked_at.isoformat(),
+        "batch": str(batch),
+        "digest": digest,
+    }
+    value = {**prior, **attempt, "open": not accepted, "accepted": accepted}
+    if not accepted:
+        if older_revision:
+            status = "older_revision_returned"
+        elif digest is None:
+            status = "source_unavailable"
+        elif digest == report.doc_hash:
+            status = "published_bytes_rejected"
+        else:
+            status = "different_bytes_rejected"
+        failure = {**attempt, "status": status, "reason": reason}
+        value["failure"] = failure
+        # A temporary outage must not hide a previous failure on the held PDF.
+        if status == "published_bytes_rejected":
+            value["published_rejection"] = failure
+        elif not prior.get("open"):
+            value.pop("published_rejection", None)
+    if row is None:
+        db.add(m.CampaignFinanceRefreshState(key=key, value=value))
+    else:
+        row.value = value
+        row.updated_at = datetime.now(UTC)
+    if not accepted:
+        return recheck_message(report, value)
 
 
 def catalogue(db, *, year=None, payer=None, period=None):
