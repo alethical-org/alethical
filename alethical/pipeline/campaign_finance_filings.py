@@ -60,6 +60,7 @@ import base64
 import gzip
 import hashlib
 import html
+import itertools
 import json
 import os
 import re
@@ -96,6 +97,7 @@ VIEWER_PATH = "/reports-and-data/viewers/campaign-finance/{viewer}/api"
 # made-up value would look like a session we do not have.
 SESSION_COOKIE = "PHPSESSID="
 REQUEST_TIMEOUT_SECONDS = 60
+FILING_BATCH_SIZE = 200
 # The spacing used throughout #1337's investigation, which drew no refusal across
 # roughly 1,200 requests in 2 hours. That is an observation about one day, not a rate
 # limit the Board has told us, so it stays conservative rather than being tuned down.
@@ -3135,32 +3137,35 @@ def publish_filings(
                 ),
             )
         )
-    for filing in run.filings:
-        row = schema.CampaignFinanceFiling(
-            snapshot_id=snapshot.id,
-            registration_number=filing.registration_number,
-            filer_kind=filing.kind,
-            filing_year=filing.filing_year,
-            segment_start=filing.segment[0],
-            segment_end=filing.segment[1],
-            block_heading=filing.block_heading,
-            reported_through=filing.reported_through,
-            response_hash=filing.response_hash,
-            archive_line=filing.archive_line,
-            captured_at=snapshot.fetch_completed_at,
-            retained_from_snapshot_id=None,
-        )
-        db.add(row)
-        db.flush()
-        for line_key, amount in filing.amounts.items():
-            db.add(
-                schema.CampaignFinanceFilingFigure(
-                    filing_id=row.id,
-                    line_key=line_key,
-                    label_as_served=filing.served_labels.get(line_key, ""),
-                    amount=amount,
-                )
+    # Let the relationship bind each amount to its parent. Flush bounded
+    # groups inside the same savepoint, including the final short group,
+    # so the retention checks see every row before the pointer can move.
+    for batch in itertools.batched(run.filings, FILING_BATCH_SIZE):
+        for filing in batch:
+            row = schema.CampaignFinanceFiling(
+                snapshot_id=snapshot.id,
+                registration_number=filing.registration_number,
+                filer_kind=filing.kind,
+                filing_year=filing.filing_year,
+                segment_start=filing.segment[0],
+                segment_end=filing.segment[1],
+                block_heading=filing.block_heading,
+                reported_through=filing.reported_through,
+                response_hash=filing.response_hash,
+                archive_line=filing.archive_line,
+                captured_at=snapshot.fetch_completed_at,
+                retained_from_snapshot_id=None,
             )
+            for line_key, amount in filing.amounts.items():
+                row.figures.append(
+                    schema.CampaignFinanceFilingFigure(
+                        line_key=line_key,
+                        label_as_served=filing.served_labels.get(line_key, ""),
+                        amount=amount,
+                    )
+                )
+            db.add(row)
+        db.flush()
 
     retained = (
         retain_former_filers(

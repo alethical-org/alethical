@@ -71,6 +71,12 @@ owe saved-page clearing in the same transaction as the records; the route is in
 A new report on the Minnesota Campaign Finance Board's lists is not finished when its
 list change is handled. The Board updates a filer's summary figures days after the
 report appears, and a valid copy of the older figures used to consume the change.
+The totals publisher writes up to 200 filings with their amounts at a time
+to reduce database round trips. All groups share one transaction. The last
+group and all required older amounts must be present before readers can see
+the replacement. A failed write leaves the earlier publication in place.
+This does not change how often the Board is contacted.
+
 `campaign-completion` (`alethical/pipeline/campaign_money_completion.py`) recomputes
 what is owed from the published data every hour, so no run can mark it done:
 
