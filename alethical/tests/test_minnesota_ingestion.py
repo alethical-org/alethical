@@ -2634,14 +2634,15 @@ def test_rejected_bill_does_not_discard_the_other_24(
 
         stored_keys = set(
             session.scalars(
-                select(Bill.bill_key).where(Bill.bill_key.like("94-2025-HF70%"))
+                select(Bill.bill_key).where(
+                    Bill.bill_key.in_([f"94-2025-HF{n}" for n in range(7001, 7026)])
+                )
             ).all()
         )
         assert result["bills_ingested"] == 24
         assert len(result["bill_refresh_rejections"]) == 1
         assert result["bill_refresh_rejections"][0]["needs_issue"] is True
-        assert len(stored_keys) == 24
-        assert "94-2025-HF7001" not in stored_keys
+        assert stored_keys == {f"94-2025-HF{n}" for n in range(7002, 7026)}
 
         session.rollback()
 

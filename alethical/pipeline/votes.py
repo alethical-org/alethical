@@ -432,6 +432,9 @@ def legislature_number(bill_key: str) -> int | None:
     )
     if not match:
         return None
+    # Use one set of supported ordinals for both chambers and motion repair.
+    if house_session_label(legislature_session_part(bill_key)) is None:
+        return None
     number, year = map(int, match.groups())
     return number if year in _legislature_years(number) else None
 
@@ -1835,7 +1838,9 @@ def repair_incomplete_vote_records(
                 VoteReconciliationItem(
                     *item_args,
                     "rejected",
-                    "official roll call did not match uniquely",
+                    "unsupported bill session"
+                    if legislature_number(bill.bill_key) is None
+                    else "official roll call did not match uniquely",
                 )
             )
             continue

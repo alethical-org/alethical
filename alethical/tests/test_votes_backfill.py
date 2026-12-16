@@ -1866,3 +1866,27 @@ def test_a_tied_tally_goes_to_passage_only_for_a_passage_action():
     assert votes.find_matching_vote(tied, other, 34, 33) is None
     two_passages = [_parsed(34, 33, "Passage of the bill")] * 2
     assert votes.find_matching_vote(two_passages, passed, 34, 33) is None
+
+
+@pytest.mark.parametrize("ordinal", ["0", "11", "01"])
+def test_unsupported_special_session_never_looks_up_a_senate_journal(
+    monkeypatch, ordinal
+):
+    key = f"95-2027s{ordinal}-SF1"
+
+    def unexpected(**_kwargs):
+        pytest.fail("an unsupported session must not reach the journal source")
+
+    monkeypatch.setattr(votes, "senate_journal_index", unexpected)
+    assert (
+        votes._source_vote_for_action(
+            SimpleNamespace(roll_call_text="1-0", journal_page=None, action_at=None),
+            SimpleNamespace(bill_key=key, file_type="SF", file_number=1),
+            SimpleNamespace(slug="senate"),
+            source_session=None,
+            house_cache={},
+            senate_cache={},
+        )
+        is None
+    )
+    assert votes.legislature_number(key) is None
