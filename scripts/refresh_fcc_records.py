@@ -113,6 +113,11 @@ def outcome(report, code, acknowledged=None):
         if type(number) is not int or number < 0:
             raise ValueError("FCC gap counts are missing")
         counts[key] = number
+    coverage = report.get("coverage")
+    if isinstance(coverage, dict):
+        retained = coverage.get("retained_file_records")
+        if type(retained) is int and retained >= 0:
+            counts["retained_file_records"] = retained
     # Our own failures fail the turn. Files the FCC lists but does not serve, or
     # serves without readable text, are source gaps: the turn is checked, the gap
     # report keeps them open for review, and the next pass retries them.

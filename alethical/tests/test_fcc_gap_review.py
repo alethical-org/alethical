@@ -180,6 +180,14 @@ def test_manifest_has_narrow_reasons_and_rejects_duplicates(tmp_path):
             adapter.acknowledged_gaps(path)
 
 
+def test_archive_total_and_current_listing_total_have_separate_meanings():
+    report = scan()
+    report["coverage"]["retained_file_records"] = 21
+    _, finding = adapter.outcome(report, 0, KNOWN)
+    assert finding["retained_file_records"] == 21
+    assert finding["collection"]["listed_files"] == 13
+
+
 def test_cli_summary_keeps_counts_and_no_private_observations(
     monkeypatch, tmp_path, capsys
 ):

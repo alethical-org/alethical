@@ -236,6 +236,24 @@ def test_collect_replays_unchanged_listing_and_retains_changed_pdf_version(db):
     assert any(row.details.get("effective_url") for row in observations)
 
 
+def test_retained_file_count_includes_earlier_listings_and_counts_each_file_once(db):
+    store = MemoryStore()
+    earlier = replace(FILE, file_id="earlier-listing-only")
+    collect(db, store, factory(files=(FILE, earlier)))
+    scan = collect(
+        db,
+        store,
+        factory(bodies={FILE.file_id: PDF + b"changed"}),
+        refresh_existing=True,
+    )
+
+    coverage = archive.status(db)
+    assert coverage["latest_scan"]["id"] == scan["scan_id"]
+    assert coverage["latest_scan"]["counts"]["listed_files"] == 1
+    assert coverage["retained_file_records"] == 2
+    assert coverage["document_versions"] == 3
+
+
 def test_missing_cached_object_cannot_report_successful_reuse(db):
     store = MemoryStore()
     collect(db, store, factory())
@@ -1168,9 +1186,14 @@ def test_operational_retry_recovers_mixed_partial_pdf_with_missing_ocr(db, monke
         ("image_coverage_unreadable;local_ocr_unavailable", True),
         ("not_local_ocr_unavailable", False),
         ("local_ocr_unavailable_elsewhere", False),
+        ("local_ocr_time_limit", True),
+        ("image_coverage_unreadable;local_ocr_time_limit", True),
+        ("local_ocr_time_limit_elsewhere", False),
+        ("local_ocr_no_text", False),
+        ("document_time_limit", False),
     ],
 )
-def test_operational_retry_recovers_native_partial_page_missing_ocr(
+def test_operational_retry_recovers_native_partial_page_with_a_retryable_ocr_error(
     db, monkeypatch, page_error, operational
 ):
     from alethical.pipeline import fcc_document_text

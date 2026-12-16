@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from sqlalchemy import Text, bindparam, delete, func, or_, select, text, update
+from sqlalchemy import Text, bindparam, delete, func, or_, select, text, tuple_, update
 from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.orm import Session
 
@@ -103,7 +103,9 @@ def _operational_reading_failure():
             m.FCCPage.version == m.FCCExtraction.version,
             or_(
                 m.FCCPage.status == "needs_ocr",
-                m.FCCPage.error.regexp_match(r"(^|;)local_ocr_unavailable(;|$)"),
+                m.FCCPage.error.regexp_match(
+                    r"(^|;)local_ocr_(unavailable|time_limit)(;|$)"
+                ),
             ),
         )
         .correlate(m.FCCExtraction)
@@ -978,6 +980,19 @@ def status(db: Session) -> dict:
             finished_at=last.finished_at.isoformat() if last.finished_at else None,
         ),
         "document_versions": db.scalar(select(func.count()).select_from(m.FCCDocument)),
+        "retained_file_records": db.scalar(
+            select(
+                func.count(
+                    func.distinct(
+                        tuple_(m.FCCDocument.facility_id, m.FCCDocument.file_id)
+                    )
+                )
+            ).where(
+                m.FCCDocument.facility_id.in_(
+                    station.facility_id for station in DEFAULT_STATIONS
+                )
+            )
+        ),
         "distinct_document_bodies": db.scalar(
             select(func.count(func.distinct(m.FCCDocument.content_hash)))
         ),
