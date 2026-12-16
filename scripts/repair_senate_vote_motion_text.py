@@ -58,6 +58,7 @@ from alethical.pipeline.votes import (
     senate_pdf_for_date,
     senate_pdf_for_page,
     special_session_suffix,
+    vote_conflicts_with_passage,
 )
 
 # Saved motions that are page furniture or a clause cut from a sentence.
@@ -160,10 +161,13 @@ def _journal_votes(
 
 
 def _pick(votes: list[ParsedVote], action: Any) -> tuple[ParsedVote | None, str]:
-    if len(votes) == 1:
-        return votes[0], "1 roll call with the saved counts"
     if not votes:
         return None, "no roll call with the saved counts in the journal"
+    votes = [vote for vote in votes if not vote_conflicts_with_passage(vote, action)]
+    if not votes:
+        return None, "roll calls with the saved counts were on different questions"
+    if len(votes) == 1:
+        return votes[0], "1 roll call with the saved counts"
     wants_motion = bool(MOTION_ACTION.search(action.action_text or ""))
     kind = [
         vote

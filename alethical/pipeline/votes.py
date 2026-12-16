@@ -365,7 +365,11 @@ def senate_pdf_for_page(
         return None
     if _senate_journal_date(filename, years) is None:
         return None
-    internal_page = int(data["internal_page"])
+    internal_page = data.get("internal_page")
+    if isinstance(internal_page, str) and re.fullmatch(r"[0-9]{1,9}", internal_page):
+        internal_page = int(internal_page)
+    if type(internal_page) is not int:
+        raise ValueError("Senate journal returned an invalid internal page")
     if internal_page < 1:
         return None
     return f"https://www.senate.mn/journals/{biennium}/{filename}.pdf", internal_page
@@ -1041,6 +1045,24 @@ def resolve_name(
     return candidates[0] if len(candidates) == 1 else None
 
 
+_PASSAGE_ACTION = re.compile(r"\b(?:re)?passed\b", re.I)
+_PASSAGE_MOTION = re.compile(r"\b(?:re)?passage of the bill\b", re.I)
+_OTHER_MOTION = re.compile(
+    r"\b(?:amend|amendments?|appeal)\b|\bdecision of (?:the )?(?:president|chair)\b",
+    re.I,
+)
+
+
+def vote_conflicts_with_passage(vote: ParsedVote, action: Any) -> bool:
+    """An explicitly different question cannot supply a passage vote's names."""
+    motion = vote.motion_text or ""
+    return bool(
+        _PASSAGE_ACTION.search(getattr(action, "action_text", None) or "")
+        and not _PASSAGE_MOTION.search(motion)
+        and _OTHER_MOTION.search(motion)
+    )
+
+
 def find_matching_vote(
     votes: list[ParsedVote],
     action: Any,
@@ -1051,6 +1073,9 @@ def find_matching_vote(
     def unique(items: list[ParsedVote]) -> ParsedVote | None:
         return items[0] if len(items) == 1 else None
 
+    # A partial source can hold only an amendment or a ruling of the chair.
+    # Even an identical page and tally cannot make it a bill's passage.
+    votes = [vote for vote in votes if not vote_conflicts_with_passage(vote, action)]
     # Stable identity fields come before the tally. Callers pass only roll calls
     # with the action's own tally, so these steps choose among those; without
     # that filter they could pick another roll call on the same page.
@@ -1105,15 +1130,11 @@ def find_matching_vote(
     # HF 2's 34-33 appeal of the chair's ruling and its 34-33 passage. A passage
     # action takes the 1 tied vote the journal itself labels as passage; any other
     # tie stays unmatched.
-    if len(tally_matches) > 1 and re.search(
-        r"\b(?:re)?passed\b", action.action_text or "", flags=re.I
-    ):
+    if len(tally_matches) > 1 and _PASSAGE_ACTION.search(action.action_text or ""):
         passage = [
             vote
             for vote in tally_matches
-            if re.search(
-                r"\b(?:re)?passage of the bill\b", vote.motion_text or "", flags=re.I
-            )
+            if _PASSAGE_MOTION.search(vote.motion_text or "")
         ]
         if len(passage) == 1:
             return passage[0]
