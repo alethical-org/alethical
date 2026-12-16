@@ -29,7 +29,7 @@ Activation and per-family automatic-run acceptance completed October 25.
 Follow-up remains in Codex chat `01a1731c-352c-7213-8435-65f7a90017a4`, working folder
 `/Users/eug/.codex/worktrees/bb22/Alethical`, branch
 `codex/finish-record-refresh-activation`. The earlier implementation folders remain
-retained. [Coverage and recovery](../operations/public-record-refresh-status.md)
+retained. The [data ingestion guide](../operations/public-record-refresh-status.md)
 owns the live settings, source holds and completed-run evidence.
 
 ## Source cadence, lanes and clearing
@@ -41,7 +41,7 @@ turn refused by a busy lease exits 76 and never advances its success date.
 
 | Family | Job | Every | What a turn does |
 | --- | --- | --- | --- |
-| campaign | `campaign-discovery` | 15 minutes | Reads the 6 official register and report lists; queues collection on a change |
+| campaign | `campaign-discovery` | 15 minutes | Reads the 6 official register and report lists; queues collection when any list it could read changed. Each list gets 1 column question (10 seconds) and 1 row read (30 seconds), with no retry. A list the Board itself says is broken (its column question answers `Problem with view ...`) is recorded as `board_view_broken`, keeps its last handled hash and marks the turn for review; any other unread list is recorded as `unreadable` and fails the turn. The finding carries only those code-owned words; the Board's own text goes to the job log |
 | campaign | `campaign-money` | 1 day, or sooner on a change or a Board catch-up | Collects and publishes totals and the 3 payment files without long checks |
 | campaign | `campaign-completion` | 1 hour | Finds filed reports newer than the published totals; asks the Board about up to 25 lagging filers, members first; asks for totals when the Board is ahead (see [Filed reports stay owed until pages catch up](#filed-reports-stay-owed-until-pages-catch-up)) |
 | campaign | `campaign-rechecks` | 5 minutes, only while a checkable file or money page clearing is owed | Finishes at most 10 owed committee-year checks within 120 seconds and 10 requests; a held file waiting for a complete source read owes no turn |
@@ -182,7 +182,7 @@ local tests alone cannot prove those live facts.
 the source and independent-payment integration. Production runs schema
 `0074_source_refresh`, after migrations `0072` and `0073`. The merged release and
 follow-up pull requests retain their current-head checks and independent reviews;
-[coverage and recovery](../operations/public-record-refresh-status.md#current-state)
+the [data ingestion guide](../operations/public-record-refresh-status.md#current-state)
 records the deployed source outcomes.
 
 Source-only October 24 measurements distinguish the full inventory from dated-action

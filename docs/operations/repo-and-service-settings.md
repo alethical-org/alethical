@@ -101,7 +101,11 @@ unreviewed branch could add a workflow that reads every key. The keys therefore 
 only in the GitHub environment `production-keys`, which admits only runs from `main`
 (Settings, Environments, deployment branches: `main`). Every job that uses one names it
 (`environment: production-keys`); `scripts/tests/docs_tree/test_production_keys_environment.py`
-fails any job that uses one of those keys without it. The `collection-ai-review` and
+checks direct key references in both workflow file extensions, rejects production
+keys inherited from the whole workflow and checks that planning, collection and
+health reporting each still bind both required database keys. The test cannot
+confirm key values or actual access. The [live monitor](error-monitoring.md#when-public-records-stop-updating)
+checks collection starts independently. The `collection-ai-review` and
 `pillow-security-runtime` environments admit only `main` too.
 
 To add or replace a key, save it under Settings, Environments, `production-keys`,

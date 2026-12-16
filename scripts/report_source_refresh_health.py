@@ -9,8 +9,10 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import time
 import subprocess
 
+import httpx
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from alethical.db.session import database_url_for_target, NO_PREPARED_STATEMENTS
@@ -37,9 +39,57 @@ _CHECK = re.compile(r"[A-Za-z0-9_ ./:-]{1,80}")
 
 def health(db):
     # Keep the public warning usable even if a new collector cannot import.
-    from alethical.pipeline.record_refresh import health as source_health
+    from alethical.pipeline.record_refresh import (
+        enabled_families,
+        health as source_health,
+    )
 
-    return source_health(db)
+    rows = source_health(db)
+    if "campaign" in enabled_families():
+        try:
+            from alethical.api.services.expected_reports import expected_report_problems
+
+            rows.extend(expected_report_problems(db, now=datetime.now(UTC)))
+        except Exception:
+            # Preserve the earlier feed findings when this separate proof fails.
+            rows.append(
+                {
+                    "name": "campaign-release-check",
+                    "status": "failed",
+                    "running": False,
+                    "overdue": False,
+                    "source": "https://cfb.mn.gov/reports/",
+                }
+            )
+    return rows
+
+
+def monitor_problems() -> list[dict]:
+    """GitHub can still report a silent API worker, even if its DB read failed."""
+    workflow = f"{REPO}/.github/workflows/source-record-refresh.yml@refs/heads/main"
+    if os.getenv("GITHUB_WORKFLOW_REF") != workflow:
+        return []
+    url = "https://api.alethical.com/record-updates/health"
+    for delay in (0, 20, 20):
+        if delay:
+            time.sleep(delay)
+        try:
+            response = httpx.get(url, timeout=5, follow_redirects=False)
+            if response.status_code == 200:
+                sample = response.json()
+                if isinstance(sample, dict) and sample.get("ok") is True:
+                    return []
+        except (httpx.HTTPError, ValueError):
+            pass
+    return [
+        {
+            "name": "record-monitor-unavailable",
+            "status": "failed",
+            "overdue": False,
+            "running": False,
+            "source": url,
+        }
+    ]
 
 
 def workflow_problems() -> list[dict]:
@@ -71,6 +121,15 @@ def public_detail(result: dict) -> str | None:
         )
     if status != "review_required":
         return None
+    if source == "expected-campaign-release":
+        return (
+            "No verified copy of the expected campaign report release is in our "
+            "current records. Check the Board's public files and our latest accepted copy."
+        )
+    if source == "campaign-calendar":
+        return (
+            "Check the next campaign calendar before relying on future release alerts."
+        )
     if source == "campaign-totals-catch-up":
         return (
             "The Board's summary has covered a later period than our published "
@@ -95,6 +154,7 @@ def _years(values) -> str:
 def finding_lines(finding: dict) -> list[str]:
     """Code-owned facts from a structured finding, checked before they are printed."""
     lines = []
+    bill_review = False
     for stage in finding.get("stages", [])[:8]:
         name = str(stage.get("stage", ""))
         if not _CHECK.fullmatch(name):
@@ -105,7 +165,13 @@ def finding_lines(finding: dict) -> list[str]:
             for c in stage.get("affected_committees", [])
             if _REGISTRATION.fullmatch(str(c))
         ]
-        line = f"  - Stage **{name}** did not finish"
+        if name == "bill sweep" and finding.get("status") == "review_required":
+            # The sweep finishes and groups any disputes by bill. The votes
+            # job below counts each roll call instead.
+            bill_review = True
+            line = "  - The bill sweep finished with votes to review"
+        else:
+            line = f"  - Stage **{name}** did not finish"
         if checks:
             line += ": " + ", ".join(f"`{c}`" for c in checks[:6])
         if committees:
@@ -129,7 +195,12 @@ def finding_lines(finding: dict) -> list[str]:
         )
     corrections = finding.get("corrections")
     rejected = corrections.get("rejected") if isinstance(corrections, dict) else None
-    if type(rejected) is int and rejected > 0:
+    if type(rejected) is int and rejected > 0 and bill_review:
+        unit = "bill has" if rejected == 1 else "bills have"
+        lines.append(
+            f"  - {rejected} {unit} disputed votes. Saved votes stay unchanged until checked."
+        )
+    elif type(rejected) is int and rejected > 0:
         lines.append(
             f"  - {rejected} saved roll call(s) no longer match the official record "
             "and were kept unchanged until a person checks them."
@@ -260,6 +331,23 @@ def packet(report: list[dict]) -> tuple[str, str, bool]:
             if detail := public_detail(result):
                 lines.append(f"  - {detail}")
         lines.extend(finding_lines(finding))
+        if row["name"] == "campaign-discovery" and isinstance(
+            unread := finding.get("unread_lists"), dict
+        ):
+            from alethical.pipeline.campaign_finance_refresh import LIST_ACTIONS
+
+            missing = [name for name in LIST_ACTIONS if name in unread]
+            if missing:
+                lines.append(
+                    "  - Could not read these Board lists at the last reported check: "
+                    + ", ".join(missing)
+                    + ". This does not mean no reports were filed."
+                )
+        if row["name"] == "record-monitor-unavailable":
+            lines.append(
+                "  - Check the hosted API and recent collection starts. The independent "
+                "monitor could not confirm that the shared updater is working."
+            )
         if (
             row["name"] == "donor-proof-preparation"
             and row["status"] == "review_required"
@@ -338,7 +426,9 @@ def main():
                     "source": f"https://github.com/{REPO}/actions/workflows/source-record-refresh.yml",
                 }
             ]
-        body, fingerprint, open_needed = packet(rows + workflow_problems())
+        body, fingerprint, open_needed = packet(
+            rows + workflow_problems() + monitor_problems()
+        )
         # Exact marker proves ownership; a matching title alone is not permission
         # to edit an unrelated person's issue.
         issues = json.loads(

@@ -226,23 +226,102 @@ class ListReading:
     content_hash: Optional[str]
     rows: Optional[int]
     error: Optional[str] = None
+    #: The Board's own route said its database view behind this list is broken.
+    board_broken: bool = False
+
+
+#: How the Board's list route words a failure in the database view behind a list, as
+#: read on 15 December 2026: ``Problem with View_DW_DYN_CandidateReportFilers in
+#: campaign_finance_data``. Matched case-insensitively, because the 3 report views
+#: are spelled ``View_`` and ``view_``.
+BOARD_VIEW_PROBLEM = "problem with view"
+
+
+#: The column question is asked once with this limit and never retried, so a stalled
+#: answer costs at most this long and cannot push a discovery turn past its own limit.
+BOARD_VIEW_QUESTION_TIMEOUT_SECONDS = 10
+
+
+def board_view_problem(
+    http: requests.Session, action: str, base_url: str = BOARD_BASE_URL
+) -> Optional[str]:
+    """The Board's own words when it says the view behind ``action`` is broken.
+
+    ``action=grid_info`` answers the list's column names as JSON when the list works
+    and plain text naming the failed view when it does not (measured 15 December
+    2026: 0.3 to 0.9 seconds for each of the 3 broken report lists). Asked before the
+    rows, because a broken report view answered the rows with ``[]`` or with HTTP 500
+    after 60 seconds, which ``post_form`` retries 3 times. Asked once, with a short
+    limit and no retry. Any other answer, including a timeout or a failure to reach
+    the Board, returns ``None`` and the rows are asked for as before, so this question
+    never adds a failure. The words are for a person reading the run's own log; they
+    never enter a stored finding (``scripts/discover_campaign_records.py``).
+    """
+    form = {**list_form(action), "action": "grid_info"}
+    try:
+        response = http.post(
+            filings.directory_url(base_url),
+            data=form,
+            timeout=BOARD_VIEW_QUESTION_TIMEOUT_SECONDS,
+        )
+    except Exception:  # noqa: BLE001 - an optional question never adds a failure
+        return None
+    if getattr(response, "status_code", None) != 200:
+        return None
+    body = getattr(response, "content", b"")
+    if not isinstance(body, (bytes, bytearray)):
+        return None
+    text_body = bytes(body[:400]).decode("utf-8", errors="replace")
+    if text_body.strip().lower().startswith(BOARD_VIEW_PROBLEM):
+        return " ".join(text_body.split())[:200]
+    return None
 
 
 def read_lists(
-    http: requests.Session, base_url: str = BOARD_BASE_URL
+    http: requests.Session,
+    base_url: str = BOARD_BASE_URL,
+    row_timeout: Optional[float] = None,
 ) -> list[ListReading]:
     """Read the 6 lists. A failure of any kind is an ``error`` on that reading.
 
+    ``row_timeout`` asks each list's rows once with that limit and no retry, for the
+    15-minute discovery check, whose turn must end inside 5 minutes; the daily run
+    leaves it unset and keeps ``post_form``'s retries.
+
     HTTP failure, a body that is not JSON, and a body in the wrong shape are all the
     same thing to the plan: the list could not be read, so whether it changed is
-    unknown. None of them is hashed, so none can be recorded as handled.
+    unknown. None of them is hashed, so none can be recorded as handled. When the
+    Board itself says the view behind a list is broken (:func:`board_view_problem`),
+    the reading says so in our own words and carries ``board_broken``, still unhashed.
     """
     readings: list[ListReading] = []
     for action in LIST_ACTIONS:
-        try:
-            response = filings.post_form(
-                http, filings.directory_url(base_url), list_form(action)
+        problem = board_view_problem(http, action, base_url)
+        if problem is not None:
+            # The Board's words go to this run's log only: a reading's error reaches
+            # the alert issue, so it stays in our own words.
+            _stderr(f"{action}: the Board answered: {problem}")
+            readings.append(
+                ListReading(
+                    action,
+                    None,
+                    None,
+                    "the Board says the database view behind this list is broken",
+                    board_broken=True,
+                )
             )
+            continue
+        try:
+            if row_timeout is None:
+                response = filings.post_form(
+                    http, filings.directory_url(base_url), list_form(action)
+                )
+            else:
+                response = http.post(
+                    filings.directory_url(base_url),
+                    data=list_form(action),
+                    timeout=row_timeout,
+                )
         except requests.RequestException as error:
             readings.append(ListReading(action, None, None, f"not reachable: {error}"))
             continue

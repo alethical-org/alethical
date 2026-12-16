@@ -8,7 +8,7 @@ import re
 import subprocess
 import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Sequence
@@ -37,6 +37,7 @@ Chamber = schema.Chamber
 Legislator = schema.Legislator
 LegislativeSession = schema.LegislativeSession
 LegislatorServicePeriod = schema.LegislatorServicePeriod
+SessionType = schema.SessionType
 VoteEvent = schema.VoteEvent
 VoteRecord = schema.VoteRecord
 VoteValue = schema.VoteValue
@@ -629,6 +630,14 @@ def senate_motion_text(prefix: str) -> str | None:
     return _last_moved_sentence(text)
 
 
+# What follows a roll call's member lists: its result, the next motion or order of
+# business, another bill, or the next roll call.
+_SENATE_ROLL_CALL_END = (
+    r"So the|The motion|President|SPECIAL ORDER|S\.F\. No\.|H\.F\. No\."
+    r"|The roll was called"
+)
+
+
 def _parse_senate_vote_at(
     text: str,
     count_match: re.Match[str],
@@ -655,11 +664,17 @@ def _parse_senate_vote_at(
     if not affirmative_marker:
         return None
     affirmative_start = count_match.end() + affirmative_marker.end()
+    # A unanimous roll call prints no negative list, so the affirmative list must
+    # also stop where the roll call itself ends. Reading on to the next vote's
+    # negative list took the journal's following headings and the next roll
+    # call's names as yes votes: 61 yeas read as 124 names.
     affirmative_names, affirmative_end = names_between(
-        text, affirmative_start, r"Those who voted in the negative were:"
+        text,
+        affirmative_start,
+        rf"(Those who voted in the negative were:|{_SENATE_ROLL_CALL_END})",
     )
 
-    negative_marker = re.search(
+    negative_marker = re.match(
         r"Those who voted in the negative were:", text[affirmative_end:], flags=re.I
     )
     if not negative_marker:
@@ -667,9 +682,7 @@ def _parse_senate_vote_at(
     else:
         negative_start = affirmative_end + negative_marker.end()
         negative_names, _ = names_between(
-            text,
-            negative_start,
-            r"(So the|The motion|President|SPECIAL ORDER|S\.F\. No\.|H\.F\. No\.)",
+            text, negative_start, rf"({_SENATE_ROLL_CALL_END})"
         )
 
     return ParsedVote(
@@ -825,18 +838,39 @@ def build_legislator_index(
     # a member who served this session and later departed (resigned, died, lost
     # the seat) still cast real votes that must resolve. Filtering on is_current
     # dropped Hortman, Vang Her, and Schomacker, losing ~1 in 8 House records.
-    rows = db.scalars(
-        select(Legislator)
-        .join(
-            LegislatorServicePeriod,
-            LegislatorServicePeriod.legislator_id == Legislator.id,
+    def members(session_ids: list[Any]) -> list[Any]:
+        return list(
+            db.scalars(
+                select(Legislator)
+                .join(
+                    LegislatorServicePeriod,
+                    LegislatorServicePeriod.legislator_id == Legislator.id,
+                )
+                .where(
+                    LegislatorServicePeriod.chamber_id == chamber_id,
+                    LegislatorServicePeriod.session_id.in_(session_ids),
+                )
+                .distinct()
+            ).all()
         )
-        .where(
-            LegislatorServicePeriod.chamber_id == chamber_id,
-            LegislatorServicePeriod.session_id == session_id,
+
+    rows = members([session_id])
+    session = db.get(LegislativeSession, session_id) if not rows else None
+    if session is not None and session.session_type == SessionType.special:
+        # Service is recorded once per Legislature, on its regular session, and a
+        # special session sits with those same members. Without this every
+        # special-session name was unresolved, so all its roll calls were refused.
+        rows = members(
+            list(
+                db.scalars(
+                    select(LegislativeSession.id).where(
+                        LegislativeSession.jurisdiction_id == session.jurisdiction_id,
+                        LegislativeSession.session_number == session.session_number,
+                        LegislativeSession.session_type == SessionType.regular,
+                    )
+                ).all()
+            )
         )
-        .distinct()
-    ).all()
     index: dict[tuple[str, tuple[str, ...]], list[Any]] = {}
     for row in rows:
         for key in legislator_keys(row.full_name, row.sort_name):
@@ -867,9 +901,9 @@ def find_matching_vote(
     def unique(items: list[ParsedVote]) -> ParsedVote | None:
         return items[0] if len(items) == 1 else None
 
-    # Stable identity fields come before the tally. That lets the safety sweep
-    # find a roll call after the government corrects its count, which is exactly
-    # when matching only the old count would lose the vote we need to repair.
+    # Stable identity fields come before the tally. Callers pass only roll calls
+    # with the action's own tally, so these steps choose among those; without
+    # that filter they could pick another roll call on the same page.
     if saved_event is not None and action.journal_page:
         page_match = unique(
             [vote for vote in votes if vote.journal_page == action.journal_page]
@@ -972,15 +1006,40 @@ def _source_vote_for_action(
             house_cache[url] = parse_house_votes(
                 get_text(url, source_session=source_session), bill_number, url
             )
+        # The House page lists every roll call on the bill, amendments included,
+        # and the page and single-candidate matches never compare tallies: only a
+        # roll call with the action's own tally is a candidate. A count the House
+        # corrected after the action was written therefore goes to review.
         return find_matching_vote(
-            house_cache[url], action, yes_count, no_count, saved_event
+            [
+                vote
+                for vote in house_cache[url]
+                if (vote.yes_count, vote.no_count) == (yes_count, no_count)
+            ],
+            action,
+            yes_count,
+            no_count,
+            saved_event,
         )
     special_suffix = special_session_suffix(bill.bill_key)
     if chamber.slug == "senate" and action.journal_page and special_suffix is None:
         pdf_url, internal_page = senate_pdf_for_page(
             action.journal_page, source_session=source_session
         )
-        for first_page in (internal_page, max(1, internal_page - 1)):
+        # Only this bill's own passages of the journal are read: the text from a
+        # mention of its number to the next bill's number. A roll call reached
+        # any other way can be another bill's vote with the same tally, and its
+        # names would be saved under this bill. The bill is usually named on the
+        # action's page or just before it, so the slice widens backwards by a
+        # page at a time; a roll call never found this way stays unmatched and
+        # goes to review, never to a guess. Only a roll call with the action's own
+        # tally is a candidate: a bill can hold an amendment roll call too, and
+        # the page and single-candidate matches below never compare tallies.
+        official_url = f"{pdf_url}#page={internal_page}"
+        for first_page in sorted(
+            {internal_page, max(1, internal_page - 1), max(1, internal_page - 2)},
+            reverse=True,
+        ):
             text_key = f"{pdf_url}#{first_page}-{internal_page + 1}"
             if text_key not in senate_cache:
                 senate_cache[text_key] = pdf_pages_text(
@@ -990,11 +1049,16 @@ def _source_vote_for_action(
                     source_session=source_session,
                 )
             vote = find_matching_vote(
-                parse_senate_votes_from_pdf(
-                    senate_cache[text_key],
-                    action.journal_page,
-                    f"{pdf_url}#page={internal_page}",
-                ),
+                [
+                    replace(vote, journal_page=action.journal_page)
+                    for vote in parse_senate_votes_scoped(
+                        senate_cache[text_key],
+                        bill.file_type,
+                        bill.file_number,
+                        official_url,
+                    )
+                    if (vote.yes_count, vote.no_count) == (yes_count, no_count)
+                ],
                 action,
                 yes_count,
                 no_count,
@@ -1019,9 +1083,13 @@ def _source_vote_for_action(
                 pdf_url, source_session=source_session
             )
         return find_matching_vote(
-            parse_senate_votes_scoped(
-                senate_cache[pdf_url], bill.file_type, bill.file_number, pdf_url
-            ),
+            [
+                vote
+                for vote in parse_senate_votes_scoped(
+                    senate_cache[pdf_url], bill.file_type, bill.file_number, pdf_url
+                )
+                if (vote.yes_count, vote.no_count) == (yes_count, no_count)
+            ],
             action,
             yes_count,
             no_count,

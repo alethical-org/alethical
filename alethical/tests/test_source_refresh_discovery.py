@@ -1,5 +1,6 @@
 """Cheap change checks keep retry obligations without claiming records published."""
 
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -42,6 +43,73 @@ def test_campaign_discovery_only_advances_after_all_6_lists(seed_database, monke
     assert campaign.discover(engine)[0] == 1
     with Session(engine) as db:
         assert state_get(db, "source_discovery:campaign") == before
+
+
+def test_campaign_discovery_acts_on_readable_lists_while_the_board_has_lists_down(
+    seed_database, monkeypatch
+):
+    """15 December 2026: 3 report views broken on the Board's side, 3 registers fine."""
+    engine = get_engine()
+    with Session(engine) as db:
+        db.execute(delete(schema.SourceRefreshState))
+        db.execute(delete(schema.CampaignFinanceRefreshState))
+        db.commit()
+    monkeypatch.setattr(
+        campaign, "RateLimitedSession", lambda *a: SimpleNamespace(close=lambda: None)
+    )
+    monkeypatch.setattr(campaign.filings, "http_session", lambda: None)
+    readings = [ListReading(action, "a" * 64, 1) for action in LIST_ACTIONS]
+    monkeypatch.setattr(campaign, "read_lists", lambda *a: readings)
+    assert campaign.discover(engine)[0] == 0
+    with Session(engine) as db:
+        db.execute(delete(schema.SourceRefreshState))
+        db.commit()
+
+    # A hostile, long body as a reading's error must never reach the finding.
+    hostile = "<script>alert(1)</script> Problem with view " + "x" * 5000
+    readings[:] = [
+        ListReading(a, "b" * 64, 1)
+        if a.startswith("all-registered")
+        else ListReading(a, None, None, hostile, board_broken=True)
+        for a in LIST_ACTIONS
+    ]
+    code, finding = campaign.discover(engine)
+    assert code == campaign.BOARD_LIST_BROKEN == 2
+    assert finding["status"] == "board_list_broken" and finding["lists_read"] == 3
+    assert finding["collection_requested"]
+    assert finding["stages"][0]["failed_checks"] == [
+        "candidate-reports: board_view_broken",
+        "pcf-reports: board_view_broken",
+        "ptu-reports: board_view_broken",
+    ]
+    text_out = json.dumps(finding)
+    assert "script" not in text_out and "xxxx" not in text_out
+    from scripts.report_source_refresh_health import finding_lines
+
+    printed = "\n".join(finding_lines(finding))
+    assert "pcf-reports: board_view_broken" in printed and "script" not in printed
+    with Session(engine) as db:
+        stored = state_get(db, "source_discovery:campaign")
+        # Read lists advance; an unread list keeps its last handled hash.
+        assert stored["all-registered-ptus"] == "b" * 64
+        assert stored["ptu-reports"] == "a" * 64
+        assert db.get(schema.SourceRefreshState, "signal:campaign-money") is not None
+    # The same outage repeating keeps its key and asks for nothing more.
+    again = campaign.discover(engine)[1]
+    assert not again["collection_requested"]
+    assert again["finding_key"] == finding["finding_key"]
+
+    # A list unread for any other reason fails, with a different key.
+    readings[0] = ListReading(
+        LIST_ACTIONS[0], None, None, "answered HTTP 500 " + hostile
+    )
+    code, other = campaign.discover(engine)
+    assert code == 1 and other["status"] == "incomplete"
+    assert (
+        "all-registered-candidates: unreadable" in other["stages"][0]["failed_checks"]
+    )
+    assert other["finding_key"] != finding["finding_key"]
+    assert "script" not in json.dumps(other)
 
 
 def bill(number):

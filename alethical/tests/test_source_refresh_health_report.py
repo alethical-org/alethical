@@ -12,6 +12,8 @@ from scripts import report_source_refresh_health as report
 
 @pytest.fixture(autouse=True)
 def clean_workflow_results(monkeypatch):
+    monkeypatch.setattr(report.time, "sleep", lambda seconds: None)
+    monkeypatch.delenv("GITHUB_WORKFLOW_REF", raising=False)
     for stage in ("PLAN", "COLLECT"):
         monkeypatch.delenv(f"SOURCE_REFRESH_{stage}_RESULT", raising=False)
 
@@ -343,3 +345,128 @@ def test_election_returns_failure_names_what_stays_published():
     assert needs_attention
     assert "published returns stay in place" in body
     assert "download_incomplete" not in body
+
+
+@pytest.mark.parametrize(
+    ("source", "statement"),
+    [
+        ("expected-campaign-release", "No verified copy"),
+        ("campaign-calendar", "next campaign calendar"),
+    ],
+)
+def test_release_warnings_do_not_accuse_a_filer(source, statement):
+    item = row(finding={"results": [{"source": source, "status": "review_required"}]})
+    body, _, needs_attention = report.packet([item])
+    assert needs_attention
+    assert statement in body
+    assert "delinquent" not in body
+
+
+def test_unavailable_release_check_keeps_other_findings(monkeypatch):
+    from alethical.api.services import expected_reports
+    from alethical.pipeline import record_refresh
+
+    monkeypatch.setenv("ALETHICAL_SOURCE_REFRESH_FAMILIES", '["campaign"]')
+    monkeypatch.setattr(record_refresh, "health", lambda db: [row()])
+
+    def fail(db, *, now):
+        raise RuntimeError("raw connection detail")
+
+    monkeypatch.setattr(expected_reports, "expected_report_problems", fail)
+    results = report.health(None)
+    assert results[0] == row()
+    assert results[1]["name"] == "campaign-release-check"
+    assert "raw connection detail" not in str(results)
+
+
+@pytest.mark.parametrize(
+    "status, body, healthy",
+    [
+        (200, '{"ok":true}', True),
+        (503, '{"ok":false}', False),
+        (200, '{"ok":1}', False),
+        (200, "private details", False),
+        (None, "", False),
+    ],
+)
+def test_missing_railway_monitor_gets_independent_github_warning(
+    monkeypatch, status, body, healthy
+):
+    import httpx
+
+    calls = fake_environment(monkeypatch, [row(status="succeeded")], [])
+    monkeypatch.setenv(
+        "GITHUB_WORKFLOW_REF",
+        "alethical-org/alethical/.github/workflows/source-record-refresh.yml@refs/heads/main",
+    )
+
+    def check(url, **kwargs):
+        assert url == "https://api.alethical.com/record-updates/health"
+        if not status:
+            raise httpx.ConnectError("private details")
+        return httpx.Response(status, text=body)
+
+    monkeypatch.setattr(httpx, "get", check)
+    assert report.main() == 0
+    assert ("record-monitor-unavailable" in str(calls)) == (not healthy)
+    assert "private details" not in str(calls)
+
+
+def test_temporary_monitor_failure_recovers_before_notifying(monkeypatch):
+    import httpx
+
+    monkeypatch.setenv(
+        "GITHUB_WORKFLOW_REF",
+        "alethical-org/alethical/.github/workflows/source-record-refresh.yml@refs/heads/main",
+    )
+    outcomes = iter(
+        [
+            httpx.Response(503),
+            httpx.Response(502),
+            httpx.Response(200, json={"ok": True}),
+        ]
+    )
+    monkeypatch.setattr(httpx, "get", lambda *args, **kwargs: next(outcomes))
+    waits = []
+    monkeypatch.setattr(report.time, "sleep", waits.append)
+    assert report.monitor_problems() == []
+    assert waits == [20, 20]
+
+
+def test_board_outage_names_only_known_lists_and_never_repeats_remote_details():
+    entry = row(
+        "campaign-discovery",
+        finding={
+            "status": "board_list_broken",
+            "unread_lists": {
+                "candidate-reports": "board_view_broken",
+                "pcf-reports": "private text",
+                "private action": "unreadable",
+            },
+        },
+    )
+    body = report.packet([entry])[0]
+    assert "candidate-reports" in body and "pcf-reports" in body
+    assert "private" not in body
+    assert "does not mean no reports were filed" in body
+    entry["finding"]["unread_lists"] = None
+    assert "candidate-reports" not in report.packet([entry])[0]
+
+
+def test_disputes_count_bills_on_sweeps_and_individual_votes_on_vote_checks():
+    finding = {
+        "status": "review_required",
+        "corrections": {"rejected": 2},
+        "stages": [
+            {
+                "stage": "bill sweep",
+                "failed_checks": ["94-2026-SF10 roll call: disputed"],
+            }
+        ],
+    }
+    body = "\n".join(report.finding_lines(finding))
+    assert "94-2026-SF10" in body
+    assert "2 bills" in body and "2 saved roll call" not in body
+    assert "did not finish" not in body
+    body = "\n".join(report.finding_lines({"corrections": {"rejected": 2}}))
+    assert "2 saved roll call" in body

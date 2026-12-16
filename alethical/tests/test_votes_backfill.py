@@ -7,10 +7,13 @@ parser is exercised against the shapes it actually meets in production.
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime
 import json
 import re
 from types import SimpleNamespace
+
+from pathlib import Path
 
 import pytest
 from sqlalchemy import func, select
@@ -42,6 +45,7 @@ from alethical.pipeline.votes import (
     parse_senate_vote_from_pdf,
     parse_senate_votes_from_pdf,
     parse_senate_vote_scoped,
+    parse_senate_votes_scoped,
     reconcile_saved_votes,
     repair_incomplete_vote_records,
     resolve_name,
@@ -210,6 +214,47 @@ def test_parse_senate_vote_scoped_returns_none_when_bill_absent():
     assert parsed is None
 
 
+def test_unanimous_senate_roll_call_stops_at_its_own_end():
+    # A unanimous roll call prints no negative list. The yes list must end where
+    # the roll call ends, not run on into the next roll call's names (61 yeas
+    # once read as 124 names, so every such vote was refused as incomplete).
+    text = (
+        "S.F. No. 1075 was read the third time and placed on its final passage.\n"
+        "The question was taken on the passage of the bill.\n"
+        "The roll was called, and there were yeas 2 and nays 0 as follows:\n"
+        "Those who voted in the affirmative were:\n"
+        "Abeler\nAnderson\n"
+        "So the bill passed and its title was agreed to.\n"
+        "RECESS\n"
+        "REPORTS OF COMMITTEES\n"
+        "H.F. No. 99 was read the third time and placed on its final passage.\n"
+        "The roll was called, and there were yeas 1 and nays 1 as follows:\n"
+        "Those who voted in the affirmative were:\n"
+        "Boldon\n"
+        "Those who voted in the negative were:\n"
+        "Bahr\n"
+        "So the bill passed.\n"
+    )
+    parsed = parse_senate_votes_from_pdf(text, "100", "https://example/j.pdf")
+    assert [(v.yes_count, v.no_count) for v in parsed] == [(2, 0), (1, 1)]
+    assert parsed[0].affirmative_names == ["Abeler", "Anderson"]
+    assert parsed[0].negative_names == []
+    assert parsed[1].affirmative_names == ["Boldon"]
+    assert parsed[1].negative_names == ["Bahr"]
+
+    # Same tally twice on one page: reading by bill returns only this bill's.
+    scoped = parse_senate_votes_scoped(
+        text.replace("yeas 1 and nays 1", "yeas 2 and nays 0").replace(
+            "Boldon\nThose who voted in the negative were:\nBahr\n",
+            "Cwodzinski\nDibble\n",
+        ),
+        "SF",
+        1075,
+        "https://example/j.pdf",
+    )
+    assert [v.affirmative_names for v in scoped] == [["Abeler", "Anderson"]]
+
+
 def test_build_legislator_index_includes_departed_session_members(
     seed_database: None,
 ) -> None:
@@ -263,6 +308,74 @@ def test_build_legislator_index_includes_departed_session_members(
         # The departed member resolves just like the current one.
         assert resolve_name("Departed", index) is not None
         assert resolve_name("Current", index) is not None
+
+
+def test_special_session_votes_resolve_members_of_the_same_legislature(
+    seed_database: None,
+) -> None:
+    # Production records service once per Legislature, on its regular session.
+    # A special session's roll calls must resolve to those members, or every one
+    # of them is refused and the special-session sweep never finishes.
+    with Session(get_engine()) as db:
+        pipeline = MinnesotaIngestionPipeline(db)
+        refs = pipeline.seed_reference_data()
+        house = refs["chambers"]["house"]
+        number = 500 + uuid.uuid4().int % 400
+        sessions = {}
+        for kind in (SessionType.regular, SessionType.special):
+            sessions[kind] = LegislativeSession(
+                jurisdiction_id=refs["jurisdiction"].id,
+                slug=f"test-{kind.value}-{uuid.uuid4().hex[:10]}",
+                session_number=number,
+                session_type=kind,
+                year_start=2099,
+                year_end=2100,
+                name=f"Index test {kind.value}",
+                is_current=False,
+            )
+            db.add(sessions[kind])
+        other = LegislativeSession(
+            jurisdiction_id=refs["jurisdiction"].id,
+            slug=f"test-other-{uuid.uuid4().hex[:10]}",
+            session_number=number + 1,
+            session_type=SessionType.regular,
+            year_start=2101,
+            year_end=2102,
+            name="Index test next Legislature",
+            is_current=False,
+        )
+        db.add(other)
+        db.flush()
+        for full_name, session, code in (
+            ("Ada Member", sessions[SessionType.regular], "10A"),
+            ("Cy Later", other, "11A"),
+        ):
+            legislator = Legislator(
+                jurisdiction_id=refs["jurisdiction"].id,
+                slug=f"{full_name.lower().replace(' ', '-')}-{uuid.uuid4().hex[:6]}",
+                external_key=f"key-{uuid.uuid4().hex}",
+                full_name=full_name,
+                sort_name=f"{full_name.split()[1]}, {full_name.split()[0]}",
+            )
+            db.add(legislator)
+            db.flush()
+            db.add(
+                LegislatorServicePeriod(
+                    legislator_id=legislator.id,
+                    session_id=session.id,
+                    chamber_id=house.id,
+                    district_id=pipeline.upsert_district(refs, house, code).id,
+                    period_sequence=1,
+                    is_current=False,
+                )
+            )
+        db.flush()
+
+        index = build_legislator_index(db, house.id, sessions[SessionType.special].id)
+        assert resolve_name("Member", index) is not None
+        # Only the same Legislature: a later Legislature's member never resolves.
+        assert resolve_name("Later", index) is None
+        db.rollback()
 
 
 def test_official_house_initials_resolve_same_first_initial_members(
@@ -667,9 +780,13 @@ def test_incomplete_vote_repair_ignores_large_gaps(
         assert source.urls == []
 
 
-def test_reconciliation_finds_independent_tally_correction_by_vote_identity(
+def test_house_roll_call_with_another_tally_goes_to_review_not_saved(
     seed_database: None,
 ) -> None:
+    # The House page's only roll call on the action's journal page says 1-2; the
+    # action says 2-1. It may be a later count correction or another roll call on
+    # the bill (an amendment): neither can be told apart here, so nothing is
+    # saved and the saved roll call stays for review.
     with Session(get_engine()) as db:
         bill, action, legislators = _vote_reconciliation_fixture(db)
         suffix = legislators[0].full_name.removeprefix("Ada Able")
@@ -691,22 +808,20 @@ def test_reconciliation_finds_independent_tally_correction_by_vote_identity(
             source_session=_StaticSourceSession(html),
         )
 
-        assert [item.bill_key for item in report.updated] == [bill.bill_key], report
+        assert not report.updated
+        assert [(item.bill_key, item.reason) for item in report.rejected] == [
+            (bill.bill_key, "official roll call did not match uniquely")
+        ]
         event = db.scalar(
             select(VoteEvent).where(VoteEvent.bill_action_id == action.id)
         )
         assert event is not None
-        assert (event.yes_count, event.no_count) == (1, 2)
-        records = db.scalars(
-            select(VoteRecord)
-            .where(VoteRecord.vote_event_id == event.id)
-            .order_by(VoteRecord.sort_order)
-        ).all()
-        assert [(row.legislator_id, row.vote_value) for row in records] == [
-            (legislators[0].id, VoteValue.yes),
-            (legislators[1].id, VoteValue.no),
-            (legislators[2].id, VoteValue.no),
-        ]
+        assert (event.yes_count, event.no_count, event.motion_text) == (
+            2,
+            1,
+            "Old motion",
+        )
+        db.rollback()
 
 
 def test_targeted_reconciliation_fills_a_new_roll_call_and_refreshes_counts(
@@ -1246,6 +1361,194 @@ def test_senate_special_session_votes_come_from_that_session_s_journal(monkeypat
         senate_cache={},
     )
     assert vote is not None and vote.yes_count == 47
+
+
+_OTHER_BILLS_UNANIMOUS_PAGE = (
+    "H.F. No. 99 was read the third time and placed on its final passage.\n"
+    "The question was taken on the passage of the bill.\n"
+    "The roll was called, and there were yeas 2 and nays 0 as follows:\n"
+    "Those who voted in the affirmative were:\n"
+    "Boldon\nBahr\n"
+    "So the bill passed and its title was agreed to.\n"
+)
+
+
+@pytest.mark.parametrize("saved", [False, True])
+def test_senate_page_holding_only_another_bills_same_tally_matches_nothing(
+    monkeypatch, saved
+):
+    # SF 1075's action names page 100 and a 2-0 tally, but the pages read hold
+    # only H.F. 99's 2-0 roll call. Those names are H.F. 99's: they must never be
+    # saved under SF 1075, whether a roll call is already saved or not.
+    monkeypatch.setattr(
+        votes, "senate_pdf_for_page", lambda *_a, **_kw: ("https://example/j.pdf", 50)
+    )
+    pages = []
+
+    def read_pages(_url, first, last, **_kw):
+        pages.append((first, last))
+        return _OTHER_BILLS_UNANIMOUS_PAGE
+
+    monkeypatch.setattr(votes, "pdf_pages_text", read_pages)
+    action = SimpleNamespace(
+        roll_call_text="2-0",
+        journal_page="100",
+        action_at=datetime(2026, 3, 16, tzinfo=UTC),
+        action_text="Third reading Passed",
+    )
+    vote = votes._source_vote_for_action(
+        action,
+        SimpleNamespace(bill_key="94-2026-SF1075", file_type="SF", file_number=1075),
+        SimpleNamespace(slug="senate"),
+        source_session=None,
+        house_cache={},
+        senate_cache={},
+        saved_event=SimpleNamespace(
+            occurred_at=action.action_at, motion_text="Passage of the bill"
+        )
+        if saved
+        else None,
+    )
+    assert vote is None
+    # The search widened back 2 pages looking for the bill before giving up.
+    assert pages == [(50, 51), (49, 51), (48, 51)]
+
+
+def test_senate_bill_named_a_page_earlier_still_finds_its_own_roll_call(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        votes, "senate_pdf_for_page", lambda *_a, **_kw: ("https://example/j.pdf", 50)
+    )
+    own = (
+        "S.F. No. 1075 was read the third time and placed on its final passage.\n"
+        "The question was taken on the passage of the bill.\n"
+    )
+    roll_call = (
+        "The roll was called, and there were yeas 2 and nays 0 as follows:\n"
+        "Those who voted in the affirmative were:\n"
+        "Abeler\nAnderson\n"
+        "So the bill passed and its title was agreed to.\n"
+    )
+    monkeypatch.setattr(
+        votes,
+        "pdf_pages_text",
+        lambda _url, first, _last, **_kw: (
+            _OTHER_BILLS_UNANIMOUS_PAGE + roll_call
+            if first == 50
+            else own + roll_call + _OTHER_BILLS_UNANIMOUS_PAGE
+        ),
+    )
+    vote = votes._source_vote_for_action(
+        SimpleNamespace(
+            roll_call_text="2-0",
+            journal_page="100",
+            action_at=datetime(2026, 3, 16, tzinfo=UTC),
+            action_text="Third reading Passed",
+        ),
+        SimpleNamespace(bill_key="94-2026-SF1075", file_type="SF", file_number=1075),
+        SimpleNamespace(slug="senate"),
+        source_session=None,
+        house_cache={},
+        senate_cache={},
+    )
+    assert vote is not None
+    assert vote.affirmative_names == ["Abeler", "Anderson"]
+    assert vote.journal_page == "100"
+    assert vote.official_url == "https://example/j.pdf#page=50"
+
+
+def test_real_unanimous_journal_page_reads_each_roll_call_at_its_own_length():
+    # Senate Journal 2026, page 8540: S.F. 4171 passed 67-0 (no negative list,
+    # then a Rule 40 note), followed by S.F. 1943 at 41-26. Reading on to the
+    # next roll call's negative list once made the 67-0 list 108 names long.
+    page = (
+        Path(__file__).parent / "fixtures" / "senate-journal-2026-page-8540.txt"
+    ).read_text()
+    parsed = parse_senate_votes_from_pdf(page, "8540", "https://example/j.pdf")
+    assert [
+        (v.yes_count, v.no_count, len(v.affirmative_names), len(v.negative_names))
+        for v in parsed
+    ] == [(67, 0, 67, 0), (41, 26, 41, 26)]
+    assert parsed[0].affirmative_names[-1] == "Xiong"
+    scoped = parse_senate_votes_scoped(page, "SF", 4171, "https://example/j.pdf")
+    assert [(v.yes_count, len(v.affirmative_names)) for v in scoped] == [(67, 67)]
+
+
+@pytest.mark.parametrize("saved", [False, True])
+def test_senate_bill_roll_call_with_another_tally_is_never_its_passage(
+    monkeypatch, saved
+):
+    # S.F. 10's own passage of the journal holds only a 1-1 amendment roll call;
+    # its passage action says 64-0. The amendment's names must not be saved as
+    # the passage vote, whether a roll call is already saved or not.
+    monkeypatch.setattr(
+        votes, "senate_pdf_for_page", lambda *_a, **_kw: ("https://example/j.pdf", 50)
+    )
+    monkeypatch.setattr(
+        votes,
+        "pdf_pages_text",
+        lambda *_a, **_kw: (
+            "S.F. No. 10 was read the third time.\n"
+            "Senator Abeler moved to amend S.F. No. 10 as follows:\n"
+            "The question was taken on the adoption of the amendment.\n"
+            "The roll was called, and there were yeas 1 and nays 1 as follows:\n"
+            "Those who voted in the affirmative were:\n"
+            "Abeler\n"
+            "Those who voted in the negative were:\n"
+            "Bahr\n"
+            "The motion did not prevail. So the amendment was not adopted.\n"
+        ),
+    )
+    action = SimpleNamespace(
+        roll_call_text="64-0",
+        journal_page="100",
+        action_at=datetime(2026, 3, 16, tzinfo=UTC),
+        action_text="Third reading Passed",
+    )
+    vote = votes._source_vote_for_action(
+        action,
+        SimpleNamespace(bill_key="94-2026-SF10", file_type="SF", file_number=10),
+        SimpleNamespace(slug="senate"),
+        source_session=None,
+        house_cache={},
+        senate_cache={},
+        saved_event=SimpleNamespace(
+            occurred_at=action.action_at, motion_text="Passage of the bill"
+        )
+        if saved
+        else None,
+    )
+    assert vote is None
+
+
+@pytest.mark.parametrize("saved", [False, True])
+def test_house_amendment_roll_call_is_never_the_bills_passage(saved):
+    # The bill's House page holds only an amendment roll call (1-1) on the
+    # action's journal page; the passage action says 64-0. Its names must not be
+    # saved as the passage vote.
+    amendment = replace(_parsed(1, 1, "Adoption of the amendment"), journal_page="100")
+    url = "https://www.house.mn.gov/votes/Details?BillNumber=HF0010&SessionKey=302"
+    action = SimpleNamespace(
+        roll_call_text="64-0",
+        journal_page="100",
+        action_at=datetime(2026, 3, 16, tzinfo=UTC),
+        action_text="Bill was passed",
+    )
+    vote = votes._source_vote_for_action(
+        action,
+        SimpleNamespace(bill_key="94-2026-HF10", file_type="HF", file_number=10),
+        SimpleNamespace(slug="house"),
+        source_session=None,
+        house_cache={url: [amendment]},
+        senate_cache={},
+        saved_event=SimpleNamespace(
+            occurred_at=action.action_at, motion_text="Passage of the bill"
+        )
+        if saved
+        else None,
+    )
+    assert vote is None
 
 
 def test_a_tied_tally_goes_to_passage_only_for_a_passage_action():

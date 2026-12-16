@@ -54,6 +54,7 @@ BillStats = schema.BillStats
 BillVersion = schema.BillVersion
 BillVersionAppendixReference = schema.BillVersionAppendixReference
 BillVersionSection = schema.BillVersionSection
+AIEnrichment = schema.AIEnrichment
 Chamber = schema.Chamber
 ChamberType = schema.ChamberType
 Committee = schema.Committee
@@ -3693,9 +3694,13 @@ class MinnesotaIngestionPipeline:
         # "current" code and only when *this* fetch carries real versions — never a
         # blanket "delete versions absent from the fetch", which would wipe real rows
         # on a transiently-incomplete fetch. The placeholder is text-empty by
-        # construction (created precisely because text was absent), so it carries no
-        # section/RAG/enrichment dependents; if it somehow does, leave it for the
-        # coordinated one-time cleanup (#531) rather than cascade-deleting from here.
+        # construction (created precisely because text was absent), so it usually
+        # carries no dependents. An older placeholder can still hold a section, a
+        # search row or a bill summary, whose foreign keys deliberately do not
+        # cascade: deleting it then fails the whole bill on every refresh. Leave
+        # such a row in place, already demoted by the current-flag reset above; a
+        # summary's own is_current flag, not the version's, decides what a bill
+        # shows.
         if canonical.get("text_versions"):
             stale_current = self.db.scalar(
                 select(BillVersion).where(
@@ -3703,16 +3708,17 @@ class MinnesotaIngestionPipeline:
                     BillVersion.version_code == "current",
                 )
             )
-            if stale_current is not None:
-                dependent_sections = self.db.scalar(
-                    select(func.count())
-                    .select_from(BillVersionSection)
-                    .where(BillVersionSection.bill_version_id == stale_current.id)
+            if stale_current is not None and not any(
+                self.db.scalar(
+                    select(model.id)
+                    .where(model.bill_version_id == stale_current.id)
+                    .limit(1)
                 )
-                if not dependent_sections:
-                    self.db.execute(
-                        delete(BillVersion).where(BillVersion.id == stale_current.id)
-                    )
+                for model in (BillVersionSection, RagSectionDocument, AIEnrichment)
+            ):
+                self.db.execute(
+                    delete(BillVersion).where(BillVersion.id == stale_current.id)
+                )
 
         if latest_version is None:
             latest_version = self.db.scalar(

@@ -65,6 +65,13 @@ due and what stretch of time it covers. There are 4 of them, one per kind of fil
 | State parties and legislative caucuses | 7 money reports |
 | Political committees and funds | The same 7 |
 
+**2027 is already typed in.** The Board's 2027 general calendar, read from its PDF on
+15 December 2026, gives regular candidate committees 2 money reports, both year-end:
+closing 2026 (due 1 February 2027) and closing 2027 (due 31 January 2028). So from
+1 January 2027 a committee with no 2027 election report reads as "not on the ballot",
+next report due 31 January 2028, instead of "we do not know". 2028 stays unknown until
+its calendar is read.
+
 They are short documents, published once each July, and they do not change. So they are
 **typed into our code by hand**
 ([`campaign_finance_filing_calendars.py`](../../alethical/pipeline/campaign_finance_filing_calendars.py)),
@@ -99,6 +106,35 @@ a record of what has been handed in. So:
 
 Test 3 is the guard that matters. Without it, every committee would read
 "not on the ballot" every January.
+
+## The rules behind the calendars
+
+The calendars print dates; these are the statute and Board rules that produce them. The
+[data ingestion guide](../operations/public-record-refresh-status.md#report-schedule-at-a-glance)
+summarizes them by filer type.
+
+| Subject | Rule | Citation |
+| --- | --- | --- |
+| When a report may be public | The earliest a report may be public is 8 a.m. on the day after the day it was due. This is a limit on release, not proof that the Board has posted it | [Minnesota Statutes 10A.20 subd. 1b](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.1b) |
+| Year-end report | Due January 31 each year; the Board moves it to the next business day when January 31 falls on a weekend. The 2026 year-end report is due February 1, 2027 and the 2027 year-end report January 31, 2028 | 10A.20 subd. 2(a); the Board's [2027 general disclosure calendar](https://cfb.mn.gov/pdf/calendars/2027_general_disclosure_calendar.pdf) |
+| Election year, legislative and district court candidates | Reports 15 days before a primary and 10 days before a general election, only when the candidate's name is on that ballot | 10A.20 subd. 2(b), (f) |
+| Election year, constitutional office and appellate court candidates | April 14, June 14, 15 days before the primary, 42 days and 10 days before the general election | 10A.20 subd. 2(e) |
+| Election year, parties, caucuses, political committees and funds | The same 5 periodic reports, plus year-end | 10A.20 subd. 2(c) |
+| Election year, other party units | 15 days before the primary and 10 days before the general election | 10A.20 subd. 2(d) |
+| Special elections, legislative and district court | The principal campaign committee of a candidate for legislative or district court judicial office whose name is on the ballot that year files 7 days before a special primary, 7 days before a special general election and 10 days after the special election cycle | 10A.20 subd. 2(b) |
+| Special elections, constitutional office | A constitutional office candidate whose name is on a special election ballot files the same 3 reports. The party, committee and fund schedules in subd. 2(c) and (d) name no special-election reports | 10A.20 subd. 2(e)(6) |
+| Exemptions | The principal campaign committee of a candidate who did not file for office need not file the June 14 report, the report 15 days before the primary or the report 7 days before a special primary. The principal campaign committee of a candidate whose name will not be on the general election ballot need not file the report 42 days before the general election, the report 10 days before it or the report 7 days before a special general election | 10A.20 subd. 2(f) |
+| Local elections in non-general years | Applies to a political committee, political fund or political party unit, including independent expenditure and ballot question committees and funds, that in a non-general year spends in aggregate more than $200 to influence the nomination or election of local candidates, to make independent expenditures for local candidates, or to promote or defeat a ballot question defined in section 10A.01 subd. 7 clauses (2), (3) or (4). In addition to its other reports it files April 14, June 14, a July report 15 days before the local primary (required whether or not the candidate or question is on a primary ballot or a primary is held), 42 days and 10 days before the local general election. The duty begins with the first report due after the period in which spending passes $200 | 10A.20 subd. 2a |
+| Independent expenditure and ballot question committees and funds | Even year: April, June, July pre-primary, September, pre-general, year-end. 2026 dates: April 14, June 15, July 27, September 22, October 26, February 1, 2027. 2027 local-election dates once spending passes $200: April 14, June 14, July 26, September 21, October 25, January 31, 2028 | The Board's [independent expenditure and ballot question handbook](https://cfb.mn.gov/pdf/publications/handbooks/IE_BQ_handbook.pdf) |
+| Large contribution notice, what and how much | Any loan, contribution or contributions received in the window below: from any one source to a political committee or political fund above $1,000; to an appellate court judicial candidate's principal campaign committee above $2,000; to a district court judge candidate's above $400; to a constitutional office or legislative candidate's above 50 percent of the election segment contribution limit for the office | 10A.20 subd. 5(a) |
+| Large contribution notice, when | Contributions received between the last day covered by the last report before an election and the election. For 2026 that is July 21 to August 10 and October 20 to November 2 | 10A.20 subd. 5(a); the Board's handbook above |
+| Large contribution notice, reporting deadline | The filer reports a loan or contribution in person or by electronic means sent by the end of the next business day after its receipt. It is also reported in the next required report | 10A.20 subd. 5(b), (c) |
+| Large contribution notice, posting deadline | The Board posts the notice on its website by the end of the next business day after it receives it | 10A.20 subd. 5(d) |
+| Large contribution notice, exclusions | The notice requirement does not apply in a primary to a candidate unopposed in the primary or to a ballot question political committee or fund, or in a general election to a candidate whose name is not on the general election ballot. It does not apply to a ballot question or independent expenditure committee or fund that has not met the registration threshold of section 10A.14 subd. 1a; if a contribution that would be subject to it triggers that registration, registration and the notice both apply | 10A.20 subd. 5(d), (e) |
+| Which donors are named | [Grounded-answer rule 12](../../.claude/rules/grounded-answers.md) owns the threshold wording | 10A.20 subd. 3(c) |
+
+A notice has 2 deadlines for 2 different parties: the filer's reporting deadline and the
+Board's posting deadline. Both fall at the end of the next business day after receipt.
 
 ## What we still cannot say, on purpose
 
