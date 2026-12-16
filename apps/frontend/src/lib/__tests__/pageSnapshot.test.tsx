@@ -735,7 +735,7 @@ describe('the legislator snapshot says only what the profile draws', () => {
 });
 
 describe('directory rows never guess missing facts', () => {
-  it('uses a bill status when no plain title is ready', () => {
+  it('keeps the status and flags a missing summary when there is no bill title', () => {
     const snapshot = billDirectoryPageSnapshot(
       [{ id: '94-2025-HF5', status_key: 'in_committee' }],
       1,
@@ -743,7 +743,10 @@ describe('directory rows never guess missing facts', () => {
       10,
     );
 
-    expect(snapshot.records?.[0]).toMatchObject({ label: 'HF 5', detail: 'In Committee' });
+    expect(snapshot.records?.[0]).toMatchObject({
+      label: 'HF 5',
+      detail: 'In Committee · Summary unavailable',
+    });
   });
 
   it('shows a district but never guesses Senate when chamber data is missing', () => {
