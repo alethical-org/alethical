@@ -20,7 +20,12 @@ from alethical.pipeline.legislative_refresh import refresh_bills  # noqa: E402
 from alethical.pipeline.minnesota import BillSearchResult, discover_recent_action_bills  # noqa: E402
 from alethical.pipeline.votes import rate_limited_source_session  # noqa: E402
 from alethical.pipeline.record_refresh import load_progress, save_progress  # noqa: E402
-from scripts.run_scheduled_bill_refresh import check_pending_votes  # noqa: E402
+from alethical.pipeline.collection_run_summary import record_stage, run_script  # noqa: E402
+from scripts.run_scheduled_bill_refresh import (  # noqa: E402
+    check_pending_votes,
+    failure_check,
+    refresh_failure_check,
+)
 
 LIMIT = 25
 
@@ -57,7 +62,10 @@ def refresh(engine, *, target, session_code, name, token, lookback_days=2):
     pending = progress.get("pending_votes", [])
     failed_votes = []
     if pending:
-        failed_votes = check_pending_votes(
+        # Only a roll call that could not be read is retried here. One the official
+        # record disagrees with cannot change by retrying; the full bill pass
+        # reconciles every bill and holds those for review.
+        failed_votes, _ = check_pending_votes(
             engine, target=target, bill_keys=pending[:LIMIT]
         )
         pending = pending[LIMIT:] + failed_votes
@@ -73,18 +81,26 @@ def refresh(engine, *, target, session_code, name, token, lookback_days=2):
         save_progress(engine, name, token, progress)
     accepted = []
     failed_records = list(progress.get("failures", []))
+    failure_checks = dict(progress.get("failure_checks", {}))
     for code in sorted({item.session_code for item in work}):
         grouped = [item for item in work if item.session_code == code]
         result = refresh_bills(
             engine, session_code=code, target=target, inventory=grouped, limit=LIMIT
         )
         accepted.extend(result["accepted_bill_keys"])
+        failure_checks.update(
+            (entry["bill_key"], refresh_failure_check(entry))
+            for entry in result.get("failed", [])
+        )
         failed_records.extend(
             asdict(item) for item in grouped if item.bill_key not in accepted
         )
     pending = sorted(set(pending + accepted))
     progress.update(
-        cursor=offset + len(work), pending_votes=pending, failures=failed_records
+        cursor=offset + len(work),
+        pending_votes=pending,
+        failures=failed_records,
+        failure_checks=failure_checks,
     )
     if (
         progress["cursor"] < len(inventory)
@@ -98,10 +114,31 @@ def refresh(engine, *, target, session_code, name, token, lookback_days=2):
     progress.update(
         last_attempted_scope=progress["scope"], retry_records=failed_records
     )
-    for key in ("inventory", "cursor", "failures", "scope"):
+    for key in ("inventory", "cursor", "failures", "scope", "failure_checks"):
         progress.pop(key, None)
     save_progress(engine, name, token, progress)
-    return 1 if failed_records or pending else 0
+    if failed_records or pending:
+        # Say which bill and which step failed, so the failed turn is not anonymous.
+        failed_keys = sorted({item["bill_key"] for item in map(_key, failed_records)})
+        record_stage(
+            "bill discovery",
+            "failed",
+            failed_checks=[
+                failure_checks.get(key) or failure_check(key, "bill refresh", "failed")
+                for key in failed_keys
+            ]
+            + [failure_check(key, "roll call", "not read") for key in pending],
+            counts={
+                "bills failing refresh": len(failed_keys),
+                "bills whose roll calls were not read": len(pending),
+            },
+        )
+        return 1
+    return 0
+
+
+def _key(record: dict) -> dict:
+    return {"bill_key": BillSearchResult(**record).bill_key}
 
 
 def main():
@@ -129,4 +166,4 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(run_script("bill discovery", main))

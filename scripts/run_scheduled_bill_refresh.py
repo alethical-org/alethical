@@ -4,12 +4,14 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 from dataclasses import asdict
 from datetime import UTC, datetime
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,6 +22,7 @@ from sqlalchemy import create_engine, select  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 from alethical.db.models import Bill, LegislativeSession  # noqa: E402
 from alethical.db.session import NO_PREPARED_STATEMENTS, database_url_for_target  # noqa: E402
+from alethical.pipeline.collection_run_summary import record_stage, run_script  # noqa: E402
 from alethical.pipeline.record_refresh import load_progress, save_progress  # noqa: E402
 from alethical.pipeline.legislative_refresh import refresh_bills  # noqa: E402
 from alethical.pipeline.legislative_calendar import session_refresh_interval  # noqa: E402
@@ -33,6 +36,30 @@ from scripts.load_minnesota_data import _validated_database_target  # noqa: E402
 
 CHUNK_SIZE = 100
 CONTINUE = 75
+# A pass finished, but the official record disagrees with saved roll calls. Those
+# are kept unchanged for a person to check; retrying cannot change the answer.
+REVIEW = 2
+STAGE = "bill sweep"
+
+
+def failure_check(bill_key: str, step: str, reason: str) -> str:
+    """1 public line naming the bill, the step and a code-owned reason.
+
+    Only the part before any colon is kept: a reason can end with a member's name
+    or source wording, and this line is printed on a public issue.
+    """
+    reason = re.sub(r"[^A-Za-z0-9_ ./-]+", " ", reason.split(":", 1)[0]).strip()
+    return f"{bill_key} {step}: {reason or 'failed'}"[:80].rstrip()
+
+
+def refresh_failure_check(entry: dict) -> str:
+    if entry.get("drops"):
+        return failure_check(
+            entry["bill_key"],
+            "bill refresh",
+            "fewer " + " ".join(sorted(entry["drops"])) + " than stored",
+        )
+    return failure_check(entry["bill_key"], "bill refresh", entry.get("error") or "")
 
 
 def stored_bill_keys(engine, session_code: str) -> set[str]:
@@ -46,7 +73,11 @@ def stored_bill_keys(engine, session_code: str) -> set[str]:
         )
 
 
-def check_pending_votes(engine, *, target: str, bill_keys: list[str]) -> list[str]:
+def check_pending_votes(
+    engine, *, target: str, bill_keys: list[str]
+) -> tuple[list[str], dict[str, str]]:
+    """Bills whose roll calls could not be read, retried; and those whose saved roll
+    calls the official record disagrees with, kept for review with the reason."""
     source = rate_limited_source_session(engine, target=target)
     try:
         with Session(engine) as db:
@@ -57,7 +88,13 @@ def check_pending_votes(engine, *, target: str, bill_keys: list[str]) -> list[st
                 dry_run=False,
                 source_session=source,
             )
-        return sorted({item.bill_key for item in (*report.failed, *report.rejected)})
+        rejected: dict[str, str] = {}
+        for item in report.rejected:
+            rejected.setdefault(
+                item.bill_key,
+                failure_check(item.bill_key, "roll call", item.reason or "rejected"),
+            )
+        return sorted({item.bill_key for item in report.failed}), rejected
     finally:
         source.close()
 
@@ -70,7 +107,10 @@ def run_chunk(
     target: str,
     session_code: str,
     now: datetime | None = None,
+    report: dict | None = None,
 ) -> int:
+    """Run 1 turn of the pass. ``report`` receives what the turn found."""
+    report = report if report is not None else {}
     now = now or datetime.now(UTC)
     session_definition(session_code)
     progress = load_progress(engine, name, token)
@@ -79,13 +119,20 @@ def run_chunk(
     progress["session_code"] = session_code
     pending = progress.get("pending_votes", [])
     if pending:
-        failed_votes = check_pending_votes(
-            engine, target=target, bill_keys=pending[:CHUNK_SIZE]
+        checked = pending[:CHUNK_SIZE]
+        failed_votes, rejected = check_pending_votes(
+            engine, target=target, bill_keys=checked
         )
-        previous = set(progress.get("failed_votes", [])) - set(pending[:CHUNK_SIZE])
+        previous = set(progress.get("failed_votes", [])) - set(checked)
         progress["failed_votes"] = sorted(previous | set(failed_votes))
+        progress["rejected_votes"] = {
+            key: check
+            for key, check in progress.get("rejected_votes", {}).items()
+            if key not in checked
+        } | rejected
         progress["pending_votes"] = pending[CHUNK_SIZE:]
         save_progress(engine, name, token, progress)
+        report.update(status="continuing", step="roll calls", bills=len(checked))
         return CONTINUE
     # Keep failed records available for bounded retries, without letting one
     # unresolved record suppress all later bills and corrections indefinitely.
@@ -149,14 +196,24 @@ def run_chunk(
         failed_votes = progress.get("failed_votes", [])
         if failed_votes:
             retry_votes = failed_votes[:CHUNK_SIZE]
-            still_failed = check_pending_votes(
+            still_failed, rejected = check_pending_votes(
                 engine, target=target, bill_keys=retry_votes
             )
             progress["failed_votes"] = sorted(
                 set(failed_votes[CHUNK_SIZE:]) | set(still_failed)
             )
+            progress["rejected_votes"] = {
+                key: check
+                for key, check in progress.get("rejected_votes", {}).items()
+                if key not in retry_votes
+            } | rejected
             save_progress(engine, name, token, progress)
-            return 1 if still_failed else CONTINUE
+            if still_failed:
+                record_failures(progress)
+                return 1
+            report.update(status="continuing", step="roll call retries")
+            return CONTINUE
+        rejected_votes = progress.get("rejected_votes", {})
         save_progress(
             engine,
             name,
@@ -167,23 +224,40 @@ def run_chunk(
                 "last_inventory_sha256": progress["inventory_sha256"],
             },
         )
+        if rejected_votes:
+            checks = sorted(rejected_votes.values())
+            report.update(
+                status="review_required",
+                # The health issue reads this count, as it does the votes job's.
+                corrections={"rejected": len(rejected_votes)},
+                stages=[{"stage": STAGE, "failed_checks": checks[:12]}],
+                finding_key=hashlib.sha256(json.dumps(checks).encode()).hexdigest()[
+                    :16
+                ],
+            )
+            return REVIEW
+        report.update(status="succeeded", bills=len(inventory))
         return 0
     # Queue before source writes. A crash after a bill commit cannot lose its
     # vote reconciliation; retrying a queued bill is safe and idempotent.
     progress["pending_votes"] = [item.bill_key for item in work]
     save_progress(engine, name, token, progress)
-    report = refresh_bills(
+    refreshed = refresh_bills(
         engine,
         session_code=session_code,
         target=target,
         limit=CHUNK_SIZE,
         inventory=work,
     )
-    failed = {item["bill_key"] for item in report["failed"]}
+    failed = {item["bill_key"] for item in refreshed["failed"]}
     prior_failures = set(progress.get("failures", []))
-    progress["failures"] = sorted(
-        (prior_failures - {item.bill_key for item in work}) | failed
-    )
+    worked = {item.bill_key for item in work}
+    progress["failures"] = sorted((prior_failures - worked) | failed)
+    progress["failure_checks"] = {
+        key: check
+        for key, check in progress.get("failure_checks", {}).items()
+        if key not in worked
+    } | {item["bill_key"]: refresh_failure_check(item) for item in refreshed["failed"]}
     if not retrying:
         progress["cursor"] = work[-1].bill_key
         progress["pass_complete"] = not any(
@@ -192,7 +266,35 @@ def run_chunk(
     save_progress(engine, name, token, progress)
     # Finish the rest of an inventory even when one bill needs source review.
     # Once it is done, failed bills alone retry on the runner's failure cadence.
-    return 1 if retrying and failed else CONTINUE
+    if retrying and failed:
+        record_failures(progress)
+        return 1
+    report.update(status="continuing", step="bill refresh", bills=len(work))
+    return CONTINUE
+
+
+def record_failures(progress: dict) -> None:
+    """Say which bill and which step failed, so a failed turn is never anonymous."""
+    checks = progress.get("failure_checks", {})
+    record_stage(
+        STAGE,
+        "failed",
+        failed_checks=[
+            checks.get(key) or failure_check(key, "bill refresh", "failed")
+            for key in progress.get("failures", [])
+        ]
+        + [
+            failure_check(key, "roll call", "source read failed")
+            for key in progress.get("failed_votes", [])
+        ],
+        counts={
+            "bills failing refresh": len(progress.get("failures", [])),
+            "bills whose roll calls could not be read": len(
+                progress.get("failed_votes", [])
+            ),
+            "bills with roll calls for review": len(progress.get("rejected_votes", {})),
+        },
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -207,17 +309,25 @@ def main(argv: list[str] | None = None) -> int:
     url = database_url_for_target(args.target)
     _validated_database_target(args.target, url)
     engine = create_engine(url, connect_args=NO_PREPARED_STATEMENTS)
+    report: dict = {}
     try:
-        return run_chunk(
-            engine,
-            name=name,
-            token=token,
-            target=args.target,
-            session_code=args.session_code,
-        )
+        # The runner reads this command's standard output as its finding, so
+        # anything the collectors print goes to standard error instead.
+        with contextlib.redirect_stdout(sys.stderr):
+            code = run_chunk(
+                engine,
+                name=name,
+                token=token,
+                target=args.target,
+                session_code=args.session_code,
+                report=report,
+            )
     finally:
         engine.dispose()
+    if code in (0, CONTINUE, REVIEW):
+        print(json.dumps(report, sort_keys=True))
+    return code
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(run_script(STAGE, main))

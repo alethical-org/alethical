@@ -407,6 +407,62 @@ def test_votes_command_distinguishes_failure_review_and_success(
     assert json.loads(captured.out)["missing"][field] == 1
 
 
+def test_votes_finding_names_each_disputed_roll_call(monkeypatch, capsys):
+    """The health issue must name which roll calls need a person, not only how
+    many, and never print the member name a reason ends with."""
+    import json
+    from scripts import refresh_legislative_records as command
+    from alethical.pipeline.votes import BackfillStats
+
+    monkeypatch.setattr(command, "database_url_for_target", lambda *_: "local")
+    monkeypatch.setattr(command, "_validated_database_target", lambda *_: None)
+    monkeypatch.setattr(command, "create_engine", lambda *_a, **_kw: Mock())
+    rejected = [
+        {
+            "bill_key": "94-2026-SF4171",
+            "action_number": 7,
+            "reason": "official member name did not resolve: Jane Q. Senator",
+        },
+        {
+            "bill_key": "94-2025s1-HF2",
+            "action_number": 3,
+            "reason": "official roll call did not match uniquely",
+        },
+    ]
+    monkeypatch.setattr(
+        command,
+        "refresh_votes",
+        lambda *_a, **_kw: {
+            "missing": vars(BackfillStats()),
+            "corrections": {
+                "failed": [],
+                "rejected": rejected,
+                "updated": [],
+                "unchanged": [],
+            },
+        },
+    )
+    assert (
+        command.main(
+            ["--kind", "votes", "--target", "local", "--session-code", "0942026"]
+        )
+        == 2
+    )
+    out = capsys.readouterr().out
+    finding = json.loads(out)
+    assert finding["corrections"]["rejected"] == 2  # the health count stays a count
+    assert finding["stages"][0]["failed_checks"] == [
+        "94-2026-SF4171 roll call 7: official member name did not resolve",
+        "94-2025s1-HF2 roll call 3: official roll call did not match uniquely",
+    ]
+    assert [item["bill_key"] for item in finding["rejected_roll_calls"]] == [
+        "94-2026-SF4171",
+        "94-2025s1-HF2",
+    ]
+    assert "Senator" not in out
+    assert finding["finding_key"]
+
+
 def test_cfb_posts_and_notice_gets_share_the_same_host_budget():
     session = Mock()
     session.post.return_value = SimpleNamespace(
@@ -637,7 +693,11 @@ def test_rejected_vote_correction_asks_for_review_and_failed_one_fails(
     monkeypatch.setattr(command, "create_engine", lambda *_a, **_kw: Mock())
     corrections = {"failed": [], "rejected": [], "updated": [], "unchanged": []}
     corrections[bucket] = [
-        {"reason": "affirmative member list does not equal the official tally"}
+        {
+            "bill_key": "94-2026-HF1",
+            "action_number": 4,
+            "reason": "affirmative member list does not equal the official tally",
+        }
     ]
     monkeypatch.setattr(
         command,

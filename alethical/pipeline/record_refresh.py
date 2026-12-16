@@ -292,6 +292,9 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
                 "https://www.revisor.mn.gov/bills/",
                 "Finish the whole official bill inventory and its vote follow-ups",
                 lane="legislative",
+                # Saved roll calls the official record disagrees with finish the
+                # pass for review instead of failing it on every retry.
+                review_exit=2,
             )
         )
     current_code, _ = max(
@@ -1184,7 +1187,7 @@ def run_due(
             with session_factory() as db:
                 owed = _clearing_owed(db)
                 engine = db.get_bind()
-            if owed and not drain_source_clearing(engine, target=target):
+            if owed and not drain_source_clearing(engine, target=target).cleared:
                 # The records stay published; the obligation stays for the
                 # dedicated clearing job, and this run does not report success.
                 failed = True

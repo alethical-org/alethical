@@ -150,8 +150,19 @@ def refresh_bills(
                     report["changed_bill_keys"].extend(changed)
                 except Exception as exc:
                     db.rollback()
+                    # A database refusal names its constraint; anything else its
+                    # exception type. Both are code-owned, so safe to show on a
+                    # public issue, and enough to say why the bill failed.
+                    constraint = getattr(
+                        getattr(getattr(exc, "orig", None), "diag", None),
+                        "constraint_name",
+                        None,
+                    )
                     report["failed"].append(
-                        {"bill_key": result.bill_key, "error": type(exc).__name__}
+                        {
+                            "bill_key": result.bill_key,
+                            "error": constraint or type(exc).__name__,
+                        }
                     )
         return report
     finally:
