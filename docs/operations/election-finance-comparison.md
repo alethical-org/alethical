@@ -217,10 +217,12 @@ pointer-removal transaction and its saved read-back before release if withdrawal
 is needed. Removing a current pointer does not erase the first-publication marker
 or previously published source access.
 
-## Daily official-returns check
+## Official-returns check during a count
 
-`scripts/refresh_election_results.py` rechecks a published result generation once
-a day during that election's counting window, as the `election-results` job of the
+`scripts/refresh_election_results.py` rechecks a published result generation during
+that election's counting window: every 15 minutes from election day through 2 days
+after, hourly through the State Canvassing Board date (day 16 after the election,
+[section 204C.33, subdivision 3](https://www.revisor.mn.gov/statutes/cite/204C.33)), then daily, as the `election-results` job of the
 shared [public-record updater](source-refresh-dispatch.md) (family `elections`).
 `ResultsWindow` entries in `alethical/pipeline/election_results_refresh.py` set each
 window: from election day through `checks_until`, in Minnesota time. The 2026

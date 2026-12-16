@@ -655,3 +655,25 @@ def test_special_session_has_its_own_dated_search_through_follow_up():
     assert "bills-discovery-1942025" not in runner.jobs(
         datetime(2025, 6, 9, 4, 59, tzinfo=UTC)
     )
+
+
+@pytest.mark.parametrize(
+    ("instant", "interval"),
+    (
+        # Noon Central on the November 3, 2026 general election and days 2, 10, 20.
+        (datetime(2026, 11, 3, 18, tzinfo=UTC), timedelta(minutes=15)),
+        (datetime(2026, 11, 5, 18, tzinfo=UTC), timedelta(minutes=15)),
+        (datetime(2026, 11, 13, 18, tzinfo=UTC), timedelta(hours=1)),
+        (datetime(2026, 11, 23, 18, tzinfo=UTC), timedelta(days=1)),
+    ),
+)
+def test_election_results_check_more_often_while_counting(instant, interval):
+    assert runner.jobs(instant)[runner.ELECTION_RESULTS_JOB].interval == interval
+
+
+@pytest.mark.parametrize(
+    "instant",
+    (datetime(2027, 3, 10, 18, tzinfo=UTC), datetime(2027, 7, 10, 18, tzinfo=UTC)),
+)
+def test_notices_are_checked_every_15_minutes_all_year(instant):
+    assert runner.jobs(instant)["notices"].interval == timedelta(minutes=15)

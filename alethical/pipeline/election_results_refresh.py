@@ -1,4 +1,4 @@
-"""Daily check of official election returns during each election's counting window.
+"""Check official election returns during each election's counting window.
 
 Each run downloads the published generation's official files again into a new
 folder, prepares them with the existing offline importer and compares the result
@@ -26,7 +26,7 @@ import json
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -56,7 +56,7 @@ MAX_SOURCE_BYTES = 100_000_000
 
 @dataclass(frozen=True)
 class ResultsWindow:
-    """One election whose published returns are rechecked once a day.
+    """One election whose published returns are rechecked while it is counted.
 
     ``checks_until`` is the last Minnesota calendar day of automatic checks. It
     covers the county and state canvasses, certification and the recount period
@@ -75,6 +75,21 @@ class ResultsWindow:
 
     def active(self, today: date) -> bool:
         return self.election_date <= today <= self.checks_until
+
+    @property
+    def canvass_date(self) -> date:
+        # The State Canvassing Board meets on the 16th day after a state general
+        # election (Minnesota Statutes 204C.33 subd. 3). A primary uses the same span.
+        return self.election_date + timedelta(days=16)
+
+    def check_interval(self, today: date) -> timedelta:
+        """Every 15 minutes through 2 days after the election, hourly to the
+        state canvass, then daily until the window closes."""
+        if today <= self.election_date + timedelta(days=2):
+            return timedelta(minutes=15)
+        if today <= self.canvass_date:
+            return timedelta(hours=1)
+        return timedelta(days=1)
 
 
 WINDOWS: tuple[ResultsWindow, ...] = (

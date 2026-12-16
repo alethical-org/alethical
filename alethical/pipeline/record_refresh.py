@@ -41,7 +41,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CLEARING_JOB = "source-clearing"
 #: Runs only while a money check it can perform, or money page clearing, is owed.
 CHECK_JOB = "campaign-rechecks"
-#: Daily official-returns check during an election's counting window.
+#: Official-returns check during an election's counting window.
 ELECTION_RESULTS_JOB = "election-results"
 #: Starts the money refresh at each Board release time and records proof of release.
 RELEASE_JOB = "campaign-release"
@@ -265,9 +265,8 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
     definitions.append(
         RefreshJob(
             "notices",
-            timedelta(minutes=15)
-            if now.month in (7, 8, 10, 11)
-            else timedelta(hours=1),
+            # Special elections open notice windows in any month.
+            timedelta(minutes=15),
             timedelta(hours=2),
             (
                 "scripts/collect_campaign_finance_notices.py",
@@ -503,13 +502,14 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
         minnesota_today,
     )
 
-    if active_windows(minnesota_today(now)):
+    today = minnesota_today(now)
+    if windows := active_windows(today):
         # Registered only inside a configured counting window, so the job stops by
         # itself once every window has closed and is never reported overdue after.
         definitions.append(
             RefreshJob(
                 ELECTION_RESULTS_JOB,
-                timedelta(days=1),
+                min(window.check_interval(today) for window in windows),
                 timedelta(minutes=45),
                 (
                     "scripts/refresh_election_results.py",
