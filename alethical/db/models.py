@@ -5320,6 +5320,8 @@ def legislator_directory_stmt(session_id: uuid.UUID):
     """Load a legislator directory page from current terms and derived stats."""
     return (
         select(Legislator)
+        # The same member can already be loaded for a different session.
+        .execution_options(populate_existing=True)
         .join(
             LegislatorServicePeriod,
             LegislatorServicePeriod.legislator_id == Legislator.id,
@@ -5392,6 +5394,7 @@ def legislator_profile_stmt(
     )
     return (
         select(Legislator, session_row.c.session_id)
+        .execution_options(populate_existing=True)
         .select_from(session_row)
         .outerjoin(
             Legislator,
@@ -5485,6 +5488,7 @@ def find_my_legislator_stmt(session_id: uuid.UUID, district_ids: list[uuid.UUID]
     """Load current legislators for resolved district identifiers."""
     return (
         select(LegislatorServicePeriod)
+        .execution_options(populate_existing=True)
         .where(
             LegislatorServicePeriod.session_id == session_id,
             LegislatorServicePeriod.is_current.is_(True),
