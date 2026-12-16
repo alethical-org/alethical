@@ -1216,3 +1216,40 @@ it('drops the Bills sort when By author moves to Every author, which offers none
   expect(address.has('sort')).toBe(false);
   expect(requests.at(-1)?.searchParams.get('sort') ?? '').toBe('');
 });
+
+it('shows the active Bills search result before an Alethical summary exists', async () => {
+  const response = result('bills', 'bills');
+  const official = 'https://www.revisor.mn.gov/bills/95/2027/0/SF/2483/';
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('/documented-authors'))
+      return Response.json({ data: { authors: [] } });
+    expect(url.searchParams.get('q')).toBe('SF2483');
+    return Response.json({
+      data: {
+        ...response,
+        findings: [
+          {
+            ...response.findings[0],
+            title: 'Local road funding modified.',
+            path: '/bills/95-2027-SF2483',
+            fields: { bill: '95-2027-SF2483', chamber: 'senate', status: 'Introduced' },
+            summary_available: false,
+            official_bill_url: official,
+          },
+        ],
+      },
+    });
+  });
+  await act(async () => {
+    navigate('/research/bills?tab=bills&q=SF2483');
+    root.render(<ResearchTopic topic="bills" />);
+  });
+  await wait();
+  const row = host.querySelector('tbody tr')!;
+  expect(row.querySelector('a')?.textContent).toBe('Local road funding modified.');
+  expect(row.querySelector('a')?.getAttribute('href')).toContain('/bills/95-2027-SF2483?from=');
+  const unavailable = row.querySelector('.f-bill-summary-unavailable')!;
+  expect(unavailable.textContent).toContain('Summary unavailable');
+  expect(unavailable.querySelector('a')?.getAttribute('href')).toBe(official);
+});

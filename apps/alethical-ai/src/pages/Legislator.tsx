@@ -23,6 +23,12 @@ import {
   useFinanceYears,
 } from '../parts/CampaignFinance';
 import { useRecordRead } from '../parts/recordRead';
+import { BillSummaryUnavailable } from './BillSummaryUnavailable';
+import {
+  listedBillHasSummary,
+  listedBillHeading,
+  type BillListPresentation,
+} from './legislationRecords';
 import { candidateSeat } from './seat';
 import { Link, useLocation } from '../router';
 import { returnTarget, withFrom } from '../returnContext';
@@ -57,7 +63,10 @@ export interface LegislatorRecord {
   current_service?: CurrentService | null;
   committees?: Array<{ name: string; role?: string | null }>;
   service_history?: LegislatorServiceHistorySource | null;
-  campaign_committees?: Array<{ registration_number: string; committee_name: string }>;
+  campaign_committees?: Array<{
+    registration_number: string;
+    committee_name: string;
+  }>;
   stats?: { chief_bill_count?: number } | null;
 }
 
@@ -68,7 +77,7 @@ interface LegislativeCommittee {
   session: string | null;
 }
 
-interface BillRow {
+interface BillRow extends BillListPresentation {
   id: string;
   file_type: string;
   file_number: number;
@@ -76,7 +85,6 @@ interface BillRow {
   current_status?: string | null;
   status_key?: string | null;
   latest_action_at?: string | null;
-  ai_analysis?: { short_title?: string | null } | null;
 }
 
 interface Session {
@@ -91,7 +99,11 @@ interface PersonRecord {
     candidateId: string;
     office?: string | null;
     votingArea?: string | null;
-    election?: { label?: string | null; date?: string | null; type?: string | null } | null;
+    election?: {
+      label?: string | null;
+      date?: string | null;
+      type?: string | null;
+    } | null;
   }>;
 }
 
@@ -175,6 +187,10 @@ function Committees({ record, from }: { record: LegislatorRecord; from: string }
       </h2>
       {!current ? (
         <div className="f-empty-box">Committee assignments are held for current service only</div>
+      ) : committees.length === 0 ? (
+        // A new Legislature's members take office before its committee seats are
+        // posted; alethical.com's profile prints the same line.
+        <div className="f-empty-box">No current committee assignments on record</div>
       ) : (
         committees.length > 0 && (
           <ul className="lg2-list">
@@ -219,7 +235,7 @@ function Bills({ record, from }: { record: LegislatorRecord; from: string }) {
     { keepPrevious: true },
   );
   // The profile's all-held count has a different scope from this session's
-  // summarized results. Only the returned page total can determine its pages.
+  // results. Only the returned page total can determine its pages.
   const total = read.page?.total ?? null;
   const pages = total === null ? 1 : Math.max(1, Math.ceil(total / BILLS_PER_PAGE));
   const shownPage = Math.floor((read.page?.offset ?? 0) / BILLS_PER_PAGE) + 1;
@@ -258,9 +274,7 @@ function Bills({ record, from }: { record: LegislatorRecord; from: string }) {
           </Refused>
         )}
         {read.data && !read.pending && !read.failed && rows.length === 0 && total === 0 && (
-          <div className="f-empty-box">
-            No chief-authored bills with summaries are available for this session
-          </div>
+          <div className="f-empty-box">No chief-authored bills are available for this session</div>
         )}
         {rows.length > 0 && (
           <>
@@ -280,7 +294,7 @@ function Bills({ record, from }: { record: LegislatorRecord; from: string }) {
                     <span className="f-code">{billNumber(bill)}</span>
                     <span className="lg2-bill-text">
                       <span className="lg2-bill-title">
-                        {bill.ai_analysis?.short_title || billNumber(bill)}
+                        {listedBillHeading(bill, billNumber(bill))}
                       </span>
                       <span className="lg2-muted f-num">
                         {[statusLabel(bill.status_key, bill.current_status), date]
@@ -299,6 +313,9 @@ function Bills({ record, from }: { record: LegislatorRecord; from: string }) {
                       </Link>
                     ) : (
                       <div className="lg2-bill">{body}</div>
+                    )}
+                    {!listedBillHasSummary(bill) && (
+                      <BillSummaryUnavailable officialUrl={bill.official_url} />
                     )}
                   </li>
                 );
@@ -429,7 +446,10 @@ export function LegislatorProfile({ match }: { match: RouteMatch }) {
   });
   const copied = years.data?.payment_copied_at?.contributions;
   if (accounts.length > 0 && copied) {
-    groups.push({ source: BOARD, items: [`Payment files copied ${centralDateLabel(copied)}`] });
+    groups.push({
+      source: BOARD,
+      items: [`Payment files copied ${centralDateLabel(copied)}`],
+    });
   }
 
   const chamber = record ? currentChamber(record.current_service?.chamber) : '';
@@ -525,7 +545,11 @@ export function LegislatorProfile({ match }: { match: RouteMatch }) {
                       hrefFor(
                         'research-topic',
                         { topic: 'bills' },
-                        { tab: 'votes', subject_kind: 'legislator', subject: record.slug },
+                        {
+                          tab: 'votes',
+                          subject_kind: 'legislator',
+                          subject: record.slug,
+                        },
                       ),
                       here,
                     )}

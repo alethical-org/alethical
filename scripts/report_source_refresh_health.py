@@ -2,7 +2,7 @@
 """Keep one quiet, grouped source-update issue; no AI calls or source writes."""
 
 from __future__ import annotations
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 import hashlib
 import json
 import os
@@ -16,6 +16,10 @@ import httpx
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from alethical.db.session import database_url_for_target, NO_PREPARED_STATEMENTS
+from alethical.pipeline.candidate_election_calendar import (
+    CALENDAR_URL,
+    SPECIAL_CALENDAR_URL,
+)
 
 REPO = "alethical-org/alethical"
 TITLE = "Public-record updates need attention"
@@ -47,9 +51,14 @@ def health(db):
     rows = source_health(db)
     if "campaign" in enabled_families():
         try:
-            from alethical.api.services.expected_reports import expected_report_problems
+            from alethical.api.services.expected_reports import (
+                expected_report_problems,
+                publication_problems,
+            )
 
-            rows.extend(expected_report_problems(db, now=datetime.now(UTC)))
+            now = datetime.now(UTC)
+            rows.extend(publication_problems(db, now=now))
+            rows.extend(expected_report_problems(db, now=now))
         except Exception:
             # Preserve the earlier feed findings when this separate proof fails.
             rows.append(
@@ -115,16 +124,46 @@ def public_detail(result: dict) -> str | None:
             "Official election returns could not be checked, or changed in a way "
             "that needs review; the published returns stay in place."
         )
+    calendar_url = {
+        "candidate-regular-calendar": CALENDAR_URL,
+        "candidate-special-calendar": SPECIAL_CALENDAR_URL,
+    }.get(source)
+    if calendar_url and status in {"unavailable", "review_required"}:
+        link = f"[Secretary of State calendar]({calendar_url})"
+        if status == "unavailable":
+            return f"The election calendar could not be checked. {link}."
+        dates = set()
+        for item in (result.get("evidence") or {}).get("review_elections", []):
+            raw = item.get("date") if isinstance(item, dict) else None
+            try:
+                day = date.fromisoformat(raw)
+            except (TypeError, ValueError):
+                continue
+            dates.add(day)
+        dates_text = ", ".join(
+            f"{day:%B} {day.day}, {day.year}" for day in sorted(dates)
+        )
+        return f"Review candidate lookup coverage for {dates_text or 'the listed elections'}. {link}."
     if status == "unavailable":
         return (
             "The official source could not be checked; retrying keeps the held records."
         )
     if status != "review_required":
         return None
+    if source == "campaign-publication":
+        return (
+            "No matched public filing and figures confirmed since 8 a.m. Central. "
+            "Check the Board and the release check separately."
+        )
     if source == "expected-campaign-release":
         return (
             "No verified copy of the expected campaign report release is in our "
             "current records. Check the Board's public files and our latest accepted copy."
+        )
+    if source == "expected-campaign-totals":
+        return (
+            "A filed report is in our current copy, but no matching totals for its "
+            "period were confirmed since the release. Check the Board and the totals import."
         )
     if source == "campaign-calendar":
         return (
@@ -137,9 +176,9 @@ def public_detail(result: dict) -> str | None:
             "refresh has not caught up."
         )
     if source in ("district-map-house", "district-map-senate"):
-        return "Official map bytes changed; compare geometry before importing."
+        return "The official map could not be matched to the reviewed source. Review district data before importing."
     if source == "candidate-ballot":
-        return "Review the next official election mapping; the approved election is approaching or has ended."
+        return "Review the official ballot mapping for the scheduled election."
     if source == "zip-state-reference":
         return "Review the next HUD ZIP workbook; its availability has not been established."
     return "Official source changes need review before publication."
@@ -205,6 +244,25 @@ def finding_lines(finding: dict) -> list[str]:
             f"  - {rejected} saved roll call(s) no longer match the official record "
             "and were kept unchanged until a person checks them."
         )
+    service_end = finding.get("needs_review")
+    if isinstance(service_end, dict):
+        check_failed = service_end.get("service_end_failed")
+        if type(check_failed) is int and check_failed == 1:
+            lines.append("  - The service-end check could not finish.")
+        for key, label in (
+            (
+                "service_end_fetch_errors",
+                "could not be checked because a Library record was unreadable",
+            ),
+            (
+                "service_end_no_single_match",
+                "had no unique ending term, which can include a continuing Senate term",
+            ),
+            ("service_end_no_exact_end", "had no exact end date in the Library record"),
+        ):
+            count = service_end.get(key)
+            if type(count) is int and count > 0:
+                lines.append(f"  - Service periods that {label}: {count}.")
     return lines
 
 

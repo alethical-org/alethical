@@ -40,6 +40,27 @@ def row(name="maps", **changes):
     } | changes
 
 
+def test_candidate_calendar_alert_links_to_official_listing_and_prints_safe_dates():
+    check = {
+        "source": "candidate-special-calendar",
+        "status": "review_required",
+        "evidence": {
+            "source_url": "https://untrusted.example",
+            "review_elections": [
+                {"date": "2027-02-09", "label": "@euglopi <unsafe>"},
+                {"date": "2027-02-09"},
+                {"date": "@euglopi"},
+            ],
+        },
+    }
+    detail = report.public_detail(check)
+    assert detail.count("February 9, 2027") == 1
+    assert report.SPECIAL_CALENDAR_URL in detail
+    assert "@euglopi" not in detail and "untrusted.example" not in detail
+    check["status"] = "unavailable"
+    assert "could not be checked" in report.public_detail(check)
+
+
 def test_repeated_checks_and_runtime_timestamps_do_not_change_fingerprint():
     before = row()
     after = deepcopy(before)
@@ -63,6 +84,30 @@ def test_new_official_session_changes_fingerprint():
         "calendar", finding={"unreviewed_session_codes": ["0952027", "0952028"]}
     )
     assert report.packet([before])[1] != report.packet([after])[1]
+
+
+def test_roster_service_end_advisory_does_not_open_a_health_issue():
+    finding = {
+        "needs_review": {
+            "service_end_no_single_match": 2,
+            "service_end_no_exact_end": 1,
+            "untrusted label": "source text",
+        }
+    }
+    _, _, needs_attention = report.packet(
+        [row("roster", status="succeeded", finding=finding)]
+    )
+    assert not needs_attention
+
+    finding["needs_review"]["service_end_fetch_errors"] = 1
+    body, _, needs_attention = report.packet(
+        [row("roster", status="failed", finding=finding)]
+    )
+    assert needs_attention
+    assert "Library record was unreadable: 1" in body
+    assert "can include a continuing Senate term: 2" in body
+    assert "no exact end date in the Library record: 1" in body
+    assert "source text" not in body
 
 
 def test_notice_calendar_review_names_only_valid_years():
@@ -94,7 +139,7 @@ def test_review_required_is_actionable_without_claiming_collection_failed():
     maps_line = next(line for line in body.splitlines() if "**maps**" in line)
     assert "review" in maps_line.lower()
     assert "failed" not in maps_line.lower()
-    assert "Official map bytes changed" in body
+    assert "official map could not be matched to the reviewed source" in body
 
 
 def test_private_evidence_and_raw_response_fields_never_enter_public_issue():
@@ -327,6 +372,7 @@ def test_election_returns_failure_names_what_stays_published():
     ("source", "statement"),
     [
         ("expected-campaign-release", "No verified copy"),
+        ("expected-campaign-totals", "no matching totals"),
         ("campaign-calendar", "next campaign calendar"),
     ],
 )

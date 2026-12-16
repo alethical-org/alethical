@@ -56,6 +56,8 @@ import { campaignMoneyYear, type CampaignMoneyYear } from '../../lib/legislatorC
 import { Bill, Legislator } from '../../data/types';
 import { formatLegislatureLabel } from '../../lib/sessionLabel';
 import { BillTrackButton } from '../../components/billDetail/BillTrackButton';
+import { SummaryUnavailableLine } from '../../components/SummaryUnavailableLine';
+import { billHeadline, hasCurrentSummary } from '../../lib/billHeadline';
 import { MobileShareSheet } from '../../components/share/MobileShareSheet';
 import { useBillTracking } from '../../hooks/useBillTracking';
 import {
@@ -211,8 +213,9 @@ function BillCardView({
   const tags = bill.aiAnalysis?.policyAreas ?? [];
   const summary =
     plainBillSummary(bill.aiAnalysis?.summary, { firstSentenceOnly: true }) || undefined;
-  // Plain-language short title as the heading, not the statutory run-on (#459).
-  const cardTitle = bill.aiAnalysis?.shortTitle ?? bill.title;
+  // Plain-language short title as the heading, else the Legislature's short
+  // description, not the statutory run-on (#459, #2761).
+  const cardTitle = billHeadline(bill).text;
   const coAuthors = coAuthorCount(bill);
   // Co-chief authors = the OTHER chief sponsors on this bill (grounded from
   // chief_sponsors), shown as "Co-chief author: …" like the design.
@@ -259,6 +262,12 @@ function BillCardView({
         {movedDate ? <Text style={styles.lastMoved}>LAST MOVED {movedDate}</Text> : null}
         <Text style={styles.billTitle}>{cardTitle}</Text>
         {summary ? <Text style={styles.billSummary}>{summary}</Text> : null}
+        {!hasCurrentSummary(bill) ? (
+          <SummaryUnavailableLine
+            officialUrl={bill.officialLinks?.[0]?.url}
+            linkLayerStyle={styles.billCardControl}
+          />
+        ) : null}
         {coChiefs.length > 0 || coAuthors > 0 ? (
           <Text style={styles.coAuthor}>
             {coChiefs.length > 0 ? (

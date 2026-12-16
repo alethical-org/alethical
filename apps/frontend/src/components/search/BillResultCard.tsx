@@ -22,6 +22,8 @@ import {
 import { titleCaseIssue } from '../../lib/issues';
 import { formatSessionLabel } from '../../lib/sessionLabel';
 import { ChangeBlock } from '../ChangeBlock';
+import { SummaryUnavailableLine } from '../SummaryUnavailableLine';
+import { billHeadline, hasCurrentSummary } from '../../lib/billHeadline';
 import { VoteCountLinkChip } from '../VoteCountLinkChip';
 import { linkProps, pressInsideLink, routePath } from '../../navigation/links';
 import { prefersReducedMotion, theme as t } from '../../theme/tokens';
@@ -53,6 +55,8 @@ type BillCardData = Pick<
   | 'chamber'
   | 'sponsors'
   | 'aiAnalysis'
+  | 'officialDescription'
+  | 'officialLinks'
   | 'rollCallCount'
   | 'session'
 >;
@@ -226,14 +230,14 @@ export function BillResultCard({
   // (grounded-answers rule 9). No firstSentenceOnly — this card shows the whole
   // summary, so truncating to one sentence would drop content it means to show.
   //
-  // Empty when the bill has no AI summary yet, and the summary line is then
-  // dropped entirely rather than falling back to bill.title (#1007). The title
-  // line right above already prints that same title in this case, so the fallback
-  // showed it twice; and the statutory title is the legalese the plain-language
-  // summary exists to replace, so repeating it as the summary is worse than
-  // showing no summary (grounded-answers rule 10). The Ask answer card already
-  // renders its summary this way (AskAnswerScreen's AskAnswerBillCard).
+  // Empty when the bill has no current AI summary. The card then never falls back
+  // to an old summary or to the statutory title (grounded-answers rule 10): the
+  // headline is the Legislature's own short description, and "Summary
+  // unavailable" plus the official bill page take the summary's place (#2761,
+  // lib/billHeadline.ts).
   const summary = plainBillSummary(bill.aiAnalysis?.summary);
+  const summaryMissing = !hasCurrentSummary(bill);
+  const headline = billHeadline(bill);
   const excludedIssue = excludedPolicyArea?.trim().toLocaleLowerCase();
   const policyAreas = (bill.aiAnalysis?.policyAreas ?? []).filter(
     (topic) => !excludedIssue || topic.trim().toLocaleLowerCase() !== excludedIssue,
@@ -405,18 +409,24 @@ export function BillResultCard({
         <Text
           ref={titleRef}
           style={styles.title}
-          // Only clamp when falling back to the long statutory title — the
-          // AI-generated short title is already short and shouldn't get an
-          // ellipsis just because it wraps to 3 lines on a narrow viewport.
-          numberOfLines={bill.aiAnalysis?.shortTitle ? undefined : 2}
+          // Only clamp when falling back to the long statutory title — the short
+          // title and the official short description are already short and
+          // shouldn't get an ellipsis just because they wrap on a narrow viewport.
+          numberOfLines={headline.isStatutoryTitle ? 2 : undefined}
           // The statutory title is the hover tooltip above and nothing else. As an
           // accessibilityLabel it would replace this card's visible plain-language
           // title for a screen reader rather than add to it (#1362).
         >
-          {bill.aiAnalysis?.shortTitle ?? bill.title}
+          {headline.text}
         </Text>
 
         {summary ? <Text style={styles.summary}>{summary}</Text> : null}
+        {summaryMissing ? (
+          <SummaryUnavailableLine
+            officialUrl={bill.officialLinks?.[0]?.url}
+            linkLayerStyle={styles.interactiveLayer}
+          />
+        ) : null}
 
         {/* With no summary the change block follows the title directly, and the
           card's own 12px gap reads tight under a 25px bold heading — so it takes
@@ -429,7 +439,7 @@ export function BillResultCard({
         {change ? (
           <View
             style={[
-              summary ? undefined : styles.changeAfterTitle,
+              summary || summaryMissing ? undefined : styles.changeAfterTitle,
               onChangeHistory && styles.interactiveLayer,
             ]}
           >

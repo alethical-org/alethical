@@ -159,6 +159,7 @@ IngestionRun = schema.IngestionRun
 IngestionStatus = schema.IngestionStatus
 Jurisdiction = schema.Jurisdiction
 LegislativeSession = schema.LegislativeSession
+SessionType = schema.SessionType
 Legislator = schema.Legislator
 LegislatorServicePeriod = schema.LegislatorServicePeriod
 RagSectionDocument = schema.RagSectionDocument
@@ -798,22 +799,40 @@ def get_bill_by_key(db: Session, bill_key: str):
 
     A shared or typed /bills/HF4138 link carries no year, and the 94th Legislature
     stamps its bills 94-2025- or 94-2026-, so a number names a bill only within
-    the single current session. Signed-in writes keep the exact key (me.py).
+    the single current session. When the current session holds no bill with that
+    number (a new Legislature before its bills are filed), the link keeps naming
+    the bill it named before: the one in the newest regular session that holds
+    the number. Signed-in writes keep the exact key (me.py).
     """
     bill = db.scalar(select(Bill).where(Bill.bill_key == bill_key))
     number = _BILL_NUMBER.fullmatch(bill_key.strip()) if bill is None else None
     if number is not None:
+        same_number = (
+            func.upper(Bill.file_type) == number.group(1).upper(),
+            Bill.file_number == int(number.group(2)),
+        )
         current = db.scalars(
             select(LegislativeSession.id).where(LegislativeSession.is_current.is_(True))
         ).all()
         if len(current) == 1:
             bill = db.scalar(
-                select(Bill).where(
-                    Bill.session_id == current[0],
-                    func.upper(Bill.file_type) == number.group(1).upper(),
-                    Bill.file_number == int(number.group(2)),
-                )
+                select(Bill).where(Bill.session_id == current[0], *same_number)
             )
+            now = db.get(LegislativeSession, current[0])
+            if bill is None:
+                bill = db.scalar(
+                    select(Bill)
+                    .join(LegislativeSession, LegislativeSession.id == Bill.session_id)
+                    .where(
+                        LegislativeSession.session_type == SessionType.regular,
+                        # Never a future Legislature loaded ahead of its term.
+                        LegislativeSession.jurisdiction_id == now.jurisdiction_id,
+                        LegislativeSession.session_number <= now.session_number,
+                        *same_number,
+                    )
+                    .order_by(LegislativeSession.year_start.desc())
+                    .limit(1)
+                )
     if bill is None:
         raise HTTPException(status_code=404, detail="bill not found")
     return bill
@@ -1122,9 +1141,8 @@ def sitemap(db: Session = Depends(get_db), response: Response = None):  # type: 
     )
     return DetailResponse(
         data={
-            # Directory totals deliberately differ from the full URL arrays:
-            # all real detail pages belong in the sitemap, while /bills lists
-            # only bills with a current plain-language summary.
+            # /bills lists every bill of the sitting Legislature, summarized or
+            # not (#2761), so this total equals the bills held for it.
             "bill_directory_total": bill_directory_total,
             "legislator_directory_total": len(legislator_rows),
             # The WHOLE register, so every numbered page of /money/committees is
@@ -1361,9 +1379,12 @@ def bills(
                 {
                     "id": row.bill_key,
                     **{field: getattr(row, field) for field in optional_fields},
+                    "description": (row.description or "").strip() or None,
                     "current_status": row.current_status,
                     "status_key": row.status_key,
+                    "official_url": row.official_url,
                     "session": special_session_ref(row),
+                    "summary_available": row.has_current_summary,
                     "ai_analysis": {"short_title": short_titles.get(row.id)},
                 }
             )

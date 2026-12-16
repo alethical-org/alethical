@@ -138,6 +138,10 @@ class BillListItem(BaseModel):
     file_type: str
     file_number: int
     title: str
+    # The Legislature's own one-line short description, word for word. A card
+    # prints it as the headline when the bill has no current plain-language
+    # summary, instead of the statutory title (#2761, grounded-answers rule 10).
+    description: str | None = None
     # Which session this bill is from, served ONLY when it is not the Legislature's
     # regular session (#810). A special session numbers its files from 1 again, so
     # "HF 5" alone is not an identifier; without this a card for the special
@@ -504,6 +508,10 @@ class SavedPlacePatchRequest(BaseModel):
 
 class AskClassifyRequest(BaseModel):
     content: str
+    # A bill page's own suggested question names its bill, so the answer stays on
+    # that bill whichever Legislature is current.
+    bill_id: str | None = None
+    suggestion_index: int | None = None
 
 
 class AskClassificationPayload(BaseModel):

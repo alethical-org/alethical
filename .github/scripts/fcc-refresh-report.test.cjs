@@ -90,3 +90,14 @@ test('the same run may replace its own report after a successful rerun', async (
   const calls = await run(clean, same);
   assert.equal(calls.find(([kind]) => kind === 'update')[1].state, 'closed');
 });
+
+test('reviewed refusals stay open and a vanished record needs evidence', async () => {
+  for (const missing of [false, true]) {
+    const calls = await run({...clean, source_gaps: missing ? 0 : 9,
+      source_gap_review: {verified: !missing, acknowledged: missing ? 0 : 9, not_seen: missing ? 1 : 0, deferred: 0, private: 'secret-value'}}, existing);
+    const update = calls.find(([kind]) => kind === 'update')[1];
+    assert.equal(update.state, 'open');
+    assert.match(update.body, missing ? /absent from this scan: 1/ : /unchanged reviewed gaps: 9/);
+    assert.doesNotMatch(JSON.stringify(calls), /secret-value/);
+  }
+});

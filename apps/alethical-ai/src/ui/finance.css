@@ -255,6 +255,15 @@
 .f-nowrap {
   white-space: nowrap;
 }
+.f-bill-summary-unavailable {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 0 16px 12px;
+  color: var(--secondary);
+  font-size: 13px;
+}
 .f-dest {
   color: var(--link);
   font-weight: 600;

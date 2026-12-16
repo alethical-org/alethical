@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PAGE_DATA_MARKER_END, PAGE_DATA_MARKER_START } from '../pageData';
+import { billDetailHeading } from '../billHeadline';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import billFixture from './fixtures/bill-page-snapshot.json';
@@ -238,7 +239,7 @@ function appHtml(payload: unknown = billFixture): string {
   return (
     renderToStaticMarkup(
       <BillHeader
-        title={bill.aiAnalysis?.shortTitle ?? bill.title}
+        title={billDetailHeading(bill)}
         fullTitle={bill.title}
         eyebrow={bienniumEyebrow(bill.id, bill.session ?? bill.sessionLabel)}
         omnibus={!!bill.isOmnibus}
@@ -333,7 +334,8 @@ describe('the bill snapshot says only what the app then draws', () => {
     const drawn = drawnTextNodes(appHtml(payload));
 
     expect(bill.officialDescription).toBe(officialDescription);
-    expect(fallback.heading).toBe('HF 5125');
+    expect(fallback.heading).toBe(officialDescription);
+    expect(appHtml(payload)).toContain(`>${officialDescription}</h1>`);
     expect(fallback.bodyHeading).toBe('Official description');
     expect(fallback.body).toEqual([officialDescription]);
     expect(drawn).toContain('Official description');
@@ -344,6 +346,31 @@ describe('the bill snapshot says only what the app then draws', () => {
       href: 'https://www.revisor.mn.gov/bills/94/2026/0/HF/5125/',
     });
     expect(renderPageSnapshot(fallback)).not.toContain(statutoryTitle);
+  });
+
+  it('does not render the headline or bullets of analysis without a usable summary', () => {
+    const payload = {
+      ...billFixture,
+      description: 'Official filed words.',
+      ai_analysis: {
+        ...billFixture.ai_analysis,
+        short_title: 'Old short title',
+        summary: ' ',
+        key_points: ['Old key point'],
+      },
+    };
+    const snapshot = billPageSnapshot(payload as never);
+    expect(snapshot.heading).toBe('Official filed words.');
+    const html = renderPageSnapshot(snapshot);
+    expect(html).not.toContain('Old short title');
+    expect(html).not.toContain('Old key point');
+  });
+
+  it('uses the bill number when there is no concise official or current title', () => {
+    const payload = { ...billFixture, ai_analysis: null, description: ' ' };
+    const snapshot = billPageSnapshot(payload as never);
+    expect(snapshot.heading).toBe('HF 719');
+    expect(appHtml(payload)).toContain('>HF 719</h1>');
   });
 
   it('keeps AI key points and AI summary ahead of the official description', () => {
@@ -427,14 +454,11 @@ describe('the bill snapshot says only what the app then draws', () => {
     expect(Buffer.byteLength(html, 'utf8')).toBeLessThan(32_000);
   });
 
-  it('never prints the bill‘s statutory title, and names an un-summarised bill by its number', () => {
+  it('keeps the statutory title out of the first-load page', () => {
     expect(renderPageSnapshot(snapshot)).not.toContain(billFixture.title.slice(0, 60));
 
-    // The real payload with its plain-language analysis taken away — the case an
-    // un-enriched bill produces, and the one where the app's own heading falls back
-    // to the 400-character statutory title that rule 10 keeps off the page.
     const unenriched = billPageSnapshot({ ...billFixture, ai_analysis: null } as never);
-    expect(unenriched.heading).toBe('HF 719');
+    expect(unenriched.heading).toBe(billFixture.description);
     expect(unenriched.bodyHeading).toBe('Official description');
     expect(unenriched.body).toEqual([billFixture.description]);
     expect(renderPageSnapshot(unenriched)).not.toContain(billFixture.title.slice(0, 40));
@@ -735,7 +759,7 @@ describe('the legislator snapshot says only what the profile draws', () => {
 });
 
 describe('directory rows never guess missing facts', () => {
-  it('uses a bill status when no plain title is ready', () => {
+  it('keeps the status and flags a missing summary when there is no bill title', () => {
     const snapshot = billDirectoryPageSnapshot(
       [{ id: '94-2025-HF5', status_key: 'in_committee' }],
       1,
@@ -743,7 +767,10 @@ describe('directory rows never guess missing facts', () => {
       10,
     );
 
-    expect(snapshot.records?.[0]).toMatchObject({ label: 'HF 5', detail: 'In Committee' });
+    expect(snapshot.records?.[0]).toMatchObject({
+      label: 'HF 5',
+      detail: 'In Committee · Summary unavailable',
+    });
   });
 
   it('shows a district but never guesses Senate when chamber data is missing', () => {

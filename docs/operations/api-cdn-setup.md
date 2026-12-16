@@ -185,10 +185,12 @@ and newly stored campaign filing dates, commit a `clearing:legislative` or
 records (`alethical/pipeline/source_record_clearing.py`). A rolled-back write owes
 nothing. Right after a scheduled turn, the runner sends 1 shared clear for every
 owed family and deletes only the rows it captured; a change committed while that
-clear was in flight keeps its row. A failed clear leaves the row and makes the
-runner's turn fail, while the records stay published. The `source-clearing` job is
-due only while a row exists, retries every 5 minutes without collecting records
-again (`scripts/clear_source_record_pages.py`), and reports late after 10 minutes.
+clear was in flight keeps its row as newer work, not a failure. A failed clear leaves
+the row and makes the runner's turn fail, while the records stay published. The
+`source-clearing` job is due only while a row exists, retries every 5 minutes without
+collecting records again (`scripts/clear_source_record_pages.py`), and reports late
+after 10 minutes. When its own clear succeeds but a collector committed a newer change
+meanwhile, it ends as continuing (exit 75) and runs again for that change.
 Discovery polls that find no change, and each bounded money check, owe no clear.
 Maps, ZIP references and candidate source checks only queue review; the FCC archive
 is private, so neither changes a public page.

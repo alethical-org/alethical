@@ -626,7 +626,8 @@ and current search rows are ready. After the commit, an event-driven `ai_summary
 job can claim it. No paid timer polls for work.
 
 The database clears `Bill.has_current_summary`, so product reads show the current
-official record with no summary until a checked replacement lands. Metadata-only
+official record with no summary until a checked replacement lands. The bill stays listed,
+with "Summary unavailable" ([#2761](https://github.com/alethical-org/alethical/issues/2761)). Metadata-only
 changes and rejected thin responses do not retire a still-matching summary. The
 provider step is disabled by default and all spending and failure settings default
 to 0. Refresh and summary apply take the same bill-row lock, so a result that finishes

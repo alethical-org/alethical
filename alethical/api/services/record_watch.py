@@ -11,6 +11,7 @@ from alethical.db.models import SourceRefreshAttempt, SourceRefreshState
 from alethical.pipeline.record_refresh import (
     CHECK_JOB,
     FAMILIES,
+    RELEASE_JOB,
     CLEARING_JOB,
     RefreshJob,
     _money_checks_owed,
@@ -247,6 +248,7 @@ def assess_record_watch(
         select(
             state,
             attempt.started_at,
+            case((state.name == RELEASE_JOB, state.finding["complete"])),
             case((state.name == "fcc", state.finding["backlog"])),
             case(
                 (
@@ -269,10 +271,14 @@ def assess_record_watch(
         )
         .where(state.name.in_(names))
     ).all()
-    rows = {row.name: row for row, _, _, _ in evidence}
+    rows = {row.name: row for row, _, _, _, _ in evidence}
+    release_complete = any(
+        row.name == RELEASE_JOB and complete is True
+        for row, _, complete, _, _ in evidence
+    )
     running = {
         row.name
-        for row, started_at, _, _ in evidence
+        for row, started_at, _, _, _ in evidence
         if started_at
         and row.last_started_at == started_at
         and row.lease_expires_at
@@ -291,7 +297,7 @@ def assess_record_watch(
     )
     held_backlog = {
         row.name
-        for row, _, fcc_backlog, board_ahead_count in evidence
+        for row, _, _, fcc_backlog, board_ahead_count in evidence
         if (
             isinstance(fcc_backlog, dict)
             and any(type(count) is int and count > 0 for count in fcc_backlog.values())
@@ -314,6 +320,19 @@ def assess_record_watch(
         if name not in active:
             result["feeds"].append(_health(job, status="disabled"))
             continue
+        if name == RELEASE_JOB and job.window_start:
+            # A prior release can be months old. Only this release's starts,
+            # dispatches and attempts can prove it healthy or overdue.
+            for key in (name, f"dispatch:{name}"):
+                prior = rows.get(key)
+                stamp = (
+                    (prior.last_started_at or prior.last_dispatched_at)
+                    if prior
+                    else None
+                )
+                if not stamp or stamp < job.window_start:
+                    rows.pop(key, None)
+                    running.discard(key)
         row = rows.get(name)
         if (name == CHECK_JOB and not rechecks_owed) or (
             name == CLEARING_JOB and clearing_since is None
@@ -329,9 +348,13 @@ def assess_record_watch(
             item["backlogged"] = name == CHECK_JOB and rechecks_held
             result["feeds"].append(item)
             continue
-        due_at = _next_due_at(row, job) if row else None
+        due_at = (
+            _next_due_at(row, job, release_complete=release_complete) if row else None
+        )
         if due_at is None and (dispatch := rows.get(f"dispatch:{name}")):
             due_at = dispatch.last_started_at or dispatch.last_dispatched_at
+        if name == RELEASE_JOB and job.window_start and not row:
+            due_at = job.window_start
         if name == CLEARING_JOB and clearing_since is not None:
             # A newly created obligation does not inherit an old idle deadline.
             due_at = max(due_at, clearing_since) if due_at else clearing_since

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 from contextlib import redirect_stdout
 import json
 import sys
@@ -21,6 +22,7 @@ from alethical.pipeline.legislative_refresh import (  # noqa: E402
     refresh_votes,
 )
 from scripts.load_minnesota_data import _validated_database_target  # noqa: E402
+from scripts.run_scheduled_bill_refresh import failure_check  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -32,6 +34,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--after-key")
     parser.add_argument("--bill-key", action="append", default=[])
     parser.add_argument("--sweep-limit", type=int, default=100)
+    parser.add_argument(
+        "--roster-finding",
+        action="store_true",
+        help="Print only the bounded service-end finding retained by the roster scheduler",
+    )
     args = parser.parse_args(argv)
     if args.sweep_limit < 0:
         parser.error("--sweep-limit cannot be negative")
@@ -50,18 +57,38 @@ def main(argv: list[str] | None = None) -> int:
             )
             failed = bool(report["failed"])
         elif args.kind == "roster":
-            report = refresh_roster(
-                engine, session_code=args.session_code, target=args.target
-            )
+            # Keep collector diagnostics out of the scheduler's JSON.
+            with redirect_stdout(sys.stderr):
+                report = refresh_roster(
+                    engine, session_code=args.session_code, target=args.target
+                )
+            # Before a new legislature takes office there is nothing to do; after,
+            # each follow-on step reports for itself and any failure fails the run.
+            service = report.get("service") or {}
+            service_end = report.get("service_end") or {}
+            bio = report.get("bio") or {}
             failed = bool(
-                report["service"]["fetch_errors"]
-                or report["service"]["write_errors"]
-                or report["service"]["no_data"]
-                or report["bio"]["fetch_errors"]
-                or report["bio"]["write_errors"]
-                or report["bio"]["source_errors"]
-                or report["bio"]["no_profile_url"]
+                report.get("stage_errors")
+                or service.get("fetch_errors")
+                or service.get("write_errors")
+                or service.get("no_data")
+                or service_end.get("fetch_errors")
+                or bio.get("fetch_errors")
+                or bio.get("write_errors")
+                or bio.get("source_errors")
+                or bio.get("no_profile_url")
             )
+            # An unresolved date can be a continuing term or an official record
+            # without an exact end. Only an unreadable source fails the check.
+            report["needs_review"] = {
+                f"service_end_{key}": service_end[key]
+                for key in ("fetch_errors", "no_single_match", "no_exact_end")
+                if service_end.get(key)
+            }
+            if "service_end" in (report.get("stage_errors") or {}):
+                report["needs_review"]["service_end_failed"] = 1
+            if args.roster_finding:
+                report = {"needs_review": report["needs_review"]}
         else:
             # Keep collector diagnostics away from the retained JSON finding.
             with redirect_stdout(sys.stderr):
@@ -84,6 +111,20 @@ def main(argv: list[str] | None = None) -> int:
                 or report["missing"]["no_source_match"]
                 or report["missing"]["ambiguous_or_missing_names"]
             )
+            # Each disputed roll call keeps its bill, action and reason, so the
+            # health issue names them; the reason stops before any member name.
+            disputed = [
+                {
+                    "bill_key": item["bill_key"],
+                    "action_number": item.get("action_number"),
+                    "check": failure_check(
+                        item["bill_key"],
+                        f"roll call {item.get('action_number')}",
+                        item.get("reason") or "rejected",
+                    ),
+                }
+                for item in report["corrections"].get("rejected", [])
+            ]
             report = {
                 "missing": report["missing"],
                 "corrections": {
@@ -91,8 +132,17 @@ def main(argv: list[str] | None = None) -> int:
                     for key, value in report["corrections"].items()
                     if isinstance(value, list)
                 },
+                "rejected_roll_calls": disputed,
                 "review_required": review_required,
             }
+            if disputed:
+                checks = [item["check"] for item in disputed]
+                report["stages"] = [
+                    {"stage": "roll call review", "failed_checks": checks[:12]}
+                ]
+                report["finding_key"] = hashlib.sha256(
+                    json.dumps(checks).encode()
+                ).hexdigest()[:16]
         print(json.dumps(report, default=str, sort_keys=True))
         return 1 if failed else 2 if review_required else 0
     finally:

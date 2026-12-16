@@ -502,3 +502,54 @@ def test_scheduler_does_not_download_collector_inventory(sessions):
             db.get(SourceRefreshState, definition.name).progress["inventory"]
             == ["x" * 4096] * 100
         )
+
+
+def test_named_job_already_held_elsewhere_exits_clean(sessions, monkeypatch, capsys):
+    monkeypatch.setenv("ALETHICAL_SOURCE_REFRESH_FAMILIES", '["supporting"]')
+    definition = job()
+    monkeypatch.setattr(runner, "jobs", lambda: {"test": definition})
+    with sessions() as db:
+        runner.claim_job(db, definition)
+    assert (
+        runner.run_due(
+            sessions,
+            target="local",
+            names=["test"],
+            execute=lambda *a, **k: pytest.fail("lease bypassed"),
+        )
+        == 0
+    )
+    summary = capsys.readouterr().out.strip().splitlines()[-1]
+    assert '"status": "not_started"' in summary
+    assert '"reason": "leased or not due"' in summary
+
+
+def test_named_job_with_insufficient_time_exits_clean(sessions, monkeypatch, capsys):
+    monkeypatch.setenv("ALETHICAL_SOURCE_REFRESH_FAMILIES", '["supporting"]')
+    monkeypatch.setattr(runner, "jobs", lambda: {"test": job()})
+    assert (
+        runner.run_due(
+            sessions,
+            target="local",
+            names=["test"],
+            max_seconds=1,
+            execute=lambda *a, **k: pytest.fail("started without time"),
+        )
+        == 0
+    )
+    assert '"reason": "insufficient time"' in capsys.readouterr().out
+
+
+def test_named_disabled_job_still_reports_76(sessions, monkeypatch, capsys):
+    monkeypatch.setenv("ALETHICAL_SOURCE_REFRESH_FAMILIES", "[]")
+    monkeypatch.setattr(runner, "jobs", lambda: {"test": job()})
+    assert (
+        runner.run_due(
+            sessions,
+            target="local",
+            names=["test"],
+            execute=lambda *a, **k: pytest.fail("disabled job ran"),
+        )
+        == 76
+    )
+    assert '"reason": "not enabled"' in capsys.readouterr().out

@@ -41,7 +41,9 @@ import {
   SortOption,
 } from '../../components/search/searchPieces';
 import {
+  formatLegislativeYearRange,
   formatSessionLabel,
+  previousLegislatureSession,
   SESSION_LABEL_FALLBACK,
   type SessionDisplaySource,
 } from '../../lib/sessionLabel';
@@ -177,6 +179,7 @@ export function SearchBillsScreen() {
   const sessionSlug = session || currentSession?.slug || '';
   const apiSession = legislatureScope ? undefined : sessionFilterForApi(session);
   const selectedSession = sessionsQuery.data?.find((item) => item.slug === sessionSlug);
+  const previousSession = previousLegislatureSession(sessionsQuery.data ?? []);
   const sessionLabel = selectedSession
     ? formatSessionLabel(selectedSession)
     : SESSION_LABEL_FALLBACK;
@@ -570,6 +573,23 @@ export function SearchBillsScreen() {
             // copy branches off it without needing anything new.
             filterCount={chips.length}
             query={query}
+            emptyLegislature={
+              legislatureScope && currentSession && previousSession
+                ? {
+                    total: billsQuery.isPlaceholderData ? null : total,
+                    years: formatLegislativeYearRange(
+                      currentSession.yearStart,
+                      currentSession.yearEnd,
+                    ),
+                    previousYears: formatLegislativeYearRange(
+                      previousSession.yearStart,
+                      previousSession.yearEnd,
+                    ),
+                    onShowPrevious: () =>
+                      updateFilters({ scope: undefined, session: previousSession.slug }),
+                  }
+                : undefined
+            }
             onClear={clearFilters}
           />
         ) : (

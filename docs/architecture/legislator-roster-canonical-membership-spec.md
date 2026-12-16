@@ -2,7 +2,7 @@
 
 **Status:** implemented (July 2026). Owning session: `legislator-roster-pdf-reconcile`.
 
-**Net:** The Minnesota Legislature's official printable roster PDF is the authority for **who is currently in office**. A reconciliation step switches off (`is_current = False`) any member the roster no longer lists, so a legislator who leaves mid-biennium (resignation, death, expulsion) doesn't linger in the "Search legislators" directory beside their successor. The web scrape still supplies each member's details (photo, email, committees, and the profile URL our answer citations require); the PDF is canonical only for *membership*.
+**Net:** The Minnesota Legislature's official printable roster PDF is the regular authority for **who is currently in office**. The Legislative Reference Library supplies that list at the start of a new term while the PDF still shows the previous term. A reconciliation step switches off (`is_current = False`) any member the roster no longer lists, so a legislator who leaves mid-biennium (resignation, death, expulsion) doesn't linger in the "Search legislators" directory beside their successor. The web scrape still supplies each member's details (photo, email, committees, and the profile URL our answer citations require); the PDF is canonical only for *membership*.
 
 ## Why reconciliation is needed
 
@@ -74,6 +74,12 @@ Reconciliation proves a member no longer holds the seat; it never says when or w
 
 For every service period with `is_current = False` and no `end_date`, the importer writes `end_date` and `end_date_source_url` (the LRL record address) only when exactly 1 block matches the period's session number, chamber and district; that term does not continue in a later session's block (a Senate term's 2 blocks repeat the same Term of Office); the end is an exact `M/D/YYYY` date; the end is before today in Minnesota; and it falls inside the session's years or the following January. Anything else stays unknown. Dry run is the default (`uv run python -m alethical.pipeline.legislator_service_end`, add `--write` to commit) and prints each proposed date with its reason and address. The roster refresh runs it with writes after the biography stage, so a departure the roster reconciles off gets its stated end on the next refresh, or on a later one once the LRL record carries it.
 
+The scheduled roster finding counts unreadable Library records and service periods
+without a unique ending term or exact end date. An unreadable record fails the
+check and its count appears in the health report. Unresolved dates stay unknown
+and do not fail the run. A continuing Senate term can account for a period
+without a unique ending term.
+
 The Alethical.AI Legislators directory (`/finance/people`, `alethical/api/services/finance_people.py`) calls a legislator former only when their latest held period carries an end date before today, so these stored dates are what populate its Former filter.
 
 ## Out of scope
@@ -88,9 +94,15 @@ The Alethical.AI Legislators directory (`/finance/people`, `alethical/api/servic
 - Unit/integration: `reconcile_current_members` against a seeded session with a contested seat (successor + predecessor both current), a vacated seat, and a matched seat → asserts the predecessor and vacated member deactivate, the successor and matched member stay, and `dry_run` writes nothing.
 - Production: read-only dry-run prints the exact six deactivations; apply; re-query confirms 133 House + 67 Senate = 200 current, and Eichorn `is_current = False`.
 
-### Reviewed next-biennium rollover (October 2026)
+### Reviewed next-biennium rollover
 
-The roster scheduler selects the newest started, reviewed regular session. A complete official PDF must name that biennium and account for all 201 seats, including explicit vacancies, before any profile writes. The new session must already contain accepted official bill records. The importer then stages all profiles and reconciles every occupied PDF seat in the same transaction. Only complete agreement promotes the new session: the old current service and committee flags become false, the new session becomes the sole current session, and all historical rows remain. A failed source or reconciliation rolls back the transaction and retains the previous roster.
+The roster job follows the newest reviewed regular legislature whose members have taken office in Minnesota time (`legislature_term_start`), not the newest session that has convened. A new legislature becomes current on its take-office day, before any of its bills are filed, and only once an official member list for it is accepted; a date alone never switches it, and the job fails rather than promote on an unreadable list.
+
+- **Roster PDF names the new legislature:** the importer stages every House and Senate member page and reconciles every occupied PDF seat in 1 transaction. If the member pages do not yet cover every PDF seat, rollback keeps the saved roster. The Library can supply the membership only if it names the same people in every seat the PDF shows occupied and leaves every PDF vacancy empty.
+- **Roster PDF still names the previous legislature:** the [Legislative Reference Library](https://www.lrl.mn.gov/legdb/) member list for the new legislature is the membership source (`alethical/pipeline/roster_lrl.py`). It is accepted only when its stated record count equals the rows read, the session it names is the one asked for, every row is 1 real seat with no seat listed twice, each member's own record has a block for that seat whose Term of Office starts on the take-office day, and all 201 seats are listed. Without a current PDF, a missing Library listing fails the run and names the missing seats. The saved roster stays in place.
+- **Roster PDF names a legislature that has not taken office:** the saved roster stays unchanged and the job reports that it is waiting, without failing.
+
+On promotion the old current service and committee flags become false, the new session becomes the sole current session, and all historical rows remain; a re-elected member keeps 1 legislator record with a period in each legislature. An early bill's author is linked to the member's roster record when that member is added. A Library-listed member already on file keeps their name, record key and the member page they already have in the same chamber; a new member's record is created from the Library (preferred first name and surname, party, residence, photo) with the Library record as their profile link, until the House or Senate roster lists them. Contacts are never copied from an earlier legislature. While membership comes from the Library, the committee and service-history steps wait for the member pages; the biography and end-date steps still run. Each follow-on step runs on its own: a failing step is reported by name in the run, fails the job, and does not stop the steps after it.
 
 ### Take-office date and the sources that carry a new legislature
 
@@ -106,13 +118,13 @@ The 4 membership sources switch to a new legislature at different times. Observe
 
 | Source | Carries | Switch to the new legislature |
 |---|---|---|
-| [Legislative Reference Library](https://www.lrl.mn.gov/legdb/) records (`fulldetail?id=N`) | Name, chamber, district, party, residence, Term of Office | Before the term: on 15 December 2026 it held 95th records for 198 of 201 seats (132 House, 66 Senate; House 14B and 55B and Senate 22 not yet recorded) |
+| [Legislative Reference Library](https://www.lrl.mn.gov/legdb/) records (`fulldetail?id=N`) | Name, chamber, district, party, residence, Term of Office | Before the term: on 15 December 2026 its [session search](https://www.lrl.mn.gov/legdb/results?search=session&q=&gender=&sess=95&body=Both) listed all 201 seats of the 95th (134 House, 67 Senate), each with a record whose Term of Office starts 1/4/2027 |
 | [All Members Roster PDF](https://www.house.mn.gov/hinfo/leginfo/memroster.pdf) | Who holds each seat | Around the term start: still "2025-2026" on 15 December 2026 (last modified 10 July 2026); the 2025 change landed between captures of 18 November 2024 and 15 January 2025 |
 | [House member list](https://www.house.mn.gov/members/list) and profiles | Profile link, email, photo, office, committees | Days after the term starts: the 2025 list changed between captures of 6 and 9 January 2025 (the term began 6 January) |
 | [Senate member list](https://www.mnsenate.gov/members?id=alphabetical) and [leg.mn.gov list](https://www.leg.mn.gov/leg/legislators) | Same detail for the Senate, and the combined list the roster refresh reads | Not observed closely enough to date; still the 94th on 15 December 2026 |
 
-So on the day members take office, only the library is certain to list them. The library is the membership source for that day; the roster PDF and the House and Senate pages supply profile detail as each one switches, and a field with no source yet is absent rather than guessed.
+So on the day members take office, only the library is certain to list them. The library is the membership source for that day; the roster PDF and the House and Senate pages supply profile detail as each one switches, and a field with no source yet is absent rather than guessed. The switch lands on the first roster run after midnight Minnesota time on the take-office day; that job is due every 4 hours.
 
-Human-reviewed campaign-account links and their reviewed office/year bounds are not copied, widened, or otherwise changed during rollover. New members still require their own campaign-link review. Later committee, service-history and biography stages report their failures separately; a partial stage cannot claim a completely refreshed job. Missing member profile links block whole-list committee replacement, and unreadable biography responses preserve held biographies.
+Human-reviewed campaign-account links and their reviewed office/year bounds are not copied, widened, or otherwise changed during rollover. New members still require their own campaign-link review. Missing member profile links block whole-list committee replacement, and unreadable biography responses preserve held biographies.
 
 Profile refreshes accept nonempty official contact, party, address and photo corrections. A field missing from a partial profile does not erase its held value; clearing requires a recognized source absence signal.

@@ -323,8 +323,11 @@ def test_committee_collection_refuses_a_current_member_without_profile():
         committee_memberships.current_legislator_rows(db, "session")
 
 
-@pytest.mark.parametrize("failure", ["write_errors", "source_errors", "no_profile_url"])
-def test_roster_command_reports_bio_incomplete_as_failure(monkeypatch, failure):
+@pytest.mark.parametrize(
+    "failure",
+    ["write_errors", "source_errors", "no_profile_url", "stage_errors", "service_end"],
+)
+def test_roster_command_reports_incomplete_stages_as_failure(monkeypatch, failure):
     from scripts import refresh_legislative_records as command
 
     monkeypatch.setattr(command, "database_url_for_target", lambda *_: "local")
@@ -336,13 +339,18 @@ def test_roster_command_reports_bio_incomplete_as_failure(monkeypatch, failure):
         "source_errors": 0,
         "no_profile_url": 0,
     }
-    bio[failure] = 1
+    if failure in bio:
+        bio[failure] = 1
     monkeypatch.setattr(
         command,
         "refresh_roster",
         lambda *_a, **_kw: {
             "service": {"fetch_errors": 0, "write_errors": 0, "no_data": 0},
             "bio": bio,
+            "service_end": {"fetch_errors": int(failure == "service_end")},
+            "stage_errors": {"committees": "RuntimeError: x"}
+            if failure == "stage_errors"
+            else {},
         },
     )
     assert (
@@ -397,6 +405,62 @@ def test_votes_command_distinguishes_failure_review_and_success(
     captured = capsys.readouterr()
     assert "source diagnostic" in captured.err
     assert json.loads(captured.out)["missing"][field] == 1
+
+
+def test_votes_finding_names_each_disputed_roll_call(monkeypatch, capsys):
+    """The health issue must name which roll calls need a person, not only how
+    many, and never print the member name a reason ends with."""
+    import json
+    from scripts import refresh_legislative_records as command
+    from alethical.pipeline.votes import BackfillStats
+
+    monkeypatch.setattr(command, "database_url_for_target", lambda *_: "local")
+    monkeypatch.setattr(command, "_validated_database_target", lambda *_: None)
+    monkeypatch.setattr(command, "create_engine", lambda *_a, **_kw: Mock())
+    rejected = [
+        {
+            "bill_key": "94-2026-SF4171",
+            "action_number": 7,
+            "reason": "official member name did not resolve: Jane Q. Senator",
+        },
+        {
+            "bill_key": "94-2025s1-HF2",
+            "action_number": 3,
+            "reason": "official roll call did not match uniquely",
+        },
+    ]
+    monkeypatch.setattr(
+        command,
+        "refresh_votes",
+        lambda *_a, **_kw: {
+            "missing": vars(BackfillStats()),
+            "corrections": {
+                "failed": [],
+                "rejected": rejected,
+                "updated": [],
+                "unchanged": [],
+            },
+        },
+    )
+    assert (
+        command.main(
+            ["--kind", "votes", "--target", "local", "--session-code", "0942026"]
+        )
+        == 2
+    )
+    out = capsys.readouterr().out
+    finding = json.loads(out)
+    assert finding["corrections"]["rejected"] == 2  # the health count stays a count
+    assert finding["stages"][0]["failed_checks"] == [
+        "94-2026-SF4171 roll call 7: official member name did not resolve",
+        "94-2025s1-HF2 roll call 3: official roll call did not match uniquely",
+    ]
+    assert [item["bill_key"] for item in finding["rejected_roll_calls"]] == [
+        "94-2026-SF4171",
+        "94-2025s1-HF2",
+    ]
+    assert "Senator" not in out
+    assert finding["finding_key"]
 
 
 def test_cfb_posts_and_notice_gets_share_the_same_host_budget():
@@ -508,7 +572,7 @@ def test_roster_owes_clearing_before_its_first_and_after_its_last_commit(
     monkeypatch.setattr(refresh, "Session", lambda *_: context)
     monkeypatch.setattr(refresh, "rate_limited_source_session", lambda *a, **k: Mock())
     monkeypatch.setattr(roster_pdf, "fetch_roster_pdf_text", lambda **k: "pdf")
-    monkeypatch.setattr(roster_pdf, "validate_roster_biennium", lambda *a, **k: None)
+    monkeypatch.setattr(roster_pdf, "roster_biennium", lambda text: (2025, 2026))
     monkeypatch.setattr(roster_pdf, "parse_roster_pdf", lambda text: ["member"])
     monkeypatch.setattr(
         roster_rollover, "roster_session_transition", lambda *a, **k: (None, None)
@@ -545,15 +609,16 @@ def test_roster_owes_clearing_before_its_first_and_after_its_last_commit(
     monkeypatch.setattr(
         refresh, "stage_source_clearing", lambda db, family: order.append(family)
     )
-    if bio_fails:
-        with pytest.raises(RuntimeError):
-            refresh.refresh_roster(Mock(), session_code="0942025", target="production")
-    else:
-        refresh.refresh_roster(Mock(), session_code="0942025", target="production")
-    expected = ["legislative", "roster commit", "bio commit"]
-    if not bio_fails:
-        expected.append("end date commit")
-    assert order == [*expected, "legislative"]
+    result = refresh.refresh_roster(Mock(), session_code="0942025", target="production")
+    # A failing step is reported by name, and the steps after it still run.
+    assert bool(result["stage_errors"]) is bio_fails
+    assert order == [
+        "legislative",
+        "roster commit",
+        "bio commit",
+        "end date commit",
+        "legislative",
+    ]
 
 
 SPEAKER_PAGE = (
@@ -628,7 +693,11 @@ def test_rejected_vote_correction_asks_for_review_and_failed_one_fails(
     monkeypatch.setattr(command, "create_engine", lambda *_a, **_kw: Mock())
     corrections = {"failed": [], "rejected": [], "updated": [], "unchanged": []}
     corrections[bucket] = [
-        {"reason": "affirmative member list does not equal the official tally"}
+        {
+            "bill_key": "94-2026-HF1",
+            "action_number": 4,
+            "reason": "affirmative member list does not equal the official tally",
+        }
     ]
     monkeypatch.setattr(
         command,
@@ -645,3 +714,59 @@ def test_rejected_vote_correction_asks_for_review_and_failed_one_fails(
         == expected
     )
     assert json.loads(capsys.readouterr().out)["corrections"][bucket] == 1
+
+
+def test_roster_command_waits_without_failing_before_take_office(monkeypatch):
+    from scripts import refresh_legislative_records as command
+
+    monkeypatch.setattr(command, "database_url_for_target", lambda *_: "local")
+    monkeypatch.setattr(command, "_validated_database_target", lambda *_: None)
+    monkeypatch.setattr(command, "create_engine", lambda *_a, **_kw: Mock())
+    monkeypatch.setattr(
+        command,
+        "refresh_roster",
+        lambda *_a, **_kw: {"session_slug": "94-2025-regular", "waiting": "next PDF"},
+    )
+    assert (
+        command.main(
+            ["--kind", "roster", "--target", "local", "--session-code", "0942026"]
+        )
+        == 0
+    )
+
+
+@pytest.mark.parametrize("fetch_errors, expected_exit", [(0, 0), (1, 1)])
+def test_roster_keeps_service_end_finding_without_failing_unresolved_dates(
+    monkeypatch, capsys, fetch_errors, expected_exit
+):
+    import json
+    from alethical.pipeline import record_refresh
+    from scripts import refresh_legislative_records as command
+
+    monkeypatch.setattr(command, "database_url_for_target", lambda *_: "local")
+    monkeypatch.setattr(command, "_validated_database_target", lambda *_: None)
+    monkeypatch.setattr(command, "create_engine", lambda *_a, **_kw: Mock())
+
+    def collect(*_args, **_kwargs):
+        print("collector diagnostics")
+        return {
+            "service_end": {
+                "no_single_match": 2,
+                "no_exact_end": 1,
+                "not_yet_ended": 3,
+                "fetch_errors": fetch_errors,
+            },
+            "committees": {"profiles_without_assignments": 6},
+        }
+
+    monkeypatch.setattr(command, "refresh_roster", collect)
+    job = record_refresh.jobs(datetime(2027, 1, 4, 6, tzinfo=UTC))["roster"]
+    args = [value.format(target="local") for value in job.arguments[1:]]
+    assert job.capture_json
+    assert command.main(args) == expected_exit
+    captured = capsys.readouterr()
+    expected = {"service_end_no_single_match": 2, "service_end_no_exact_end": 1}
+    if fetch_errors:
+        expected["service_end_fetch_errors"] = fetch_errors
+    assert json.loads(captured.out) == {"needs_review": expected}
+    assert "collector diagnostics" in captured.err

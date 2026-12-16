@@ -250,6 +250,23 @@ def bills(db, typed: str, limit: int):
     if len(typed) < search.MIN_QUERY_LENGTH:
         return []
     session = get_session_by_slug(db, None)
+    rows = _bill_suggestions(db, session, typed, limit)
+    if rows:
+        return rows
+    # A new Legislature takes office before its first bills are filed, and its
+    # numbers start over. Until it holds a match, the last Legislature's bills stay
+    # findable; each suggestion carries its full key, so it opens that bill.
+    previous = db.scalar(
+        select(m.LegislativeSession).where(
+            m.LegislativeSession.jurisdiction_id == session.jurisdiction_id,
+            m.LegislativeSession.session_number == session.session_number - 1,
+            m.LegislativeSession.session_type == m.SessionType.regular,
+        )
+    )
+    return _bill_suggestions(db, previous, typed, limit) if previous else []
+
+
+def _bill_suggestions(db, session, typed: str, limit: int):
     number = bill_number_clause(typed)
     stmt = m.bill_list_stmt(
         session.id, text_query=typed if number is None else None, directory=True
@@ -276,7 +293,9 @@ def bills(db, typed: str, limit: int):
     if clause is not None:
         stmt = stmt.where(clause)
     stmt = stmt.options(
-        load_only(m.Bill.bill_key, m.Bill.file_type, m.Bill.file_number),
+        load_only(
+            m.Bill.bill_key, m.Bill.file_type, m.Bill.file_number, m.Bill.description
+        ),
         selectinload(
             m.Bill.enrichments.and_(
                 m.AIEnrichment.enrichment_type == m.EnrichmentType.bill_summary,
@@ -292,6 +311,10 @@ def bills(db, typed: str, limit: int):
                 "id": bill.bill_key,
                 "file_type": bill.file_type,
                 "file_number": bill.file_number,
+                # The Legislature's short description names a bill with no
+                # current summary, which is now listed too (#2761).
+                "description": (bill.description or "").strip() or None,
+                "summary_available": bool(analysis and analysis.summary),
                 "ai_analysis": {"short_title": analysis.short_title}
                 if analysis
                 else None,

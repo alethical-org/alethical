@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -102,7 +103,10 @@ def admin_http(monkeypatch):
     app = create_app()
     app.dependency_overrides[get_auth_service] = lambda: service
     app.dependency_overrides[get_db] = lambda: db
-    with TestClient(app, raise_server_exceptions=False) as client:
+    # The context manager starts the whole server, including a background
+    # search load against an unseeded database. That can leave the next
+    # readiness check waiting for a file these isolated tests never create.
+    with closing(TestClient(app, raise_server_exceptions=False)) as client:
         yield SimpleNamespace(client=client, app=app, service=service, db=db)
     db.add.assert_not_called()
     db.commit.assert_not_called()

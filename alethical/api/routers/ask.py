@@ -43,6 +43,7 @@ from alethical.api.services.legislative_freshness import legislative_copy_date
 from alethical.api.services.legislative_sessions import (
     LegislatureScope,
     current_legislature_scope,
+    legislature_scope_for,
     named_special_session_in_question,
 )
 from alethical.api.services.issue_bills import (
@@ -466,7 +467,7 @@ def _resolve_bill(db: Session, session_ids, content: str) -> _NumberMatch:
     #868 is named after. There is no evidence in a bare number to break the tie with,
     so nothing here breaks it (grounded rule 1, cite or refuse).
 
-    Unlike ``bill_list_stmt`` this does not require a bill-summary enrichment —
+    Like ``bill_list_stmt`` this does not require a bill-summary enrichment —
     the resolved-bill card (§9.4) is records, not a generated summary. It does
     require ``official_url`` so a resolved card always carries its citation
     (grounded rule 1, cite-or-refuse); a bill without one degrades instead."""
@@ -504,6 +505,9 @@ class _SuggestedQuestionMatch:
     suggestion_fingerprint: str
     bill_text_fingerprint: str
     question: str
+    # The Legislature the bill belongs to, which stays the bill's own after a
+    # newer Legislature becomes current.
+    scope: LegislatureScope
 
 
 def _suggested_question_prefix(scope: LegislatureScope, bill) -> str | None:
@@ -563,23 +567,27 @@ def _suggested_question_from_bill(
         suggestion_fingerprint=hashlib.sha256(suggestion.encode("utf-8")).hexdigest(),
         bill_text_fingerprint=bill_text_fingerprint,
         question=f"{prefix}: {suggestion}",
+        scope=scope,
     )
 
 
 def _suggested_question_by_identity(
     db: Session, bill_id: str, suggestion_index: int
 ) -> _SuggestedQuestionMatch | None:
-    """Resolve a public prompt by bill key + position, with no question text."""
-    scope = current_legislature_scope(db)
+    """Resolve a public prompt by bill key + position, with no question text.
+
+    The key names 1 bill in any Legislature, so a question on a bill page keeps
+    answering about that bill after a newer Legislature becomes current.
+    """
     bill = db.scalar(
         select(Bill).where(
             Bill.bill_key == bill_id,
-            Bill.session_id.in_(scope.ids),
             Bill.official_url.isnot(None),
         )
     )
     if bill is None:
         return None
+    scope = legislature_scope_for(db, bill.session)
     return _suggested_question_from_bill(db, scope, bill, suggestion_index)
 
 
@@ -915,7 +923,14 @@ def _semantic_candidate_bills(db: Session, session_ids, model: str, embedding):
     )
     candidates = []
     for bill_id in ordered_ids:
-        bill = db.scalar(bill_list_stmt(tuple(session_ids)).where(Bill.id == bill_id))
+        # Only summarized bills are candidates: the disambiguation step reads each
+        # candidate's formal summary, and the list statement no longer requires
+        # one (#2761). This keeps the eval-gated path exactly as it was.
+        bill = db.scalar(
+            bill_list_stmt(tuple(session_ids)).where(
+                Bill.id == bill_id, Bill.has_current_summary.is_(True)
+            )
+        )
         if bill is not None and bill.official_url:
             candidates.append(bill)
         if len(candidates) >= _BILL_TEXT_RESOLVE_CANDIDATES:
@@ -1010,7 +1025,7 @@ def _retrieve_bill_text(db: Session, bill, model: str, embedding, *, enumerating
 
 
 def _bill_text_answer(
-    db: Session, content: str
+    db: Session, content: str, *, known: _SuggestedQuestionMatch | None = None
 ) -> AskBillTextAnswer | AskTopicBillsAnswer | None:
     """Scenario 1 single-bill RAG answer (docs/product-onboarding/grounded-ask-spec.md §4.1 / §9.4).
 
@@ -1020,8 +1035,10 @@ def _bill_text_answer(
     degrade to the cited topic_bills list when the phrase still names a topic
     with matches (§4.1 fallback); otherwise, or when the resolved bill has no
     passage, refuse (return ``None``) rather than stretch (cite-or-refuse, §4.5).
+    ``known`` is a question already proven to be a bill page's own suggestion,
+    which names its bill and Legislature, so nothing is resolved from the text.
     """
-    scope = current_legislature_scope(db)
+    scope = known.scope if known is not None else current_legislature_scope(db)
     model = effective_embedding_model(DEFAULT_RAG_MODEL)
     embedding = build_query_embedding(content)
     # HNSW ANN search tuning (#584). ef_search is the search-beam width; it must
@@ -1031,13 +1048,19 @@ def _bill_text_answer(
     db.execute(text(f"SET LOCAL hnsw.ef_search = {_HNSW_EF_SEARCH}"))
 
     session_ids = _question_session_ids(scope, content)
+    if known is not None:
+        session_ids = scope.ids
     if session_ids is None:
         # Names a session we cannot pin down to one we hold. Refusing here rather
         # than in the number step is what makes the refusal stick: title and
         # semantic resolution below know nothing about the name, so falling through
         # to them would answer from a session the reader did not ask about.
         return None
-    by_number = _resolve_bill(db, session_ids, content)
+    by_number = (
+        _NumberMatch(bill=known.bill, searched=True)
+        if known is not None
+        else _resolve_bill(db, session_ids, content)
+    )
     if by_number.collisions:
         # One number, two bills, no evidence to choose. Hand the reader both.
         return _ambiguous_number_answer(db, scope, by_number.collisions)
@@ -1265,7 +1288,7 @@ def _suggested_bill_text_answer(
     waited.
     """
     identity = _suggested_cache_identity(match)
-    scope = current_legislature_scope(db)
+    scope = match.scope
     cached = _suggested_cache_row(db, identity)
     if cached is not None:
         return _hydrate_suggested_answer(db, scope, match, cached.answer_payload)
@@ -1278,7 +1301,7 @@ def _suggested_bill_text_answer(
     if cached is not None:
         return _hydrate_suggested_answer(db, scope, match, cached.answer_payload)
 
-    answer = _bill_text_answer(db, content)
+    answer = _bill_text_answer(db, content, known=match)
     if not isinstance(answer, AskBillTextAnswer):
         return None
     answer_payload = answer.model_dump(
@@ -1399,8 +1422,7 @@ def saved_suggested_answer(
             "That public suggestion does not have a saved answer yet",
             headers=no_store,
         )
-    scope = current_legislature_scope(db)
-    answer = _hydrate_suggested_answer(db, scope, match, cached.answer_payload)
+    answer = _hydrate_suggested_answer(db, match.scope, match, cached.answer_payload)
     response.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
     return DetailResponse(
         data=AskAnswerPayload(
@@ -1432,7 +1454,17 @@ def ask(
     if not content:
         raise problem_exception(400, "Bad Request", "content must not be empty")
 
-    suggested = _suggested_question_match(db, content)
+    suggested = None
+    if request.bill_id and request.suggestion_index is not None:
+        # The bill page says which of its own questions this is; it counts only
+        # when the text is exactly that question.
+        suggested = _suggested_question_by_identity(
+            db, request.bill_id, request.suggestion_index
+        )
+        if suggested is not None and suggested.question != content:
+            suggested = None
+    if suggested is None:
+        suggested = _suggested_question_match(db, content)
     if suggested is not None:
         suggested_answer = _suggested_bill_text_answer(db, content, suggested)
         if suggested_answer is not None:

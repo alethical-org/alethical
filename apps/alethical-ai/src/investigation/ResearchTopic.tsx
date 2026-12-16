@@ -20,6 +20,7 @@ import { BackLink, WithArrow, SourcesAndUpdates } from '../ui/parts';
 import { hrefFor } from '../routes';
 import { KeepFindings, SaveSearch, type FindingChoice } from '../workspace/actions';
 import { People } from '../pages/People';
+import { BillSummaryUnavailable } from '../pages/BillSummaryUnavailable';
 import { LobbyingMatches } from './LobbyingMatches';
 import { DatedActivity } from '../pages/lobbying/DatedActivity';
 import { RecipientBreakdown } from '../pages/RecipientBreakdown';
@@ -60,6 +61,8 @@ type RecordRow = {
   id: string;
   title: string;
   path?: string;
+  summary_available?: boolean;
+  official_bill_url?: string | null;
   fields: Record<string, string | number | boolean | null>;
   citations: Citation[];
   qualifications: string[];
@@ -1578,6 +1581,11 @@ function ResearchRows({
       </>
     );
   }
+  function billAvailability(r: RecordRow) {
+    return topic === 'bills' && tab === 'bills' && r.summary_available === false ? (
+      <BillSummaryUnavailable officialUrl={r.official_bill_url} />
+    ) : null;
+  }
   function selectionBox(r: RecordRow) {
     if (!reportableRow(r)) return null;
     return (
@@ -1965,6 +1973,7 @@ function ResearchRows({
               <h3>{identity(r)}</h3>
               {canUseWorkspace && selectionBox(r)}
             </div>
+            {billAvailability(r)}
             <dl>
               {columns.map((k) => (
                 <div key={k} style={{ display: 'contents' }}>
@@ -2012,7 +2021,10 @@ function ResearchRows({
             <Fragment key={r.id}>
               <tr>
                 {canUseWorkspace && <td className="inv-research-select-cell">{selectionBox(r)}</td>}
-                <th scope="row">{identity(r)}</th>
+                <th scope="row">
+                  {identity(r)}
+                  {billAvailability(r)}
+                </th>
                 {columns.map((k) => (
                   <td key={k} className={figure(k) ? 'inv-figure' : undefined}>
                     {fact(r, k)}

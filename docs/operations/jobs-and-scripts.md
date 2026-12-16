@@ -17,6 +17,11 @@ and the paid failure reviewer remain switched off.
 [Data ingestion guide](public-record-refresh-status.md)
 lists each tracked record, its check interval, its target and its measured gaps. A listed timer does not establish that its latest records are live.
 
+The [filing-day checks](../product-onboarding/campaign-finance-filing-calendar-guide.md#filing-day)
+run in the campaign family. The shared updater runs `scripts/check_campaign_report_release.py`
+as `campaign-release` on published calendar dates. It uses up to 8 official tab reads
+per turn, the existing host and the same request limits as daily collection.
+
 ## What starts automatically
 
 | Work | Starts when | What it does | Usage-based cost |
@@ -121,7 +126,7 @@ rechecks remain unfinished.
 
 ## Command-line tools
 
-The `scripts/` folder has 165 runnable files. GitHub jobs call 55 of them
+The `scripts/` folder has 166 runnable files. GitHub jobs call 55 of them
 directly and 3 document checks through `local_checks.py`. The 4 Mac helpers above
 call `worktree_backup.py` and `worktree_cleanup.py`, which uses `worktree_inventory.py`
 for the complete folder report; the older shell command
@@ -134,7 +139,7 @@ Tests inside `scripts/tests/` are excluded from this direct-file inventory.
 
 | Purpose | Files |
 | --- | --- |
-| Run and observe saved public-record deadlines | `refresh_public_records.py`, `report_source_refresh_health.py`, `discover_campaign_records.py`, `check_campaign_money_completion.py` (keeps filed campaign reports owed until totals and legislators' pages catch up), `discover_legislative_records.py`, `discover_reference_records.py` (roster, map and lobbying release signals), `clear_source_record_pages.py` (retries owed saved-page clearing without collecting), `refresh_fcc_records.py`, `refresh_election_results.py` (daily official-returns check during a counting window), `run_scheduled_bill_refresh.py`, `refresh_legislative_records.py`, `refresh_lobbying_records.py` |
+| Run and observe saved public-record deadlines | `refresh_public_records.py`, `report_source_refresh_health.py`, `discover_campaign_records.py`, `check_campaign_report_release.py`, `check_campaign_money_completion.py` (keeps filed campaign reports owed until totals and legislators' pages catch up), `discover_legislative_records.py`, `discover_reference_records.py` (roster, map and lobbying release signals), `clear_source_record_pages.py` (retries owed saved-page clearing without collecting), `refresh_fcc_records.py`, `refresh_election_results.py` (daily official-returns check during a counting window), `run_scheduled_bill_refresh.py`, `refresh_legislative_records.py`, `refresh_lobbying_records.py` |
 | Recover exact historical action committee links | `recover_bill_action_committee_links.py` (one bill; retained official XML and read-only plan required; guarded apply and receipt-based rollback; never run ingestion) |
 | Continue a finite committee-link recovery pass | `run_committee_link_recovery.py` (explicit inventory or one leased, paced turn; plan-only by default; retained per-bill evidence; no automatic scheduling or ingestion) |
 | Supervise a reviewed finite recovery window | `supervise_committee_link_recovery.py` (explicit launch only; pinned clean release, schema and frozen inventory; existing turn limits plus local 60-second quiet floor; durable stop/resume and tested owner return route) |
@@ -204,7 +209,7 @@ The API wakeup does not guarantee immediate availability of a GitHub runner.
 | Source | Target interval | What can reach readers automatically |
 | --- | --- | --- |
 | Bills | Dated-action discovery every 5 minutes during sittings and every 15 minutes otherwise, today plus 2 days; a daily 14-day lookback; up to 25 bills per turn; full reconciliation every 4 hours during regular sittings and the 14 days after adjournment, 2 hours during special sittings, weekly otherwise | Both chamber action views feed finite saved passes; full inventory/status/text reconciliation covers undated actions and older same-address corrections; changed text and search commit together; summaries remain off |
-| Votes and roster | Votes hourly; roster source discovery every 15 minutes and full refresh every 4 hours | Newly available rolls, bounded correction checks, complete rosters, contacts, service and committees; incomplete sources retain held data |
+| Votes and roster | Votes hourly; roster source discovery every 15 minutes and full refresh every 4 hours | Newly available rolls, bounded correction checks, complete rosters, contacts, service and committees; from a new legislature's take-office day until its member pages switch, membership comes from the Legislative Reference Library and committees and service history wait; incomplete sources retain held data |
 | Lobbying | Source discovery every 15 minutes; paired publication hourly | A checked registration/spending pair, with separate source dates and retryable saved-answer clearing |
 | Campaign money | 6-list discovery every 15 minutes; payments daily; supported totals on list changes, on a Board catch-up found by the hourly completion check (at most every 6 hours) or weekly; checks in 10 committee-year / 120-second / 10-request turns | Checked source releases and corrected supported years; no 2015–2021 totals expansion |
 | Filing dates | Recent dates hourly; full supported history daily in bounded turns | Dates supported by readable official reports; unavailable/scanned sources remain review findings |

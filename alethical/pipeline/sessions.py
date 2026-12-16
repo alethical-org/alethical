@@ -66,8 +66,8 @@ class SessionDef:
 # because a Legislature numbers its special-session files from 1 all over again,
 # so "HF 5" exists in both and they are different bills (#746).
 #
-# A row is created only when its session is actually ingested, so the session
-# picker never offers a session with no bills behind it (grounded-answers rule 2).
+# A row is created when its records are ingested. A new regular Legislature's
+# confirmed roster can create the row before any bills arrive.
 SESSION_DEFINITIONS: dict[str, SessionDef] = {
     "0942025": SessionDef(
         slug=CURRENT_SESSION_SLUG,

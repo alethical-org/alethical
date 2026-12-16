@@ -68,6 +68,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
 from decimal import Decimal, InvalidOperation
 from typing import Any, Callable, Iterable, Optional, Sequence
 
@@ -981,10 +982,10 @@ def parse_terminations_payload(
     The list is the directory's shape (``cols`` plus ``data`` grouped by registration)
     and carries ``RegisteredEntityID`` and ``TerminationDate`` on every kind. An empty
     list (``[]``, which the party-unit route served on 23 Sep 2026) is no terminations
-    rather than an error. A row without a date is skipped: a termination list entry
-    that names no termination date supplies nothing a page may print.
+    rather than an error. Missing identities or dates prevent the list from
+    proving a closure, even beside an otherwise valid entry.
     """
-    if payload == [] or payload is None:
+    if payload == []:
         return {}, []
     if not isinstance(payload, dict) or "cols" not in payload or "data" not in payload:
         return {}, [
@@ -992,24 +993,42 @@ def parse_terminations_payload(
             f"({type(payload).__name__})"
         ]
     columns = payload["cols"]
-    if "RegisteredEntityID" not in columns or "TerminationDate" not in columns:
+    if (
+        not isinstance(columns, list)
+        or not all(isinstance(label, str) for label in columns)
+        or columns.count("RegisteredEntityID") != 1
+        or columns.count("TerminationDate") != 1
+    ):
         return {}, [
             f"the {TERMINATIONS_ACTION_BY_KIND[kind]} list does not carry "
             "RegisteredEntityID and TerminationDate"
         ]
+    malformed = [
+        f"malformed closure evidence on the {TERMINATIONS_ACTION_BY_KIND[kind]} list"
+    ]
     groups = payload["data"]
-    rows = (
-        [row for group in groups.values() for row in group]
-        if isinstance(groups, dict)
-        else list(groups)
-    )
+    if isinstance(groups, dict):
+        if not all(isinstance(group, list) for group in groups.values()):
+            return {}, malformed
+        rows = [row for group in groups.values() for row in group]
+    elif isinstance(groups, list):
+        rows = groups
+    else:
+        return {}, malformed
     dated: dict[str, date] = {}
     for row in rows:
+        if not isinstance(row, list) or len(row) != len(columns):
+            return {}, malformed
         record = dict(zip(columns, row))
         registration = str(record.get("RegisteredEntityID") or "").strip()
         ended = _timestamp_date(record.get("TerminationDate"))
-        if registration and ended is not None:
-            dated[registration] = ended
+        if not registration or ended is None:
+            return {}, malformed
+        if registration in dated and dated[registration] != ended:
+            return {}, [
+                f"conflicting closure dates on the {TERMINATIONS_ACTION_BY_KIND[kind]} list"
+            ]
+        dated[registration] = ended
     return dated, []
 
 
@@ -1321,10 +1340,11 @@ class FilingsRun:
     directory_fetch_completed_at: Optional[datetime] = None
     # Registration number to termination date, from the Board's 3 recent-terminations
     # lists. Read best effort: a list that could not be read is named in
-    # ``termination_list_errors`` and blocks nothing, because its only use is dating a
-    # committee that is no longer on the register (D1, #2344).
+    # ``termination_list_errors`` and blocks nothing, unless a still-listed committee loses figures
+    # and needs a second source for its closure date.
     recent_terminations: dict[str, date] = field(default_factory=dict)
     termination_list_errors: list[str] = field(default_factory=list)
+    termination_sources: dict[str, set[FilerKind]] = field(default_factory=dict)
     # Filers the published snapshot carries and the Board's current register no longer
     # lists, filled by ``validate_filings``: kept with their own capture dates rather
     # than dropped. ``retained_dated`` are the ones a termination date is known for,
@@ -1337,6 +1357,9 @@ class FilingsRun:
     # ``publish_filings`` with their original capture date and source.
     retained_filer_years: list[tuple[str, int]] = field(default_factory=list)
     carried_filer_years: list[tuple[str, int]] = field(default_factory=list)
+    # Newly empty closing years confirmed by both Board lists, separately
+    # recorded so they can never be mistaken for an operator exception.
+    closed_filer_years: list[tuple[str, int]] = field(default_factory=list)
     # Whether --only-filers narrowed this run. Such a run may never publish, and it also
     # cannot check the pinned canary figures for filers it did not ask about, so the two
     # facts have to be told apart from a full run that lost a filer.
@@ -1405,7 +1428,9 @@ class FilingsRun:
             kind: empty.get(kind, 0) / count for kind, count in asked.items() if count
         }
 
-    def compute_record_set_hash(self) -> str:
+    def compute_record_set_hash(
+        self, *, include_termination_sources: bool = True
+    ) -> str:
         """A hash over the figures, sorted, so nothing about request order reaches it.
 
         The archive's own hash cannot do this job: response bodies carry timings and
@@ -1505,6 +1530,12 @@ class FilingsRun:
         # same set, and a run that could read them must publish what it read.
         for registration, ended in self.recent_terminations.items():
             lines.append(f"termination|{registration}|{ended.isoformat()}")
+            # The date alone cannot authorize a closing-year carry. Without
+            # the list identities a fresh conflict can reuse an older matching
+            # archive, or a corrected source can keep replaying a conflict.
+            if include_termination_sources:
+                for kind in self.termination_sources.get(registration, ()):
+                    lines.append(f"termination-source|{registration}|{kind.value}")
         digest = hashlib.sha256()
         for line in sorted(lines):
             digest.update(line.encode("utf-8"))
@@ -1894,11 +1925,39 @@ def validate_filings(
             for pair in (baseline_filer_years - now) & already_retained
             if pair[0] not in retained_now
         )
+        # A committee can still appear on the register after closing. Only
+        # retain an explicitly empty response in the closing year when the
+        # register and the separate termination list name the same past date.
+        # Never excuse a missing request, earlier year or other missing data.
+        as_of = run.fetch_started_at.astimezone(ZoneInfo("America/Chicago")).date()
+        confirmed = {
+            (f.registration_number, f.termination_date.year)
+            for f in run.filers
+            if f.termination_date is not None
+            and f.termination_date <= as_of
+            and (not f.registration_date or f.registration_date <= f.termination_date)
+            and run.termination_sources.get(f.registration_number) == {f.kind}
+            and run.recent_terminations.get(f.registration_number) == f.termination_date
+        }
+        closed = (
+            confirmed
+            & set(run.without_figures)
+            & (baseline_filer_years - now - already_retained)
+        )
+        run.closed_filer_years = sorted(closed)
+        if closed:
+            add(
+                "closed_filer_years_retained",
+                True,
+                "Board register and termination list agree. Keeping original figures and dates for "
+                + ", ".join(f"{number}/{year}" for number, year in sorted(closed)),
+            )
         lost = sorted(
             (registration, year)
             for registration, year in baseline_filer_years - now
             if registration not in retained_now
             and (registration, year) not in already_retained
+            and (registration, year) not in closed
         )
         run.carried_filer_years = carried
         add(
@@ -2636,7 +2695,13 @@ def record_filings_fetch(
 
 
 def rebuild_run_from_retained_archive(
-    db: Session, run: FilingsRun, snapshot: Any, store: Any, directory: str
+    db: Session,
+    run: FilingsRun,
+    snapshot: Any,
+    store: Any,
+    directory: str,
+    *,
+    allow_legacy_hash: bool = False,
 ) -> None:
     """Replace what this run collected with what the kept archive holds, and prove it.
 
@@ -2730,6 +2795,7 @@ def rebuild_run_from_retained_archive(
     kind_by_registration = {filer.registration_number: filer.kind for filer in filers}
 
     terminations: dict[str, date] = {}
+    termination_sources: dict[str, set[FilerKind]] = {}
     termination_errors: list[str] = []
     for record in records:
         what = record.get("what") or ""
@@ -2743,6 +2809,8 @@ def rebuild_run_from_retained_archive(
             )
             continue
         dated, problems = parse_terminations_payload(_payload_of(record), kind)
+        for number in dated:
+            termination_sources.setdefault(number, set()).add(kind)
         terminations.update(dated)
         termination_errors.extend(problems)
 
@@ -2814,9 +2882,18 @@ def rebuild_run_from_retained_archive(
     run.filings = rebuilt
     run.without_figures = empties
     run.recent_terminations = terminations
+    run.termination_sources = termination_sources
     run.termination_list_errors = termination_errors
     run.errors = errors
     run.compute_record_set_hash()
+    if (
+        allow_legacy_hash
+        and not errors
+        and run.record_set_hash != snapshot.record_set_hash
+    ):
+        # Only an explicit replay of a named archive can use the old digest.
+        # Still validate the actual sources reconstructed from its checked bytes.
+        run.compute_record_set_hash(include_termination_sources=False)
     if errors or run.record_set_hash != snapshot.record_set_hash:
         raise CampaignFinanceFilingsRefusal(
             f"the kept archive {snapshot.object_key} no longer reproduces the figures "
@@ -2971,6 +3048,9 @@ def publish_filings(
             "validated"
         )
 
+    # Keep the publication lock while rolling back partial candidate rows.
+    # A missing required copy must leave durable evidence, never a half-load.
+    candidate_rows = db.begin_nested()
     # Rewritten rather than assumed absent: a snapshot whose rows were pruned and is
     # being published again reaches here with a `loaded` status and no rows.
     for table in (
@@ -3094,12 +3174,26 @@ def publish_filings(
         if current is not None and current.id != snapshot.id
         else 0
     )
+    pairs = [
+        *run.retained_filer_years,
+        *run.carried_filer_years,
+        *run.closed_filer_years,
+    ]
     retained_years = retain_filer_years(
         db,
         target_snapshot_id=snapshot.id,
-        pairs=[*run.retained_filer_years, *run.carried_filer_years],
+        pairs=pairs,
         exclude_snapshot_id=snapshot.id,
     )
+
+    if retained_years != len(pairs):
+        candidate_rows.rollback()
+        reason = "A required older filing could not be retained"
+        run.checks.append(Check("all_required_years_retained", "failed", reason))
+        if snapshot.status != SnapshotStatus.loaded:
+            quarantine_filings(db, run)
+        raise CampaignFinanceFilingsRefusal(reason)
+    candidate_rows.commit()
 
     snapshot.status = SnapshotStatus.loaded
     snapshot.validation_json = {"checks": [check.as_json() for check in run.checks]}
@@ -3110,6 +3204,9 @@ def publish_filings(
         "retained_former_filers_dated": len(run.retained_dated),
         "retained_filer_years": [
             f"{registration}/{year}" for registration, year in run.retained_filer_years
+        ],
+        "closed_filer_years": [
+            f"{registration}/{year}" for registration, year in run.closed_filer_years
         ],
         "carried_filer_years": len(run.carried_filer_years),
         "retained_filer_year_rows": retained_years,
@@ -3353,8 +3450,8 @@ def retain_filer_years(
 
     Per filer-year provenance, because one committee can carry a 2026 figure read on
     12 Aug beside 2024 and 2025 figures read on 23 Sep, and a committee-wide date would
-    misdate one of them. A pair we hold nowhere is skipped and counted nowhere: there
-    is nothing to retain.
+    misdate one of them. This helper counts actual copies. The publisher requires
+    one copy per pair or rolls back the candidate rows and holds publication.
     """
     copied = 0
     for registration, year in pairs:
@@ -3672,6 +3769,8 @@ def load_campaign_finance_filings(
             for kind in FilerKind:
                 response, dated, errors = fetch_terminations(http, kind, base_url)
                 archive.write(f"terminations:{kind.value}", response)
+                for number in dated:
+                    run.termination_sources.setdefault(number, set()).add(kind)
                 run.recent_terminations.update(dated)
                 run.termination_list_errors.extend(errors)
                 log(
@@ -3923,7 +4022,9 @@ def publish_stored_filings(
     ) as directory:
         store = store or _store_from_env()
         log(f"rebuilding filings snapshot {snapshot.id} from {snapshot.object_key}")
-        rebuild_run_from_retained_archive(db, run, snapshot, store, directory)
+        rebuild_run_from_retained_archive(
+            db, run, snapshot, store, directory, allow_legacy_hash=True
+        )
         log(run.summary())
 
         live = live_filings_snapshot(db)

@@ -152,12 +152,20 @@ def _parse_section(text: str, chamber: str) -> list[RosterMember]:
     return members
 
 
-def validate_roster_biennium(text: str, *, year_start: int, year_end: int) -> None:
-    """A current PDF must never be filed under a previous legislature."""
+def roster_biennium(text: str) -> tuple[int, int] | None:
+    """The years the roster PDF's House header names, such as (2025, 2026)."""
     header = re.search(
         r"(\d{4})\s*[-–]\s*(\d{4})\s+Minnesota House of Representatives Members", text
     )
-    if header is None or tuple(map(int, header.groups())) != (year_start, year_end):
+    if header is None:
+        return None
+    first, last = (int(part) for part in header.groups())
+    return first, last
+
+
+def validate_roster_biennium(text: str, *, year_start: int, year_end: int) -> None:
+    """A current PDF must never be filed under a previous legislature."""
+    if roster_biennium(text) != (year_start, year_end):
         raise ValueError(
             "The live roster's biennium does not match the reviewed session; session mapping review is required"
         )
