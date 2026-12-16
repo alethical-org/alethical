@@ -309,3 +309,287 @@ def test_index_discovers_a_new_party_and_only_requests_listed_amendments(
         finance_db, year=2026, history=True, apply=True, read_http=object()
     )
     assert result["published"] == 2 and sorted(amendments) == [0, 3]
+
+
+@pytest.mark.parametrize(
+    "boundary",
+    [
+        "Total for Four Lions Media 12.50 2.00 14.50",
+        "Total for Example House Committee 12.50 2.00 14.50\nVendor: Next Vendor",
+        "Next Vendor",
+        "Unlabeled beneficiary\nVendor: Next Vendor",
+        "Schedule B2B - CAN Approved Expenditures for Candidate Committees",
+    ],
+)
+def test_reconciling_rows_cannot_inherit_closed_or_ambiguous_group(boundary):
+    with pytest.raises(UnreadableSchedule):
+        parse([COVER, HEAD + "\n" + boundary + "\n" + TAIL])
+
+
+def test_unlabeled_group_on_a_continuation_page_cannot_inherit_previous_headers():
+    with pytest.raises(UnreadableSchedule, match="Unresolved vendor or beneficiary"):
+        parse([COVER, HEAD + "\nPage 2", "State Party\nNext Vendor\n" + TAIL])
+
+
+def test_same_vendor_can_continue_across_a_page_and_then_close_before_next_vendor():
+    last = """Schedule B2B - CAN Approved Expenditures for Candidate Committees
+                 State Party
+Date          Purpose of expenditure         Paid        Unpaid       Total
+10/11/2026    Direct mail         12.50       2.00       14.50
+              for the campaign
+Total for Four Lions Media 25.00 4.00 29.00
+Vendor: Printer
+10/19/2026    Printing        5.00   0.00    5.00
+Total for Printer 5.00 0.00 5.00
+Total for Example House Committee 30.00 4.00 34.00
+Total of itemized 30.00 4.00 34.00"""
+    d = parse([COVER, HEAD, last])
+    assert [row.vendor for row in d.rows] == [
+        "Four Lions Media",
+        "Four Lions Media",
+        "Printer",
+    ]
+    assert d.rows[1].purpose == "Direct mail for the campaign"
+    assert all(row.candidate == "19069" for row in d.rows)
+
+
+def test_missing_non_itemized_printed_amount_cannot_hide_positive_summary():
+    with pytest.raises(UnreadableSchedule, match="summary line 7B"):
+        parse(
+            [
+                COVER + "\n7B Sch. B2B - CAN 32.00 4.00 36.00",
+                HEAD,
+                TAIL.replace("Total of non-itemized 0.00 0.00 0.00\n", ""),
+            ]
+        )
+
+
+def test_unrecognized_money_lines_cannot_cancel_to_a_verified_zero():
+    schedule = """Schedule B2B - CAN Approved Expenditures for Candidate Committees
+Affected Committee: Example House Committee (Registered Id: 19069)
+Vendor: Four Lions Media
+2026-10-11    Direct mail    12.50   0.00    12.50
+2026-10-12    Refund        -12.50   0.00   -12.50
+Total of itemized 0.00 0.00 0.00"""
+    with pytest.raises(UnreadableSchedule, match="Unrecognized amount"):
+        parse([COVER, schedule])
+
+
+def test_direct_contribution_beneficiary_cannot_continue_after_its_subtotal():
+    support = """Schedule B2A - CAN Contributions to Candidates
+Affected Committee: Example House Committee (Registered Id: 19069)
+10/19/2026    Direct contribution    50.00   0.00    50.00
+Total for Example House Committee 50.00 0.00 50.00
+10/19/2026    Direct contribution    80.00   0.00    80.00
+Total of itemized 130.00 0.00 130.00"""
+    d = parse([COVER, support, HEAD, TAIL])
+    assert len(d.rows) == 3
+    assert d.support_state == "unavailable" and not d.support_rows
+
+
+@pytest.mark.parametrize(
+    "location", ["  Minneapolis, MN 554142500", "    Washington, DC 20005-3819"]
+)
+def test_vendor_location_after_a_named_header_preserves_its_transactions(location):
+    with_location = HEAD.replace(
+        "Vendor: Four Lions Media", f"Vendor: Four Lions Media\n{location}"
+    )
+    original, with_address = parse(), parse([COVER, with_location, TAIL])
+    assert with_address.rows == [
+        replace(row, line=row.line + 1) if row.page == 2 else row
+        for row in original.rows
+    ]
+    assert with_address.non_itemized == original.non_itemized
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        HEAD.replace(
+            "Vendor: Four Lions Media", "Vendor:\n  Minneapolis, MN 554142500"
+        ),
+        HEAD + "\n  Minneapolis, MN 554142500",
+        HEAD.replace(
+            "Vendor: Four Lions Media",
+            "Vendor: Four Lions Media\nUnlabeled vendor\n  Minneapolis, MN 554142500",
+        ),
+    ],
+)
+def test_vendor_location_cannot_open_or_replace_a_vendor_group(header):
+    with pytest.raises(UnreadableSchedule, match="Unresolved vendor or beneficiary"):
+        parse([COVER, header, TAIL])
+
+
+def test_independent_vendor_and_recipient_controls_prevent_compensating_errors():
+    groups = """Schedule B2B - CAN Approved Expenditures for Candidate Committees
+Affected Committee: Example House Committee (Registered Id: 19069)
+  Saint Paul, MN 55101
+Vendor: First Press
+  Minneapolis, MN 55401
+10/11/2026    Print    10.00 2.00 12.00
+Total for First Press 10.00 2.00 12.00
+Vendor: Second Press
+  Washington, DC 20005-3819
+10/12/2026    Print    20.00 1.00 21.00
+Total for Second Press 20.00 1.00 21.00
+Total for Example, for House 30.00 3.00 33.00
+Total of itemized 30.00 3.00 33.00
+Total of non-itemized 1.00 1.00 2.00
+Totals 31.00 4.00 35.00"""
+    assert [r.vendor for r in parse([COVER, groups]).rows] == [
+        "First Press",
+        "Second Press",
+    ]
+    # Both rows and the schedule as a whole still reconcile.
+    for wrong in (
+        groups.replace(
+            "Print    10.00 2.00 12.00", "Print    11.00 2.00 13.00"
+        ).replace("Print    20.00 1.00 21.00", "Print    19.00 1.00 20.00"),
+        groups.replace("for House 30.00 3.00", "for House 29.00 4.00"),
+        groups.replace("Totals 31.00 4.00 35.00", "Totals 32.00 4.00 36.00"),
+        groups.replace(
+            "Total of itemized", "Total other 5.00 0.00 5.00\nTotal of itemized"
+        ),
+    ):
+        with pytest.raises(UnreadableSchedule):
+            parse([COVER, wrong])
+
+
+@pytest.mark.parametrize(
+    "vendor",
+    [
+        "Vendor: Minneapolis, MN 55401",
+        "Vendor: Four Lions Media\n  Minneapolis, MN 55401\n  Saint Paul, MN 55101",
+    ],
+)
+def test_city_state_zip_never_serves_as_vendor_name(vendor):
+    with pytest.raises(UnreadableSchedule):
+        parse([COVER, HEAD.replace("Vendor: Four Lions Media", vendor), TAIL])
+
+
+def test_two_summary_lines_cannot_hide_a_missing_schedule():
+    zero = "7B Sch. B2B - CAN 0.00 0.00 0.00"
+    positive = "7B Sch. B2B - CAN 10.00 0.00 10.00"
+    with pytest.raises(UnreadableSchedule):
+        parse([COVER, zero, positive])
+
+
+@pytest.mark.parametrize(
+    "boundary",
+    ["Total 50.00 0.00 50.00", "Total for Example House Committee 60.00 0.00 60.00"],
+)
+def test_bad_support_subtotals_only_withhold_the_support_schedule(boundary):
+    support = f"""Schedule B2A - CAN Contributions to Candidates
+Affected Committee: Example House Committee (Registered Id: 19069)
+10/19/2026    Direct contribution    50.00   0.00    50.00
+{boundary}
+10/19/2026    Direct contribution    80.00   0.00    80.00
+Total of itemized 130.00 0.00 130.00"""
+    result = parse([COVER, support, HEAD, TAIL])
+    assert result.rows == [replace(r, page=r.page + 1) for r in parse().rows]
+    assert result.support_state == "unavailable" and not result.support_rows
+
+
+def test_unknown_beneficiary_before_first_vendor_cannot_reuse_last_name():
+    ambiguous = HEAD.replace(
+        "Vendor: Four Lions Media",
+        "  Minneapolis, MN 55401\nNext House Committee\nVendor: Four Lions Media",
+    )
+    with pytest.raises(UnreadableSchedule):
+        parse([COVER, ambiguous, TAIL])
+
+
+def test_pdf_reader_boundary_does_not_hide_errors_in_our_own_parser(monkeypatch):
+    from types import SimpleNamespace
+    from alethical.pipeline import party_approved_spending as reader
+
+    monkeypatch.setattr(reader, "PdfReader", lambda _: SimpleNamespace(pages=[]))
+
+    def broken(*args, **kwargs):
+        raise AssertionError("internal parser fault")
+
+    monkeypatch.setattr(reader, "parse_pages", broken)
+    with pytest.raises(AssertionError, match="internal parser fault"):
+        parse_pdf(b"raw", payer="20003", year=2026)
+
+
+def test_line_prefix_does_not_hide_a_conflicting_summary_or_zero():
+    zero = "Line 7B Sch. B2B - CAN 0.00 0.00 0.00"
+    assert not parse([COVER, zero]).schedule
+    with pytest.raises(UnreadableSchedule, match="summary line 7B"):
+        parse([COVER, zero, HEAD, TAIL])
+    with pytest.raises(UnreadableSchedule, match="Multiple summary"):
+        parse([COVER, zero, "7B Sch. B2B - CAN 0.00 0.00 0.00"])
+
+
+@pytest.mark.parametrize("repeat", ["vendor", "both"])
+def test_repeated_page_headers_keep_the_open_group_for_its_subtotals(repeat):
+    schedule, committee, vendor, labels, row = HEAD.splitlines()
+    repeated = [schedule, " State Party"]
+    if repeat == "both":
+        repeated.append(committee)
+    repeated.extend([vendor, labels, row])
+    tail = """Total for Four Lions Media 25.00 4.00 29.00
+Total for Example House Committee 25.00 4.00 29.00
+Total of itemized 25.00 4.00 29.00"""
+    final = "\n".join([*repeated, tail])
+    assert [r.page for r in parse([COVER, HEAD, final]).rows] == [2, 3]
+    with pytest.raises(UnreadableSchedule, match="group subtotal"):
+        parse([COVER, HEAD, final.replace("25.00 4.00 29.00", "12.50 2.00 14.50", 1)])
+
+
+def test_repeated_support_page_heading_keeps_the_open_recipient():
+    support = """Schedule B2A - CAN Contributions to Candidates
+Affected Committee: Example House Committee (Registered Id: 19069)
+10/19/2026    Direct contribution    50.00   0.00    50.00"""
+    tail = "\nTotal 100.00 0.00 100.00\nTotal of itemized 100.00 0.00 100.00"
+    result = parse([COVER, support, support + tail, HEAD, TAIL])
+    assert result.support_state == "checked"
+    assert [r["page"] for r in result.support_rows] == [2, 3]
+
+
+def test_indented_page_footer_cannot_become_the_purchase_purpose():
+    page = (
+        HEAD + "\n              for the campaign\n                               2 of 4"
+    )
+    result = parse([COVER, page, TAIL])
+    assert result.rows[0].purpose == "Direct mail for the campaign"
+
+
+@pytest.mark.parametrize("missing", ["", "              Another Vendor\n"])
+def test_new_table_on_same_page_without_a_vendor_is_not_a_continuation(missing):
+    labels = HEAD.splitlines()[-2]
+    with pytest.raises(UnreadableSchedule):
+        parse([COVER, f"{HEAD}\n{missing}{labels}\n{TAIL}"])
+
+
+def test_registered_vendor_with_a_comma_subtotal_needs_both_checked_controls():
+    group = """Schedule B2B - CAN Approved Expenditures for Candidate Committees
+Affected Committee: Example House Committee (Registered Id: 19069)
+  Kent, MN 56553
+Vendor: Example House Committee (Registered Id: 19069)
+  Kent, MN 56553
+Date            Purpose of expenditure       Paid       Unpaid       Total
+04/14/2026      Contribution to local committee    400.00 0.00 400.00
+06/09/2026      Contribution to local committee    600.00 0.00 600.00
+Total for , 1,000.00 0.00 1,000.00
+
+Total for Example House Committee 1,000.00 0.00 1,000.00
+Total of itemized 1,000.00 0.00 1,000.00"""
+    rows = parse([COVER, group]).rows
+    assert [(r.candidate, r.vendor, r.total) for r in rows] == [
+        ("19069", "Example House Committee (Registered Id: 19069)", 400),
+        ("19069", "Example House Committee (Registered Id: 19069)", 600),
+    ]
+    for damaged in (
+        group.replace("Vendor: Example", "Vendor: Another"),
+        group.replace("Id: 19069)", "Id: 22222)", 1),
+        group.replace(
+            "Total for , 1,000.00 0.00 1,000.00", "Total for , 1.00 0.00 1.00"
+        ),
+        group.replace("Total for Example", "Total for Another"),
+        group.replace("Total for Example House Committee 1,000.00 0.00 1,000.00", ""),
+        group.replace("Total for Example", "Vendor: More\nTotal for Example"),
+    ):
+        with pytest.raises(UnreadableSchedule):
+            parse([COVER, damaged])
