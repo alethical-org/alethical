@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 
 from alethical.db import models as m
 from alethical.db.approved_spending import ApprovedReport, ApprovedRow
@@ -116,7 +116,7 @@ def cohort_order(indexed, positive, progress, year):
     return sorted(first, key=order)
 
 
-def missing_periods(db, payer, year):
+def missing_periods(db, payer, year, *, effective_only=False):
     stored = set(
         db.execute(
             select(
@@ -131,9 +131,48 @@ def missing_periods(db, payer, year):
         {
             e.report_type
             for e in effective_catalogue(db, year=year, payer=payer)
-            if (e.report_type, e.special, e.amendment, e.cutoff) not in stored
+            if (not effective_only or e.amendment is not None)
+            and (e.report_type, e.special, e.amendment, e.cutoff) not in stored
         }
     )
+
+
+def refresh_pending_periods(db, progress, eligible_keys):
+    """Remove an old pending finding only after checking the current editions."""
+    pending = {}
+    for key, item in progress.items():
+        if (
+            key in eligible_keys
+            and item.get("failed") is False
+            and item.get("outstanding")
+            and item.get("attempt")
+        ):
+            payer, year = key.split("/")
+            pending[(payer, int(year))] = item
+    if not pending:
+        return
+
+    latest_publications = db.execute(
+        select(
+            ApprovedReport.payer,
+            ApprovedReport.year,
+            func.max(ApprovedReport.indexed_at),
+        )
+        .where(tuple_(ApprovedReport.payer, ApprovedReport.year).in_(pending))
+        .group_by(ApprovedReport.payer, ApprovedReport.year)
+    )
+    changed = False
+    for payer, year, indexed_at in latest_publications:
+        item = pending[(payer, year)]
+        if indexed_at <= datetime.fromisoformat(item["attempt"]):
+            continue
+        due = missing_periods(db, payer, year)
+        outstanding = f"missing editions in periods {', '.join(due)}" if due else ""
+        if outstanding != item["outstanding"]:
+            progress[f"{payer}/{year}"] = {**item, "outstanding": outstanding}
+            changed = True
+    if changed:
+        state_set(db, STATE, progress)
 
 
 @dataclass
@@ -230,7 +269,10 @@ def refresh_party_approved(db, *, lease, now=None):
                         break
                     key = f"{payer}/{filing_year}"
                     previous = progress.get(key, {})
-                    missing = missing_periods(db, payer, filing_year)
+                    missing = missing_periods(
+                        db, payer, filing_year, effective_only=True
+                    )
+                    # An unfiled period stays visible but cannot use a download turn.
                     # After an error or a limit, rotate through missing report types.
                     # Each check still reads the complete current Board catalogue.
                     period = None
@@ -298,6 +340,7 @@ def refresh_party_approved(db, *, lease, now=None):
         finally:
             result.requests = meter.requests
             result.bytes_read = meter.bytes_read
+    refresh_pending_periods(db, progress, eligible_keys)
     for report, item in open_rechecks(db):
         result.failures.append(recheck_message(report, item))
     for key, item in progress.items():

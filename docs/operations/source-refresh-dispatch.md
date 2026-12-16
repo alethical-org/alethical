@@ -188,8 +188,11 @@ purchase. Other party units and years can remain uncovered.
 
 For each selected payer-year, the collector reads the Board's full report register,
 including regular and special reports. It fetches at most 2 current editions
-per payer-year, rotating missing periods and open rechecks. It skips other
-indexed editions. A new amendment takes precedence as soon as the register identifies it.
+per payer-year, rotating missing posted editions and open rechecks. A period
+without an effective edition stays visible while posted editions get the download
+turn. An independent release clears obsolete pending periods once the current
+editions are verified in the index. The collector skips other indexed editions.
+A new amendment takes precedence as soon as the register identifies it.
 An unavailable or unreadable replacement stays missing. Its predecessor remains
 available by its original citation. A change under the same amendment number can
 be checked with an explicit, separately scoped `index_party_approved_spending.py
