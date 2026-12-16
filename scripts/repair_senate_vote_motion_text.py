@@ -10,9 +10,9 @@ call from the official Senate journal with the current parser
 ``vote_event.motion_text`` of a row whose roll call it found again with the
 same yes and no counts. Nothing else on the row, and no other row, changes.
 
-A row is accepted only when exactly 1 roll call in the journal carries the
-saved yes and no counts, or when the action's kind (a motion versus a passage)
-leaves exactly 1. When the journal names no motion, the row takes the official
+A row is accepted only when exactly 1 roll call in the bill's own journal passage
+carries the saved yes and no counts, or when the action's kind (a motion versus a
+passage) leaves exactly 1. When the journal names no motion, the row takes the official
 action text, which is what a fresh ingest saves. Every other row is listed and
 left as it is.
 
@@ -31,12 +31,12 @@ the same guard (the row still holds the new motion).
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
 import json
-from pathlib import Path
 import re
 import sys
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import requests
@@ -49,7 +49,8 @@ from alethical.pipeline.source_record_clearing import stage_source_clearing
 from alethical.pipeline.votes import (
     USER_AGENT,
     ParsedVote,
-    parse_senate_votes_from_pdf,
+    legislature_number,
+    legislature_session_part,
     parse_senate_votes_scoped,
     pdf_full_text,
     pdf_pages_text,
@@ -118,37 +119,44 @@ class Rederived:
 
 def _journal_votes(
     bill: Any, action: Any, source: CachingSource
-) -> tuple[list[ParsedVote], list[ParsedVote], str | None]:
-    """Every roll call on the action's journal pages, then only the bill's own.
-
-    The bill's own are the roll calls that follow its number before another
-    bill's number, which is how a full-day journal is read for a day with no
-    journal page.
-    """
+) -> tuple[list[ParsedVote], str | None]:
+    """Read only roll calls that follow this bill's number in its own journal."""
     special_suffix = special_session_suffix(bill.bill_key)
+    legislature = legislature_number(bill.bill_key)
+    if legislature is None:
+        return [], None
     if action.journal_page and special_suffix is None:
-        pdf_url, internal_page = senate_pdf_for_page(
-            action.journal_page, source_session=source
+        journal = senate_pdf_for_page(
+            action.journal_page, legislature=legislature, source_session=source
         )
+        if journal is None:
+            return [], None
+        pdf_url, internal_page = journal
         text = pdf_pages_text(
             pdf_url,
-            max(1, internal_page - 1),
+            max(1, internal_page - 2),
             internal_page + 1,
             source_session=source,
         )
         page_url = f"{pdf_url}#page={internal_page}"
         return (
-            parse_senate_votes_from_pdf(text, action.journal_page, page_url),
             parse_senate_votes_scoped(text, bill.file_type, bill.file_number, page_url),
             pdf_url,
         )
-    index = senate_journal_index(source_session=source, special_suffix=special_suffix)
-    pdf_url = senate_pdf_for_date(action.action_at, journal_index=index)
+    index = senate_journal_index(
+        source_session=source, special_suffix=special_suffix, legislature=legislature
+    )
+    special_session_year = (
+        int(legislature_session_part(bill.bill_key)[:4]) if special_suffix else None
+    )
+    pdf_url = senate_pdf_for_date(
+        action.action_at, journal_index=index, special_session_year=special_session_year
+    )
     if not pdf_url:
-        return [], [], None
+        return [], None
     text = pdf_full_text(pdf_url, source_session=source)
     scoped = parse_senate_votes_scoped(text, bill.file_type, bill.file_number, pdf_url)
-    return scoped, scoped, pdf_url
+    return scoped, pdf_url
 
 
 def _pick(votes: list[ParsedVote], action: Any) -> tuple[ParsedVote | None, str]:
@@ -185,7 +193,7 @@ def rederive(db: Session, event: VoteEvent, source: CachingSource) -> Rederived:
         "old_motion": event.motion_text,
     }
     try:
-        votes, bill_votes, journal_url = _journal_votes(bill, action, source)
+        votes, journal_url = _journal_votes(bill, action, source)
     except Exception as exc:  # noqa: BLE001 - reported, row left as it is
         return Rederived(
             **base,
@@ -203,9 +211,6 @@ def rederive(db: Session, event: VoteEvent, source: CachingSource) -> Rederived:
         ]
 
     vote, reason = _pick(same_counts(votes), action)
-    if vote is None and bill_votes is not votes:
-        vote, bill_reason = _pick(same_counts(bill_votes), action)
-        reason = f"{reason}; after {bill.bill_key.split('-')[-1]}'s own number: {bill_reason}"
     if vote is None:
         return Rederived(
             **base,
