@@ -14,6 +14,7 @@ from alethical.db.models import (
     ArtifactType,
     Bill,
     BillAction,
+    BillStats,
     BillSummaryRequest,
     BillSummaryRequestStatus,
     BillVersion,
@@ -33,6 +34,9 @@ from alethical.db.models import (
     SessionType,
     Sponsorship,
     SponsorshipRole,
+    VoteEvent,
+    VoteRecord,
+    VoteValue,
 )
 from alethical.db.session import get_engine
 from alethical.pipeline.minnesota import (
@@ -429,6 +433,219 @@ def _make_bill(pipeline, refs, *, file_number, key) -> Bill:
     pipeline.db.add(bill)
     pipeline.db.flush()
     return bill
+
+
+def test_ingestion_refresh_keeps_held_vote_counts_in_their_own_session(
+    seed_database: None,
+) -> None:
+    with Session(get_engine()) as db:
+        pipeline = MinnesotaIngestionPipeline(db)
+        regular = pipeline.seed_reference_data("0942025")
+        special = pipeline.seed_reference_data("1942025")
+        member = pipeline.upsert_legislator(
+            regular, "Alex Vote Count", external_key="vote-stats-a"
+        )
+        other = pipeline.upsert_legislator(
+            regular, "Blake Vote Count", external_key="vote-stats-b"
+        )
+        regular_bill = _make_bill(
+            pipeline, regular, file_number=7121, key="94-2025-HF7121"
+        )
+        special_bill = _make_bill(
+            pipeline, special, file_number=7122, key="94-2025s1-HF7122"
+        )
+        for bill, value in (
+            (regular_bill, VoteValue.yes),
+            (regular_bill, VoteValue.abstain),
+            (special_bill, VoteValue.no),
+        ):
+            event = VoteEvent(bill_id=bill.id, chamber_id=bill.chamber_id)
+            db.add(event)
+            db.flush()
+            db.add(
+                VoteRecord(
+                    vote_event_id=event.id, legislator_id=member.id, vote_value=value
+                )
+            )
+        regular_stats = LegislatorStats(
+            legislator_id=member.id,
+            session_id=regular["session"].id,
+            vote_record_count=0,
+        )
+        backlog = LegislatorStats(
+            legislator_id=other.id,
+            session_id=regular["session"].id,
+            vote_record_count=8,
+        )
+        db.add_all([regular_stats, backlog])
+
+        pipeline.refresh_legislator_stats(special, legislator_ids={member.id})
+        special_stats = db.scalar(
+            select(LegislatorStats).where(
+                LegislatorStats.legislator_id == member.id,
+                LegislatorStats.session_id == special["session"].id,
+            )
+        )
+        assert special_stats.vote_record_count == 1
+
+        pipeline.refresh_legislator_stats(regular, legislator_ids={member.id})
+        assert regular_stats.vote_record_count == 2
+        assert backlog.vote_record_count == 8
+        assert special_stats.vote_record_count == 1
+
+        pipeline.refresh_legislator_stats(regular)
+        assert regular_stats.vote_record_count == 2
+        assert backlog.vote_record_count == 0
+        assert special_stats.vote_record_count == 1
+
+
+def test_bill_refresh_counts_a_saved_event_even_if_votes_were_already_loaded(
+    seed_database: None,
+) -> None:
+    with Session(get_engine()) as db:
+        pipeline = MinnesotaIngestionPipeline(db)
+        refs = pipeline.seed_reference_data("0942025")
+        bill = _make_bill(pipeline, refs, file_number=7123, key="94-2025-HF7123")
+        assert bill.vote_events == []
+        db.add(VoteEvent(bill_id=bill.id, chamber_id=bill.chamber_id))
+        db.flush()
+        assert bill.vote_events == []
+
+        pipeline.upsert_bill_stats(bill, {})
+        stats = db.scalar(select(BillStats).where(BillStats.bill_id == bill.id))
+        assert stats.vote_event_count == 1
+
+
+def test_vote_count_repair_audits_before_and_after_and_is_idempotent(
+    seed_database: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from alethical.db.models import SourceRefreshState
+    from scripts import repair_vote_counts
+
+    repair = repair_vote_counts.repair
+
+    with Session(get_engine()) as db:
+        pipeline = MinnesotaIngestionPipeline(db)
+        current = pipeline.seed_reference_data("0952027")
+        prior = pipeline.seed_reference_data("0942025")
+        current_session = current["session"]
+        existing = pipeline.upsert_legislator(
+            current, "Casey Repair", external_key="vote-repair-a"
+        )
+        missing = pipeline.upsert_legislator(
+            current, "Drew Repair", external_key="vote-repair-b"
+        )
+        bill = _make_bill(pipeline, current, file_number=7124, key="95-2027-HF7124")
+        uncounted = _make_bill(
+            pipeline, current, file_number=7125, key="95-2027-HF7125"
+        )
+        event = VoteEvent(bill_id=bill.id, chamber_id=bill.chamber_id)
+        db.add_all(
+            [event, VoteEvent(bill_id=uncounted.id, chamber_id=uncounted.chamber_id)]
+        )
+        db.flush()
+        expected_member = LegislatorStats(
+            legislator_id=existing.id,
+            session_id=current_session.id,
+            vote_record_count=8,
+            committee_count=3,
+        )
+        other_session = LegislatorStats(
+            legislator_id=existing.id,
+            session_id=prior["session"].id,
+            vote_record_count=9,
+        )
+        bill_stats = BillStats(bill_id=bill.id, vote_event_count=0, action_count=12)
+        db.add_all(
+            [
+                expected_member,
+                other_session,
+                bill_stats,
+                VoteRecord(
+                    vote_event_id=event.id,
+                    legislator_id=existing.id,
+                    vote_value=VoteValue.yes,
+                ),
+                VoteRecord(
+                    vote_event_id=event.id,
+                    legislator_id=missing.id,
+                    vote_value=VoteValue.no,
+                ),
+                Sponsorship(
+                    bill_id=bill.id,
+                    legislator_id=missing.id,
+                    role=SponsorshipRole.chief_author,
+                ),
+            ]
+        )
+        db.flush()
+
+        preview = repair(db, current_session)
+        assert preview["write"] is False
+        member_changes = {
+            row["legislator_id"]: (row["before"], row["after"])
+            for row in preview["member_counts"]
+        }
+        assert member_changes == {str(existing.id): (8, 1), str(missing.id): (None, 1)}
+        assert preview["bill_counts"] == [
+            {"bill_key": bill.bill_key, "before": 0, "after": 1}
+        ]
+        assert preview["bills_without_stats"] == [
+            {"bill_key": uncounted.bill_key, "held": 1}
+        ]
+        assert expected_member.vote_record_count == 8
+        assert bill_stats.vote_event_count == 0
+
+        # A conflict in the second write rolls back the first counter update.
+        update_counts = repair_vote_counts._update_counts
+
+        def change_after_read(db, model, count, rows):
+            if model is BillStats:
+                bill_stats.vote_event_count = 99
+                db.flush()
+            return update_counts(db, model, count, rows)
+
+        with monkeypatch.context() as fault:
+            fault.setattr(repair_vote_counts, "_update_counts", change_after_read)
+            with pytest.raises(RuntimeError, match="Stats changed during repair"):
+                repair(db, current_session, write=True)
+        db.refresh(expected_member)
+        db.refresh(bill_stats)
+        assert expected_member.vote_record_count == 8
+        assert bill_stats.vote_event_count == 0
+
+        result = repair(db, current_session, write=True)
+        assert result == {**preview, "write": True}
+        db.refresh(expected_member)
+        db.refresh(bill_stats)
+        assert (expected_member.vote_record_count, expected_member.committee_count) == (
+            1,
+            3,
+        )
+        assert (bill_stats.vote_event_count, bill_stats.action_count) == (1, 12)
+        assert other_session.vote_record_count == 9
+        new_stats = db.scalar(
+            select(LegislatorStats).where(
+                LegislatorStats.legislator_id == missing.id,
+                LegislatorStats.session_id == current_session.id,
+            )
+        )
+        assert (new_stats.vote_record_count, new_stats.chief_bill_count) == (1, 1)
+
+        def clearing_token():
+            return db.scalar(
+                select(SourceRefreshState.progress).where(
+                    SourceRefreshState.name == "clearing:legislative"
+                )
+            )
+
+        marker = clearing_token()
+        assert marker and marker["token"]
+        rerun = repair(db, current_session, write=True)
+        assert marker == clearing_token()
+        assert rerun["member_counts"] == rerun["bill_counts"] == []
+        assert rerun["bills_without_stats"] == preview["bills_without_stats"]
 
 
 def test_replace_sponsorships_attaches_to_existing_roster(seed_database: None) -> None:
