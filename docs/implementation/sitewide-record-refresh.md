@@ -48,7 +48,7 @@ turn refused by a busy lease exits 76 and never advances its success date.
 | campaign | `filing-dates-recent` | 1 hour | Dates up to 25 current and prior-year reports in 120 seconds, saving its position |
 | campaign | `filing-dates` | 1 day | The same bounded turns across 2022 onward; restarts for a newly published register |
 | campaign | `refunds`, `donor-proof-preparation` | 30 days, 1 day | Recheck refund bytes; prepare donor evidence privately for review |
-| notices | `notices` | 15 minutes in July, August, October and November, else 1 hour | Collects newly posted notices |
+| notices | `notices` | 15 minutes in July, August, October and November, else 1 hour | Saves notices first. Only a verified [ballot pair](#ballot-files-for-notice-windows) can change which windows apply |
 | notices | `notice-amendments`, `statement-amendments` | 7 days | Reread retained notices and statement catalogues for corrections; statement PDFs the Board does not hold mark the turn for review and are asked for again |
 | legislative | `bills-discovery-<session>` | 5 minutes while the session's bill interval is 4 hours or less, else 15 minutes | Rereads up to 25 bills with dated actions from both chambers |
 | legislative | `bills-backdated-discovery-<session>` | 1 day | Rereads a 14-day dated-action window for delayed publication |
@@ -304,3 +304,23 @@ The implementation used Claude Opus 5.5 at high effort with independent review.
 The October 25 activation continuation keeps configuration and final acceptance in
 its owning Codex chat, with a separate read-only reviewer. API dispatch, source
 collection and publication remain separate permissions and completion facts.
+
+## Ballot files for notice windows
+
+The Board lists notices. The Secretary of State supplies separate candidate files.
+The 2026 primary file had 367 rows and the general file had 1,378. Together they
+reproduced all 97 saved exclusions on December 16 UTC. A blank general file
+would have wrongly excluded 66 more. Both elections were over at review.
+
+Read each file once with a 15-second request timeout. If either is unavailable,
+redirected or different, keep the prior windows, report the failure and retry
+on the next scheduled turn. The notice copy still stands. Never count an
+unread ballot as evidence of absence.
+
+For a correction, read both official files again, compare every changed row,
+and run the exclusion calculation without writing. Document which candidates
+gain or lose a window and why. Review the pair together before replacing
+`REVIEWED_BALLOTS` in the [collector](../../scripts/collect_campaign_finance_notices.py).
+The SHA-256 check removes a leading byte order mark, sorts the original lines
+and joins them with single line feeds. It preserves duplicates. A new election
+needs its own sources and review. Never freeze a provisional ballot as final.
