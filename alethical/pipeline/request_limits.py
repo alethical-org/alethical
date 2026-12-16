@@ -50,6 +50,10 @@ class DatabaseRequestLimiter:
         hostname = (urlsplit(url).hostname or "").lower().removeprefix("www.")
         if not hostname:
             raise ValueError("A source request must have a hostname")
+        # The Senate moved from senate.mn to mnsenate.gov and redirects the old
+        # host to the new one; both are 1 service with 1 budget.
+        if hostname == "mnsenate.gov" or hostname.endswith(".mnsenate.gov"):
+            return "senate.mn"
         # A source's API and website share its public service budget.
         for domain in (
             "revisor.mn.gov",
