@@ -27,7 +27,8 @@ hand-started run and a laptop run all follow (D3 on
    current-report lists), hash their content with row order removed, and compare with
    the versions the last successful run handled. A change to any of them means a
    filer registered, terminated or filed a report, which is what moves the official
-   totals. On a change, a report release or a weekly check, run a **full totals refresh for
+   totals. On a change, a report release, a weekly check or a daily check during
+   a report-list outage, run a **full totals refresh for
    every supported year**: a publication of the totals replaces the whole set, so a
    2-year run would erase 2022 to 2023. A list that could not be read, or that came
    back in the wrong shape, is neither a change nor a no-change: it is named, the run
@@ -58,7 +59,7 @@ reported as "the previous set is still live". With ``--alert-issue`` the script 
 updates one GitHub issue quoting that summary. Freshness, stated honestly wherever it is
 stated: payments are checked daily; totals are refreshed when a list changes, when the
 hourly completion check finds the Board's summary ahead of ours
-(``campaign_money_completion.py``), and weekly; a run whose lists could not be read is
+(``campaign_money_completion.py``), and weekly (daily during report-list outages). A run with unread lists is
 reported as incomplete.
 """
 
@@ -121,16 +122,18 @@ from alethical.pipeline.cache_purge import (
 
 # The 6 lists whose content decides whether the official totals moved. Same route and
 # form as the filer directory (design §9.7).
+REPORT_LISTS = ("candidate-reports", "ptu-reports", "pcf-reports")
 LIST_ACTIONS: tuple[str, ...] = (
     "all-registered-candidates",
     "all-registered-ptus",
     "all-registered-pcfs",
-    "candidate-reports",
-    "ptu-reports",
-    "pcf-reports",
+    *REPORT_LISTS,
 )
 
 FULL_REFRESH_EVERY = timedelta(days=7)
+# The dispatcher schedules daily from claim time. Allow an hour for startup
+# jitter so a slightly early start does not cost another full day.
+REPORT_OUTAGE_SPACING = timedelta(hours=23)
 
 LAST_FULL_REFRESH_KEY = "totals_last_full_refresh_at"
 #: Written by the completion check when the Board is ahead of our totals; the same key
@@ -762,14 +765,18 @@ def plan_totals_refresh(
     Pure, so the rule is testable without a Board or a database. A list that could not
     be read is neither a change nor a no-change: it is named in ``unreadable_lists``,
     the run that carries this plan is reported as incomplete, and it never blocks the
-    payments half of the run. The totals still refresh when they are due for another
+    payments half of the run. An unread report list shortens the weekly fallback to daily.
+    The totals still refresh when they are due for another
     reason (a calendar release, readable list change, weekly check, first run or request). A
     list read for the first time (nothing handled yet) is a change, because nothing has
     been compared against it.
     """
     plan = Plan(totals_due=False)
+    report_outage = False
     for reading in readings:
         if reading.error is not None or reading.content_hash is None:
+            if reading.action in REPORT_LISTS:
+                report_outage = True
             plan.unreadable_lists.append(f"{reading.action}: {reading.error}")
             continue
         if handled.get(reading.action) != reading.content_hash:
@@ -785,6 +792,11 @@ def plan_totals_refresh(
         plan.reasons.append(
             f"last full totals refresh was {last_full_refresh_at.date().isoformat()}, "
             f"{(now - last_full_refresh_at).days} days ago (weekly regardless)"
+        )
+    elif report_outage and now - last_full_refresh_at >= REPORT_OUTAGE_SPACING:
+        plan.totals_due = True
+        plan.reasons.append(
+            "daily check of all filer reports while report lists are unavailable"
         )
     if catch_up:
         plan.totals_due = True
@@ -837,6 +849,20 @@ class RefreshReport:
     @property
     def ok(self) -> bool:
         return not self.failures
+
+    @property
+    def daily_retry_only(self) -> bool:
+        """Discovery retries lists separately. Defer only after both loads succeeded."""
+        return (
+            not self.dry_run
+            and self.plan is not None
+            and bool(self.plan.unreadable_lists)
+            and len(self.failures) == 1
+            and self.totals is not None
+            and not self.totals.blocked
+            and self.payments is not None
+            and not self.payments.refusal
+        )
 
     def _live_lines(self) -> list[str]:
         if self.live is None:
@@ -894,8 +920,12 @@ class RefreshReport:
             )
         if self.plan is not None:
             unread = (
-                f"{len(self.plan.unreadable_lists)} list(s) not read, so whether the "
-                "totals moved is unknown"
+                f"{len(self.plan.unreadable_lists)} list(s) not read"
+                + (
+                    ""
+                    if self.plan.totals_due
+                    else ", so whether the totals moved is unknown"
+                )
                 if self.plan.unreadable_lists
                 else ""
             )
@@ -1051,7 +1081,7 @@ def refresh_campaign_money(
             f"incomplete: {len(report.plan.unreadable_lists)} of {len(LIST_ACTIONS)} "
             "lists could not be read ("
             + "; ".join(report.plan.unreadable_lists)
-            + "), so whether the official totals moved is unknown; an unread list is "
+            + "). An unread list is "
             "not recorded as handled and tomorrow's run compares it again"
         )
 

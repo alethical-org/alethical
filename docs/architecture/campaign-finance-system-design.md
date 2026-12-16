@@ -852,9 +852,12 @@ quarantines the set instead of publishing it. The order: retry any saved-page cl
 then any money re-check, left unfinished last time, at most 1 re-check attempt per run and
 only for a generation of data that is still live or has been replaced by a newer one; read
 the 3 registered-filer lists and the 3 current-report lists and hash their content with row
-order removed; on any change, or weekly regardless, refresh the totals for every supported
+order removed. On any change, on scheduled releases, or weekly regardless, refresh the totals for every supported
 year, because a totals publication replaces the whole set and a 2-year run would erase 2022
-to 2023; download the 3 payment files, which serve no size, date or change marker, and
+to 2023. During an outage of any current-report list, check all filer reports on the daily run
+if at least 23 hours have passed since the last successful full check. This allows for startup
+variation. Keep the list failure visible and leave its previous comparison value intact.
+Download the 3 payment files, which serve no size, date or change marker, and
 publish each complete file after its own checks pass; after any publish clear the saved pages, run both
 re-checks and clear again once their verdicts are live, each unfinished step leaving its
 own marker (`clearing_pending`, `recheck_pending`) that only its success removes.
@@ -878,7 +881,7 @@ the printed reasons, and exits non-zero; the printed summary says which payments
 and which totals snapshot are live at the end and whether this run published each, and the
 GitHub issue the run files quotes that summary rather than asserting anything itself.
 Freshness, wherever stated: payments checked daily; totals refreshed on list change and
-weekly; a run whose lists could not be read is reported as incomplete.
+weekly, or daily during report-list outages. Unread lists stay flagged.
 
 The publication checks cover every supported year from 2022 through the current year;
 replacing a source hash makes older supported verdicts stale too. Failed totals and

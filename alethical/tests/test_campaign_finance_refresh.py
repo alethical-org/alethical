@@ -266,7 +266,7 @@ def test_an_unreadable_list_is_named_and_is_neither_a_change_nor_a_no_change() -
         "candidate-reports", None, None, "answered HTTP 500"
     )
     plan = refresh.plan_totals_refresh(
-        readings, handled, NOW - timedelta(days=1), now=NOW
+        readings, handled, NOW - timedelta(hours=6), now=NOW
     )
     assert not plan.totals_due
     assert plan.unreadable_lists == ["candidate-reports: answered HTTP 500"]
@@ -767,12 +767,63 @@ def test_a_changed_report_list_triggers_the_totals_and_a_payments_publish_rechec
     assert len(calls["recheck"]) == 1
 
 
+def test_report_outage_refreshes_totals_daily_without_accepting_missing_lists(
+    db, monkeypatch
+):
+    board = Board({})
+    _handled(db, board)
+    readings = board.readings()
+    for index in (3, 4, 5):
+        readings[index] = refresh.ListReading(
+            readings[index].action, None, None, "down"
+        )
+    monkeypatch.setattr(refresh, "read_lists", lambda http, base_url: readings)
+    before = refresh.state_get(db, "list:ptu-reports")
+    report, calls = _run(
+        db, totals=FakeTotals(unchanged=True), payments=FakePayments(no_change=True)
+    )
+    assert not report.ok
+    assert len(calls["totals"]) == 1
+    assert report.plan.changed_lists == []
+    assert "daily" in report.plan.reasons[0]
+    assert refresh.state_get(db, "list:ptu-reports") == before
+    assert refresh.state_get(db, refresh.LAST_FULL_REFRESH_KEY) == NOW.isoformat()
+    assert report.daily_retry_only
+    repeat, calls = _run(db, totals=FakeTotals(), payments=FakePayments(no_change=True))
+    assert not calls["totals"]
+    assert not repeat.ok and not repeat.daily_retry_only
+
+    _handled(db, board)
+    failed, _ = _run(
+        db,
+        totals=FakeTotals(blocked=[Check("rows", "missing")]),
+        payments=FakePayments(no_change=True),
+    )
+    assert not failed.daily_retry_only
+    assert refresh.state_get(db, refresh.LAST_FULL_REFRESH_KEY) != NOW.isoformat()
+    failed, _ = _run(
+        db,
+        totals=FakeTotals(unchanged=True),
+        payments=FakePayments(refusal="quarantined"),
+    )
+    assert not failed.daily_retry_only
+
+
+def test_failed_directory_alone_does_not_trigger_extra_totals():
+    readings = _readings()
+    readings[0] = refresh.ListReading(readings[0].action, None, None, "down")
+    handled = {action: "same" for action in refresh.LIST_ACTIONS}
+    assert not refresh.plan_totals_refresh(
+        readings, handled, NOW - timedelta(days=1), now=NOW
+    ).totals_due
+
+
 def test_an_unreadable_list_makes_the_run_incomplete_and_is_never_recorded(
     db, monkeypatch
 ) -> None:
     """(a) The run fails as incomplete; the payments half still runs."""
     board = Board({})
-    _handled(db, board)
+    _handled(db, board, last_full_days_ago=0)
     readings = board.readings()
     readings[3] = refresh.ListReading(
         "candidate-reports", None, None, "not a grid: got list"
