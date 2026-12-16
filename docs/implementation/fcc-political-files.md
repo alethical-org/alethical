@@ -290,9 +290,9 @@ not establish that the archive has caught up. Unsupported or unreadable pages
 remain separate reading gaps, with their originals and prior evidence retained.
 Every incomplete current reading contributes to the summary and keeps the problem
 issue open, even after its first reading attempt. Local reader-process failures,
-invalid reader output and missing OCR tools also fail job health. These exact
-operational failures receive up to 3 automatic retries per body and reader version,
-after never-read files. Attempts remain in history; expense-linked readings are
+invalid reader output, missing OCR tools and per-page OCR timeouts also fail job
+health. These exact operational failures receive up to 3 automatic retries per body
+and reader version, after never-read files. Attempts remain in history; expense-linked readings are
 protected. Durable source and document limits are not retried automatically; an
 operator can inspect the source and use `extract --retry-failed` when justified.
 
@@ -327,6 +327,9 @@ updates 1 continuing GitHub problem issue for source gaps, operational failures
 or backlog, rather than adding daily comments. Incomplete readings keep the same
 issue open. It closes only when these gaps and failures are absent and the bounded
 work has caught up. An unchanged known FCC refusal must not hide a new folder or backup failure.
+The report gives separate counts for file identities in the latest FCC listing
+and file identities retained across all scans. The retained count includes files
+no longer listed and counts a file once even if the archive holds several versions.
 Private document contents and credentials stay out of workflow summaries and
 issue text.
 
