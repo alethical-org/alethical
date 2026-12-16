@@ -119,10 +119,16 @@ def record_refresh_report(report: object) -> None:
     dry = bool(getattr(report, "dry_run", False))
     readings = list(getattr(report, "readings", []) or [])
     lists_failed = take("lists could not be read")
+    unread = [r for r in readings if getattr(r, "error", None)]
+    board_broken = bool(unread) and all(
+        getattr(r, "board_broken", False) for r in unread
+    )
     record_stage(
         "lists",
         "failed" if lists_failed else "dry_run" if dry else "unchanged",
-        failed_checks=["lists unreadable"] if lists_failed else [],
+        failed_checks=(["board list broken"] if board_broken else ["lists unreadable"])
+        if lists_failed
+        else [],
         source_hashes={
             f"list:{r.action}": r.content_hash
             for r in readings
