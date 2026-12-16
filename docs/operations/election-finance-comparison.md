@@ -221,11 +221,12 @@ or previously published source access.
 
 `scripts/refresh_election_results.py` rechecks a published result generation during
 that election's counting window: every 15 minutes from election day through 2 days
-after, hourly through the State Canvassing Board date (day 16 after the election,
-[section 204C.33, subdivision 3](https://www.revisor.mn.gov/statutes/cite/204C.33)), then daily, as the `election-results` job of the
+after, hourly through the State Canvassing Board date, then daily, as the `election-results` job of the
 shared [public-record updater](source-refresh-dispatch.md) (family `elections`).
 `ResultsWindow` entries in `alethical/pipeline/election_results_refresh.py` set each
-window: from election day through `checks_until`, in Minnesota time. The 2026
+window: from election day through `checks_until`, in Minnesota time, and its
+`canvass_date`, entered from the official canvass notice and never computed; without
+one the check stays hourly to the window's end. The 2026
 general window runs through December 31, 2026. The results home page states that
 the State Canvassing Board met on November 19, 2026 to certify state and federal
 results and that completed recounts amend the official files; the window covers

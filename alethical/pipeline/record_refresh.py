@@ -497,13 +497,10 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
             ),
         ]
     )
-    from alethical.pipeline.election_results_refresh import (
-        active_windows,
-        minnesota_today,
-    )
+    from alethical.pipeline import election_results_refresh as results
 
-    today = minnesota_today(now)
-    if windows := active_windows(today):
+    today = results.minnesota_today(now)
+    if windows := results.active_windows(today, results.WINDOWS):
         # Registered only inside a configured counting window, so the job stops by
         # itself once every window has closed and is never reported overdue after.
         definitions.append(

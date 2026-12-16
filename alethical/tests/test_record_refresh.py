@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 import json
 import uuid
 
@@ -660,15 +660,34 @@ def test_special_session_has_its_own_dated_search_through_follow_up():
 @pytest.mark.parametrize(
     ("instant", "interval"),
     (
-        # Noon Central on the November 3, 2026 general election and days 2, 10, 20.
+        # Noon Central around the November 3, 2026 general; canvass November 19.
         (datetime(2026, 11, 3, 18, tzinfo=UTC), timedelta(minutes=15)),
         (datetime(2026, 11, 5, 18, tzinfo=UTC), timedelta(minutes=15)),
-        (datetime(2026, 11, 13, 18, tzinfo=UTC), timedelta(hours=1)),
-        (datetime(2026, 11, 23, 18, tzinfo=UTC), timedelta(days=1)),
+        (datetime(2026, 11, 6, 18, tzinfo=UTC), timedelta(hours=1)),
+        (datetime(2026, 11, 19, 18, tzinfo=UTC), timedelta(hours=1)),
+        (datetime(2026, 11, 20, 18, tzinfo=UTC), timedelta(days=1)),
+        (datetime(2026, 12, 31, 18, tzinfo=UTC), timedelta(days=1)),
+        (datetime(2027, 1, 1, 18, tzinfo=UTC), None),
     ),
 )
 def test_election_results_check_more_often_while_counting(instant, interval):
-    assert runner.jobs(instant)[runner.ELECTION_RESULTS_JOB].interval == interval
+    job = runner.jobs(instant).get(runner.ELECTION_RESULTS_JOB)
+    assert (job and job.interval) == interval
+
+
+def test_unknown_canvass_date_keeps_hourly_checks_through_the_window(monkeypatch):
+    from alethical.pipeline import election_results_refresh as results
+
+    window = results.ResultsWindow(
+        "201", date(2026, 11, 3), "general", True, date(2026, 12, 31)
+    )
+    monkeypatch.setattr(results, "WINDOWS", (window,))
+    for day in (date(2026, 11, 6), date(2026, 12, 13)):
+        assert window.check_interval(day) == timedelta(hours=1)
+        instant = datetime(day.year, day.month, day.day, 18, tzinfo=UTC)
+        assert runner.jobs(instant)[runner.ELECTION_RESULTS_JOB].interval == (
+            timedelta(hours=1)
+        )
 
 
 @pytest.mark.parametrize(

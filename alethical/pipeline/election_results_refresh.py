@@ -61,6 +61,9 @@ class ResultsWindow:
     ``checks_until`` is the last Minnesota calendar day of automatic checks. It
     covers the county and state canvasses, certification and the recount period
     in which the Secretary of State amends the official files.
+
+    ``canvass_date`` is a reviewed setting, entered from the official canvass
+    notice and never computed. Unknown (``None``) keeps hourly checks to the end.
     """
 
     election_id: str
@@ -68,6 +71,7 @@ class ResultsWindow:
     stage: str
     include_local: bool
     checks_until: date
+    canvass_date: date | None = None
 
     @property
     def election_key(self) -> str:
@@ -76,18 +80,12 @@ class ResultsWindow:
     def active(self, today: date) -> bool:
         return self.election_date <= today <= self.checks_until
 
-    @property
-    def canvass_date(self) -> date:
-        # The State Canvassing Board meets on the 16th day after a state general
-        # election (Minnesota Statutes 204C.33 subd. 3). A primary uses the same span.
-        return self.election_date + timedelta(days=16)
-
     def check_interval(self, today: date) -> timedelta:
-        """Every 15 minutes through 2 days after the election, hourly to the
-        state canvass, then daily until the window closes."""
+        """Every 15 minutes through 2 days after the election, then hourly through
+        the reviewed canvass date (to the window's end when unknown), then daily."""
         if today <= self.election_date + timedelta(days=2):
             return timedelta(minutes=15)
-        if today <= self.canvass_date:
+        if self.canvass_date is None or today <= self.canvass_date:
             return timedelta(hours=1)
         return timedelta(days=1)
 
@@ -97,7 +95,14 @@ WINDOWS: tuple[ResultsWindow, ...] = (
     # November 19, 2026 to certify state and federal results, and that recounted
     # results amend the official files afterwards. December 31 leaves room for
     # recounts requested after that canvass.
-    ResultsWindow("201", date(2026, 11, 3), "general", True, date(2026, 12, 31)),
+    ResultsWindow(
+        "201",
+        date(2026, 11, 3),
+        "general",
+        True,
+        date(2026, 12, 31),
+        canvass_date=date(2026, 11, 19),
+    ),
 )
 
 

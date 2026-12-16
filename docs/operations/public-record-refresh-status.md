@@ -67,10 +67,10 @@ Never copy last year’s dates forward.
 | --- | --- | --- |
 | [Bills](#bills), [actions](#bill-actions) and [votes](#roll-call-votes) | Every 5 minutes during known sittings and for 14 days afterward. Regular sessions otherwise every 15 minutes. Changed bills trigger vote checks. The current regular session also has an hourly vote check | 15-minute goal during active periods. Votes may wait for the official roll or the hourly check. Bills can appear before summaries |
 | [Members and committees](#legislators-committees-and-the-roster), [sessions](#legislative-sessions) | Roster every 15 minutes, full roster every 4 hours, sessions daily | Roster goal of 4 hours. [New terms](#switch-to-a-new-legislature) need a complete roster and checked session identifiers |
-| [Large contribution notices](#large-contribution-notices) | Every 15 minutes all year. Recheck corrections weekly | [Filer and Board](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.5) each have a next-business-day deadline. The clock for our checks starts at public posting. A contribution can precede that by days |
+| [Large contribution notices](#large-contribution-notices) | Every 15 minutes in July, August, October and November (UTC), hourly otherwise. Recheck corrections weekly | [Filer and Board](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.5) each have a next-business-day deadline. The clock for our checks starts at public posting. A contribution can precede that by days |
 | [Filings](#newly-posted-campaign-reports), [payments](#campaign-payments) and corrections | Check lists every 15 minutes, collect changes and run daily. Check [party purchases](#party-purchases) in daily groups. Check recent [receipt dates](#filing-dates) hourly and older ones daily | Aim for lists within 15 minutes in release windows and payments within a day. Purchases, totals and dates need separate proof. Blocked lists can slow discovery |
 | [Disclosure statements](#disclosure-statements) and donor evidence | Statements weekly, donor evidence daily | Missing originals need review. Private donor evidence stays private |
-| [Candidates](#candidates) and [election returns](#election-returns) | Election calendars hourly. Returns during an active count every 15 minutes from election day through 2 days after, hourly through the state canvass on day 16, then daily | Verify the ballot first. Results on Alethical.AI and candidate lookup on alethical.com. Results can change until certified. No election-night live count |
+| [Candidates](#candidates) and [election returns](#election-returns) | Election calendars hourly. Returns daily during an active count | Verify the ballot first. Results on Alethical.AI and candidate lookup on alethical.com. Results can change until certified. No election-night live count |
 | [District maps](#district-maps) | Look for releases hourly, compare daily | A changed map needs review before replacement |
 | [TV political files](#fcc-advertising-files) | Check 3 Minnesota stations hourly. National inventory covers completed Eastern days, then search updates separately | National search can take hours after the day closes. Alethical.AI members can search filings. Local originals are for editors. No TV file list on alethical.com. A listing does not establish ad spending |
 
@@ -243,7 +243,7 @@ when the source posts new items and a person is likely waiting.
 | Record | Release window | Target |
 | --- | --- | --- |
 | Bills, bill actions and roll-call votes | While the Legislature sits, in a special session, and for 14 days after adjournment | 15 minutes |
-| Large contribution notices | The days between the cut-off of the last report before an election and the election (2026: July 21–August 10 and October 20–November 2), and the matching period before a special election | 15 minutes |
+| Large contribution notices | The days between the cut-off of the last report before an election and the election (2026: July 21–August 10 and October 20–November 2) | 15 minutes in a window; 1 hour otherwise |
 | Newly posted campaign reports (the filing lists) | From 8 a.m. Central the day after a report is due | 15 minutes |
 | Legislator roster | None | 4 hours |
 | Lobbying | None | 1 hour |
@@ -536,8 +536,8 @@ pre-election report through the day before the election; for 2026 that is July 2
 | --- | --- |
 | What we hold | 804 notices, filing year 2026 only, the newest received December 9, 2026 |
 | Official source | The Board’s notice download |
-| How often we check | Every 15 minutes all year, because a special election can open a notice period in any month. Reread weekly for corrections |
-| Target | 15 minutes. The download carries no posting time, so a measured delay is a lower bound |
+| How often we check | Every 15 minutes in July, August, October and November (UTC), hourly otherwise. Reread weekly for corrections |
+| Target | 15 minutes in a release window; 1 hour otherwise. The download carries no posting time, so a measured delay is a lower bound |
 | Visible today | The committee page groups notices by the defined election periods. Notices are separate from reported totals |
 | If ballot files fail | The Board’s list is saved first. A failed ballot check keeps the prior rules for which periods apply. Both completed 2026 election files must match the [reviewed pair](../implementation/sitewide-record-refresh.md#ballot-files-for-notice-windows) before those rules can change. A changed file needs review |
 | Year change | The [2027 general calendar](https://cfb.mn.gov/pdf/calendars/2027_general_disclosure_calendar.pdf) lists no regular statewide notice periods. Check special or local calendars separately. If the feed supplies an unconfigured year, review the dates and ballot before showing a card |
@@ -616,7 +616,7 @@ before changing the ballot lookup.
 | --- | --- |
 | What we hold | 5,023 races from the November 3, 2026 general election |
 | Official source | [Secretary of State election results](https://electionresults.sos.mn.gov/) |
-| How often we check | Only during a count: every 15 minutes from election day through 2 days after, hourly through the state canvass on day 16, then daily. The 2026 general's window closes after December 31, 2026, and the check removes itself |
+| How often we check | Daily, only during a count. The 2026 general's window closes after December 31, 2026, and the check removes itself |
 | Visible today | Results on alethical.ai and the November candidate lookup on alethical.com |
 | Stops for a person | Anything that changes races or candidacies fails without publishing. No winner is certified automatically |
 | Year change | Each election has its own window |
