@@ -269,9 +269,9 @@ an unavailable source is not a no-match result.
   spending by outside groups by contest, committees (each opening its members' accounts;
   a current member with none held reads "No current committee assignments on record", as
   on a new Legislature's first days before its committee seats are posted),
-  chief-authored bills with held summaries, 20 a page using that list's own count, and
-  related records as two-line links. A session with none says "No chief-authored bills with
-  summaries are available for this session". Media buys follows Campaign finance.
+  all held chief-authored bills for the session, 20 a page using that list's own count,
+  and related records as two-line links. A session with none says "No chief-authored bills
+  are available for this session". Media buys follows Campaign finance.
 - **Candidate profile (`/candidates/:id`)**: the held candidacy facts, the election and its
   result, and confirmed related records. The office and district print once each, as on
   People. Campaign finance and the header figures read only accounts confirmed for
@@ -543,8 +543,8 @@ an unavailable source is not a no-match result.
   "Minimum is more than maximum", and both keep the last valid results. Recipients whose
   totals are withheld are left out of a range and counted under the count line. Opened with no
   earlier page, it returns to Campaign money.
-- **Legislation (`/bills`)**: bills searched by words or number, with Session, Chamber and
-  Status menus, 20 a page. The Session menu lists the sessions the server holds, the
+- **Saved bill lists (`/bills` with filters)**: bills searched by words or number, with
+  Session, Chamber and Status menus, 20 a page. The Session menu lists the sessions the server holds, the
   current one first; with 1 session held it shows 1 option. A new Legislature holds no
   bills until its first are filed; with nothing searched or filtered, its list reads "No
   2027–28 bills yet" with "New bills show here as soon as we collect them" and a "See
@@ -552,7 +552,13 @@ an unavailable source is not a no-match result.
   still reads "No matching records", and a failed load still reads "Couldn’t load
   results". Until the new Legislature holds a matching bill, bill suggestions under the
   search box come from the 2025–26 regular session, each opening its own bill.
-- **Legislation research (`/research/bills`)**: Overview names the session once ("Session
+  The **Bills** tab in **Legislation**, saved bill searches and legislator bill lists
+  include held bills as soon as we collect them. Without a current summary, a row uses
+  the Legislature's short description when available, says "Summary unavailable" and
+  links to the "Official bill page" when the
+  source address is held. Bill suggestions show the same description and summary status.
+- **Legislation research (`/research/bills`)**: Open it from Dashboard or by visiting
+  `/bills` without filters. Overview names the session once ("Session
   2025–26") above Bills (with House and Senate links), Recorded roll calls and Committees with
   rosters, each summed over every held session, so a figure matches the unfiltered count on its
   tab; report eligibility never changes a count. Tabs carry only the page the reader entered

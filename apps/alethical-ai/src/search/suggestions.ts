@@ -1,6 +1,11 @@
 import { registerKindLabel } from '@alethical/shared/committeeMoneyShared';
 
 import { hrefFor, isBuilt, type RouteName } from '../routes';
+import {
+  listedBillHeading,
+  SUMMARY_UNAVAILABLE,
+  type BillListPresentation,
+} from '../pages/legislationRecords';
 
 /** 1 row in the suggestion panel (Search Suggestions drawing). */
 export interface Suggestion {
@@ -54,12 +59,11 @@ interface MoneyGroup {
   results: MoneyResult[];
 }
 
-interface BillRow {
+interface BillRow extends BillListPresentation {
   id: string;
   file_type?: string | null;
   file_number?: number | null;
   title?: string | null;
-  ai_analysis?: { short_title?: string | null } | null;
   current_status?: string | null;
 }
 
@@ -174,8 +178,12 @@ export function suggestionGroups(answer: SuggestionsAnswer, limit = 3): Suggesti
     add(
       'bills',
       {
-        name: bill.ai_analysis?.short_title || code || bill.id,
-        context: join(billSession(bill.id), bill.file_type ? CHAMBERS[bill.file_type] : null),
+        name: listedBillHeading(bill, code || bill.id),
+        context: join(
+          billSession(bill.id),
+          bill.file_type ? CHAMBERS[bill.file_type] : null,
+          bill.summary_available === false ? SUMMARY_UNAVAILABLE : null,
+        ),
         code,
       },
       linked('bill', { id: bill.id }),

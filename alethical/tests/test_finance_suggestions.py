@@ -145,6 +145,20 @@ def test_a_new_legislature_keeps_the_last_ones_bills_findable(  # noqa: F811
     assert [bill["id"] for bill in data["data"]["bills"]] == ["94-2025-SF1832"]
 
 
+def test_bill_suggestions_include_an_official_description_when_no_summary_is_held(
+    finance_api,
+):
+    response = finance_api.get(
+        SUGGEST, params={"q": "HF 9901", "request_id": "unavailable"}
+    )
+    assert response.status_code == 200
+    rows = response.json()["data"]["bills"]
+    assert [row["id"] for row in rows] == ["94-2025-HF9901"]
+    assert rows[0]["description"] == "Fixture bill with no RAG chunks"
+    assert rows[0]["summary_available"] is False
+    assert rows[0]["ai_analysis"] is None
+
+
 @pytest.mark.parametrize("column", ["title", "short_title", "description"])
 def test_bill_suggestions_match_literal_fragments_without_expanding_typos(
     finance_api, finance_db, column

@@ -86,6 +86,10 @@ description, and bill-text excerpts. A fixed public vocabulary then groups relat
 labels: for example, `property tax`, `income tax`, and `sales and use tax` all appear
 under **Taxation**. These are Alethical classifications, not official Legislature labels.
 
+An **Issue** filter only includes bills with labels from a current summary. To find
+newly collected bills that may still need labels, clear the Issue filter and search by
+bill number or official wording.
+
 - Tap the **✕** on any tag to drop just that one filter — the rest stay put.
 - **Clear all** wipes them all in one go (your chosen session stays).
 
@@ -125,6 +129,9 @@ Above the list you always see:
   you can always get to the real thing. If you want the legal wording of a bill, open the
   bill and use that section, or follow the source link to the Legislature's own site
   (revisor.mn.gov).
+- **Summary unavailable** appears when the bill has no current summary. The card uses the
+  Legislature's short description as its headline when available and links to the
+  **Official bill page**. You can still find and open the bill as soon as we collect it.
 - **An "OMNIBUS" tag** when the bill is one of the big bundled bills.
 - **Chief author** — the lead legislator, clickable to their profile.
 - **The latest action and its date** — e.g. "Referred to Ways and Means · Mar 12, 2026".

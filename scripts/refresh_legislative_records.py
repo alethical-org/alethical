@@ -34,6 +34,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--after-key")
     parser.add_argument("--bill-key", action="append", default=[])
     parser.add_argument("--sweep-limit", type=int, default=100)
+    parser.add_argument(
+        "--roster-finding",
+        action="store_true",
+        help="Print only the bounded service-end finding retained by the roster scheduler",
+    )
     args = parser.parse_args(argv)
     if args.sweep_limit < 0:
         parser.error("--sweep-limit cannot be negative")
@@ -52,9 +57,11 @@ def main(argv: list[str] | None = None) -> int:
             )
             failed = bool(report["failed"])
         elif args.kind == "roster":
-            report = refresh_roster(
-                engine, session_code=args.session_code, target=args.target
-            )
+            # Keep collector diagnostics out of the scheduler's JSON.
+            with redirect_stdout(sys.stderr):
+                report = refresh_roster(
+                    engine, session_code=args.session_code, target=args.target
+                )
             # Before a new legislature takes office there is nothing to do; after,
             # each follow-on step reports for itself and any failure fails the run.
             service = report.get("service") or {}
@@ -71,6 +78,17 @@ def main(argv: list[str] | None = None) -> int:
                 or bio.get("source_errors")
                 or bio.get("no_profile_url")
             )
+            # An unresolved date can be a continuing term or an official record
+            # without an exact end. Only an unreadable source fails the check.
+            report["needs_review"] = {
+                f"service_end_{key}": service_end[key]
+                for key in ("fetch_errors", "no_single_match", "no_exact_end")
+                if service_end.get(key)
+            }
+            if "service_end" in (report.get("stage_errors") or {}):
+                report["needs_review"]["service_end_failed"] = 1
+            if args.roster_finding:
+                report = {"needs_review": report["needs_review"]}
         else:
             # Keep collector diagnostics away from the retained JSON finding.
             with redirect_stdout(sys.stderr):

@@ -733,3 +733,40 @@ def test_roster_command_waits_without_failing_before_take_office(monkeypatch):
         )
         == 0
     )
+
+
+@pytest.mark.parametrize("fetch_errors, expected_exit", [(0, 0), (1, 1)])
+def test_roster_keeps_service_end_finding_without_failing_unresolved_dates(
+    monkeypatch, capsys, fetch_errors, expected_exit
+):
+    import json
+    from alethical.pipeline import record_refresh
+    from scripts import refresh_legislative_records as command
+
+    monkeypatch.setattr(command, "database_url_for_target", lambda *_: "local")
+    monkeypatch.setattr(command, "_validated_database_target", lambda *_: None)
+    monkeypatch.setattr(command, "create_engine", lambda *_a, **_kw: Mock())
+
+    def collect(*_args, **_kwargs):
+        print("collector diagnostics")
+        return {
+            "service_end": {
+                "no_single_match": 2,
+                "no_exact_end": 1,
+                "not_yet_ended": 3,
+                "fetch_errors": fetch_errors,
+            },
+            "committees": {"profiles_without_assignments": 6},
+        }
+
+    monkeypatch.setattr(command, "refresh_roster", collect)
+    job = record_refresh.jobs(datetime(2027, 1, 4, 6, tzinfo=UTC))["roster"]
+    args = [value.format(target="local") for value in job.arguments[1:]]
+    assert job.capture_json
+    assert command.main(args) == expected_exit
+    captured = capsys.readouterr()
+    expected = {"service_end_no_single_match": 2, "service_end_no_exact_end": 1}
+    if fetch_errors:
+        expected["service_end_fetch_errors"] = fetch_errors
+    assert json.loads(captured.out) == {"needs_review": expected}
+    assert "collector diagnostics" in captured.err

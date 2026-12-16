@@ -23,6 +23,12 @@ import {
   useFinanceYears,
 } from '../parts/CampaignFinance';
 import { useRecordRead } from '../parts/recordRead';
+import { BillSummaryUnavailable } from './BillSummaryUnavailable';
+import {
+  listedBillHasSummary,
+  listedBillHeading,
+  type BillListPresentation,
+} from './legislationRecords';
 import { candidateSeat } from './seat';
 import { Link, useLocation } from '../router';
 import { returnTarget, withFrom } from '../returnContext';
@@ -71,7 +77,7 @@ interface LegislativeCommittee {
   session: string | null;
 }
 
-interface BillRow {
+interface BillRow extends BillListPresentation {
   id: string;
   file_type: string;
   file_number: number;
@@ -79,7 +85,6 @@ interface BillRow {
   current_status?: string | null;
   status_key?: string | null;
   latest_action_at?: string | null;
-  ai_analysis?: { short_title?: string | null } | null;
 }
 
 interface Session {
@@ -230,7 +235,7 @@ function Bills({ record, from }: { record: LegislatorRecord; from: string }) {
     { keepPrevious: true },
   );
   // The profile's all-held count has a different scope from this session's
-  // summarized results. Only the returned page total can determine its pages.
+  // results. Only the returned page total can determine its pages.
   const total = read.page?.total ?? null;
   const pages = total === null ? 1 : Math.max(1, Math.ceil(total / BILLS_PER_PAGE));
   const shownPage = Math.floor((read.page?.offset ?? 0) / BILLS_PER_PAGE) + 1;
@@ -269,9 +274,7 @@ function Bills({ record, from }: { record: LegislatorRecord; from: string }) {
           </Refused>
         )}
         {read.data && !read.pending && !read.failed && rows.length === 0 && total === 0 && (
-          <div className="f-empty-box">
-            No chief-authored bills with summaries are available for this session
-          </div>
+          <div className="f-empty-box">No chief-authored bills are available for this session</div>
         )}
         {rows.length > 0 && (
           <>
@@ -291,7 +294,7 @@ function Bills({ record, from }: { record: LegislatorRecord; from: string }) {
                     <span className="f-code">{billNumber(bill)}</span>
                     <span className="lg2-bill-text">
                       <span className="lg2-bill-title">
-                        {bill.ai_analysis?.short_title || billNumber(bill)}
+                        {listedBillHeading(bill, billNumber(bill))}
                       </span>
                       <span className="lg2-muted f-num">
                         {[statusLabel(bill.status_key, bill.current_status), date]
@@ -310,6 +313,9 @@ function Bills({ record, from }: { record: LegislatorRecord; from: string }) {
                       </Link>
                     ) : (
                       <div className="lg2-bill">{body}</div>
+                    )}
+                    {!listedBillHasSummary(bill) && (
+                      <BillSummaryUnavailable officialUrl={bill.official_url} />
                     )}
                   </li>
                 );

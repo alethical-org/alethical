@@ -137,6 +137,56 @@ vi.mock('../../components/billDetail/VotesTab', () => ({
 }));
 import { BillDetailWebScreen } from '../../screens/redesign/BillDetailWebScreen';
 
+it.each([
+  [
+    { short_title: 'New bill heading', summary: 'Current summary.' },
+    'Official description.',
+    'New bill heading',
+  ],
+  [
+    { short_title: 'Stale bill heading', summary: ' ' },
+    'Official description.',
+    'Official description.',
+  ],
+  [{ short_title: ' ', summary: 'Current summary.' }, 'Official words.', 'Official words.'],
+  [null, 'Official description.', 'Official description.'],
+  [null, null, 'HF 719'],
+])(
+  'renders the right first client heading from the served detail',
+  async (analysis, description, heading) => {
+    const payload = {
+      ...detail,
+      title: 'A long statutory title',
+      description,
+      ai_analysis: analysis,
+    };
+    document.body.innerHTML = renderPageData([{ key: ['bill', id], payload, validatedAgeMs: 0 }]);
+    resetSeededPayloadsForTests();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
+    const client = createAppQueryClient();
+    const node = document.createElement('div');
+    document.body.append(node);
+    const root = createRoot(node);
+    try {
+      await act(async () =>
+        root.render(
+          <QueryClientProvider client={client}>
+            <BillDetailWebScreen />
+          </QueryClientProvider>,
+        ),
+      );
+      expect(node.querySelector('h1')?.textContent).toBe(heading);
+      expect(node.querySelector('h1')?.getAttribute('aria-label')).toBeNull();
+    } finally {
+      act(() => root.unmount());
+      client.clear();
+    }
+  },
+);
+
 it('keeps loaded history through a long failed refresh and recovers on retry', async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-10-23T03:00:00Z'));
@@ -171,7 +221,7 @@ it('keeps loaded history through a long failed refresh and recovers on retry', a
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10);
     });
-    expect(node.textContent).toContain('Bill title');
+    expect(node.querySelector('h1')?.textContent).toBe('HF 719');
     expect(node.textContent).toContain('roll-old');
     expect(node.querySelector('[role="alert"]')?.textContent).toContain('refresh');
     const retry = node.querySelector('[role="button"]') as HTMLElement;
@@ -197,7 +247,7 @@ it('keeps loaded history through a long failed refresh and recovers on retry', a
       await vi.advanceTimersByTimeAsync(7 * 24 * 60 * 60_000);
     });
     expect(vi.mocked(fetch)).toHaveBeenCalledTimes(callsAfterTimeout);
-    expect(node.textContent).toContain('Bill title');
+    expect(node.querySelector('h1')?.textContent).toBe('HF 719');
     expect(node.textContent).toContain('roll-old');
     pending.splice(0); // Timed-out transport attempts cannot deliver a later response.
     await act(async () => (node.querySelector('[role="button"]') as HTMLElement).click());

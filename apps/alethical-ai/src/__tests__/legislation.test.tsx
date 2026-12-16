@@ -436,6 +436,9 @@ describe('Legislation', () => {
             id: '94-2025-HF9',
             file_type: 'HF',
             file_number: 9,
+            description: 'Official description for the House bill',
+            official_url: 'https://www.revisor.mn.gov/bills/94/2025/0/HF/9/versions/1/',
+            summary_available: false,
             ai_analysis: null,
           },
         ],
@@ -457,8 +460,16 @@ describe('Legislation', () => {
     const meta = rows[0].querySelector('.lg-row-meta')?.textContent;
     // Each dot ends its line, so the date never starts a phone line with one.
     expect(meta).toBe('2025–26\u00a0· Senate\u00a0· Signed into Law\u00a0· May\u00a017,\u00a02026');
-    // No plain-language title: the bill's number, never its legal title.
-    expect(rows[1].querySelector('.lg-row-title')?.textContent).toBe('HF 9');
+    expect(rows[1].querySelector('.lg-row-title')?.textContent).toBe(
+      'Official description for the House bill',
+    );
+    const unavailable = rows[1].closest('li')!.querySelector('.f-bill-summary-unavailable')!;
+    expect(unavailable.textContent).toContain('Summary unavailable');
+    expect(unavailable.querySelector('a')?.getAttribute('href')).toBe(
+      'https://www.revisor.mn.gov/bills/94/2025/0/HF/9/',
+    );
+    expect(rows[1].querySelector('a')).toBeNull();
+    expect(rows[1].getAttribute('href')).toBe('/bills/94-2025-HF9?from=%2Fbills');
     expect(text()).toContain('Page 1 of 201');
     expect(text()).not.toContain('Clear all');
   });
@@ -576,6 +587,34 @@ describe('Legislation', () => {
     await act(async () => previous.click());
     await settle();
     expect(window.location.search).toContain('session=94-2025-regular');
+  });
+
+  it('replaces the new-Legislature empty state with its first bill before a summary exists', async () => {
+    const bill = {
+      id: '95-2027-SF2483',
+      file_type: 'SF',
+      file_number: 2483,
+      description: 'Local road funding modified.',
+      official_url: 'https://www.revisor.mn.gov/bills/95/2027/0/SF/2483/',
+      summary_available: false,
+      ai_analysis: null,
+    };
+    await renderLegislation('/bills', () => json([bill], 200, { total: 1 }), [
+      {
+        slug: '95-2027-regular',
+        name: '95th Legislature (2027 - 2028) Regular Session',
+        is_current: true,
+        session_number: 95,
+        year_start: 2027,
+        year_end: 2028,
+      },
+    ]);
+    expect(text()).toContain('1 bill · 2027–28 session');
+    expect(text()).not.toContain('No 2027–28 bills yet');
+    const row = container.querySelector('.lg-row')!;
+    expect(row.getAttribute('href')).toBe('/bills/95-2027-SF2483?from=%2Fbills');
+    expect(row.querySelector('.lg-row-title')?.textContent).toBe(bill.description);
+    expect(row.closest('li')!.textContent).toContain('Summary unavailable');
   });
 
   it('returns an out-of-range page to held bills without saying there are none', async () => {

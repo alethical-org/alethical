@@ -87,6 +87,29 @@ function withEveryRouteBuilt() {
 }
 
 describe('suggestionGroups', () => {
+  it('uses a collected bill’s official description and full key before a summary is available', () => {
+    const groups = suggestionGroups({
+      ...ANSWER,
+      bills: [
+        {
+          id: '95-2027-SF4138',
+          file_type: 'SF',
+          file_number: 4138,
+          description: 'Official short description',
+          summary_available: false,
+        },
+      ],
+    });
+    expect(groups.find((group) => group.id === 'bills')?.rows).toEqual([
+      {
+        name: 'Official short description',
+        context: '2027–28 · Senate · Summary unavailable',
+        code: 'SF 4138',
+        href: '/bills/95-2027-SF4138',
+      },
+    ]);
+  });
+
   it('maps the server groups to the drawing’s 5 groups, in order, with Alethical.AI links', () => {
     const spy = withEveryRouteBuilt();
     const groups = suggestionGroups(ANSWER);

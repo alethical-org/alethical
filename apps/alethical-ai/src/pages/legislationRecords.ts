@@ -24,14 +24,20 @@ export interface ServedSession {
   year_end?: number | null;
 }
 
-export interface BillListItem {
+export interface BillListPresentation {
+  description?: string | null;
+  official_url?: string | null;
+  summary_available?: boolean;
+  ai_analysis?: { short_title?: string | null; summary?: string | null } | null;
+}
+
+export interface BillListItem extends BillListPresentation {
   id: string;
   file_type?: string | null;
   file_number?: number | null;
   current_status?: string | null;
   status_key?: string | null;
   latest_action_at?: string | null;
-  ai_analysis?: { short_title?: string | null } | null;
 }
 
 export interface Sponsor {
@@ -190,6 +196,21 @@ export function billCode(
  * (docs/architecture/alethical-ai-architecture.md §2). */
 export function billHeading(shortTitle: string | null | undefined, code: string | null): string {
   return shortTitle?.trim() || code || '';
+}
+
+export const SUMMARY_UNAVAILABLE = 'Summary unavailable';
+
+export function listedBillHeading(bill: BillListPresentation, code: string | null): string {
+  return billHeading(bill.ai_analysis?.short_title?.trim() || bill.description, code);
+}
+
+export function listedBillHasSummary(bill: BillListPresentation): boolean {
+  // Compact rows carry a flag. Full reads carry the plain-language summary.
+  // The short-title fallback also supports compact responses from the old API.
+  return (
+    bill.summary_available ??
+    Boolean(bill.ai_analysis?.summary?.trim() || bill.ai_analysis?.short_title?.trim())
+  );
 }
 
 const FILE_CHAMBER: Record<string, 'House' | 'Senate'> = {

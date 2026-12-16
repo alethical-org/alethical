@@ -726,6 +726,7 @@ Response fields for `view=cards` (`BillListItem`, `alethical/api/schemas.py`):
 - bill id
 - bill number
 - title
+- official short description when held
 - current status
 - latest action date
 - chief sponsor preview
@@ -743,11 +744,12 @@ Response fields for `view=directory`:
 - bill id
 - current status and status key
 - special-session identity when applicable
-- plain-language short title
+- plain-language short title, official short description and official URL when held
+- `summary_available` for the current plain-language summary
 
 The directory also accepts `file_type`, `file_number` and `latest_action_at` in the comma-separated `include` parameter. It returns only the requested extra fields.
 
-Both list views return the exact whole-filter `page.total`, including a request with
+Both views include held bills without a current summary. They return the exact whole-filter `page.total`, including a request with
 `limit=0` or an offset beyond the last result.
 
 #### `GET /api/v1/bills/{bill_id}`
@@ -885,7 +887,7 @@ Optional includes:
 
 Purpose:
 
-- distinct sponsored bills for legislator profile, with a current summary
+- distinct sponsored bills for legislator profile, including those without a current summary
 
 Filters:
 
@@ -902,8 +904,7 @@ an empty page or a `limit=0` request. A bill appears once even when the member i
 named in both chambers' source lists. Profile bill lists use this total for their
 count and pagination. The profile's `stats.chief_bill_count` and
 `stats.total_bill_count` remain separate counts of all held chief/co-authorship,
-across sessions and including bills without a current summary; they are not the
-denominator for this list. A zero list total does not mean no authorship is held.
+across sessions. A zero list total can sit beside authorship held for another session.
 
 #### `GET /api/v1/legislators/{legislator_id}/votes`
 
@@ -2618,7 +2619,7 @@ Purpose:
 
 - tracked bills screen
 
-The shipped endpoint returns **every** bill the user tracks, in one page, newest-tracked first (`tracked_bills_stmt` in `alethical/db/models.py` orders by `tracked_bill.created_at DESC, id DESC`). Two things this deliberately does not do, both since [#1007](https://github.com/alethical-org/alethical/issues/1007): it does not order by the bill's own latest action (useful, but it reshuffles as the Legislature acts), and it does not gate on `Bill.has_current_summary` the way the browse and search statements do — a bill the reader saved appears whether or not we have written its AI summary yet.
+The shipped endpoint returns **every** bill the user tracks, in one page, newest-tracked first (`tracked_bills_stmt` in `alethical/db/models.py` orders by `tracked_bill.created_at DESC, id DESC`). The order stays stable as the Legislature acts. A bill the reader saved appears whether or not we have written its AI summary yet ([#1007](https://github.com/alethical-org/alethical/issues/1007)). Search and browse also include held bills without summaries.
 
 "What changed since you last looked" is no longer a gap here — it shipped as [#1009](https://github.com/alethical-org/alethical/issues/1009), but as a client-side grouping rather than a server-side order. The response is unchanged; the frontend compares each bill's own actions against the reader's previous visit (`changesSince` in `apps/frontend/src/lib/billDetail.ts`) and groups the page itself. The one piece the server owns is the comparison point, below.
 
