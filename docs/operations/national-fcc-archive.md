@@ -148,6 +148,13 @@ because a full-inventory build needs about 25 GB of scratch space at its peak.
    for and keeps its current copy when the active release has another format. Withdraw by
    activating the previous release the same way.
 
+Automatic activation leaves the last verified search in place if the filing or
+saved PDF count falls, either coverage date moves backward, or the counts do
+not reconcile. Check the stored inputs and inventory days before retrying.
+An intentional rollback still requires the exact current and previous releases.
+Changes in individual filings can offset each other, so totals alone cannot
+establish that each filing was kept.
+
 The **Publish the Alethical.AI national FCC search** workflow runs `release` at 05:41 and
 17:41 UTC. It computes the inputs digest first and stops, without restoring, downloading,
 building or uploading anything, when the digest equals the active release's. Any other

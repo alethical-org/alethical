@@ -597,6 +597,7 @@ def test_release_publishes_changed_inputs_even_when_the_counts_are_equal(
     assert published.release_id == activated.release
     assert published.release_id.startswith("fcc-search-")
     assert activated.from_release == "r1"
+    assert activated.automatic is True
 
 
 def test_the_first_release_has_no_active_release_to_compare(monkeypatch, tmp_path):
