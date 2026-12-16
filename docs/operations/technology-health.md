@@ -167,11 +167,15 @@ a wrong answer, bad exit, malformed message, certificate failure or timeout is n
 
 GitHub starts 2 to 4 copies of this workflow for 1 requesting check. A claim job
 holding no production secret (`scripts/pillow_runtime_claim.py`) lets only the
-first copy probe production; later copies finish without probing. The claim reads
-the run listing page by page, 30 runs a page and at most 10 pages, until its own
-run and the 10 minutes before it are in view, so a runner backlog that starts
-hundreds of newer runs before the claim job gets a runner cannot push the run out
-of its own listing; a run still absent fails closed. The requester waits for every
+first copy probe production; later copies finish without probing. Copies of 1
+request have started 1,588 s apart, and a runner backlog can start hundreds of
+newer runs before a claim job gets a runner, so the claim reads the run listing
+page by page, 30 runs a page and at most 20 pages, until its own run is in view
+and the listing reaches before the requesting check's attempt started, read from
+GitHub's record of the attempt the label names; every copy starts after that. A
+dispatched request has no such record and reads back 1 hour. A run still absent,
+a listing that runs out first, or an unreadable attempt fails closed. The
+requester waits for every
 copy, fails if any copy did not succeed, and reads the proof only from the first.
 
 The source guard distinguishes the single production renderer from 3 archived
