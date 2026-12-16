@@ -10,10 +10,14 @@ case "${1:?source job required}" in
         exit 0
         ;;
     bills-*|votes|roster|roster-discovery|election-results)
+        if pdftotext -v &>/dev/null && pdftoppm -v &>/dev/null; then exit 0; fi
         packages=(poppler-utils)
         ;;
     *)
         # FCC and any new collector keep the full tool set by default.
+        if pdftotext -v &>/dev/null && pdftoppm -v &>/dev/null && tesseract --version &>/dev/null; then
+            exit 0
+        fi
         packages=(poppler-utils tesseract-ocr)
         ;;
 esac

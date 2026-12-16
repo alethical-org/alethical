@@ -25,7 +25,8 @@ that never reports back leaves the original wait in place.
 project libraries directly. Bill, vote, roster and election results checks
 use Ubuntu’s PDF tools. FCC collection also uses text recognition. Both
 workflows use [the same installer](../../scripts/install_source_document_tools.sh)
-and only the runner’s signed Ubuntu package list. Unrelated software servers
+and skip package setup when the tools work. Otherwise they use only the
+runner’s signed Ubuntu package list. Unrelated software servers
 cannot block that step. A failed Ubuntu update or install stops the affected
 check before it writes records. Check the worker log when a request has no
 collection start.

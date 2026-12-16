@@ -201,3 +201,23 @@ def test_document_tool_install_isolated_from_vendor_lists(tmp_path, job, package
     )
     assert failed.returncode == 100
     assert "install" not in failed.stdout
+
+
+@pytest.mark.parametrize(("job", "needs_ocr"), [("votes", False), ("fcc", True)])
+def test_worker_with_required_tools_needs_no_package_service(tmp_path, job, needs_ocr):
+    script = ROOT / "scripts/install_source_document_tools.sh"
+    for binary in ("pdftotext", "pdftoppm"):
+        (tmp_path / binary).symlink_to("/usr/bin/true")
+
+    def run():
+        return subprocess.run(
+            ["/bin/bash", script, job],
+            env={"PATH": str(tmp_path)},
+            capture_output=True,
+            text=True,
+        )
+
+    if needs_ocr:
+        assert run().returncode != 0
+        (tmp_path / "tesseract").symlink_to("/usr/bin/true")
+    assert run().returncode == 0
