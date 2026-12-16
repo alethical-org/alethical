@@ -38,6 +38,11 @@ def test_only_first_named_app_dispatches_skip_main_planning(jobs):
         "source-clearing",
         "bills-0952027",
     } <= set(admitted)
+    for name in admitted:
+        if re.fullmatch(r"bills-\d+", name):
+            code = name.removeprefix("bills-")
+            assert f"bills-discovery-{code}" in admitted
+            assert f"bills-backdated-discovery-{code}" in admitted
     assert "fcc" not in admitted
     assert all(re.fullmatch(r"[a-z0-9-]+", name) for name in admitted)
 

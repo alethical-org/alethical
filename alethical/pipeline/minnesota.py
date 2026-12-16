@@ -683,6 +683,7 @@ def discover_recent_action_bills(
         raise ValueError("Action discovery requires a bounded date window")
     found: dict[str, BillSearchResult] = {}
     for chamber in ("House", "Senate"):
+        view: dict[str, BillSearchResult] = {}
         pending = [(start, end)]
         while pending:
             left, right = pending.pop()
@@ -716,7 +717,7 @@ def discover_recent_action_bills(
                 continue
             for item in rows:
                 match = re.fullmatch(
-                    r"https://api\.revisor\.mn\.gov/bills/v1/(\d+)/(\d{4})/(\d+)/(HF|SF)/(\d+)/",
+                    r"https://api\.revisor\.mn\.gov/bills/v1/(\d+)/(\d{4})/(\d+)/(HF|SF|HR|SR|HC|SC)/(\d+)/",
                     item.status_xml_uri,
                 )
                 if (
@@ -733,16 +734,40 @@ def discover_recent_action_bills(
                     )
                 mapped_code = f"{int(match[3])}{int(match[1]):02d}{match[2]}"
                 session_definition(mapped_code)
+                # Both dated searches mix resolutions with bills (e.g. HR 1
+                # on June 9, 2025). Count them toward the response cap, but
+                # keep the same HF/SF scope as full bill reconciliation.
+                if item.file_type in {"HR", "SR", "HC", "SC"}:
+                    expected = (
+                        "https://www.revisor.mn.gov/bills/"
+                        + item.status_xml_uri.split("/bills/v1/")[1]
+                        + "versions/latest/"
+                    )
+                    if item.latest_text_html_uri != expected:
+                        raise MinnesotaIngestionError(
+                            "Action discovery returned an invalid official bill identity"
+                        )
+                    continue
                 item = replace(
                     item,
                     chamber="House" if item.file_type == "HF" else "Senate",
                     session_code=mapped_code,
                 )
+                if view.setdefault(item.bill_key, item) != item:
+                    raise MinnesotaIngestionError(
+                        "Rows in one chamber disagree on a bill identity"
+                    )
                 previous = found.get(item.bill_key)
                 if previous is not None and previous != item:
-                    raise MinnesotaIngestionError(
-                        "Chamber action searches disagree on a bill identity"
-                    )
+                    # The House and Senate write their own descriptions.
+                    # Prefer the originating chamber, exactly as in a full
+                    # inventory. No other identity difference is acceptable.
+                    if replace(previous, description=item.description) != item:
+                        raise MinnesotaIngestionError(
+                            "Chamber action searches disagree on a bill identity"
+                        )
+                    if chamber != item.chamber:
+                        continue
                 found[item.bill_key] = item
     return sorted(found.values(), key=lambda item: item.bill_key)
 

@@ -629,3 +629,29 @@ def test_cached_committee_comparisons_do_not_expand_network_or_time_budget():
     assert args[args.index("--recheck-requests") + 1] == "10"
     assert args[args.index("--recheck-seconds") + 1] == "120"
     assert args[args.index("--recheck-limit") + 1] == "20"
+
+
+def test_special_session_has_its_own_dated_search_through_follow_up():
+    for instant in (
+        datetime(2025, 6, 9, 5, tzinfo=UTC),
+        datetime(2025, 6, 25, 4, 59, tzinfo=UTC),
+    ):
+        jobs = runner.jobs(instant)
+        for prefix, interval in (
+            ("bills-discovery-", timedelta(minutes=5)),
+            ("bills-backdated-discovery-", timedelta(days=1)),
+        ):
+            special = jobs[prefix + "1942025"]
+            assert (
+                special.arguments[special.arguments.index("--session-code") + 1]
+                == "1942025"
+            )
+            assert special.interval == interval
+            assert special.lane == jobs[prefix + "0942026"].lane == "legislative"
+    after = runner.jobs(datetime(2025, 6, 25, 5, tzinfo=UTC))
+    assert "bills-discovery-1942025" not in after
+    assert "bills-backdated-discovery-1942025" not in after
+    assert after["bills-1942025"].interval == timedelta(days=7)
+    assert "bills-discovery-1942025" not in runner.jobs(
+        datetime(2025, 6, 9, 4, 59, tzinfo=UTC)
+    )

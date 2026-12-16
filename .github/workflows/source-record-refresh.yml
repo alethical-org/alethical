@@ -33,8 +33,8 @@ jobs:
           !inputs.verify &&
           contains(fromJSON('[
             "bills-0942026", "bills-0952027", "bills-1942025",
-            "bills-backdated-discovery-0942026", "bills-backdated-discovery-0952027",
-            "bills-discovery-0942026", "bills-discovery-0952027",
+            "bills-backdated-discovery-0942026", "bills-backdated-discovery-0952027", "bills-backdated-discovery-1942025",
+            "bills-discovery-0942026", "bills-discovery-0952027", "bills-discovery-1942025",
             "campaign-completion", "campaign-discovery", "campaign-money", "campaign-rechecks", "campaign-release",
             "candidates", "donor-proof-preparation", "election-results",
             "filing-dates", "filing-dates-recent", "lobbying", "lobbying-discovery",

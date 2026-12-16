@@ -86,3 +86,96 @@ def test_unknown_session_in_action_response_is_not_filed_under_current_session(
         source.discover_recent_action_bills(
             None, session_code="0942026", start=date(2026, 5, 1), end=date(2026, 5, 1)
         )
+
+
+@pytest.mark.parametrize("kind", ["HR", "SR", "HC", "SC"])
+def test_daily_resolution_does_not_hide_special_session_bills(monkeypatch, kind):
+    def special(n, file_type):
+        return xml(n, file_type).replace("/94/2026/0/", "/94/2025/1/")
+
+    def fetch(_, url):
+        chamber = parse_qs(urlsplit(url).query)["body"][0]
+        return body(special(1, kind), special(1, "HF" if chamber == "House" else "SF"))
+
+    monkeypatch.setattr(source, "fetch_text", fetch)
+    day = date(2025, 6, 9)
+    items = source.discover_recent_action_bills(
+        None, session_code="1942025", start=day, end=day
+    )
+    assert {(i.session_code, i.file_type, i.file_number) for i in items} == {
+        ("1942025", "HF", 1),
+        ("1942025", "SF", 1),
+    }
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        xml(1, "HR").replace("/HR/1/", "/HF/1/"),
+        xml(1, "SR").replace("/SR/1/versions/", "/SF/1/versions/"),
+        xml(1, "ZZ"),
+    ],
+)
+def test_unknown_or_mismatched_resolution_still_fails(monkeypatch, row):
+    monkeypatch.setattr(source, "fetch_text", lambda *args: body(xml(2), row))
+    day = date(2026, 5, 1)
+    with pytest.raises(
+        source.MinnesotaIngestionError, match="invalid official bill identity"
+    ):
+        source.discover_recent_action_bills(
+            None, session_code="0942026", start=day, end=day
+        )
+
+
+def test_chamber_specific_descriptions_use_originating_chamber(monkeypatch):
+    def fetch(_, url):
+        chamber = parse_qs(urlsplit(url).query)["body"][0]
+        return body(xml(1), xml(1, "SF")).replace("Same wording", chamber)
+
+    monkeypatch.setattr(source, "fetch_text", fetch)
+    day = date(2026, 5, 1)
+    items = source.discover_recent_action_bills(
+        None, session_code="0942026", start=day, end=day
+    )
+    assert {i.file_type: i.description for i in items} == {
+        "HF": "House",
+        "SF": "Senate",
+    }
+
+
+def test_real_identity_disagreement_is_not_a_wording_difference(monkeypatch):
+    def fetch(_, url):
+        if parse_qs(urlsplit(url).query)["body"] == ["Senate"]:
+            return body(xml(1).replace("versions/latest/", "versions/other/"))
+        return body(xml(1))
+
+    monkeypatch.setattr(source, "fetch_text", fetch)
+    day = date(2026, 5, 1)
+    with pytest.raises(source.MinnesotaIngestionError, match="disagree"):
+        source.discover_recent_action_bills(
+            None, session_code="0942026", start=day, end=day
+        )
+
+
+def test_conflicting_rows_in_one_view_are_not_chamber_differences(monkeypatch):
+    def fetch(_, url):
+        if parse_qs(urlsplit(url).query)["body"] == ["House"]:
+            return body(xml(1))
+        return body(xml(1).replace("Same wording", "Other"), xml(1))
+
+    monkeypatch.setattr(source, "fetch_text", fetch)
+    day = date(2026, 5, 1)
+    with pytest.raises(source.MinnesotaIngestionError, match="disagree"):
+        source.discover_recent_action_bills(
+            None, session_code="0942026", start=day, end=day
+        )
+
+
+def test_regular_adjournment_concurrent_resolution_keeps_house_bill(monkeypatch):
+    # Minnesota House search, May 14-19, 2025. The bill search also lists HC 2.
+    response = body(xml(2, "HC"), xml(2)).replace("/94/2026/0/", "/94/2025/0/")
+    monkeypatch.setattr(source, "fetch_text", lambda *a: response)
+    rows = source.discover_recent_action_bills(
+        None, session_code="0942025", start=date(2025, 5, 14), end=date(2025, 5, 19)
+    )
+    assert [(row.file_type, row.file_number) for row in rows] == [("HF", 2)]

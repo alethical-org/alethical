@@ -321,50 +321,62 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
             int(item[0][-4:]),
         ),
     )
-    definitions.append(
-        RefreshJob(
-            f"bills-discovery-{current_code}",
-            timedelta(minutes=5)
-            if session_refresh_interval(current_code, mn_date) <= timedelta(hours=4)
-            else timedelta(minutes=15),
-            timedelta(minutes=30),
-            (
-                "scripts/discover_legislative_records.py",
-                "--target",
-                "{target}",
-                "--session-code",
-                current_code,
-            ),
-            "https://www.revisor.mn.gov/bills/",
-            "Refresh dated actions from both chambers in a finite recent window, up to 25 bills per turn",
-            capture_json=True,
-            review_exit=2,
-            lane="legislative",
-            priority=5,
-        )
+    # A regular-session dated search omits special-session actions.
+    # Give each reviewed special sitting and its 14-day follow-up the
+    # same fast and backdated searches, with separate saved progress.
+    discovery_codes = [current_code]
+    discovery_codes.extend(
+        code
+        for code, definition in by_slug.values()
+        if definition.session_type == "special"
+        and session_refresh_interval(code, mn_date) <= timedelta(hours=4)
     )
-    definitions.append(
-        RefreshJob(
-            f"bills-backdated-discovery-{current_code}",
-            timedelta(days=1),
-            timedelta(minutes=30),
-            (
-                "scripts/discover_legislative_records.py",
-                "--target",
-                "{target}",
-                "--session-code",
-                current_code,
-                "--lookback-days",
-                "14",
-            ),
-            "https://www.revisor.mn.gov/bills/status_search.php",
-            "Reconcile a finite 14-day dated-action window for delayed publication",
-            capture_json=True,
-            review_exit=2,
-            lane="legislative",
-            priority=1,
+    for discovery_code in discovery_codes:
+        definitions.append(
+            RefreshJob(
+                f"bills-discovery-{discovery_code}",
+                timedelta(minutes=5)
+                if session_refresh_interval(discovery_code, mn_date)
+                <= timedelta(hours=4)
+                else timedelta(minutes=15),
+                timedelta(minutes=30),
+                (
+                    "scripts/discover_legislative_records.py",
+                    "--target",
+                    "{target}",
+                    "--session-code",
+                    discovery_code,
+                ),
+                "https://www.revisor.mn.gov/bills/",
+                "Refresh dated actions from both chambers in a finite recent window, up to 25 bills per turn",
+                capture_json=True,
+                review_exit=2,
+                lane="legislative",
+                priority=5,
+            )
         )
-    )
+        definitions.append(
+            RefreshJob(
+                f"bills-backdated-discovery-{discovery_code}",
+                timedelta(days=1),
+                timedelta(minutes=30),
+                (
+                    "scripts/discover_legislative_records.py",
+                    "--target",
+                    "{target}",
+                    "--session-code",
+                    discovery_code,
+                    "--lookback-days",
+                    "14",
+                ),
+                "https://www.revisor.mn.gov/bills/status_search.php",
+                "Reconcile a finite 14-day dated-action window for delayed publication",
+                capture_json=True,
+                review_exit=2,
+                lane="legislative",
+                priority=1,
+            )
+        )
     # Members take office on the first Monday in January, about a week before
     # the session convenes, so the roster follows the newest legislature that
     # has taken office in Minnesota rather than the newest session that began.
