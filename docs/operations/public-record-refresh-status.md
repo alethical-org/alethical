@@ -348,7 +348,10 @@ their own file. A payment can be visible before it has been compared with a
 report. Each turn compares up to 10 committee-years. A full check can take
 more than 2 days. A changed file, new totals or a change to how we read
 reports can restart the affected checks. Only checks for the exact inputs
-count. Unchanged downloads do not restart them.
+count. Unchanged downloads do not restart them. After a replacement, start
+after the last committee and year checked, then wrap to the beginning.
+Only the place in line carries over. Every check must pass again for the
+new inputs before the file can be marked complete.
 
 | | |
 | --- | --- |

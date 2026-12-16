@@ -307,3 +307,98 @@ def test_evidence_storage_failure_keeps_committed_verdict_but_not_cursor_complet
         refresh.state_get(db, "money_recheck_progress:contributions")["completed"] == 0
     )
     assert refresh.state_get(db, refresh.RECHECK_PENDING_KEY)
+
+
+def test_replaced_payments_rotate_without_inheriting_one_verdict(
+    db, prepared, board, store
+):
+    options, _, calls = prepared
+    before = batches.run_recheck_batch(db, limit=1, **options)
+    assert before.ok and before.completed == 1 and before.unfinished
+    original = live(db).contributions_snapshot_id
+    board.set_rows(
+        Dataset.contributions,
+        [row.replace("250.0000", "251.0000") for row in CONTRIBUTION_ROWS],
+    )
+    assert run(db, board, store).published
+    assert live(db).contributions_snapshot_id != original
+    current = refresh.live_versions(db)
+    refresh.state_set(
+        db,
+        refresh.RECHECK_PENDING_KEY,
+        {
+            **current.as_marker(),
+            "pending_files": {"contributions": current.payment_files["contributions"]},
+        },
+    )
+
+    after = batches.run_recheck_batch(db, limit=1, **options)
+    assert after.ok and after.completed == 1 and after.unfinished
+    assert calls[1] != calls[0]  # The new file starts at the first unvisited committee.
+    remaining = batches.run_recheck_batch(db, limit=100, **options)
+    assert remaining.ok and remaining.completed == remaining.total
+    assert not remaining.unfinished
+    assert len(calls[1:]) == len(set(calls[1:])) == remaining.total
+    assert calls[-1] == calls[0]  # The new file had to redo the prior file's prefix.
+
+
+def test_inserting_earlier_keys_cannot_starve_the_queue_tail(db, prepared, monkeypatch):
+    from dataclasses import replace
+
+    options, _, calls = prepared
+    population = []
+    targets = split.targets
+
+    def evolving(*args):
+        if not population:
+            sample = targets(*args)[0]
+            population.extend(
+                replace(sample, registration_number=str(number))
+                for number in (31000, 32000, 33000)
+            )
+        return population
+
+    monkeypatch.setattr(split, "targets", evolving)
+    for number in (30999, 30998, 30997):
+        turn = batches.run_recheck_batch(db, limit=1, **options)
+        assert turn.ok and turn.completed == 1 and turn.unfinished
+        population.append(replace(population[0], registration_number=str(number)))
+    assert [reg for reg, _ in calls] == ["31000", "32000", "33000"]
+    end = batches.run_recheck_batch(db, limit=100, **options)
+    assert end.ok and not end.unfinished and end.completed == 6
+    assert len(set(calls[3:])) == 6
+
+
+def test_rotated_pass_replays_a_failed_first_item_even_after_another_change(
+    db, prepared, monkeypatch
+):
+    options, proof, calls = prepared
+    first = batches.run_recheck_batch(db, limit=1, **options)
+    assert first.ok and first.unfinished
+    key = "money_recheck_progress:contributions"
+    proof["value"] = "b" * 64
+    # Keep this test focused on one file when the reader changes.
+    refresh.state_set(
+        db, "money_check_reader_identity", {"fingerprint": proof["value"]}
+    )
+    set_state = refresh.state_set
+
+    def crash(db, name, value):
+        if name == key:
+            raise RuntimeError("interrupted after commit")
+        set_state(db, name, value)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(refresh, "state_set", crash)
+        interrupted = batches.run_recheck_batch(db, limit=1, **options)
+    assert not interrupted.ok and calls[0] != calls[1]
+    saved = refresh.state_get(db, key)
+    assert saved["completed"] == 0
+    assert saved["last_completed"] == list(calls[0])
+    proof["value"] = "c" * 64
+    refresh.state_set(
+        db, "money_check_reader_identity", {"fingerprint": proof["value"]}
+    )
+    retried = batches.run_recheck_batch(db, limit=1, **options)
+    assert retried.ok and retried.completed == 1
+    assert calls[1] == calls[2]
