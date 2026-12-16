@@ -96,6 +96,12 @@ The hosted updater marks a full totals check due at the start of each public win
 even if the Board’s report lists are down or unchanged. A running job keeps its
 place. The new request survives a run that started before the window opened.
 
+The [Board handbook](https://cfrlite.cfb.mn.gov/pdf/publications/handbooks/IE_BQ_handbook.pdf#page=39)
+also lists 5 conditional local reporting dates in 2027. The updater checks
+for new totals at 8 a.m. Central on April 15, June 15, July 27, September 22
+and October 26. These checks do not mark a particular committee as owing
+a report. Confirm the dates against each new calendar before adding a year.
+
 On dates that include legislative candidates, the updater also checks up to 4
 confirmed committees of sitting members per turn. A matching filed report and the
 Board’s summary through the same period show that 1 report is available. A separate
