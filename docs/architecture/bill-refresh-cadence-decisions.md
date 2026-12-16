@@ -233,7 +233,8 @@ through the 14-day follow-up. Keep the full, fast and daily job names together
 in the [cloud workflow](../../.github/workflows/source-record-refresh.yml).
 The weekly full check remains after the follow-up. In a December 16, 2026
 replay the special-session searches recovered the same 19 House and 27 Senate
-bills as the full inventory. House and Senate resolutions count toward the
+bills as the full inventory. House and Senate resolutions, including
+concurrent resolutions such as HC 2 in May 2025, count toward the
 response cap but stay outside the bill list. Where the 2 chambers describe a
 bill differently, use the originating chamber’s description. Conflicting
 identities or contradictory rows within one chamber still fail the check.

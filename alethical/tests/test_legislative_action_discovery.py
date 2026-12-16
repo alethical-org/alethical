@@ -88,7 +88,7 @@ def test_unknown_session_in_action_response_is_not_filed_under_current_session(
         )
 
 
-@pytest.mark.parametrize("kind", ["HR", "SR"])
+@pytest.mark.parametrize("kind", ["HR", "SR", "HC", "SC"])
 def test_daily_resolution_does_not_hide_special_session_bills(monkeypatch, kind):
     def special(n, file_type):
         return xml(n, file_type).replace("/94/2026/0/", "/94/2025/1/")
@@ -169,3 +169,13 @@ def test_conflicting_rows_in_one_view_are_not_chamber_differences(monkeypatch):
         source.discover_recent_action_bills(
             None, session_code="0942026", start=day, end=day
         )
+
+
+def test_regular_adjournment_concurrent_resolution_keeps_house_bill(monkeypatch):
+    # Minnesota House search, May 14-19, 2025. The bill search also lists HC 2.
+    response = body(xml(2, "HC"), xml(2)).replace("/94/2026/0/", "/94/2025/0/")
+    monkeypatch.setattr(source, "fetch_text", lambda *a: response)
+    rows = source.discover_recent_action_bills(
+        None, session_code="0942025", start=date(2025, 5, 14), end=date(2025, 5, 19)
+    )
+    assert [(row.file_type, row.file_number) for row in rows] == [("HF", 2)]

@@ -717,7 +717,7 @@ def discover_recent_action_bills(
                 continue
             for item in rows:
                 match = re.fullmatch(
-                    r"https://api\.revisor\.mn\.gov/bills/v1/(\d+)/(\d{4})/(\d+)/(HF|SF|HR|SR)/(\d+)/",
+                    r"https://api\.revisor\.mn\.gov/bills/v1/(\d+)/(\d{4})/(\d+)/(HF|SF|HR|SR|HC|SC)/(\d+)/",
                     item.status_xml_uri,
                 )
                 if (
@@ -737,7 +737,7 @@ def discover_recent_action_bills(
                 # Both dated searches mix resolutions with bills (e.g. HR 1
                 # on June 9, 2025). Count them toward the response cap, but
                 # keep the same HF/SF scope as full bill reconciliation.
-                if item.file_type in {"HR", "SR"}:
+                if item.file_type in {"HR", "SR", "HC", "SC"}:
                     expected = (
                         "https://www.revisor.mn.gov/bills/"
                         + item.status_xml_uri.split("/bills/v1/")[1]
