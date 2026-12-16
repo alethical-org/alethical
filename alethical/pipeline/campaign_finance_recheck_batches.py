@@ -11,6 +11,7 @@ import hashlib
 import json
 import signal
 import time
+from bisect import bisect_right
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -150,6 +151,10 @@ def inputs_still_current(db: Session, dataset: str, snapshot_id, totals_id) -> b
     )
 
 
+def _committee_year(target):
+    return target.registration_number, target.filing_year
+
+
 def run_recheck_batch(
     db: Session,
     *,
@@ -233,7 +238,7 @@ def run_recheck_batch(
     years = recheck_years()
     population = sorted(
         module.targets(db, release, totals_id, years),
-        key=lambda target: (target.registration_number, target.filing_year),
+        key=_committee_year,
     )
     report.total = len(population)
     if not population:
@@ -257,15 +262,42 @@ def run_recheck_batch(
     }
     key = f"money_recheck_progress:{dataset}"
     saved = refresh.state_get(db, key) or {}
-    cursor = int(saved.get("completed", 0)) if saved.get("identity") == identity else 0
+    # A changed file, totals, population or reader invalidates every old verdict.
+    # Keep only a scheduling bookmark so frequent replacements cannot keep sending
+    # the same first committees to the front. The new pass must still wrap and
+    # commit every committee-year once against the new identity.
+    previous = dict(saved.get("identity") or {})
+    start_after = previous.pop("start_after", None)
+    if previous == identity:
+        cursor = int(saved.get("completed", 0))
+    else:
+        cursor = 0
+        start_after = saved.get("last_completed")
     if cursor < 0 or cursor > len(population):
         raise RuntimeError("saved check progress is outside its exact population")
+    if start_after is not None:
+        # Pin the order for every turn of this pass. Older runners that do not
+        # know this order must also reject its partial proof on rollback.
+        identity["start_after"] = start_after
+        start = bisect_right(population, tuple(start_after), key=_committee_year)
+        population = population[start:] + population[:start]
+
+    def progress():
+        return {
+            "identity": identity,
+            "completed": cursor,
+            "total": len(population),
+            "last_completed": list(_committee_year(population[cursor - 1]))
+            if cursor
+            else start_after,
+        }
+
     stage_reader_identity(db, proof, record_verdict=False)
     refresh._stage_state_update(
         db,
         set_values={
             refresh.RECHECK_PENDING_KEY: marker,
-            key: {"identity": identity, "completed": cursor, "total": len(population)},
+            key: progress(),
         },
     )
     db.commit()
@@ -332,15 +364,7 @@ def run_recheck_batch(
                     cursor += 1
                     report.checked += 1
                     report.completed = cursor
-                    refresh.state_set(
-                        db,
-                        key,
-                        {
-                            "identity": identity,
-                            "completed": cursor,
-                            "total": len(population),
-                        },
-                    )
+                    refresh.state_set(db, key, progress())
                 report.requests = budget.requests
     except BatchBudgetExhausted as error:
         db.rollback()
