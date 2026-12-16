@@ -125,8 +125,11 @@ The "Last start" times in the table above are the last checks that ran before th
 **Checks resumed.** [Pull request 3171](https://github.com/alethical-org/alethical/pull/3171)
 merged at 23:18 UTC. The first check after the stop started at 23:24 UTC. Read at 00:02 UTC
 on December 16: 31 tries since the stop, of which 11 succeeded, 13 are continuing, 2
-failed, 3 stopped for review and 2 were still running. Which of them wrote to the source
-records is not yet read, so no check is marked live again here.
+failed, 3 stopped for review and 2 were still running. The bills check is live again: its
+first pass after the stop ran from 23:34 to 23:49 UTC in 3 continuing turns and updated 176
+bills in the source records (the bill cursor moved from 94-2026-SF5038 to 94-2026-SF5238,
+read at 00:02 UTC on December 16 from the bill table). The notices check completed at 23:31
+UTC, but its writes are not yet read, so it and every other check stay unmarked here.
 
 ## Targets: from official posting to readers
 
