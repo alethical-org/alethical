@@ -510,6 +510,10 @@ def test_the_same_roll_call_has_one_alert_key_across_collectors():
     body = report.packet(rows)[0]
     assert body.count(item["check"]) == 1
     assert "1 roll call needs review" in body
+    mixed = report.packet([*rows, row("zz-maps", status="failed")])[0]
+    assert "\n\n## Roll calls\n\n- 1 roll call needs review." in mixed
+    assert mixed.index("zz-maps") < mixed.index("## Roll calls")
+    assert mixed.count(item["check"]) == 1
 
     failure = deepcopy(rows[2])
     failure["status"] = "failed"

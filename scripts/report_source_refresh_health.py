@@ -522,7 +522,12 @@ def packet(report: list[dict]) -> tuple[str, str, bool]:
             if years:
                 lines.append(f"  - {label}: {', '.join(map(str, years))}.")
     if review_checks or review_overflow:
-        lines.extend(_roll_call_lines(review_checks, overflow=bool(review_overflow)))
+        # These findings belong to several checks, never to the last job.
+        lines.extend(["", "## Roll calls", ""])
+        lines.extend(
+            line.removeprefix("  ")
+            for line in _roll_call_lines(review_checks, overflow=bool(review_overflow))
+        )
         stable.append(
             ("roll-call-review", sorted(review_checks.items()), sorted(review_overflow))
         )
