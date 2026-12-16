@@ -60,9 +60,14 @@ def main() -> None:
     if args.allow_rollback and not args.publish:
         parser.error("--allow-rollback requires --publish.")
     from alethical.api.services.lobbying_donations import last_completed_year
+    from alethical.pipeline.campaign_finance_recheck import FIRST_SUPPORTED_YEAR
 
     if any(year < 2015 or year > last_completed_year() for year in args.years):
         parser.error("Choose completed years from 2015 onward.")
+    if args.publish and min(args.years) < FIRST_SUPPORTED_YEAR:
+        parser.error(
+            f"Publication starts with completed years from {FIRST_SUPPORTED_YEAR}."
+        )
     engine = create_engine(
         database_url_for_target(args.target), connect_args=NO_PREPARED_STATEMENTS
     )
