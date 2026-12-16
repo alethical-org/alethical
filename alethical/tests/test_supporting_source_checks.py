@@ -334,6 +334,24 @@ NO_SPECIAL_DATES = b"""
 """
 
 
+# Written out rather than imported, so these tests fail on a version without
+# the Library fallback for that reason and not for a missing name.
+LIBRARY_URL = "https://www.lrl.mn.gov/history/spelect"
+# The Library's page as served: its last announcement sits inside an HTML
+# comment because those special elections have been held.
+LIBRARY_PAGE = (
+    Path(__file__).parent / "fixtures" / "lrl_special_elections.html"
+).read_bytes()
+LIBRARY_ANNOUNCED = LIBRARY_PAGE.replace(
+    b"when a special election is pending.--><!--",
+    b"when a special election is pending.-->",
+).replace(b"</p>\n--><!-- -->", b"</p>\n<!-- -->")
+CAPTCHA = (
+    b"<html><head><title>Radware Captcha Page</title></head><body>"
+    b"<p>please request unblock to site.</p></body></html>"
+)
+
+
 def candidate_fetch(url):
     return {
         checks.BALLOT_HOME: b'<script src="main-ABC123.js"></script>',
@@ -527,6 +545,8 @@ def test_bot_check_page_is_reported_as_unavailable_not_quiet(bad_source):
     )
 
     def fetch(url):
+        if url == LIBRARY_URL:
+            raise checks.SourceUnavailable("Source returned HTTP 503")
         return captcha if url == bad_source else candidate_fetch(url)
 
     results = checks.check_candidate_elections(ELECTION, date(2026, 12, 15), fetch)
@@ -741,6 +761,8 @@ def test_bot_check_redirect_is_named_in_the_exhausted_read(monkeypatch, status):
     assert sent == [checks.SPECIAL_CALENDAR_URL] * 3
 
     def fetch(url):
+        if url == LIBRARY_URL:
+            raise checks.SourceUnavailable("Source returned HTTP 503")
         if url == checks.SPECIAL_CALENDAR_URL:
             return checks.fetch_public(url)
         return candidate_fetch(url)
@@ -847,3 +869,111 @@ def test_election_countdown_and_script_rebuild_do_not_repeat_review_alert():
     assert first.document()["finding_key"] == next_day.document()["finding_key"]
     next_day.evidence["supported_election"] = {"id": "new-reviewed-id"}
     assert first.document()["finding_key"] != next_day.document()["finding_key"]
+
+
+def test_library_announcement_lists_scheduled_legislative_specials_with_writs():
+    from alethical.pipeline.candidate_election_calendar import (
+        library_special_elections,
+    )
+
+    assert LIBRARY_ANNOUNCED != LIBRARY_PAGE
+    events = library_special_elections(LIBRARY_ANNOUNCED)
+    elections = [item for item in events if item.day == date(2026, 1, 27)]
+    assert [(item.label, item.kind, item.scope, item.links) for item in elections] == [
+        (
+            f"House District {seat}",
+            "special election",
+            "legislature",
+            (
+                "https://www.lrl.mn.gov/archive/elections/writs/"
+                f"writ_of_special_election_20251117_{seat}.pdf",
+            ),
+        )
+        for seat in ("47A", "64A")
+    ]
+    # The primaries sentence names no seat; it applies to both announced seats.
+    assert [(item.day, item.kind) for item in events if item not in elections] == [
+        (date(2025, 12, 16), "special primary")
+    ] * 2
+
+
+def test_library_page_without_an_announcement_schedules_nothing():
+    from alethical.pipeline.candidate_election_calendar import (
+        library_special_elections,
+    )
+
+    assert library_special_elections(LIBRARY_PAGE) == []
+
+
+def test_library_page_without_the_table_or_announcement_is_unreadable():
+    from alethical.pipeline.candidate_election_calendar import (
+        library_special_elections,
+    )
+
+    without_table = LIBRARY_PAGE.split(b"<table", 1)[0] + b"</body></html>"
+    with pytest.raises(
+        ValueError, match="Library special elections page is unreadable"
+    ):
+        library_special_elections(without_table)
+
+
+def test_bot_checked_special_calendar_reads_the_library_and_still_asks_review():
+    seen = []
+
+    def fetch(url):
+        seen.append(url)
+        if url == checks.SPECIAL_CALENDAR_URL:
+            return CAPTCHA
+        if url == LIBRARY_URL:
+            return LIBRARY_ANNOUNCED
+        return candidate_fetch(url)
+
+    *_, special = checks.check_candidate_elections(ELECTION, date(2026, 1, 2), fetch)
+    assert seen[-2:] == [checks.SPECIAL_CALENDAR_URL, LIBRARY_URL]
+    assert special.source == "candidate-special-calendar"
+    assert special.status == "review_required"
+    assert special.detail == (
+        "Secretary of State special-election calendar answered a bot check;"
+        " the Legislative Reference Library lists 2 scheduled legislative special"
+        " elections (House District 47A special election on 2026-01-27;"
+        " House District 64A special election on 2026-01-27);"
+        " county, city and school special elections are unchecked"
+    )
+    assert [item["label"] for item in special.evidence["review_elections"]] == [
+        "House District 47A",
+        "House District 64A",
+    ]
+
+    def quiet(url):
+        return LIBRARY_PAGE if url == LIBRARY_URL else fetch(url)
+
+    *_, special = checks.check_candidate_elections(ELECTION, date(2026, 12, 15), quiet)
+    assert special.status == "review_required"
+    assert special.detail == (
+        "Secretary of State special-election calendar answered a bot check;"
+        " the Legislative Reference Library lists no scheduled legislative special"
+        " elections; county, city and school special elections are unchecked"
+    )
+    # The bot check's redirect and its page are the same outstanding review.
+    redirected = checks.CheckResult(
+        special.source,
+        special.status,
+        special.detail,
+        {**special.evidence, "blocked_reason": "a different bot check wording"},
+    )
+    assert redirected.document()["finding_key"] == special.document()["finding_key"]
+
+
+def test_bot_checked_special_calendar_and_failed_library_keep_both_reasons():
+    def fetch(url):
+        if url == checks.SPECIAL_CALENDAR_URL:
+            return CAPTCHA
+        if url == LIBRARY_URL:
+            return b"<html><body><p>Page moved</p></body></html>"
+        return candidate_fetch(url)
+
+    *_, special = checks.check_candidate_elections(ELECTION, date(2026, 12, 15), fetch)
+    assert special.status == "unavailable"
+    assert "bot check" in special.detail
+    assert "Library special elections page is unreadable" in special.detail
+    assert special.evidence["source_url"] == checks.SPECIAL_CALENDAR_URL

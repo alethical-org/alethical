@@ -1,6 +1,6 @@
 # Supporting-source release checks
 
-<!-- describes: alethical/pipeline/supporting_source_checks.py, scripts/check_supporting_sources.py, alethical/pipeline/published_source_archive.py, scripts/archive_published_sources.py -->
+<!-- describes: alethical/pipeline/supporting_source_checks.py, alethical/pipeline/candidate_election_calendar.py, scripts/check_supporting_sources.py, alethical/pipeline/published_source_archive.py, scripts/archive_published_sources.py -->
 
 The sitewide refresh build approved on 7 October 2026 adds bounded public-source
 checks for records that still need review before replacement. The checks do not
@@ -61,6 +61,14 @@ issues. A successful source check is not a new publication date.
   1, including a bot-check page served in place of the calendar or a redirect to
   the site's bot manager (`validate.perfdrive.com`); the finding names which, and
   an exhausted read carries its last reason.
+  When the Special Elections page answers a bot check, the check reads the
+  Legislative Reference Library's
+  [Special Elections](https://www.lrl.mn.gov/history/spelect) page instead and
+  reports a review naming the scheduled legislative special elections it lists,
+  or that it lists none; only when that page also cannot be read does the
+  special calendar give exit 1, with both reasons. The Library page covers
+  legislative special elections only, so county, city and school special
+  elections stay unchecked until the Secretary of State's page answers again.
   Calendar reports give the observed dates and do not establish ballot coverage
   or an election ID. Choosing another election still requires official ballot
   evidence and a reviewed change to `SUPPORTED_ELECTION`
