@@ -417,6 +417,7 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
                     "zip": "https://www.huduser.gov/portal/datasets/usps_crosswalk.html",
                 }[name],
                 "Detect official changes for review without replacing approved data",
+                capture_json=name == "candidates",
                 review_exit=2,
             )
         )

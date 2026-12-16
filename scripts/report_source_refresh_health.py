@@ -2,7 +2,7 @@
 """Keep one quiet, grouped source-update issue; no AI calls or source writes."""
 
 from __future__ import annotations
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 import hashlib
 import json
 import os
@@ -14,6 +14,10 @@ import subprocess
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from alethical.db.session import database_url_for_target, NO_PREPARED_STATEMENTS
+from alethical.pipeline.candidate_election_calendar import (
+    CALENDAR_URL,
+    SPECIAL_CALENDAR_URL,
+)
 
 REPO = "alethical-org/alethical"
 TITLE = "Public-record updates need attention"
@@ -65,6 +69,26 @@ def public_detail(result: dict) -> str | None:
             "Official election returns could not be checked, or changed in a way "
             "that needs review; the published returns stay in place."
         )
+    calendar_url = {
+        "candidate-regular-calendar": CALENDAR_URL,
+        "candidate-special-calendar": SPECIAL_CALENDAR_URL,
+    }.get(source)
+    if calendar_url and status in {"unavailable", "review_required"}:
+        link = f"[Secretary of State calendar]({calendar_url})"
+        if status == "unavailable":
+            return f"The election calendar could not be checked. {link}."
+        dates = set()
+        for item in (result.get("evidence") or {}).get("review_elections", []):
+            raw = item.get("date") if isinstance(item, dict) else None
+            try:
+                day = date.fromisoformat(raw)
+            except (TypeError, ValueError):
+                continue
+            dates.add(day)
+        dates_text = ", ".join(
+            f"{day:%B} {day.day}, {day.year}" for day in sorted(dates)
+        )
+        return f"Review candidate lookup coverage for {dates_text or 'the listed elections'}. {link}."
     if status == "unavailable":
         return (
             "The official source could not be checked; retrying keeps the held records."
@@ -78,9 +102,9 @@ def public_detail(result: dict) -> str | None:
             "refresh has not caught up."
         )
     if source in ("district-map-house", "district-map-senate"):
-        return "Official map bytes changed; compare geometry before importing."
+        return "The official map could not be matched to the reviewed source. Review district data before importing."
     if source == "candidate-ballot":
-        return "Review the next official election mapping; the approved election is approaching or has ended."
+        return "Review the official ballot mapping for the scheduled election."
     if source == "zip-state-reference":
         return "Review the next HUD ZIP workbook; its availability has not been established."
     return "Official source changes need review before publication."

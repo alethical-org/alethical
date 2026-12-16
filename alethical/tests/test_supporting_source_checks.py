@@ -74,6 +74,118 @@ def test_maps_compare_both_downloads_and_stage_changed_bytes():
     assert results[1].evidence["districts"] == 67
 
 
+def _archive_map(raw, *, compress=zipfile.ZIP_STORED, sidecar=b"reviewed elections"):
+    archive_bytes = io.BytesIO()
+    with zipfile.ZipFile(archive_bytes, "w", compression=compress) as archive:
+        archive.writestr("map.geojson", raw)
+        archive.writestr("boundary-notes.txt", sidecar)
+    return archive_bytes.getvalue()
+
+
+def _map_finding(house, index_body=None):
+    return checks.check_maps(
+        {"house": "reviewed-original", "senate": "reviewed-original"},
+        lambda url: (
+            (index_body or index())
+            if url == checks.MAP_INDEX
+            else house
+            if "_0hse" in url
+            else district_zip("senate")
+        ),
+    )[0]
+
+
+def _house_payload():
+    with zipfile.ZipFile(io.BytesIO(district_zip("house"))) as archive:
+        payload = json.loads(archive.read("districts.json"))
+    payload["crs"]["properties"]["name"] = "EPSG:4326"
+    for feature in payload["features"]:
+        feature["geometry"]["coordinates"] = [
+            [[-94, 47], [-93, 48], [-92, 47], [-94, 47]]
+        ]
+    return payload
+
+
+def test_map_repackaging_keeps_the_same_outstanding_review_and_raw_evidence():
+    payload = _house_payload()
+    first = _map_finding(_archive_map(json.dumps(payload)))
+    new = _map_finding(
+        _archive_map(
+            json.dumps(payload, sort_keys=True, indent=2), compress=zipfile.ZIP_DEFLATED
+        )
+    )
+    assert first.status == new.status == "review_required"
+    assert first.evidence["sha256"] != new.evidence["sha256"]
+    assert first.evidence["content_sha256"] == new.evidence["content_sha256"]
+    assert first.document()["finding_key"] == new.document()["finding_key"]
+
+
+@pytest.mark.parametrize(
+    "change", ["geometry", "crs", "district", "id", "metadata", "sidecar"]
+)
+def test_map_material_changes_open_a_different_review(change):
+    payload = _house_payload()
+    first = _map_finding(_archive_map(json.dumps(payload)))
+    sidecar = b"reviewed elections"
+    feature = payload["features"][0]
+    if change == "geometry":
+        feature["geometry"]["coordinates"][0][1][0] = -93.01
+    elif change == "crs":
+        payload["crs"]["properties"]["name"] = "urn:ogc:def:crs:OGC:1.3:CRS84"
+    elif change == "district":
+        feature["properties"]["DISTRICT"] = "01A"
+    elif change == "id":
+        feature["id"] = "different"
+    elif change == "metadata":
+        payload["election_boundary_vintage"] = "different"
+    else:
+        sidecar = b"changed election boundary definition"
+    changed = _map_finding(_archive_map(json.dumps(payload), sidecar=sidecar))
+    assert changed.status == "review_required"
+    assert changed.document()["finding_key"] != first.document()["finding_key"]
+
+
+def test_map_digest_preserves_more_coordinate_precision_than_geometry_validation():
+    raw = json.dumps(_house_payload())
+    original = _map_finding(_archive_map(raw))
+    equivalent = _map_finding(_archive_map(raw.replace("-93,", "-93.0,", 1)))
+    shifted = _map_finding(
+        _archive_map(raw.replace("-93,", "-93.00000000000000001,", 1))
+    )
+    assert original.document()["finding_key"] == equivalent.document()["finding_key"]
+    assert original.document()["finding_key"] != shifted.document()["finding_key"]
+
+
+def test_map_new_plan_can_need_review_even_with_identical_archive_bytes():
+    bodies = {chamber: district_zip(chamber) for chamber in ("house", "senate")}
+    hashes = {
+        chamber: hashlib.sha256(body).hexdigest() for chamber, body in bodies.items()
+    }
+    replacement_index = index().replace(b"L2023_0hse", b"L2024_0hse")
+    house, senate = checks.check_maps(
+        hashes,
+        lambda url: (
+            replacement_index
+            if url == checks.MAP_INDEX
+            else bodies["house" if "hse" in url else "senate"]
+        ),
+    )
+    assert house.status == "review_required"
+    assert senate.status == "unchanged"
+
+
+def test_unreadable_map_cannot_share_a_normalized_review_hash():
+    raw = json.dumps(_house_payload()).replace(
+        '"type": "FeatureCollection"',
+        '"type": "FeatureCollection", "type": "FeatureCollection"',
+        1,
+    )
+    result = _map_finding(_archive_map(raw))
+    assert result.status == "unavailable"
+    assert "duplicate keys" in result.detail
+    assert "content_sha256" not in result.evidence
+
+
 def test_missing_map_district_is_failure_not_new_release():
     def fetch(url):
         return (
@@ -106,13 +218,203 @@ def test_ballot_check_uses_no_address_and_warns_before_election_ends():
     assert result.evidence["days_until_election"] == 27
     assert all("?" not in url for url in seen)
     assert (
-        checks.check_ballot_contract(election, date(2026, 11, 4), fetch).status
+        checks.check_ballot_contract(election, date(2026, 11, 3), fetch).status
         == "review_required"
     )
     assert (
         checks.check_ballot_contract(election, date(2026, 8, 1), fetch).status
         == "unchanged"
     )
+
+
+ELECTION = {"id": "8334", "date": "2026-11-03", "type": "general"}
+REGULAR_DATES = b"""
+<h2>Future Election Dates</h2>
+<table>
+<tr><th>Year</th><th>Precinct Caucus*</th><th>March Township</th><th>Primary</th><th>General Election</th></tr>
+<tr><th>2026</th><td>2/3/26</td><td>3/10/26</td><td>8/11/26</td><td>11/3/26</td></tr>
+<tr><th>2027</th><td>no statewide caucus</td><td>3/9/27</td><td>8/10/27</td><td>11/2/27</td></tr>
+<tr><th>2028**</th><td>2/29/28</td><td>3/14/28</td><td>8/8/28</td><td>11/7/28</td></tr>
+</table>
+"""
+SPECIAL_DATES = b"""
+<h2>Upcoming Special Elections</h2>
+<p>The Office of the Secretary of State has been notified of the following special elections.</p>
+<ul><li><a href="/sample-ballot">What's on My Ballot</a> will list upcoming elections for a particular address</li></ul>
+<!--<h3>December 20, 2026</h3><ul><li>Old Office (Vacancy)</li></ul>-->
+<h3>February 9, 2027</h3>
+<ul>
+<li>Special Primary Fillmore County Commissioner District 3 (Vacancy)</li>
+<li>Special Election City of Bricelyn (Vacancy)</li>
+<li>Special Election City of Columbus (Question)</li>
+</ul>
+<h2>Special Election Dates</h2>
+<h3>April 13, 2027</h3><ul><li>Uniform date; no announced election</li></ul>
+"""
+NO_SPECIAL_DATES = b"""
+<h2>Upcoming Special Elections</h2>
+<p>Most special elections occurring on August 11 or November 3, 2026 will not be listed here.</p>
+<ul><li>What's on My Ballot will list upcoming elections for a particular address</li></ul>
+<h2>Special Election Dates</h2>
+"""
+
+
+def candidate_fetch(url):
+    return {
+        checks.BALLOT_HOME: b'<script src="main-ABC123.js"></script>',
+        checks.BALLOT_HOME
+        + "main-ABC123.js": b"/api/Streets/GetStreets /api/PollingPlaceData/GetPollingPlaceData prodAddressRangeId ElectionId",
+        checks.CALENDAR_URL: REGULAR_DATES,
+        checks.SPECIAL_CALENDAR_URL: SPECIAL_DATES,
+    }[url]
+
+
+def test_candidates_find_announced_local_contests_after_reviewed_election_passes():
+    seen = []
+
+    def fetch(url):
+        seen.append(url)
+        return candidate_fetch(url)
+
+    approved = dict(ELECTION)
+    contract, regular, special = checks.check_candidate_elections(
+        approved, date(2026, 12, 15), fetch
+    )
+    assert seen == [
+        checks.BALLOT_HOME,
+        checks.BALLOT_HOME + "main-ABC123.js",
+        checks.CALENDAR_URL,
+        checks.SPECIAL_CALENDAR_URL,
+    ]
+    assert approved == ELECTION
+    assert contract.status == regular.status == "unchanged"
+    assert special.status == "review_required"
+    assert [
+        (item["date"], item["kind"]) for item in special.evidence["review_elections"]
+    ] == [("2027-02-09", "special election"), ("2027-02-09", "special primary")]
+    assert len(special.evidence["calendar_elections"]) == 3
+    assert next(iter(regular.evidence["calendar_elections"]))["date"] == "2027-08-10"
+
+
+def test_calendar_findings_are_quiet_outside_review_window_until_dates_matter():
+    old, warning, tomorrow, ended = [
+        checks.check_candidate_elections(ELECTION, today, candidate_fetch)
+        for today in (
+            date(2026, 12, 10),
+            date(2026, 12, 11),
+            date(2026, 12, 12),
+            date(2027, 2, 10),
+        )
+    ]
+    assert [items[2].status for items in (old, warning, tomorrow, ended)] == [
+        "unchanged",
+        "review_required",
+        "review_required",
+        "unchanged",
+    ]
+    assert warning[2].document()["finding_key"] == tomorrow[2].document()["finding_key"]
+    assert ended[2].evidence["calendar_elections"] == []
+
+
+def test_regular_date_is_flagged_before_review_window_when_approved_date_disagrees():
+    supported = ELECTION | {"date": "2026-11-04"}
+    _, regular, _ = checks.check_candidate_elections(
+        supported, date(2026, 8, 1), candidate_fetch
+    )
+    assert regular.status == "review_required"
+    assert "differs" in regular.detail
+    assert {"date": "2026-11-03", "kind": "general", "label": ""} in regular.evidence[
+        "review_elections"
+    ]
+
+
+def test_question_only_special_is_not_candidate_review():
+    def fetch(url):
+        if url == checks.SPECIAL_CALENDAR_URL:
+            return SPECIAL_DATES.replace(
+                b"<li>Special Primary Fillmore County Commissioner District 3 (Vacancy)</li>",
+                b"",
+            ).replace(b"<li>Special Election City of Bricelyn (Vacancy)</li>", b"")
+        return candidate_fetch(url)
+
+    _, _, special = checks.check_candidate_elections(
+        ELECTION, date(2026, 12, 15), fetch
+    )
+    assert special.status == "unchanged"
+    assert special.evidence["calendar_elections"][0]["kind"] == "ballot question"
+
+
+@pytest.mark.parametrize(
+    "bad_source", [checks.CALENDAR_URL, checks.SPECIAL_CALENDAR_URL]
+)
+def test_invalid_calendar_after_reviewed_election_marks_only_that_check_unavailable(
+    bad_source,
+):
+    def fetch(url):
+        return b"<html>Loading...</html>" if url == bad_source else candidate_fetch(url)
+
+    results = checks.check_candidate_elections(ELECTION, date(2026, 12, 15), fetch)
+    failures = [result for result in results if result.status == "unavailable"]
+    assert len(failures) == 1
+    assert failures[0].evidence["source_url"] == bad_source
+
+
+def test_incomplete_special_calendar_cannot_look_quiet():
+    from alethical.pipeline.candidate_election_calendar import special_elections
+
+    truncated = SPECIAL_DATES.split(b"<h3>", 1)[0]
+    with pytest.raises(ValueError, match="no matching end"):
+        special_elections(truncated)
+
+
+def test_candidate_job_retains_calendar_findings_after_source_failure():
+    from alethical.pipeline.record_refresh import jobs
+
+    job = jobs()["candidates"]
+    assert job.capture_json
+    assert job.review_exit == 2
+
+
+def test_candidate_check_requires_regular_calendar_with_a_future_date():
+    _, regular, _ = checks.check_candidate_elections(
+        ELECTION, date(2028, 11, 8), candidate_fetch
+    )
+    assert regular.status == "unavailable"
+
+
+def test_calendar_with_only_official_notice_and_sample_ballot_link_is_readable():
+    assert checks.special_elections(NO_SPECIAL_DATES) == []
+
+
+@pytest.mark.parametrize(
+    "mode, expected",
+    [("quiet", 0), ("announced", 2), ("incomplete", 1)],
+)
+def test_candidate_command_reports_review_and_source_failure(
+    monkeypatch, capsys, mode, expected
+):
+    from scripts import check_supporting_sources as script
+
+    def fetch(url):
+        if url == checks.SPECIAL_CALENDAR_URL:
+            if mode == "quiet":
+                return NO_SPECIAL_DATES
+            if mode == "incomplete":
+                return b"<h2>Upcoming Special Elections</h2>"
+        return candidate_fetch(url)
+
+    monkeypatch.setattr("sys.argv", ["check", "--source", "candidates"])
+    monkeypatch.setattr(
+        script,
+        "check_candidate_elections",
+        lambda election, today: checks.check_candidate_elections(
+            ELECTION, date(2026, 12, 15), fetch
+        ),
+    )
+    assert script.main() == expected
+    payload = json.loads(capsys.readouterr().out)
+    assert len(payload["results"]) == 3
+    assert payload["published"] is False
 
 
 def test_ballot_html_shell_is_not_proof_of_working_contract():
@@ -147,6 +449,8 @@ def test_source_check_never_follows_an_unapproved_host(monkeypatch):
         "http://gis.lcc.mn.gov/file",
         "https://evil.example/map.zip",
         "https://user:secret@gis.lcc.mn.gov/file",
+        checks.CALENDAR_URL + "?address=private",
+        "https://www.sos.mn.gov/unreviewed-path",
     ):
         with pytest.raises(checks.SourceUnavailable):
             checks.fetch_public(url)

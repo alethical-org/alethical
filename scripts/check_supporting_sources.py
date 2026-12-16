@@ -7,9 +7,10 @@ import argparse
 from datetime import date, datetime, timezone
 import json
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from alethical.pipeline.supporting_source_checks import (
-    check_ballot_contract,
+    check_candidate_elections,
     check_maps,
     check_zip_reference,
 )
@@ -23,7 +24,7 @@ def main() -> int:
         "--source", choices=("maps", "candidates", "zip", "all"), default="all"
     )
     args = parser.parse_args()
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(ZoneInfo("America/Chicago")).date()
     results = []
     if args.source in ("maps", "all"):
         from scripts.build_legislative_district_boundaries import SOURCE_SHA256
@@ -32,7 +33,7 @@ def main() -> int:
     if args.source in ("candidates", "all"):
         from alethical.api.services.candidate_lookup import SUPPORTED_ELECTION
 
-        results.append(check_ballot_contract(SUPPORTED_ELECTION, today))
+        results.extend(check_candidate_elections(SUPPORTED_ELECTION, today))
     if args.source in ("zip", "all"):
         held = json.loads((ROOT / "alethical/api/data/zip_states.json").read_text())
         results.append(check_zip_reference(date.fromisoformat(held["as_of"]), today))
