@@ -151,13 +151,13 @@ See [actual check gaps](#measured-checks) and [how to measure delivery](#timing-
 | [Payments](#campaign-payments) | On change and daily | 1 day for accepted rows | Money pages | Money research | Failed quality checks |
 | [Party purchases](#party-purchases) | Daily in groups | No fixed wait for a particular report | Separate purchase view unverified | Purchase detail | Unmatched evidence |
 | [Filing receipt dates](#filing-dates) | Recent hourly, older daily | Until a readable receipt is found | Filing lists | Filing lists | Unreadable or ambiguous stamp |
-| [Large notices](#large-contribution-notices) | Every 15 min in July, August, October and November (UTC), hourly otherwise. Weekly corrections | Goal of 15 min in election windows, 1 hour otherwise | Committee notices | Committee notices | Unverified ballot or matching issue |
+| [Large notices](#large-contribution-notices) | Every 15 min year-round. Weekly corrections | Goal of 15 min in election windows, 1 hour otherwise | Committee notices | Committee notices | Unverified ballot or matching issue |
 | [Disclosure statements](#disclosure-statements) | Weekly | Can wait for scans and matching | Payment details | Statement panel | Unavailable documents or scanned details |
 | [Refunds](#refunds) | Every 30 days | Latest accepted summary | Committee records | Refund research | Unmatched accounts |
 | [Lobbying](#lobbying) | Download links every 15 min, publish the pair hourly | 1 hour for registrations, client links and principal spending | Lobbying pages | Lobbying research | Failed verification. Individual lobbyist reports are outside both feeds |
 | [Donor evidence](#lobbying) | Daily | Private preparation only | Private | Private | Always reviewed before any release |
 | [Candidates](#candidates) | Calendars hourly | Calendars do not prove ballot availability | Candidate lookup | Election research | Verify each new ballot |
-| [Election returns](#election-returns) | Daily during a count | No election-night live count | Candidate lookup only | Results | Changed races, candidates or certification |
+| [Election returns](#election-returns) | Every 15 min on election day and the next 2 days, then hourly through official review, then daily | Requires a verified first release for that election | Candidate lookup only | Results | Changed races, candidates or certification |
 | [District maps](#district-maps) | Check hourly, compare daily | Review before replacement | District lookup | District reference | Check boundaries |
 | [ZIP references](#zip-references) | Check review deadline daily | Depends on workbook availability | Lookup support | Reference data | Obtain and review new file |
 | [Minnesota TV files](#fcc-advertising-files) | Hourly for 3 stations | A listing can precede or lack a PDF | No list | Editors only | Unreadable files and ad amounts |
@@ -202,10 +202,29 @@ to reach the reader. No feed has a verified time from official posting to
 both sites and search. Check the exact record and revision on each.
 
 The [delivery monitor](error-monitoring.md#when-public-records-stop-updating)
-samples public answers for bill lists, bill search, committee filings and
-large notices every 5 minutes after startup. It allows time for saved pages to catch up. Repeated differences trigger an alert.
-It cannot see a signed-in research screen, verify every row or tell when the
-official source first posted an item. See the [timing test](#timing-test).
+checks the answers that feed these pages about every 5 minutes. A site can
+have its own saved copy, so the monitor asks for the copy each site uses.
+
+| Sample | .com | .ai |
+| --- | --- | --- |
+| Bills | List and number search | Directory and current regular-session lookup |
+| Roll calls | Votes on a bill | Vote detail. Compare totals and each member’s vote |
+| Filings | Committee list and first recent filing on the money page | Signed-in figures require a separate check |
+| Large notices | Committee notices | Committee notices. Compare contributor, amount, date and amendment status |
+
+New samples can run during the 15 minutes allowed for saved copies to
+catch up. Repeated differences after that can trigger an alert. Private
+logs record how long after the local read or save a sample was checked.
+A reread can reset that clock. The monitor cannot confirm when the agency
+posted the record or when a person first saw it. Use the [timing test](#timing-test).
+
+**Live spot check, December 16, 2026.** [HF 1190 on .com](https://www.alethical.com/bills?q=HF1190)
+and [in .ai research](https://alethical.ai/research/bills?tab=bills&q=HF1190)
+showed the same bill, missing summary label and official link.
+[Committee 19511 on .com](https://www.alethical.com/money/committees/lacy-benjamin-dist-court-committee-19511)
+and [on .ai](https://alethical.ai/money/committees/19511?year=2026) showed
+the same $690 notice, October 20 contribution date, December 9 Board receipt
+and original document. Neither date establishes public posting time.
 
 ## Who responds
 
@@ -237,7 +256,7 @@ its own. A failed refresh of saved pages stays due even if collection succeeded.
 
 ### Live status
 
-This 7-day snapshot ends December 16, 2026 15:27 UTC. Start and last success are UTC month-day and time, even for checks before the week.
+This snapshot predates the faster notice and election checks. The 7-day period ends December 16, 2026 15:27 UTC. Start and last success are UTC month-day and time, even for checks before the week.
 “None” means no run marked successful in the retained history. The
 [feed issue](https://github.com/alethical-org/alethical/issues/2718) also counts
 a finished check that needs review as a complete check. It can still save data.
@@ -381,7 +400,7 @@ See [error monitoring](error-monitoring.md) and [the response steps](#who-respon
 | Filing dates | The hourly check moves to the new year on its own |
 | Large contribution notices | Use the [notice rules](#large-contribution-notices). Never copy the 2026 dates into a new election |
 | Candidates | The calendars follow new elections automatically. Verify the next ballot before switching the lookup |
-| Election returns | Confirm the 2026 results check retires after December 31 |
+| Election returns | Confirm the 2026 check retires after December 31. Add each new election’s ID, first verified set, count window and official review date when known |
 | Donor evidence | Reads the last completed year on its own |
 
 ## Targets: from official posting to readers
@@ -695,7 +714,7 @@ pre-election report through the day before the election; for 2026 that is July 2
 | --- | --- |
 | What we hold | 804 notices, filing year 2026 only, the newest received December 9, 2026 |
 | Official source | The Board’s notice download |
-| How often we check | Every 15 minutes in July, August, October and November (UTC), hourly otherwise. Reread weekly for corrections |
+| How often we check | Every 15 minutes year-round, including months with special elections. Reread weekly for corrections |
 | Target | 15 minutes in a release window; 1 hour otherwise. No posting time in the download. Use the [timing test](#timing-test) |
 | Visible today | The committee page groups notices by the defined election periods. Notices are separate from reported totals |
 | If ballot files fail | The Board’s list is saved first. A failed ballot check keeps the prior rules for which periods apply. Both completed 2026 election files must match the [reviewed pair](../implementation/sitewide-record-refresh.md#ballot-files-for-notice-windows) before those rules can change. A changed file needs review |
@@ -782,11 +801,17 @@ before changing the ballot lookup.
 | --- | --- |
 | What we hold | 5,023 races from the November 3, 2026 general election |
 | Official source | [Secretary of State election results](https://electionresults.sos.mn.gov/) |
-| How often we check | Daily, only during a count. The 2026 general's window closes after December 31, 2026, and the check removes itself |
+| How often we check | Within a [configured window](election-finance-comparison.md#official-returns-check-during-a-count), every 15 minutes on election day and the next 2 days in Minnesota, then hourly through the verified canvass date. Daily afterward through the window end. Without that date, stay hourly until the window closes |
 | Visible today | Results on alethical.ai and the November candidate lookup on alethical.com |
-| Stops for a person | Anything that changes races or candidacies fails without publishing. No winner is certified automatically |
-| Year change | Each election has its own window |
-| Check | `election-results`; the last check on December 15 found the results unchanged |
+| Stops for a person | A person verifies the first result set before automatic updates begin. The updater holds changes to races or candidacies. It never certifies a winner |
+| Year change | Each election needs its own official ID, dates and first published results. The November 2026 window ends December 31. A new election on the calendar alone does not start imports |
+| Check | `election-results`. The November 2026 count is past its November 19 canvass and now checks daily |
+| Changed files | The state can confirm unchanged files between full checks for up to 6 hours. If any content changes, read the full set again. Conflicting copies block publication until a retry |
+
+**December 16, 2026 check.** All 17 official vote files matched the published
+results. On a second read, the state confirmed 15 without resending them.
+The other 2 had different file tags but identical contents. This tested
+the comparison without changing published results.
 
 ### District maps
 
