@@ -299,6 +299,12 @@ def test_ballot_check_uses_no_address_and_warns_before_election_ends():
         checks.check_ballot_contract(election, date(2026, 8, 1), fetch).status
         == "unchanged"
     )
+    # 6 weeks after election day the app still answers for the old election;
+    # that must stay flagged until a newer election is reviewed.
+    ended = checks.check_ballot_contract(election, date(2026, 12, 15), fetch)
+    assert ended.status == "review_required"
+    assert "has ended" in ended.detail
+    assert ended.evidence["days_until_election"] == -42
 
 
 ELECTION = {"id": "8334", "date": "2026-11-03", "type": "general"}
@@ -362,7 +368,10 @@ def test_candidates_review_a_legislature_contest_and_record_local_ones():
         checks.SPECIAL_CALENDAR_URL,
     ]
     assert approved == ELECTION
-    assert contract.status == regular.status == "unchanged"
+    # The reviewed November 2026 election has ended, so the mapping stays
+    # flagged; the regular calendar itself has nothing due.
+    assert contract.status == "review_required"
+    assert regular.status == "unchanged"
     assert special.status == "review_required"
     assert [
         (item["date"], item["kind"], item["scope"])
@@ -653,8 +662,11 @@ def test_candidate_command_reports_review_and_source_failure(
     monkeypatch.setattr(
         script,
         "check_candidate_elections",
+        # A quiet run needs a reviewed election that has not ended yet.
         lambda election, today: checks.check_candidate_elections(
-            ELECTION, date(2026, 12, 15), fetch
+            {**ELECTION, "date": "2027-11-02"} if mode == "quiet" else ELECTION,
+            date(2026, 12, 15),
+            fetch,
         ),
     )
     assert script.main() == expected

@@ -477,13 +477,19 @@ def check_ballot_contract(
         "script_url": main[0],
         "scope": "Public app contract only; no address-based API response or statewide candidate completeness claim",
     }
-    review = 0 <= days_left <= CANDIDATE_REVIEW_DAYS
+    # A reviewed election stays flagged after it ends: the app keeps answering
+    # for it until a newer election is reviewed and approved.
+    review = days_left <= CANDIDATE_REVIEW_DAYS
+    if days_left < 0:
+        detail = "The reviewed election has ended; review and approve the next official election mapping"
+    elif review:
+        detail = "Review the official ballot mapping for the scheduled election"
+    else:
+        detail = "Public ballot app exposes the supported request contract"
     return CheckResult(
         "candidate-ballot",
         "review_required" if review else "unchanged",
-        "Review the official ballot mapping for the scheduled election"
-        if review
-        else "Public ballot app exposes the supported request contract",
+        detail,
         evidence,
     )
 
