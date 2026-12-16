@@ -911,11 +911,69 @@ def test_a_verified_rollback_resolves_the_replacement_failure(monkeypatch, tmp_p
     assert files.failed is None and started == ["r1"]
 
 
-def test_old_file_cleanup_cannot_clear_a_new_release_claim(
-    monkeypatch, tmp_path, ready
-):
+def _local_slot_release(db, ready, path, *, changed=True):
     from shutil import copyfile
 
+    copyfile(ready.path, path)
+    release = db.release()
+    if changed:
+        with closing(sqlite3.connect(path)) as local:
+            local.execute(
+                "INSERT INTO meta VALUES ('test_release', ?)",
+                (json.dumps(release.release_id),),
+            )
+            local.commit()
+    release.sqlite_sha256 = search._digest(path)
+    return release
+
+
+def test_in_flight_search_can_open_the_previous_file_after_activation(
+    monkeypatch, tmp_path, ready
+):
+    now = [0.0]
+    files = search.SearchFiles(tmp_path, clock=lambda: now[0])
+    files.ready = search.Ready("r0", ready.path, ready.meta)
+    db = FakeDatabase("r1")
+    started = []
+    no_threads(monkeypatch, started)
+    request = files.current(db)
+    assert request.release_id == "r0"
+    # A separate release with identical bytes must share the request's pin.
+    same = db.release()
+    same.sqlite_sha256 = search._digest(ready.path)
+    files._load(same, store=None)
+
+    db.release_id = "r2"
+    now[0] += 31
+    assert files.current(db).release_id == "r1"
+    files._load(_local_slot_release(db, ready, tmp_path / "slot-a.sqlite"), store=None)
+    assert files.current(db).release_id == "r2"
+
+    assert (
+        search.filings(
+            request,
+            q="Adams",
+            year=2026,
+            doctype="all",
+            pdf_only=False,
+            sort="date",
+            page=1,
+        )["total"]
+        == 1
+    )
+    db.release_id = "r3"
+    now[0] += 31
+    assert files.current(db).release_id == "r2"
+    assert started == ["r1", "r2"]
+
+    # The old path is retired as soon as the last exact request finishes.
+    del request
+    assert not ready.path.exists()
+    assert files.current(db).release_id == "r2"
+    assert started == ["r1", "r2", "r3"]
+
+
+def test_retired_cleanup_failure_keeps_the_slot_bounded(monkeypatch, tmp_path, ready):
     now = [0.0]
     files = search.SearchFiles(tmp_path, clock=lambda: now[0])
     files.ready = search.Ready("r0", ready.path, ready.meta)
@@ -923,24 +981,64 @@ def test_old_file_cleanup_cannot_clear_a_new_release_claim(
     started = []
     no_threads(monkeypatch, started)
     assert files.current(db).release_id == "r0"
-    release = db.release()
-    release.sqlite_sha256 = search._digest(ready.path)
-    copyfile(ready.path, tmp_path / f"{release.sqlite_sha256}.sqlite")
-
+    release = _local_slot_release(db, ready, tmp_path / "slot-a.sqlite")
     original_unlink = Path.unlink
 
     def cleanup(path, *args, **kwargs):
-        if path != ready.path:
-            return original_unlink(path, *args, **kwargs)
+        if path == ready.path:
+            raise PermissionError("could not remove old file")
+        return original_unlink(path, *args, **kwargs)
+
+    with monkeypatch.context() as blocked:
+        blocked.setattr(Path, "unlink", cleanup)
+        files._load(release, store=None)
+        assert files.failed is None and ready.path.exists()
         now[0] += 31
         db.release_id = "r2"
         assert files.current(db).release_id == "r1"
-        raise PermissionError("could not remove old file")
+        assert started == ["r1"]
 
-    monkeypatch.setattr(Path, "unlink", cleanup)
-    files._load(release, store=None)
-    assert started == ["r1", "r2"]
-    assert files.loading == "r2" and files.failed is None
+    now[0] += 31
+    assert files.current(db).release_id == "r1"
+    assert started == ["r1", "r2"] and not ready.path.exists()
+
+
+def test_failed_candidates_reuse_the_same_slots_after_a_restart(monkeypatch, tmp_path):
+    slots = tmp_path / "cache"
+    installed = []
+
+    def wrong_format(store, release, path):
+        path.write_bytes(release.release_id.encode())
+        installed.append(path)
+
+    monkeypatch.setattr(search, "_download", wrong_format)
+    monkeypatch.setattr(search, "_meta", lambda path: {"format": -1})
+    for release_id in ("bad1", "bad2", "bad3"):
+        files = search.SearchFiles(slots)
+        files._load(FakeDatabase(release_id).release(), store=None)
+        assert files.ready is None and files.failed == "ValueError"
+    assert installed == [slots / "slot-a.sqlite"] * 3
+    assert list(slots.iterdir()) == [slots / "slot-a.sqlite"]
+
+
+def test_a_restart_reuses_only_the_owned_staging_files(tmp_path, ready):
+    target = tmp_path / "slot-a.sqlite"
+    staging = tmp_path / ".search-download"
+    staging.mkdir()
+    (staging / "search.sqlite.gz").write_bytes(b"abandoned compressed data")
+    (staging / "search.sqlite").write_bytes(b"abandoned unpacked data")
+    unrelated = staging / "unrelated"
+    unrelated.write_bytes(b"untouched")
+    source = ready.path.read_bytes()
+    packed = gzip.compress(source)
+    release = FakeDatabase("r1").release()
+    release.sqlite_sha256 = hashlib.sha256(source).hexdigest()
+    release.stored_sha256 = hashlib.sha256(packed).hexdigest()
+    client = SimpleNamespace(get_object=lambda **kwargs: {"Body": io.BytesIO(packed)})
+    search._download(SimpleNamespace(_client=client, bucket="fixture"), release, target)
+    assert target.read_bytes() == source
+    assert list(staging.iterdir()) == [unrelated]
+    assert unrelated.read_bytes() == b"untouched"
 
 
 def test_replacement_does_not_race_an_unfinished_download(monkeypatch, tmp_path):

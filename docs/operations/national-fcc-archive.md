@@ -167,7 +167,10 @@ has its own alert. These checks cannot prove an individual PDF opens. Check the
 grant renewal job, inventory and search runs, then retry a member search after
 access returns. A failed start releases the download slot. A request after 30 seconds can retry.
 Authorized readers keep the previous verified search until the new one loads.
-Without a verified copy, search returns a temporary error.
+Without a verified copy, search returns a temporary error. Each API process
+needs its own local cache directory. It uses 2 alternating files and keeps the
+previous one until readers using it finish. A busy or locked previous file
+delays the next download. Check the service log for file cleanup warnings.
 An access failure never widens permissions.
 
 ### How the file is arranged

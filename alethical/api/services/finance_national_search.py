@@ -21,8 +21,9 @@ import tempfile
 import threading
 import time
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from weakref import ReferenceType, ref
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -56,11 +57,16 @@ OBJECT_KEY = re.compile(
 )
 
 
+class _FilePin:
+    """Lives as long as any Ready for these bytes is still serving a request."""
+
+
 @dataclass(frozen=True)
 class Ready:
     release_id: str
     path: Path
     meta: dict
+    _pin: _FilePin = field(default_factory=_FilePin, repr=False, compare=False)
 
 
 class SearchFiles:
@@ -69,11 +75,13 @@ class SearchFiles:
     def __init__(self, root: Path, clock=time.monotonic):
         self.root = root
         self.clock = clock
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         self.ready: Ready | None = None
         self.loading: str | None = None
         self.failed: str | None = None
         self.retry_not_before = 0.0
+        self._retired: tuple[Path, ReferenceType[_FilePin]] | None = None
+        self._retry_cleanup_at = 0.0
         self.release = None
         self.release_read_at: float | None = None
 
@@ -103,6 +111,7 @@ class SearchFiles:
         if release is None:
             raise LookupError("No search release")
         with self.lock:
+            self._prune_retired()
             ready = self.ready
             if ready is not None and ready.release_id == release.release_id:
                 # A rollback can make the verified copy current again.
@@ -111,7 +120,11 @@ class SearchFiles:
                 return ready
             # One writer at a time. A failed grant lookup or thread start never
             # reaches _load, so it must release its own claim for the next try.
-            if self.loading is None and self.clock() >= self.retry_not_before:
+            if (
+                self.loading is None
+                and self._retired is None
+                and self.clock() >= self.retry_not_before
+            ):
                 self.loading = release.release_id
                 try:
                     store = _member_store(db)
@@ -141,15 +154,57 @@ class SearchFiles:
         self.failed = type(error).__name__
         self.retry_not_before = self.clock() + LOAD_RETRY_SECONDS
 
+    def _last_reader_finished(self, pin: ReferenceType[_FilePin]) -> None:
+        with self.lock:
+            if self._retired is not None and self._retired[1] is pin:
+                self._prune_retired()
+
+    def _prune_retired(self) -> None:
+        # Called with the lock held. Cap the cache at one retired copy even
+        # when the OS temporarily refuses to remove a file.
+        if self._retired is None or self.clock() < self._retry_cleanup_at:
+            return
+        path, pin = self._retired
+        if pin() is not None:
+            return
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as error:
+            self._retry_cleanup_at = self.clock() + LOAD_RETRY_SECONDS
+            log.warning(
+                "Old national FCC search file could not be removed: %s",
+                type(error).__name__,
+            )
+            return
+        self._retired = None
+
     def _load(self, release, store) -> None:
         try:
             match = OBJECT_KEY.fullmatch(release.object_key)
             if not match or not re.fullmatch(r"[a-f0-9]{64}", release.sqlite_sha256):
                 raise ValueError("The search release names an unexpected object")
-            self.root.mkdir(parents=True, exist_ok=True)
-            target = self.root / f"{release.sqlite_sha256}.sqlite"
-            if not target.exists() or _digest(target) != release.sqlite_sha256:
-                _download(store, release, target)
+            self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if self.root.is_symlink() or self.root.stat().st_uid != os.getuid():
+                raise PermissionError(
+                    "Search cache directory is not owned by the service"
+                )
+            # Fixed slots cap full-size candidates across failed loads and
+            # restarts. Honor the old content-addressed cache on a cold start.
+            slots = (self.root / "slot-a.sqlite", self.root / "slot-b.sqlite")
+            current = self.ready
+            candidates = (
+                (current.path,)
+                if current
+                else (*slots, self.root / f"{release.sqlite_sha256}.sqlite")
+            )
+            target = next(
+                (path for path in candidates if _verified(path, release.sqlite_sha256)),
+                None,
+            )
+            if target is None:
+                target = slots[1] if current and current.path == slots[0] else slots[0]
+                if not _verified(target, release.sqlite_sha256):
+                    _download(store, release, target)
             meta = _meta(target)
             if meta.get("format") != FORMAT:
                 raise ValueError("The search file has a format this server cannot read")
@@ -162,18 +217,18 @@ class SearchFiles:
             return
         with self.lock:
             previous = self.ready
-            self.ready = Ready(release.release_id, target, meta)
+            if previous and previous.path == target:
+                self.ready = Ready(release.release_id, target, meta, previous._pin)
+            else:
+                self.ready = Ready(release.release_id, target, meta)
+                if previous:
+                    self._retired = (
+                        previous.path,
+                        ref(previous._pin, self._last_reader_finished),
+                    )
             self.loading = None
             self.failed = None
             self.retry_not_before = 0.0
-        if previous and previous.path != target:
-            try:
-                previous.path.unlink(missing_ok=True)
-            except OSError as error:
-                log.warning(
-                    "Old national FCC search file could not be removed: %s",
-                    type(error).__name__,
-                )
 
 
 def _member_store(db):
@@ -192,14 +247,27 @@ def _digest(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def _verified(path: Path, digest: str) -> bool:
+    return path.is_file() and _digest(path) == digest
+
+
 def _download(store, release, target: Path) -> None:
-    with tempfile.TemporaryDirectory(dir=target.parent) as temp:
-        packed = Path(temp) / "search.sqlite.gz"
-        body = store._client.get_object(Bucket=store.bucket, Key=release.object_key)[
-            "Body"
-        ]
+    # A process interruption can leave staging files. Reuse these exact paths
+    # so repeated restarts cannot accumulate new copies of partial downloads.
+    staging = target.parent / ".search-download"
+    staging.mkdir(mode=0o700, exist_ok=True)
+    if staging.is_symlink() or staging.stat().st_uid != os.getuid():
+        raise PermissionError("Invalid search staging directory")
+    packed = staging / "search.sqlite.gz"
+    unpacked = staging / "search.sqlite"
+    try:
+        for path in (packed, unpacked):
+            path.unlink(missing_ok=True)
         packed_hash = hashlib.sha256()
-        with packed.open("wb") as out:
+        with packed.open("xb") as out:
+            body = store._client.get_object(
+                Bucket=store.bucket, Key=release.object_key
+            )["Body"]
             try:
                 while block := body.read(1 << 20):
                     packed_hash.update(block)
@@ -208,12 +276,20 @@ def _download(store, release, target: Path) -> None:
                 body.close()
         if packed_hash.hexdigest() != release.stored_sha256:
             raise ValueError("Stored search file failed verification")
-        unpacked = Path(temp) / "search.sqlite"
-        with gzip.open(packed, "rb") as src, unpacked.open("wb") as dst:
+        with gzip.open(packed, "rb") as src, unpacked.open("xb") as dst:
             shutil.copyfileobj(src, dst, 1 << 20)
         if _digest(unpacked) != release.sqlite_sha256:
             raise ValueError("Unpacked search file failed verification")
         os.replace(unpacked, target)
+    finally:
+        for path in (packed, unpacked):
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as error:
+                log.warning(
+                    "Could not remove staged national FCC search file: %s",
+                    type(error).__name__,
+                )
 
 
 def _meta(path: Path) -> dict:
