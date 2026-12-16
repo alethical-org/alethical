@@ -179,3 +179,16 @@ def test_regular_adjournment_concurrent_resolution_keeps_house_bill(monkeypatch)
         None, session_code="0942025", start=date(2025, 5, 14), end=date(2025, 5, 19)
     )
     assert [(row.file_type, row.file_number) for row in rows] == [("HF", 2)]
+
+
+@pytest.mark.parametrize(
+    "other",
+    ["<ERROR>Try again</ERROR>", "<NEW_ROWS/>", "service failure", "<API_INFO/>"],
+)
+def test_unexpected_search_response_cannot_pass_as_no_bills(other):
+    with pytest.raises(source.MinnesotaIngestionError, match="unreadable"):
+        source.parse_bill_search_results(
+            f"<SEARCH_RESULTS><API_INFO>official</API_INFO>{other}</SEARCH_RESULTS>",
+            chamber="House",
+            session_code="0952027",
+        )

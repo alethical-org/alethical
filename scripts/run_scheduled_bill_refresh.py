@@ -202,7 +202,9 @@ def run_chunk(
             source.close()
         keys = sorted(item.bill_key for item in inventory)
         if preopening_window(
-            session_code, now.astimezone(ZoneInfo("America/Chicago")).date()
+            session_code,
+            now.astimezone(ZoneInfo("America/Chicago")).date(),
+            include_opening_day=True,
         ):
             # An empty listing is expected only until the first bill appears.
             # Do not replace a pinned pass, missing bill or outstanding retry.
@@ -211,7 +213,7 @@ def run_chunk(
                 and not (progress.keys() - {"session_code"})
                 and not stored_bill_keys(engine, session_code)
             ):
-                report.update(status="complete", step="preopening inventory", bills=0)
+                report.update(status="complete", step="first bill inventory", bills=0)
                 return 0
             definition = session_definition(session_code)
             for item in inventory:

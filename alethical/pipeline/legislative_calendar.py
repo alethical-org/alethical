@@ -31,7 +31,9 @@ REVIEWED_SITTINGS = (
 )
 
 
-def preopening_window(session_code: str, now: date) -> bool:
+def preopening_window(
+    session_code: str, now: date, *, include_opening_day: bool = False
+) -> bool:
     """Watch a mapped regular legislature before its first sitting, never a guessed code."""
     for sitting in REVIEWED_SITTINGS:
         if sitting.session_code == session_code and not sitting.special:
@@ -39,7 +41,11 @@ def preopening_window(session_code: str, now: date) -> bool:
             if (
                 definition.session_type == "regular"
                 and definition.start_date.date() == sitting.start
-                and sitting.start - timedelta(days=30) <= now < sitting.start
+                and sitting.start - timedelta(days=30) <= now
+                and (
+                    now < sitting.start
+                    or (include_opening_day and now == sitting.start)
+                )
             ):
                 return True
     return False

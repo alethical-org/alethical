@@ -586,8 +586,9 @@ def test_preopening_inventory_cannot_lose_bills_or_accept_a_different_session(
 
     assert check(early) == 0
     assert report["bills"] == 0 and not writes
+    assert check(opening) == 0
     with pytest.raises(RuntimeError, match="empty"):
-        check(opening)
+        check(opening + timedelta(days=1))
     state["previous_inventory_keys"] = ["95-2027-HF1"]
     with pytest.raises(RuntimeError):
         check(early)

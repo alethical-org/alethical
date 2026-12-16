@@ -572,6 +572,20 @@ def parse_bill_search_results(
         raise MinnesotaIngestionError(
             "Bill discovery returned an unreadable source envelope"
         )
+    # Both official chamber searches return a single API_INFO element
+    # when empty. An error or a new response format is not an empty list.
+    if root.find(".//BILL_RESULT") is None and (
+        len(root) != 1
+        or not (root[0].text or "").strip()
+        or len(root[0])
+        or (root.text or "").strip()
+        or (root[0].tail or "").strip()
+        or root.attrib
+        or root[0].attrib
+    ):
+        raise MinnesotaIngestionError(
+            "Bill discovery returned an unreadable empty response"
+        )
     results = []
     for result in root.findall(".//BILL_RESULT"):
         status_xml_uri = result.findtext("STATUS_XML_URI", "").strip()
@@ -3429,6 +3443,25 @@ class MinnesotaIngestionPipeline:
             "bill", f"{target.session_code}:{target.chamber}:{target.bill_number}"
         )
         payload = self._fetch_bill_source(target, run)
+        # The same file number can exist in another legislature or sitting.
+        # Use the listing's year, since either regular search spans both years.
+        match = re.fullmatch(
+            r"https://api\.revisor\.mn\.gov/bills/v1/(\d+)/(\d{4})/(\d+)/(HF|SF)/(\d+)/",
+            target.status_xml_uri or "",
+        )
+        if match:
+            legislature, year, special, kind, number = match.groups()
+            definition = session_definition(target.session_code)
+            if (
+                int(legislature) != definition.session_number
+                or not definition.year_start <= int(year) <= definition.year_end
+                or int(special) != special_session_number(target.session_code)
+                or build_bill_key(legislature, year, kind, number, special)
+                != payload.canonical["bill_key"]
+            ):
+                raise MinnesotaIngestionError(
+                    "Bill identity differs from the official listing"
+                )
         # Summary apply takes this same row lock before checking official text.
         # It prevents a prepared result from passing on old text and becoming
         # current just after this refresh commits its replacement text.
