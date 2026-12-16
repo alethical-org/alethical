@@ -57,8 +57,25 @@ def main(argv: list[str] | None = None) -> int:
             # each follow-on step reports for itself and any failure fails the run.
             service = report.get("service") or {}
             bio = report.get("bio") or {}
+            ended = report.get("service_end") or {}
+            committees = report.get("committees") or {}
+            # Counts a person should look at, kept in the finding beside the full
+            # stage reports; an unreadable source among them fails the run.
+            report["needs_review"] = {
+                name: count
+                for name, count in {
+                    "service_end_fetch_errors": ended.get("fetch_errors"),
+                    "service_end_no_single_match": ended.get("no_single_match"),
+                    "service_end_no_exact_end": ended.get("no_exact_end"),
+                    "committee_profiles_without_assignments": committees.get(
+                        "profiles_without_assignments"
+                    ),
+                }.items()
+                if count
+            }
             failed = bool(
                 report.get("stage_errors")
+                or ended.get("fetch_errors")
                 or service.get("fetch_errors")
                 or service.get("write_errors")
                 or service.get("no_data")

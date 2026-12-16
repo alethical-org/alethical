@@ -671,3 +671,33 @@ def test_roster_command_waits_without_failing_before_take_office(monkeypatch):
         )
         == 0
     )
+
+
+def test_an_unreadable_service_end_record_fails_the_roster_run(monkeypatch, capsys):
+    import json
+    from scripts import refresh_legislative_records as command
+    from alethical.pipeline.legislator_service_end import EndDateStats
+
+    monkeypatch.setattr(command, "database_url_for_target", lambda *_: "local")
+    monkeypatch.setattr(command, "_validated_database_target", lambda *_: None)
+    monkeypatch.setattr(command, "create_engine", lambda *_a, **_kw: Mock())
+
+    def finding(**counts):
+        return lambda *_a, **_kw: {
+            "session_slug": "95-2027-regular",
+            "stage_errors": {},
+            "service_end": vars(EndDateStats(**counts)),
+        }
+
+    arguments = ["--kind", "roster", "--target", "local", "--session-code", "0952027"]
+    monkeypatch.setattr(command, "refresh_roster", finding(fetch_errors=1))
+    assert command.main(arguments) == 1
+    assert json.loads(capsys.readouterr().out)["needs_review"] == {
+        "service_end_fetch_errors": 1
+    }
+
+    monkeypatch.setattr(command, "refresh_roster", finding(no_single_match=2))
+    assert command.main(arguments) == 0
+    assert json.loads(capsys.readouterr().out)["needs_review"] == {
+        "service_end_no_single_match": 2
+    }
