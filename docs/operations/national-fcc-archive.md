@@ -119,6 +119,16 @@ filings) is filed under the year it was uploaded, so it stays searchable; its fo
 shows as the FCC wrote it. The release job builds on the runner's larger `/mnt` disk,
 because a full-inventory build needs about 25 GB of scratch space at its peak.
 
+Before downloading, the automatic job rejects an older inventory date or a
+known inventory count below the active filing count. Saved PDF totals can
+only be compared after building the new file.
+Automatic activation leaves the last verified search in place if the filing or
+saved PDF count falls, either coverage date moves backward, or the counts do
+not reconcile. Check the stored inputs and inventory days before retrying.
+An intentional rollback still requires the exact current and previous releases.
+Changes in individual filings can offset each other, so totals alone cannot
+establish that each filing was kept.
+
 1. Check the inputs with `python scripts/national_fcc_search.py inputs`. It prints the
    SHA-256 of everything that determines the file: the file format, the inventory data's
    digest (or the archive release's index digest), the key, size and ETag of every census
@@ -147,16 +157,6 @@ because a full-inventory build needs about 25 GB of scratch space at its peak.
    server answering searches meanwhile. A server reads only the file format it was built
    for and keeps its current copy when the active release has another format. Withdraw by
    activating the previous release the same way.
-
-Before downloading, the automatic job rejects an older inventory date or a
-known inventory count below the active filing count. Saved PDF totals can
-only be compared after building the new file.
-Automatic activation leaves the last verified search in place if the filing or
-saved PDF count falls, either coverage date moves backward, or the counts do
-not reconcile. Check the stored inputs and inventory days before retrying.
-An intentional rollback still requires the exact current and previous releases.
-Changes in individual filings can offset each other, so totals alone cannot
-establish that each filing was kept.
 
 The **Publish the Alethical.AI national FCC search** workflow runs `release` at 05:41 and
 17:41 UTC. It computes the inputs digest first and stops, without restoring, downloading,
