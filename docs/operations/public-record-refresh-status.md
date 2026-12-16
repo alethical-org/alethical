@@ -246,6 +246,70 @@ the exemptions above are the statute's. A lobbyist or principal report has no re
 printed in section 10A.04; this guide states none. The filing calendar guide holds the
 detail rows.
 
+### Fixed dates and ad hoc records, every feed
+
+Every feed is pulled. No official source sends Alethical anything; the updater asks
+each source on the timer in its record section below, and a new item is picked up by
+the first check that runs after the source posts it. So the delay from official posting
+to both sites is the source's own posting lag, plus up to 1 check interval, plus
+validation and the page refresh (minutes). The targets table above gives the goal for
+each record with a release window; the check intervals are the ceiling outside one.
+
+Two kinds of source. **Fixed-date** records are tied to a day that law or an official
+calendar sets every year, so the check can be aimed at it. **Ad hoc** records post
+whenever the event happens, so only the check interval bounds the delay. Several
+records stop for a person by design; those stops are listed in the last column and in
+[what still waits on a person](#what-still-waits-on-a-person).
+
+**Fixed dates, every year.** Dates are from the statute or calendar cited; a date on a
+weekend moves to the next business day.
+
+| Record | Fixed rule | Next dates | Our check | Longest wait after posting | Stops for a person |
+| --- | --- | --- | --- | --- | --- |
+| Campaign reports: lists, official totals, filing dates, payment rows | Due dates in the [report schedule](#report-schedule-at-a-glance); public no earlier than 8 a.m. Central the day after the due date ([10A.20 subd. 1b](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.1b)). A non-election year has the year-end report only for most filers | 2026 year-end due February 1, 2027, public February 2; 2027 year-end due January 31, 2028, public February 1 | Lists every 15 minutes; full collection requested at 8 a.m. on release day; totals validated before showing | Lists 15 minutes; totals the same morning once validated; payment rows 1 day | None for a validated copy. A copy that fails validation keeps the last accepted one visible |
+| Lobbyist and principal reports | January 15 and June 15 (lobbyists), March 15 (principals), [10A.04](https://www.revisor.mn.gov/statutes/cite/10A.04) | Every year | Not loaded ([not loaded](#not-loaded)); the lobbying download links are checked every 15 minutes for registrations and client links | 1 hour for the download | None |
+| Legislature terms and roster | Terms begin the first Monday in January of odd years ([Constitution article VII, section 7](https://www.revisor.mn.gov/constitution/#article_7)) | January 4, 2027; January 1, 2029 | Roster file every 15 minutes; full refresh every 4 hours | 4 hours, then the 95th switch once all 201 seats are on file | None; an incomplete roster keeps the 94th |
+| Session opening | First Tuesday after the second Monday in January of odd years ([3.011](https://www.revisor.mn.gov/statutes/cite/3.011)); even-year openings are set by the Legislature | January 12, 2027 | Bill checks move to the in-session cadence on the opening day ([bill cadence](../architecture/bill-refresh-cadence-decisions.md)) | 15 minutes for new bills while sitting | The new session code is reviewed |
+| State primary and general election | Primary: second Tuesday in August, even years; general: first Tuesday after the first Monday in November, even years ([204D.03](https://www.revisor.mn.gov/statutes/cite/204D.03)) | August 8 and November 7, 2028 | Candidates hourly; returns daily during a count | Returns 1 day; candidates 1 hour once the election is approved | A new ballot needs a verified election ID approved before its candidates load; no winner is certified automatically |
+| Candidate filing period | 84 to 70 days before the state primary ([204B.09 subd. 1](https://www.revisor.mn.gov/statutes/cite/204B.09)) | May 16 to May 30, 2028 | Candidates hourly, through the Secretary of State's ballot lookup once the election is approved | 1 hour | The election approval above |
+| Canvass | County boards meet 3 to 8 days after the general election; the State Canvassing Board on the 16th day ([204C.33](https://www.revisor.mn.gov/statutes/cite/204C.33)) | November 23, 2028 (state) | Returns daily during a count | 1 day | No winner is certified automatically |
+| Large contribution notices | Only in the window between the last pre-election report's cut-off and the election; the Board posts by the end of the next business day after receipt ([10A.20 subd. 5](https://www.revisor.mn.gov/statutes/cite/10A.20)) | 2028 windows follow the 2028 report dates; none in 2027 unless a special election sets one | Every 15 minutes in July, August, October and November; hourly otherwise | 15 minutes in a window | None |
+
+**Ad hoc.** The source posts when the event happens.
+
+| Record | When the source posts | Our check | Longest wait after posting | Stops for a person |
+| --- | --- | --- | --- | --- |
+| Bills, bill actions | Any day the Legislature sits, and in special sessions; the Revisor posts actions after each floor or committee day | Every 5 minutes while sitting, in a special session and for 14 days after adjournment; every 15 minutes otherwise; full inventory every 4 hours while sitting, weekly out of session | 15 minutes while sitting; 15 minutes to 1 week for a backdated item out of session | None; a bill without a summary still lists |
+| Roll-call votes | After each floor session, in the House vote pages and the Senate journals | Inside bill discovery for changed bills; a dedicated check every hour | 1 hour | The new term's House session key and Senate journal are confirmed before its votes are accepted |
+| Roster changes between terms | Resignations, appointments, special-election winners, as the chambers update their pages | Roster file every 15 minutes; full refresh every 4 hours | 4 hours | None |
+| Legislative special elections | The governor issues the writ within 5 days of a vacancy while in session and the election is held within 35 days of the writ; out of session the writ sets a date so the winner takes office at the next session ([204D.19](https://www.revisor.mn.gov/statutes/cite/204D.19)) | Hourly, from the Secretary of State's special-election calendar, or the Legislative Reference Library's list when the calendar answers a bot check | 1 hour to be flagged | Each announced House or Senate special election stops for review before its ballot is approved |
+| Amended campaign reports and newly filed reports between deadlines | Whenever a filer amends or files; the Board's lists change | Lists every 15 minutes; collection when a list changes | 15 minutes to list; payment rows and totals on the next collection, within 1 day | None for a validated copy |
+| Party purchases | With the party's regular reports | Daily rotation | 1 day | A report whose amounts, beneficiaries or vendors do not match its original stays out |
+| Disclosure statements | When filed | Weekly | 1 week | None |
+| Refund summaries | When the Board updates its yearly summaries | Monthly | 1 month | None |
+| Lobbying registrations and client links | When lobbyists register or change clients | Download links every 15 minutes; full paired publication every hour | 1 hour | None |
+| Donor evidence for lobbyists | Prepared from the last completed year's filings | Daily | 1 day to prepare | Publication needs approval |
+| FCC political files, 3 Minnesota stations | When a station uploads an order, as the FCC rules require after a purchase | Hourly | 1 hour for a file; amounts never publish on their own | Missing or unreadable files stop the check for review |
+| FCC political files, nationwide | Each completed day is requested after midnight Eastern | Daily inventory, then the search release; a second search release at 17:41 UTC | About 1 day for the index; the search release the same day | Expiring national access, failed loads and inconsistent totals raise alarms |
+| District maps | After redistricting (next after the 2030 census) and on corrections | Hourly for new releases; full comparison daily | 1 hour to be flagged | A replacement map is never published without review |
+| ZIP references | On HUD's own schedule | Daily review-deadline check | Flagged within 1 day | HUD's download needs a sign-in; a new workbook needs review |
+
+### What still waits on a person
+
+Each of these is a stop by design, so a wrong record never publishes itself. They are
+the remaining dependencies on an Alethical admin:
+
+- **A new election's ballot.** Candidates for an election load only after its official
+  election ID is verified and approved. The November 3, 2026 approval has ended; the
+  2028 primary and general each need one before their candidates appear.
+- **Winners.** Election returns show counts; no winner is certified automatically.
+- **Maps and ZIP references.** A changed district map or ZIP workbook is reviewed before
+  it replaces the approved one.
+- **Party purchases, donor evidence, extracted FCC amounts, identity matches.** Each
+  publishes only after its own review.
+- **Blocked calendars and unread Board lists.** The updater keeps the last confirmed
+  reading and flags the block; a person checks the source when the flag persists.
+
 ## Switch to a new Legislature
 
 All terms of office end on the first Monday in January, which in 2027 is January 4
