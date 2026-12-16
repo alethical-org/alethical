@@ -326,6 +326,7 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
             ),
             "https://www.revisor.mn.gov/bills/",
             "Refresh dated actions from both chambers in a finite recent window, up to 25 bills per turn",
+            review_exit=2,
             lane="legislative",
             priority=5,
         )
@@ -346,6 +347,7 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
             ),
             "https://www.revisor.mn.gov/bills/status_search.php",
             "Reconcile a finite 14-day dated-action window for delayed publication",
+            review_exit=2,
             lane="legislative",
             priority=1,
         )

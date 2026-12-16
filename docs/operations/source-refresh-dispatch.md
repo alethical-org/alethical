@@ -107,6 +107,10 @@ running. No migration, credential, switch or source job is activated by these do
 
 ## Heavy bill filing days
 
+Both the recent and backdated checks keep disputed roll calls across turns.
+At the end of the window they identify the affected bills for review. An
+unreadable source still fails the turn and stays due for retry.
+
 When the Legislature returns 500 results for a date range, split it into shorter
 ranges. If 1 chamber still reaches the cap on 1 day, keep the dated check open
 and make a full inventory due. A pass that started before that request cannot

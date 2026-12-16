@@ -4,6 +4,9 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import redirect_stdout
+import hashlib
+import json
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 import os
@@ -39,7 +42,7 @@ from scripts.run_scheduled_bill_refresh import (  # noqa: E402
 LIMIT = 25
 
 
-def refresh(engine, *, target, session_code, name, token, lookback_days=2):
+def refresh(engine, *, target, session_code, name, token, lookback_days=2, report=None):
     progress = load_progress(engine, name, token)
     if "inventory" not in progress:
         today = datetime.now(ZoneInfo("America/Chicago")).date()
@@ -81,13 +84,18 @@ def refresh(engine, *, target, session_code, name, token, lookback_days=2):
         save_progress(engine, name, token, progress)
     pending = progress.get("pending_votes", [])
     failed_votes = []
+    disputed = progress.setdefault("disputed_rolls", {})
     if pending:
         # Only a roll call that could not be read is retried here. One the official
         # record disagrees with cannot change by retrying; the full bill pass
         # reconciles every bill and holds those for review.
-        failed_votes, _ = check_pending_votes(
+        failed_votes, rejected = check_pending_votes(
             engine, target=target, bill_keys=pending[:LIMIT]
         )
+        for key in pending[:LIMIT]:
+            if key not in failed_votes:
+                disputed.pop(key, None)
+        disputed.update(rejected)
         pending = pending[LIMIT:] + failed_votes
     inventory = [BillSearchResult(**item) for item in progress["inventory"]]
     offset = progress["cursor"]
@@ -134,9 +142,21 @@ def refresh(engine, *, target, session_code, name, token, lookback_days=2):
     progress.update(
         last_attempted_scope=progress["scope"], retry_records=failed_records
     )
+    progress.pop("disputed_rolls", None)
     for key in ("inventory", "cursor", "failures", "scope", "failure_checks"):
         progress.pop(key, None)
     save_progress(engine, name, token, progress)
+    if disputed:
+        checks = sorted(disputed.values())
+        record_stage("bill discovery", "pending", failed_checks=checks[:12])
+        if report is not None:
+            report.update(
+                corrections={"rejected": len(checks)},
+                stages=[{"stage": "bill discovery", "failed_checks": checks[:12]}],
+                finding_key=hashlib.sha256(json.dumps(checks).encode()).hexdigest()[
+                    :16
+                ],
+            )
     if failed_records or pending:
         # Say which bill and which step failed, so the failed turn is not anonymous.
         failed_keys = sorted({item["bill_key"] for item in map(_key, failed_records)})
@@ -154,7 +174,7 @@ def refresh(engine, *, target, session_code, name, token, lookback_days=2):
             },
         )
         return 1
-    return 0
+    return 2 if disputed else 0
 
 
 def _key(record: dict) -> dict:
@@ -173,14 +193,19 @@ def main():
         database_url_for_target(args.target), connect_args=NO_PREPARED_STATEMENTS
     )
     try:
-        return refresh(
-            engine,
-            target=args.target,
-            session_code=args.session_code,
-            name=os.environ["ALETHICAL_REFRESH_JOB_NAME"],
-            token=os.environ["ALETHICAL_REFRESH_JOB_TOKEN"],
-            lookback_days=args.lookback_days,
-        )
+        report = {}
+        with redirect_stdout(sys.stderr):
+            code = refresh(
+                engine,
+                report=report,
+                target=args.target,
+                session_code=args.session_code,
+                name=os.environ["ALETHICAL_REFRESH_JOB_NAME"],
+                token=os.environ["ALETHICAL_REFRESH_JOB_TOKEN"],
+                lookback_days=args.lookback_days,
+            )
+        print(json.dumps(report))
+        return code
     finally:
         engine.dispose()
 

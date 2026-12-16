@@ -390,3 +390,23 @@ def test_request_capacity_lower_bound():
         (slots - 1) * DEFAULT_SOURCE_REQUEST_INTERVAL_SECONDS,
     )
     assert (slots - 1) * DEFAULT_SOURCE_REQUEST_INTERVAL_SECONDS > 15 * 60
+
+
+def test_dated_vote_disagreement_survives_a_turn_and_reaches_review(monkeypatch):
+    progress = dict(
+        inventory=[], cursor=0, scope={}, pending_votes=["95-2027-HF1", "95-2027-HF2"]
+    )
+    monkeypatch.setattr(fast, "LIMIT", 1)
+    monkeypatch.setattr(fast, "load_progress", lambda *_: progress)
+    monkeypatch.setattr(fast, "save_progress", lambda *_: None)
+    checks = iter([([], {"95-2027-HF1": "95-2027-HF1 roll call review"}), ([], {})])
+    monkeypatch.setattr(fast, "check_pending_votes", lambda *a, **kw: next(checks))
+    args = dict(target="local", session_code="0952027", name=NEW_FAST, token=None)
+    assert fast.refresh(None, **args) == 75
+    report = {}
+    assert fast.refresh(None, **args, report=report) == 2
+    assert report["corrections"]["rejected"] == 1
+    assert report["stages"][0]["failed_checks"] == ["95-2027-HF1 roll call review"]
+    for prefix in ("bills-discovery-", "bills-backdated-discovery-"):
+        assert record_refresh.jobs(JAN12)[prefix + "0952027"].review_exit == 2
+    assert not progress["pending_votes"]
