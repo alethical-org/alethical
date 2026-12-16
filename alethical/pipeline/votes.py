@@ -907,17 +907,25 @@ def parse_senate_votes_from_pdf(
     journal_page: str | None,
     official_url: str,
     preceding_text: str = "",
+    *,
+    first_pdf_page: int | None = None,
 ) -> list[ParsedVote]:
     """Parse every complete roll call in a Senate journal slice."""
     votes: list[ParsedVote] = []
     for count_match in SENATE_ROLL_CALL_PATTERN.finditer(text):
+        # The official action can name the motion page. Cite the page where
+        # this roll starts, keeping the printed action page for matching.
+        url = official_url
+        if first_pdf_page is not None:
+            page = first_pdf_page + text.count("\f", 0, count_match.start())
+            url = f"{official_url.partition('#')[0]}#page={page}"
         vote = _parse_senate_vote_at(
             text,
             count_match,
             int(count_match.group(1)),
             int(count_match.group(2)),
             journal_page,
-            official_url,
+            url,
             preceding_text,
         )
         if vote is not None:
@@ -930,6 +938,8 @@ def parse_senate_votes_scoped(
     file_type: str,
     file_number: int,
     official_url: str,
+    *,
+    first_pdf_page: int | None = None,
 ) -> list[ParsedVote]:
     """Parse this bill's complete roll calls from a full-day Senate journal."""
     letter = file_type[0].upper()
@@ -954,6 +964,11 @@ def parse_senate_votes_scoped(
                 None,
                 official_url,
                 preceding_text=text[: bill_hit.start()],
+                first_pdf_page=(
+                    first_pdf_page + text.count("\f", 0, bill_hit.start())
+                    if first_pdf_page is not None and "\f" in text
+                    else None
+                ),
             )
         )
     return votes
@@ -1285,6 +1300,7 @@ def _source_vote_for_action(
                         bill.file_type,
                         bill.file_number,
                         official_url,
+                        first_pdf_page=first_page,
                     )
                     if (vote.yes_count, vote.no_count) == (yes_count, no_count)
                 ],
@@ -1319,7 +1335,11 @@ def _source_vote_for_action(
             [
                 vote
                 for vote in parse_senate_votes_scoped(
-                    senate_cache[pdf_url], bill.file_type, bill.file_number, pdf_url
+                    senate_cache[pdf_url],
+                    bill.file_type,
+                    bill.file_number,
+                    pdf_url,
+                    first_pdf_page=1,
                 )
                 if (vote.yes_count, vote.no_count) == (yes_count, no_count)
             ],

@@ -2406,3 +2406,34 @@ Bahr
         "Xiong",
     ]
     assert not parsed.negative_names
+
+
+def test_senate_citation_opens_at_roll_even_when_motion_is_on_prior_page(monkeypatch):
+    pdf = "https://www.senate.mn/journals/2025-2026/20260517078.pdf"
+    monkeypatch.setattr(votes, "senate_pdf_for_page", lambda *_a, **_kw: (pdf, 6))
+    text = (
+        "H.F. No. 4102 was read the third time and placed on its final passage.\n"
+        "The question was taken on the passage of the bill.\n"
+        "\f78TH DAY]\u200b     SUNDAY, MAY 17, 2026\u200b       10927\n"
+        "The roll was called, and there were yeas 2 and nays 0 as follows:\n"
+        "Those who voted in the affirmative were:\n"
+        "Abeler\u200b      Anderson\u200b\n"
+        "So the bill passed and its title was agreed to.\n\f"
+    )
+    monkeypatch.setattr(votes, "pdf_pages_text", lambda *_a, **_kw: text)
+    vote = votes._source_vote_for_action(
+        SimpleNamespace(
+            roll_call_text="2-0",
+            journal_page="10926",
+            action_at=datetime(2026, 5, 17, tzinfo=UTC),
+            action_text="Third reading Passed",
+        ),
+        SimpleNamespace(bill_key="94-2025-HF4102", file_type="HF", file_number=4102),
+        SimpleNamespace(slug="senate"),
+        source_session=None,
+        house_cache={},
+        senate_cache={},
+    )
+    assert vote and vote.affirmative_names == ["Abeler", "Anderson"]
+    assert vote.journal_page == "10926"
+    assert vote.official_url == pdf + "#page=7"
