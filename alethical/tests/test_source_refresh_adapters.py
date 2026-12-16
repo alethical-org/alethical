@@ -102,4 +102,10 @@ def test_workflow_rollout_preserves_fallback_clocks_and_one_fcc_queue():
     )
     assert "'production-fcc-political-files'" in shared
     assert "SOURCE_REFRESH_BILL_EMBEDDINGS_APPROVED == 'true'" in shared
-    assert "poppler-utils tesseract-ocr" in shared
+    installer = "scripts/install_source_document_tools.sh"
+    assert f'bash {installer} "$SOURCE_JOB"' in shared
+    assert (
+        f"bash {installer} fcc"
+        in (root / ".github/workflows/fcc-political-files.yml").read_text()
+    )
+    assert "poppler-utils tesseract-ocr" in (root / installer).read_text()
