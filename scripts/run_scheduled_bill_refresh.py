@@ -185,6 +185,15 @@ def run_chunk(
     if retrying:
         failures = set(progress.get("failures", []))
         work = [item for item in inventory if item.bill_key in failures][:CHUNK_SIZE]
+        # Failed bills and unread roll calls take turns. A bill that fails every
+        # retry would otherwise keep the roll calls owed on other bills unread.
+        if progress.get("failed_votes") and (
+            not work or progress.get("last_retry") == "bills"
+        ):
+            work = []
+            progress["last_retry"] = "roll calls"
+        elif work:
+            progress["last_retry"] = "bills"
     else:
         cursor = progress.get("cursor")
         work = [
@@ -265,7 +274,8 @@ def run_chunk(
         )
     save_progress(engine, name, token, progress)
     # Finish the rest of an inventory even when one bill needs source review.
-    # Once it is done, failed bills alone retry on the runner's failure cadence.
+    # Once it is done, failed bills and unread roll calls alone retry, in turn,
+    # on the runner's failure cadence.
     if retrying and failed:
         record_failures(progress)
         return 1

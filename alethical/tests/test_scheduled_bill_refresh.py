@@ -170,6 +170,76 @@ def test_vote_failure_does_not_hold_up_remaining_bill_inventory(monkeypatch):
     assert "failed_votes" not in state
 
 
+def test_repeat_bill_failure_does_not_starve_owed_roll_calls(monkeypatch):
+    """1 bill fails every retry; the roll calls owed on another bill still get read."""
+    state, _ = setup(monkeypatch, count=2)
+    refreshed, checked = [], []
+
+    def refresh(*_args, **kwargs):
+        keys = [row.bill_key for row in kwargs["inventory"]]
+        refreshed.append(keys)
+        return {"failed": [{"bill_key": item(2).bill_key, "error": "source: 500"}]}
+
+    def check(*_args, **kwargs):
+        checked.append(list(kwargs["bill_keys"]))
+        # The first roll-call read of bill 1 fails; every later read succeeds.
+        return ([item(1).bill_key] if len(checked) == 1 else [], {})
+
+    monkeypatch.setattr(scheduled, "refresh_bills", refresh)
+    monkeypatch.setattr(scheduled, "check_pending_votes", check)
+    assert run() == 75  # bills 1 and 2; bill 2 fails
+    assert run() == 75  # roll calls for both; bill 1 could not be read
+    assert state["failed_votes"] == [item(1).bill_key]
+    assert run() == 1  # retry bill 2: still failing, and reported
+    assert state["failures"] == [item(2).bill_key]
+    assert run() == 75  # roll calls for retried bill 2
+    assert run() == 75  # the owed roll call on bill 1 is read now, not after bill 2
+    assert checked[-1] == [item(1).bill_key]
+    assert "failed_votes" not in state or state["failed_votes"] == []
+    assert run() == 1  # bill 2 keeps failing and keeps being named
+    assert state["failures"] == [item(2).bill_key]
+    assert state["failure_checks"] == {
+        item(2).bill_key: f"{item(2).bill_key} bill refresh: source"
+    }
+    assert refreshed == [
+        [item(1).bill_key, item(2).bill_key],
+        [item(2).bill_key],
+        [item(2).bill_key],
+    ]
+
+
+def test_persistent_bill_and_roll_call_failures_take_turns(monkeypatch):
+    """When both keep failing, each is retried on alternate turns and both stay named."""
+    state, _ = setup(monkeypatch, count=2)
+    steps = []
+
+    def refresh(*_args, **kwargs):
+        steps.append(("bills", [row.bill_key for row in kwargs["inventory"]]))
+        return {"failed": [{"bill_key": item(2).bill_key}]}
+
+    def check(*_args, **kwargs):
+        steps.append(("roll calls", list(kwargs["bill_keys"])))
+        return (
+            [item(1).bill_key] if item(1).bill_key in kwargs["bill_keys"] else [],
+            {},
+        )
+
+    monkeypatch.setattr(scheduled, "refresh_bills", refresh)
+    monkeypatch.setattr(scheduled, "check_pending_votes", check)
+    assert [run() for _ in range(2)] == [75, 75]
+    assert [run() for _ in range(6)] == [1, 75, 1, 1, 75, 1]
+    assert steps[2:] == [
+        ("bills", [item(2).bill_key]),
+        ("roll calls", [item(2).bill_key]),
+        ("roll calls", [item(1).bill_key]),
+        ("bills", [item(2).bill_key]),
+        ("roll calls", [item(2).bill_key]),
+        ("roll calls", [item(1).bill_key]),
+    ]
+    assert state["failures"] == [item(2).bill_key]
+    assert state["failed_votes"] == [item(1).bill_key]
+
+
 def test_first_scheduled_inventory_must_cover_existing_saved_bills(monkeypatch):
     setup(monkeypatch, count=2)
     monkeypatch.setattr(scheduled, "stored_bill_keys", lambda *_: {item(3).bill_key})
