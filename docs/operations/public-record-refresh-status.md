@@ -52,47 +52,48 @@ each job's cadence.
 
 ### Live status
 
-This 7-day snapshot ends December 16, 2026 02:37 UTC. The first 4 columns identify the check and
-its most recent start, even when that start predates the week. Dates use month-day.
+This 7-day snapshot ends December 16, 2026 02:58 UTC. Start and last success are UTC month-day and time, even for checks before the week.
+“None” means no successful finish in the retained history. A review can still save data.
 A continuing job made partial progress. A review result keeps an unresolved item open.
 The counts include every attempt, including those still running at the cutoff.
 
-| Check | Record | Last result | Start (UTC) | Tries | Done | Continuing | Review | Failed | Interrupted | Deferred | Running |
-| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `bills-discovery-0942026` | Bills | succeeded | 12-16 02:30 | 523 | 523 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `bills-backdated-discovery-0942026` | Bills | succeeded | 12-15 21:23 | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `bills-0942026` | Bills | failed | 12-16 02:07 | 256 | 0 | 233 | 0 | 22 | 1 | 0 | 0 |
-| `bills-1942025` | Bills | succeeded | 12-16 02:27 | 31 | 1 | 3 | 0 | 27 | 0 | 0 | 0 |
-| `votes` | Roll-call votes | succeeded | 12-16 01:46 | 159 | 2 | 0 | 157 | 0 | 0 | 0 | 0 |
-| `roster-discovery` | Roster | succeeded | 12-16 02:31 | 595 | 584 | 0 | 0 | 11 | 0 | 0 | 0 |
-| `roster` | Roster | succeeded | 12-16 00:00 | 47 | 41 | 0 | 0 | 6 | 0 | 0 | 0 |
-| `sessions` | Sessions | succeeded | 12-15 04:30 | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `campaign-discovery` | Report lists | running | 12-16 02:36 | 507 | 0 | 0 | 0 | 506 | 0 | 0 | 1 |
-| `campaign-money` | Payments, totals | running | 12-16 02:22 | 24 | 0 | 0 | 0 | 23 | 0 | 0 | 1 |
-| `campaign-rechecks` | Payments, totals | continuing | 12-16 02:20 | 3201 | 1 | 3200 | 0 | 0 | 0 | 0 | 0 |
-| `campaign-completion` | Totals | succeeded | 12-16 01:48 | 162 | 161 | 0 | 0 | 1 | 0 | 0 | 0 |
-| `filing-dates` | Filing dates | review required | 12-15 08:33 | 250 | 0 | 244 | 6 | 0 | 0 | 0 | 0 |
-| `filing-dates-recent` | Filing dates | continuing | 12-16 02:36 | 573 | 0 | 433 | 140 | 0 | 0 | 0 | 0 |
-| `notices` | Large contribution notices | succeeded | 12-16 01:45 | 164 | 160 | 0 | 0 | 2 | 0 | 2 | 0 |
-| `notice-amendments` | Large contribution notices | succeeded | 12-13 03:19 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `statement-amendments` | Disclosure statements | review required | 12-11 12:53 | 6 | 0 | 0 | 1 | 1 | 0 | 4 | 0 |
-| `refunds` | Refunds | succeeded | 11-24 03:21 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `lobbying-discovery` | Lobbying | succeeded | 12-16 02:29 | 587 | 585 | 0 | 0 | 2 | 0 | 0 | 0 |
-| `lobbying` | Lobbying | succeeded | 12-16 01:54 | 162 | 162 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `donor-proof-preparation` | Donor evidence | review required | 12-15 06:14 | 7 | 0 | 0 | 7 | 0 | 0 | 0 | 0 |
-| `candidates` | Candidates | failed | 12-16 02:10 | 164 | 0 | 0 | 159 | 5 | 0 | 0 | 0 |
-| `election-results` | Election returns | succeeded | 12-15 15:51 | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `maps-discovery` | District maps | succeeded | 12-16 01:47 | 161 | 161 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `maps` | District maps | review required | 12-15 04:22 | 7 | 0 | 0 | 7 | 0 | 0 | 0 | 0 |
-| `zip` | ZIP references | review required | 12-15 04:27 | 7 | 0 | 0 | 7 | 0 | 0 | 0 | 0 |
-| `fcc` | FCC 3 stations | review required | 12-16 01:58 | 163 | 0 | 0 | 142 | 21 | 0 | 0 | 0 |
-| `source-clearing` | Saved-page clearing | succeeded | 12-16 02:08 | 126 | 113 | 0 | 0 | 13 | 0 | 0 | 0 |
-| **All** | | | | **7904** | 2516 | 4113 | 626 | 640 | 1 | 6 | 2 |
+| Check | Record | Last result | Start | Last success | Tries | Done | Continuing | Review | Failed | Interrupted | Deferred | Running |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `bills-discovery-0942026` | Bills | succeeded | 12-16 02:46 | 12-16 02:46 | 524 | 524 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `bills-backdated-discovery-0942026` | Bills | succeeded | 12-15 21:23 | 12-15 21:23 | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `bills-0942026` | Bills | running | 12-16 02:57 | None | 260 | 0 | 236 | 0 | 22 | 1 | 0 | 1 |
+| `bills-1942025` | Bills | succeeded | 12-16 02:27 | 12-16 02:27 | 31 | 1 | 3 | 0 | 27 | 0 | 0 | 0 |
+| `votes` | Roll-call votes | succeeded | 12-16 02:49 | 12-16 02:50 | 160 | 3 | 0 | 157 | 0 | 0 | 0 | 0 |
+| `roster-discovery` | Roster | succeeded | 12-16 02:50 | 12-16 02:50 | 595 | 584 | 0 | 0 | 11 | 0 | 0 | 0 |
+| `roster` | Roster | succeeded | 12-16 00:00 | 12-16 00:15 | 46 | 40 | 0 | 0 | 6 | 0 | 0 | 0 |
+| `sessions` | Sessions | succeeded | 12-15 04:30 | 12-15 04:30 | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `campaign-discovery` | Report lists | failed | 12-16 02:54 | 11-16 16:22 | 507 | 0 | 0 | 0 | 507 | 0 | 0 | 0 |
+| `campaign-money` | Payments, totals | running | 12-16 02:22 | None | 24 | 0 | 0 | 0 | 23 | 0 | 0 | 1 |
+| `campaign-rechecks` | Payments, totals | continuing | 12-16 02:20 | 12-12 19:19 | 3191 | 1 | 3190 | 0 | 0 | 0 | 0 | 0 |
+| `campaign-completion` | Totals | succeeded | 12-16 02:51 | 12-16 02:52 | 162 | 161 | 0 | 0 | 1 | 0 | 0 | 0 |
+| `filing-dates` | Filing dates | review required | 12-15 08:33 | None | 250 | 0 | 244 | 6 | 0 | 0 | 0 | 0 |
+| `filing-dates-recent` | Filing dates | review required | 12-16 02:41 | None | 575 | 0 | 434 | 141 | 0 | 0 | 0 | 0 |
+| `notices` | Large contribution notices | succeeded | 12-16 02:48 | 12-16 02:53 | 165 | 161 | 0 | 0 | 2 | 0 | 2 | 0 |
+| `notice-amendments` | Large contribution notices | succeeded | 12-13 03:19 | 12-13 03:38 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `statement-amendments` | Disclosure statements | review required | 12-11 12:53 | None | 6 | 0 | 0 | 1 | 1 | 0 | 4 | 0 |
+| `refunds` | Refunds | succeeded | 11-24 03:21 | 11-24 03:21 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `lobbying-discovery` | Lobbying | succeeded | 12-16 02:46 | 12-16 02:46 | 587 | 585 | 0 | 0 | 2 | 0 | 0 | 0 |
+| `lobbying` | Lobbying | succeeded | 12-16 02:55 | 12-16 02:56 | 162 | 162 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `donor-proof-preparation` | Donor evidence | review required | 12-15 06:14 | None | 7 | 0 | 0 | 7 | 0 | 0 | 0 | 0 |
+| `candidates` | Candidates | failed | 12-16 02:42 | None | 164 | 0 | 0 | 158 | 6 | 0 | 0 | 0 |
+| `election-results` | Election returns | succeeded | 12-15 15:51 | 12-15 15:51 | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `maps-discovery` | District maps | succeeded | 12-16 02:50 | 12-16 02:50 | 162 | 162 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `maps` | District maps | review required | 12-15 04:22 | None | 7 | 0 | 0 | 7 | 0 | 0 | 0 | 0 |
+| `zip` | ZIP references | review required | 12-15 04:27 | 10-30 03:11 | 7 | 0 | 0 | 7 | 0 | 0 | 0 | 0 |
+| `fcc` | FCC 3 stations | review required | 12-16 01:58 | None | 162 | 0 | 0 | 141 | 21 | 0 | 0 | 0 |
+| `source-clearing` | Saved-page clearing | succeeded | 12-16 02:08 | 12-16 02:08 | 126 | 113 | 0 | 0 | 13 | 0 | 0 | 0 |
+| **All** | | | | | **7902** | 2519 | 4107 | 625 | 642 | 1 | 6 | 2 |
 
-The 46-bill special-session inventory finished on December 16 UTC. The
-10,472-bill regular inventory still had 1 failed bill, 30 pending vote
-checks and 78 vote retries at 02:37 UTC. A retry can be due on a bill
-that already has votes. These counts do not measure missing votes.
+The 46-bill special-session inventory finished on December 16 UTC.
+The regular session has 10,472 bills on file. The updater cleared the
+last failed bill, [SF 2498](https://www.alethical.com/bills/94-2025-SF2498?tab=text),
+at 02:55 UTC. At 02:57 UTC it began retrying 78 vote checks. A retry
+can be due on a bill that already has votes.
 
 ### What can still be missing
 
