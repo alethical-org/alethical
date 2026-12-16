@@ -6,7 +6,9 @@ from datetime import date
 import hashlib
 import io
 import json
+from pathlib import Path
 import zipfile
+from types import SimpleNamespace
 
 import pytest
 
@@ -156,12 +158,83 @@ def test_map_digest_preserves_more_coordinate_precision_than_geometry_validation
     assert original.document()["finding_key"] != shifted.document()["finding_key"]
 
 
-def test_map_new_plan_can_need_review_even_with_identical_archive_bytes():
+def test_map_export_review_applies_to_the_packaged_map():
+    root = Path(__file__).resolve().parents[2]
+    held = root / "alethical/api/data/legislative_districts_2022.geojson.gz"
+    assert hashlib.sha256(held.read_bytes()).hexdigest() == (
+        "2a26565bb90dbea436c89ddef35e94d714a51246fc42276ee3891601f15f7220"
+    )
+
+
+@pytest.mark.parametrize(
+    "scenario,expected",
+    [
+        ("matching_pair", "unchanged"),
+        ("unlisted_shapefile", "review_required"),
+        ("changed_shapefile", "review_required"),
+        ("changed_geojson", "review_required"),
+        ("unavailable_shapefile", "unavailable"),
+    ],
+)
+def test_known_map_export_requires_the_reviewed_companion(
+    monkeypatch, scenario, expected
+):
+    geojson = _archive_map(json.dumps(_house_payload()))
+    _, content_sha256 = checks._map_archive(geojson)
+    shape_bytes = b"reviewed companion file"
+    shape_url = (
+        "https://gis.lcc.mn.gov/data/Redist2020/Plans/legislative/L2023/L2023_0hse.zip"
+    )
+    monkeypatch.setattr(
+        checks,
+        "REVIEWED_MAP_EXPORTS",
+        {
+            "house": SimpleNamespace(
+                geojson_content_sha256=content_sha256,
+                shapefile_sha256=hashlib.sha256(shape_bytes).hexdigest(),
+                differing_districts=(),
+            ),
+        },
+        raising=False,
+    )
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        if url == checks.MAP_INDEX:
+            companion = f'<option value="{shape_url}">Shapefile</option>'.encode()
+            return index() if scenario == "unlisted_shapefile" else index() + companion
+        if url == shape_url:
+            if scenario == "unavailable_shapefile":
+                raise checks.SourceUnavailable("Source returned HTTP 503")
+            return (
+                b"changed shapefile" if scenario == "changed_shapefile" else shape_bytes
+            )
+        if "hse" in url:
+            if scenario == "changed_geojson":
+                return _archive_map(json.dumps(_house_payload()), sidecar=b"new legend")
+            return geojson
+        return district_zip("senate")
+
+    house, _ = checks.check_maps({"house": "legacy", "senate": "legacy"}, fetch)
+    assert house.status == expected
+    assert (shape_url in calls) == (
+        scenario not in {"unlisted_shapefile", "changed_geojson"}
+    )
+
+
+@pytest.mark.parametrize("new_plan", ["L2024_0hse", "L2023_1hse"])
+def test_map_new_plan_can_need_review_even_with_identical_archive_bytes(new_plan):
     bodies = {chamber: district_zip(chamber) for chamber in ("house", "senate")}
     hashes = {
         chamber: hashlib.sha256(body).hexdigest() for chamber, body in bodies.items()
     }
-    replacement_index = index().replace(b"L2023_0hse", b"L2024_0hse")
+    replacement_index = (
+        index()
+        + (
+            f'<option value="https://gis.lcc.mn.gov/data/geojson/{new_plan}.zip">new</option>'
+        ).encode()
+    )
     house, senate = checks.check_maps(
         hashes,
         lambda url: (
@@ -171,6 +244,7 @@ def test_map_new_plan_can_need_review_even_with_identical_archive_bytes():
         ),
     )
     assert house.status == "review_required"
+    assert house.evidence["url"].endswith(f"/{new_plan}.zip")
     assert senate.status == "unchanged"
 
 

@@ -519,18 +519,18 @@ that no election was announced.
 | What we hold | The reviewed House (134 districts) and Senate (67 districts) boundary copies |
 | Official source | The [Legislative Coordinating Commission GIS downloads](https://gis.lcc.mn.gov/html/download.html) |
 | How often we check | Hourly for new releases; a full comparison daily |
-| Stops for a person | Always. A replacement map is not published until a person reviews it; the last finding reads published: false |
-| Gap | Both current downloads differ from the reviewed copy (gap 3 above) |
+| Stops for a person | A replacement map requires review. The source checks never publish a map |
+| Source difference | All 201 held districts match the LCC shapefiles. The Senate GeoJSON export cuts areas from districts 3 and 8. [Comparison and hashes](supporting-source-checks.md#initial-official-source-evidence-7-october-2026) |
 | Check | `maps-discovery`, `maps` |
 
 ### ZIP references
 
 | | |
 | --- | --- |
-| What we hold | The ZIP-to-district reference, dated June 30, 2026 |
+| What we hold | The ZIP-to-state reference, dated June 30, 2026 |
 | Official source | [HUD's ZIP crosswalk](https://www.huduser.gov/portal/datasets/usps_crosswalk.html) |
-| How often we check | Daily |
-| Stops for a person | Always: HUD requires a sign-in, so a person fetches each quarter's file |
+| How often we check | Daily review-deadline check |
+| Stops for a person | HUD's downloads require sign-in and its API requires an account token. A complete new workbook needs review |
 | Check | `zip` |
 
 ### FCC advertising files
