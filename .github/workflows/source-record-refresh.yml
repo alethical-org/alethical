@@ -162,7 +162,9 @@ jobs:
             echo 'The requested source job is no longer due.'
           fi
       - if: needs.plan.result != 'skipped' || steps.direct-due.outputs.due == 'true'
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y poppler-utils tesseract-ocr
+        env:
+          SOURCE_JOB: ${{ matrix.job }}
+        run: bash scripts/install_source_document_tools.sh "$SOURCE_JOB"
       - name: Run due source work with saved progress
         if: needs.plan.result != 'skipped' || steps.direct-due.outputs.due == 'true'
         env:

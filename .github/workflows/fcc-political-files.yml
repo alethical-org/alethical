@@ -99,7 +99,7 @@ jobs:
 
       - name: Install local PDF and text recognition tools
         if: ${{ github.event_name == 'schedule' || !inputs.dry_run }}
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y poppler-utils tesseract-ocr
+        run: bash scripts/install_source_document_tools.sh fcc
 
       - name: Archive changes, copy originals and read new documents
         id: refresh
