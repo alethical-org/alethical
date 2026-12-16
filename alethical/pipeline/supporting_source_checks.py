@@ -15,16 +15,26 @@ import time
 import zipfile
 from dataclasses import asdict, dataclass, field
 from datetime import date
+from decimal import Decimal, InvalidOperation
 from html.parser import HTMLParser
 from typing import Callable
 from urllib.parse import urljoin, urlsplit
 
 import requests
 
+from alethical.pipeline.candidate_election_calendar import (
+    CALENDAR_URL,
+    SPECIAL_CALENDAR_URL,
+    regular_elections,
+    special_elections,
+)
+
 MAP_INDEX = "https://gis.lcc.mn.gov/html/download.html"
 BALLOT_HOME = "https://myballotmn.sos.mn.gov/"
 HUD_INDEX = "https://www.huduser.gov/portal/datasets/usps_crosswalk.html"
 MAX_BYTES = 20_000_000
+CANDIDATE_REVIEW_DAYS = 60
+REVIEWED_MAP_PLAN_YEAR = 2023
 
 
 @dataclass
@@ -41,8 +51,14 @@ class CheckResult:
         stable_evidence = {
             key: value
             for key, value in self.evidence.items()
-            if key not in {"days_until_election", "script_url"}
+            if key not in {"days_until_election", "script_url", "calendar_elections"}
         }
+        # Retain the raw ZIP hash for evidence. Repackaging the same underlying
+        # files does not create a distinct outstanding map review.
+        if self.source in {"district-map-house", "district-map-senate"} and (
+            "content_sha256" in stable_evidence
+        ):
+            stable_evidence.pop("sha256", None)
         fingerprint = json.dumps(
             {
                 "source": self.source,
@@ -67,7 +83,16 @@ def fetch_public(url: str) -> bytes:
     if (
         parsed.scheme != "https"
         or parsed.hostname
-        not in {"gis.lcc.mn.gov", "myballotmn.sos.mn.gov", "www.huduser.gov"}
+        not in {
+            "gis.lcc.mn.gov",
+            "myballotmn.sos.mn.gov",
+            "www.huduser.gov",
+            "www.sos.mn.gov",
+        }
+        or (
+            parsed.hostname == "www.sos.mn.gov"
+            and url not in {CALENDAR_URL, SPECIAL_CALENDAR_URL}
+        )
         or parsed.username
         or parsed.password
         or parsed.port not in (None, 443)
@@ -142,16 +167,78 @@ def current_map_links(body: bytes) -> dict[str, str]:
     return selected
 
 
-def map_payload(body: bytes, chamber: str) -> dict:
+def _unique_keys(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise SourceUnavailable("Map JSON contains duplicate keys")
+    return result
+
+
+def _reject_nonfinite(_value):
+    raise SourceUnavailable("Map JSON contains a non-finite number")
+
+
+def _canonical_json(value):
+    """Preserve exact values and array order, ignoring JSON indentation and key order."""
+    if isinstance(value, Decimal):
+        sign, digits, exponent = value.as_tuple()
+        assert isinstance(exponent, int)
+        coefficient = "".join(map(str, digits)).rstrip("0")
+        if not coefficient:
+            return "0"
+        return f"{'-' if sign else ''}{coefficient}e{exponent + len(digits) - len(coefficient)}"
+    if isinstance(value, dict):
+        return (
+            "{"
+            + ",".join(
+                json.dumps(key) + ":" + _canonical_json(value[key])
+                for key in sorted(value)
+            )
+            + "}"
+        )
+    if isinstance(value, list):
+        return "[" + ",".join(_canonical_json(item) for item in value) + "]"
+    return json.dumps(value, separators=(",", ":"))
+
+
+def _map_archive(body: bytes) -> tuple[dict, str]:
+    """Read the map and hash the complete file set rather than ZIP encoding."""
     with zipfile.ZipFile(io.BytesIO(body)) as archive:
-        files = [
+        files = [item for item in archive.infolist() if not item.is_dir()]
+        geo = [
             item
-            for item in archive.infolist()
+            for item in files
             if item.filename.lower().endswith((".json", ".geojson"))
         ]
-        if len(files) != 1 or files[0].file_size > MAX_BYTES:
+        if len(geo) != 1 or sum(item.file_size for item in files) > MAX_BYTES:
             raise SourceUnavailable("Map archive must contain 1 bounded GeoJSON file")
-        payload = json.loads(archive.read(files[0]))
+        if len({item.filename for item in files}) != len(files):
+            raise SourceUnavailable("Map archive repeats a file name")
+        raw = archive.read(geo[0])
+        exact = json.loads(
+            raw,
+            object_pairs_hook=_unique_keys,
+            parse_float=Decimal,
+            parse_int=Decimal,
+            parse_constant=_reject_nonfinite,
+        )
+        file_digests = {
+            item.filename: hashlib.sha256(
+                _canonical_json(exact).encode()
+                if item == geo[0]
+                else archive.read(item)
+            ).hexdigest()
+            for item in files
+        }
+        content_digest = hashlib.sha256(
+            _canonical_json(file_digests).encode()
+        ).hexdigest()
+    return json.loads(raw), content_digest
+
+
+def _validate_map_payload(payload: dict, chamber: str) -> None:
+    if not isinstance(payload, dict) or payload.get("type") != "FeatureCollection":
+        raise SourceUnavailable("Map JSON must be a GeoJSON feature collection")
     expected = (
         {str(n) for n in range(1, 68)}
         if chamber == "senate"
@@ -187,12 +274,19 @@ def map_payload(body: bytes, chamber: str) -> dict:
             west, south, east, north = geometry.bounds
             if not (-98 <= west <= east <= -89 and 43 <= south <= north <= 50):
                 raise SourceUnavailable("Map coordinates are outside Minnesota")
+
+
+def map_payload(body: bytes, chamber: str) -> dict:
+    payload, _ = _map_archive(body)
+    _validate_map_payload(payload, chamber)
     return payload
 
 
 def check_maps(
     approved_hashes: dict[str, str], fetch: Callable = fetch_public
 ) -> list[CheckResult]:
+    from shapely.errors import ShapelyError
+
     try:
         links = current_map_links(fetch(MAP_INDEX))
     except (SourceUnavailable, ValueError, UnicodeError) as error:
@@ -202,19 +296,24 @@ def check_maps(
         try:
             time.sleep(3)
             body = fetch(url)
-            payload = map_payload(body, chamber)
+            payload, content_digest = _map_archive(body)
+            _validate_map_payload(payload, chamber)
             digest = hashlib.sha256(body).hexdigest()
-            changed = digest != approved_hashes[chamber]
+            reviewed_plan = url.rsplit("/", 1)[-1].startswith(
+                f"L{REVIEWED_MAP_PLAN_YEAR}_"
+            )
+            changed = digest != approved_hashes[chamber] or not reviewed_plan
             results.append(
                 CheckResult(
                     f"district-map-{chamber}",
                     "review_required" if changed else "unchanged",
-                    "Official download differs from the reviewed copy; compare geometry before replacing the map"
+                    "Official download could not be matched to the reviewed source; check district data before replacing the map"
                     if changed
                     else "Official download matches the reviewed copy",
                     {
                         "url": url,
                         "sha256": digest,
+                        "content_sha256": content_digest,
                         "approved_sha256": approved_hashes[chamber],
                         "districts": len(payload["features"]),
                         "coordinate_system": payload.get("crs", {})
@@ -223,7 +322,16 @@ def check_maps(
                     },
                 )
             )
-        except (SourceUnavailable, ValueError, KeyError, zipfile.BadZipFile) as error:
+        except (
+            ValueError,
+            KeyError,
+            TypeError,
+            AttributeError,
+            RuntimeError,
+            InvalidOperation,
+            ShapelyError,
+            zipfile.BadZipFile,
+        ) as error:
             results.append(
                 CheckResult(f"district-map-{chamber}", "unavailable", str(error))
             )
@@ -264,20 +372,87 @@ def check_ballot_contract(
         return CheckResult("candidate-ballot", "unavailable", str(error))
     election_date = date.fromisoformat(election["date"])
     days_left = (election_date - today).days
-    review = days_left <= 60
+    evidence = {
+        "supported_election": election,
+        "days_until_election": days_left,
+        "script_url": main[0],
+        "scope": "Public app contract only; no address-based API response or statewide candidate completeness claim",
+    }
+    review = 0 <= days_left <= CANDIDATE_REVIEW_DAYS
     return CheckResult(
         "candidate-ballot",
         "review_required" if review else "unchanged",
-        "Review the next official election mapping; the approved election is approaching or has ended"
+        "Review the official ballot mapping for the scheduled election"
         if review
         else "Public ballot app exposes the supported request contract",
-        {
-            "supported_election": election,
-            "days_until_election": days_left,
-            "script_url": main[0],
-            "scope": "Public app contract only; no address-based API response or statewide candidate completeness claim",
-        },
+        evidence,
     )
+
+
+def check_candidate_elections(
+    election: dict, today: date, fetch: Callable = fetch_public
+) -> list[CheckResult]:
+    """Check the app contract and both address-free candidate election sources."""
+    results = [check_ballot_contract(election, today, fetch)]
+    approved_date = date.fromisoformat(election["date"])
+    for source, url, parse in (
+        ("candidate-regular-calendar", CALENDAR_URL, regular_elections),
+        ("candidate-special-calendar", SPECIAL_CALENDAR_URL, special_elections),
+    ):
+        time.sleep(3)
+        try:
+            listed = parse(fetch(url))
+            upcoming = [item for item in listed if item.day >= today]
+            if source == "candidate-regular-calendar" and not upcoming:
+                raise SourceUnavailable(
+                    "Official calendar has no current or future dates"
+                )
+        except ValueError as error:
+            results.append(
+                CheckResult(source, "unavailable", str(error), {"source_url": url})
+            )
+            continue
+        review = [
+            item
+            for item in upcoming
+            if item.kind != "ballot question"
+            and (item.day, item.kind) != (approved_date, election.get("type"))
+            and (item.day - today).days <= CANDIDATE_REVIEW_DAYS
+        ]
+        # An official date moving away from the approved date warrants review
+        # immediately, even before the ordinary window. Never infer an ID.
+        changed_dates = [
+            item
+            for item in listed
+            if source == "candidate-regular-calendar"
+            and approved_date >= today
+            and item.kind == election.get("type")
+            and item.day.year == approved_date.year
+            and item.day != approved_date
+        ]
+        needs_review = sorted(set(review + changed_dates))
+        if changed_dates:
+            detail = (
+                "The official calendar date differs from the reviewed ballot mapping"
+            )
+        elif needs_review:
+            detail = "The official calendar lists upcoming election dates to review for candidate lookup"
+        else:
+            detail = "Read the official calendar; no listed candidate election date is due for review"
+        results.append(
+            CheckResult(
+                source,
+                "review_required" if needs_review else "unchanged",
+                detail,
+                {
+                    "source_url": url,
+                    "calendar_elections": [item.document() for item in upcoming],
+                    "review_elections": [item.document() for item in needs_review],
+                    "scope": "Published calendar entries only; no ballot mapping or address was checked",
+                },
+            )
+        )
+    return results
 
 
 def check_zip_reference(as_of: date, today: date) -> CheckResult:

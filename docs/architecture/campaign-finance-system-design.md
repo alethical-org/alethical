@@ -1095,7 +1095,26 @@ held. Directory `q` matches literal name or registration-number substrings; the 
 money name search keeps its name-only contract. Neither read invents dates or amounts. Retention survives
 any number of refreshes, because the copy always carries the original date and source. A
 published filer-year whose filer left the register is therefore not "lost figures" to the
-check in §4.3; a filer still listed whose figures vanished still is.
+check in §4.3. A still-listed filer needs a separate check.
+
+**Closing years stay available.** When the register and the same kind of committee’s
+recent-termination list agree on a closure date that has arrived in Minnesota, an
+explicitly unavailable response for that year keeps the last verified figures, their
+original copy date and source. The snapshot records these pairs under
+`closed_filer_years`. A missing request, unreadable response, wrong committee type,
+disputed closure date or loss of another year does not qualify. All other checks
+still apply. A new official figure replaces the retained copy.
+
+Every required older filing must be copied. If one is missing, discard all candidate
+rows and keep the previous publication. A new candidate is quarantined with
+`all_required_years_retained` and the reason. Previously published archives keep
+their original evidence.
+
+The record-set hash includes the type of each termination list that supplied a date.
+Otherwise conflicting evidence could reuse an older archive. Where termination
+sources exist, the first run under this rule has a new hash even with identical
+figures. An approval for an older hash does not carry over. Review the new
+evidence before granting any new exception.
 
 **A listed filer's committee-year the Board stops serving is kept too, by its exact pair, with
 its own date (Codex, 23 Sep 2026).** Harding, Zac Gov Committee (19448) stayed registered with

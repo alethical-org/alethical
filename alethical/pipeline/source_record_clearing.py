@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 import os
 import sys
@@ -57,14 +58,27 @@ def stage_source_clearing(db, family):
 MARKERS = tuple(f"clearing:{family}" for family in PREFIXES)
 
 
-def drain_source_clearing(engine, *, target, purge=clear):
+@dataclass(frozen=True)
+class Drain:
+    """What one drain did.
+
+    ``cleared`` answers only for the markers this drain captured. A marker a
+    collector stages while the purge runs is newer work: it sets ``more_owed``
+    and is the next turn's job, never this drain's failure.
+    """
+
+    cleared: bool
+    more_owed: bool = False
+
+
+def drain_source_clearing(engine, *, target, purge=clear) -> Drain:
     with Session(engine) as db:
         rows = db.scalars(
             select(SourceRefreshState).where(SourceRefreshState.name.in_(MARKERS))
         ).all()
         captured = {row.name: row.progress["token"] for row in rows}
     if not captured:
-        return True
+        return Drain(cleared=True)
     paths = sorted(
         {path for name in captured for path in PREFIXES[name.removeprefix("clearing:")]}
     )
@@ -73,13 +87,15 @@ def drain_source_clearing(engine, *, target, purge=clear):
         website = (os.getenv(WEBSITE_ENABLE_SETTING) or "").strip().lower()
         if website != ENABLE_VALUE:
             _record_failed_attempt(engine, captured)
-            return False
+            return Drain(cleared=False, more_owed=True)
         result = purge(Clearing("public source records changed", tuple(paths)))
         if not result.ok or not result.armed:
             # The report names the refusing service and never a credential.
             print(result.report(), file=sys.stderr, flush=True)
             _record_failed_attempt(engine, captured)
-            return False
+            return Drain(cleared=False, more_owed=True)
+    # A captured token that a newer change already replaced is still covered by
+    # this purge; the replacing marker stays owed and is deleted by a later turn.
     with Session(engine) as db:
         for name, token in captured.items():
             db.execute(
@@ -94,7 +110,7 @@ def drain_source_clearing(engine, *, target, purge=clear):
             .where(SourceRefreshState.name.in_(MARKERS))
             .limit(1)
         )
-    return remaining is None
+    return Drain(cleared=True, more_owed=remaining is not None)
 
 
 def _record_failed_attempt(engine, captured):

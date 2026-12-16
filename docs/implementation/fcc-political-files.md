@@ -246,9 +246,11 @@ its money figures.
 
 ## Ongoing collection and reporting
 
-The approved [GitHub FCC workflow](https://github.com/alethical-org/alethical/actions/workflows/fcc-political-files.yml)
-schedule is daily at 06:23 UTC. Scheduled runs write automatically; a manually
-started run defaults to `dry_run: true`. Release acceptance requires a production
+When the `fcc` family is active, the [shared schedule](../../.github/workflows/source-record-refresh.yml)
+checks the 3 stations hourly and resumes unfinished batches sooner. The
+[daily FCC workflow](https://github.com/alethical-org/alethical/actions/workflows/fcc-political-files.yml)
+runs at 06:23 UTC only when that family is off. Both use the same queue.
+A manual run defaults to `dry_run: true`. Release acceptance requires a production
 refresh using the scheduled limits, a saved schedule read-back, and checks of
 remaining source, reading and backup gaps. [Issue 2528](https://github.com/alethical-org/alethical/issues/2528)
 records initial and recurring acceptance separately; the initial figures below
@@ -302,6 +304,22 @@ failures, not routine source gaps. A healthy collection process can therefore
 still have incomplete source coverage. Neither status means the missing records
 represent zero spending.
 
+The [shared updater](../../scripts/refresh_fcc_records.py) separates a finished
+check from full coverage. The [reviewed gaps](../../alethical/pipeline/data/fcc_acknowledged_source_gaps.json)
+are 4 HTTP 401 refusals and 5 missing links verified December 15, 2026. They
+stay in the FCC issue. A matching scan reports `current_with_gaps` and retries
+on schedule. Deferred files still count as work owed. The collector checks
+listings every scan and retries refused downloads in the usual bounded queue.
+It never skips a download because the record is on this list.
+
+Each entry matches the SHA-256 of the facility ID, a slash and the FCC file
+record ID, plus the exact refusal reason. Only a retained download or an
+unchanged listing with a retained copy counts as recovery. A new, changed,
+missing or previously recovered refusal, incomplete scan evidence or a reading
+gap requires review. Failed operations still fail. Check the private observation
+history before editing the list. Removing an entry restores alerts for its
+refusal. Never add a whole station, a reason alone or a count-based exception.
+
 The workflow keeps its sanitized completion report for 14 days and publishes a
 summary of counts with a link to its run. A separate reporting job also records
 collector setup failures and timeouts when no completion report exists. It opens or
@@ -312,7 +330,7 @@ work has caught up. An unchanged known FCC refusal must not hide a new folder or
 Private document contents and credentials stay out of workflow summaries and
 issue text.
 
-The daily source budget is approximately the number of current folder listings
+The source budget per run is approximately the number of current folder listings
 plus at most 1,000 selected file attempts, with the client's bounded retries and
 public-download fallback. The initial compressed archive occupied 861,236,041
 bytes per complete copy. Repeated identical contents share stored bodies; new
