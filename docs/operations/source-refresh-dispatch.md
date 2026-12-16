@@ -21,6 +21,15 @@ the next free turn. This does not move the source deadline or take a busy lane.
 A missing or different run ID, a rerun, an active dispatch claim or a worker
 that never reports back leaves the original wait in place.
 
+**Worker setup.** Checks such as notices and campaign reports use the
+project libraries directly. Bill, vote, roster and election results checks
+use Ubuntu’s PDF tools. FCC collection also uses text recognition. Both
+workflows use [the same installer](../../scripts/install_source_document_tools.sh)
+and only the runner’s signed Ubuntu package list. Unrelated software servers
+cannot block that step. A failed Ubuntu update or install stops the affected
+check before it writes records. Check the worker log when a request has no
+collection start.
+
 Dispatch rows retain only outcome, times and the optional GitHub run ID. They
 never advance source-copy dates, successful collection dates or publication.
 Credentials, HTTP response bodies and exception messages are not retained.

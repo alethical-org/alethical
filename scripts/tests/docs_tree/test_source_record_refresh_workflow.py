@@ -58,7 +58,9 @@ def test_direct_dispatch_reuses_the_same_collector_and_keeps_reporting(jobs):
         step for step in collect["steps"] if "VERIFY_FLAG" in step.get("env", {})
     )
     install = next(
-        step for step in collect["steps"] if "apt-get update" in step.get("run", "")
+        step
+        for step in collect["steps"]
+        if "install_source_document_tools.sh" in step.get("run", "")
     )
     for step in (source, install):
         assert (
@@ -137,3 +139,65 @@ def test_direct_collector_rechecks_due_without_forcing(
         "--job",
         "notices",
     ]
+
+
+def test_source_tools_are_scoped_to_the_named_job(jobs):
+    step = next(
+        s
+        for s in jobs["collect"]["steps"]
+        if "install_source_document_tools.sh" in s.get("run", "")
+    )
+    assert step["env"] == {"SOURCE_JOB": "${{ matrix.job }}"}
+    assert step["run"] == 'bash scripts/install_source_document_tools.sh "$SOURCE_JOB"'
+    legacy = (WORKFLOW.parent / "fcc-political-files.yml").read_text()
+    assert "bash scripts/install_source_document_tools.sh fcc" in legacy
+    assert "sudo apt-get update" not in WORKFLOW.read_text() + legacy
+
+
+@pytest.mark.parametrize(
+    ("job", "packages"),
+    [
+        ("notices", []),
+        ("campaign-release", []),
+        ("campaign-money", []),
+        ("source-clearing", []),
+        ("bills-0942026", ["poppler-utils"]),
+        ("bills-discovery-0952027", ["poppler-utils"]),
+        ("votes", ["poppler-utils"]),
+        ("roster", ["poppler-utils"]),
+        ("fcc", ["poppler-utils", "tesseract-ocr"]),
+    ],
+)
+def test_document_tool_install_isolated_from_vendor_lists(tmp_path, job, packages):
+    # Simulate an Ubuntu runner with missing tools and an unrelated broken list.
+    script = ROOT / "scripts/install_source_document_tools.sh"
+    stub = tmp_path / "sudo"
+    stub.write_text(
+        '#!/bin/sh\necho "$@"\n'
+        'case "$*" in *Dir::Etc::sourceparts=-*) ;; *) exit 100 ;; esac\n'
+        'exit "${FAIL_INSTALL:-0}"\n'
+    )
+    stub.chmod(0o755)
+    env = {"PATH": str(tmp_path)}
+    result = subprocess.run(
+        ["/bin/bash", script, job], env=env, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    if not packages:
+        assert result.stdout == ""
+        return
+    update, install = result.stdout.splitlines()
+    for cmd in (update, install):
+        assert "Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources" in cmd
+        assert "Dir::Etc::sourceparts=-" in cmd
+        assert "unauthenticated" not in cmd and "insecure" not in cmd
+    assert "update" in update and "--error-on=any" in update
+    assert "install" in install and install.endswith(" ".join(packages))
+    failed = subprocess.run(
+        ["/bin/bash", script, job],
+        env={**env, "FAIL_INSTALL": "100"},
+        capture_output=True,
+        text=True,
+    )
+    assert failed.returncode == 100
+    assert "install" not in failed.stdout
