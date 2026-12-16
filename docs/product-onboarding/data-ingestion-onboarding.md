@@ -405,9 +405,9 @@ votes need dedicated adapters (User-Agent `Alethical Vote Backfill/0.1`):
   other session's. Missing or conflicting keys go to review. An unnumbered special-session
   label can identify the first special session, and later sessions require their ordinal.
 - **Senate:** two hops —
-  1. `GET https://www.senate.mn/api/journal/gotopage?page={p}&ls={legislature}` → JSON with
+  1. `GET https://www.mnsenate.gov/api/journal/gotopage?page={p}&ls={legislature}` → JSON with
      `fileBiennium`, `filename`, `internal_page`.
-  2. Download `https://www.senate.mn/journals/{biennium}/{filename}.pdf`, extract
+  2. Download `https://www.mnsenate.gov/journals/{biennium}/{filename}.pdf`, extract
      text with the **`pdftotext` CLI** (poppler — a system dependency), then
      regex-parse names.
 

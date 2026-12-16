@@ -179,6 +179,21 @@ def test_redirect_destination_gets_its_own_source_slot():
     redirect.close.assert_called_once()
 
 
+def test_senate_old_and_new_hosts_share_one_pacing_budget():
+    """senate.mn redirects to mnsenate.gov; a redirect must not double the
+    Senate's request budget, and the new host's API shares it too."""
+    keys = {
+        DatabaseRequestLimiter.key(url)
+        for url in (
+            "https://www.senate.mn/journals/2025-2026/20260517078.pdf",
+            "https://www.mnsenate.gov/journals/2025-2026/20260517078.pdf",
+            "https://www.mnsenate.gov/api/journal/gotopage?page=7&ls=94",
+            "https://api.mnsenate.gov/journal",
+        )
+    }
+    assert keys == {"senate.mn"}
+
+
 def test_revisor_api_and_website_share_pacing_budget():
     assert DatabaseRequestLimiter.key(
         "https://api.revisor.mn.gov/bills"

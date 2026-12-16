@@ -309,7 +309,7 @@ December 15, 2026 unless a row says otherwise.
 | | |
 | --- | --- |
 | What we hold | The December 16 UTC check counts 613 roll calls and 63,761 member votes. The latest vote is May 17, 2026 |
-| Official source | [Minnesota House votes](https://www.house.mn.gov/votes/) and the [Senate journals](https://www.senate.mn/journals/) |
+| Official source | [Minnesota House votes](https://www.house.mn.gov/votes/) and the [Senate journals](https://www.mnsenate.gov/journals/) |
 | How often we check | Bill-action discovery follows pending votes on changed bills; the dedicated vote check runs every hour, finding missing rolls and rereading saved ones for corrections |
 | Target | 15 minutes in a release window. Coverage of this target for votes is not yet proven |
 | Visible today | [SF 4401 on .com](https://www.alethical.com/bills/94-2026-SF4401?tab=votes) and [the .ai roll call](https://alethical.ai/votes/d3dccf64-b4d2-45b1-8b8b-0e0c810311c9) showed 35–32 on concurrence, separate from 34–33 on repassage. The .com Votes tab omits rule-suspension motions |

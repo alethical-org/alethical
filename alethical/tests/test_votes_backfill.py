@@ -1508,7 +1508,7 @@ def _parsed(yes: int, no: int, motion: str) -> votes.ParsedVote:
         no_count=no,
         affirmative_names=[],
         negative_names=[],
-        official_url="https://www.senate.mn/journals/2025-2026/2025060901_ss1.pdf",
+        official_url="https://www.mnsenate.gov/journals/2025-2026/2025060901_ss1.pdf",
     )
 
 
@@ -1646,11 +1646,11 @@ def test_same_senate_page_number_reads_the_named_legislature():
 
     source = SimpleNamespace(get=get)
     assert votes.senate_pdf_for_page("417", legislature=94, source_session=source) == (
-        "https://www.senate.mn/journals/2025-2026/2025021700.pdf",
+        "https://www.mnsenate.gov/journals/2025-2026/2025021700.pdf",
         23,
     )
     assert votes.senate_pdf_for_page("417", legislature=95, source_session=source) == (
-        "https://www.senate.mn/journals/2027-2028/2027021700.pdf",
+        "https://www.mnsenate.gov/journals/2027-2028/2027021700.pdf",
         8,
     )
 
@@ -1718,10 +1718,10 @@ def test_senate_day_index_requires_one_pdf_in_the_requested_biennium(monkeypatch
     )
     monkeypatch.setattr(votes, "get_text", lambda *_a, **_kw: listing)
     assert votes.senate_journal_index(legislature=95) == {
-        "20270301": "https://www.senate.mn/journals/2027-2028/2027030100.pdf"
+        "20270301": "https://www.mnsenate.gov/journals/2027-2028/2027030100.pdf"
     }
     assert votes.senate_journal_index(legislature=95, special_suffix="_ss1") == {
-        "20270301": "https://www.senate.mn/journals/2027-2028/2027030100_ss1.pdf"
+        "20270301": "https://www.mnsenate.gov/journals/2027-2028/2027030100_ss1.pdf"
     }
 
 
@@ -1800,7 +1800,7 @@ def test_a_95th_legislature_bill_reaches_both_chambers_own_vote_sources(
 
     def page_lookup(_page, *, legislature, source_session=None):
         lookups.append(legislature)
-        return "https://www.senate.mn/journals/2027-2028/2027030101.pdf", 5
+        return "https://www.mnsenate.gov/journals/2027-2028/2027030101.pdf", 5
 
     monkeypatch.setattr(votes, "senate_pdf_for_page", page_lookup)
     monkeypatch.setattr(votes, "pdf_pages_text", lambda *_a, **_kw: "")
@@ -1818,7 +1818,7 @@ def test_a_95th_legislature_bill_reaches_both_chambers_own_vote_sources(
     asked.clear()
     votes.senate_journal_index(legislature=95)
     assert asked == [
-        "https://www.senate.mn/journals/journal_list.php?display_ls_year=95"
+        "https://www.mnsenate.gov/journals/journal_list.html?display_ls_year=95"
     ]
 
 
@@ -1834,10 +1834,10 @@ def test_senate_special_session_votes_come_from_that_session_s_journal(monkeypat
     special = votes.senate_journal_index(special_suffix="_ss1")
     regular = votes.senate_journal_index()
     assert special == {
-        "20250609": "https://www.senate.mn/journals/2025-2026/2025060901_ss1.pdf"
+        "20250609": "https://www.mnsenate.gov/journals/2025-2026/2025060901_ss1.pdf"
     }
     assert regular == {
-        "20250609": "https://www.senate.mn/journals/2025-2026/2025060901.pdf"
+        "20250609": "https://www.mnsenate.gov/journals/2025-2026/2025060901.pdf"
     }
 
     def page_lookup(*_a, **_kw):
@@ -1900,7 +1900,7 @@ def test_senate_motion_repair_does_not_read_another_bills_sole_matching_vote(
         repair,
         "senate_pdf_for_page",
         lambda *_a, **_kw: (
-            "https://www.senate.mn/journals/2027-2028/2027030100.pdf",
+            "https://www.mnsenate.gov/journals/2027-2028/2027030100.pdf",
             7,
         ),
     )
@@ -2215,9 +2215,9 @@ def test_future_house_votes_retry_a_source_error_and_keep_sessions_apart(monkeyp
 def test_future_senate_regular_and_special_reused_numbers_read_their_own_votes(
     monkeypatch,
 ):
-    regular = "https://www.senate.mn/journals/2027-2028/2027030100.pdf"
-    special = "https://www.senate.mn/journals/2027-2028/2027030100_ss1.pdf"
-    lookup = "https://www.senate.mn/api/journal/gotopage"
+    regular = "https://www.mnsenate.gov/journals/2027-2028/2027030100.pdf"
+    special = "https://www.mnsenate.gov/journals/2027-2028/2027030100_ss1.pdf"
+    lookup = "https://www.mnsenate.gov/api/journal/gotopage"
     requests_to_source = []
     bodies = {
         regular: _OTHER_BILLS_UNANIMOUS_PAGE.replace("H.F. No. 99", "S.F. No. 1"),
@@ -2372,7 +2372,7 @@ def test_different_days_senate_journal_cannot_supply_same_bill_and_tally(monkeyp
         votes,
         "senate_pdf_for_page",
         lambda *_a, **_kw: (
-            "https://www.senate.mn/journals/2025-2026/20260517078.pdf",
+            "https://www.mnsenate.gov/journals/2025-2026/20260517078.pdf",
             27,
         ),
     )
@@ -2419,7 +2419,7 @@ Bahr
 
 
 def test_senate_citation_opens_at_roll_even_when_motion_is_on_prior_page(monkeypatch):
-    pdf = "https://www.senate.mn/journals/2025-2026/20260517078.pdf"
+    pdf = "https://www.mnsenate.gov/journals/2025-2026/20260517078.pdf"
     monkeypatch.setattr(votes, "senate_pdf_for_page", lambda *_a, **_kw: (pdf, 6))
     text = (
         "H.F. No. 4102 was read the third time and placed on its final passage.\n"
