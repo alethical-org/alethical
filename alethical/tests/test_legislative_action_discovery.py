@@ -14,7 +14,7 @@ def xml(number, kind="HF"):
 
 def body(*rows):
     return (
-        "<SEARCH_RESULTS><API_INFO>official</API_INFO>"
+        "<SEARCH_RESULTS><API_INFO>Web service API information: www.revisor.mn.gov/bills/service</API_INFO>"
         + "".join(rows)
         + "</SEARCH_RESULTS>"
     )
@@ -188,7 +188,16 @@ def test_regular_adjournment_concurrent_resolution_keeps_house_bill(monkeypatch)
 def test_unexpected_search_response_cannot_pass_as_no_bills(other):
     with pytest.raises(source.MinnesotaIngestionError, match="unreadable"):
         source.parse_bill_search_results(
-            f"<SEARCH_RESULTS><API_INFO>official</API_INFO>{other}</SEARCH_RESULTS>",
+            f"<SEARCH_RESULTS><API_INFO>Web service API information: www.revisor.mn.gov/bills/service</API_INFO>{other}</SEARCH_RESULTS>",
+            chamber="House",
+            session_code="0952027",
+        )
+
+
+def test_service_message_is_not_an_empty_listing():
+    with pytest.raises(source.MinnesotaIngestionError, match="unreadable"):
+        source.parse_bill_search_results(
+            "<SEARCH_RESULTS><API_INFO>Service unavailable</API_INFO></SEARCH_RESULTS>",
             chamber="House",
             session_code="0952027",
         )

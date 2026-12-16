@@ -31,6 +31,9 @@ REVIEWED_SITTINGS = (
 )
 
 
+EARLY_LOOKAHEAD = timedelta(days=30)
+
+
 def preopening_window(
     session_code: str, now: date, *, include_opening_day: bool = False
 ) -> bool:
@@ -41,7 +44,7 @@ def preopening_window(
             if (
                 definition.session_type == "regular"
                 and definition.start_date.date() == sitting.start
-                and sitting.start - timedelta(days=30) <= now
+                and sitting.start - EARLY_LOOKAHEAD <= now
                 and (
                     now < sitting.start
                     or (include_opening_day and now == sitting.start)

@@ -792,7 +792,8 @@ def test_roster_keeps_service_end_finding_without_failing_unresolved_dates(
 @pytest.mark.parametrize(
     "wrong", ["94-2025-HF1", "95-2027-SF1", "95-2027-HF2", "95-2027s1-HF1"]
 )
-def test_listing_and_fetched_bill_must_agree_before_upsert(monkeypatch, wrong):
+@pytest.mark.parametrize("suffix", ["/", "", "?other=1"])
+def test_listing_and_fetched_bill_must_agree_before_upsert(monkeypatch, wrong, suffix):
     from alethical.pipeline import minnesota as mn
 
     db = Mock()
@@ -806,7 +807,10 @@ def test_listing_and_fetched_bill_must_agree_before_upsert(monkeypatch, wrong):
     upsert = Mock()
     monkeypatch.setattr(pipeline, "upsert_bill", upsert)
     target = mn.BillTarget(
-        "House", "1", "0952027", "https://api.revisor.mn.gov/bills/v1/95/2027/0/HF/1/"
+        "House",
+        "1",
+        "0952027",
+        "https://api.revisor.mn.gov/bills/v1/95/2027/0/HF/1" + suffix,
     )
     with pytest.raises(mn.MinnesotaIngestionError, match="identity"):
         pipeline._ingest_bill_target_result({}, target)

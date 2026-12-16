@@ -32,6 +32,7 @@ from alethical.db.models import (
     CampaignFinanceFilingCurrentSnapshot,
 )
 from alethical.pipeline.legislative_calendar import (
+    EARLY_LOOKAHEAD,
     preopening_window,
     session_refresh_interval,
 )
@@ -65,6 +66,7 @@ class RefreshJob:
     lane: str | None = None
     priority: int = 0
     window_start: datetime | None = None
+    first_due_at: datetime | None = None
 
 
 def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
@@ -312,6 +314,17 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
                 "Finish the whole official bill inventory and its vote follow-ups",
                 capture_json=True,
                 lane="legislative",
+                # Start grace is measured once from local midnight. Do not
+                # reserve a campaign-release slot for a new bill inventory.
+                first_due_at=(
+                    datetime.combine(
+                        definition.start_date.date() - EARLY_LOOKAHEAD,
+                        datetime.min.time(),
+                        tzinfo=ZoneInfo("America/Chicago"),
+                    )
+                    if definition.slug not in by_slug
+                    else None
+                ),
                 # Saved roll calls the official record disagrees with finish the
                 # pass for review instead of failing it on every retry.
                 review_exit=2,
@@ -1257,6 +1270,8 @@ def health(db: Session, *, now: datetime | None = None) -> list[dict]:
         overdue = enabled and (
             completed is None or now > completed + job.interval + job.timeout
         )
+        if not row and job.first_due_at:
+            overdue = enabled and now > job.first_due_at + job.timeout
         if name == RELEASE_JOB and job.window_start:
             due = _next_due_at(row, job) if row else job.window_start
             overdue = enabled and now > due + job.timeout

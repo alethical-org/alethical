@@ -576,7 +576,10 @@ def parse_bill_search_results(
     # when empty. An error or a new response format is not an empty list.
     if root.find(".//BILL_RESULT") is None and (
         len(root) != 1
-        or not (root[0].text or "").strip()
+        or not re.fullmatch(
+            r"Web service API information:\s*(?:https?://)?www\.revisor\.mn\.gov/bills/service/?",
+            (root[0].text or "").strip(),
+        )
         or len(root[0])
         or (root.text or "").strip()
         or (root[0].tail or "").strip()
@@ -3449,6 +3452,10 @@ class MinnesotaIngestionPipeline:
             r"https://api\.revisor\.mn\.gov/bills/v1/(\d+)/(\d{4})/(\d+)/(HF|SF)/(\d+)/",
             target.status_xml_uri or "",
         )
+        if not match and (target.status_xml_uri or "").startswith(
+            "https://api.revisor.mn.gov/"
+        ):
+            raise MinnesotaIngestionError("Unreadable official bill identity")
         if match:
             legislature, year, special, kind, number = match.groups()
             definition = session_definition(target.session_code)

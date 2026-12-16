@@ -69,7 +69,7 @@ def fake_inventory(monkeypatch, *, per_chamber=500):
 def searched_bills(chamber, numbers):
     file_type = "HF" if chamber == "House" else "SF"
     return (
-        "<SEARCH_RESULTS><API_INFO>official</API_INFO>"
+        "<SEARCH_RESULTS><API_INFO>Web service API information: www.revisor.mn.gov/bills/service</API_INFO>"
         + "".join(
             f"<BILL_RESULT><FILE_TYPE>{file_type}</FILE_TYPE><FILE_NUMBER>{n}</FILE_NUMBER>"
             f"<DESCRIPTION>Sample</DESCRIPTION>"
