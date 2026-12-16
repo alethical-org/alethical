@@ -628,6 +628,115 @@ def test_source_check_never_follows_an_unapproved_host(monkeypatch):
             checks.fetch_public(url)
 
 
+class _Response:
+    def __init__(self, status_code, headers=None):
+        self.status_code = status_code
+        self.headers = headers or {}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        return False
+
+    def iter_content(self, _size):
+        return iter(())
+
+
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+def test_bot_check_redirect_is_named_in_the_exhausted_read(monkeypatch, status):
+    """The calendar host sends a distrusted reader to its bot manager with a
+    redirect, not a page; the finding must say so, not just count the reads."""
+    monkeypatch.setattr(checks.time, "sleep", lambda _seconds: None)
+    sent = []
+
+    def get(url, **_kwargs):
+        sent.append(url)
+        return _Response(
+            status,
+            {"Location": "https://validate.perfdrive.com/?ssc=" + url},
+        )
+
+    monkeypatch.setattr(checks.requests, "get", get)
+    with pytest.raises(checks.SourceUnavailable) as caught:
+        checks.fetch_public(checks.SPECIAL_CALENDAR_URL)
+    assert str(caught.value) == (
+        "Source unavailable after 3 bounded reads: Source answered with a bot"
+        " check redirect (validate.perfdrive.com) instead of the page"
+    )
+    assert sent == [checks.SPECIAL_CALENDAR_URL] * 3
+
+    def fetch(url):
+        if url == checks.SPECIAL_CALENDAR_URL:
+            return checks.fetch_public(url)
+        return candidate_fetch(url)
+
+    results = checks.check_candidate_elections(ELECTION, date(2026, 12, 15), fetch)
+    failures = [result for result in results if result.status == "unavailable"]
+    assert [f.evidence["source_url"] for f in failures] == [checks.SPECIAL_CALENDAR_URL]
+    assert "bot check redirect" in failures[0].detail
+
+
+@pytest.mark.parametrize(
+    ("status", "location"),
+    [
+        (302, "https://[bad"),
+        (302, "https://validate.perfdrive.com.other.example/?secret=1"),
+        (302, "/relative"),
+        (302, ""),
+        (304, "https://validate.perfdrive.com/"),
+        (503, "https://validate.perfdrive.com/"),
+    ],
+)
+def test_invalid_or_unrelated_location_keeps_http_status(monkeypatch, status, location):
+    monkeypatch.setattr(checks.time, "sleep", lambda _seconds: None)
+    sent = []
+
+    def get(url, **kwargs):
+        assert kwargs["allow_redirects"] is False
+        sent.append(url)
+        return _Response(status, {"Location": location})
+
+    monkeypatch.setattr(checks.requests, "get", get)
+    with pytest.raises(checks.SourceUnavailable) as caught:
+        checks.fetch_public(checks.CALENDAR_URL)
+    assert str(caught.value).endswith(f"3 bounded reads: Source returned HTTP {status}")
+    assert sent == [checks.CALENDAR_URL] * 3
+
+
+def test_invalid_redirect_while_preparing_response_is_bounded(monkeypatch):
+    monkeypatch.setattr(checks.time, "sleep", lambda _seconds: None)
+
+    def get(url, **kwargs):
+        raise ValueError("malformed redirect with private query")
+
+    monkeypatch.setattr(checks.requests, "get", get)
+    with pytest.raises(checks.SourceUnavailable, match=r"3 bounded reads: ValueError$"):
+        checks.fetch_public(checks.CALENDAR_URL)
+
+
+def test_exhausted_read_keeps_its_last_reason(monkeypatch):
+    monkeypatch.setattr(checks.time, "sleep", lambda _seconds: None)
+    monkeypatch.setattr(
+        checks.requests,
+        "get",
+        lambda url, **_kwargs: _Response(302, {"Location": "https://www.sos.mn.gov/"}),
+    )
+    with pytest.raises(
+        checks.SourceUnavailable, match=r"3 bounded reads: Source returned HTTP 302$"
+    ):
+        checks.fetch_public(checks.CALENDAR_URL)
+    monkeypatch.setattr(
+        checks.requests,
+        "get",
+        lambda url, **_kwargs: (_ for _ in ()).throw(checks.requests.ConnectTimeout()),
+    )
+    with pytest.raises(
+        checks.SourceUnavailable, match=r"3 bounded reads: ConnectTimeout$"
+    ):
+        checks.fetch_public(checks.CALENDAR_URL)
+
+
 def test_map_rejects_duplicate_district_even_when_row_count_matches():
     body = district_zip("senate")
     with zipfile.ZipFile(io.BytesIO(body)) as archive:

@@ -55,7 +55,9 @@ issues. A successful source check is not a new publication date.
   dates and the calendar's permissible special-election dates are recorded in
   the finding and never trigger candidate review, and a new local entry does not
   reopen an open Legislature review. A calendar that cannot be read gives exit
-  1, including a bot-check page served in place of the calendar.
+  1, including a bot-check page served in place of the calendar or a redirect to
+  the site's bot manager (`validate.perfdrive.com`); the finding names which, and
+  an exhausted read carries its last reason.
   Calendar reports give the observed dates and do not establish ballot coverage
   or an election ID. Choosing another election still requires official ballot
   evidence and a reviewed change to `SUPPORTED_ELECTION`

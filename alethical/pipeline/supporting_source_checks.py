@@ -34,6 +34,8 @@ MAP_INDEX = "https://gis.lcc.mn.gov/html/download.html"
 BALLOT_HOME = "https://myballotmn.sos.mn.gov/"
 HUD_INDEX = "https://www.huduser.gov/portal/datasets/usps_crosswalk.html"
 MAX_BYTES = 20_000_000
+# Radware Bot Manager, which fronts www.sos.mn.gov.
+BOT_CHECK_HOSTS = {"validate.perfdrive.com"}
 CANDIDATE_REVIEW_DAYS = 60
 REVIEWED_MAP_PLAN_YEAR = 2023
 
@@ -105,6 +107,7 @@ def fetch_public(url: str) -> bytes:
         or parsed.port not in (None, 443)
     ):
         raise SourceUnavailable("Unapproved source address")
+    reason = "no response"
     for attempt in range(3):
         if attempt:
             time.sleep(3 * attempt)
@@ -119,6 +122,24 @@ def fetch_public(url: str) -> bytes:
                 },
             ) as response:
                 if response.status_code != 200:
+                    # The Secretary of State's bot manager answers a read it
+                    # distrusts with a redirect to its check page. Name it, so
+                    # the finding says the source blocked the read, not that
+                    # the page was gone.
+                    sent_to = None
+                    if response.status_code in {301, 302, 303, 307, 308}:
+                        try:
+                            sent_to = urlsplit(
+                                response.headers.get("Location", "")
+                            ).hostname
+                        except ValueError:
+                            # Keep the status and never echo the malformed target.
+                            pass
+                    if sent_to in BOT_CHECK_HOSTS:
+                        raise SourceUnavailable(
+                            f"Source answered with a bot check redirect ({sent_to})"
+                            " instead of the page"
+                        )
                     raise SourceUnavailable(
                         f"Source returned HTTP {response.status_code}"
                     )
@@ -131,10 +152,16 @@ def fetch_public(url: str) -> bytes:
                 if not body:
                     raise SourceUnavailable("Source returned an empty body")
                 return bytes(body)
-        except (requests.RequestException, SourceUnavailable):
+        except (requests.RequestException, ValueError) as error:
+            # Requests may parse a redirect target even with redirects disabled.
+            reason = (
+                str(error)
+                if isinstance(error, SourceUnavailable)
+                else type(error).__name__
+            )
             if attempt == 2:
                 raise SourceUnavailable(
-                    "Source unavailable after 3 bounded reads"
+                    f"Source unavailable after 3 bounded reads: {reason}"
                 ) from None
     raise AssertionError("unreachable")
 
