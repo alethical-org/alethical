@@ -17,6 +17,11 @@ and the paid failure reviewer remain switched off.
 [Data ingestion guide](public-record-refresh-status.md)
 lists each tracked record, its check interval, its target and its measured gaps. A listed timer does not establish that its latest records are live.
 
+The [filing-day checks](../product-onboarding/campaign-finance-filing-calendar-guide.md#filing-day)
+run in the campaign family. The shared updater runs `scripts/check_campaign_report_release.py`
+as `campaign-release` on published calendar dates. It uses up to 8 official tab reads
+per turn, the existing host and the same request limits as daily collection.
+
 ## What starts automatically
 
 | Work | Starts when | What it does | Usage-based cost |

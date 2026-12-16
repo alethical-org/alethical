@@ -327,6 +327,7 @@ def test_election_returns_failure_names_what_stays_published():
     ("source", "statement"),
     [
         ("expected-campaign-release", "No verified copy"),
+        ("expected-campaign-totals", "no matching totals"),
         ("campaign-calendar", "next campaign calendar"),
     ],
 )

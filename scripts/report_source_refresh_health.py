@@ -47,9 +47,14 @@ def health(db):
     rows = source_health(db)
     if "campaign" in enabled_families():
         try:
-            from alethical.api.services.expected_reports import expected_report_problems
+            from alethical.api.services.expected_reports import (
+                expected_report_problems,
+                publication_problems,
+            )
 
-            rows.extend(expected_report_problems(db, now=datetime.now(UTC)))
+            now = datetime.now(UTC)
+            rows.extend(publication_problems(db, now=now))
+            rows.extend(expected_report_problems(db, now=now))
         except Exception:
             # Preserve the earlier feed findings when this separate proof fails.
             rows.append(
@@ -121,10 +126,20 @@ def public_detail(result: dict) -> str | None:
         )
     if status != "review_required":
         return None
+    if source == "campaign-publication":
+        return (
+            "No matched public filing and figures confirmed since 8 a.m. Central. "
+            "Check the Board and the release check separately."
+        )
     if source == "expected-campaign-release":
         return (
             "No verified copy of the expected campaign report release is in our "
             "current records. Check the Board's public files and our latest accepted copy."
+        )
+    if source == "expected-campaign-totals":
+        return (
+            "A filed report is in our current copy, but no matching totals for its "
+            "period were confirmed since the release. Check the Board and the totals import."
         )
     if source == "campaign-calendar":
         return (
