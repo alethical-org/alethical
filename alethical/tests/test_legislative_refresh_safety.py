@@ -323,8 +323,11 @@ def test_committee_collection_refuses_a_current_member_without_profile():
         committee_memberships.current_legislator_rows(db, "session")
 
 
-@pytest.mark.parametrize("failure", ["write_errors", "source_errors", "no_profile_url"])
-def test_roster_command_reports_bio_incomplete_as_failure(monkeypatch, failure):
+@pytest.mark.parametrize(
+    "failure",
+    ["write_errors", "source_errors", "no_profile_url", "stage_errors", "service_end"],
+)
+def test_roster_command_reports_incomplete_stages_as_failure(monkeypatch, failure):
     from scripts import refresh_legislative_records as command
 
     monkeypatch.setattr(command, "database_url_for_target", lambda *_: "local")
@@ -336,13 +339,18 @@ def test_roster_command_reports_bio_incomplete_as_failure(monkeypatch, failure):
         "source_errors": 0,
         "no_profile_url": 0,
     }
-    bio[failure] = 1
+    if failure in bio:
+        bio[failure] = 1
     monkeypatch.setattr(
         command,
         "refresh_roster",
         lambda *_a, **_kw: {
             "service": {"fetch_errors": 0, "write_errors": 0, "no_data": 0},
             "bio": bio,
+            "service_end": {"fetch_errors": int(failure == "service_end")},
+            "stage_errors": {"committees": "RuntimeError: x"}
+            if failure == "stage_errors"
+            else {},
         },
     )
     assert (
@@ -508,7 +516,7 @@ def test_roster_owes_clearing_before_its_first_and_after_its_last_commit(
     monkeypatch.setattr(refresh, "Session", lambda *_: context)
     monkeypatch.setattr(refresh, "rate_limited_source_session", lambda *a, **k: Mock())
     monkeypatch.setattr(roster_pdf, "fetch_roster_pdf_text", lambda **k: "pdf")
-    monkeypatch.setattr(roster_pdf, "validate_roster_biennium", lambda *a, **k: None)
+    monkeypatch.setattr(roster_pdf, "roster_biennium", lambda text: (2025, 2026))
     monkeypatch.setattr(roster_pdf, "parse_roster_pdf", lambda text: ["member"])
     monkeypatch.setattr(
         roster_rollover, "roster_session_transition", lambda *a, **k: (None, None)
@@ -545,15 +553,16 @@ def test_roster_owes_clearing_before_its_first_and_after_its_last_commit(
     monkeypatch.setattr(
         refresh, "stage_source_clearing", lambda db, family: order.append(family)
     )
-    if bio_fails:
-        with pytest.raises(RuntimeError):
-            refresh.refresh_roster(Mock(), session_code="0942025", target="production")
-    else:
-        refresh.refresh_roster(Mock(), session_code="0942025", target="production")
-    expected = ["legislative", "roster commit", "bio commit"]
-    if not bio_fails:
-        expected.append("end date commit")
-    assert order == [*expected, "legislative"]
+    result = refresh.refresh_roster(Mock(), session_code="0942025", target="production")
+    # A failing step is reported by name, and the steps after it still run.
+    assert bool(result["stage_errors"]) is bio_fails
+    assert order == [
+        "legislative",
+        "roster commit",
+        "bio commit",
+        "end date commit",
+        "legislative",
+    ]
 
 
 SPEAKER_PAGE = (
@@ -645,3 +654,22 @@ def test_rejected_vote_correction_asks_for_review_and_failed_one_fails(
         == expected
     )
     assert json.loads(capsys.readouterr().out)["corrections"][bucket] == 1
+
+
+def test_roster_command_waits_without_failing_before_take_office(monkeypatch):
+    from scripts import refresh_legislative_records as command
+
+    monkeypatch.setattr(command, "database_url_for_target", lambda *_: "local")
+    monkeypatch.setattr(command, "_validated_database_target", lambda *_: None)
+    monkeypatch.setattr(command, "create_engine", lambda *_a, **_kw: Mock())
+    monkeypatch.setattr(
+        command,
+        "refresh_roster",
+        lambda *_a, **_kw: {"session_slug": "94-2025-regular", "waiting": "next PDF"},
+    )
+    assert (
+        command.main(
+            ["--kind", "roster", "--target", "local", "--session-code", "0942026"]
+        )
+        == 0
+    )

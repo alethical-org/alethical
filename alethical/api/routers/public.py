@@ -159,6 +159,7 @@ IngestionRun = schema.IngestionRun
 IngestionStatus = schema.IngestionStatus
 Jurisdiction = schema.Jurisdiction
 LegislativeSession = schema.LegislativeSession
+SessionType = schema.SessionType
 Legislator = schema.Legislator
 LegislatorServicePeriod = schema.LegislatorServicePeriod
 RagSectionDocument = schema.RagSectionDocument
@@ -798,22 +799,40 @@ def get_bill_by_key(db: Session, bill_key: str):
 
     A shared or typed /bills/HF4138 link carries no year, and the 94th Legislature
     stamps its bills 94-2025- or 94-2026-, so a number names a bill only within
-    the single current session. Signed-in writes keep the exact key (me.py).
+    the single current session. When the current session holds no bill with that
+    number (a new Legislature before its bills are filed), the link keeps naming
+    the bill it named before: the one in the newest regular session that holds
+    the number. Signed-in writes keep the exact key (me.py).
     """
     bill = db.scalar(select(Bill).where(Bill.bill_key == bill_key))
     number = _BILL_NUMBER.fullmatch(bill_key.strip()) if bill is None else None
     if number is not None:
+        same_number = (
+            func.upper(Bill.file_type) == number.group(1).upper(),
+            Bill.file_number == int(number.group(2)),
+        )
         current = db.scalars(
             select(LegislativeSession.id).where(LegislativeSession.is_current.is_(True))
         ).all()
         if len(current) == 1:
             bill = db.scalar(
-                select(Bill).where(
-                    Bill.session_id == current[0],
-                    func.upper(Bill.file_type) == number.group(1).upper(),
-                    Bill.file_number == int(number.group(2)),
-                )
+                select(Bill).where(Bill.session_id == current[0], *same_number)
             )
+            now = db.get(LegislativeSession, current[0])
+            if bill is None:
+                bill = db.scalar(
+                    select(Bill)
+                    .join(LegislativeSession, LegislativeSession.id == Bill.session_id)
+                    .where(
+                        LegislativeSession.session_type == SessionType.regular,
+                        # Never a future Legislature loaded ahead of its term.
+                        LegislativeSession.jurisdiction_id == now.jurisdiction_id,
+                        LegislativeSession.session_number <= now.session_number,
+                        *same_number,
+                    )
+                    .order_by(LegislativeSession.year_start.desc())
+                    .limit(1)
+                )
     if bill is None:
         raise HTTPException(status_code=404, detail="bill not found")
     return bill

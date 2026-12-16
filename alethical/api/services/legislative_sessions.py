@@ -106,6 +106,33 @@ def current_legislature_scope(db: Session) -> LegislatureScope:
     return LegislatureScope(primary=primary, sessions=(primary, *siblings))
 
 
+def _type_name(value) -> str:
+    return str(getattr(value, "value", value))
+
+
+def legislature_scope_for(db: Session, session) -> LegislatureScope:
+    """Every session of ``session``'s Legislature, its regular session first.
+
+    A bill page outlives its Legislature: once the next one is current, a question
+    placed on a 2025-26 bill still belongs to the 94th, not to whichever
+    Legislature is sitting now.
+    """
+    rows = db.scalars(
+        select(LegislativeSession)
+        .where(
+            LegislativeSession.session_number == session.session_number,
+            LegislativeSession.jurisdiction_id == session.jurisdiction_id,
+        )
+        .order_by(LegislativeSession.year_start, LegislativeSession.slug)
+    ).all()
+    regular = [row for row in rows if _type_name(row.session_type) == "regular"]
+    primary = (regular or rows)[0]
+    return LegislatureScope(
+        primary=primary,
+        sessions=(primary, *(row for row in rows if row.id != primary.id)),
+    )
+
+
 # --- Naming a special session in free text -------------------------------------
 #
 # Moved here from the public router's cross-reference resolver (#804), unchanged in

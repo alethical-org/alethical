@@ -57,7 +57,10 @@ export interface LegislatorRecord {
   current_service?: CurrentService | null;
   committees?: Array<{ name: string; role?: string | null }>;
   service_history?: LegislatorServiceHistorySource | null;
-  campaign_committees?: Array<{ registration_number: string; committee_name: string }>;
+  campaign_committees?: Array<{
+    registration_number: string;
+    committee_name: string;
+  }>;
   stats?: { chief_bill_count?: number } | null;
 }
 
@@ -91,7 +94,11 @@ interface PersonRecord {
     candidateId: string;
     office?: string | null;
     votingArea?: string | null;
-    election?: { label?: string | null; date?: string | null; type?: string | null } | null;
+    election?: {
+      label?: string | null;
+      date?: string | null;
+      type?: string | null;
+    } | null;
   }>;
 }
 
@@ -175,6 +182,10 @@ function Committees({ record, from }: { record: LegislatorRecord; from: string }
       </h2>
       {!current ? (
         <div className="f-empty-box">Committee assignments are held for current service only</div>
+      ) : committees.length === 0 ? (
+        // A new Legislature's members take office before its committee seats are
+        // posted; alethical.com's profile prints the same line.
+        <div className="f-empty-box">No current committee assignments on record</div>
       ) : (
         committees.length > 0 && (
           <ul className="lg2-list">
@@ -429,7 +440,10 @@ export function LegislatorProfile({ match }: { match: RouteMatch }) {
   });
   const copied = years.data?.payment_copied_at?.contributions;
   if (accounts.length > 0 && copied) {
-    groups.push({ source: BOARD, items: [`Payment files copied ${centralDateLabel(copied)}`] });
+    groups.push({
+      source: BOARD,
+      items: [`Payment files copied ${centralDateLabel(copied)}`],
+    });
   }
 
   const chamber = record ? currentChamber(record.current_service?.chamber) : '';
@@ -525,7 +539,11 @@ export function LegislatorProfile({ match }: { match: RouteMatch }) {
                       hrefFor(
                         'research-topic',
                         { topic: 'bills' },
-                        { tab: 'votes', subject_kind: 'legislator', subject: record.slug },
+                        {
+                          tab: 'votes',
+                          subject_kind: 'legislator',
+                          subject: record.slug,
+                        },
                       ),
                       here,
                     )}

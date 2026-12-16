@@ -250,6 +250,23 @@ def bills(db, typed: str, limit: int):
     if len(typed) < search.MIN_QUERY_LENGTH:
         return []
     session = get_session_by_slug(db, None)
+    rows = _bill_suggestions(db, session, typed, limit)
+    if rows:
+        return rows
+    # A new Legislature takes office before its first bills are filed, and its
+    # numbers start over. Until it holds a match, the last Legislature's bills stay
+    # findable; each suggestion carries its full key, so it opens that bill.
+    previous = db.scalar(
+        select(m.LegislativeSession).where(
+            m.LegislativeSession.jurisdiction_id == session.jurisdiction_id,
+            m.LegislativeSession.session_number == session.session_number - 1,
+            m.LegislativeSession.session_type == m.SessionType.regular,
+        )
+    )
+    return _bill_suggestions(db, previous, typed, limit) if previous else []
+
+
+def _bill_suggestions(db, session, typed: str, limit: int):
     number = bill_number_clause(typed)
     stmt = m.bill_list_stmt(
         session.id, text_query=typed if number is None else None, directory=True

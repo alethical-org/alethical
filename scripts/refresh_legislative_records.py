@@ -53,14 +53,21 @@ def main(argv: list[str] | None = None) -> int:
             report = refresh_roster(
                 engine, session_code=args.session_code, target=args.target
             )
+            # Before a new legislature takes office there is nothing to do; after,
+            # each follow-on step reports for itself and any failure fails the run.
+            service = report.get("service") or {}
+            service_end = report.get("service_end") or {}
+            bio = report.get("bio") or {}
             failed = bool(
-                report["service"]["fetch_errors"]
-                or report["service"]["write_errors"]
-                or report["service"]["no_data"]
-                or report["bio"]["fetch_errors"]
-                or report["bio"]["write_errors"]
-                or report["bio"]["source_errors"]
-                or report["bio"]["no_profile_url"]
+                report.get("stage_errors")
+                or service.get("fetch_errors")
+                or service.get("write_errors")
+                or service.get("no_data")
+                or service_end.get("fetch_errors")
+                or bio.get("fetch_errors")
+                or bio.get("write_errors")
+                or bio.get("source_errors")
+                or bio.get("no_profile_url")
             )
         else:
             # Keep collector diagnostics away from the retained JSON finding.
