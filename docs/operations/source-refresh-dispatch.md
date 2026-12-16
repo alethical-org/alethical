@@ -148,6 +148,13 @@ A party-only source failure returns exit 77 and retains the failed-stage finding
 for the next daily turn. It does not trigger an early repeat of the full campaign
 payment downloads. An independent failure collecting those payments or totals
 retains the existing campaign backoff.
+An itemized purchase must have a named vendor and a beneficiary in the same
+open group. A group subtotal closes that group. A named vendor can have a
+city, state and ZIP directly beneath it. A blank vendor, an unexplained amount,
+an unreadable summary or a conflicting amendment leaves that edition out.
+A missing amount is never zero. Itemized and any non-itemized figures must
+agree with the printed summary when present. A failed support schedule does
+not erase verified purchases.
 A known missing edition stays recorded until a later check resolves it. Ordinary
 work beyond the per-turn allowance waits for the next daily turn.
 

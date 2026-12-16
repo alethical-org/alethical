@@ -309,3 +309,112 @@ def test_index_discovers_a_new_party_and_only_requests_listed_amendments(
         finance_db, year=2026, history=True, apply=True, read_http=object()
     )
     assert result["published"] == 2 and sorted(amendments) == [0, 3]
+
+
+@pytest.mark.parametrize(
+    "boundary",
+    [
+        "Total for Four Lions Media 12.50 2.00 14.50",
+        "Total for Example House Committee 12.50 2.00 14.50\nVendor: Next Vendor",
+        "Next Vendor",
+        "Unlabeled beneficiary\nVendor: Next Vendor",
+        "Schedule B2B - CAN Approved Expenditures for Candidate Committees",
+    ],
+)
+def test_reconciling_rows_cannot_inherit_closed_or_ambiguous_group(boundary):
+    with pytest.raises(UnreadableSchedule):
+        parse([COVER, HEAD + "\n" + boundary + "\n" + TAIL])
+
+
+def test_unlabeled_group_on_a_continuation_page_cannot_inherit_previous_headers():
+    with pytest.raises(UnreadableSchedule, match="Unresolved vendor or beneficiary"):
+        parse([COVER, HEAD + "\nPage 2", "State Party\nNext Vendor\n" + TAIL])
+
+
+def test_same_vendor_can_continue_across_a_page_and_then_close_before_next_vendor():
+    last = """Schedule B2B - CAN Approved Expenditures for Candidate Committees
+                 State Party
+Date          Purpose of expenditure         Paid        Unpaid       Total
+10/11/2026    Direct mail         12.50       2.00       14.50
+              for the campaign
+Total for Four Lions Media 25.00 4.00 29.00
+Vendor: Printer
+10/19/2026    Printing        5.00   0.00    5.00
+Total for Printer 5.00 0.00 5.00
+Total for Example House Committee 30.00 4.00 34.00
+Total of itemized 30.00 4.00 34.00"""
+    d = parse([COVER, HEAD, last])
+    assert [row.vendor for row in d.rows] == [
+        "Four Lions Media",
+        "Four Lions Media",
+        "Printer",
+    ]
+    assert d.rows[1].purpose == "Direct mail for the campaign"
+    assert all(row.candidate == "19069" for row in d.rows)
+
+
+def test_missing_non_itemized_printed_amount_cannot_hide_positive_summary():
+    with pytest.raises(UnreadableSchedule, match="summary line 7B"):
+        parse(
+            [
+                COVER + "\n7B Sch. B2B - CAN 32.00 4.00 36.00",
+                HEAD,
+                TAIL.replace("Total of non-itemized 0.00 0.00 0.00\n", ""),
+            ]
+        )
+
+
+def test_unrecognized_money_lines_cannot_cancel_to_a_verified_zero():
+    schedule = """Schedule B2B - CAN Approved Expenditures for Candidate Committees
+Affected Committee: Example House Committee (Registered Id: 19069)
+Vendor: Four Lions Media
+2026-10-11    Direct mail    12.50   0.00    12.50
+2026-10-12    Refund        -12.50   0.00   -12.50
+Total of itemized 0.00 0.00 0.00"""
+    with pytest.raises(UnreadableSchedule, match="Unrecognized amount"):
+        parse([COVER, schedule])
+
+
+def test_direct_contribution_beneficiary_cannot_continue_after_its_subtotal():
+    support = """Schedule B2A - CAN Contributions to Candidates
+Affected Committee: Example House Committee (Registered Id: 19069)
+10/19/2026    Direct contribution    50.00   0.00    50.00
+Total for Example House Committee 50.00 0.00 50.00
+10/19/2026    Direct contribution    80.00   0.00    80.00
+Total of itemized 130.00 0.00 130.00"""
+    d = parse([COVER, support, HEAD, TAIL])
+    assert len(d.rows) == 3
+    assert d.support_state == "unavailable" and not d.support_rows
+
+
+@pytest.mark.parametrize(
+    "location", ["  Minneapolis, MN 554142500", "    Washington, DC 20005-3819"]
+)
+def test_vendor_location_after_a_named_header_preserves_its_transactions(location):
+    with_location = HEAD.replace(
+        "Vendor: Four Lions Media", f"Vendor: Four Lions Media\n{location}"
+    )
+    original, with_address = parse(), parse([COVER, with_location, TAIL])
+    assert with_address.rows == [
+        replace(row, line=row.line + 1) if row.page == 2 else row
+        for row in original.rows
+    ]
+    assert with_address.non_itemized == original.non_itemized
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        HEAD.replace(
+            "Vendor: Four Lions Media", "Vendor:\n  Minneapolis, MN 554142500"
+        ),
+        HEAD + "\n  Minneapolis, MN 554142500",
+        HEAD.replace(
+            "Vendor: Four Lions Media",
+            "Vendor: Four Lions Media\nUnlabeled vendor\n  Minneapolis, MN 554142500",
+        ),
+    ],
+)
+def test_vendor_location_cannot_open_or_replace_a_vendor_group(header):
+    with pytest.raises(UnreadableSchedule, match="Unresolved vendor or beneficiary"):
+        parse([COVER, header, TAIL])

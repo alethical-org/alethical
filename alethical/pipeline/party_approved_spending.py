@@ -20,6 +20,8 @@ AFFECTED = re.compile(
 )
 DATE = r"\d{1,2}/\d{1,2}/\d{4}"
 PERIOD = re.compile(rf"Period Covered:\s*({DATE})\s+through\s+({DATE})", re.I)
+SUMMARY = re.compile(r"^\s*7B\b.*\bSch\.\s+B2B\s*[-–—]\s*CAN\b", re.I)
+LOCALITY = re.compile(r"[^,:]+,\s+[A-Z]{2}\s+[0-9]{5}(?:-?[0-9]{4})?")
 AMOUNT = r"\(?[-$\d][\d,$.]*\)?"
 AMOUNTS = re.compile(rf"\s+({AMOUNT})\s+({AMOUNT})\s+({AMOUNT})\s*$")
 ZERO = Decimal(0)
@@ -88,7 +90,13 @@ def _support_rows(pages, start, end):
             line = raw.strip()
             heading = SCHEDULE.match(line)
             if heading:
-                active = tuple(s.upper() for s in heading.groups()) == ("B2A", "CAN")
+                next_active = tuple(s.upper() for s in heading.groups()) == (
+                    "B2A",
+                    "CAN",
+                )
+                if active != next_active:
+                    candidate = None
+                active = next_active
                 found = found or active
                 continue
             if not active:
@@ -98,8 +106,8 @@ def _support_rows(pages, start, end):
                 if not candidate:
                     raise UnreadableSchedule("Unresolved recipient on the B2A schedule")
             elif re.match(DATE + r"\b", line):
-                if not candidate:
-                    raise UnreadableSchedule("B2A row has no recipient")
+                if not candidate or printed is not None:
+                    raise UnreadableSchedule("B2A row has no open recipient group")
                 before, amounts = _amounts(line)
                 day, _, purpose = before.partition(" ")
                 when = _date(day)
@@ -117,8 +125,11 @@ def _support_rows(pages, start, end):
                         "page": page,
                     }
                 )
+            elif line.lower().startswith("total for "):
+                candidate = None
             elif line.lower().startswith("total of itemized"):
                 _, printed = _amounts(line)
+                candidate = None
     if found:
         computed = tuple(
             sum((Decimal(row[k]) for row in rows), ZERO)
@@ -151,12 +162,27 @@ def parse_pages(pages: list[str], *, digest: str, payer: str, year: int) -> Pars
     active = False
     printed = None
     last_row = None
+    heading_page = None
+    after_heading = False
+    purpose_column = None
     for page, text in enumerate(pages, 1):
         if not text.strip():
             raise UnreadableSchedule(f"Page {page} has no readable text")
+        vendor_indent = None
         for line_no, line in enumerate(text.splitlines(), 1):
             value = line.strip()
             if not value:
+                continue
+            indent = len(line) - len(line.lstrip())
+            # The Board puts one indented locality below a named vendor.
+            # Only the next nonempty line on this page can be that locality.
+            locality = (
+                vendor_indent is not None
+                and indent > vendor_indent
+                and LOCALITY.fullmatch(value)
+            )
+            vendor_indent = None
+            if locality:
                 continue
             heading = SCHEDULE.match(value)
             if heading:
@@ -164,26 +190,36 @@ def parse_pages(pages: list[str], *, digest: str, payer: str, year: int) -> Pars
                     "B2B",
                     "CAN",
                 )
-                if next_active and not active:
-                    if result.schedule:
+                if next_active:
+                    if (result.schedule and not active) or heading_page == page:
                         raise UnreadableSchedule(
                             "Multiple separate B2B sections in one report"
                         )
                     result.schedule = True
-                active = next_active
+                    heading_page = page
+                active = after_heading = next_active
                 last_row = None
                 continue
             if not active:
                 continue
+            if after_heading:
+                after_heading = False
+                if value == result.payer_name:
+                    continue
             if value.lower().startswith("affected committee:"):
                 candidate = AFFECTED.match(value)
                 if not candidate:
                     raise UnreadableSchedule(f"Unresolved beneficiary on page {page}")
-                vendor = last_row = None
+                vendor = last_row = purpose_column = None
             elif value.lower().startswith("vendor:"):
                 vendor = value.split(":", 1)[1].strip()
+                vendor_indent = indent if vendor else None
                 last_row = None
-            elif re.match(DATE + r"\b", value):
+            elif date_prefix := re.match(rf"^\s*{DATE}\b\s*", line):
+                if printed is not None:
+                    raise UnreadableSchedule(
+                        f"Transaction after B2B totals on page {page}"
+                    )
                 if not candidate or not vendor:
                     raise UnreadableSchedule(
                         f"Unresolved vendor or beneficiary on page {page}"
@@ -206,17 +242,37 @@ def parse_pages(pages: list[str], *, digest: str, payer: str, year: int) -> Pars
                     line_no,
                 )
                 result.rows.append(last_row)
+                if purpose.strip():
+                    purpose_column = date_prefix.end()
+            elif value.lower().startswith("total for "):
+                subtotal, _ = _amounts(value)
+                label = subtotal[len("Total for ") :]
+                # Both vendor and beneficiary subtotals use this prefix. A
+                # subtotal closes the vendor. Only a matching vendor subtotal
+                # provides evidence that the beneficiary group stays open.
+                if " ".join(label.casefold().split()) != " ".join(
+                    (vendor or "").casefold().split()
+                ):
+                    candidate = None
+                vendor = last_row = None
             elif value.lower().startswith("total of itemized"):
+                if printed is not None:
+                    raise UnreadableSchedule("Multiple B2B itemized totals")
                 _, printed = _amounts(value)
-                last_row = None
+                candidate = vendor = last_row = None
             elif value.lower().startswith("total of non-itemized"):
+                if result.non_itemized is not None:
+                    raise UnreadableSchedule("Multiple B2B non-itemized totals")
                 _, result.non_itemized = _amounts(value)
+                last_row = None
+            elif value.lower().startswith("date "):
+                if label := re.search(r"\bPurpose of expenditure\b", line, re.I):
+                    purpose_column = label.start()
                 last_row = None
             elif value.lower().startswith(
                 (
                     "total ",
                     "totals",
-                    "date ",
                     "paid ",
                     "page ",
                     "schedule ",
@@ -225,11 +281,15 @@ def parse_pages(pages: list[str], *, digest: str, payer: str, year: int) -> Pars
                 )
             ):
                 last_row = None
-            elif last_row and not re.search(r"XSD Version:|Printed \d{1,2}/", value):
-                # Continuation lines have no date and no numeric columns.
-                if AMOUNTS.search(value):
-                    raise UnreadableSchedule(f"Undated amount on page {page}")
-                last_row.purpose += " " + value
+            elif not re.search(r"XSD Version:|Printed \d{1,2}/", value):
+                if AMOUNTS.search(" " + value):
+                    raise UnreadableSchedule(f"Unrecognized amount on page {page}")
+                if last_row and purpose_column is not None and indent >= purpose_column:
+                    last_row.purpose += " " + value
+                elif vendor or purpose_column is not None:
+                    # An unclassified line can begin another party's group.
+                    # Only a dated row's aligned purpose text can carry on.
+                    candidate = vendor = last_row = None
     if result.schedule:
         derived = tuple(
             sum((getattr(r, k) for r in result.rows), ZERO)
@@ -246,7 +306,7 @@ def parse_pages(pages: list[str], *, digest: str, payer: str, year: int) -> Pars
             line
             for page_text in pages[:5]
             for line in page_text.splitlines()
-            if re.search(r"\bSch\.\s+B2B\s*[-–—]\s*CAN\b", line, re.I)
+            if SUMMARY.search(line)
         ),
         None,
     )
@@ -256,17 +316,14 @@ def parse_pages(pages: list[str], *, digest: str, payer: str, year: int) -> Pars
             raise UnreadableSchedule(
                 "Cover reports approved spending but the schedule is missing"
             )
-        if (
-            result.schedule
-            and result.non_itemized is not None
-            and any(
-                a + b != c
-                for a, b, c in zip(
-                    printed, result.non_itemized, summary_amounts, strict=True
+        if result.schedule:
+            accounted = printed
+            if result.non_itemized is not None:
+                accounted = tuple(
+                    a + b for a, b in zip(printed, result.non_itemized, strict=True)
                 )
-            )
-        ):
-            raise UnreadableSchedule("Schedule disagrees with summary line 7B")
+            if accounted != summary_amounts:
+                raise UnreadableSchedule("Schedule disagrees with summary line 7B")
     elif not result.schedule:
         raise UnreadableSchedule(
             "No approved schedule or explicit zero summary line was found"
