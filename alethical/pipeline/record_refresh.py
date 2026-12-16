@@ -1150,6 +1150,10 @@ def run_due(
     selected = [
         name for name in selected if (force and names is not None) or enabled_job(name)
     ]
+    # Why a named job did not start, for the summary line below.
+    skipped: set[str] = set()
+    if names is not None and not selected:
+        skipped.add("not enabled")
     failed = False
     deadline = time.monotonic() + max_seconds
     queue = list(selected)
@@ -1159,10 +1163,12 @@ def run_due(
         name = queue.pop(0)
         turns[name] = turns.get(name, 0) + 1
         if deadline - time.monotonic() < available[name].timeout.total_seconds():
+            skipped.add("insufficient time")
             continue
         with session_factory() as db:
             claim = claim_job(db, available[name], force=force)
         if claim is None:
+            skipped.add("leased or not due")
             continue
         started += 1
         print(
@@ -1208,14 +1214,13 @@ def run_due(
         if stopping:
             return 130
     if names is not None and started == 0:
-        print(
-            json.dumps(
-                {
-                    "status": "not_started",
-                    "reason": "not enabled, not due, leased, or insufficient time",
-                }
-            ),
-            flush=True,
-        )
-        return 76
+        reason = ", ".join(sorted(skipped)) or "nothing due"
+        print(json.dumps({"status": "not_started", "reason": reason}), flush=True)
+        # Another dispatch already holds the job, or it is not due yet, or this
+        # run has too little time left: nothing is wrong, so an ordinary run
+        # exits clean. A forced check and a disabled job still exit 76, so a
+        # forced run that did nothing stays visible.
+        if force or "not enabled" in skipped:
+            return 76
+        return 0
     return int(failed)

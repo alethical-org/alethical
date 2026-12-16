@@ -36,7 +36,10 @@ each job's cadence.
   work and is due again); deferred; failed; or interrupted. A check can also stop for
   review, which needs a person. What a review stop published before it stopped differs by
   record, and each record's table says so where it is known. Where a table is silent,
-  that is not established.
+  that is not established. A run asked for a check that another run already holds, that
+  is not due yet, or that has too little time left ends clean with a "not started" line,
+  because nothing is wrong; only a forced check, or a check that is switched off, reports
+  that as deferred.
 - **A check is overdue** when the current time passes its last check plus its interval
   plus its time limit.
 - **Accepted changes reach readers** by clearing Cloudflare's saved API answers and the
