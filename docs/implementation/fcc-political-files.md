@@ -335,7 +335,10 @@ issue text.
 
 The source budget per run is approximately the number of current folder listings
 plus at most 1,000 selected file attempts, with the client's bounded retries and
-public-download fallback. The initial compressed archive occupied 861,236,041
+public-download fallback. When a folder redirect omits its destination, retry the
+original listing within the same 3 attempts and shared pacing. Never guess a link.
+If the folder still fails, keep its prior files, flag the scan as incomplete and
+leave the normal retry due. The initial compressed archive occupied 861,236,041
 bytes per complete copy. Repeated identical contents share stored bodies; new
 versions grow the archive. FCC reads and local text extraction use no paid AI.
 GitHub runner time, database access, private storage operations and transfers use
