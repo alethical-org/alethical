@@ -15,7 +15,13 @@ sys.path.insert(0, str(ROOT))
 from sqlalchemy import create_engine  # noqa: E402
 from sqlalchemy.orm import sessionmaker  # noqa: E402
 from alethical.db.session import database_url_for_target, NO_PREPARED_STATEMENTS  # noqa: E402
-from alethical.pipeline.record_refresh import jobs, health, run_due, due_names  # noqa: E402
+from alethical.pipeline.record_refresh import (  # noqa: E402
+    jobs,
+    health,
+    run_due,
+    due_names,
+    acknowledge_skipped_dispatch,
+)
 
 
 def main() -> int:
@@ -52,7 +58,16 @@ def main() -> int:
     try:
         if args.due:
             with sessions() as db:
-                print(json.dumps(due_names(db)))
+                due = due_names(db)
+                if (
+                    args.target == "production"
+                    and not args.force
+                    and args.job
+                    and len(args.job) == 1
+                    and args.job[0] not in due
+                ):
+                    acknowledge_skipped_dispatch(db, args.job[0])
+                print(json.dumps(due))
             return 0
         if args.check:
             with sessions() as db:

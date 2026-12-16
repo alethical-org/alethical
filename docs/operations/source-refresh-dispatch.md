@@ -14,8 +14,12 @@ cooldown after acceptance. Failed requests retry after 5 minutes. A worker crash
 can leave an ambiguous dispatch, so collection leases must also reject overlap.
 An active source or shared collection lane is not dispatched again. A completed
 collector turn acknowledges its dispatch: when it is due again, its next bounded
-turn can start on the next wake without the queued-request cooldown. An accepted
-request with no collector completion keeps the full cooldown.
+turn can start on the next wake without the queued-request cooldown.
+A worker that confirms it skipped its own named request at the deadline or
+claim check shortens that request’s wait to 1 minute. It can then compete for
+the next free turn. This does not move the source deadline or take a busy lane.
+A missing or different run ID, a rerun, an active dispatch claim or a worker
+that never reports back leaves the original wait in place.
 
 Dispatch rows retain only outcome, times and the optional GitHub run ID. They
 never advance source-copy dates, successful collection dates or publication.

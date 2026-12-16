@@ -22,7 +22,7 @@ import time
 import uuid
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select, func, text
+from sqlalchemy import select, func, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, defer
 
@@ -684,6 +684,39 @@ def _next_due_at(
     return row.next_due_at
 
 
+def acknowledge_skipped_dispatch(
+    db: Session, name: str, *, now: datetime | None = None
+) -> None:
+    """Shorten only the matched GitHub request's wait, never the source deadline."""
+    run_id = os.getenv("GITHUB_RUN_ID", "")
+    if (
+        os.getenv("GITHUB_EVENT_NAME") != "workflow_dispatch"
+        or os.getenv("GITHUB_RUN_ATTEMPT") != "1"
+        or not run_id.isascii()
+        or not run_id.isdecimal()
+        or len(run_id) > 19
+        or int(run_id) <= 0
+    ):
+        return
+    # A later dispatch can own this name by the time a delayed runner starts.
+    # Match and change in one statement. No ID or a pending claim means wait.
+    retry = (now or datetime.now(UTC)) + timedelta(minutes=1)
+    db.execute(
+        update(SourceRefreshState)
+        .where(
+            SourceRefreshState.name == f"dispatch:{name}",
+            SourceRefreshState.progress.contains({"workflow_run_id": int(run_id)}),
+            SourceRefreshState.last_status == "dispatched",
+            SourceRefreshState.token.is_(None),
+            SourceRefreshState.lease_expires_at.is_(None),
+            SourceRefreshState.next_due_at > retry,
+        )
+        .values(next_due_at=retry)
+        .execution_options(synchronize_session="fetch")
+    )
+    db.commit()
+
+
 def due_names(db: Session, *, now: datetime | None = None) -> list[str]:
     now = now or datetime.now(UTC)
     definitions = jobs(now)
@@ -1277,6 +1310,14 @@ def run_due(
         if stopping:
             return 130
     if names is not None and started == 0:
+        if (
+            target == "production"
+            and not force
+            and len(names) == 1
+            and "leased or not due" in skipped
+        ):
+            with session_factory() as db:
+                acknowledge_skipped_dispatch(db, names[0])
         reason = ", ".join(sorted(skipped)) or "nothing due"
         print(json.dumps({"status": "not_started", "reason": reason}), flush=True)
         # Another dispatch already holds the job, or it is not due yet, or this
