@@ -573,11 +573,21 @@ def _fixture_vote_html(bill: Bill, legislators: list[Legislator]) -> str:
     return _corrected_house_vote_html(bill.file_number, suffix)
 
 
+@pytest.fixture
+def isolated_votes(seed_database):
+    # The importer commits between actions. Roll back the outer transaction
+    # when the connection closes so later tests still start with an empty term.
+    with get_engine().connect() as connection:
+        connection.begin()
+        with Session(connection, join_transaction_mode="create_savepoint") as session:
+            yield session
+
+
 @pytest.mark.parametrize("first_members", [0, 2])
 def test_missing_95th_votes_wait_for_complete_membership_and_recover(
-    seed_database: None, monkeypatch: pytest.MonkeyPatch, first_members: int
+    isolated_votes: Session, monkeypatch: pytest.MonkeyPatch, first_members: int
 ) -> None:
-    with Session(get_engine()) as db:
+    with isolated_votes as db:
         bill, action, legislators = _vote_reconciliation_fixture(db)
         refs = MinnesotaIngestionPipeline(db).seed_reference_data("0952027")
         session_id = refs["session"].id
@@ -726,9 +736,9 @@ def test_missing_95th_votes_wait_for_complete_membership_and_recover(
 
 
 def test_rechecking_historical_vote_keeps_a_saved_abstention(
-    seed_database: None,
+    isolated_votes: Session,
 ) -> None:
-    with Session(get_engine()) as db:
+    with isolated_votes as db:
         bill, action, legislators = _vote_reconciliation_fixture(db)
         event = db.scalar(
             select(VoteEvent).where(VoteEvent.bill_action_id == action.id)
