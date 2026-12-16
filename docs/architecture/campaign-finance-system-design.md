@@ -1105,6 +1105,17 @@ original copy date and source. The snapshot records these pairs under
 disputed closure date or loss of another year does not qualify. All other checks
 still apply. A new official figure replaces the retained copy.
 
+Every required older filing must be copied. If one is missing, discard all candidate
+rows and keep the previous publication. A new candidate is quarantined with
+`all_required_years_retained` and the reason. Previously published archives keep
+their original evidence.
+
+The record-set hash includes the type of each termination list that supplied a date.
+Otherwise conflicting evidence could reuse an older archive. Where termination
+sources exist, the first run under this rule has a new hash even with identical
+figures. An approval for an older hash does not carry over. Review the new
+evidence before granting any new exception.
+
 **A listed filer's committee-year the Board stops serving is kept too, by its exact pair, with
 its own date (Codex, 23 Sep 2026).** Harding, Zac Gov Committee (19448) stayed registered with
 its 2026 reports catalogued while the Board's figures route went from $400.00 of receipts through

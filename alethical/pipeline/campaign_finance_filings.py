@@ -982,10 +982,10 @@ def parse_terminations_payload(
     The list is the directory's shape (``cols`` plus ``data`` grouped by registration)
     and carries ``RegisteredEntityID`` and ``TerminationDate`` on every kind. An empty
     list (``[]``, which the party-unit route served on 23 Sep 2026) is no terminations
-    rather than an error. A row without a date is skipped: a termination list entry
-    that names no termination date supplies nothing a page may print.
+    rather than an error. Missing identities or dates prevent the list from
+    proving a closure, even beside an otherwise valid entry.
     """
-    if payload == [] or payload is None:
+    if payload == []:
         return {}, []
     if not isinstance(payload, dict) or "cols" not in payload or "data" not in payload:
         return {}, [
@@ -1022,14 +1022,13 @@ def parse_terminations_payload(
         record = dict(zip(columns, row))
         registration = str(record.get("RegisteredEntityID") or "").strip()
         ended = _timestamp_date(record.get("TerminationDate"))
-        if record.get("TerminationDate") not in (None, "") and ended is None:
+        if not registration or ended is None:
             return {}, malformed
-        if registration and ended is not None:
-            if registration in dated and dated[registration] != ended:
-                return {}, [
-                    f"conflicting closure dates on the {TERMINATIONS_ACTION_BY_KIND[kind]} list"
-                ]
-            dated[registration] = ended
+        if registration in dated and dated[registration] != ended:
+            return {}, [
+                f"conflicting closure dates on the {TERMINATIONS_ACTION_BY_KIND[kind]} list"
+            ]
+        dated[registration] = ended
     return dated, []
 
 
@@ -3049,6 +3048,9 @@ def publish_filings(
             "validated"
         )
 
+    # Keep the publication lock while rolling back partial candidate rows.
+    # A missing required copy must leave durable evidence, never a half-load.
+    candidate_rows = db.begin_nested()
     # Rewritten rather than assumed absent: a snapshot whose rows were pruned and is
     # being published again reaches here with a `loaded` status and no rows.
     for table in (
@@ -3185,9 +3187,13 @@ def publish_filings(
     )
 
     if retained_years != len(pairs):
-        raise CampaignFinanceFilingsRefusal(
-            "A required older filing could not be retained"
-        )
+        candidate_rows.rollback()
+        reason = "A required older filing could not be retained"
+        run.checks.append(Check("all_required_years_retained", "failed", reason))
+        if snapshot.status != SnapshotStatus.loaded:
+            quarantine_filings(db, run)
+        raise CampaignFinanceFilingsRefusal(reason)
+    candidate_rows.commit()
 
     snapshot.status = SnapshotStatus.loaded
     snapshot.validation_json = {"checks": [check.as_json() for check in run.checks]}
@@ -3444,8 +3450,8 @@ def retain_filer_years(
 
     Per filer-year provenance, because one committee can carry a 2026 figure read on
     12 Aug beside 2024 and 2025 figures read on 23 Sep, and a committee-wide date would
-    misdate one of them. A pair we hold nowhere is skipped and counted nowhere: there
-    is nothing to retain.
+    misdate one of them. This helper counts actual copies. The publisher requires
+    one copy per pair or rolls back the candidate rows and holds publication.
     """
     copied = 0
     for registration, year in pairs:

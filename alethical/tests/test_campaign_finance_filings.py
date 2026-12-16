@@ -2798,11 +2798,78 @@ def test_named_legacy_archive_still_replays_but_fresh_run_cannot_reuse_it(
             ["RegisteredEntityID", "TerminationDate"],
             [["18999", "2025-12-03"], ["18999", "bad date"]],
         ),
+        (
+            ["RegisteredEntityID", "TerminationDate"],
+            [["18999", "2025-12-03"], ["18999", None]],
+        ),
+        (
+            ["RegisteredEntityID", "TerminationDate"],
+            [["18999", "2025-12-03"], [None, "2025-12-04"]],
+        ),
         (["RegisteredEntityID", "TerminationDate"], None),
     ],
 )
 def test_malformed_list_never_proves_a_closure_or_crashes_the_loader(columns, rows):
     dated, errors = filings.parse_terminations_payload(
         {"cols": columns, "data": rows}, FilerKind.candidate_committee
+    )
+    assert errors and not dated
+
+
+def test_missing_retained_year_quarantines_without_partial_rows(
+    db, board, store, monkeypatch
+):
+    kind = FilerKind.candidate_committee
+    rows = DIRECTORY_ROWS[kind]
+    monkeypatch.setitem(
+        DIRECTORY_ROWS,
+        kind,
+        [
+            *rows,
+            *(dict(rows[0], RegisteredEntityID=str(i)) for i in range(25000, 25100)),
+        ],
+    )
+    first = publish_first(db, board, store)
+    before = figures_of(db, first.snapshot_id, "18999", 2025)
+    assert before
+    _mark_closed(monkeypatch, board)
+    board.empty_filers.clear()
+    _hide_only_closing_year(monkeypatch, board)
+    monkeypatch.setattr(filings, "newest_held_filing", lambda *a, **kw: None)
+    with pytest.raises(
+        filings.CampaignFinanceFilingsRefusal, match="required older filing"
+    ):
+        run(db, board, store)
+    db.rollback()
+    assert filings.live_filings_snapshot(db).id == first.snapshot_id
+    assert figures_of(db, first.snapshot_id, "18999", 2025) == before
+    snapshot = db.scalars(
+        select(models.CampaignFinanceFilingSnapshot).where(
+            models.CampaignFinanceFilingSnapshot.id != first.snapshot_id
+        )
+    ).one()
+    assert snapshot.status == models.CampaignFinanceSnapshotStatus.quarantined
+    assert "required older filing" in snapshot.error_text
+    assert any(
+        c["name"] == "all_required_years_retained" and c["status"] == "failed"
+        for c in snapshot.validation_json["checks"]
+    )
+    assert (
+        db.scalars(
+            select(models.CampaignFinanceFiling).where(
+                models.CampaignFinanceFiling.snapshot_id == snapshot.id
+            )
+        ).first()
+        is None
+    )
+
+
+def test_unreadable_archived_termination_response_does_not_mean_empty():
+    assert filings.parse_terminations_payload([], FilerKind.candidate_committee) == (
+        {},
+        [],
+    )
+    dated, errors = filings.parse_terminations_payload(
+        None, FilerKind.candidate_committee
     )
     assert errors and not dated
