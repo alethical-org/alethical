@@ -611,7 +611,11 @@ def test_recheck_requires_every_current_strong_validator(current, monkeypatch):
         assert url.startswith(FILES)
         assert not kwargs["allow_redirects"] and kwargs["stream"]
         assert kwargs["headers"]["If-None-Match"] == '"abcde:0"'
-        return Response(status=outcome[0], headers={"ETag": outcome[1]})
+        return Response(
+            body=files()[url.split("/")[-1]] if outcome[1] is None else b"conflicting",
+            status=outcome[0],
+            headers={"ETag": outcome[1]},
+        )
 
     monkeypatch.setattr(recheck.requests, "get", get)
     first = collect()
@@ -642,7 +646,7 @@ def test_recheck_requires_every_current_strong_validator(current, monkeypatch):
     for status, tag in [
         (304, 'W/"abcde:0"'),
         (304, '"new"'),
-        (200, '"abcde:0"'),
+        (200, None),
         (302, '""'),
         (503, None),
     ]:
@@ -650,6 +654,12 @@ def test_recheck_requires_every_current_strong_validator(current, monkeypatch):
         was = official.calls
         collect(second)
         assert official.calls == was + 1
+    assert not production.staged and not production.publishes
+    outcome[:] = [200, '"different"']
+    conflict = collect(second, expected=1)["elections"][0]
+    assert (
+        conflict["reason"] == "conflicting_vote_file" and "validation" not in conflict
+    )
     assert not production.staged and not production.publishes
     for key, value in [("published", "other"), ("status", "failed")]:
         old = dict(first, elections=[dict(first["elections"][0], **{key: value})])
@@ -682,6 +692,10 @@ def test_recheck_requires_every_current_strong_validator(current, monkeypatch):
         len(calls) == 1
         and stopped["elections"][0]["reason"] == "candidate_register_changed"
     )
+    assert not production.staged and not production.publishes
+    monkeypatch.setattr(recheck.requests, "get", replica)
+    consistent = collect(second, expected=1)["elections"][0]
+    assert consistent["reason"] == "candidate_register_changed"
     assert not production.staged and not production.publishes
     official.bodies["cand.txt"] = original
     for delta in (timedelta(hours=6), -timedelta(seconds=30)):

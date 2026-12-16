@@ -246,7 +246,8 @@ Any change, missing proof or error sends the entire set through the full
 check. That check requests the files listed in the published generation from the
 same official addresses into a new temporary folder. Each vote file must download
 completely before publication. A 404, refusal, redirect to an unlisted host or
-partial body on a vote file stops the full check. When only the results status page or the canvass statute has changed, nothing
+partial body on a vote file stops the full check. If the new file differs
+from the one that triggered the check, hold publication and retry. When only the results status page or the canvass statute has changed, nothing
 is published. When those 2 context pages cannot be read again, including a bot-check
 challenge page served in place of the status page, the hash-verified copy retained
 with the published generation is used and the finding names it. Changed vote files go through `prepare_from_files`,

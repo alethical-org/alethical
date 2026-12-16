@@ -377,8 +377,9 @@ def refresh_window(
     context = _context_files(published, window)
     held = {s["file"]: s for s in published.sources}
     votes = [spec for spec in requests if spec["id"] not in context]
-    if execute and (
-        confirmed := election_recheck.confirm(
+    observed = None
+    if execute:
+        observed = election_recheck.confirm(
             votes,
             prior_finding,
             window.election_key,
@@ -386,8 +387,8 @@ def refresh_window(
             held,
             MAX_SOURCE_BYTES,
         )
-    ):
-        return confirmed
+        if isinstance(observed, dict):
+            return observed
     capture_dir = workdir / "capture"
     inventory = download(requests, capture_dir, max_bytes=MAX_SOURCE_BYTES)
     receipts = {r["id"]: r for r in inventory["sources"]}
@@ -413,6 +414,9 @@ def refresh_window(
                 for name in vote_failures
             ],
         )
+    if observed is not None and receipts[observed.name]["sha256"] != observed.digest:
+        # A second replica must not silently erase evidence of a new count.
+        raise RefreshStop("conflicting_vote_file", file=observed.name)
     changed = sorted(
         name
         for name in held

@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import hashlib
 import time
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import requests
 
 from alethical.pipeline.election_source_capture import (
     CaptureError,
+    bounded_body,
     request_headers,
     strong_tag,
-    bounded_body,
 )
 
 
@@ -38,6 +39,12 @@ def validation(votes: list[dict], receipts: dict) -> dict | None:
     return {"full_at": datetime.now(UTC).isoformat(), "tags": tags}
 
 
+@dataclass(frozen=True)
+class ChangedFile:
+    name: str
+    digest: str
+
+
 def confirm(
     votes: list[dict],
     prior: dict | None,
@@ -45,7 +52,7 @@ def confirm(
     snapshot: str,
     held: dict,
     max_bytes: int,
-) -> dict | None:
+) -> dict | ChangedFile | None:
     """Any uncertainty returns to the normal full download and publication guards."""
     if not votes or not isinstance(prior, dict) or prior.get("status") != "complete":
         return None
@@ -93,10 +100,12 @@ def confirm(
                     continue
                 # Replicas sometimes give identical official files different tags.
                 # Accept a full response only after hashing its exact contents.
-                if response.status_code != 200 or not returned:
+                if response.status_code != 200:
                     return None
                 digest = hashlib.sha256(bounded_body(response, max_bytes)).hexdigest()
                 if digest != held[spec["id"]]["sha256"]:
+                    return ChangedFile(spec["id"], digest)
+                if not returned:
                     return None
                 updated[spec["id"]] = returned
                 compared += 1
