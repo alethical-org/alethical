@@ -35,6 +35,7 @@ import { BillTrackButton } from '../../components/billDetail/BillTrackButton';
 import { MobileShareSheet } from '../../components/share/MobileShareSheet';
 import { Bill, VoteEvent } from '../../data/types';
 import { formatSessionLabel, SESSION_LABEL_FALLBACK } from '../../lib/sessionLabel';
+import { billDetailHeading } from '../../lib/billHeadline';
 import { billDescriptionLines } from '../../lib/billSummaryText';
 import { billPageMetadata, buildBillShareContent, publicPageUrl } from '../../lib/share';
 import { useDocumentTitle } from '../../navigation/documentTitle';
@@ -826,13 +827,9 @@ function BillDetailMobileScreen() {
                     // characters of statute where everyone else read the plain
                     // headline (#1362). There is no hover on a phone, so the
                     // statutory wording lives in the Bill Text section.
-                    // The design hero is a punchy AI short title. When a bill has
-                    // none, fall back to the canonical statutory title but shrink +
-                    // clamp it so a 40-word title doesn't consume the whole screen.
-                    numberOfLines={bill.aiAnalysis?.shortTitle ? undefined : 4}
-                    style={[styles.h1, bill.aiAnalysis?.shortTitle ? null : styles.h1Long]}
+                    style={styles.h1}
                   >
-                    {bill.aiAnalysis?.shortTitle ?? bill.title}
+                    {billDetailHeading(bill)}
                   </Text>
                   <View style={styles.statusRow}>
                     <View style={styles.statusRowLeft}>
@@ -2208,8 +2205,6 @@ const styles = StyleSheet.create({
     letterSpacing: -0.64,
     color: t.colors.text.primary,
   },
-  // Long statutory-title fallback (no AI short title): smaller + clamped.
-  h1Long: { fontSize: 23, lineHeight: 29, letterSpacing: -0.3 },
   statusRow: {
     marginTop: 14,
     flexDirection: 'row',

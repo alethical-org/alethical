@@ -8,9 +8,8 @@
 // word for word: official, short (82 characters at the median across the 6,463
 // unsummarized bills in production), and plain enough to say what the bill does
 // ("Limited home distillation permitted."). The card then says "Summary
-// unavailable" and links the official bill page. The bill page shows that same
-// description under "Official description" (BillDetailScreen), so the card and the
-// page agree.
+// unavailable" and links the official bill page. Bill pages use that same
+// description for the heading when there is no current short title.
 //
 // The statutory title is the last resort, for a bill whose record carries no
 // description at all (0 bills in production when this was written), and it is
@@ -25,7 +24,7 @@ export interface BillHeadlineSource {
 }
 
 /** True when the bill carries a current, non-empty AI summary. */
-export function hasCurrentSummary(bill: BillHeadlineSource): boolean {
+export function hasCurrentSummary(bill: Partial<BillHeadlineSource>): boolean {
   return Boolean(bill.aiAnalysis?.summary?.trim());
 }
 
@@ -41,4 +40,15 @@ export function billHeadline(bill: BillHeadlineSource): BillHeadline {
   const description = bill.officialDescription?.trim();
   if (description) return { text: description, isStatutoryTitle: false };
   return { text: bill.title, isStatutoryTitle: true };
+}
+
+/** The bill page keeps its heading concise even when no description is available. */
+export function billDetailHeading(
+  bill: Pick<BillHeadlineSource, 'aiAnalysis' | 'officialDescription'> & { identifier: string },
+): string {
+  return billHeadline({
+    title: bill.identifier,
+    officialDescription: bill.officialDescription,
+    aiAnalysis: hasCurrentSummary(bill) ? bill.aiAnalysis : null,
+  }).text;
 }

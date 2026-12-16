@@ -30,6 +30,7 @@ import { BillPolicyAdsBand } from '../../components/policyAds/BillPolicyAdsBand'
 import { alethicalExplainers } from '../../lib/policyAds';
 import { BillExplainers } from '../../components/policyAds/BillExplainers';
 import { routePath } from '../../navigation/links';
+import { billDetailHeading } from '../../lib/billHeadline';
 import { billDescriptionLines } from '../../lib/billSummaryText';
 import { billPageMetadata, buildBillShareContent, publicPageUrl } from '../../lib/share';
 import { useDocumentTitle } from '../../navigation/documentTitle';
@@ -275,7 +276,7 @@ export function BillDetailWebScreen() {
   const hero = (
     <BillHeader
       billId={bill.id}
-      title={bill.aiAnalysis?.shortTitle ?? bill.title}
+      title={billDetailHeading(bill)}
       fullTitle={bill.title}
       eyebrow={eyebrow}
       omnibus={!!bill.isOmnibus}
