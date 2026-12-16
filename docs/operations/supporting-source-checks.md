@@ -40,12 +40,22 @@ issues. A successful source check is not a new publication date.
   and [Special Elections](https://www.sos.mn.gov/election-administration-campaigns/elections-calendar/special-elections/)
   pages, even after the reviewed election has passed. Check that the public script
   still describes the street and polling-place requests. Review that mapping
-  during the 60 days through election day. The calendars prompt review of
-  upcoming primary and general dates and announced special candidate contests
-  in the same 60-day window. A changed official date for the reviewed election
-  prompts review as soon as it is seen. Ballot questions, caucuses, March
-  township dates and the calendar's permissible special-election dates do not
-  trigger candidate review. A calendar that cannot be read gives exit 1.
+  during the 60 days through election day. MyBallot publishes no list of
+  elections without a street address, so the 2 calendar pages are the only
+  address-free official source of upcoming dates. Every upcoming entry is
+  recorded with a scope: `legislature` for a Minnesota House or Senate contest
+  and for even-year primary and general dates (state offices are elected in
+  even years, Minnesota Statutes 204D.03); `federal` for a U.S. Senate or
+  House contest; `local` for everything else, including odd-year primary and
+  general dates, which serve cities, school districts and other local units.
+  Only `legislature` entries prompt candidate review: an announced special
+  contest as soon as it is listed, a regular date within the 60-day window. A
+  changed official date for the reviewed election prompts review as soon as it
+  is seen. Local and federal entries, ballot questions, caucuses, March township
+  dates and the calendar's permissible special-election dates are recorded in
+  the finding and never trigger candidate review, and a new local entry does not
+  reopen an open Legislature review. A calendar that cannot be read gives exit
+  1, including a bot-check page served in place of the calendar.
   Calendar reports give the observed dates and do not establish ballot coverage
   or an election ID. Choosing another election still requires official ballot
   evidence and a reviewed change to `SUPPORTED_ELECTION`
@@ -97,7 +107,7 @@ metadata and some identifiers. Its polygons cannot verify that a replacement
 has the same source content. Both review findings remain open.
 
 MyBallot's current public script exposes the supported request contract. The
-approved election is 8334, 3 November 2026, 27 days away. The public application
+approved election is 8334, 3 November 2026, which has passed. The public application
 contract exposes address-based requests, not a proven address-free election or
 candidate catalogue. Future mappings and background candidate replacement remain
 review work, not fabricated from a calendar date or a candidate-results file.
@@ -109,10 +119,14 @@ required for files; an unauthenticated empty response is not a release check.
 ## Election calendar evidence, 15 December 2026
 
 The Secretary of State listed 3 special candidate contests and 2 local ballot
-questions for February 9, 2027. The November 3, 2026 MyBallot mapping remains the
-reviewed mapping. The regular calendar lists primary and general dates through
-November 7, 2028. The special-election page covers notices received by the
-Secretary of State, and its list may omit local elections.
+questions for February 9, 2027, all local in scope. The November 3, 2026 MyBallot
+mapping remains the reviewed mapping. The regular calendar lists primary and
+general dates through November 7, 2028. The special-election page covers notices
+received by the Secretary of State, and its list may omit local elections. A read
+of the special-election page from a home network on December 15, 2026 received a
+bot-check page (HTTP 200, title "Radware Captcha Page") instead of the calendar;
+the check reports that read as unavailable, and whether the production runner's
+network receives the same page is not yet measured.
 
 ## Remaining limits and prevention
 

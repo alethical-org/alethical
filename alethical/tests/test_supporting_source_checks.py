@@ -246,6 +246,7 @@ SPECIAL_DATES = b"""
 <ul>
 <li>Special Primary Fillmore County Commissioner District 3 (Vacancy)</li>
 <li>Special Election City of Bricelyn (Vacancy)</li>
+<li>Special Election House District 6A (Vacancy)</li>
 <li>Special Election City of Columbus (Question)</li>
 </ul>
 <h2>Special Election Dates</h2>
@@ -269,7 +270,7 @@ def candidate_fetch(url):
     }[url]
 
 
-def test_candidates_find_announced_local_contests_after_reviewed_election_passes():
+def test_candidates_review_a_legislature_contest_and_record_local_ones():
     seen = []
 
     def fetch(url):
@@ -290,29 +291,193 @@ def test_candidates_find_announced_local_contests_after_reviewed_election_passes
     assert contract.status == regular.status == "unchanged"
     assert special.status == "review_required"
     assert [
-        (item["date"], item["kind"]) for item in special.evidence["review_elections"]
-    ] == [("2027-02-09", "special election"), ("2027-02-09", "special primary")]
-    assert len(special.evidence["calendar_elections"]) == 3
-    assert next(iter(regular.evidence["calendar_elections"]))["date"] == "2027-08-10"
+        (item["date"], item["kind"], item["scope"])
+        for item in special.evidence["review_elections"]
+    ] == [("2027-02-09", "special election", "legislature")]
+    assert len(special.evidence["calendar_elections"]) == 4
+    assert special.evidence["recorded_scopes"] == {"legislature": 1, "local": 3}
+    # The odd-year 2027 dates serve local units only: recorded, never reviewed.
+    first = next(iter(regular.evidence["calendar_elections"]))
+    assert (first["date"], first["scope"]) == ("2027-08-10", "local")
 
 
-def test_calendar_findings_are_quiet_outside_review_window_until_dates_matter():
-    old, warning, tomorrow, ended = [
+def test_new_local_announcement_does_not_reopen_an_open_legislature_review():
+    def fetch(url):
+        if url == checks.SPECIAL_CALENDAR_URL:
+            return SPECIAL_DATES.replace(
+                b"<li>Special Election City of Bricelyn (Vacancy)</li>",
+                b"<li>Special Election City of Bricelyn (Vacancy)</li>"
+                b"<li>Special Election City of Ely (Vacancy)</li>",
+            )
+        return candidate_fetch(url)
+
+    before = checks.check_candidate_elections(
+        ELECTION, date(2026, 12, 15), candidate_fetch
+    )
+    after = checks.check_candidate_elections(ELECTION, date(2026, 12, 15), fetch)
+    assert after[2].evidence["recorded_scopes"] == {"legislature": 1, "local": 4}
+    assert before[2].document()["finding_key"] == after[2].document()["finding_key"]
+
+
+def test_federal_special_is_recorded_but_not_candidate_review():
+    def fetch(url):
+        if url == checks.SPECIAL_CALENDAR_URL:
+            return SPECIAL_DATES.replace(
+                b"<li>Special Election House District 6A (Vacancy)</li>",
+                b"<li>Special Election U.S. Representative Congressional District 7 (Vacancy)</li>",
+            )
+        return candidate_fetch(url)
+
+    _, _, special = checks.check_candidate_elections(
+        ELECTION, date(2026, 12, 15), fetch
+    )
+    assert special.status == "unchanged"
+    assert special.evidence["recorded_scopes"] == {"federal": 1, "local": 3}
+
+
+def test_even_year_regular_dates_are_reviewed_only_inside_the_window():
+    far, near, odd_year = [
+        checks.check_candidate_elections(ELECTION, today, candidate_fetch)[1]
+        for today in (date(2028, 6, 8), date(2028, 6, 10), date(2027, 7, 1))
+    ]
+    assert far.status == "unchanged"
+    assert near.status == "review_required"
+    assert [
+        (item["date"], item["scope"]) for item in near.evidence["review_elections"]
+    ] == [("2028-08-08", "legislature")]
+    assert odd_year.status == "unchanged"
+    assert odd_year.evidence["recorded_scopes"] == {"legislature": 2, "local": 2}
+
+
+RESULTS_STYLE_SPECIALS = b"""
+<h2>Upcoming Special Elections</h2>
+<p>The Office of the Secretary of State has been notified of the following special elections.</p>
+<h3>February 9, 2027</h3>
+<ul>
+<li>State House Districts 47A and 64A Special Election</li>
+<li>State Representative District 23B Special Election</li>
+<li>State Senator District 6 Special Primary</li>
+<li>Senate District 60 Special Election</li>
+<li>Minnesota House of Representatives District 12B Special Election</li>
+<li>United States Senator Special Election</li>
+<li>Special Election U.S. Representative Congressional District 7 (Vacancy)</li>
+<li>Special Election Lighthouse Township Supervisor (Vacancy)</li>
+<li>Special Election City of Columbus (Question)</li>
+</ul>
+<h2>Special Election Dates</h2>
+"""
+
+
+def test_results_style_labels_parse_with_the_right_scope_and_kind():
+    from alethical.pipeline.candidate_election_calendar import special_elections
+
+    parsed = {
+        item.label: (item.kind, item.scope)
+        for item in special_elections(RESULTS_STYLE_SPECIALS)
+    }
+    assert parsed == {
+        "State House Districts 47A and 64A Special Election": (
+            "special election",
+            "legislature",
+        ),
+        "State Representative District 23B Special Election": (
+            "special election",
+            "legislature",
+        ),
+        "State Senator District 6 Special Primary": ("special primary", "legislature"),
+        "Senate District 60 Special Election": ("special election", "legislature"),
+        "Minnesota House of Representatives District 12B Special Election": (
+            "special election",
+            "legislature",
+        ),
+        "United States Senator Special Election": ("special election", "federal"),
+        "Special Election U.S. Representative Congressional District 7 (Vacancy)": (
+            "special election",
+            "federal",
+        ),
+        "Special Election Lighthouse Township Supervisor (Vacancy)": (
+            "special election",
+            "local",
+        ),
+        "Special Election City of Columbus (Question)": ("ballot question", "local"),
+    }
+
+
+def test_results_style_legislature_labels_prompt_review():
+    def fetch(url):
+        return (
+            RESULTS_STYLE_SPECIALS
+            if url == checks.SPECIAL_CALENDAR_URL
+            else candidate_fetch(url)
+        )
+
+    _, _, special = checks.check_candidate_elections(
+        ELECTION, date(2026, 12, 15), fetch
+    )
+    assert special.status == "review_required"
+    assert special.evidence["recorded_scopes"] == {
+        "federal": 2,
+        "legislature": 5,
+        "local": 2,
+    }
+    assert len(special.evidence["review_elections"]) == 5
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Special Election Representative (Vacancy)",
+        "State Senator Special Election",
+        "Legislative Seat Special Election",
+    ],
+)
+def test_legislative_label_without_a_district_stops_the_check(label):
+    from alethical.pipeline.candidate_election_calendar import special_elections
+
+    body = SPECIAL_DATES.replace(
+        b"<li>Special Election House District 6A (Vacancy)</li>",
+        b"<li>" + label.encode() + b"</li>",
+    )
+    with pytest.raises(ValueError, match="legislative office"):
+        special_elections(body)
+
+
+@pytest.mark.parametrize(
+    "bad_source", [checks.CALENDAR_URL, checks.SPECIAL_CALENDAR_URL]
+)
+def test_bot_check_page_is_reported_as_unavailable_not_quiet(bad_source):
+    captcha = (
+        b"<html><head><title>Radware Captcha Page</title></head><body>"
+        b"<h2>Upcoming Special Elections</h2><h2>Future Election Dates</h2>"
+        b"<p>please request unblock to site.</p></body></html>"
+    )
+
+    def fetch(url):
+        return captcha if url == bad_source else candidate_fetch(url)
+
+    results = checks.check_candidate_elections(ELECTION, date(2026, 12, 15), fetch)
+    failures = [result for result in results if result.status == "unavailable"]
+    assert [failure.evidence["source_url"] for failure in failures] == [bad_source]
+    assert "bot check" in failures[0].detail
+
+
+def test_legislature_special_is_reviewed_as_soon_as_listed_until_it_passes():
+    early, warning, tomorrow, ended = [
         checks.check_candidate_elections(ELECTION, today, candidate_fetch)
         for today in (
-            date(2026, 12, 10),
+            date(2026, 10, 1),
             date(2026, 12, 11),
             date(2026, 12, 12),
             date(2027, 2, 10),
         )
     ]
-    assert [items[2].status for items in (old, warning, tomorrow, ended)] == [
-        "unchanged",
+    assert [items[2].status for items in (early, warning, tomorrow, ended)] == [
+        "review_required",
         "review_required",
         "review_required",
         "unchanged",
     ]
-    assert warning[2].document()["finding_key"] == tomorrow[2].document()["finding_key"]
+    assert early[2].document()["finding_key"] == tomorrow[2].document()["finding_key"]
     assert ended[2].evidence["calendar_elections"] == []
 
 
@@ -323,18 +488,25 @@ def test_regular_date_is_flagged_before_review_window_when_approved_date_disagre
     )
     assert regular.status == "review_required"
     assert "differs" in regular.detail
-    assert {"date": "2026-11-03", "kind": "general", "label": ""} in regular.evidence[
-        "review_elections"
-    ]
+    assert {
+        "date": "2026-11-03",
+        "kind": "general",
+        "label": "",
+        "scope": "legislature",
+    } in regular.evidence["review_elections"]
 
 
 def test_question_only_special_is_not_candidate_review():
     def fetch(url):
         if url == checks.SPECIAL_CALENDAR_URL:
-            return SPECIAL_DATES.replace(
-                b"<li>Special Primary Fillmore County Commissioner District 3 (Vacancy)</li>",
-                b"",
-            ).replace(b"<li>Special Election City of Bricelyn (Vacancy)</li>", b"")
+            return (
+                SPECIAL_DATES.replace(
+                    b"<li>Special Primary Fillmore County Commissioner District 3 (Vacancy)</li>",
+                    b"",
+                )
+                .replace(b"<li>Special Election City of Bricelyn (Vacancy)</li>", b"")
+                .replace(b"<li>Special Election House District 6A (Vacancy)</li>", b"")
+            )
         return candidate_fetch(url)
 
     _, _, special = checks.check_candidate_elections(
