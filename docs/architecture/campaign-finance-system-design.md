@@ -920,7 +920,9 @@ verification results, pending rechecks and saved-page clearing follow the releva
 not the newest unrelated slot. Collection can finish with `--collect-only`, clearing
 published pages promptly and retaining each owed comparison. `--recheck-limit 10
 --recheck-seconds 120 --recheck-requests 10` then checks at most 10 exact committee-years
-for 1 file per writer-lease turn, with request and elapsed-time caps. Its durable cursor
+for 1 file per writer-lease turn, with request and elapsed-time caps. Paired files
+take turns, even after a failed population read or another publication. Only the
+turn order carries across changed inputs. Each file's durable cursor
 binds the exact file, paired/current totals, supported years, ordered population and
 reader code/dependency fingerprint. Each idempotent verdict commits before its cursor;
 only the whole exact population completes the file. A new reader retires old proof on

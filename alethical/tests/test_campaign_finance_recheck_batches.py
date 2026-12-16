@@ -12,6 +12,10 @@ from alethical.pipeline import campaign_finance_stated_split as split
 from alethical.pipeline import campaign_finance_recheck_batches as batches
 from alethical.api.services.committee_stated_verdicts import verdict_rows, SPLIT
 from alethical.tests.test_campaign_finance_load import (
+    CONTRIBUTION_ROWS,
+    EXPENDITURE_ROWS,
+    Dataset,
+    run,
     seed_filings_snapshot,
     publish_first,
     live,
@@ -81,6 +85,72 @@ def test_exact_committee_year_cap_and_next_turn_resume_without_full_completion(
     assert remaining.ok and not remaining.unfinished
     assert remaining.completed == remaining.total
     assert refresh.state_get(db, refresh.RECHECK_PENDING_KEY) is None
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_paired_files_take_turns_even_after_failure_or_republication(
+    db, prepared, monkeypatch, failed
+):
+    options, proof, calls = prepared
+    monkeypatch.setattr(batches.spending, "reader_identity", lambda: proof["value"])
+
+    def publish():
+        refresh.stage_publication_followups(db, batches.when_the_money_checks_finish())
+        db.commit()
+
+    publish()
+    with monkeypatch.context() as patch:
+        if failed:
+            patch.setattr(split, "targets", lambda *a: [])
+        first = batches.run_recheck_batch(db, limit=1, **options)
+    assert first.dataset == "contributions" and first.unfinished
+    assert first.ok is not failed
+    publish()
+    second = batches.run_recheck_batch(db, limit=1, **options)
+    assert second.dataset == "expenditures" and second.ok
+    assert second.checked == second.completed == 1 and second.requests == 0
+    third = batches.run_recheck_batch(db, limit=1, **options)
+    assert third.dataset == "contributions" and third.ok
+    assert third.completed == len(set(calls)) == (1 if failed else 2)
+
+
+def test_held_spending_waits_for_pairing_then_gets_next_turn(
+    db, prepared, board, store, monkeypatch
+):
+    options, proof, _ = prepared
+    monkeypatch.setattr(batches.spending, "reader_identity", lambda: proof["value"])
+    totals = seed_filings_snapshot(db, reported={})
+    board.set_rows(
+        Dataset.contributions,
+        [row.replace("250.0000", "251.0000") for row in CONTRIBUTION_ROWS],
+    )
+    board.set_rows(Dataset.expenditures, EXPENDITURE_ROWS[1:])
+    assert run(db, board, store).published
+    assert (
+        batches.reader.live_release(db).paired_filings(Dataset.expenditures)
+        != totals.id
+    )
+    refresh.stage_publication_followups(db, batches.when_the_money_checks_finish())
+    db.commit()
+    with monkeypatch.context() as patch:
+        patch.setattr(split, "targets", lambda *a: [])
+        for _ in range(2):
+            turn = batches.run_recheck_batch(db, limit=1, **options)
+            assert turn.dataset == "contributions" and not turn.ok and turn.unfinished
+            assert turn.completed == turn.checked == turn.requests == 0
+            pending = refresh.state_get(db, refresh.RECHECK_PENDING_KEY)
+            assert set(pending["pending_files"]) == {"contributions", "expenditures"}
+            assert pending["last_attempted"] == "contributions"
+
+    board.set_rows(Dataset.expenditures, EXPENDITURE_ROWS)
+    assert run(db, board, store).published
+    assert (
+        batches.reader.live_release(db).paired_filings(Dataset.expenditures)
+        == totals.id
+    )
+    for name in ("expenditures", "contributions"):
+        turn = batches.run_recheck_batch(db, limit=1, **options)
+        assert turn.dataset == name and turn.ok and turn.completed == 1
 
 
 def test_new_reader_with_one_batch_cannot_reuse_previous_full_population_proof(
@@ -180,9 +250,11 @@ def test_unpaired_file_remains_pending_without_opening_document_store(db, board,
     def forbidden():
         raise AssertionError("unpaired file must not ask for documents")
 
+    prior = refresh.state_get(db, refresh.RECHECK_PENDING_KEY)
+    lease = SimpleNamespace(held=True, refusal=lambda: None)
     result = batches.run_recheck_batch(
         db,
-        lease=SimpleNamespace(held=True, refusal=lambda: None),
+        lease=lease,
         store_factory=forbidden,
         clear=lambda *a, **k: False,
     )
@@ -190,7 +262,10 @@ def test_unpaired_file_remains_pending_without_opening_document_store(db, board,
         not result.ok and result.unfinished and result.checked == result.requests == 0
     )
     assert "not paired" in result.summary()
-    assert refresh.state_get(db, refresh.RECHECK_PENDING_KEY)
+    assert lease.held
+    assert refresh.state_get(db, refresh.RECHECK_PENDING_KEY).get(
+        "last_attempted"
+    ) == prior.get("last_attempted")
 
 
 def test_evidence_storage_failure_keeps_committed_verdict_but_not_cursor_completion(
