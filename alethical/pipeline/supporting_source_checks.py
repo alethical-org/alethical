@@ -23,6 +23,7 @@ from urllib.parse import urljoin, urlsplit
 import requests
 
 from alethical.pipeline.candidate_election_calendar import (
+    LEGISLATURE,
     CALENDAR_URL,
     SPECIAL_CALENDAR_URL,
     regular_elections,
@@ -51,7 +52,13 @@ class CheckResult:
         stable_evidence = {
             key: value
             for key, value in self.evidence.items()
-            if key not in {"days_until_election", "script_url", "calendar_elections"}
+            if key
+            not in {
+                "days_until_election",
+                "script_url",
+                "calendar_elections",
+                "recorded_scopes",
+            }
         }
         # Retain the raw ZIP hash for evidence. Repackaging the same underlying
         # files does not create a distinct outstanding map review.
@@ -412,12 +419,19 @@ def check_candidate_elections(
                 CheckResult(source, "unavailable", str(error), {"source_url": url})
             )
             continue
+        # Only a Minnesota House or Senate contest needs candidate review: an
+        # announced special one as soon as it is listed, a regular even-year
+        # primary or general within the window. Local and federal entries are
+        # recorded in the evidence and never prompt review.
         review = [
             item
             for item in upcoming
-            if item.kind != "ballot question"
+            if item.scope == LEGISLATURE
             and (item.day, item.kind) != (approved_date, election.get("type"))
-            and (item.day - today).days <= CANDIDATE_REVIEW_DAYS
+            and (
+                source == "candidate-special-calendar"
+                or (item.day - today).days <= CANDIDATE_REVIEW_DAYS
+            )
         ]
         # An official date moving away from the approved date warrants review
         # immediately, even before the ordinary window. Never infer an ID.
@@ -436,9 +450,9 @@ def check_candidate_elections(
                 "The official calendar date differs from the reviewed ballot mapping"
             )
         elif needs_review:
-            detail = "The official calendar lists upcoming election dates to review for candidate lookup"
+            detail = "The official calendar lists upcoming state Legislature election dates to review for candidate lookup"
         else:
-            detail = "Read the official calendar; no listed candidate election date is due for review"
+            detail = "Read the official calendar; no state Legislature election date is due for review"
         results.append(
             CheckResult(
                 source,
@@ -448,6 +462,10 @@ def check_candidate_elections(
                     "source_url": url,
                     "calendar_elections": [item.document() for item in upcoming],
                     "review_elections": [item.document() for item in needs_review],
+                    "recorded_scopes": {
+                        scope: sum(1 for item in upcoming if item.scope == scope)
+                        for scope in sorted({item.scope for item in upcoming})
+                    },
                     "scope": "Published calendar entries only; no ballot mapping or address was checked",
                 },
             )

@@ -2,6 +2,12 @@
 
 These are dates and announcements. The calendars do not supply the reviewed
 MyBallot election identifier or prove that a race can be served for an address.
+MyBallot itself publishes no list of elections without a street address, so
+these two pages are the only address-free official source of upcoming dates.
+
+Every listed election is recorded with a scope. Only "legislature" (a Minnesota
+House or Senate seat) prompts candidate review. "federal" and "local" entries
+are kept as evidence so a reader can see what the calendar said.
 """
 
 from __future__ import annotations
@@ -36,6 +42,33 @@ _CANDIDATE_OFFICE = re.compile(
     r"school board|supervisor|judge)\b",
     re.I,
 )
+_FEDERAL_OFFICE = re.compile(
+    r"\b(?:u\.?s\.? (?:senate|senator|representative|house)|congressional district)\b",
+    re.I,
+)
+_LEGISLATURE_OFFICE = re.compile(
+    r"\b(?:state )?(?:house|senate|legislative) district\b", re.I
+)
+_BOT_CHECK_TITLE = re.compile(r"<title>[^<]*captcha[^<]*</title>", re.I)
+LEGISLATURE = "legislature"
+FEDERAL = "federal"
+LOCAL = "local"
+
+
+def special_scope(label: str) -> str:
+    """Scope of an announced contest from its official wording alone."""
+    if _FEDERAL_OFFICE.search(label):
+        return FEDERAL
+    if _LEGISLATURE_OFFICE.search(label):
+        return LEGISLATURE
+    return LOCAL
+
+
+def regular_scope(year: int) -> str:
+    """State offices, the Legislature included, are elected in even years
+    (Minnesota Statutes 204D.03); odd-year primary and general dates serve
+    cities, school districts and other local units."""
+    return LEGISLATURE if year % 2 == 0 else LOCAL
 
 
 @dataclass(frozen=True, order=True)
@@ -43,9 +76,15 @@ class CalendarElection:
     day: date
     kind: str
     label: str = ""
+    scope: str = LOCAL
 
     def document(self) -> dict[str, str]:
-        return {"date": self.day.isoformat(), "kind": self.kind, "label": self.label}
+        return {
+            "date": self.day.isoformat(),
+            "kind": self.kind,
+            "label": self.label,
+            "scope": self.scope,
+        }
 
 
 class _CalendarPage(HTMLParser):
@@ -88,8 +127,13 @@ class _CalendarPage(HTMLParser):
 def _section(
     body: bytes, heading: str, *, following_heading: str | None = None
 ) -> list[tuple[str, str]]:
+    text = body.decode("utf-8")
+    if _BOT_CHECK_TITLE.search(text):
+        raise ValueError(
+            "Official calendar answered with a bot check page instead of the calendar"
+        )
     page = _CalendarPage()
-    page.feed(body.decode("utf-8"))
+    page.feed(text)
     locations = [
         index
         for index, (tag, text) in enumerate(page.blocks)
@@ -166,8 +210,12 @@ def regular_elections(body: bytes) -> list[CalendarElection]:
             raise ValueError(
                 "Official calendar primary does not precede its general election"
             )
+        scope = regular_scope(year)
         events.extend(
-            [CalendarElection(primary, "primary"), CalendarElection(general, "general")]
+            [
+                CalendarElection(primary, "primary", scope=scope),
+                CalendarElection(general, "general", scope=scope),
+            ]
         )
     if len(years) != max(years) - min(years) + 1:
         raise ValueError("Official calendar has a missing year")
@@ -208,7 +256,8 @@ def special_elections(body: bytes) -> list[CalendarElection]:
                 raise ValueError(
                     "Official special election list has an unrecognized event"
                 )
-            events.add(CalendarElection(day, kind, value))
+            scope = LOCAL if kind == "ballot question" else special_scope(value)
+            events.add(CalendarElection(day, kind, value, scope))
             have_events = True
         elif tag == "li" and not any(
             hint in value.casefold() for hint in _SPECIAL_HELP

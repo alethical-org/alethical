@@ -138,7 +138,7 @@ def public_detail(result: dict) -> str | None:
         dates_text = ", ".join(
             f"{day:%B} {day.day}, {day.year}" for day in sorted(dates)
         )
-        return f"Review candidate lookup coverage for {dates_text or 'the listed elections'}. {link}."
+        return f"Review candidate lookup coverage for the state Legislature election dates {dates_text or 'listed'}. {link}."
     if status == "unavailable":
         return (
             "The official source could not be checked; retrying keeps the held records."

@@ -464,7 +464,7 @@ so nothing is shown. It covers 2022–2025: 828 collected, 46 unavailable. Check
 | What we hold | 459 candidate records for the November 3, 2026 general election; 6 for 2024 |
 | Official sources | [My Ballot](https://myballotmn.sos.mn.gov/), [Elections Calendar](https://www.sos.mn.gov/election-administration-campaigns/elections-calendar/) and [Special Elections](https://www.sos.mn.gov/election-administration-campaigns/elections-calendar/special-elections/) |
 | How often we check | Hourly |
-| Stops for a person | The hourly check flags primary, general and announced special candidate elections within 60 days. Changed dates for the approved election also need review. It checks the ballot lookup without using a voter address |
+| Stops for a person | The hourly check flags a Minnesota House or Senate contest: an announced special election as soon as it is listed, an even-year primary or general date within 60 days. Local and federal dates are recorded, never flagged. Changed dates for the approved election also need review. It checks the ballot lookup without using a voter address |
 | Year change | New dates are read automatically. A new ballot needs a verified election ID before candidates load |
 | Check | `candidates` |
 
