@@ -2734,3 +2734,49 @@ def test_closing_year_still_refuses_malformed_figures(
     attempt = run(db, board, store)
     assert checks_of(attempt)["every_response_was_read"].status == "failed"
     assert filings.live_filings_snapshot(db).id == first.snapshot_id
+
+
+@pytest.mark.parametrize("ambiguous_first", [True, False])
+def test_reusing_archive_never_substitutes_another_closure_source(
+    db, board, store, monkeypatch, ambiguous_first
+):
+    publish_first(db, board, store)
+    _mark_closed(monkeypatch, board)
+    kind = FilerKind.candidate_committee
+    other = FilerKind.political_committee_or_fund
+    row = board.terminations[kind][0]
+
+    def check(ambiguous):
+        board.terminations[other] = [dict(row)] if ambiguous else []
+        result = run(db, board, store)
+        # The missing 2024 figures hold both attempts. Check the 2025 treatment separately.
+        assert result.blocked
+        assert result.closed_filer_years == ([] if ambiguous else [("18999", 2025)])
+        return result
+
+    first = check(ambiguous_first)
+    second = check(not ambiguous_first)
+    assert first.record_set_hash != second.record_set_hash
+
+
+def test_named_legacy_archive_still_replays_but_fresh_run_cannot_reuse_it(
+    db, board, store, monkeypatch
+):
+    publish_first(db, board, store)
+    _mark_closed(monkeypatch, board)
+    original = filings.FilingsRun.compute_record_set_hash
+    with monkeypatch.context() as legacy:
+        legacy.setattr(
+            filings.FilingsRun,
+            "compute_record_set_hash",
+            lambda self: original(self, include_termination_sources=False),
+        )
+        held = run(db, board, store)
+    replay = filings.publish_stored_filings(
+        db, held.record_set_hash, store=store, decision="test", log=lambda message: None
+    )
+    assert replay.record_set_hash == held.record_set_hash and replay.blocked
+    assert replay.closed_filer_years == [("18999", 2025)]
+    fresh = run(db, board, store)
+    assert fresh.record_set_hash != held.record_set_hash
+    assert fresh.closed_filer_years == replay.closed_filer_years

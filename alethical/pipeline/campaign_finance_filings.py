@@ -1414,7 +1414,9 @@ class FilingsRun:
             kind: empty.get(kind, 0) / count for kind, count in asked.items() if count
         }
 
-    def compute_record_set_hash(self) -> str:
+    def compute_record_set_hash(
+        self, *, include_termination_sources: bool = True
+    ) -> str:
         """A hash over the figures, sorted, so nothing about request order reaches it.
 
         The archive's own hash cannot do this job: response bodies carry timings and
@@ -1514,6 +1516,12 @@ class FilingsRun:
         # same set, and a run that could read them must publish what it read.
         for registration, ended in self.recent_terminations.items():
             lines.append(f"termination|{registration}|{ended.isoformat()}")
+            # The date alone cannot authorize a closing-year carry. Without
+            # the list identities a fresh conflict can reuse an older matching
+            # archive, or a corrected source can keep replaying a conflict.
+            if include_termination_sources:
+                for kind in self.termination_sources.get(registration, ()):
+                    lines.append(f"termination-source|{registration}|{kind.value}")
         digest = hashlib.sha256()
         for line in sorted(lines):
             digest.update(line.encode("utf-8"))
@@ -2673,7 +2681,13 @@ def record_filings_fetch(
 
 
 def rebuild_run_from_retained_archive(
-    db: Session, run: FilingsRun, snapshot: Any, store: Any, directory: str
+    db: Session,
+    run: FilingsRun,
+    snapshot: Any,
+    store: Any,
+    directory: str,
+    *,
+    allow_legacy_hash: bool = False,
 ) -> None:
     """Replace what this run collected with what the kept archive holds, and prove it.
 
@@ -2858,6 +2872,14 @@ def rebuild_run_from_retained_archive(
     run.termination_list_errors = termination_errors
     run.errors = errors
     run.compute_record_set_hash()
+    if (
+        allow_legacy_hash
+        and not errors
+        and run.record_set_hash != snapshot.record_set_hash
+    ):
+        # Only an explicit replay of a named archive can use the old digest.
+        # Still validate the actual sources reconstructed from its checked bytes.
+        run.compute_record_set_hash(include_termination_sources=False)
     if errors or run.record_set_hash != snapshot.record_set_hash:
         raise CampaignFinanceFilingsRefusal(
             f"the kept archive {snapshot.object_key} no longer reproduces the figures "
@@ -3979,7 +4001,9 @@ def publish_stored_filings(
     ) as directory:
         store = store or _store_from_env()
         log(f"rebuilding filings snapshot {snapshot.id} from {snapshot.object_key}")
-        rebuild_run_from_retained_archive(db, run, snapshot, store, directory)
+        rebuild_run_from_retained_archive(
+            db, run, snapshot, store, directory, allow_legacy_hash=True
+        )
         log(run.summary())
 
         live = live_filings_snapshot(db)
