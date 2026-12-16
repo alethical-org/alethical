@@ -69,7 +69,7 @@ def fake_inventory(monkeypatch, *, per_chamber=500):
 def searched_bills(chamber, numbers):
     file_type = "HF" if chamber == "House" else "SF"
     return (
-        "<SEARCH_RESULTS><API_INFO>official</API_INFO>"
+        "<SEARCH_RESULTS><API_INFO>Web service API information: www.revisor.mn.gov/bills/service</API_INFO>"
         + "".join(
             f"<BILL_RESULT><FILE_TYPE>{file_type}</FILE_TYPE><FILE_NUMBER>{n}</FILE_NUMBER>"
             f"<DESCRIPTION>Sample</DESCRIPTION>"
@@ -153,7 +153,12 @@ def test_january_session_phases_use_minnesota_date():
     before = record_refresh.jobs(JAN12 - timedelta(minutes=1))
     after = record_refresh.jobs(JAN12)
     assert OLD_FAST in before and NEW_FAST not in before
-    assert NEW_FULL not in before
+    opening = JAN12 - timedelta(days=30)
+    assert NEW_FULL not in record_refresh.jobs(opening - timedelta(minutes=1))
+    assert record_refresh.jobs(opening)[NEW_FULL].interval == timedelta(minutes=15)
+    assert before[NEW_FULL].interval == timedelta(minutes=15)
+    assert before["votes"].arguments[-1] == "0942026"
+    assert before[NEW_FULL].lane == before[OLD_FULL].lane == "legislative"
     assert NEW_FAST in after and OLD_FAST not in after
     assert OLD_FULL in after
     assert after[NEW_FULL].interval == timedelta(hours=4)

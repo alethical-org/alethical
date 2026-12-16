@@ -234,10 +234,20 @@ that period. Outside every window the job is not registered, so it neither runs
 nor reports overdue. A new election needs a reviewed first publication and its
 own window entry.
 
-Each run requests exactly the files listed in the published generation, from the
-same official addresses, into a new temporary folder. Every vote file must download
-completely; a 404, refusal, redirect to an unlisted host or partial body stops the
-run. When only the results status page or the canvass statute has changed, nothing
+After a full match, the next scheduled check can ask the state to confirm
+each vote file is unchanged without sending the same bytes again. This works
+only for the same published generation and a full match less than 6 hours old.
+Each vote file must return 304 with its original strong tag (ETag) or
+return the complete file with a strong tag and match the published hash.
+State servers can give the same bytes different tags. A confirmation records
+the check time without resetting the full download clock.
+
+Any change, missing proof or error sends the entire set through the full
+check. That check requests the files listed in the published generation from the
+same official addresses into a new temporary folder. Each vote file must download
+completely before publication. A 404, refusal, redirect to an unlisted host or
+partial body on a vote file stops the full check. If the new file differs
+from the one that triggered the check, hold publication and retry. When only the results status page or the canvass statute has changed, nothing
 is published. When those 2 context pages cannot be read again, including a bot-check
 challenge page served in place of the status page, the hash-verified copy retained
 with the published generation is used and the finding names it. Changed vote files go through `prepare_from_files`,

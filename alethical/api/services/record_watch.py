@@ -349,7 +349,9 @@ def assess_record_watch(
             result["feeds"].append(item)
             continue
         due_at = (
-            _next_due_at(row, job, release_complete=release_complete) if row else None
+            _next_due_at(row, job, release_complete=release_complete)
+            if row
+            else job.first_due_at
         )
         if due_at is None and (dispatch := rows.get(f"dispatch:{name}")):
             due_at = dispatch.last_started_at or dispatch.last_dispatched_at

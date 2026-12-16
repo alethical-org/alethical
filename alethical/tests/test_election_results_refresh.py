@@ -568,3 +568,170 @@ def test_reviewed_canvass_date_sets_the_check_interval(day, interval):
     assert window.canvass_date == date(2026, 11, 19)
     assert window.check_interval(day) == interval
     assert not window.active(date(2027, 1, 1))
+
+
+def test_recheck_requires_every_current_strong_validator(current, monkeypatch):
+    from alethical.pipeline import election_recheck as recheck
+    from alethical.tests.test_election_source_capture import Response
+
+    monkeypatch.setattr(recheck.time, "sleep", lambda *_: None)
+    production = Production(current)
+    official = Official(files())
+
+    def download(*args, **kwargs):
+        inventory = official(*args, **kwargs)
+        for receipt in inventory["sources"]:
+            receipt.update(
+                http_status=200,
+                final_url=receipt["requested_url"],
+                redirects=[],
+                etag='"abcde:0"',
+            )
+        return inventory
+
+    def collect(previous=None, expected=0):
+        code, finding = refresh.run(
+            target="production",
+            execute=True,
+            read=production.read,
+            steps=production.steps(),
+            today=TODAY,
+            windows=(WINDOW,),
+            download=download,
+            prior_finding=previous,
+        )
+        assert code == expected
+        return finding
+
+    calls = []
+    outcome = [304, '"abcde:0"']
+
+    def get(url, **kwargs):
+        calls.append(url)
+        assert url.startswith(FILES)
+        assert not kwargs["allow_redirects"] and kwargs["stream"]
+        assert kwargs["headers"]["If-None-Match"] == '"abcde:0"'
+        return Response(
+            body=files()[url.split("/")[-1]] if outcome[1] is None else b"conflicting",
+            status=outcome[0],
+            headers={"ETag": outcome[1]},
+        )
+
+    monkeypatch.setattr(recheck.requests, "get", get)
+    first = collect()
+    assert official.calls == 1 and not calls
+    second = collect(first)
+    assert official.calls == 1 and set(calls) == {
+        url(name) for name in files() if name != "home.html"
+    }
+    assert second["elections"][0]["revalidated_files"] == len(files()) - 1
+    assert second["elections"][0]["validation"] == first["elections"][0]["validation"]
+
+    def replica(uri, **kwargs):
+        assert kwargs["headers"]["Cache-Control"] == "no-cache"
+        if uri.endswith("cand.txt"):
+            return Response(
+                body=official.bodies["cand.txt"], headers={"ETag": '"replica"'}
+            )
+        return get(uri, **kwargs)
+
+    monkeypatch.setattr(recheck.requests, "get", replica)
+    match = collect(first)["elections"][0]
+    assert official.calls == 1 and match["compared_files"] == 1
+    assert match["validation"]["tags"]["cand.txt"] == '"replica"'
+    assert (
+        match["validation"]["full_at"] == first["elections"][0]["validation"]["full_at"]
+    )
+    monkeypatch.setattr(recheck.requests, "get", get)
+    for status, tag in [
+        (304, 'W/"abcde:0"'),
+        (304, '"new"'),
+        (200, None),
+        (302, '""'),
+        (503, None),
+    ]:
+        outcome[:] = [status, tag]
+        was = official.calls
+        collect(second)
+        assert official.calls == was + 1
+    assert not production.staged and not production.publishes
+    outcome[:] = [200, '"different"']
+    conflict = collect(second, expected=1)["elections"][0]
+    assert (
+        conflict["reason"] == "conflicting_vote_file" and "validation" not in conflict
+    )
+    assert not production.staged and not production.publishes
+    for key, value in [("published", "other"), ("status", "failed")]:
+        old = dict(first, elections=[dict(first["elections"][0], **{key: value})])
+        calls.clear()
+        collect(old)
+        assert not calls
+    for broken in (
+        {},
+        {"full_at": None},
+        {"full_at": datetime.now(UTC).isoformat(), "tags": {}},
+    ):
+        old = dict(first, elections=[dict(first["elections"][0], validation=broken)])
+        calls.clear()
+        collect(old)
+        assert not calls
+
+    def partial(url, **kwargs):
+        if len(calls) == 1:
+            raise recheck.requests.Timeout()
+        return get(url, **kwargs)
+
+    outcome[:] = [304, '"abcde:0"']
+    monkeypatch.setattr(recheck.requests, "get", partial)
+    original = official.bodies["cand.txt"]
+    official.bodies["cand.txt"] = original.replace(
+        b"Keith Ellison", b"Keith M. Ellison"
+    )
+    stopped = collect(second, expected=1)
+    assert (
+        len(calls) == 1
+        and stopped["elections"][0]["reason"] == "candidate_register_changed"
+    )
+    assert not production.staged and not production.publishes
+    monkeypatch.setattr(recheck.requests, "get", replica)
+    consistent = collect(second, expected=1)["elections"][0]
+    assert consistent["reason"] == "candidate_register_changed"
+    assert not production.staged and not production.publishes
+    official.bodies["cand.txt"] = original
+    for delta in (timedelta(hours=6), -timedelta(seconds=30)):
+        first["elections"][0]["validation"]["full_at"] = (
+            datetime.now(UTC) - delta
+        ).isoformat()
+        calls.clear()
+        collect(first)
+        assert not calls
+
+
+@pytest.mark.parametrize(
+    "args,status,reuse",
+    [
+        (["--execute"], "succeeded", True),
+        (["--execute", "--today", "2026-12-16"], "succeeded", False),
+        (["--execute"], "failed", False),
+        ([], "succeeded", False),
+    ],
+)
+def test_scheduled_check_requires_successful_state(args, status, reuse, monkeypatch):
+    from unittest.mock import MagicMock
+    from scripts import refresh_election_results as cli
+
+    monkeypatch.setattr(cli, "database_url_for_target", lambda _: "unused")
+    monkeypatch.setattr(cli, "create_engine", MagicMock())
+    session = MagicMock()
+    monkeypatch.setattr(cli, "Session", session)
+    get = session.return_value.__enter__.return_value.get
+    get.return_value.last_status = status
+    get.return_value.finding = {"status": "complete"}
+    run = MagicMock(return_value=(0, {}))
+    monkeypatch.setattr(cli, "run", run)
+    assert cli.main(args) == 0
+    assert run.call_args.kwargs["prior_finding"] == (
+        {"status": "complete"} if reuse else None
+    )
+    if reuse:
+        get.assert_called_once_with(cli.SourceRefreshState, "election-results")
