@@ -16,7 +16,9 @@ the newest major release is never automatic.
   waiting for the monthly date. Ordinary updates wait until a release is 7 days old.
 - `.github/workflows/dependabot-accept.yml` queues each of the helper's proposals,
   except a major version change, to merge once every required check passes. A major
-  version change waits for a person. A change that alters only version numbers or
+  version change waits for a person. A required check that fails is re-run once,
+  since a test machine can fail on its own; a second failure waits for a person.
+  A change that alters only version numbers or
   commit ids in a file a guide describes gets the `Docs check:` line the description
   check requires (`scripts/dependabot_docs_check.py`); anything else waits for a
   person to read the guides.
