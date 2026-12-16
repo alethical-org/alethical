@@ -4,7 +4,7 @@
 
 **Both sites use the same cloud collector.** Turning off a personal computer does
 not stop it. Public records arrive on different schedules. Start with the
-[filing calendar](#report-schedule-at-a-glance), then find the [record](#records)
+[release schedule](#when-public-records-appear), then find the [record](#records)
 to see where it comes from, how often we check, where readers see it and what
 can hold it back. Times for Minnesota filings are Central.
 
@@ -21,6 +21,67 @@ Recovery steps for a stalled or damaged refresh are in
 what it costs](jobs-and-scripts.md) owns the job inventory, and [the build
 plan](../implementation/sitewide-record-refresh.md#source-cadence-lanes-and-clearing) owns
 each job's cadence.
+
+## When public records appear
+
+**We pull records automatically, including overnight.** We check each source on a
+schedule. If a bill goes online at 10:01 and the next successful check is at 10:05,
+it can be found then. Readers see it after import, checks and updates to search
+and saved pages. A delayed check, blocked download or disputed match can take
+longer. The last accepted copy stays available where possible.
+
+**3 times matter.** The deadline tells a filer when to submit. The release time
+tells us when a record may first be public. The next check is our chance to
+find it. Only a [timed check on each site](#timing-test) proves when readers
+could see it. All dates and hours below use Minnesota time unless marked otherwise.
+
+### Recurring dates and release windows
+
+| Record | What we know in advance | What Alethical does |
+| --- | --- | --- |
+| [Year-end campaign reports](#official-campaign-totals) | Normally due January 31, adjusted for nonbusiness days. [Board calendar](https://cfb.mn.gov/pdf/calendars/2027_general_disclosure_calendar.pdf) lists February 1, 2027 for 2026 and January 31, 2028 for 2027 | Request totals from 8 a.m. February 2, 2027 and February 1, 2028 respectively. See [release checks and alerts](#targets-from-official-posting-to-readers) |
+| [General election reports](#report-schedule-at-a-glance) | Dates depend on the election and filer. The [2026 state party calendar](https://cfb.mn.gov/pdf/calendars/current_year_state_parties.pdf?t=1776729600) includes April 14, June 15, July 27, September 22 and October 26, plus year-end | Start checking for each release at 8 a.m. the next day. Verify the calendar each cycle. Some candidates owe fewer reports |
+| [Conditional local election reports](https://cfrlite.cfb.mn.gov/pdf/publications/handbooks/IE_BQ_handbook.pdf#page=39) | In 2027, April 14, June 14, July 26, September 21 and October 25. For [qualifying filers](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.2a), start with the first report due after the period in which spending in any 1 qualifying category exceeded $200 | [Request totals](https://github.com/alethical-org/alethical/pull/3238) at 8 a.m. on April 15, June 15, July 27, September 22 and October 26. This does not assign a duty to any specific filer |
+| [Lobbying](#lobbying) | [State law](https://www.revisor.mn.gov/statutes/cite/10A.04) sets January 15 and June 15 for lobbyist reports and March 15 for organizations’ annual spending. No verified posting hour | We check registration and spending files every 15 minutes and refresh the pair hourly. We do **not** import the 2 individual lobbyist reports |
+| [ZIP references](#zip-references) | [HUD](https://www.huduser.gov/portal/datasets/usps_crosswalk.html) aims to release quarterly files by the end of January, April, July and October | Check the review deadline daily. A person must obtain and check the workbook |
+| [Refunds](#refunds) | Yearly summaries. No verified posting date | Recheck every 30 days |
+
+**The calendar also tells us when to watch for changes.** These dates do not
+guarantee an online posting. Verify each cycle against the official calendar.
+
+| Event | Recurring rule and next example | What changes |
+| --- | --- | --- |
+| [New Legislature](#switch-to-a-new-legislature) | Terms start on the first Monday in January of odd years. The [session opens](https://www.revisor.mn.gov/statutes/cite/3.011) on the Tuesday after the second Monday. In 2027, January 4 and January 12 | Check all 201 seats before switching. Scheduled bill collection for the new session starts January 12. Check earlier filings separately |
+| [Candidate filing](https://www.revisor.mn.gov/statutes/cite/204B.09) | Most state general-election filings run 84 to 70 days before the primary. May 16–30, 2028 under current law | Check official filings separately from the ballot. An election date alone cannot identify the correct ballot |
+| [State elections](https://www.revisor.mn.gov/statutes/cite/204D.03) | In even years the primary is the second Tuesday in August and the general is the Tuesday after the first Monday in November. August 8 and November 7, 2028 | Verify each ballot and count window. [Special elections](https://www.revisor.mn.gov/statutes/cite/204D.19) follow individual orders |
+| [Official vote review](https://www.revisor.mn.gov/statutes/cite/204C.33) | Counties meet 3 to 8 days after the general election. The state meets on day 16 or the next business day if it is a state holiday. In 2028 day 16 falls on [Thanksgiving](https://www.revisor.mn.gov/statutes/cite/645.44). Check the official calendar for the actual meeting | Keep preliminary results separate from certification. Check corrections after the count |
+
+For regular Board campaign reports, [8 a.m. the day after the due date](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.1b)
+is the **earliest** public release. A late filing or delayed upload may appear
+later. Special elections follow the [actual election dates and filer rules](#report-schedule-at-a-glance).
+Never copy last year’s dates forward.
+
+### Records posted as events happen
+
+| Record | When we look | What readers can expect |
+| --- | --- | --- |
+| [Bills](#bills), [actions](#bill-actions) and [votes](#roll-call-votes) | Every 5 minutes during known sittings and for 14 days afterward. Regular sessions otherwise every 15 minutes. Changed bills trigger vote checks. The current regular session also has an hourly vote check | 15-minute goal during active periods. Votes may wait for the official roll or the hourly check. Bills can appear before summaries |
+| [Members and committees](#legislators-committees-and-the-roster), [sessions](#legislative-sessions) | Roster every 15 minutes, full roster every 4 hours, sessions daily | Roster goal of 4 hours. [New terms](#switch-to-a-new-legislature) need a complete roster and checked session identifiers |
+| [Large contribution notices](#large-contribution-notices) | Every 15 minutes in July, August, October and November (UTC), hourly otherwise. Recheck corrections weekly | [Filer and Board](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.5) each have a next-business-day deadline. The clock for our checks starts at public posting. A contribution can precede that by days |
+| [Filings](#newly-posted-campaign-reports), [payments](#campaign-payments) and corrections | Check lists every 15 minutes, collect changes and run daily. Check [party purchases](#party-purchases) in daily groups. Check recent [receipt dates](#filing-dates) hourly and older ones daily | Aim for lists within 15 minutes in release windows and payments within a day. Purchases, totals and dates need separate proof. Blocked lists can slow discovery |
+| [Disclosure statements](#disclosure-statements) and donor evidence | Statements weekly, donor evidence daily | Missing originals need review. Private donor evidence stays private |
+| [Candidates](#candidates) and [election returns](#election-returns) | Election calendars hourly. Returns daily during an active count | Verify the ballot first. Results on Alethical.AI and candidate lookup on alethical.com. Results can change until certified. No election-night live count |
+| [District maps](#district-maps) | Look for releases hourly, compare daily | A changed map needs review before replacement |
+| [TV political files](#fcc-advertising-files) | Check 3 Minnesota stations hourly. National inventory covers completed Eastern days, then search updates separately | National search can take hours after the day closes. Alethical.AI members can search filings. Local originals are for editors. No TV file list on alethical.com. A listing does not establish ad spending |
+
+These are planned intervals. For actual gaps see [measured checks](#measured-checks).
+See [scope limits](#not-loaded) for records outside the current collection.
+
+**When a person must check.** The collector can keep working while a disputed
+item waits. Examples include a new session code, a new ballot, a replacement
+map or ZIP workbook, and a purchase that fails to match its original. Unreadable
+documents stay flagged. Extracted TV amounts and private donor evidence never
+publish automatically.
 
 ## How updates run
 
@@ -52,44 +113,45 @@ each job's cadence.
 
 ### Live status
 
-This 7-day snapshot ends December 16, 2026 04:46 UTC. Start and last success are UTC month-day and time, even for checks before the week.
+This 7-day snapshot ends December 16, 2026 15:27 UTC. Start and last success are UTC month-day and time, even for checks before the week.
 “None” means no run marked successful in the retained history. The
 [feed issue](https://github.com/alethical-org/alethical/issues/2718) also counts
 a finished check that needs review as a complete check. It can still save data.
 A continuing job made partial progress. A review result keeps an unresolved item open.
-The counts include every attempt, including those still running at the cutoff.
+The counts cover all attempts for the 28 checks below, including those still running.
+[National TV search](#fcc-advertising-files) runs separately.
 
 | Check | Record | Last result | Start | Last success | Tries | Done | Continuing | Review | Failed | Interrupted | Deferred | Running |
 | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `bills-discovery-0942026` | Bills | succeeded | 12-16 04:33 | 12-16 04:33 | 523 | 523 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `bills-discovery-0942026` | Bills | succeeded | 12-16 15:15 | 12-16 15:15 | 523 | 523 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `bills-backdated-discovery-0942026` | Bills | succeeded | 12-15 21:23 | 12-15 21:23 | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `bills-0942026` | Bills | succeeded | 12-16 03:05 | 12-16 03:06 | 261 | 1 | 237 | 0 | 22 | 1 | 0 | 0 |
-| `bills-1942025` | Bills | succeeded | 12-16 02:27 | 12-16 02:27 | 30 | 1 | 3 | 0 | 26 | 0 | 0 | 0 |
-| `votes` | Roll-call votes | succeeded | 12-16 03:49 | 12-16 03:51 | 159 | 4 | 0 | 155 | 0 | 0 | 0 | 0 |
-| `roster-discovery` | Roster | succeeded | 12-16 04:45 | 12-16 04:45 | 596 | 584 | 0 | 0 | 12 | 0 | 0 | 0 |
-| `roster` | Roster | failed | 12-16 04:01 | 12-16 00:15 | 47 | 40 | 0 | 0 | 7 | 0 | 0 | 0 |
+| `bills-0942026` | Bills | succeeded | 12-16 03:05 | 12-16 03:06 | 257 | 1 | 235 | 0 | 20 | 1 | 0 | 0 |
+| `bills-1942025` | Bills | succeeded | 12-16 02:27 | 12-16 02:27 | 29 | 1 | 3 | 0 | 25 | 0 | 0 | 0 |
+| `votes` | Roll-call votes | succeeded | 12-16 15:21 | 12-16 15:23 | 160 | 15 | 0 | 145 | 0 | 0 | 0 | 0 |
+| `roster-discovery` | Roster | succeeded | 12-16 15:15 | 12-16 15:15 | 595 | 586 | 0 | 0 | 9 | 0 | 0 | 0 |
+| `roster` | Roster | succeeded | 12-16 12:52 | 12-16 13:10 | 47 | 40 | 0 | 0 | 7 | 0 | 0 | 0 |
 | `sessions` | Sessions | succeeded | 12-16 04:30 | 12-16 04:31 | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `campaign-discovery` | Report lists | failed | 12-16 04:38 | 11-16 16:22 | 507 | 0 | 0 | 0 | 507 | 0 | 0 | 0 |
-| `campaign-money` | Payments, totals | failed | 12-16 02:22 | None | 24 | 0 | 0 | 0 | 24 | 0 | 0 | 0 |
-| `campaign-rechecks` | Payments, totals | continuing | 12-16 04:45 | 12-12 19:19 | 3154 | 1 | 3153 | 0 | 0 | 0 | 0 | 0 |
-| `campaign-completion` | Totals | succeeded | 12-16 03:52 | 12-16 03:53 | 161 | 160 | 0 | 0 | 1 | 0 | 0 | 0 |
-| `filing-dates` | Filing dates | continuing | 12-16 04:45 | None | 259 | 0 | 253 | 6 | 0 | 0 | 0 | 0 |
-| `filing-dates-recent` | Filing dates | review required | 12-16 04:29 | None | 576 | 0 | 435 | 141 | 0 | 0 | 0 | 0 |
-| `notices` | Large contribution notices | succeeded | 12-16 04:36 | 12-16 04:42 | 166 | 161 | 0 | 0 | 3 | 0 | 2 | 0 |
+| `campaign-discovery` | Report lists | failed | 12-16 15:20 | 11-16 16:22 | 510 | 0 | 0 | 0 | 510 | 0 | 0 | 0 |
+| `campaign-money` | Payments, totals | failed | 12-16 13:49 | None | 24 | 0 | 0 | 0 | 24 | 0 | 0 | 0 |
+| `campaign-rechecks` | Payments, totals | continuing | 12-16 15:26 | 12-12 19:19 | 3294 | 1 | 3292 | 0 | 1 | 0 | 0 | 0 |
+| `campaign-completion` | Totals | succeeded | 12-16 15:08 | 12-16 15:09 | 162 | 161 | 0 | 0 | 1 | 0 | 0 | 0 |
+| `filing-dates` | Filing dates | review required | 12-16 09:16 | None | 322 | 0 | 314 | 8 | 0 | 0 | 0 | 0 |
+| `filing-dates-recent` | Filing dates | review required | 12-16 14:43 | None | 576 | 0 | 435 | 141 | 0 | 0 | 0 | 0 |
+| `notices` | Large contribution notices | succeeded | 12-16 15:13 | 12-16 15:16 | 166 | 160 | 0 | 0 | 4 | 0 | 2 | 0 |
 | `notice-amendments` | Large contribution notices | succeeded | 12-13 03:19 | 12-13 03:38 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `statement-amendments` | Disclosure statements | review required | 12-11 12:53 | None | 6 | 0 | 0 | 1 | 1 | 0 | 4 | 0 |
 | `refunds` | Refunds | succeeded | 11-24 03:21 | 11-24 03:21 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `lobbying-discovery` | Lobbying | succeeded | 12-16 04:39 | 12-16 04:39 | 588 | 586 | 0 | 0 | 2 | 0 | 0 | 0 |
-| `lobbying` | Lobbying | succeeded | 12-16 03:56 | 12-16 03:56 | 162 | 162 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `donor-proof-preparation` | Donor evidence | review required | 12-15 06:14 | None | 7 | 0 | 0 | 7 | 0 | 0 | 0 | 0 |
-| `candidates` | Candidates | failed | 12-16 04:44 | None | 165 | 0 | 0 | 157 | 8 | 0 | 0 | 0 |
+| `lobbying-discovery` | Lobbying | succeeded | 12-16 15:26 | 12-16 15:26 | 589 | 587 | 0 | 0 | 2 | 0 | 0 | 0 |
+| `lobbying` | Lobbying | succeeded | 12-16 15:13 | 12-16 15:14 | 163 | 163 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `donor-proof-preparation` | Donor evidence | review required | 12-16 06:15 | None | 7 | 0 | 0 | 7 | 0 | 0 | 0 | 0 |
+| `candidates` | Candidates | review required | 12-16 14:59 | None | 164 | 0 | 0 | 148 | 16 | 0 | 0 | 0 |
 | `election-results` | Election returns | succeeded | 12-15 15:51 | 12-15 15:51 | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `maps-discovery` | District maps | succeeded | 12-16 03:50 | 12-16 03:51 | 161 | 161 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `maps-discovery` | District maps | succeeded | 12-16 15:04 | 12-16 15:04 | 162 | 162 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `maps` | District maps | review required | 12-16 04:23 | None | 7 | 0 | 0 | 7 | 0 | 0 | 0 | 0 |
 | `zip` | ZIP references | review required | 12-16 04:28 | 10-30 03:11 | 7 | 0 | 0 | 7 | 0 | 0 | 0 | 0 |
-| `fcc` | FCC 3 stations | review required | 12-16 04:01 | None | 163 | 0 | 0 | 142 | 21 | 0 | 0 | 0 |
-| `source-clearing` | Saved-page clearing | succeeded | 12-16 04:02 | 12-16 04:02 | 128 | 115 | 0 | 0 | 13 | 0 | 0 | 0 |
-| **All** | | | | | **7879** | 2521 | 4081 | 623 | 647 | 1 | 6 | 0 |
+| `fcc` | FCC 3 stations | running | 12-16 14:56 | None | 163 | 0 | 0 | 140 | 22 | 0 | 0 | 1 |
+| `source-clearing` | Saved-page clearing | succeeded | 12-16 12:55 | 12-16 12:55 | 126 | 113 | 0 | 0 | 13 | 0 | 0 | 0 |
+| **All** | | | | | 8081 | 2535 | 4279 | 604 | 655 | 1 | 6 | 1 |
 
 Both bill inventories finished on December 16 UTC. The 46-bill special session
 finished at 02:27 and the 10,472-bill regular session at 03:06 after the
@@ -99,13 +161,34 @@ still matched the official records after the updates.
 
 The [campaign run](https://github.com/alethical-org/alethical/actions/runs/49700576529)
 published report totals at 04:20 UTC and all 3 payment files at 04:25 UTC.
-The overall run failed. The Board’s 3 report lists, 16 party payer-years
-and follow-up comparisons still needed attention. A separate
+The overall run failed. The Board’s 3 report lists were unreadable.
+We later verified and published [5 of 16 flagged reports, each for a distinct payer and year](#party-purchases).
+[Payment comparisons](#campaign-payments) continue separately. A separate
 [notice check](https://github.com/alethical-org/alethical/actions/runs/49719453937)
 finished at 04:42 UTC and confirmed 97 ballot exclusions. The
 [Board’s list](https://cfb.mn.gov/reports-and-data/viewers/campaign-finance/large-contribution-notices/)
 had 485 links. One appeared twice. Those 484 distinct notices plus 320
 from earlier lists account for all 804 notices on file.
+
+### Measured checks
+
+In the 24 hours ending December 16, 2026 at 14:54 UTC, production recorded these
+gaps **between successful checks**. The longest gaps for bills, notices and
+lobbying all crossed the [December 15 interruption](#what-interrupted-updates-on-december-15-2026).
+These are not delays measured from a new posting to a reader.
+
+| Check | Successful checks | Typical gap (median) | Longest gap |
+| --- | ---: | ---: | ---: |
+| Regular-session bill discovery outside session | 62 | 17 min | 129 min |
+| Vote checks | 14 | 61 min | 77 min |
+| Large contribution notices outside election windows | 22 | 62 min | 140 min |
+| Lobbying publication checks | 22 | 62 min | 123 min |
+| Full roster | 6 | 246 min | 289 min |
+
+For each check, sort successful finishes inside the period, subtract each
+previous finish, then round the median and maximum gaps to whole minutes.
+This leaves out time before the first or after the last finish. If a source
+never succeeds, use its outstanding finding in [live status](#live-status).
 
 ### What can still be missing
 
@@ -124,7 +207,7 @@ from earlier lists account for all 804 notices on file.
 The production access change kept the cloud planner from reading its database
 settings. Requests kept arriving, but no new checks started between 21:33 and
 23:24 UTC. [The access repair](https://github.com/alethical-org/alethical/pull/3171)
-restored the planner. The first 3 regular-session turns updated 176 bills.
+restored the planner. The first 3 regular-session checks updated 176 bills.
 The 23:24 and 00:39 UTC notice reads each saved a copy of the same 485-item list.
 That proves repeated collection, not 485 new notices.
 
@@ -152,8 +235,8 @@ See [error monitoring](error-monitoring.md) and [the response steps](#who-respon
 ## Targets: from official posting to readers
 
 A target is the time from the official source posting an item to that item being visible
-on alethical.com and alethical.ai. Both sites read the same published records through the
-same API, so 1 target covers both. Coverage below comes from the code and operating guides unless a row
+on alethical.com and alethical.ai. For records shared by both sites, the same target applies to each.
+The sites can show different parts of a record. Coverage below comes from the code and operating guides unless a row
 identifies a browser check. The "release window" for each record is the period
 when the source posts new items and a person is likely waiting.
 
@@ -165,7 +248,7 @@ when the source posts new items and a person is likely waiting.
 | Legislator roster | None | 4 hours |
 | Lobbying | None | 1 hour |
 | Campaign payment rows | None | 1 day |
-| Official campaign totals | None | The morning after posting, shown only once validated |
+| Official campaign totals | Scheduled report releases | Monitor the 10 a.m. release-day target when legislative candidates are due. For later filings, aim for the morning after posting. Show only verified figures |
 
 **Next year-end release.** The [Board calendar](https://cfb.mn.gov/pdf/calendars/2027_general_disclosure_calendar.pdf)
 sets February 1, 2027 as the deadline for 2026 year-end reports. Checks begin
@@ -175,11 +258,14 @@ are deployed. Their first production release day is still ahead.
 - At 8 a.m. the updater requests a full collection even if the Board’s discovery lists
   are down or unchanged. A collection already running cannot erase this new request.
 - When legislative candidates are due, the updater checks up to 4 committees per turn
-  every 5 minutes for a filed report and a matching summary period. It flags missing
+  every 5 minutes until 10 a.m. for a filed report and a matching summary period.
+  Unfinished checks then run hourly. The updater flags missing
   source evidence at 8:15 a.m. and missing accepted totals at 10 a.m.
 - One match proves availability for that report only. Reconcile every expected filer
   separately. Checks continue for up to 3 days. Daily collection continues afterward.
   The last accepted copy stays visible if a new one fails validation.
+
+A filing marked received can precede the release of its contents. A list entry alone never proves that the figures are public.
 
 The 15-minute targets are goals. The official posting, collection, release and
 reader times are separate.
@@ -233,7 +319,7 @@ A due date that falls on a weekend moves to the next business day.
 | Principal campaign committee of a candidate whose name will not be on the general election ballot | Exempt from the report 42 days before the general election, the report 10 days before it and the report 7 days before a special general election | The other reports in its row above still apply | 10A.20 subd. 2(f)(2) |
 | Special elections: principal campaign committees of legislative and district court candidates whose names are on the ballot that year | Reports 7 days before a special primary, 7 days before a special general election, 10 days after the special election cycle | The day counts shown | 10A.20 subd. 2(b) |
 | Special elections: constitutional office candidates whose names are on the ballot | The same 3 reports | The day counts shown | 10A.20 subd. 2(e)(6) |
-| Political committees, political funds and political party units in a non-general election year, once they spend more than $200 in aggregate on local candidates, independent expenditures for local candidates, or ballot questions | In addition to year-end: April, June, July (15 days before the local primary, whether or not a primary is held), 42 days and 10 days before the local general election | April 14, June 14, then the day counts shown; they begin with the first report due after spending passes $200 | 10A.20 subd. 2a |
+| Political committees, political funds and political party units in a non-general election year, once spending exceeds $200 in any 1 category. Count spending to influence local nominations or elections, independent expenditures for local candidates and spending on covered ballot questions separately | In addition to year-end: April, June, July (15 days before the local primary, whether or not a primary is held), 42 days and 10 days before the local general election | April 14, June 14, then the day counts shown; they begin with the first report due after the reporting period in which that threshold was crossed | [10A.20 subd. 2a](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.2a) |
 | Independent expenditure and ballot question committees and funds | Even year: April, June, July pre-primary, September, pre-general, year-end. Odd year: year-end, plus the local-election reports above | 2026: April 14, June 15, July 27, September 22, October 26, February 1, 2027. 2027 local reports: April 14, June 14, July 26, September 21, October 25, January 31, 2028 | [Board handbook](https://cfb.mn.gov/pdf/publications/handbooks/IE_BQ_handbook.pdf) |
 | All filers, year-end after 2026 | 2026 year-end: due February 1, 2027. 2027 year-end: due January 31, 2028 | Earliest public: 8 a.m. Central on February 2, 2027 and February 1, 2028 | [2027 general disclosure calendar](https://cfb.mn.gov/pdf/calendars/2027_general_disclosure_calendar.pdf) |
 | Large contribution notices: any loan, contribution or contributions received between the last day covered by the last report before an election and the election | Above $1,000 from any one source to a political committee or fund; above $2,000 to an appellate court candidate's principal campaign committee; above $400 to a district court judge candidate's; above 50 percent of the election segment contribution limit to a constitutional office or legislative candidate's | Filer: in person or electronically by the end of the next business day after receipt, and again in the next required report. Board: posts by the end of the next business day after it receives the notice | 10A.20 subd. 5(a), (b), (c), (d) |
@@ -284,13 +370,21 @@ December 15, 2026 unless a row says otherwise.
 | --- | --- |
 | What we hold | 94th Legislature records on file: 10,472 in the 2025–2026 regular session and 46 in the 2025 special session |
 | Official source | [Minnesota Revisor of Statutes](https://www.revisor.mn.gov/) |
-| How often we check | New and changed bills every 5 minutes while sitting, in a special session, or within 14 days after adjournment, otherwise every 15 minutes; a full inventory every 4 hours while sitting, every 2 hours in a special session, every 4 hours for 14 days after adjournment, then weekly; a backdated-bill check daily over the last 14 days. The [bill cadence decision](../architecture/bill-refresh-cadence-decisions.md) owns the intervals |
+| How often we check | For the newest regular session and each active mapped special session, check dated actions every 5 minutes through 14 days after adjournment and look back 14 days daily. Outside that window the newest regular session keeps 15-minute discovery and daily lookback. Full inventories run every 4 hours while sitting, every 2 hours in a special session, every 4 hours for 14 days afterward, then weekly. The [bill cadence decision](../architecture/bill-refresh-cadence-decisions.md) owns the intervals |
 | Target | 15 minutes in a release window |
 | Visible today | [Search bills](https://www.alethical.com/bills) and [signed-in research](https://alethical.ai/research/bills) both returned 10,518 bills. Search for [SF 5231](https://www.alethical.com/bills?q=SF5231) to see the official description, “Summary unavailable” and the Revisor link. A summary is optional for listing |
-| Gap | The shared date on the public list is the oldest supported copy among all bills and the roster. The research workspace shows a more recent update. A new discovery does not prove every older copy has been refreshed |
+| Gap | A dated search can miss undated changes or old corrections until the next full check. Bills include House and Senate files, excluding standalone resolutions. The shared date on the public list is the oldest supported copy among all bills and the roster. The research workspace shows a more recent update. A new discovery does not prove every older copy has been refreshed |
 | Stops for a person | A disputed official record needs review. Missing summaries do not hold up listing |
 | Year change | See [the switch to a new Legislature](#switch-to-a-new-legislature) |
 | Check | `bills-discovery-<session>`, `bills-<session>`, `bills-backdated-discovery-<session>` |
+
+**Why special sessions have their own search.** A replay of June 9–10, 2025
+found none of the special session’s bills in the regular search. The
+[separate search](https://github.com/alethical-org/alethical/pull/3240) matched
+all 19 House and 27 Senate bills to the full inventory. It keeps resolutions
+out of bill counts. If the chambers describe the same bill differently, the
+originating chamber supplies the description. Conflicting identities still
+require review.
 
 ### Bill actions
 
@@ -310,7 +404,7 @@ December 15, 2026 unless a row says otherwise.
 | --- | --- |
 | What we hold | The December 16 UTC check counts 613 roll calls and 63,761 member votes. The latest vote is May 17, 2026 |
 | Official source | [Minnesota House votes](https://www.house.mn.gov/votes/) and the [Senate journals](https://www.mnsenate.gov/journals/) |
-| How often we check | Bill-action discovery follows pending votes on changed bills; the dedicated vote check runs every hour, finding missing rolls and rereading saved ones for corrections |
+| How often we check | Bill-action discovery follows pending votes on changed bills; the dedicated vote check for the newest regular session runs every hour, finding missing rolls and rereading saved ones for corrections |
 | Target | 15 minutes in a release window. Coverage of this target for votes is not yet proven |
 | Visible today | [SF 4401 on .com](https://www.alethical.com/bills/94-2026-SF4401?tab=votes) and [the .ai roll call](https://alethical.ai/votes/d3dccf64-b4d2-45b1-8b8b-0e0c810311c9) showed 35–32 on concurrence, separate from 34–33 on repassage. The .com Votes tab omits rule-suspension motions |
 | Gap | After [63 repairs](https://github.com/alethical-org/alethical/issues/2723#issuecomment-7757177360), all 613 tallies match their member counts. The source review covered the 20 flagged actions and their neighbors, 86 actions in all. A matching count alone cannot verify each name |
@@ -359,7 +453,7 @@ new inputs before the file can be marked complete.
 | What we hold | Contributions: 654,613 rows, receipt dates through October 19, 2026. Expenditures: 403,033 rows through October 19, 2026. Independent expenditures: 45,971 rows through November 2, 2026. All span 2015–2026. A row is a record, not a distinct donation |
 | Official source | [Campaign Finance Board](https://cfb.mn.gov/) data downloads |
 | Filed and posted | See [the report schedule](#report-schedule-at-a-glance) |
-| How often we check | The Board's 6 lists every 15 minutes; collection when a list changes, otherwise daily. Each file replaces its own slot. The December 16 release at 04:25 UTC paired all 3 files with the accepted 04:06 UTC totals copy |
+| How often we check | The Board's 6 lists every 15 minutes; collection when a list changes, otherwise daily. Each file replaces its own slot. The [December 16, 14:00 UTC release](https://github.com/alethical-org/alethical/actions/runs/49811805560) published all 3 files and cleared saved pages. It used the accepted totals collected through 07:43 UTC. The run still flagged 3 unreadable report lists and 11 unresolved party payer-years |
 | Target | 1 day |
 | Visible today | Committee and legislator money pages on alethical.com; money research on alethical.ai |
 | Gap | The Board’s 3 report lists failed while the 3 registration lists were readable. The last complete 6-list check was November 16. Scheduled full downloads continue independently. Check each stage before treating a daily failure as an outage of every money feed |
@@ -403,7 +497,7 @@ the steps for rechecking earlier editions.
 | --- | --- |
 | What we hold | The Board's report catalogues. The December 16 UTC check found 34 entries marked filed for 2026 year-end, up from 26. The rest of the year-end release still needs its own check |
 | Official source | The Board's report lists |
-| How often we check | The registration and report lists every 15 minutes. An hourly check compares individual filings to published totals. Pending file checks and page updates retry every 5 minutes. A separate [release check](#targets-from-official-posting-to-readers) samples legislative candidates every 5 minutes when due |
+| How often we check | The registration and report lists every 15 minutes. An hourly check compares individual filings to published totals. Pending file checks and page updates retry every 5 minutes. A separate [release check](#targets-from-official-posting-to-readers) samples legislative candidates when due, every 5 minutes until 10 a.m. and hourly afterward if incomplete |
 | Target | 15 minutes in a release window, which opens at 8 a.m. Central the day after a report is due |
 | Visible today | [Carpenters Local 930 PAC on .com](https://www.alethical.com/money/committees/carpenters-local-930-pac-30600?tab=filings&year=2026) and [on .ai](https://alethical.ai/money/committees/30600?year=2026) both list its year-end filing. In research, the $375 of pre-general expenses stays with that period when year-end totals are unavailable |
 | Gap | The December 16 UTC period comparison flagged 843 committee-years across 821 registrations for 2025 and 2026. It includes scheduled reports. Counting only entries marked filed leaves 751 committee-years to check. Neither count proves a missing report. Compare the exact period to the Board’s summary, taking account of receipt dates, closed accounts and special elections |
@@ -413,14 +507,18 @@ the steps for rechecking earlier editions.
 ### Filing dates
 
 The calendar gives the due date. The document can give a receipt date. Neither proves the posting time.
+The reader retries missing dates only. At the December 16, 13:36 UTC check of
+the 87 unresolved reports for 2025–2026, 77 PDFs had no readable text,
+5 had no matching stamp and 5 were unavailable. Do not use a signature date
+or download time to fill a gap.
 
 | | |
 | --- | --- |
-| What we hold | At 04:46 UTC on December 16, 2026, the copy had receipt dates for 13,870 of 14,829 filed reports from 2022–2026. Of the 959 missing dates, 704 are from 2022 and 48 from 2026. The check of 2025–2026 reports recovered 19 dates. Of the 92 still missing for those 2 years, 87 documents had no readable date and 5 were unavailable. Scheduled reports without a filing are excluded |
+| What we hold | At 13:05 UTC on December 16, 2026, the Board’s documents supplied receipt dates for 13,934 of 14,829 filed reports. The 895 unresolved dates include 669 from 2022, 46 from 2023, 93 from 2024, 43 from 2025 and 44 from 2026. Scheduled reports without a filing are excluded |
 | Official source | The Board's report documents |
 | How often we check | Recent reports hourly; all reports daily |
 | Stops for a person | If the text has no date, a visually checked receipt stamp applies only to the same registration, year, period, election type, amendment, filer kind and exact file. The December 16 replay recovered 62 dates from 349 archived copies. A changed file, conflicting stamps or an unclear date stays unresolved |
-| Year change | The daily check starts at 2022. The hourly check covers last year and this year, so on January 1 it moves to the new year by itself |
+| Year change | The daily check starts at 2022. The hourly check covers last year and this year, so on January 1 UTC it moves to the new year by itself |
 | Check | `filing-dates`, `filing-dates-recent` |
 
 ### Large contribution notices
@@ -438,7 +536,7 @@ pre-election report through the day before the election; for 2026 that is July 2
 | --- | --- |
 | What we hold | 804 notices, filing year 2026 only, the newest received December 9, 2026 |
 | Official source | The Board’s notice download |
-| How often we check | Every 15 minutes in July, August, October and November; hourly otherwise; a weekly reread for corrections |
+| How often we check | Every 15 minutes in July, August, October and November (UTC), hourly otherwise. Reread weekly for corrections |
 | Target | 15 minutes in a release window; 1 hour otherwise. The download carries no posting time, so a measured delay is a lower bound |
 | Visible today | The committee page groups notices by the defined election periods. Notices are separate from reported totals |
 | If ballot files fail | The Board’s list is saved first. A failed ballot check keeps the prior rules for which periods apply. Both completed 2026 election files must match the [reviewed pair](../implementation/sitewide-record-refresh.md#ballot-files-for-notice-windows) before those rules can change. A changed file needs review |
@@ -462,7 +560,7 @@ pre-election report through the day before the election; for 2026 that is July 2
 | --- | --- |
 | What we hold | 24 yearly summaries across 12 years in 2013–2025 (2016 has none), 6,619 rows |
 | Official source | The Board's refund summaries |
-| How often we check | Monthly |
+| How often we check | Every 30 days |
 | Year change | Annual; the check adds the year the Board publishes |
 | Check | `refunds` |
 
@@ -489,15 +587,19 @@ principal reports. Lobbyist reports are not loaded (see [Not loaded](#not-loaded
 
 **Donor evidence** (which donors gave to which recipients, from official reports) is
 prepared daily and is private. It always stops for review, and its approved flag is false,
-so nothing is shown. It covers 2022–2025: 828 collected, 46 unavailable. Check:
+so nothing is shown. The December 16 check for 2022–2025 collected 829 records and found 45 unavailable. Check:
 `donor-proof-preparation`.
 
 ### Candidates
 
-A calendar can return a challenge instead of election dates. Treat that
-as a failed read. Keep the last confirmed election and check the official
-special-election calendar when a seat opens. An unread page cannot prove
-that no election was announced.
+If the Secretary of State blocks the special election calendar, the hourly
+check reads the [Legislative Reference Library](https://www.lrl.mn.gov/history/spelect).
+It looks for legislative announcements and rows dated today or later.
+County, city and school elections remain unchecked on this path.
+The [December 16 check](https://github.com/alethical-org/alethical/actions/runs/49813607811)
+found no scheduled legislative special election in the Library.
+The November ballot has ended. Keep its history and verify the next election
+before changing the ballot lookup.
 
 | | |
 | --- | --- |
@@ -543,13 +645,17 @@ that no election was announced.
 
 ### FCC advertising files
 
-Both collections run automatically. Station originals and editorial checks are restricted to editors. National search has its own schedule in Alethical.AI.
+Both collections run automatically. The Minnesota archive restricts original files and review tools to editors.
+National search runs separately for Alethical.AI members.
+If a replacement would lose coverage, the last verified search stays in use.
+Neither collection publishes a TV file list on alethical.com.
 
 | | |
 | --- | --- |
-| **Minnesota 3 stations (automatic)** | KSTP-TV, KARE and KMSP-TV political files from the [FCC public files](https://publicfiles.fcc.gov/). The archive holds 5,671 files: KARE 1,587 (2022–2026), KMSP-TV 1,540 (2024–2026), KSTP-TV 2,544 (2022–2026). Of 5,169 files the FCC listed at the December 16, 2026 11:23 UTC check, 5,160 had retained copies and 9 could not be downloaded. Another 511 held files came from earlier listings. New checks run hourly. 5 files still have no link and 4 still return an FCC access refusal. A missing file is not evidence of zero spending. Alethical.AI only |
+| **Minnesota 3 stations (automatic)** | KSTP-TV, KARE and KMSP-TV political files from the [FCC public files](https://publicfiles.fcc.gov/). The archive holds 5,671 files: KARE 1,587 (2022–2026), KMSP-TV 1,540 (2024–2026), KSTP-TV 2,544 (2022–2026). Of 5,169 files the FCC listed at the [December 16, 2026 14:00 UTC check](https://github.com/alethical-org/alethical/actions/runs/49803511150), 5,160 had retained copies and 9 could not be downloaded. Another 511 held files came from earlier listings. New checks run hourly. 5 files still have no link and 4 still return an FCC access refusal. Retrying timed-out readings reduced the number of files with unreadable pages from 6 to 3. A missing file is not evidence of zero spending. Alethical.AI only |
 | **Nationwide (automatic)** | Each day after midnight Eastern we request completed days. PDF checks run separately. [National search](national-fcc-archive.md) updates after a successful scheduled inventory and has a separate 17:41 UTC run. GitHub can start late. A listing does not guarantee a readable PDF |
-| Search coverage at December 16, 2026, 12:40 UTC | 19,710,789 filings through December 13. That includes 16,697,226 saved originals, 3,013,563 awaiting a conclusive check and 0 confirmed unavailable. The [inventory through December 14](https://github.com/alethical-org/alethical/actions/runs/49683700653) held 19,712,817 filings, 2,028 more than the published search. The November transfer was an earlier sample |
+| Search coverage at December 16, 2026, 14:49 UTC | [National search](https://github.com/alethical-org/alethical/actions/runs/49813201437) caught up with the [inventory through December 15](https://github.com/alethical-org/alethical/actions/runs/49800797930). The active copy holds 19,714,530 filings, including 16,931,434 saved originals, 2,783,096 awaiting a conclusive check and 0 confirmed unavailable. The previous search ended December 13 |
+| Local interruptions | An [incomplete check at 14:39 UTC](https://github.com/alethical-org/alethical/actions/runs/49817263351) missed a KMSP-TV folder after an incomplete FCC redirect. All 12 file IDs matched retained records when the folder reopened. The [next cloud scan](https://github.com/alethical-org/alethical/actions/runs/49825690674) read all 625 folders and 5,169 listings by 15:15 UTC, including those 12. It started before the retry change. At 15:27 UTC, 5,160 files were unchanged and 9 remained unavailable. The scan still counts as incomplete. [Bounded retries](https://github.com/alethical-org/alethical/pull/3237) cover missing redirect destinations. An incomplete check cannot establish that files were removed |
 | Stops for a person | The 3-station check stops for review while files are missing or unreadable. Extracted amounts never publish on their own |
 | Check | `fcc` covers the 3 stations. The API separately warns of expiring national access, failed loads or checks, stale dates and missing or inconsistent search totals |
 
@@ -561,7 +667,7 @@ Both collections run automatically. Station originals and editorial checks are r
   [approved money scope](../product-onboarding/product-scope.md) limits record pages to
   Minnesota Campaign Finance Board filings. Adding federal campaigns is a separate scope
   decision.
-- **More FCC stations, automatic publication of extracted amounts, 2015–2021 campaign
+- **Expanding the 3-station Minnesota review, automatic publication of extracted amounts, 2015–2021 campaign
   totals, automatic identity or donor-proof approvals, recurring paid summaries and real
   user notifications** are separate approvals.
 
@@ -570,10 +676,11 @@ Both collections run automatically. Station originals and editorial checks are r
 | Record | What to check |
 | --- | --- |
 | Terms and roster | From January 4, 2027, verify all 201 seats before the 95th becomes current |
-| Bills | Check early filings before the January 12 opening, then confirm the active schedule and older bill links |
+| Bills | Check early filings separately before scheduled collection starts January 12, then confirm the active schedule and older bill links |
 | Votes | Check the official House session key and Senate journal before accepting a new term’s votes |
 | Sessions | The new session code is reviewed |
 | Campaign payments and totals | The year list extends to 2027 on its own; confirm 2027 rows appear |
+| Report calendars | Each year and when a special election is called, compare the Board calendars and handbook with the [filing calendar guide](../product-onboarding/campaign-finance-filing-calendar-guide.md). Check conditional dates separately. Test the next 8 a.m. opening in Central time, including weekends and daylight saving changes. Leave unverified dates unknown |
 | Filing dates | The hourly check moves to the new year on its own |
 | Large contribution notices | Use the [notice rules](#large-contribution-notices). Never copy the 2026 dates into a new election |
 | Candidates | The calendars follow new elections automatically. Verify the next ballot before switching the lookup |
