@@ -68,6 +68,8 @@ jobs:
       # GitHub queues a pull request whose auto-merge this job's token sets only if
       # its checks have already passed; set while they run, it never enters the
       # queue. So wait for the 4 required checks on this commit, then queue it.
+      # A check that fails once, such as a test machine that could not install
+      # the test browser, is re-run once before the update is left for a person.
       - name: Queue the update once every required check passes
         if: steps.metadata.outputs.update-type != 'version-update:semver-major'
         env:
@@ -75,28 +77,47 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          while :; do
-            state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/check-runs?per_page=100&filter=all" \
+          read_checks() {
+            gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/check-runs?per_page=100&filter=all" \
               --paginate --slurp | jq -c '
                 ["changes","backend","frontend","description-checks"] as $names
                 | [.[].check_runs[] | select(.app.id == 15368)] as $runs
                 | [$names[] as $name
                   | ([$runs[] | select(.name == $name)] | max_by(.id)) as $run
-                  | {name: $name, status: ($run.status // "missing"),
-                     conclusion: $run.conclusion}]')
-            if jq -e 'all(.[]; .status == "completed")' <<<"$state" >/dev/null; then
-              break
+                  | {name: $name, id: $run.id, status: ($run.status // "missing"),
+                     conclusion: $run.conclusion}]'
+          }
+          passed='all(.[]; .conclusion == "success" or
+            ((.name == "backend" or .name == "frontend") and .conclusion == "skipped"))'
+          retried=false
+          while :; do
+            while :; do
+              state=$(read_checks)
+              jq -e 'all(.[]; .status == "completed")' <<<"$state" >/dev/null && break
+              sleep 30
+            done
+            echo "$state" | jq .
+            if jq -e "$passed" <<<"$state" >/dev/null; then
+              gh pr merge --auto --match-head-commit "$HEAD_SHA" "$PR_URL"
+              exit 0
             fi
-            sleep 30
+            if [ "$retried" = true ]; then
+              echo "A required check failed twice; left for a person." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            retried=true
+            old_ids=$(jq -c '[.[].id]' <<<"$state")
+            gh run list -R "$GITHUB_REPOSITORY" --commit "$HEAD_SHA" --status failure \
+              --json databaseId -q '.[].databaseId' |
+              while read -r run_id; do gh run rerun -R "$GITHUB_REPOSITORY" "$run_id" --failed; done
+            # Wait until the re-run replaces the failed checks, so the old results
+            # are not read again.
+            until [ "$(read_checks | jq -c --argjson old "$old_ids" \
+              '[.[] | select(.conclusion != "success" and .conclusion != "skipped") | .id]
+               | map(select(. as $id | $old | index($id))) | length')" = 0 ]; do
+              sleep 30
+            done
           done
-          echo "$state" | jq .
-          if jq -e 'all(.[]; .conclusion == "success" or
-              ((.name == "backend" or .name == "frontend") and .conclusion == "skipped"))' \
-              <<<"$state" >/dev/null; then
-            gh pr merge --auto --match-head-commit "$HEAD_SHA" "$PR_URL"
-          else
-            echo "A required check did not pass; left for a person." >> "$GITHUB_STEP_SUMMARY"
-          fi
 
       - name: Leave a major version change for a person
         if: steps.metadata.outputs.update-type == 'version-update:semver-major'
