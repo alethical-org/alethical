@@ -23,7 +23,10 @@ import { matchRoute } from '../routes';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 vi.mock('../auth/session', () => ({
-  useResearchSession: () => ({ apiBaseUrl: 'https://api.example.test', accessToken: 'token' }),
+  useResearchSession: () => ({
+    apiBaseUrl: 'https://api.example.test',
+    accessToken: 'token',
+  }),
 }));
 
 const CURRENT: LegislatorRecord = {
@@ -45,7 +48,10 @@ const CURRENT: LegislatorRecord = {
     periods: [{ chamber: 'house', initial_year: 2018, reelection_years: [2020] }],
   },
   campaign_committees: [
-    { registration_number: '18272', committee_name: 'Acomb, Patty House Committee' },
+    {
+      registration_number: '18272',
+      committee_name: 'Acomb, Patty House Committee',
+    },
   ],
   stats: { chief_bill_count: 1 },
 };
@@ -87,14 +93,22 @@ const Y2025: CommitteeYear = {
     itemized_contribution_payments: 61,
     reported_period_start: '2025-01-01',
   },
-  money_out: { state: 'reported', itemized_payment_total: '3485.5500', itemized_payments: 54 },
+  money_out: {
+    state: 'reported',
+    itemized_payment_total: '3485.5500',
+    itemized_payments: 54,
+  },
 };
 
 const Y2024: CommitteeYear = {
   ...Y2025,
   split: { state: 'no_reported_total', reported_total: null },
   money_in: { state: 'not_reported' },
-  money_out: { state: 'reported', itemized_payment_total: '120.0000', itemized_payments: 1 },
+  money_out: {
+    state: 'reported',
+    itemized_payment_total: '120.0000',
+    itemized_payments: 1,
+  },
 };
 
 const OUTSIDE_2025 = {
@@ -134,7 +148,9 @@ const BILL = {
   current_status: 'House rule 4.20, interim disposition of bills, returned to',
   status_key: 'proposed',
   latest_action_at: '2025-04-01T00:00:00Z',
-  ai_analysis: { short_title: 'Metropolitan Council Personnel Complaint Data as Public' },
+  ai_analysis: {
+    short_title: 'Metropolitan Council Personnel Complaint Data as Public',
+  },
 };
 
 function json(data: unknown, status = 200) {
@@ -204,7 +220,12 @@ function answering(record: LegislatorRecord, overrides: Partial<Record<string, R
     if (url.includes('/bills?role=chief_author')) return json([BILL]);
     if (url.endsWith('/sessions'))
       return json([
-        { slug: '94-2025-regular', is_current: true, year_start: 2025, year_end: 2026 },
+        {
+          slug: '94-2025-regular',
+          is_current: true,
+          year_start: 2025,
+          year_end: 2026,
+        },
       ]);
     if (url.includes('/finance/legislative-committees'))
       return json([
@@ -220,7 +241,12 @@ function answering(record: LegislatorRecord, overrides: Partial<Record<string, R
           chamber: 'Minnesota House of Representatives',
           session: '94-2025-regular',
         },
-        { id: 'c-tax-s', name: 'Taxes', chamber: 'Minnesota Senate', session: '94-2025-regular' },
+        {
+          id: 'c-tax-s',
+          name: 'Taxes',
+          chamber: 'Minnesota Senate',
+          session: '94-2025-regular',
+        },
       ]);
     if (url.includes('/finance/landing/counts'))
       return json({
@@ -435,7 +461,10 @@ describe('Legislator profile', () => {
       if (url.includes('/bills?role')) {
         if (url.includes('offset=20')) return next;
         return new Response(
-          JSON.stringify({ data: [BILL], page: { total: 21, limit: 20, offset: 0 } }),
+          JSON.stringify({
+            data: [BILL],
+            page: { total: 21, limit: 20, offset: 0 },
+          }),
         );
       }
       return other(url);
@@ -455,7 +484,7 @@ describe('Legislator profile', () => {
     expect(bills.textContent).toContain('Try again');
   });
 
-  it('explains an empty summarized list without denying held unsummarized bills', async () => {
+  it('says plainly when the session has no chief-authored bills', async () => {
     await render(
       '/legislators/patty-acomb',
       answering(
@@ -467,16 +496,42 @@ describe('Legislator profile', () => {
         },
       ),
     );
-    expect(text()).toContain(
-      'No chief-authored bills with summaries are available for this session',
+    expect(text()).toContain('No chief-authored bills are available for this session');
+  });
+
+  it('names a bill with no current summary by its official description, never the statutory title', async () => {
+    const unsummarized = {
+      ...BILL,
+      id: '94-2025-HF642',
+      file_number: 642,
+      description: 'Limited home distillation permitted.',
+      ai_analysis: null,
+    };
+    await render(
+      '/legislators/patty-acomb',
+      answering(CURRENT, {
+        '/bills?role': new Response(
+          JSON.stringify({
+            data: [unsummarized],
+            page: { total: 1, limit: 20, offset: 0 },
+          }),
+          { status: 200 },
+        ),
+      }),
     );
+    const bills = container.querySelector('[aria-labelledby="bills-heading"]')!;
+    expect(bills.textContent).toContain('Limited home distillation permitted.');
+    expect(bills.textContent).not.toContain(BILL.title);
   });
 
   it('a former legislator inherits no current title, party, district or committees', async () => {
     await render(
       '/legislators/former-member',
       answering(FORMER, {
-        '/campaign-finance/years': json({ link_state: 'unconfirmed', years: [] }),
+        '/campaign-finance/years': json({
+          link_state: 'unconfirmed',
+          years: [],
+        }),
         '/bills?role': new Response(JSON.stringify({ data: [], page: { total: 0 } }), {
           status: 200,
         }),
@@ -487,9 +542,7 @@ describe('Legislator profile', () => {
     expect(text()).not.toContain('Party as recorded');
     expect(text()).toContain('Committee assignments are held for current service only');
     expect(text()).toContain('No campaign committee is confirmed for this service record');
-    expect(text()).toContain(
-      'No chief-authored bills with summaries are available for this session',
-    );
+    expect(text()).toContain('No chief-authored bills are available for this session');
     expect(text()).not.toContain('Official source website');
     expect(requests.some((url) => url.includes('/finance/legislative-committees'))).toBe(false);
   });
@@ -497,7 +550,9 @@ describe('Legislator profile', () => {
   it('shows the bills failure with Try again', async () => {
     await render(
       '/legislators/patty-acomb',
-      answering(CURRENT, { '/bills?role': new Response(null, { status: 500 }) }),
+      answering(CURRENT, {
+        '/bills?role': new Response(null, { status: 500 }),
+      }),
     );
     expect(text()).toContain('Couldn’t load bills. This is a problem on our side.');
     expect(
@@ -565,7 +620,12 @@ describe('Legislator helpers', () => {
         chamber: 'Minnesota House of Representatives',
         session: '94-2025-regular',
       },
-      { id: 's', name: 'Taxes', chamber: 'Minnesota Senate', session: '94-2025-regular' },
+      {
+        id: 's',
+        name: 'Taxes',
+        chamber: 'Minnesota Senate',
+        session: '94-2025-regular',
+      },
       {
         id: 'h2',
         name: 'Taxes',
@@ -582,7 +642,11 @@ describe('Legislator helpers', () => {
   it('lists accounts only once confirmed, each with its own years newest first', () => {
     expect(accountsFrom({ ...YEARS, link_state: 'unconfirmed' })).toEqual([]);
     expect(accountsFrom(YEARS, CURRENT.campaign_committees)).toEqual([
-      { registrationNumber: '18272', name: 'Acomb, Patty House Committee', years: [2025, 2024] },
+      {
+        registrationNumber: '18272',
+        name: 'Acomb, Patty House Committee',
+        years: [2025, 2024],
+      },
     ]);
   });
 
@@ -593,7 +657,10 @@ describe('Legislator helpers', () => {
       value: '$30,655',
       isFigure: true,
     });
-    expect(contributions).toMatchObject({ label: 'Itemized contributions', value: '$15,130' });
+    expect(contributions).toMatchObject({
+      label: 'Itemized contributions',
+      value: '$15,130',
+    });
     expect(expenditures).toMatchObject({
       label: 'Itemized expenditures',
       basis: '54 payment records',
@@ -603,7 +670,10 @@ describe('Legislator helpers', () => {
       'Not held',
       'Not held',
     ]);
-    const unavailable = accountFigures({ ...Y2025, money_in: { state: 'unavailable' } });
+    const unavailable = accountFigures({
+      ...Y2025,
+      money_in: { state: 'unavailable' },
+    });
     expect(unavailable[1].value).toBe("Couldn't load this");
   });
 

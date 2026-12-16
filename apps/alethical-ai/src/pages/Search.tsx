@@ -87,6 +87,7 @@ export interface BillRow {
   id: string;
   file_type?: string | null;
   file_number?: number | null;
+  description?: string | null;
   ai_analysis?: { short_title?: string | null } | null;
 }
 
@@ -272,7 +273,9 @@ export function billFamily(bills: BillRow[]): FamilyState {
         : undefined;
     return {
       key: `bill-${bill.id}`,
-      name: bill.ai_analysis?.short_title || code || bill.id,
+      // A bill with no current summary is named by the Legislature's own short
+      // description, never the statutory title (#2761).
+      name: bill.ai_analysis?.short_title || bill.description || code || bill.id,
       note: join(billSession(bill.id), bill.file_type ? CHAMBERS[bill.file_type] : null),
       code,
       href: linked('bill', { id: bill.id }),
