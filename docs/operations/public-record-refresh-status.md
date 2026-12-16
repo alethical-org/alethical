@@ -38,16 +38,21 @@ Dates below use Minnesota time unless marked otherwise. “Board” means the
 For scheduled [campaign reports](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.1b),
 **next morning** means 8 a.m. Central on the calendar day after the actual
 due date. It is the earliest release, even if someone files early. Check
-[weekend and holiday rules](https://www.revisor.mn.gov/statutes/cite/645.15)
+[Board filing rules](https://www.revisor.mn.gov/statutes/cite/10A.025)
 and the official calendar before applying that rule. Never assume the
 same release hour for lobbying, elections or other agencies.
+
+Board deadlines on a weekend or [legal holiday](https://www.revisor.mn.gov/statutes/cite/645.44)
+move to the next regular business day. For example, January 15, 2028 is a
+Saturday and Monday is a holiday, so the calculated deadline is Tuesday,
+January 18. Confirm future dates against that year's Board calendar.
 
 ### Fixed recurring dates
 
 | Record | Publisher | Normal deadline | When the public can see it |
 | --- | --- | --- | --- |
 | [Year-end campaign receipts and spending](https://cfb.mn.gov/pdf/calendars/2027_general_disclosure_calendar.pdf) | Board | January 31 for the preceding year, adjusted when needed | Next morning. February 2, 2027 for 2026 and February 1, 2028 for 2027 |
-| [Individual lobbyist reports](https://www.revisor.mn.gov/statutes/cite/10A.04) | Board | January 15 and June 15 | No confirmed web posting hour. These reports differ from the registration list |
+| [Individual lobbyist reports](https://www.revisor.mn.gov/statutes/cite/10A.04) | Board | Twice a year, January 15 and June 15, adjusted when needed | No confirmed web posting hour. These reports differ from the registration list |
 | [Annual spending by organizations represented by lobbyists](https://www.revisor.mn.gov/statutes/cite/10A.04#stat.10A.04.6) | Board | March 15 for the preceding calendar year | When the Board releases the figures. No confirmed web posting hour |
 
 ### Recurring dates that vary
@@ -61,14 +66,20 @@ to watch for records, never proof of publication.
 | --- | --- | --- | --- |
 | Spring campaign reports | [Board](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.2), qualifying filers in state general election years | April 14 and June 14 before adjustments. In [2026](https://cfb.mn.gov/pdf/calendars/current_year_state_parties.pdf?t=1776729600) these were April 14 and June 15 | Next morning, April 15 and June 16 in 2026 |
 | Pre-primary and pre-general reports | [Board](https://www.revisor.mn.gov/statutes/cite/10A.20), 15 days before the primary, 42 and 10 days before the general, depending on filer | In 2026, July 27, September 22 and October 26 | Next morning, July 28, September 23 and October 27 in 2026 |
-| Conditional local campaign reports | [Board handbook, p. 39](https://cfrlite.cfb.mn.gov/pdf/publications/handbooks/IE_BQ_handbook.pdf#page=39). In a non-general election year, start with the first report due after the period in which spending in any 1 [qualifying category](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.2a) exceeds $200 | In 2027, April 14, June 14, July 26, September 21 and October 25. The July rule applies even without a primary | Next morning, April 15, June 15, July 27, September 22 and October 26 in 2027 |
+| Conditional local campaign reports | [Board handbook, p. 39](https://cfrlite.cfb.mn.gov/pdf/publications/handbooks/IE_BQ_handbook.pdf#page=39). In a non-general election year, start with the first report due after the period in which spending in any 1 [qualifying category](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.2a) exceeds $200 | Calculated for 2027, April 14, June 14, July 26, September 21 and October 25. The July rule applies even without a primary | Next morning, April 15, June 15, July 27, September 22 and October 26 in 2027 |
 | New legislators and districts represented | [Legislature](https://www.revisor.mn.gov/constitution/#article_7), terms start the first Monday of January in odd years | January 4, 2027 | Rosters and committee assignments appear as the chambers publish them, sometimes separately |
 | Regular legislative session | [Legislature](https://www.revisor.mn.gov/statutes/cite/3.011), Tuesday after the second Monday of January in odd years. Check the adopted schedule in even years | January 12, 2027 | Opening day does not set an hour for posting bills or votes |
-| Candidate filings | [Secretary of State](https://www.revisor.mn.gov/statutes/cite/204B.09), generally 84 to 70 days before the state primary for state general-election offices | May 16–30, 2028 under current law | A filing may be public before the official ballot is ready |
+| Candidate filings | [Secretary of State](https://www.revisor.mn.gov/statutes/cite/204B.09), generally 84 to 70 days before the state primary for state general-election offices | May 16–30, 2028 under current law. Closes at 5 p.m. on May 30 | A filing may be public before the official ballot is ready |
 | State primary and general election results | [Secretary of State](https://www.revisor.mn.gov/statutes/cite/204D.03), even years. Second Tuesday in August and Tuesday after the first Monday in November | August 8 and November 7, 2028 | [Preliminary returns](https://electionresults.sos.mn.gov/) appear as reported. They can change |
-| Official review of general election returns | [County and state canvassing boards](https://www.revisor.mn.gov/statutes/cite/204C.33). Counties meet 3 to 8 days afterward. State meets on day 16 or the next business day if a state holiday | In 2028 day 16 is [Thanksgiving](https://www.revisor.mn.gov/statutes/cite/645.44). Confirm the actual meeting date | Check the signed result separately. Meeting time does not establish web posting time |
+| Official review of general election returns | [County and state canvassing boards](https://www.revisor.mn.gov/statutes/cite/204C.33). Counties meet 3 to 8 days afterward. State meets on day 16 or the next business day if a state holiday | In 2028 day 16 is [Thanksgiving, November 23](https://www.revisor.mn.gov/statutes/cite/645.44). Check November 24 or November 27 depending on the Friday holiday. Confirm with the State Canvassing Board | Check the signed result separately. Meeting time does not establish web posting time |
 | Political contribution refund summaries | [Board](https://cfb.mn.gov/), yearly summaries | No confirmed release month | When the Board posts the summary |
 | ZIP code reference files | [HUD](https://www.huduser.gov/portal/datasets/usps_crosswalk.html), quarterly | End of January, April, July and October are targets for the preceding quarter | When the new workbook is available. A target can slip |
+
+**How to calculate 2027 local dates.** The [Board calendar](https://cfb.mn.gov/pdf/calendars/2027_general_disclosure_calendar.pdf)
+lists the year-end filings. The conditional dates above assume an
+[August 10 primary](https://www.revisor.mn.gov/statutes/cite/205.065)
+and [November 2 general election](https://www.revisor.mn.gov/statutes/cite/205.07)
+in a city voting that year. Recheck the specific election and filer before use.
 
 ### Records posted as events happen
 
@@ -85,7 +96,7 @@ time” means this guide has no reliable publication deadline to give.
 | Large contribution notices | [Board](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.5), a qualifying loan or contribution in a pre-election window | Filer by the end of the next business day after receiving the money. Board by the end of the next business day after receiving the notice | The notice can precede the full report. For a Friday gift reported Monday, posting can be Tuesday if neither day is a holiday |
 | Campaign registrations | [Board](https://www.revisor.mn.gov/statutes/cite/10A.14), qualifying campaign activity | Deadlines depend on the type of filer and event, including accelerated notice rules | Registration can precede any payment or totals file |
 | Campaign payments, party purchases and report totals | [Board](https://cfb.mn.gov/), a report is released or revised | Follow the underlying report deadline. A payment date alone starts no public posting clock | The filing list, report, receipt stamp and downloadable figures can arrive separately |
-| Disclosure statements | [Board](https://www.revisor.mn.gov/statutes/cite/10A.27), qualifying gifts from unregistered associations | For a statement under subdivision 15 the recipient files a copy before its next applicable report deadline after receipt | Check the recipient’s catalogue for the document. No confirmed posting hour |
+| Disclosure statements | [Board](https://www.revisor.mn.gov/statutes/cite/10A.27), qualifying gifts from unregistered associations | For qualifying gifts over $200, include the certified statement or website with the report disclosing the gift (subdivision 13). Separate rules for general treasury gifts to independent expenditure or ballot question groups (subdivisions 15–16) appear [below](#disclosure-statements) | Check the recipient’s catalogue for the document. No confirmed posting hour |
 | Changed or corrected filings | [Board](https://www.revisor.mn.gov/statutes/cite/10A.025), material change or discovery of an inaccuracy | Report the change within 10 days of the event or learning of the error, as applicable | Check for a revised edition. The correction deadline does not tell us when it appeared online |
 | Lobbyist registrations and client links | [Board](https://www.revisor.mn.gov/statutes/cite/10A.03), qualifying as a lobbyist or taking on a new client | Register within 5 days | Look for the updated registration list, separate from spending reports |
 | TV political files | [FCC public files](https://publicfiles.fcc.gov/), covered broadcast requests and related updates | [Broadcast rule](https://www.law.cornell.edu/cfr/text/47/73.1943) generally requires immediate placement unless circumstances are unusual | A listed file can still lack a downloadable copy. A request is not proof of money spent |
@@ -101,12 +112,12 @@ every month, including months with no scheduled release.
 
 | Month | What to watch |
 | --- | --- |
-| January | Annual lobbyist report on the 15th, usual campaign year-end deadline on the 31st, quarterly ZIP target. In 2027 terms start on the 4th and the session opens on the 12th |
+| January | Semiannual lobbyist report on the 15th, usual campaign year-end deadline on the 31st, quarterly ZIP target. In 2027 terms start on the 4th and the session opens on the 12th |
 | February | 2026 year-end due February 1, 2027, public from February 2 at 8 a.m. at the earliest. 2027 year-end due January 31, 2028, public from February 1 at 8 a.m. at the earliest |
 | March | Annual organization lobbying spending due on the 15th |
 | April | Spring campaign deadline on the 14th where applicable, including conditional 2027 filings. Quarterly ZIP target |
 | May | State candidate filing period in 2028, May 16–30 |
-| June | Annual lobbyist report on the 15th. Campaign deadline normally the 14th for applicable filers, including conditional 2027 filings |
+| June | Semiannual lobbyist report on the 15th. Campaign deadline normally the 14th for applicable filers, including conditional 2027 filings |
 | July | Pre-primary reports. Conditional local deadline July 26, 2027. Quarterly ZIP target |
 | August | State primary in even years, August 8 in 2028. Watch large notices before the election |
 | September | The 42-day pre-general report where applicable. Conditional local deadline September 21, 2027 |
@@ -384,7 +395,7 @@ when the source posts new items and a person is likely waiting.
 | Record | Release window | Target |
 | --- | --- | --- |
 | Bills, bill actions and roll-call votes | While the Legislature sits, in a special session, and for 14 days after adjournment | 15 minutes |
-| Large contribution notices | The days between the cut-off of the last report before an election and the election (2026: July 21–August 10 and October 20–November 2) | 15 minutes in a window; 1 hour otherwise |
+| Large contribution notices | The days between the cut-off of the last report before an election and the election (2026: July 21–August 10 and October 20–November 2) | 15 minutes in a window, 1 hour otherwise. Check the [current schedule](#large-contribution-notices) separately for special elections |
 | Newly posted campaign reports (the filing lists) | From 8 a.m. Central the day after a report is due | 15 minutes |
 | Legislator roster | None | 4 hours |
 | Lobbying | None | 1 hour |
@@ -411,33 +422,35 @@ A filing marked received can precede the release of its contents. A list entry a
 The 15-minute targets are goals. The official posting, collection, release and
 reader times are separate.
 
-**A first-sighting delay is a lower bound.** Where the source carries no posting time (the
-Board's lobbying, notice and statement downloads, and bill actions and votes, which carry
-a date but no time of day), the delay is measured from the first check that saw the item.
-The true posting time lies between the last check that did not see the item and that first
-check, so the measured delay is a lower bound on the posting-to-visible time. Each figure
-measured this way says so.
-
-Outside a release window, see the normal polling intervals below.
-Election returns, FCC files, candidates, maps and ZIP references have no target; their
-sections say how often they are checked.
+Outside a release window, see the [check intervals](#what-reaches-each-site).
+Election returns, FCC files, candidates, maps and ZIP references have no
+verified maximum wait.
 
 ## Timing test
 
-To prove a target was met, read `source_refresh_attempt` for the record's check: `started_at`
-and `finished_at` bound each check and `status` says how it ended. A target is met when an
-item first appeared at the source, a check that began after it finished with `succeeded`
-within the target, and the same record is timed on each site where it applies
-(alethical.com and alethical.ai) and in site search, with a timestamp for each surface.
-One public page alone is insufficient: a record visible on 1 surface says nothing about
-the others. A check that is `continuing`
-did part of its work. A check that stopped for review may or may not have published; read
-its `finding`. For a record with no posting time, the delay is measured from the first
-successful check that saw the item and is a lower bound: the posting time lies between the
-last check that did not see it and that first check. `source_refresh_state` holds each
-check's `last_checked_at`, `last_succeeded_at`, `next_due_at` and `finding`, and a
-`dispatch:*` row per check with `last_dispatched_at`. Cite the day you read the table,
-because every figure on this page is a reading, not a promise.
+**Measure from the public posting to the same version on each site.**
+Use an official posting timestamp only if it identifies the release of
+that version. A vote date, payment date, filing receipt or expected release
+hour cannot stand in for it.
+
+1. Record when a complete source check last showed the old version and
+   when it first showed the new one. A failed or incomplete read proves
+   neither. Keep the evidence and the time zone.
+2. Match the saved record and revision. Use `source_refresh_attempt` for
+   start, finish and outcome. A partial run can save records and a successful
+   run can find nothing. Check `source_refresh_state` for the last check,
+   next due time and outstanding problem.
+3. Record the last old and first matching results separately for each
+   applicable list, search and detail page on .com and .ai. Check the
+   visible fields and source link with the right access. A matching API
+   response alone cannot prove that a page displayed the record.
+4. Report a range where both ends were sampled. If the source changed
+   between 10:00 and 10:05 and the page changed between 10:08 and 10:12,
+   the delay was **3 to 12 minutes**. Subtract the latest possible posting
+   from the earliest possible appearance, never below zero. For the upper
+   bound subtract the earliest possible posting from the latest possible
+   appearance. Leave missing bounds unknown. Only claim a target was met
+   when the upper bound fits it.
 
 ## What each source posts, and when
 
@@ -453,7 +466,7 @@ owns the money calendar, with the rules behind it. This table summarizes it. 8 a
 Central the day after a report's due date is the earliest time the report may be public
 ([section 10A.20, subdivision 1b](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.1b)).
 See [the release checks](#targets-from-official-posting-to-readers) for how we verify availability.
-A due date that falls on a weekend moves to the next business day.
+Board deadlines move to the next regular business day after a weekend or legal holiday.
 
 | Filer | Reports | Due rule | Citation |
 | --- | --- | --- | --- |
@@ -466,7 +479,7 @@ A due date that falls on a weekend moves to the next business day.
 | Special elections: principal campaign committees of legislative and district court candidates whose names are on the ballot that year | Reports 7 days before a special primary, 7 days before a special general election, 10 days after the special election cycle | The day counts shown | 10A.20 subd. 2(b) |
 | Special elections: constitutional office candidates whose names are on the ballot | The same 3 reports | The day counts shown | 10A.20 subd. 2(e)(6) |
 | Political committees, political funds and political party units in a non-general election year, once spending exceeds $200 in any 1 category. Count spending to influence local nominations or elections, independent expenditures for local candidates and spending on covered ballot questions separately | In addition to year-end: April, June, July (15 days before the local primary, whether or not a primary is held), 42 days and 10 days before the local general election | April 14, June 14, then the day counts shown; they begin with the first report due after the reporting period in which that threshold was crossed | [10A.20 subd. 2a](https://www.revisor.mn.gov/statutes/cite/10A.20#stat.10A.20.2a) |
-| Independent expenditure and ballot question committees and funds | Even year: April, June, July pre-primary, September, pre-general, year-end. Odd year: year-end, plus the local-election reports above | 2026: April 14, June 15, July 27, September 22, October 26, February 1, 2027. 2027 local reports: April 14, June 14, July 26, September 21, October 25, January 31, 2028 | [Board handbook](https://cfb.mn.gov/pdf/publications/handbooks/IE_BQ_handbook.pdf) |
+| Independent expenditure and ballot question committees and funds | Even year: April, June, July pre-primary, September, pre-general, year-end. Odd year: year-end, plus the local-election reports above | 2026: April 14, June 15, July 27, September 22, October 26, February 1, 2027. Calculated 2027 local reports: April 14, June 14, July 26, September 21, October 25, January 31, 2028 | [Board handbook](https://cfb.mn.gov/pdf/publications/handbooks/IE_BQ_handbook.pdf) |
 | All filers, year-end after 2026 | 2026 year-end: due February 1, 2027. 2027 year-end: due January 31, 2028 | Earliest public: 8 a.m. Central on February 2, 2027 and February 1, 2028 | [2027 general disclosure calendar](https://cfb.mn.gov/pdf/calendars/2027_general_disclosure_calendar.pdf) |
 | Large contribution notices: any loan, contribution or contributions received between the last day covered by the last report before an election and the election | Above $1,000 from any one source to a political committee or fund; above $2,000 to an appellate court candidate's principal campaign committee; above $400 to a district court judge candidate's; above 50 percent of the election segment contribution limit to a constitutional office or legislative candidate's | Filer: in person or electronically by the end of the next business day after receipt, and again in the next required report. Board: posts by the end of the next business day after it receives the notice | 10A.20 subd. 5(a), (b), (c), (d) |
 | Large contribution notices: who is excluded | A candidate unopposed in a primary (in that primary), a ballot question political committee or fund (in a primary), a candidate not on the general election ballot (in the general election), and an independent expenditure or ballot question committee or fund below the registration threshold of section 10A.14 subd. 1a, unless the contribution triggers registration, when registration and the notice both apply | Not required | 10A.20 subd. 5(d), (e) |
@@ -539,7 +552,7 @@ require review.
 | What we hold | 31,132 actions, the newest dated May 17, 2026 |
 | Official source | The Revisor's bill status pages |
 | How often we check | Inside each bill discovery pass above |
-| Target | 15 minutes in a release window, measured from first sighting; an action carries a date and no time, so the measured delay is a lower bound |
+| Target | 15 minutes in a release window. An action date lacks a posting time. Use the [timing test](#timing-test) |
 | Visible today | Each bill page's history, on both sites |
 | Year change | Follows the bill's session |
 | Check | Same as Bills |
@@ -683,13 +696,20 @@ pre-election report through the day before the election; for 2026 that is July 2
 | What we hold | 804 notices, filing year 2026 only, the newest received December 9, 2026 |
 | Official source | The Board’s notice download |
 | How often we check | Every 15 minutes in July, August, October and November (UTC), hourly otherwise. Reread weekly for corrections |
-| Target | 15 minutes in a release window; 1 hour otherwise. The download carries no posting time, so a measured delay is a lower bound |
+| Target | 15 minutes in a release window; 1 hour otherwise. No posting time in the download. Use the [timing test](#timing-test) |
 | Visible today | The committee page groups notices by the defined election periods. Notices are separate from reported totals |
 | If ballot files fail | The Board’s list is saved first. A failed ballot check keeps the prior rules for which periods apply. Both completed 2026 election files must match the [reviewed pair](../implementation/sitewide-record-refresh.md#ballot-files-for-notice-windows) before those rules can change. A changed file needs review |
 | Year change | The [2027 general calendar](https://cfb.mn.gov/pdf/calendars/2027_general_disclosure_calendar.pdf) lists no regular statewide notice periods. Check special or local calendars separately. If the feed supplies an unconfigured year, review the dates and ballot before showing a card |
 | Check | `notices`, `notice-amendments` |
 
 ### Disclosure statements
+
+Under [10A.27, subdivisions 15 and 16](https://www.revisor.mn.gov/statutes/cite/10A.27#stat.10A.27.15),
+an association giving more than $5,000 in a year in either covered category
+must provide the required statement before the day the recipient’s next
+applicable report is due. The recipient files a copy before its next
+applicable reporting deadline after receipt. Check exemptions in the law.
+These are different duties from the general rule in subdivision 13.
 
 | | |
 | --- | --- |
@@ -717,7 +737,7 @@ pre-election report through the day before the election; for 2026 that is July 2
 | What we hold | The current published release, copied December 15 at 21:31 UTC: 1,694 distinct lobbyist registration numbers, 5,442 lobbyist–client links, 17,842 spending rows for report years 2014–2025 across 3,184 distinct organizations |
 | Official source | [Campaign Finance Board lobbying downloads](https://cfb.mn.gov/reports-and-data/self-help/data-downloads/lobbying/) |
 | How often we check | The download links every 15 minutes; the full paired publication every hour |
-| Target | 1 hour. The downloads carry no posting time, so a measured delay is a lower bound |
+| Target | 1 hour. No posting time in the downloads. Use the [timing test](#timing-test) |
 | Visible today | Lobbying pages on alethical.com; lobbying research on alethical.ai |
 | Year change | Report years follow the Board's files |
 | Check | `lobbying-discovery`, `lobbying` |
