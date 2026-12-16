@@ -1011,26 +1011,64 @@ def cmd_activate(args):
     engine = create_engine(
         database_url_for_target(args.target), connect_args=NO_PREPARED_STATEMENTS
     )
-    with engine.begin() as conn:
-        current = conn.execute(
-            text("SELECT release_id FROM national_fcc_search_release WHERE active")
-        ).scalar()
-        if current != (None if args.from_release == "none" else args.from_release):
-            raise ValueError(
-                f"The active search release is {current}, not {args.from_release}"
+    try:
+        with engine.begin() as conn:
+            # Lock before comparing so another publisher cannot switch the
+            # active file between the expected-release check and our update.
+            rows = conn.execute(
+                text(
+                    "SELECT release_id, active, filings, saved, unavailable, unchecked,"
+                    " index_through, saved_updated FROM national_fcc_search_release"
+                    " WHERE active OR release_id = :id ORDER BY release_id FOR UPDATE"
+                ),
+                {"id": args.release},
+            ).all()
+            prior = next((row for row in rows if row.active), None)
+            current = prior.release_id if prior else None
+            if current != (None if args.from_release == "none" else args.from_release):
+                raise ValueError(
+                    f"The active search release is {current}, not {args.from_release}"
+                )
+            candidate = next(
+                (row for row in rows if row.release_id == args.release), None
             )
-        conn.execute(
-            text("UPDATE national_fcc_search_release SET active = false WHERE active")
-        )
-        changed = conn.execute(
-            text(
-                "UPDATE national_fcc_search_release SET active = true WHERE release_id = :id"
-            ),
-            {"id": args.release},
-        ).rowcount
-        if changed != 1:
-            raise ValueError("No such search release")
-    engine.dispose()
+            if candidate is None:
+                raise ValueError("No such search release")
+            counts = (candidate.saved, candidate.unavailable, candidate.unchecked)
+            if (
+                candidate.filings <= 0
+                or min(counts) < 0
+                or sum(counts) != candidate.filings
+            ):
+                raise ValueError("Search filing counts do not reconcile")
+            if (
+                prior
+                and getattr(args, "automatic", False)
+                and (
+                    candidate.filings < prior.filings
+                    or candidate.saved < prior.saved
+                    or candidate.index_through < prior.index_through
+                    or candidate.saved_updated < prior.saved_updated
+                )
+            ):
+                raise ValueError(
+                    "National search coverage regressed. Review the inputs before activation."
+                )
+            conn.execute(
+                text(
+                    "UPDATE national_fcc_search_release SET active = false WHERE active"
+                )
+            )
+            changed = conn.execute(
+                text(
+                    "UPDATE national_fcc_search_release SET active = true WHERE release_id = :id"
+                ),
+                {"id": args.release},
+            ).rowcount
+            if changed != 1:
+                raise ValueError("No such search release")
+    finally:
+        engine.dispose()
     print(json.dumps({"active": args.release, "previous": current}))
 
 
@@ -1046,7 +1084,7 @@ def active_release(target: str):
     with engine.connect() as conn:
         row = conn.execute(
             text(
-                "SELECT release_id, saved, unavailable, unchecked"
+                "SELECT release_id, saved, unavailable, unchecked, index_through"
                 " FROM national_fcc_search_release WHERE active"
             )
         ).one_or_none()
@@ -1097,6 +1135,15 @@ def cmd_release(args):
     if current is not None and released_digest(files, current[0]) == inputs["digest"]:
         print(json.dumps({"skipped": "inputs unchanged", "active": current[0]}))
         return
+    if current is not None:
+        _, saved, unavailable, unchecked, through = current
+        rows = inputs["inventory"].get("rows")
+        if inputs["index_through"] < through.isoformat() or (
+            rows is not None and rows < saved + unavailable + unchecked
+        ):
+            raise ValueError(
+                "National inventory is older or smaller than the active search"
+            )
     database = prepare_release(args.target, files, inputs, args.work)
     release_id = "fcc-search-" + datetime.now(UTC).strftime("%Y%m%d%H%M")
     cmd_publish(
@@ -1111,6 +1158,7 @@ def cmd_release(args):
         argparse.Namespace(
             release=release_id,
             from_release=current[0] if current else "none",
+            automatic=True,
             target=args.target,
         )
     )
