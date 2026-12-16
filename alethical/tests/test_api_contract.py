@@ -303,7 +303,8 @@ def test_bill_list_sends_what_a_card_draws_and_ask_still_gets_its_prompts(client
     assert "action_at" in with_actions["actions"][0]
 
     featured = client.get(
-        "/api/v1/bills/featured", params=[("bill_id", b["id"]) for b in listed[:5]]
+        "/api/v1/bills/featured",
+        params=[("bill_id", b["id"]) for b in listed if b.get("ai_analysis")][:5],
     )
     assert featured.status_code == 200
     fed_to_ask = featured.json()["data"]

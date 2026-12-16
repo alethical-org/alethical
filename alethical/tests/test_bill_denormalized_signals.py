@@ -175,11 +175,7 @@ def _old_bill_list_ids(db: Session, session_id, sort: str) -> list:
         )
     else:
         order_by = recency
-    stmt = (
-        select(Bill.id)
-        .where(Bill.session_id == session_id)
-        .order_by(*order_by)
-    )
+    stmt = select(Bill.id).where(Bill.session_id == session_id).order_by(*order_by)
     return list(db.scalars(stmt))
 
 

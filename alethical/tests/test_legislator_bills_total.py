@@ -39,8 +39,9 @@ def authored_bill_fixture(client):
         db.add_all([other, member])
         db.flush()
         bills = []
-        # 2 visible current chief bills, 1 unsummarized current chief bill,
-        # 1 visible co-authored bill and 1 chief bill from another session.
+        # 2 summarized current chief bills, 1 unsummarized current chief bill
+        # (listed too, #2761), 1 co-authored bill and 1 chief bill from another
+        # session.
         for index, (session, role, summarized) in enumerate(
             [
                 (current, "chief_author", True),
@@ -118,9 +119,9 @@ def test_legislator_bills_total_matches_filtered_unique_list(
     member_id, bills = authored_bill_fixture
     path = f"/api/v1/legislators/{member_id}/bills"
     for params, expected in [
-        ({"role": "chief_author"}, bills[:2]),
+        ({"role": "chief_author"}, bills[:3]),
         ({"role": "co_author"}, [bills[3]]),
-        ({}, [bills[0], bills[1], bills[3]]),
+        ({}, bills[:4]),
         ({"session": "chief-total-fixture", "role": "chief_author"}, [bills[4]]),
         ({"session": "chief-total-fixture", "role": "co_author"}, []),
     ]:
@@ -133,7 +134,13 @@ def test_legislator_bills_total_matches_filtered_unique_list(
 
 @pytest.mark.parametrize(
     "limit,offset,expected_count,has_more",
-    [(1, 0, 1, True), (1, 1, 1, False), (1, 2, 0, False), (0, 0, 0, False)],
+    [
+        (1, 0, 1, True),
+        (1, 1, 1, True),
+        (1, 2, 1, False),
+        (1, 3, 0, False),
+        (0, 0, 0, False),
+    ],
 )
 def test_legislator_bills_total_survives_paging(
     client, authored_bill_fixture, limit, offset, expected_count, has_more
@@ -143,7 +150,7 @@ def test_legislator_bills_total_survives_paging(
         f"/api/v1/legislators/{member_id}/bills",
         params={"role": "chief_author", "limit": limit, "offset": offset},
     ).json()
-    assert payload["page"]["total"] == 2
+    assert payload["page"]["total"] == 3
     assert len(payload["data"]) == expected_count
     assert payload["page"]["has_more"] is has_more
     if expected_count:
