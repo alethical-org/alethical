@@ -58,15 +58,23 @@ request to start work does not count as collection.
   after startup and waits 5 minutes between samples. It compares saved records
   with the public API for bill cards, bill search, the older bill directory,
   committee filings and large contribution notices. It allows 15 minutes for
-  newly stored records to reach readers. A late publication or cache refresh can
-  outlast that grace period. A sample must fail twice in a row before it alerts.
-  The separate check for missed starts still alerts on its first finding.
-  A full pass normally makes up to 8 public reads before retries. When a new
-  term is empty, the check also searches the prior term. For a bill alert compare
+  newly stored records to reach readers. On startup, it checks the public API's
+  `/version` and gives saved copies 6 more minutes to refresh once that version
+  matches the new release. If the version still does not match after 15 minutes,
+  it alerts and judges the reader paths without waiting for a match.
+  A reader failure needs the same address and same kind of failure in 2 of the
+  latest 3 checks. A response missing expected records must still fail after
+  6 minutes for bills and filings or 5 minutes for notices. That gives the cache
+  a chance to refresh after the first read. The separate check for missed starts
+  and failures to read the database alert on the first finding.
+  A full pass normally makes up to 8 public record reads, plus the version check
+  during startup. It uses the reader's usual address and gives each address one
+  request per check. When a new term is empty, the check also searches the prior
+  term. For a bill alert compare
   the latest eligible bill and latest without a summary. For a filing or notice
   compare the selected committee with the [sample queries](../../alethical/api/services/record_delivery.py)
-  in a private session. Keep record identifiers out of alerts. If the sample itself fails, check API access and database
-  reads. Alerts contain the check name only. A match cannot prove every
+  in a private session. If the sample itself fails, check API access and database
+  reads. Alerts use fixed check names and failure kinds. A match cannot prove every
   filing arrived, that pages rendered or that signed-in research works.
 
 The [shared updater check](https://api.alethical.com/record-updates/health) returns

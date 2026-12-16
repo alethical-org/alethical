@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 import logging
 import os
+from typing import TYPE_CHECKING
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
@@ -17,11 +18,18 @@ from sqlalchemy import text
 
 from alethical.db.session import get_session_factory
 from alethical.monitoring import capture_operational_error
+from alethical.release import release_commit
+
+if TYPE_CHECKING:
+    from alethical.api.services.record_delivery import Failure
 
 logger = logging.getLogger(__name__)
 INTERVAL = 60
 DELIVERY_START = 60
 DELIVERY_INTERVAL = 300
+DELIVERY_HISTORY_AGE = timedelta(seconds=3 * DELIVERY_INTERVAL)
+DELIVERY_RELEASE_LIMIT = timedelta(minutes=15)
+DELIVERY_RELEASE_SETTLE = timedelta(seconds=360)
 MAX_AGE = timedelta(minutes=3)
 REPEAT = timedelta(days=1)
 SYSTEM = {"updater_outage", "configuration_error", "watch_unavailable"}
@@ -49,7 +57,6 @@ async def record_updates_health(request: Request) -> JSONResponse:
 
 @dataclass
 class Alerts:
-    previous_sample: set[str] = field(default_factory=set)
     retry_after: dict[str, datetime] = field(default_factory=dict)
     history: dict = field(default_factory=dict)
 
@@ -103,26 +110,74 @@ def tick(alerts: Alerts) -> Sample:
     return Sample(now, not SYSTEM.intersection(problems))
 
 
-def delivery_tick(alerts: Alerts) -> None:
-    now = datetime.now(UTC)
+@dataclass
+class DeliveryAlerts(Alerts):
+    commit: str | None = field(default_factory=release_commit)
+    started_at: datetime | None = None
+    ready_at: datetime | None = None
+    recent: list[tuple[datetime, set["Failure"]]] = field(default_factory=list)
+
+
+def delivery_tick(alerts: DeliveryAlerts, *, now: datetime | None = None) -> None:
+    now = datetime.now(UTC) if now is None else now
+    if alerts.started_at is None:
+        alerts.started_at = now
     try:
         from alethical.api.services.record_delivery import delivery_problems
         from alethical.db.session import get_engine
         from alethical.pipeline.record_refresh import enabled_families
 
-        problems = set(delivery_problems(get_engine(), enabled_families(), now))
+        sample = delivery_problems(
+            get_engine(),
+            enabled_families(),
+            now,
+            expected_release=alerts.commit if alerts.ready_at is None else None,
+        )
     except Exception:
-        problems = {"delivery-unavailable"}
-    # The public hostname can still route to the previous revision while
-    # this process warms up. Only reader samples wait for confirmation.
-    alerts.update(problems & alerts.previous_sample, now)
-    alerts.previous_sample = problems
+        alerts.update({"delivery-unavailable"}, now)
+        alerts.recent = [*alerts.recent[-1:], (now, set())]
+        return
+
+    if sample.release_ready and alerts.ready_at is None:
+        alerts.ready_at = now
+    release_timed_out = now - alerts.started_at >= DELIVERY_RELEASE_LIMIT
+    content_ready = (
+        alerts.commit is None
+        or (alerts.ready_at is None and release_timed_out)
+        or (
+            alerts.ready_at is not None
+            and now - alerts.ready_at >= DELIVERY_RELEASE_SETTLE
+        )
+    )
+    problems = set()
+    if alerts.commit is None:
+        problems.add("delivery-version-unknown")
+    elif release_timed_out and alerts.ready_at is None:
+        problems.add("delivery-version-unavailable")
+
+    failures = set(sample.failures)
+    for failure in failures:
+        if not failure.path:
+            problems.add(failure.operation)
+        elif failure.reason != "content" or content_ready:
+            # An old deployment's response cannot confirm a bad new response.
+            ready_since = alerts.ready_at if failure.reason == "content" else None
+            if any(
+                failure in prior
+                and checked < now
+                and (ready_since is None or checked >= ready_since)
+                and failure.confirmation_delay <= now - checked <= DELIVERY_HISTORY_AGE
+                for checked, prior in alerts.recent
+            ):
+                problems.add(failure.operation)
+    alerts.recent = [*alerts.recent[-1:], (now, failures)]
+    alerts.update(problems, now)
 
 
 async def _delivery_worker(stop: asyncio.Event):
     # Keep reader checks off the collector heartbeat. A slow public route must
     # never keep a missed start or lost database access from being reported.
-    alerts = Alerts()
+    alerts = DeliveryAlerts()
     delay = DELIVERY_START
     while not stop.is_set():
         try:

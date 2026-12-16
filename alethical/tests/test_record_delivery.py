@@ -8,6 +8,7 @@ from alethical.api.services import record_delivery as delivery
 from alethical.tests.finance_fixtures import finance_api, finance_db  # noqa: F401
 
 NOW = datetime(2026, 12, 15, tzinfo=UTC)
+RELEASE = "a" * 40
 BILL = {"id": "HF1", "file_type": "HF", "file_number": 1, "title": "Test"}
 NOTICE = {
     "id": "a",
@@ -76,27 +77,28 @@ def test_count_catches_hidden_bills_even_with_valid_first_result():
     assert not probe.matches({"page": {"total": 10518}, "data": []})
 
 
-@pytest.mark.parametrize("status", [200, 302, 500, 503])
-def test_reader_retry_keeps_origin_fixed(status):
+@pytest.mark.parametrize(
+    "status,reason", [(200, "invalid-response"), (302, "http"), (503, "http")]
+)
+def test_reader_checks_canonical_url_once_without_redirect(status, reason):
     calls = []
 
     def serve(request):
         assert request.url.host == "api.alethical.com"
         assert "authorization" not in request.headers
         calls.append(request)
-        if len(calls) == 1:
-            return httpx.Response(
-                status, headers={"Location": "https://example.invalid"}, text="invalid"
-            )
-        return httpx.Response(200, json={"page": {"total": 0}, "data": []})
+        assert str(request.url) == delivery.API + "/bills?limit=10"
+        return httpx.Response(
+            status, headers={"Location": "https://example.invalid"}, text="invalid"
+        )
 
     with httpx.Client(
         transport=httpx.MockTransport(serve), follow_redirects=False
     ) as client:
         assert delivery.check(
-            client, delivery.Probe("bill-list", "/bills", "bills", {})
-        )
-    assert len(calls) == 2
+            client, delivery.Probe("bill-list", "/bills?limit=10", "bills", {})
+        ) == delivery.Failure("bill-list", reason, "/bills?limit=10")
+    assert len(calls) == 1
 
 
 def test_no_untrusted_path():
@@ -134,8 +136,11 @@ def test_reader_stops_at_size_limit(monkeypatch):
         )
 
     with httpx.Client(transport=httpx.MockTransport(serve)) as client:
-        assert not delivery.check(
-            client, delivery.Probe("bill-list", "/bills", "bills", {})
+        assert (
+            delivery.check(
+                client, delivery.Probe("bill-list", "/bills", "bills", {})
+            ).reason
+            == "invalid-response"
         )
 
 
@@ -224,6 +229,8 @@ def test_eligible_amendment_and_notice_samples(finance_db, client):
     db.flush()
     (filing,) = delivery.filing_probes(db, cutoff)
     assert filing.expected["effective_amendment_index"] == 1
+    registration = filing.expected["registration_number"]
+    assert filing.path == f"/committees/{registration}/filings?limit=100&offset=0"
     (notice_probe,) = delivery.notice_probes(db, cutoff)
     assert notice_probe.expected["id"] == str(eligible.id)
     for probe in (filing, notice_probe):
@@ -302,12 +309,18 @@ def test_bad_family_does_not_hide_other_checks_or_leak_details(monkeypatch):
         lambda *_: [delivery.Probe("filing-page", "/test", "filings", {"id": "a"})],
     )
     monkeypatch.setattr(delivery, "notice_probes", fail)
-    monkeypatch.setattr(
-        delivery, "check", lambda client, p: runs.append(p.name) or False
-    )
+
+    def check(client, probe):
+        runs.append(probe.name)
+        return delivery.Failure(probe.name, "content", probe.path)
+
+    monkeypatch.setattr(delivery, "check", check)
     assert delivery.delivery_problems(
         get_engine(), {"legislative", "campaign"}, NOW
-    ) == ["bill-sample", "filing-page"]
+    ).failures == [
+        delivery.Failure("bill-sample"),
+        delivery.Failure("filing-page", "content", "/test"),
+    ]
     assert runs == ["filing-page"]
 
 
@@ -321,11 +334,13 @@ async def test_hosted_readback_is_separate_and_survives_errors(monkeypatch):
     app = SimpleNamespace(state=SimpleNamespace())
     calls = []
 
-    def read(engine, families, now):
+    def read(engine, families, now, **kwargs):
         calls.append(families)
         if len(calls) in (1, 2):
             raise RuntimeError("sensitive")
-        return ["bill-search"]
+        return delivery.DeliverySample(
+            [delivery.Failure("bill-search", "http", "/bills")], release_ready=True
+        )
 
     sent = []
     monkeypatch.setattr(record_refresh, "enabled_families", lambda: {"legislative"})
@@ -338,6 +353,7 @@ async def test_hosted_readback_is_separate_and_survives_errors(monkeypatch):
     )
     monkeypatch.setattr(alarm, "DELIVERY_START", 0.01, raising=False)
     monkeypatch.setattr(alarm, "DELIVERY_INTERVAL", 0.01, raising=False)
+    monkeypatch.setenv("ALETHICAL_RELEASE_COMMIT", RELEASE)
     monkeypatch.delenv("RAILWAY_ENVIRONMENT_NAME", raising=False)
     async with alarm.record_alarm_lifespan(app):
         await asyncio.sleep(0.04)
@@ -351,7 +367,7 @@ async def test_hosted_readback_is_separate_and_survives_errors(monkeypatch):
     count = len(calls)
     await asyncio.sleep(0.04)
     assert len(calls) == count
-    assert sent == ["delivery-unavailable", "bill-search"]
+    assert sent == ["delivery-unavailable", "bill-search-http"]
 
 
 def test_real_public_bill_probes_require_fields_the_sites_display(client):
@@ -409,7 +425,7 @@ def test_reader_drops_a_notice_without_the_fields_required_on_screen():
 def test_sample_request_does_not_log_the_registration_number(caplog):
     import logging
 
-    path = "/committees/8573912/filings?limit=20"
+    path = "/committees/8573912/filings?limit=100&offset=0"
 
     def serve(request):
         assert request.url.path == "/api/v1/committees/8573912/filings"
@@ -417,8 +433,11 @@ def test_sample_request_does_not_log_the_registration_number(caplog):
 
     with caplog.at_level(logging.INFO, logger="httpx"):
         with httpx.Client(transport=httpx.MockTransport(serve)) as client:
-            assert not delivery.check(
-                client, delivery.Probe("filing-page", path, "filings", {})
+            assert (
+                delivery.check(
+                    client, delivery.Probe("filing-page", path, "filings", {})
+                ).reason
+                == "http"
             )
         logging.getLogger("httpx").info("unrelated request marker")
     assert "8573912" not in caplog.text
@@ -435,30 +454,162 @@ def test_expired_budget_does_not_report_an_unattempted_page_as_broken(monkeypatc
         "bill_probes",
         lambda *_: [delivery.Probe("bill-list", "/test", "bills", {})],
     )
-    monkeypatch.setattr(delivery, "check", lambda *_: False)
+    failed = delivery.Failure("bill-list", "content", "/test")
+    monkeypatch.setattr(delivery, "check", lambda *_: failed)
     assert delivery.delivery_problems(
         get_engine(), {"legislative", "campaign"}, NOW
-    ) == ["bill-list", "delivery-unavailable"]
+    ).failures == [failed, delivery.Failure("delivery-unavailable")]
 
 
-def test_delivery_requires_two_consecutive_failures_of_the_same_sample(monkeypatch):
+def test_sample_reads_the_public_version_endpoint_and_keeps_the_reader_url(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from alethical.api.main import create_app
+    from alethical.db.session import get_engine
+
+    monkeypatch.delenv("RAILWAY_ENVIRONMENT_NAME", raising=False)
+    monkeypatch.setenv("ALETHICAL_RELEASE_COMMIT", RELEASE)
+    with TestClient(create_app()) as app:
+        version = app.get("/version")
+    assert version.headers["Cache-Control"] == "no-store"
+    calls = []
+    bill_path = f"/bills?{delivery.CARD_PAGE}&scope=legislature&sort=progress"
+
+    def serve(request):
+        url = str(request.url)
+        calls.append(url)
+        if url == delivery.ORIGIN + "/version":
+            return httpx.Response(
+                version.status_code, content=version.content, headers=version.headers
+            )
+        assert url == delivery.API + bill_path
+        return httpx.Response(200, json={"page": {"total": 1}, "data": [BILL]})
+
+    client = httpx.Client(transport=httpx.MockTransport(serve))
+    monkeypatch.setattr(delivery.httpx, "Client", lambda **kwargs: client)
+    monkeypatch.setattr(
+        delivery,
+        "bill_probes",
+        lambda *_: [delivery.Probe("bill-list", bill_path, "bills", {}, 1)],
+    )
+    sample = delivery.delivery_problems(
+        get_engine(), {"legislative"}, NOW, expected_release=RELEASE
+    )
+    assert sample.release_ready
+    assert not sample.failures
+    assert calls == [delivery.ORIGIN + "/version", delivery.API + bill_path]
+
+
+def _drive_delivery(monkeypatch, frames, *, already_ready=False, commit=RELEASE):
     from alethical.api.services import record_alarm as alarm
     from alethical.pipeline import record_refresh
 
     sent = []
-    answers = iter(
-        [["bill-list"], [], ["bill-list"], ["bill-directory"], ["bill-directory"]]
-    )
+    version_checks = []
+    answers = iter(answer for _, answer in frames)
+
+    def read(*_args, expected_release):
+        version_checks.append(expected_release)
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
     monkeypatch.setattr(record_refresh, "enabled_families", lambda: {"legislative"})
-    monkeypatch.setattr(delivery, "delivery_problems", lambda *args: next(answers))
+    monkeypatch.setattr(delivery, "delivery_problems", read)
     monkeypatch.setattr(
         alarm,
         "capture_operational_error",
         lambda exc, **kw: sent.append(kw["operation"]) or "event",
     )
-    alerts = alarm.Alerts()
-    for _ in range(4):
-        alarm.delivery_tick(alerts)
-        assert not sent
-    alarm.delivery_tick(alerts)
-    assert sent == ["bill-directory"]
+    alerts = alarm.DeliveryAlerts(commit=commit)
+    if already_ready:
+        alerts.ready_at = NOW - timedelta(hours=1)
+    observed = []
+    for minute, _answer in frames:
+        alarm.delivery_tick(alerts, now=NOW + timedelta(minutes=minute))
+        observed.append(list(sent))
+    return observed, version_checks
+
+
+def test_old_copy_through_two_samples_during_release_is_not_a_delivery_failure(
+    monkeypatch,
+):
+    old = delivery.Failure("bill-search", "content", "/bills?q=HF1")
+    stale = delivery.DeliverySample([old])
+    warming = delivery.DeliverySample([old], release_ready=True)
+    good = delivery.DeliverySample()
+    sends, versions = _drive_delivery(
+        monkeypatch, [(0, stale), (5, stale), (10, warming), (15, good)]
+    )
+    assert sends == [[], [], [], []]
+    assert versions == [RELEASE, RELEASE, RELEASE, None]
+
+
+def test_version_never_ready_is_reported_and_cannot_hide_ongoing_bad_reads(monkeypatch):
+    stale = delivery.DeliverySample(
+        [delivery.Failure("bill-search", "content", "/bills?q=HF1")]
+    )
+    sends, _ = _drive_delivery(
+        monkeypatch, [(0, stale), (5, stale), (10, stale), (15, stale)]
+    )
+    assert sends == [
+        [],
+        [],
+        [],
+        ["bill-search-content", "delivery-version-unavailable"],
+    ]
+
+
+def test_old_release_failure_cannot_confirm_first_bad_response_after_release(
+    monkeypatch,
+):
+    stale = delivery.DeliverySample(
+        [delivery.Failure("bill-search", "content", "/bills?q=HF1")]
+    )
+    new = delivery.DeliverySample(release_ready=True)
+    sends, _ = _drive_delivery(
+        monkeypatch, [(0, stale), (5, stale), (10, new), (16, stale), (22, stale)]
+    )
+    assert sends == [[], [], [], [], ["bill-search-content"]]
+
+
+def test_pending_release_and_missing_commit_still_report_database_errors(monkeypatch):
+    unavailable = delivery.DeliverySample([delivery.Failure("notice-sample")])
+    sends, _ = _drive_delivery(
+        monkeypatch, [(0, unavailable), (5, RuntimeError("private text"))]
+    )
+    assert sends == [["notice-sample"], ["notice-sample", "delivery-unavailable"]]
+    sends, _ = _drive_delivery(monkeypatch, [(0, unavailable)], commit=None)
+    assert sends == [["delivery-version-unknown", "notice-sample"]]
+
+
+@pytest.mark.parametrize(
+    "name,alert_minute", [("bill-directory", 10), ("notice-page", 5)]
+)
+def test_stale_responses_report_after_their_confirmation_window(
+    monkeypatch, name, alert_minute
+):
+    stale = delivery.DeliverySample([delivery.Failure(name, "content", "/test")])
+    sends, _ = _drive_delivery(
+        monkeypatch, [(0, stale), (5, stale), (10, stale)], already_ready=True
+    )
+    assert sends == [
+        ([] if minute < alert_minute else [name + "-content"]) for minute in (0, 5, 10)
+    ]
+
+
+def test_confirms_intermittent_errors_per_path_and_reason(monkeypatch):
+    first = delivery.Failure("bill-directory", "http", "/bills?q=HF1")
+    second = delivery.Failure("bill-directory", "http", "/bills?q=HF2")
+    other_reason = delivery.Failure("bill-directory", "transport", first.path)
+    notice = delivery.Failure(
+        "notice-page", "http", "/committees/123456/notices?year=2026"
+    )
+    frames = [(0, [first]), (5, [second, other_reason, notice]), (10, [first, notice])]
+    sends, _ = _drive_delivery(
+        monkeypatch,
+        [(minute, delivery.DeliverySample(failures)) for minute, failures in frames],
+        already_ready=True,
+    )
+    assert sends == [[], [], ["bill-directory-http", "notice-page-http"]]

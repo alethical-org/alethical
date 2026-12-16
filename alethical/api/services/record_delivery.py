@@ -6,7 +6,7 @@ cannot establish source completeness, UI visibility or time from publication.
 """
 
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 import json
 import logging
@@ -26,7 +26,8 @@ from alethical.db import models as m
 from alethical.pipeline.campaign_finance_filings import live_filings_snapshot
 from alethical.pipeline.campaign_finance_notices import NOTICE_WINDOWS
 
-API = "https://api.alethical.com/api/v1"
+ORIGIN = "https://api.alethical.com"
+API = ORIGIN + "/api/v1"
 MAX_BYTES = 2 * 1024 * 1024
 GRACE = timedelta(minutes=15)
 CARD_SIZE = 10
@@ -74,7 +75,7 @@ class Probe:
     minimum: int = 0
     page_size: int | None = None
 
-    def matches(self, body: dict) -> bool:
+    def matches(self, body: object) -> bool:
         if not isinstance(body, dict):
             return False
         data = body.get("data")
@@ -308,7 +309,8 @@ def filing_probes(db, cutoff):
         raise ValueError("No accepted filing")
     yield Probe(
         "filing-page",
-        _committee(row.registration_number) + "/filings?limit=20",
+        # Match the first .com Filings tab request, including its cache key.
+        _committee(row.registration_number) + "/filings?limit=100&offset=0",
         "filings",
         {
             "registration_number": row.registration_number,
@@ -340,48 +342,87 @@ def _without_httpx_request_logs():
         logger.removeFilter(other_thread)
 
 
-def check(client, probe):
+@dataclass(frozen=True)
+class Failure:
+    name: str
+    reason: str = ""
+    # Within-process confirmation only. Never send the address to telemetry.
+    path: str = field(default="", repr=False)
+
+    @property
+    def operation(self) -> str:
+        return f"{self.name}-{self.reason}" if self.reason else self.name
+
+    @property
+    def confirmation_delay(self) -> timedelta:
+        if self.reason != "content":
+            return timedelta(0)
+        # The first stale notice request can trigger the background refresh.
+        # Wait a fresh-cache interval for that refresh, not the stale maximum.
+        return timedelta(seconds=300 if self.name == "notice-page" else 360)
+
+
+@dataclass
+class DeliverySample:
+    failures: list[Failure] = field(default_factory=list)
+    release_ready: bool = False
+
+
+def _read_json(
+    client: httpx.Client, url: str, *, max_bytes: int
+) -> tuple[str | None, object]:
     with _without_httpx_request_logs():
-        return _check_response(client, probe)
-
-
-def _check_response(client, probe):
-    for _ in range(2):
         end = monotonic() + 5
         try:
             with client.stream(
                 "GET",
-                API + probe.path,
+                url,
                 headers={"Accept-Encoding": "identity"},
                 follow_redirects=False,
             ) as response:
+                if response.status_code != 200:
+                    return "http", None
                 if (
-                    response.status_code != 200
-                    or response.headers.get("Content-Encoding", "identity").lower()
+                    response.headers.get("Content-Encoding", "identity").lower()
                     != "identity"
                 ):
-                    continue
+                    return "invalid-response", None
                 body = bytearray()
                 for chunk in response.iter_bytes(chunk_size=32768):
-                    if len(body) + len(chunk) > MAX_BYTES or monotonic() > end:
-                        break
+                    if monotonic() > end:
+                        return "transport", None
+                    if len(body) + len(chunk) > max_bytes:
+                        return "invalid-response", None
                     body.extend(chunk)
-                else:
-                    if probe.matches(json.loads(body)):
-                        return True
-        except (httpx.HTTPError, ValueError, TypeError, RecursionError):
-            pass
-    return False
+                return None, json.loads(body)
+        except httpx.HTTPError:
+            return "transport", None
+        except (ValueError, TypeError, RecursionError):
+            return "invalid-response", None
 
 
-def delivery_problems(engine, families, now: datetime):
+def check(client: httpx.Client, probe: Probe) -> Failure | None:
+    reason, body = _read_json(client, API + probe.path, max_bytes=MAX_BYTES)
+    if reason is None and probe.matches(body):
+        return None
+    return Failure(probe.name, reason or "content", probe.path)
+
+
+def delivery_problems(
+    engine, families, now: datetime, *, expected_release: str | None = None
+) -> DeliverySample:
     """Close each read before networking. Do not export IDs, exceptions or response bodies."""
     from sqlalchemy.orm import Session
     from sqlalchemy import text
 
-    failed = set()
+    sample = DeliverySample()
     deadline = monotonic() + 45
     with httpx.Client(timeout=5, follow_redirects=False, trust_env=False) as client:
+        if expected_release is not None:
+            _, body = _read_json(client, ORIGIN + "/version", max_bytes=1024)
+            sample.release_ready = (
+                isinstance(body, dict) and body.get("commit") == expected_release
+            )
         for family, kind, build in (
             ("legislative", "bill-sample", bill_probes),
             ("campaign", "filing-sample", filing_probes),
@@ -390,18 +431,21 @@ def delivery_problems(engine, families, now: datetime):
             if family not in families:
                 continue
             if monotonic() >= deadline:
-                failed.add("delivery-unavailable")
+                sample.failures.append(Failure("delivery-unavailable"))
                 break
             try:
                 with Session(engine) as db:
                     db.execute(text("SET TRANSACTION READ ONLY"))
                     db.execute(text("SET LOCAL statement_timeout = '5s'"))
                     probes = list(build(db, now - GRACE))
-                for probe in probes:
-                    if monotonic() >= deadline:
-                        return sorted(failed | {"delivery-unavailable"})
-                    if not check(client, probe):
-                        failed.add(probe.name)
             except Exception:
-                failed.add(kind)
-    return sorted(failed)
+                sample.failures.append(Failure(kind))
+                continue
+            for probe in probes:
+                if monotonic() >= deadline:
+                    sample.failures.append(Failure("delivery-unavailable"))
+                    return sample
+                failure = check(client, probe)
+                if failure is not None:
+                    sample.failures.append(failure)
+    return sample
