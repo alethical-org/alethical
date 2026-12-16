@@ -2266,3 +2266,184 @@ def test_future_senate_regular_and_special_reused_numbers_read_their_own_votes(
         assert result is not None
         assert result.official_url == url and result.affirmative_names == [name, "Bahr"]
     assert requests_to_source == [lookup, votes.senate_journal_list_url(95)]
+
+
+@pytest.mark.parametrize("whole_day", [False, True])
+def test_senate_pdf_keeps_each_printed_column_under_its_own_vote(
+    monkeypatch, whole_day
+):
+    # HF 4102, May 17, 2026. Plain-text extraction interleaves the right-hand
+    # negative columns with the affirmative names. Preserve the physical rows.
+    source = SimpleNamespace(
+        get=lambda *args, **kwargs: SimpleNamespace(
+            content=b"fixture", raise_for_status=lambda: None
+        )
+    )
+    journal = (
+        "Senator Howe moved to suspend Rule 26.1 for the purpose of designating H.F. No. 4102 a\n"
+        "Special Order for immediate consideration, pursuant to Rule 26.\n"
+        "    The question was taken on the adoption of the motion.\n"
+        "\f78TH DAY]\u200b     SUNDAY, MAY 17, 2026\u200b       10927\n"
+        "    The roll was called, and there were yeas 35 and nays 32, as follows:\n"
+        "    Those who voted in the affirmative were:\n"
+        "Abeler      Drazkowski     Holmstrom          Lang              Pratt\n"
+        "Bahr        Duckworth      Housley            Lieske            Rarick\n"
+        "Coleman     Farnsworth     Howe               Limmer            Rasmusson\n"
+        "Dahms       Green          Jasinski           Lucero            Utke\n"
+        "Dibble      Gruenhagen     Johnson            Mathews           Weber\n"
+        "Dornink     Heintzeman     Koran              Miller            Wesenberg\n"
+        "Draheim     Hoffman        Kreun              Nelson            Westrom\n"
+        "    Those who voted in the negative were:\n"
+        "Boldon      Gustafson              Kupec       Murphy            Seeberger\n"
+        "Carlson     Hauschild              Latz        Oumou Verbeten    Westlin\n"
+        "Champion    Hawj                   Mann        Pappas            Wiklund\n"
+        "Clark       Hemmingsen-Jaeger\u200b Marty       Pha        Xiong\n"
+        "Cwodzinski  Johnson Stewart        Maye Quade  Port\n"
+        "Fateh       Klein                  McEwen      Putnam\n"
+        "Frentz      Kunesh                 Mohamed     Rest\n"
+        "   Pursuant to Rule 40, Senator Westlin cast the negative vote on behalf of the following Senators:\n"
+        "Boldon, Carlson, Hawj, Kunesh, and Rest.\n"
+        "   The motion did not prevail.\n"
+    )
+
+    def convert(args, **kwargs):
+        assert "-layout" in args
+        return SimpleNamespace(stdout=journal)
+
+    monkeypatch.setattr(votes.subprocess, "run", convert)
+    text = (
+        votes.pdf_full_text("journal", source_session=source)
+        if whole_day
+        else votes.pdf_pages_text("journal", 6, 7, source_session=source)
+    )
+    (vote,) = parse_senate_votes_scoped(text, "HF", 4102, "journal")
+    assert vote.motion_text.startswith("Senator Howe moved to suspend Rule 26.1")
+    assert len(vote.affirmative_names) == 35
+    assert len(vote.negative_names) == 32
+    assert len(set(vote.affirmative_names + vote.negative_names)) == 67
+    assert vote.affirmative_names[-7:] == [
+        "Pratt",
+        "Rarick",
+        "Rasmusson",
+        "Utke",
+        "Weber",
+        "Wesenberg",
+        "Westrom",
+    ]
+    assert vote.negative_names[-11:] == [
+        "Murphy",
+        "Oumou Verbeten",
+        "Pappas",
+        "Pha",
+        "Port",
+        "Putnam",
+        "Rest",
+        "Seeberger",
+        "Westlin",
+        "Wiklund",
+        "Xiong",
+    ]
+
+
+def test_senate_concurrence_and_final_repassage_use_different_questions():
+    action = SimpleNamespace(
+        action_text="Senate concurred and repassed bill", journal_page="10946"
+    )
+    final = SimpleNamespace(
+        action_text="Third reading Passed as amended", journal_page="10947"
+    )
+    motion = _parsed(
+        35,
+        32,
+        "Senator Dibble moved that the Senate concur in the amendments by the House to S.F. No. 4401 and that the bill be placed on its repassage as amended.",
+    )
+    passage = _parsed(35, 32, "Repassage of the bill, as amended")
+    amendment = _parsed(35, 32, "Adoption of the amendment")
+    assert (
+        votes.find_matching_vote([motion, passage, amendment], action, 35, 32) is motion
+    )
+    assert votes.find_matching_vote([passage], action, 35, 32) is None
+    assert votes.find_matching_vote([motion, passage], final, 35, 32) is passage
+    assert votes.find_matching_vote([motion], final, 35, 32) is None
+
+
+def test_different_days_senate_journal_cannot_supply_same_bill_and_tally(monkeypatch):
+    monkeypatch.setattr(
+        votes,
+        "senate_pdf_for_page",
+        lambda *_a, **_kw: (
+            "https://www.senate.mn/journals/2025-2026/20260517078.pdf",
+            27,
+        ),
+    )
+    monkeypatch.setattr(
+        votes, "pdf_pages_text", lambda *_a, **_kw: pytest.fail("wrong journal date")
+    )
+    assert (
+        votes._source_vote_for_action(
+            SimpleNamespace(
+                roll_call_text="34-33",
+                journal_page="10431",
+                action_at=datetime(2026, 5, 12, tzinfo=UTC),
+                action_text="Third reading Passed as amended",
+            ),
+            SimpleNamespace(
+                bill_key="94-2026-SF4401", file_type="SF", file_number=4401
+            ),
+            SimpleNamespace(slug="senate"),
+            source_session=None,
+            house_cache={},
+            senate_cache={},
+        )
+        is None
+    )
+
+
+def test_senate_uneven_last_row_belongs_to_the_first_column():
+    text = """The roll was called, and there were yeas 6 and nays 0, as follows:
+    Those who voted in the affirmative were:
+Abeler     Carlson     Clark     Dahms     Xiong
+Bahr
+
+    So the bill passed and its title was agreed to."""
+    (parsed,) = parse_senate_votes_from_pdf(text, "100", "https://example/j.pdf")
+    assert parsed.affirmative_names == [
+        "Abeler",
+        "Bahr",
+        "Carlson",
+        "Clark",
+        "Dahms",
+        "Xiong",
+    ]
+    assert not parsed.negative_names
+
+
+def test_senate_citation_opens_at_roll_even_when_motion_is_on_prior_page(monkeypatch):
+    pdf = "https://www.senate.mn/journals/2025-2026/20260517078.pdf"
+    monkeypatch.setattr(votes, "senate_pdf_for_page", lambda *_a, **_kw: (pdf, 6))
+    text = (
+        "H.F. No. 4102 was read the third time and placed on its final passage.\n"
+        "The question was taken on the passage of the bill.\n"
+        "\f78TH DAY]\u200b     SUNDAY, MAY 17, 2026\u200b       10927\n"
+        "The roll was called, and there were yeas 2 and nays 0 as follows:\n"
+        "Those who voted in the affirmative were:\n"
+        "Abeler\u200b      Anderson\u200b\n"
+        "So the bill passed and its title was agreed to.\n\f"
+    )
+    monkeypatch.setattr(votes, "pdf_pages_text", lambda *_a, **_kw: text)
+    vote = votes._source_vote_for_action(
+        SimpleNamespace(
+            roll_call_text="2-0",
+            journal_page="10926",
+            action_at=datetime(2026, 5, 17, tzinfo=UTC),
+            action_text="Third reading Passed",
+        ),
+        SimpleNamespace(bill_key="94-2025-HF4102", file_type="HF", file_number=4102),
+        SimpleNamespace(slug="senate"),
+        source_session=None,
+        house_cache={},
+        senate_cache={},
+    )
+    assert vote and vote.affirmative_names == ["Abeler", "Anderson"]
+    assert vote.journal_page == "10926"
+    assert vote.official_url == pdf + "#page=7"
