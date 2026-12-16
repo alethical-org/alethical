@@ -51,6 +51,7 @@ class CommitteeAssignment:
 class BackfillStats:
     legislators_seen: int = 0
     profiles_fetched: int = 0
+    profiles_reused: int = 0
     committees_upserted: int = 0
     memberships_upserted: int = 0
     profiles_without_assignments: int = 0
@@ -315,6 +316,7 @@ def backfill(
     dry_run: bool,
     cleanup_orphans: bool,
     source_session: Any | None = None,
+    profile_pages: dict[str, str] | None = None,
 ) -> BackfillStats:
     current_session = db.scalar(
         select(LegislativeSession).where(LegislativeSession.is_current.is_(True))
@@ -338,18 +340,31 @@ def backfill(
         if chamber.slug not in {"house", "senate"}:
             continue
         stats.legislators_seen += 1
-        html_text = fetch_text(sess, profile_url)
-        stats.profiles_fetched += 1
-        assignments = parse_committee_assignments(html_text, profile_url, chamber.slug)
-        if not assignments:
-            stats.profiles_without_assignments += 1
-            if not lists_no_committees(html_text, profile_url) or (
-                stats.profiles_without_assignments > MAX_PROFILES_WITHOUT_COMMITTEES
-            ):
-                raise RuntimeError(
-                    f"No readable committee assignments at {profile_url}; "
-                    "retaining all saved memberships for source review"
-                )
+        # A name and district alone do not prove the committee section
+        # loaded. Confirm even a plausible empty list with a fresh read.
+        saved = profile_pages.get(profile_url) if profile_pages else None
+        assignments = (
+            parse_committee_assignments(saved, profile_url, chamber.slug)
+            if saved
+            else []
+        )
+        if assignments:
+            stats.profiles_reused += 1
+        else:
+            html_text = fetch_text(sess, profile_url)
+            stats.profiles_fetched += 1
+            assignments = parse_committee_assignments(
+                html_text, profile_url, chamber.slug
+            )
+            if not assignments:
+                stats.profiles_without_assignments += 1
+                if not lists_no_committees(html_text, profile_url) or (
+                    stats.profiles_without_assignments > MAX_PROFILES_WITHOUT_COMMITTEES
+                ):
+                    raise RuntimeError(
+                        f"No readable committee assignments at {profile_url}; "
+                        "retaining all saved memberships for source review"
+                    )
         collected.append((legislator, chamber, assignments))
     if cleanup_orphans:
         stats.orphan_legislators_deleted = cleanup_orphan_legislators(db)

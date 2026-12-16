@@ -412,10 +412,24 @@ class FCCClient:
                             )
                         if response.is_redirect:
                             location = response.headers.get("location")
-                            if location is None:
-                                raise FCCFetchError(
-                                    current, "redirect without an address"
+                            if not location or not location.strip():
+                                # A later read of the original listing can recover.
+                                # Never guess a destination or retry a PDF this way.
+                                missing = FCCFetchError(
+                                    current,
+                                    "redirect without an address",
+                                    response.status_code,
                                 )
+                                if download or response.status_code not in (
+                                    301,
+                                    302,
+                                    303,
+                                    307,
+                                    308,
+                                ):
+                                    raise missing
+                                failure = missing
+                                break
                             current = _safe_url(
                                 urljoin(current, location), download=download
                             )
@@ -438,7 +452,8 @@ class FCCClient:
                                     current, "request exceeded total time limit"
                                 )
                         return bytes(data), current
-                raise FCCFetchError(current, "too many redirects")
+                else:
+                    raise FCCFetchError(current, "too many redirects")
             except httpx.RequestError as error:
                 failure = FCCFetchError(current, type(error).__name__)
             except FCCFetchError as error:

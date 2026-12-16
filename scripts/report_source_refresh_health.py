@@ -2,18 +2,25 @@
 """Keep one quiet, grouped source-update issue; no AI calls or source writes."""
 
 from __future__ import annotations
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import tempfile
+import time
 import subprocess
 
+import httpx
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from alethical.db.session import database_url_for_target, NO_PREPARED_STATEMENTS
+from alethical.pipeline.candidate_election_calendar import (
+    CALENDAR_URL,
+    SPECIAL_CALENDAR_URL,
+)
+from alethical.pipeline.roll_call_review import roll_call_identity
 
 REPO = "alethical-org/alethical"
 TITLE = "Public-record updates need attention"
@@ -37,9 +44,62 @@ _CHECK = re.compile(r"[A-Za-z0-9_ ./:-]{1,80}")
 
 def health(db):
     # Keep the public warning usable even if a new collector cannot import.
-    from alethical.pipeline.record_refresh import health as source_health
+    from alethical.pipeline.record_refresh import (
+        enabled_families,
+        health as source_health,
+    )
 
-    return source_health(db)
+    rows = source_health(db)
+    if "campaign" in enabled_families():
+        try:
+            from alethical.api.services.expected_reports import (
+                expected_report_problems,
+                publication_problems,
+            )
+
+            now = datetime.now(UTC)
+            rows.extend(publication_problems(db, now=now))
+            rows.extend(expected_report_problems(db, now=now))
+        except Exception:
+            # Preserve the earlier feed findings when this separate proof fails.
+            rows.append(
+                {
+                    "name": "campaign-release-check",
+                    "status": "failed",
+                    "running": False,
+                    "overdue": False,
+                    "source": "https://cfb.mn.gov/reports/",
+                }
+            )
+    return rows
+
+
+def monitor_problems() -> list[dict]:
+    """GitHub can still report a silent API worker, even if its DB read failed."""
+    workflow = f"{REPO}/.github/workflows/source-record-refresh.yml@refs/heads/main"
+    if os.getenv("GITHUB_WORKFLOW_REF") != workflow:
+        return []
+    url = "https://api.alethical.com/record-updates/health"
+    for delay in (0, 20, 20):
+        if delay:
+            time.sleep(delay)
+        try:
+            response = httpx.get(url, timeout=5, follow_redirects=False)
+            if response.status_code == 200:
+                sample = response.json()
+                if isinstance(sample, dict) and sample.get("ok") is True:
+                    return []
+        except (httpx.HTTPError, ValueError):
+            pass
+    return [
+        {
+            "name": "record-monitor-unavailable",
+            "status": "failed",
+            "overdue": False,
+            "running": False,
+            "source": url,
+        }
+    ]
 
 
 def workflow_problems() -> list[dict]:
@@ -65,12 +125,51 @@ def public_detail(result: dict) -> str | None:
             "Official election returns could not be checked, or changed in a way "
             "that needs review; the published returns stay in place."
         )
+    calendar_url = {
+        "candidate-regular-calendar": CALENDAR_URL,
+        "candidate-special-calendar": SPECIAL_CALENDAR_URL,
+    }.get(source)
+    if calendar_url and status in {"unavailable", "review_required"}:
+        link = f"[Secretary of State calendar]({calendar_url})"
+        if status == "unavailable":
+            return f"The election calendar could not be checked. {link}."
+        dates = set()
+        for item in (result.get("evidence") or {}).get("review_elections", []):
+            raw = item.get("date") if isinstance(item, dict) else None
+            try:
+                day = date.fromisoformat(raw)
+            except (TypeError, ValueError):
+                continue
+            dates.add(day)
+        dates_text = ", ".join(
+            f"{day:%B} {day.day}, {day.year}" for day in sorted(dates)
+        )
+        return f"Review candidate lookup coverage for the state Legislature election dates {dates_text or 'listed'}. {link}."
     if status == "unavailable":
         return (
             "The official source could not be checked; retrying keeps the held records."
         )
     if status != "review_required":
         return None
+    if source == "campaign-publication":
+        return (
+            "No matched public filing and figures confirmed since 8 a.m. Central. "
+            "Check the Board and the release check separately."
+        )
+    if source == "expected-campaign-release":
+        return (
+            "No verified copy of the expected campaign report release is in our "
+            "current records. Check the Board's public files and our latest accepted copy."
+        )
+    if source == "expected-campaign-totals":
+        return (
+            "A filed report is in our current copy, but no matching totals for its "
+            "period were confirmed since the release. Check the Board and the totals import."
+        )
+    if source == "campaign-calendar":
+        return (
+            "Check the next campaign calendar before relying on future release alerts."
+        )
     if source == "campaign-totals-catch-up":
         return (
             "The Board's summary has covered a later period than our published "
@@ -78,9 +177,9 @@ def public_detail(result: dict) -> str | None:
             "refresh has not caught up."
         )
     if source in ("district-map-house", "district-map-senate"):
-        return "Official map bytes changed; compare geometry before importing."
+        return "The official map could not be matched to the reviewed source. Review district data before importing."
     if source == "candidate-ballot":
-        return "Review the next official election mapping; the approved election is approaching or has ended."
+        return "Review the official ballot mapping for the scheduled election."
     if source == "zip-state-reference":
         return "Review the next HUD ZIP workbook; its availability has not been established."
     return "Official source changes need review before publication."
@@ -92,9 +191,64 @@ def _years(values) -> str:
     )
 
 
-def finding_lines(finding: dict) -> list[str]:
+def _is_vote_review_stage(stage, status):
+    name = stage.get("stage")
+    if name not in ("roll call review", "bill sweep", "bill discovery"):
+        return False
+    return stage.get("status") == "review_required" or (
+        "status" not in stage
+        and (name == "roll call review" or status == "review_required")
+    )
+
+
+def _roll_calls(finding):
+    calls = {}
+    items = finding.get("rejected_roll_calls")
+    for item in items if isinstance(items, list) else []:
+        if isinstance(item, dict) and (identity := roll_call_identity(item)):
+            check = item.get("check")
+            if isinstance(check, str) and _CHECK.fullmatch(check):
+                calls[identity] = check
+    return calls
+
+
+def _review_overflow(finding):
+    value = finding.get("roll_call_review_overflow")
+    return (
+        value
+        if isinstance(value, str) and re.fullmatch("[a-f0-9]{16}", value)
+        else None
+    )
+
+
+def _roll_call_lines(calls, *, overflow=False):
+    if not calls and not overflow:
+        return []
+    count = len(calls)
+    if overflow:
+        title = (
+            f"At least {count} roll calls need review"
+            if count
+            else "Roll calls need review"
+        )
+    else:
+        title = (
+            "1 roll call needs review"
+            if count == 1
+            else f"{count} roll calls need review"
+        )
+    lines = [f"  - {title}."]
+    lines.extend(f"    - {check}" for check in sorted(calls.values())[:12])
+    return lines
+
+
+def finding_lines(finding: dict, *, status=None, include_roll_calls=True) -> list[str]:
     """Code-owned facts from a structured finding, checked before they are printed."""
     lines = []
+    bill_review = False
+    status = status or finding.get("status")
+    calls = _roll_calls(finding)
+    typed = "rejected_roll_calls" in finding
     for stage in finding.get("stages", [])[:8]:
         name = str(stage.get("stage", ""))
         if not _CHECK.fullmatch(name):
@@ -105,7 +259,13 @@ def finding_lines(finding: dict) -> list[str]:
             for c in stage.get("affected_committees", [])
             if _REGISTRATION.fullmatch(str(c))
         ]
-        line = f"  - Stage **{name}** did not finish"
+        if _is_vote_review_stage(stage, status):
+            if typed:
+                continue  # The specific roll calls are listed once below.
+            bill_review = name in ("bill sweep", "bill discovery")
+            line = "  - Roll calls need review"
+        else:
+            line = f"  - Stage **{name}** did not finish"
         if checks:
             line += ": " + ", ".join(f"`{c}`" for c in checks[:6])
         if committees:
@@ -125,32 +285,114 @@ def finding_lines(finding: dict) -> list[str]:
     if type(unmatched) is int and unmatched > 0:
         lines.append(
             f"  - {unmatched} official roll call(s) matched no House vote page or "
-            "Senate journal, so their bills show no recorded vote."
+            "Senate journal. Those roll calls remain unrecorded."
         )
     corrections = finding.get("corrections")
     rejected = corrections.get("rejected") if isinstance(corrections, dict) else None
-    if type(rejected) is int and rejected > 0:
+    if typed:
+        unidentified = finding.get("bills_with_unidentified_roll_calls") or []
+        if unidentified:
+            checks = sorted(
+                {
+                    item["check"]
+                    for item in unidentified
+                    if isinstance(item, dict)
+                    and _CHECK.fullmatch(str(item.get("check", "")))
+                }
+            )
+            lines.append(
+                "  - Some bills have disputed votes without a recorded roll-call identity."
+            )
+            lines.extend(f"    - {check}" for check in checks[:12])
+        if include_roll_calls:
+            lines.extend(
+                _roll_call_lines(calls, overflow=bool(_review_overflow(finding)))
+            )
+    elif type(rejected) is int and rejected > 0 and bill_review:
+        unit = "bill has" if rejected == 1 else "bills have"
+        lines.append(
+            f"  - {rejected} {unit} disputed votes. Saved votes stay unchanged until checked."
+        )
+    elif type(rejected) is int and rejected > 0:
         lines.append(
             f"  - {rejected} saved roll call(s) no longer match the official record "
             "and were kept unchanged until a person checks them."
         )
+    service_end = finding.get("needs_review")
+    if isinstance(service_end, dict):
+        check_failed = service_end.get("service_end_failed")
+        if type(check_failed) is int and check_failed == 1:
+            lines.append("  - The service-end check could not finish.")
+        for key, label in (
+            (
+                "service_end_fetch_errors",
+                "could not be checked because a Library record was unreadable",
+            ),
+            (
+                "service_end_no_single_match",
+                "had no unique ending term, which can include a continuing Senate term",
+            ),
+            ("service_end_no_exact_end", "had no exact end date in the Library record"),
+        ):
+            count = service_end.get(key)
+            if type(count) is int and count > 0:
+                lines.append(f"  - Service periods that {label}: {count}.")
     return lines
 
 
 def problem_keys(problems: list[dict]) -> list[str]:
-    """1 key per problem and reason: the same problem repeating keeps its key."""
-    keys = []
+    """Use the same key for one disputed roll call, regardless of which job saw it."""
+    keys = set()
     for row in problems:
         finding = row.get("finding") or {}
-        reasons = [str(finding.get("finding_key") or "")] + sorted(
+        calls = _roll_calls(finding)
+        overflow = _review_overflow(finding)
+        keys.update(
+            "roll-call-review:" + hashlib.sha256(identity.encode()).hexdigest()[:16]
+            for identity in calls
+        )
+        if overflow:
+            keys.add(f"roll-call-review:more:{overflow}")
+        other_stages = [
+            stage
+            for stage in finding.get("stages", [])
+            if not _is_vote_review_stage(stage, row["status"])
+        ]
+        missing = finding.get("missing") or {}
+        missing_checks = [
+            key
+            for key in ("no_source_match", "ambiguous_or_missing_names")
+            if missing.get(key)
+        ]
+        has_review = bool(calls or overflow)
+        if (
+            has_review
+            and row["status"] == "review_required"
+            and not row["overdue"]
+            and not (
+                other_stages
+                or missing_checks
+                or finding.get("results")
+                or finding.get("bills_with_unidentified_roll_calls")
+            )
+        ):
+            continue
+        reasons = sorted(
             str(r.get("finding_key") or r.get("source") or "")
             for r in finding.get("results", [])
         )
-        # Hashed, because a finding key can be private evidence; the job name stays
-        # readable so the notice can say which job is new.
+        if has_review:
+            # Separate genuine collection failures and other missing roll calls
+            # from the review keys, so a new failure still gets announced.
+            reasons.extend(
+                sorted(json.dumps(stage, sort_keys=True) for stage in other_stages)
+            )
+            reasons.extend(missing_checks)
+        else:
+            reasons.append(str(finding.get("finding_key") or ""))
         reason = hashlib.sha256("|".join(reasons).encode()).hexdigest()[:12]
-        keys.append(f"{row['name']}:{row['status']}:{reason}")
-    return sorted(set(keys))
+        keys.add(f"{row['name']}:{row['status']}:{reason}")
+    return sorted(keys)
 
 
 def recent_mentions(body: str | None, now: datetime) -> dict[str, str]:
@@ -214,6 +456,8 @@ def packet(report: list[dict]) -> tuple[str, str, bool]:
         or (row["overdue"] and not row["running"])
     ]
     stable = []
+    review_checks = {}
+    review_overflow = set()
     lines = [
         "Net: These public-record updates need attention; previously accepted records remain available.",
         "",
@@ -240,7 +484,30 @@ def packet(report: list[dict]) -> tuple[str, str, bool]:
         for result in finding.get("results", []):
             if detail := public_detail(result):
                 lines.append(f"  - {detail}")
-        lines.extend(finding_lines(finding))
+        for identity, check in _roll_calls(finding).items():
+            review_checks.setdefault(identity, check)
+        if overflow := _review_overflow(finding):
+            review_overflow.add(overflow)
+        lines.extend(
+            finding_lines(finding, status=row["status"], include_roll_calls=False)
+        )
+        if row["name"] == "campaign-discovery" and isinstance(
+            unread := finding.get("unread_lists"), dict
+        ):
+            from alethical.pipeline.campaign_finance_refresh import LIST_ACTIONS
+
+            missing = [name for name in LIST_ACTIONS if name in unread]
+            if missing:
+                lines.append(
+                    "  - Could not read these Board lists at the last reported check: "
+                    + ", ".join(missing)
+                    + ". This does not mean no reports were filed."
+                )
+        if row["name"] == "record-monitor-unavailable":
+            lines.append(
+                "  - Check the hosted API and recent collection starts. The independent "
+                "monitor could not confirm that the shared updater is working."
+            )
         if (
             row["name"] == "donor-proof-preparation"
             and row["status"] == "review_required"
@@ -273,6 +540,16 @@ def packet(report: list[dict]) -> tuple[str, str, bool]:
             )
             if years:
                 lines.append(f"  - {label}: {', '.join(map(str, years))}.")
+    if review_checks or review_overflow:
+        # These findings belong to several checks, never to the last job.
+        lines.extend(["", "## Roll calls", ""])
+        lines.extend(
+            line.removeprefix("  ")
+            for line in _roll_call_lines(review_checks, overflow=bool(review_overflow))
+        )
+        stable.append(
+            ("roll-call-review", sorted(review_checks.items()), sorted(review_overflow))
+        )
     fingerprint = hashlib.sha256(
         json.dumps(stable, sort_keys=True).encode()
     ).hexdigest()
@@ -319,7 +596,9 @@ def main():
                     "source": f"https://github.com/{REPO}/actions/workflows/source-record-refresh.yml",
                 }
             ]
-        body, fingerprint, open_needed = packet(rows + workflow_problems())
+        body, fingerprint, open_needed = packet(
+            rows + workflow_problems() + monitor_problems()
+        )
         # Exact marker proves ownership; a matching title alone is not permission
         # to edit an unrelated person's issue.
         issues = json.loads(

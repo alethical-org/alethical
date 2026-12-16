@@ -8,6 +8,8 @@ Source scopes and cross-class assignments are documented in
 """
 
 TRANSCRIBED_ON = "2026-09-13"
+#: Rows read on another day than ``TRANSCRIBED_ON``, by PDF filename.
+TRANSCRIBED_ON_BY_FILE = {"2027_general_disclosure_calendar.pdf": "2026-12-15"}
 
 # (year, calendar key, PDF filename, SHA-256, covered filing offices, reports)
 TRANSCRIPTIONS = (
@@ -753,6 +755,29 @@ TRANSCRIPTIONS = (
                 "2025-01-01",
                 "2025-12-31",
                 "2026-02-02",
+                None,
+            ),
+        ),
+    ),
+    (
+        2027,
+        "candidate_not_filing_for_office",
+        "2027_general_disclosure_calendar.pdf",
+        "6d1a8cbe3d67bb56f3d9bcca7b86a3dd743f0b7d19b2ef3cd1c4e895cc796697",
+        (),
+        (
+            (
+                "2026 year-end report of receipts and expenditures",
+                "2026-01-01",
+                "2026-12-31",
+                "2027-02-01",
+                None,
+            ),
+            (
+                "2027 year-end report of receipts and expenditures",
+                "2027-01-01",
+                "2027-12-31",
+                "2028-01-31",
                 None,
             ),
         ),

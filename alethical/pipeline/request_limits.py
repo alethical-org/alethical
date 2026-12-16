@@ -50,6 +50,10 @@ class DatabaseRequestLimiter:
         hostname = (urlsplit(url).hostname or "").lower().removeprefix("www.")
         if not hostname:
             raise ValueError("A source request must have a hostname")
+        # The Senate moved from senate.mn to mnsenate.gov and redirects the old
+        # host to the new one; both are 1 service with 1 budget.
+        if hostname == "mnsenate.gov" or hostname.endswith(".mnsenate.gov"):
+            return "senate.mn"
         # A source's API and website share its public service budget.
         for domain in (
             "revisor.mn.gov",
@@ -169,10 +173,15 @@ class RateLimitedSession:
             url = destination
         raise requests.TooManyRedirects("Source exceeded 10 redirects")
 
-    def post(self, url: str, **kwargs: Any) -> requests.Response:
+    def post(
+        self, url: str, *, deadline: float | None = None, **kwargs: Any
+    ) -> requests.Response:
         # CFB's directory and catalogue use POST; reserve the same host budget
         # as notice GETs and honor its busy response before any other source job.
-        self.limiter.wait(url)
+        if deadline is None:
+            self.limiter.wait(url)
+        else:
+            self.limiter.wait(url, deadline=deadline)
         response = self.session.post(url, allow_redirects=False, **kwargs)
         if response.status_code in {429, 503}:
             self.limiter.defer(

@@ -71,6 +71,7 @@ import {
   stageLabel,
   statusLabel,
 } from './billDetail';
+import { billDetailHeading, hasCurrentSummary, SUMMARY_UNAVAILABLE_LABEL } from './billHeadline';
 import { citationSectionHref, citationsForRenderedText, renderedTextVersion } from './billText';
 import type { CommitteeConfirmation, MoneyFilingsFeed } from '../data/types';
 import { CONFIRMATION_UNAVAILABLE_LINE } from './committeeConfirmation';
@@ -345,12 +346,6 @@ import { LINK_ARROW_PATH, LINK_ARROW_STROKE_WIDTH, LINK_ARROW_VIEW_BOX } from '.
  * (`plainKeyPoints`, `stageLabel`, `chiefAuthor`, `partyFull`, …) rather than
  * from anything written for this file, and why `pageSnapshot.test.ts` renders
  * the real components and asserts each line appears in what they produce.
- *
- * One deliberate exception, and it says less rather than more: a bill with no
- * plain-language short title is headed by its number alone. The app's own
- * heading falls back to the bill's statutory title, which is a paragraph of
- * legal cross-references that `.claude/rules/grounded-answers.md` rule 10 keeps
- * off the page.
  */
 
 export interface SnapshotFact {
@@ -367,6 +362,7 @@ export interface SnapshotLink {
 export interface SnapshotRecordLink extends SnapshotLink {
   /** A second text run the app also draws, such as a bill title or district. */
   detail?: string;
+  sourceLink?: SnapshotLink;
 }
 
 export interface PageSnapshot {
@@ -419,6 +415,7 @@ export interface SnapshotSectionItem {
   detail?: string;
   /** Absent when the record cannot identify one safe destination. */
   href?: string;
+  sourceLink?: SnapshotLink;
 }
 
 /**
@@ -543,7 +540,10 @@ export function findMyLegislatorPageSnapshot(): PageSnapshot {
 
 export interface BillDirectorySnapshotSource {
   id: string;
-  ai_analysis?: { short_title?: string | null } | null;
+  ai_analysis?: { short_title?: string | null; summary?: string | null } | null;
+  description?: string | null;
+  official_url?: string | null;
+  summary_available?: boolean;
   current_status?: string | null;
   status_key?: string | null;
   session?: {
@@ -564,16 +564,27 @@ function billDirectoryRecord(bill: BillDirectorySnapshotSource): SnapshotRecordL
         yearEnd: session.year_end ?? undefined,
       })
     : '';
+  const shortTitle = clean(bill.ai_analysis?.short_title);
+  const summaryAvailable =
+    bill.summary_available ?? Boolean(clean(bill.ai_analysis?.summary) || shortTitle);
+  const officialUrl = summaryAvailable
+    ? undefined
+    : billOverviewUrl(bill.official_url ?? undefined);
   return {
     label: billNumberFromId(bill.id),
     detail: [
-      clean(bill.ai_analysis?.short_title) ||
+      shortTitle ||
+        clean(bill.description) ||
         stageLabel(statusLabel(bill.status_key, bill.current_status)),
+      summaryAvailable ? '' : SUMMARY_UNAVAILABLE_LABEL,
       sessionLabel,
     ]
       .filter(Boolean)
       .join(' · '),
     href: `/bills/${encodeURIComponent(bill.id)}`,
+    ...(officialUrl && /^https?:\/\//i.test(officialUrl)
+      ? { sourceLink: { href: officialUrl, label: 'Official bill page' } }
+      : {}),
   };
 }
 
@@ -703,10 +714,14 @@ function sponsorChamber(value: string | null | undefined): 'House' | 'Senate' | 
 
 export function billPageSnapshot(bill: BillSnapshotSource): PageSnapshot {
   const identifier = billNumberFromId(bill.id);
-  const shortTitle = clean(bill.ai_analysis?.short_title);
+  const aiAnalysis = {
+    shortTitle: bill.ai_analysis?.short_title,
+    summary: bill.ai_analysis?.summary,
+  };
+  const analysis = hasCurrentSummary({ aiAnalysis }) ? bill.ai_analysis : null;
   const eyebrow = bienniumEyebrow(bill.id, bill.session?.name ?? undefined);
-  const keyPoints = plainKeyPoints(bill.ai_analysis?.key_points ?? undefined);
-  const summary = plainBillSummary(bill.ai_analysis?.summary ?? null);
+  const keyPoints = plainKeyPoints(analysis?.key_points ?? undefined);
+  const summary = plainBillSummary(analysis?.summary ?? null);
   const officialDescription = bill.description?.trim() ? bill.description : '';
   const usesOfficialDescription = !keyPoints.length && !summary && !!officialDescription;
 
@@ -720,7 +735,7 @@ export function billPageSnapshot(bill: BillSnapshotSource): PageSnapshot {
   const authorName = author ? authorNameOnly(author.name) : '';
 
   const overview = billOverviewUrl(bill.official_url ?? undefined);
-  const served: Citation[] = (bill.ai_analysis?.citations ?? [])
+  const served: Citation[] = (analysis?.citations ?? [])
     .filter((citation) => clean(citation.label).length > 0)
     .map((citation, index) => ({
       id: clean(citation.id) || `citation-${index}`,
@@ -750,7 +765,7 @@ export function billPageSnapshot(bill: BillSnapshotSource): PageSnapshot {
   });
 
   return {
-    heading: shortTitle || identifier,
+    heading: billDetailHeading({ identifier, officialDescription, aiAnalysis }),
     subheading: [identifier, eyebrow].filter(Boolean).join(' · '),
     bodyHeading: keyPoints.length
       ? 'Key points'
@@ -3004,6 +3019,12 @@ function renderHomeSnapshot(snapshot: PageSnapshot): string {
   ].join('');
 }
 
+function renderRecordSourceLink(link?: SnapshotLink): string {
+  return link
+    ? `<a class="ps-record-detail" href="${escapeHtml(link.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.label)}</a>`
+    : '';
+}
+
 /**
  * The snapshot as HTML. Every value is escaped: 10,471 AI-written summaries are
  * 10,471 chances for one stray character to break the markup.
@@ -3069,9 +3090,9 @@ export function renderPageSnapshot(snapshot: PageSnapshot): string {
             .map((item) =>
               item.href
                 ? item.detail
-                  ? `<li><a href="${escapeHtml(item.href)}"><span class="ps-record-label">${escapeHtml(item.label)}</span><span class="ps-record-detail">${escapeHtml(item.detail)}</span></a></li>`
-                  : `<li><a href="${escapeHtml(item.href)}">${escapeHtml(item.label)}</a></li>`
-                : `<li>${escapeHtml(item.label)}${item.detail ? `<span class="ps-record-detail">${escapeHtml(item.detail)}</span>` : ''}</li>`,
+                  ? `<li><a href="${escapeHtml(item.href)}"><span class="ps-record-label">${escapeHtml(item.label)}</span><span class="ps-record-detail">${escapeHtml(item.detail)}</span></a>${renderRecordSourceLink(item.sourceLink)}</li>`
+                  : `<li><a href="${escapeHtml(item.href)}">${escapeHtml(item.label)}</a>${renderRecordSourceLink(item.sourceLink)}</li>`
+                : `<li>${escapeHtml(item.label)}${item.detail ? `<span class="ps-record-detail">${escapeHtml(item.detail)}</span>` : ''}${renderRecordSourceLink(item.sourceLink)}</li>`,
             )
             .join('')}</ul>`
         : '';
@@ -3105,7 +3126,7 @@ export function renderPageSnapshot(snapshot: PageSnapshot): string {
     ? `<ol class="ps-records">${snapshot.records
         .map(
           (record) =>
-            `<li><a href="${escapeHtml(record.href)}"><span class="ps-record-label">${escapeHtml(record.label)}</span>${record.detail ? `<span class="ps-record-detail">${escapeHtml(record.detail)}</span>` : ''}</a></li>`,
+            `<li><a href="${escapeHtml(record.href)}"><span class="ps-record-label">${escapeHtml(record.label)}</span>${record.detail ? `<span class="ps-record-detail">${escapeHtml(record.detail)}</span>` : ''}</a>${renderRecordSourceLink(record.sourceLink)}</li>`,
         )
         .join('')}</ol>`
     : '';

@@ -89,7 +89,13 @@ def capture_baseline(db, store) -> dict:
                 fetch_started_at=source.fetch_started_at,
                 fetch_completed_at=source.fetch_completed_at,
             )
-            filings.rebuild_run_from_retained_archive(db, run, source, store, temp)
+            # This is the named, already-published archive. Older snapshots
+            # hashed the termination dates before the source names were added.
+            # Verify the archived bytes and reproduce the exact stored hash,
+            # just as for an explicit replay. New collection stays strict.
+            filings.rebuild_run_from_retained_archive(
+                db, run, source, store, temp, allow_legacy_hash=True
+            )
             archives.append(
                 {
                     "snapshot_id": str(source.id),

@@ -163,8 +163,19 @@ def test_no_historical_reports_is_not_proof_that_a_committee_existed_off_ballot(
 
 
 def test_a_future_calendar_is_missing_not_a_repeated_annual_schedule():
-    answer = historical(2027, catalogued=[])
+    answer = historical(2028, catalogued=[])
     assert answer.unknown_because is UnknownBecause.calendar_not_transcribed
+
+
+def test_the_2027_calendar_gives_both_year_end_reports_from_its_own_pdf():
+    """Read from the Board's 2027 PDF on 15 December 2026, not carried from 2025."""
+    entries = CALENDARS[(CalendarKey.candidate_not_filing_for_office, 2027)]
+    assert [(e.period_end, e.due_date) for e in entries] == [
+        (date(2026, 12, 31), date(2027, 2, 1)),
+        (date(2027, 12, 31), date(2028, 1, 31)),
+    ]
+    source = CALENDAR_SOURCES[(CalendarKey.candidate_not_filing_for_office, 2027)]
+    assert source["transcribed_on"] == date(2026, 12, 15)
 
 
 @pytest.mark.parametrize(

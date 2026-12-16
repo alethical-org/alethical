@@ -14,12 +14,49 @@ cooldown after acceptance. Failed requests retry after 5 minutes. A worker crash
 can leave an ambiguous dispatch, so collection leases must also reject overlap.
 An active source or shared collection lane is not dispatched again. A completed
 collector turn acknowledges its dispatch: when it is due again, its next bounded
-turn can start on the next wake without the queued-request cooldown. An accepted
-request with no collector completion keeps the full cooldown.
+turn can start on the next wake without the queued-request cooldown.
+A worker that confirms it skipped its own named request at the deadline or
+claim check shortens that request’s wait to 1 minute. It can then compete for
+the next free turn. This does not move the source deadline or take a busy lane.
+A missing or different run ID, a rerun, an active dispatch claim or a worker
+that never reports back leaves the original wait in place.
+
+**Worker setup.** Checks such as notices and campaign reports use the
+project libraries directly. Bill, vote, roster and election results checks
+use Ubuntu’s PDF tools. FCC collection also uses text recognition. Both
+workflows use [the same installer](../../scripts/install_source_document_tools.sh)
+and skip package setup when the tools work. Otherwise they use only the
+runner’s signed Ubuntu package list. Unrelated software servers
+cannot block that step. A failed Ubuntu update or install stops the affected
+check before it writes records. Check the worker log when a request has no
+collection start.
 
 Dispatch rows retain only outcome, times and the optional GitHub run ID. They
 never advance source-copy dates, successful collection dates or publication.
 Credentials, HTTP response bodies and exception messages are not retained.
+
+## Queue a named App request once
+
+The first automatic dispatch of a listed job on `main` skips the separate plan
+runner. The collect runner validates the exact job name, family switch,
+deadline, pending work and job and source leases. The dispatcher still picks
+one job per shared source by priority. A legislative job that already won a
+turn keeps it if another job comes due while it waits in GitHub. Actual
+collection still requires the exclusive source lease. Other lanes retain
+their priority checks at collection, including filing-day releases. A request
+that is no longer due skips collection and still checks health.
+
+The workflow identifies the App by its GitHub actor ID `347571867`. Its list of
+direct jobs includes the filing-day check and the reviewed 2027 bill jobs. Other
+names, FCC, the hourly schedule, manual requests, verification turns and reruns
+keep the plan job. FCC keeps its existing artifact and issue report. The
+production environment and job permissions stay scoped to `main`.
+
+Before this change, the notices dispatch on December 15, 2026, waited 4m 28s for the
+plan runner, ran the plan for 23s, and then waited another 9m 16s for the collect
+runner. A direct dispatch removes the plan runner and its queue wait. GitHub
+still queues the collect runner, so the time saved varies.
+[Notices dispatch timing](https://github.com/alethical-org/alethical/actions/runs/49683059991)
 
 ## Dedicated GitHub App
 
@@ -105,6 +142,25 @@ legacy clocks resume without changing records. Preserve unfinished source signal
 leases, exact-input check progress and previous good releases. Other families keep
 running. No migration, credential, switch or source job is activated by these docs.
 
+## Heavy bill filing days
+
+Both the recent and backdated checks keep disputed roll calls across turns.
+At the end of the window they identify the affected bills for review. An
+unreadable source still fails the turn and stays due for retry.
+
+When the Legislature returns 500 results for a date range, split it into shorter
+ranges. If 1 chamber still reaches the cap on 1 day, keep the dated check open
+and make a full inventory due. A pass that started before that request cannot
+clear it. Finish the saved inventory, then read a fresh one even if individual
+bills or votes still need another try. Session jobs change at Minnesota midnight.
+
+The [1,000-bill rehearsal](../../alethical/tests/test_local_bill_burst_rehearsal.py)
+uses simulated responses and a temporary database. The dated path needed 41
+turns. A separate full pass finished in 21 turns, including recovery after a
+worker stopped. At the shared half-second spacing, 2 reads per bill alone take
+at least 16 minutes 40 seconds for 1,000 bills. Queues, other reads and retries
+add time. Check actual publication and reader times before reporting a delay.
+
 ## Checks
 
 Focused tests cover fixed target and token scope, simultaneous claims, accepted
@@ -131,13 +187,35 @@ leads. Only the Board's effective original and a checked Schedule B2B establish 
 purchase. Other party units and years can remain uncovered.
 
 For each selected payer-year, the collector reads the Board's full report register,
-including regular and special reports. It fetches at most 2 missing current
-editions per payer-year, rotates missing report periods and skips already indexed
-editions. A new amendment takes precedence as soon as the register identifies it.
+including regular and special reports. It fetches at most 2 current editions
+per payer-year, rotating missing posted editions and open rechecks. A period
+without an effective edition stays visible while posted editions get the download
+turn. An independent release clears obsolete pending periods once the current
+editions are verified in the index. The collector skips other indexed editions.
+A new amendment takes precedence as soon as the register identifies it.
 An unavailable or unreadable replacement stays missing. Its predecessor remains
 available by its original citation. A change under the same amendment number can
 be checked with an explicit, separately scoped `index_party_approved_spending.py
 --recheck` run.
+
+A failed recheck keeps the published filing and its citation. The private
+`cf_refresh_state` entry keyed by `party-approved-recheck:<filing ID>` records
+the check time, batch, received file hash when available and reason. No PDF
+means the source was unavailable. A different file failing validation says
+nothing about the published bytes. The same file failing validation requires
+review of the held report and the reader. It does not establish a filing error.
+A later outage keeps both the rejected original and replacement findings,
+including the file hashes and reasons. A response matching an older
+retained version of the same amendment also stays open for review. It cannot
+confirm the newer version or automatically switch the published version back.
+
+Open checks keep the party stage in failure even when another payer is checked.
+The daily turn retries flagged current editions within its normal limits. For
+a superseded amendment, compare the retained filing with the original and run
+the indexer with the exact payer, year and period plus `--history --recheck`
+and `--apply` under the normal operating rules. A successful check records the
+accepted filing ID and closes the finding for that edition. A different
+amendment or a catalogue check alone cannot close it.
 
 The existing Board host throttle covers every request and retry. The turn stops
 at 12 requests, 90 seconds or 8 MiB of decoded response bodies (the final
@@ -148,6 +226,15 @@ A party-only source failure returns exit 77 and retains the failed-stage finding
 for the next daily turn. It does not trigger an early repeat of the full campaign
 payment downloads. An independent failure collecting those payments or totals
 retains the existing campaign backoff.
+An itemized purchase must have a named vendor and a beneficiary in the same
+open group. A printed subtotal must match that group’s rows and closes the
+group. A city, state and ZIP directly beneath a committee or vendor can be
+part of its address but cannot identify a vendor. A blank vendor, unexplained
+amount, conflicting summary or mismatched amendment leaves that edition out.
+A missing amount is never zero. Itemized and any non-itemized figures must
+agree with each printed schedule total and the summary when present. A failed
+support schedule leaves verified purchases intact. A damaged PDF stays due
+while other reports in the turn can still be checked.
 A known missing edition stays recorded until a later check resolves it. Ordinary
 work beyond the per-turn allowance waits for the next daily turn.
 

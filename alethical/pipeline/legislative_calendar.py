@@ -31,8 +31,33 @@ REVIEWED_SITTINGS = (
 )
 
 
+EARLY_LOOKAHEAD = timedelta(days=30)
+
+
+def preopening_window(
+    session_code: str, now: date, *, include_opening_day: bool = False
+) -> bool:
+    """Watch a mapped regular legislature before its first sitting, never a guessed code."""
+    for sitting in REVIEWED_SITTINGS:
+        if sitting.session_code == session_code and not sitting.special:
+            definition = session_definition(session_code)
+            if (
+                definition.session_type == "regular"
+                and definition.start_date.date() == sitting.start
+                and sitting.start - EARLY_LOOKAHEAD <= now
+                and (
+                    now < sitting.start
+                    or (include_opening_day and now == sitting.start)
+                )
+            ):
+                return True
+    return False
+
+
 def session_refresh_interval(session_code: str, now: date) -> timedelta:
     definition = session_definition(session_code)
+    if preopening_window(session_code, now):
+        return timedelta(minutes=15)
     # Either yearly regular discovery code returns the whole biennium, so both
     # aliases share its clock. The scheduler selects only 1 job for their slug.
     intervals = [

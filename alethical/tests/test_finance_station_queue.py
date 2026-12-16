@@ -13,6 +13,7 @@ from alethical.tests.finance_fixtures import finance_api, finance_db  # noqa: F4
 from alethical.tests.test_finance_media_buys import (  # noqa: F401
     BASE,
     held,
+    hyphenated_folder,
     listed,
     problems,
     source,
@@ -126,6 +127,28 @@ def test_queue_counts_current_version_suggestions_and_checked_elsewhere(
     assert empty["total"] == 0
     finance_api.headers.pop("Authorization")
     assert finance_api.get(f"{BASE}/queue").status_code == 401
+
+
+def test_editor_queue_finds_current_files_by_spaced_folder_name(
+    finance_api, hyphenated_folder
+):
+    def queue(query, **options):
+        result = finance_api.get(f"{BASE}/queue", params={"q": query, **options})
+        assert result.status_code == 200, result.text
+        return result.json()["data"]
+
+    exact = queue("lisa-demuth", station="kstp-tv")
+    assert exact["total"] == 2
+    assert {row["key"] for row in exact["rows"]} == {
+        hyphenated_folder["key"],
+        hyphenated_folder["second"],
+    }
+    spaced = queue("LiSa DeMuth", station="kstp-tv", offset=1, limit=1)
+    assert spaced["total"] == 2
+    assert spaced["rows"] == exact["rows"][1:]
+    assert spaced["q"] == "LiSa DeMuth"
+    assert queue("Lisa Denuth")["total"] == 0
+    assert queue("lisa demuth", station="kare")["total"] == 0
 
 
 def test_queue_folder_priority_ends_with_finance_withdrawal(finance_api, held, listed):

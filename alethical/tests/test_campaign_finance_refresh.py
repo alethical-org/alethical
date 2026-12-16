@@ -114,6 +114,115 @@ def test_a_failed_or_wrong_shaped_list_is_a_reading_error_never_a_change(
         assert readings[action].content_hash is None, action
 
 
+# The Board's own answer to ``action=grid_info`` on 15 December 2026, byte for byte,
+# while its 3 current-report views were broken (``docs/operations``: money Feb 2 notes).
+BOARD_VIEW_BROKEN = (
+    b"Problem with View_DW_DYN_CandidateReportFilers in campaign_finance_data"
+)
+
+
+@dataclass
+class BodyResponse:
+    """A response carrying raw bytes, as ``filings.post_form`` returns them."""
+
+    status_code: int = 200
+    body: bytes = b""
+
+    def json(self) -> Any:
+        try:
+            return json.loads(self.body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return None
+
+
+class ColumnQuestion:
+    """The column question's session: 1 ``post`` per list, recorded with its limit."""
+
+    def __init__(self, answers):
+        self.answers = answers
+        self.asked: list[tuple[str, Any]] = []
+
+    def post(self, url, data, timeout):
+        self.asked.append((data["data[action]"], timeout))
+        answer = self.answers[data["data[action]"]]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+@dataclass
+class ContentResponse:
+    status_code: int = 200
+    content: bytes = b""
+
+
+def test_a_list_the_board_says_is_broken_is_named_and_its_rows_are_not_asked(
+    monkeypatch, capsys
+) -> None:
+    """The real 15 December 2026 failure: a broken view answers grid_info in plain text."""
+    rows_asked: list[str] = []
+    info_ok = ContentResponse(200, json.dumps({"cols": {"A": "a"}}).encode())
+    question = ColumnQuestion(
+        {
+            "all-registered-candidates": info_ok,
+            "all-registered-ptus": requests_timeout(),
+            "all-registered-pcfs": ContentResponse(500),
+            "candidate-reports": ContentResponse(200, BOARD_VIEW_BROKEN),
+            "ptu-reports": ContentResponse(
+                200,
+                b"Problem with view_DW_DYN_PTUReportFilers in campaign_finance_data",
+            ),
+            # An empty answer to both questions: unreadable, not the Board's breakage.
+            "pcf-reports": ContentResponse(200, b""),
+        }
+    )
+    rows = {
+        "all-registered-candidates": BodyResponse(200, json.dumps(GRID).encode()),
+        "all-registered-ptus": BodyResponse(200, json.dumps(GRID).encode()),
+        "all-registered-pcfs": BodyResponse(200, json.dumps(GRID).encode()),
+        "pcf-reports": BodyResponse(200, b""),
+    }
+
+    def post_form(http, url, form):
+        rows_asked.append(form["data[action]"])
+        return rows[form["data[action]"]]
+
+    monkeypatch.setattr(refresh.filings, "post_form", post_form)
+    readings = {r.action: r for r in refresh.read_lists(question)}
+
+    broken = readings["candidate-reports"]
+    assert broken.board_broken and broken.content_hash is None
+    # Our words in the reading (it reaches the alert issue); the Board's in the log.
+    assert broken.error == "the Board says the database view behind this list is broken"
+    assert "View_DW_DYN_CandidateReportFilers" in capsys.readouterr().err
+    assert readings["ptu-reports"].board_broken
+    # A broken view's rows are never asked for: they cost up to 3 minutes of retries.
+    assert "candidate-reports" not in rows_asked and "ptu-reports" not in rows_asked
+    # 1 column question per list, each with the short limit, never retried.
+    assert sorted(a for a, _ in question.asked) == sorted(refresh.LIST_ACTIONS)
+    assert {t for _, t in question.asked} == {
+        refresh.BOARD_VIEW_QUESTION_TIMEOUT_SECONDS
+    }
+    # A timed-out or failed column question adds no failure: rows asked as before.
+    assert readings["all-registered-ptus"].error is None
+    assert readings["all-registered-pcfs"].error is None
+    empty = readings["pcf-reports"]
+    assert empty.error and not empty.board_broken and empty.content_hash is None
+
+
+def requests_timeout():
+    import requests
+
+    return requests.Timeout("read timed out after 10 seconds")
+
+
+def test_a_renamed_column_reads_as_a_changed_list_not_as_an_unreadable_one() -> None:
+    """A changed column starts a full checked refresh rather than hiding as a failure."""
+    renamed = {**GRID, "cols": ["RegisteredEntityID", "FullName", "TerminationDate"]}
+    assert refresh.grid_shape_error(renamed) is None
+    assert refresh.stable_hash(renamed) != refresh.stable_hash(GRID)
+
+
 def _readings(**hashes: str) -> list[refresh.ListReading]:
     return [
         refresh.ListReading(action, hashes.get(action, "same"), 2)
@@ -157,7 +266,7 @@ def test_an_unreadable_list_is_named_and_is_neither_a_change_nor_a_no_change() -
         "candidate-reports", None, None, "answered HTTP 500"
     )
     plan = refresh.plan_totals_refresh(
-        readings, handled, NOW - timedelta(days=1), now=NOW
+        readings, handled, NOW - timedelta(hours=6), now=NOW
     )
     assert not plan.totals_due
     assert plan.unreadable_lists == ["candidate-reports: answered HTTP 500"]
@@ -658,12 +767,63 @@ def test_a_changed_report_list_triggers_the_totals_and_a_payments_publish_rechec
     assert len(calls["recheck"]) == 1
 
 
+def test_report_outage_refreshes_totals_daily_without_accepting_missing_lists(
+    db, monkeypatch
+):
+    board = Board({})
+    _handled(db, board)
+    readings = board.readings()
+    for index in (3, 4, 5):
+        readings[index] = refresh.ListReading(
+            readings[index].action, None, None, "down"
+        )
+    monkeypatch.setattr(refresh, "read_lists", lambda http, base_url: readings)
+    before = refresh.state_get(db, "list:ptu-reports")
+    report, calls = _run(
+        db, totals=FakeTotals(unchanged=True), payments=FakePayments(no_change=True)
+    )
+    assert not report.ok
+    assert len(calls["totals"]) == 1
+    assert report.plan.changed_lists == []
+    assert "daily" in report.plan.reasons[0]
+    assert refresh.state_get(db, "list:ptu-reports") == before
+    assert refresh.state_get(db, refresh.LAST_FULL_REFRESH_KEY) == NOW.isoformat()
+    assert report.daily_retry_only
+    repeat, calls = _run(db, totals=FakeTotals(), payments=FakePayments(no_change=True))
+    assert not calls["totals"]
+    assert not repeat.ok and not repeat.daily_retry_only
+
+    _handled(db, board)
+    failed, _ = _run(
+        db,
+        totals=FakeTotals(blocked=[Check("rows", "missing")]),
+        payments=FakePayments(no_change=True),
+    )
+    assert not failed.daily_retry_only
+    assert refresh.state_get(db, refresh.LAST_FULL_REFRESH_KEY) != NOW.isoformat()
+    failed, _ = _run(
+        db,
+        totals=FakeTotals(unchanged=True),
+        payments=FakePayments(refusal="quarantined"),
+    )
+    assert not failed.daily_retry_only
+
+
+def test_failed_directory_alone_does_not_trigger_extra_totals():
+    readings = _readings()
+    readings[0] = refresh.ListReading(readings[0].action, None, None, "down")
+    handled = {action: "same" for action in refresh.LIST_ACTIONS}
+    assert not refresh.plan_totals_refresh(
+        readings, handled, NOW - timedelta(days=1), now=NOW
+    ).totals_due
+
+
 def test_an_unreadable_list_makes_the_run_incomplete_and_is_never_recorded(
     db, monkeypatch
 ) -> None:
     """(a) The run fails as incomplete; the payments half still runs."""
     board = Board({})
-    _handled(db, board)
+    _handled(db, board, last_full_days_ago=0)
     readings = board.readings()
     readings[3] = refresh.ListReading(
         "candidate-reports", None, None, "not a grid: got list"
@@ -1474,3 +1634,91 @@ def test_clearing_only_cli_isolated_action_and_busy_lease_failure(
             (stage, "skipped") in stages
             for stage in ("lists", "totals", "payments", "rechecks")
         )
+
+
+def test_the_quick_read_asks_each_list_once_with_a_limit_and_never_retries(
+    monkeypatch,
+) -> None:
+    """15 Dec 2026: the committee-report column question stalled past 30 seconds."""
+    import requests
+
+    calls: list[tuple[str, str, Any]] = []
+
+    class Http:
+        def post(self, url, data, timeout):
+            calls.append((data["data[action]"], data["action"], timeout))
+            if data["data[action]"] == "pcf-reports":
+                raise requests.Timeout("stalled")
+            if data["action"] == "grid_info":
+                return ContentResponse(200, b'{"cols": {}}')
+            return requests_response(json.dumps(GRID).encode())
+
+    monkeypatch.setattr(
+        refresh.filings,
+        "post_form",
+        lambda *a: pytest.fail("the quick read never uses the retrying post_form"),
+    )
+    readings = {r.action: r for r in refresh.read_lists(Http(), "https://x.test", 20)}
+    assert readings["pcf-reports"].error.startswith("not reachable")
+    assert not readings["pcf-reports"].board_broken
+    assert readings["candidate-reports"].content_hash
+    assert len(calls) == 12  # 1 column question and 1 row read per list
+    assert {t for _, kind, t in calls if kind == "grid_data"} == {20}
+
+
+def requests_response(body: bytes):
+    import requests
+
+    response = requests.Response()
+    response.status_code = 200
+    response._content = body
+    return response
+
+
+def test_report_outage_does_not_repeat_quarantined_full_reads_on_list_retries(
+    db, monkeypatch
+):
+    board = Board({})
+    _handled(db, board)
+    readings = board.readings()
+    readings[-1] = refresh.ListReading("ptu-reports", None, None, "down")
+    monkeypatch.setattr(refresh, "read_lists", lambda http, base_url: readings)
+    previous = refresh.state_get(db, refresh.LAST_FULL_REFRESH_KEY)
+    args = dict(
+        totals=FakeTotals(blocked=[Check("rows", "missing")]),
+        payments=FakePayments(no_change=True),
+    )
+    dry, calls = _run(db, dry_run=True, **args)
+    assert dry.plan.totals_due and not calls["totals"]
+    failed, calls = _run(db, **args)
+    assert not failed.ok and len(calls["totals"]) == 1
+    for _ in range(2):
+        retry, calls = _run(db, **args)
+        assert not retry.ok and not calls["totals"]
+        assert not retry.daily_retry_only
+        assert calls["payments"]
+    assert refresh.state_get(db, refresh.LAST_FULL_REFRESH_KEY) == previous
+    forced, calls = _run(db, force_totals=True, **args)
+    assert forced.plan.totals_due and len(calls["totals"]) == 1
+
+
+def test_report_retry_spacing_does_not_suppress_other_triggers():
+    readings = _readings()
+    readings[-1] = refresh.ListReading("ptu-reports", None, None, "down")
+    handled = {action: "same" for action in refresh.LIST_ACTIONS}
+
+    def due(hours=1, **kwargs):
+        return refresh.plan_totals_refresh(
+            readings,
+            handled,
+            NOW - timedelta(days=2),
+            now=NOW,
+            last_outage_attempt=NOW - timedelta(hours=hours),
+            **kwargs,
+        ).totals_due
+
+    assert not due(22) and due(23)
+    assert due(release="annual report")
+    assert due(catch_up={"detected_at": NOW.isoformat()})
+    handled[readings[0].action] = "changed"
+    assert due()

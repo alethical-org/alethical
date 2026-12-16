@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from copy import deepcopy
+from datetime import date
 import gzip
 import hashlib
 import importlib
@@ -20,7 +21,7 @@ from alethical.pipeline import lobbyist_evidence_publication as publication
 from alethical.pipeline.lobbyist_donor_proof import PROOF_VERSION, source_fingerprint
 from alethical.tests.test_campaign_finance_lists_and_search import _clear
 from alethical.tests.test_campaign_finance_report_document_store import MemoryStore
-from alethical.tests.test_lobbying_api import _payments
+from alethical.tests.test_lobbying_api import _clear_lobbying, _pair, _payments
 
 
 @pytest.fixture()
@@ -103,6 +104,85 @@ def test_prepare_recomputes_from_current_source_rows(db, tmp_path, monkeypatch):
     )
     assert result["contributions_snapshot_id"]
     assert result["filings_snapshot_id"]
+
+
+def test_preparation_includes_missing_number_leads_without_assigning_an_identity(db):
+    _pair(db)
+    try:
+        published = _payments(db)
+        source = published.contributions
+        for row_number, (recipient, kind, name, number, receipt_type) in enumerate(
+            [
+                ("91001", "Lobbyist", "Unknown Test Lobbyist", None, "Contribution"),
+                ("91002", "Individual", "  KOZAK,  Andrew  ", None, "Contribution"),
+                ("91003", "Individual", "Unrelated Test Name", None, "Contribution"),
+                ("91004", "Individual", "Kozak, Andrew", "42", "Contribution"),
+                ("91005", "Individual", "Kozak, Andrew", None, "Miscellaneous"),
+            ],
+            start=800000,
+        ):
+            db.add(
+                schema.CampaignFinanceContributionRow(
+                    snapshot_id=source.id,
+                    row_number=row_number,
+                    recipient_reg_num=recipient,
+                    contributor=name,
+                    contrib_reg_num=number,
+                    contrib_type=kind,
+                    receipt_type=receipt_type,
+                    amount=100,
+                    receipt_date=date(2025, 9, 1),
+                    year=2025,
+                    in_kind="No",
+                )
+            )
+            source.row_count += 1
+        db.commit()
+        _, _, rows, targets, _ = publication.source_context(db, [2025])
+        assert set(targets) == {
+            ("17868", 2025),
+            ("20006", 2025),
+            ("91001", 2025),
+            ("91002", 2025),
+        }
+        candidate_rows = [row for row in rows if row["row_number"] >= 800000]
+        assert {row["recipient_reg_num"] for row in candidate_rows} == {
+            "91001",
+            "91002",
+        }
+        assert all(row["contrib_reg_num"] is None for row in candidate_rows)
+    finally:
+        _clear_lobbying(db)
+
+
+def test_refresh_rechecks_previously_covered_recipient_even_after_source_removal(
+    db, tmp_path
+):
+    run = _run(db)
+    _publish(db, MemoryStore(), tmp_path, run)
+    gifts = schema.CampaignFinanceContributionRow
+    source = db.get(schema.CampaignFinanceSnapshot, run["contributions_snapshot_id"])
+    count = db.query(gifts).filter(gifts.recipient_reg_num == "20006").delete()
+    source.row_count -= count
+    db.commit()
+    _, _, rows, targets, _ = publication.source_context(db, [2025])
+    assert ("20006", 2025) in targets
+    assert not any(row["recipient_reg_num"] == "20006" for row in rows)
+    assert publication.source_context(db, [2024])[3] == []
+
+
+@pytest.mark.parametrize("year", [2021, 2026])
+def test_publication_keeps_historical_and_current_year_holds(
+    db, tmp_path, monkeypatch, year
+):
+    run = _run(db)
+    run["years"] = [year]
+    monkeypatch.setattr(publication, "last_completed_year", lambda: 2025, raising=False)
+    store = MemoryStore()
+    with pytest.raises(ValueError, match="choose_supported_completed_years"):
+        _publish(db, store, tmp_path, run)
+    assert _active(db) is None
+    assert store.uploads == []
 
 
 @pytest.mark.parametrize(

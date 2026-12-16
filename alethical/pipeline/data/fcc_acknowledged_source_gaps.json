@@ -1,0 +1,41 @@
+{
+  "about": "Exact FCC source gaps verified 2026-12-15. SHA-256 of facility ID, slash, file record ID. See docs/implementation/fcc-political-files.md before changing.",
+  "gaps": [
+    {
+      "key": "af9e34d177ba625f488b9d2eb3da9654cc7ad02c1d292b336685266e27ed7823",
+      "reason": "http_401"
+    },
+    {
+      "key": "ea6a7fbbda25dae225457eaa0011809911d1793f9ab4c30940353179732615c0",
+      "reason": "http_401"
+    },
+    {
+      "key": "4f40cd872de025e3eb8a2292c0a1dc0d07839507a8d6fe1d3ab1937569a9d1ae",
+      "reason": "http_401"
+    },
+    {
+      "key": "d8017e82f302db31fdbd93cb15b95020715aebc3518434ec3ef17f3c4af23234",
+      "reason": "http_401"
+    },
+    {
+      "key": "40f286f148ceebfe7903772031173eb218b81947631a21c839c23ad1f1d55ca8",
+      "reason": "no_public_link"
+    },
+    {
+      "key": "844e86c45ffca14df8aa43f200d44df37cf56caeae1b40f02217420b76c00dab",
+      "reason": "no_public_link"
+    },
+    {
+      "key": "bca5372e3486534b3ecb9b856151238fc012f03c3745e4b196d4703bc8640605",
+      "reason": "no_public_link"
+    },
+    {
+      "key": "c95bbbe74635a2a8209a4023024a24be5647b3a6fd1993b0fae974d69b9fdf1c",
+      "reason": "no_public_link"
+    },
+    {
+      "key": "7d70b8680577f9b94751b6ad209f5739e788b55d7e049db3671f803e4897ace0",
+      "reason": "no_public_link"
+    }
+  ]
+}

@@ -1,6 +1,7 @@
-"""Daily check of official election returns during each election's counting window.
+"""Check official election returns during each election's counting window.
 
-Each run downloads the published generation's official files again into a new
+Between full checks each vote file must match its strong tag or published
+hash. Otherwise the job downloads all the official files into a new
 folder, prepares them with the existing offline importer and compares the result
 with the published generation. Unchanged files do nothing. Changed files are
 staged and published through the existing compare-and-swap pointer, so the
@@ -26,7 +27,7 @@ import json
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -36,6 +37,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from alethical.db import models as m
+from alethical.pipeline import election_recheck
 from alethical.pipeline.election_comparison import ComparisonImportError
 from alethical.pipeline.election_source_capture import collect
 
@@ -56,11 +58,14 @@ MAX_SOURCE_BYTES = 100_000_000
 
 @dataclass(frozen=True)
 class ResultsWindow:
-    """One election whose published returns are rechecked once a day.
+    """One election whose published returns are rechecked while it is counted.
 
     ``checks_until`` is the last Minnesota calendar day of automatic checks. It
     covers the county and state canvasses, certification and the recount period
     in which the Secretary of State amends the official files.
+
+    ``canvass_date`` is a reviewed setting, entered from the official canvass
+    notice and never computed. Unknown (``None``) keeps hourly checks to the end.
     """
 
     election_id: str
@@ -68,6 +73,7 @@ class ResultsWindow:
     stage: str
     include_local: bool
     checks_until: date
+    canvass_date: date | None = None
 
     @property
     def election_key(self) -> str:
@@ -76,13 +82,29 @@ class ResultsWindow:
     def active(self, today: date) -> bool:
         return self.election_date <= today <= self.checks_until
 
+    def check_interval(self, today: date) -> timedelta:
+        """Every 15 minutes through 2 days after the election, then hourly through
+        the reviewed canvass date (to the window's end when unknown), then daily."""
+        if today <= self.election_date + timedelta(days=2):
+            return timedelta(minutes=15)
+        if self.canvass_date is None or today <= self.canvass_date:
+            return timedelta(hours=1)
+        return timedelta(days=1)
+
 
 WINDOWS: tuple[ResultsWindow, ...] = (
     # The results home page says the State Canvassing Board met on Thursday,
     # November 19, 2026 to certify state and federal results, and that recounted
     # results amend the official files afterwards. December 31 leaves room for
     # recounts requested after that canvass.
-    ResultsWindow("201", date(2026, 11, 3), "general", True, date(2026, 12, 31)),
+    ResultsWindow(
+        "201",
+        date(2026, 11, 3),
+        "general",
+        True,
+        date(2026, 12, 31),
+        canvass_date=date(2026, 11, 19),
+    ),
 )
 
 
@@ -343,6 +365,7 @@ def refresh_window(
     execute: bool,
     workdir: Path,
     download=collect,
+    prior_finding: dict | None = None,
     retained: Callable[[str], bytes] | None = None,
 ) -> dict:
     """Return one code-owned result; raise ``RefreshStop`` before any write."""
@@ -352,6 +375,20 @@ def refresh_window(
         raise RefreshStop("no_published_generation")
     requests = capture_manifest(published, window)
     context = _context_files(published, window)
+    held = {s["file"]: s for s in published.sources}
+    votes = [spec for spec in requests if spec["id"] not in context]
+    observed = None
+    if execute:
+        observed = election_recheck.confirm(
+            votes,
+            prior_finding,
+            window.election_key,
+            published.snapshot_id,
+            held,
+            MAX_SOURCE_BYTES,
+        )
+        if isinstance(observed, dict):
+            return observed
     capture_dir = workdir / "capture"
     inventory = download(requests, capture_dir, max_bytes=MAX_SOURCE_BYTES)
     receipts = {r["id"]: r for r in inventory["sources"]}
@@ -377,7 +414,9 @@ def refresh_window(
                 for name in vote_failures
             ],
         )
-    held = {s["file"]: s for s in published.sources}
+    if observed is not None and receipts[observed.name]["sha256"] != observed.digest:
+        # A second replica must not silently erase evidence of a new count.
+        raise RefreshStop("conflicting_vote_file", file=observed.name)
     changed = sorted(
         name
         for name in held
@@ -393,6 +432,8 @@ def refresh_window(
         "context_pages_retained": failed,
     }
     if not changed:
+        if evidence := election_recheck.validation(votes, receipts):
+            result["validation"] = evidence
         return {**result, "status": "unchanged"}
     # Both holds below matter only when there is something to publish.
     if published.newer_published:
@@ -502,6 +543,7 @@ def run(
     today: date | None = None,
     windows=WINDOWS,
     download=collect,
+    prior_finding: dict | None = None,
     retained: Callable[[str], bytes] | None = None,
 ) -> tuple[int, dict]:
     """Check every active window; return an exit code and a public-safe finding."""
@@ -519,6 +561,7 @@ def run(
                         execute=execute,
                         workdir=Path(directory),
                         download=download,
+                        prior_finding=prior_finding,
                         retained=retained,
                     )
                 )

@@ -120,6 +120,96 @@ def test_daily_turn_supersedes_edition_even_if_pdf_is_unavailable_then_retries(
     assert sorted(finance_db.scalars(select(ApprovedReport.amendment))) == [0, 3]
 
 
+def test_posted_edition_gets_a_turn_ahead_of_placeholders(finance_db, monkeypatch):
+    from dataclasses import replace
+
+    from alethical.pipeline.party_approved_index import record_catalogue
+
+    future = replace(ORIGINAL, report_type="A", amendment=None)
+    record_catalogue(
+        finance_db,
+        payer=ORIGINAL.payer,
+        year=ORIGINAL.year,
+        checked_at=NOW,
+        editions=[future, ORIGINAL],
+        batch=uuid4(),
+    )
+    finance_db.commit()
+    entries = [
+        CatalogueReport(
+            e.payer,
+            e.year,
+            e.report_type,
+            e.report_type,
+            e.cutoff,
+            e.special,
+            e.amendment,
+            None,
+            None,
+        )
+        for e in (future, ORIGINAL)
+    ]
+    monkeypatch.setattr(
+        refresh,
+        "eligible_cohorts",
+        lambda *_: (set(), {(ORIGINAL.payer, ORIGINAL.year)}),
+    )
+    monkeypatch.setattr(index, "fetch_catalogue", lambda *_: (None, entries, []))
+    calls = []
+
+    def get_pdf(_http, **form):
+        calls.append(form["report_type"])
+        return SimpleNamespace(body=b"original"), index.DocumentOutcome.served, ""
+
+    monkeypatch.setattr(index, "fetch_document", get_pdf)
+    monkeypatch.setattr(index, "parse_pdf", lambda *a, **kw: parse())
+    turn = refresh.refresh_party_approved(finance_db, lease=LEASE, now=NOW)
+    assert calls == [ORIGINAL.report_type]
+    assert turn.published == 1
+    assert refresh.missing_periods(finance_db, ORIGINAL.payer, ORIGINAL.year) == ["A"]
+    assert any("missing editions in periods A" in item for item in turn.missing)
+
+
+def test_exact_independent_release_clears_stale_pending_period(finance_db, monkeypatch):
+    from dataclasses import replace
+
+    from alethical.pipeline.party_approved_index import record_catalogue
+
+    key = f"{ORIGINAL.payer}/{ORIGINAL.year}"
+    advertised = replace(ORIGINAL, amendment=1)
+    record_catalogue(
+        finance_db,
+        payer=ORIGINAL.payer,
+        year=ORIGINAL.year,
+        checked_at=NOW,
+        editions=[advertised],
+        batch=uuid4(),
+    )
+    publish(finance_db, ORIGINAL, parse(), uuid4())
+    finance_db.commit()
+    refresh.state_set(
+        finance_db,
+        refresh.STATE,
+        {
+            key: {
+                "attempt": NOW.isoformat(),
+                "outstanding": "missing editions in periods E",
+                "failed": False,
+            }
+        },
+    )
+    monkeypatch.setattr(refresh, "cohort_order", lambda *_: [])
+    before = refresh.refresh_party_approved(finance_db, lease=LEASE, now=NOW)
+    assert before.missing == [f"{key}: missing editions in periods E"]
+
+    publish(finance_db, advertised, parse(), uuid4())
+    finance_db.commit()
+    after = refresh.refresh_party_approved(finance_db, lease=LEASE, now=NOW)
+    assert not after.missing
+    assert not after.failures
+    assert refresh.state_get(finance_db, refresh.STATE)[key]["outstanding"] == ""
+
+
 def test_budget_counts_retries_and_stops_an_oversized_body():
     import time
     from unittest.mock import Mock
@@ -249,3 +339,325 @@ def test_throttle_sees_retry_after_before_any_error_body_is_downloaded():
     limiter.defer.assert_called_once_with(source, 60)
     response.iter_content.assert_not_called()
     assert meter.requests == 1 and meter.bytes_read == 0
+
+
+@pytest.mark.parametrize(
+    "problem",
+    [KeyError, AttributeError, RecursionError, AssertionError, NotImplementedError],
+)
+def test_damaged_pdf_does_not_abort_other_party_years_and_only_it_is_retried(
+    finance_db, monkeypatch, problem
+):
+    from alethical.pipeline import party_approved_spending as reader
+    from alethical.tests.test_party_approved_spending import COVER, HEAD, TAIL
+
+    parties = {("20003", 2026), ("20006", 2026)}
+    monkeypatch.setattr(refresh, "eligible_cohorts", lambda db, year: (parties, set()))
+
+    def catalogue(_http, _kind, payer, _segment):
+        return (
+            None,
+            [
+                CatalogueReport(
+                    payer, 2026, "E", "Pre-general", DAY, False, 0, 1, None, (0,)
+                )
+            ],
+            [],
+        )
+
+    monkeypatch.setattr(index, "fetch_catalogue", catalogue)
+    requested = []
+
+    def fetch(_http, **form):
+        requested.append(form["registration_number"])
+        return (
+            SimpleNamespace(body=requested[-1].encode()),
+            index.DocumentOutcome.served,
+            "",
+        )
+
+    def pdf(stream):
+        payer = stream.read().decode()
+        if payer == "20003" and requested.count(payer) == 1:
+
+            def unreadable(**kwargs):
+                raise problem("damaged private PDF dictionary")
+
+            if problem is KeyError:
+                unreadable()
+            return SimpleNamespace(pages=[SimpleNamespace(extract_text=unreadable)])
+        return SimpleNamespace(
+            pages=[
+                SimpleNamespace(
+                    extract_text=lambda **kwargs: COVER.replace("20003", payer)
+                ),
+                SimpleNamespace(extract_text=lambda **kwargs: HEAD),
+                SimpleNamespace(extract_text=lambda **kwargs: TAIL),
+            ]
+        )
+
+    monkeypatch.setattr(index, "fetch_document", fetch)
+    monkeypatch.setattr(reader, "PdfReader", pdf)
+    first = refresh.refresh_party_approved(finance_db, lease=LEASE, now=NOW)
+    assert first.status() == "failed" and first.published == 1 and first.rows == 3
+    assert "private" not in str(first.failures)
+    assert refresh.missing_periods(finance_db, "20003", 2026) == ["E"]
+    second = refresh.refresh_party_approved(finance_db, lease=LEASE, now=NOW)
+    assert not second.missing and second.published == 1 and second.rows == 3
+    assert requested == ["20003", "20006", "20003"]
+
+
+@pytest.mark.parametrize(
+    "failure,category",
+    [
+        ("offline", "source_unavailable"),
+        ("refused", "source_unavailable"),
+        ("same", "published_bytes_rejected"),
+        ("other", "different_bytes_rejected"),
+    ],
+)
+def test_failed_manual_recheck_survives_and_retries_only_the_exact_edition(
+    finance_db, monkeypatch, failure, category
+):
+    from dataclasses import replace
+    from hashlib import sha256
+    from requests import RequestException
+    from alethical.pipeline.party_approved_spending import UnreadableSchedule
+
+    body = b"trusted original"
+    source = replace(parse(), digest=sha256(body).hexdigest())
+    ident, _ = publish(finance_db, ORIGINAL, source, uuid4())
+    publish(finance_db, replace(ORIGINAL, special=True), source, uuid4())
+    finance_db.commit()
+    reports = [
+        CatalogueReport(
+            "20003", 2026, "E", "Pre-general", DAY, special, 0, 1, None, (0,)
+        )
+        for special in (False, True)
+    ]
+    monkeypatch.setattr(index, "fetch_catalogue", lambda *_: (None, reports, []))
+    calls = []
+
+    def fetch(_http, **form):
+        calls.append(form["special_election"])
+        if not form["special_election"]:
+            if failure == "offline":
+                raise RequestException("private upstream body")
+            if failure == "refused":
+                return None, index.DocumentOutcome.http_error, "private upstream body"
+            if failure == "other":
+                return (
+                    SimpleNamespace(body=b"replacement"),
+                    index.DocumentOutcome.served,
+                    "",
+                )
+        return SimpleNamespace(body=body), index.DocumentOutcome.served, ""
+
+    def read(body, **kwargs):
+        if failure in ("other", "same") and calls[-1] is False:
+            raise UnreadableSchedule("B2B group subtotal disagrees with rows on page 2")
+        return source
+
+    monkeypatch.setattr(index, "fetch_document", fetch)
+    monkeypatch.setattr(index, "parse_pdf", read)
+    batch = uuid4()
+    result = index.run(
+        finance_db,
+        payers=("20003",),
+        year=2026,
+        apply=True,
+        recheck=True,
+        batch=batch,
+        read_http=object(),
+    )
+    assert result["unavailable"] and result["unchanged"] == 1
+    assert finance_db.get(ApprovedReport, ident).doc_hash == source.digest
+    assert refresh.missing_periods(finance_db, "20003", 2026) == []
+    finance_db.expire_all()
+    calls.clear()
+    retry = refresh.refresh_party_approved(finance_db, lease=LEASE, now=NOW)
+    assert calls == [False] and retry.status() == "failed"
+    assert category in str(retry.failures)
+    assert "private upstream body" not in str(retry.details())
+    if failure in ("same", "other"):
+        from alethical.pipeline.party_approved_index import open_rechecks
+
+        rejected = open_rechecks(finance_db)[0][1]["failure"]
+        failure = "offline"
+        retry = refresh.refresh_party_approved(finance_db, lease=LEASE, now=NOW)
+        assert category in str(retry.failures)
+        evidence = open_rechecks(finance_db)[0][1]
+        assert evidence["failure"]["status"] == "source_unavailable"
+        assert rejected in evidence.values()
+        assert "subtotal" in str(retry.failures)
+    calls.clear()
+    failure = None
+    recovered = refresh.refresh_party_approved(finance_db, lease=LEASE, now=NOW)
+    assert recovered.status() == "unchanged" and calls == [False]
+    again = refresh.refresh_party_approved(finance_db, lease=LEASE, now=NOW)
+    assert not again.failures and calls == [False]
+    assert len(list(finance_db.scalars(select(ApprovedReport)))) == 2
+
+
+def test_superseding_amendment_cannot_hide_a_failed_historical_recheck(
+    finance_db, monkeypatch
+):
+    from dataclasses import replace
+    from hashlib import sha256
+    from alethical.pipeline.party_approved_index import open_rechecks
+    from alethical.pipeline.party_approved_spending import UnreadableSchedule
+
+    old = replace(parse(), digest=sha256(b"0").hexdigest())
+    ident, _ = publish(finance_db, ORIGINAL, old, uuid4())
+    finance_db.commit()
+    register = [
+        CatalogueReport("20003", 2026, "E", "Pre-general", DAY, False, 0, 1, None, (0,))
+    ]
+    monkeypatch.setattr(index, "fetch_catalogue", lambda *_: (None, register, []))
+    broken = True
+    calls = []
+
+    def get_doc(_http, **form):
+        amendment = form["amendment_index"]
+        calls.append(amendment)
+        return (
+            SimpleNamespace(body=str(amendment).encode()),
+            index.DocumentOutcome.served,
+            "",
+        )
+
+    def read(body, **kwargs):
+        if broken and body == b"0":
+            raise UnreadableSchedule("B2B group subtotal disagrees with rows on page 2")
+        return replace(old, digest=sha256(body).hexdigest())
+
+    monkeypatch.setattr(index, "fetch_document", get_doc)
+    monkeypatch.setattr(index, "parse_pdf", read)
+    args = dict(
+        payers=("20003",), year=2026, apply=True, recheck=True, read_http=object()
+    )
+    first = index.run(finance_db, **args)
+    assert "published_bytes_rejected" in str(first["unavailable"])
+    register[0] = CatalogueReport(
+        "20003", 2026, "E", "Pre-general", DAY, False, 1, 2, None, (1, 0)
+    )
+    turn = refresh.refresh_party_approved(finance_db, lease=LEASE, now=NOW)
+    assert turn.published == 1 and turn.status() == "failed"
+    assert calls == [0, 1]
+    assert ident in str(turn.failures)
+    assert "published_bytes_rejected" in str(turn.failures)
+    assert not index.run(finance_db, **args)["unavailable"]
+    ((report, evidence),) = open_rechecks(finance_db)
+    assert report.id == ident
+    assert evidence["published_rejection"]["digest"] == old.digest
+    broken = False
+    assert not index.run(finance_db, **args, history=True)["unavailable"]
+    assert not open_rechecks(finance_db)
+    assert sorted(finance_db.scalars(select(ApprovedReport.amendment))) == [0, 1]
+
+
+def test_late_recheck_and_cached_progress_cannot_reopen_a_resolved_failure(
+    finance_db, monkeypatch
+):
+    from alethical.pipeline.party_approved_index import open_rechecks, record_recheck
+
+    ident, _ = publish(finance_db, ORIGINAL, parse(), uuid4())
+    finance_db.commit()
+    report = finance_db.get(ApprovedReport, ident)
+    record_recheck(
+        finance_db,
+        report,
+        batch=uuid4(),
+        checked_at=datetime(2000, 1, 1, tzinfo=UTC),
+        reason="http_error",
+    )
+    finance_db.commit()
+    listed = CatalogueReport(
+        "20003", 2026, "E", "Pre-general", DAY, False, 0, 1, None, (0,)
+    )
+    monkeypatch.setattr(index, "fetch_catalogue", lambda *_: (None, [listed], []))
+    monkeypatch.setattr(
+        index,
+        "fetch_document",
+        lambda *a, **k: (None, index.DocumentOutcome.not_found, ""),
+    )
+    first = refresh.refresh_party_approved(finance_db, lease=LEASE, now=NOW)
+    assert first.status() == "failed"
+    monkeypatch.setattr(
+        index,
+        "fetch_document",
+        lambda *a, **k: (
+            SimpleNamespace(body=b"good"),
+            index.DocumentOutcome.served,
+            "",
+        ),
+    )
+    monkeypatch.setattr(index, "parse_pdf", lambda *a, **k: parse())
+    result = index.run(
+        finance_db,
+        year=2026,
+        payers=("20003",),
+        apply=True,
+        recheck=True,
+        read_http=object(),
+    )
+    assert result["unchanged"] == 1 and not result["unavailable"]
+    record_recheck(
+        finance_db,
+        report,
+        batch=uuid4(),
+        checked_at=datetime(2000, 1, 1, tzinfo=UTC),
+        reason="http_error",
+    )
+    finance_db.commit()
+    assert not open_rechecks(finance_db)
+    monkeypatch.setattr(refresh, "cohort_order", lambda *_: [])
+    no_turn = refresh.refresh_party_approved(finance_db, lease=LEASE, now=NOW)
+    assert not no_turn.failures and not no_turn.missing
+
+
+def test_recheck_cannot_close_on_a_different_older_retained_revision(
+    finance_db, monkeypatch
+):
+    from dataclasses import replace
+    from datetime import timedelta
+    from hashlib import sha256
+    from alethical.pipeline.party_approved_index import open_rechecks
+
+    old = replace(parse(), digest=sha256(b"first").hexdigest())
+    current = replace(
+        old, payer_name="Changed name", digest=sha256(b"second").hexdigest()
+    )
+    first, _ = publish(finance_db, ORIGINAL, old, uuid4())
+    second, _ = publish(finance_db, ORIGINAL, current, uuid4())
+    finance_db.get(ApprovedReport, first).indexed_at = NOW - timedelta(days=1)
+    finance_db.get(ApprovedReport, second).indexed_at = NOW
+    finance_db.commit()
+    listed = CatalogueReport(
+        "20003", 2026, "E", "Pre-general", DAY, False, 0, 1, None, (0,)
+    )
+    monkeypatch.setattr(index, "fetch_catalogue", lambda *_: (None, [listed], []))
+    monkeypatch.setattr(
+        index,
+        "fetch_document",
+        lambda *a, **k: (
+            SimpleNamespace(body=b"first"),
+            index.DocumentOutcome.served,
+            "",
+        ),
+    )
+    monkeypatch.setattr(index, "parse_pdf", lambda *a, **k: old)
+    result = index.run(
+        finance_db,
+        year=2026,
+        payers=("20003",),
+        apply=True,
+        recheck=True,
+        read_http=object(),
+    )
+    assert result["unchanged"] == 0 and "older_revision_returned" in str(
+        result["unavailable"]
+    )
+    ((report, evidence),) = open_rechecks(finance_db)
+    assert report.id == second and evidence["failure"]["digest"] == old.digest
+    assert set(finance_db.scalars(select(ApprovedReport.id))) == {first, second}

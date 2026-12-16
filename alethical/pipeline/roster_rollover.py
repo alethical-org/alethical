@@ -5,19 +5,26 @@ from datetime import date
 from sqlalchemy import select, update
 
 from alethical.db.models import (
-    Bill,
     Committee,
     CommitteeMembership,
     LegislativeSession,
     LegislatorServicePeriod,
 )
-from alethical.pipeline.sessions import SessionDef
+from alethical.pipeline.sessions import SessionDef, legislature_term_start
 
 
 def roster_session_transition(db, definition: SessionDef, *, today: date):
-    """Lock current session and require real next-session bills before promotion."""
-    if definition.session_type != "regular" or definition.start_date.date() > today:
-        raise ValueError("The reviewed regular session has not started")
+    """Lock the current session and name the one the roster now fills.
+
+    The caller has already accepted an official member list for ``definition``;
+    a legislature becomes current on the day it takes office, whether or not
+    any of its bills are filed yet.
+    """
+    if (
+        definition.session_type != "regular"
+        or legislature_term_start(definition) > today
+    ):
+        raise ValueError("The reviewed legislature has not taken office")
     current = db.scalars(
         select(LegislativeSession)
         .where(LegislativeSession.is_current.is_(True))
@@ -36,17 +43,13 @@ def roster_session_transition(db, definition: SessionDef, *, today: date):
             LegislativeSession.jurisdiction_id == previous.jurisdiction_id,
         )
     )
-    if (
-        target is None
-        or db.scalar(select(Bill.id).where(Bill.session_id == target.id).limit(1))
-        is None
-    ):
-        raise ValueError("Next-session roster waits for accepted official bill records")
+    if target is None:
+        raise ValueError("The next legislature's session record is missing")
     return previous, target
 
 
 def promote_roster_session(db, previous, target) -> bool:
-    """Call only after complete PDF/profile agreement, in that same transaction.
+    """Call only after an official member list is accepted, in that same transaction.
 
     Historical rows and human-reviewed campaign links are retained unchanged;
     only the membership/session flags saying 'current' change.

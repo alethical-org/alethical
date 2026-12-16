@@ -341,3 +341,141 @@ def test_dispatch_does_not_fetch_source_resume_inventory():
         or "source_refresh_state.progress," in sql
         for sql in sent
     )
+
+
+@pytest.mark.parametrize("previous_response", [200, 503])
+def test_earlier_dispatch_without_start_does_not_consume_release_window(
+    monkeypatch, previous_response
+):
+    from alethical.pipeline import record_refresh as runner
+
+    boundary = datetime(2027, 2, 2, 14, tzinfo=UTC)
+    monkeypatch.setenv("ALETHICAL_SOURCE_REFRESH_FAMILIES", '["campaign"]')
+    monkeypatch.setattr(service, "jobs", runner.jobs)
+    monkeypatch.setattr(service, "due_names", runner.due_names)
+    requests = []
+    with client_for(requests, dispatch=previous_response) as client:
+        prior = service.dispatch_due(
+            get_session_factory(),
+            now=boundary - timedelta(minutes=1),
+            client=client,
+            max_dispatches=20,
+        )
+    assert "campaign-money" in {r["job"] for r in prior}
+    with client_for(requests) as client:
+        due = service.dispatch_due(
+            get_session_factory(), now=boundary, client=client, max_dispatches=2
+        )
+        assert [r["job"] for r in due] == ["campaign-release", "campaign-money"]
+        # The new dispatch gets its normal duplicate protection.
+        again = service.dispatch_due(
+            get_session_factory(),
+            now=boundary + timedelta(minutes=1),
+            client=client,
+            max_dispatches=20,
+        )
+        assert not {"campaign-release", "campaign-money"}.intersection(
+            r["job"] for r in again
+        )
+
+
+def test_release_dispatch_keeps_in_flight_claims(monkeypatch):
+    from alethical.pipeline import record_refresh as runner
+
+    at = datetime(2027, 2, 2, 14, tzinfo=UTC)
+    monkeypatch.setenv("ALETHICAL_SOURCE_REFRESH_FAMILIES", '["campaign"]')
+    monkeypatch.setattr(service, "jobs", runner.jobs)
+    with get_session_factory()() as db:
+        held = service._claim(db, "campaign-money", at - timedelta(seconds=1))
+        assert held and service._claim(db, "campaign-money", at) is None
+        service._finish(
+            db, "campaign-money", held, at - timedelta(seconds=1), True, 123
+        )
+        assert service._claim(db, "campaign-money", at)
+
+
+@pytest.mark.parametrize("phase", ["due", "claim"])
+def test_confirmed_named_skip_releases_only_its_dispatch(monkeypatch, phase):
+    """A delayed worker lost the lane after dispatch. No collector ran."""
+    from alethical.pipeline import record_refresh as runner
+    from scripts import refresh_public_records as command
+
+    sessions = get_session_factory()
+    now = datetime.now(UTC)
+    with client_for([]) as client:
+        service.dispatch_due(sessions, now=now, client=client)
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    monkeypatch.setenv("GITHUB_RUN_ID", "12345")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    monkeypatch.setattr(command, "database_url_for_target", lambda _: "unused")
+    monkeypatch.setattr(
+        command, "create_engine", lambda *_a, **_kw: sessions.kw["bind"]
+    )
+    monkeypatch.setattr(command, "due_names", lambda _, **kw: ["zip"])
+    monkeypatch.setattr(runner, "claim_job", lambda *_a, **_kw: None)
+    args = ["worker", "--target", "production", "--job", "maps"]
+    monkeypatch.setattr(
+        command.sys, "argv", args + (["--due"] if phase == "due" else [])
+    )
+    assert command.main() == 0
+    with sessions() as db:
+        dispatch = db.get(SourceRefreshState, "dispatch:maps")
+        assert dispatch.last_dispatched_at == now
+        assert dispatch.last_succeeded_at is None and dispatch.last_checked_at is None
+        assert dispatch.next_due_at < now + timedelta(minutes=2)
+        assert db.get(SourceRefreshState, "maps") is None
+    with client_for([]) as client:
+        assert service.dispatch_due(
+            sessions, now=now + timedelta(minutes=2), client=client
+        )
+
+
+@pytest.mark.parametrize(
+    "run,attempt", [("12344", "1"), ("12345", "2"), ("", "1"), ("oops", "1")]
+)
+def test_late_or_unknown_skip_preserves_the_newer_cooldown(monkeypatch, run, attempt):
+    from alethical.pipeline import record_refresh as runner
+
+    sessions = get_session_factory()
+    with client_for([]) as client:
+        service.dispatch_due(sessions, now=NOW, client=client)
+        monkeypatch.setenv("GITHUB_RUN_ID", run)
+        monkeypatch.setenv("GITHUB_RUN_ATTEMPT", attempt)
+        monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+        with sessions() as db:
+            runner.acknowledge_skipped_dispatch(
+                db, "maps", now=NOW + timedelta(minutes=1)
+            )
+        assert not service.dispatch_due(
+            sessions, now=NOW + timedelta(minutes=4), client=client
+        )
+
+
+def test_skip_cannot_release_pending_claim_or_advance_the_collection(monkeypatch):
+    from alethical.pipeline import record_refresh as runner
+
+    sessions = get_session_factory()
+    with client_for([]) as client:
+        service.dispatch_due(sessions, now=NOW, client=client)
+    monkeypatch.setenv("GITHUB_RUN_ID", "12345")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    with sessions() as db:
+        source = SourceRefreshState(name="maps", next_due_at=NOW, failures=2)
+        db.add(source)
+        dispatch = db.get(SourceRefreshState, "dispatch:maps")
+        dispatch.token = uuid.uuid4()
+        dispatch.lease_expires_at = NOW + timedelta(minutes=5)
+        deadline = dispatch.next_due_at
+        db.commit()
+        runner.acknowledge_skipped_dispatch(db, "maps", now=NOW)
+        assert dispatch.next_due_at == deadline
+        assert source.next_due_at == NOW and source.failures == 2
+        assert source.last_started_at is None
+        dispatch.token = dispatch.lease_expires_at = None
+        db.commit()
+        runner.acknowledge_skipped_dispatch(db, "maps", now=NOW)
+        runner.acknowledge_skipped_dispatch(db, "maps", now=NOW + timedelta(seconds=30))
+        assert dispatch.next_due_at == NOW + timedelta(minutes=1)
+        assert source.next_due_at == NOW and source.failures == 2
+        assert source.last_started_at is None

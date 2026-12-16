@@ -9,10 +9,11 @@ from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from sqlalchemy import func, select, text
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from alethical.api.services.committee_finance import current_release
+from alethical.api.services.lobbying_donations import last_completed_year
 from alethical.db import models as schema
 from alethical.pipeline.lobbyist_donor_proof import PROOF_VERSION, source_fingerprint
 from alethical.pipeline.lobbyist_evidence_run import build_run, superseded_comparisons
@@ -21,6 +22,7 @@ from alethical.pipeline.campaign_finance_report_document_store import (
     store_document,
     read_document,
 )
+from alethical.pipeline.campaign_finance_recheck import FIRST_SUPPORTED_YEAR
 
 SOURCE_COLUMNS = (
     "row_number",
@@ -34,6 +36,31 @@ SOURCE_COLUMNS = (
     "year",
     "in_kind",
 )
+
+
+def _normalized_printed_name(column):
+    return func.lower(func.btrim(func.regexp_replace(column, "[[:space:]]+", " ", "g")))
+
+
+def _prior_checked_targets(db: Session, years: list[int]) -> set[tuple[str, int]]:
+    stmt = _active_evidence_stmt(db)
+    if stmt is None:
+        return set()
+    versions = (
+        db.scalar(
+            stmt.with_only_columns(
+                schema.LobbyistDonationEvidence.evidence["collection_versions"]
+            )
+        )
+        or {}
+    )
+    by_year = {str(year): year for year in years}
+    targets = set()
+    for key in versions:
+        registration, _, year = key.partition(":")
+        if registration.isascii() and registration.isdigit() and year in by_year:
+            targets.add((registration, by_year[year]))
+    return targets
 
 
 def source_context(db: Session, years: list[int]) -> tuple:
@@ -56,22 +83,43 @@ def source_context(db: Session, years: list[int]) -> tuple:
     )
     if filings is None:
         raise ValueError("no_filing_snapshot")
-    # Include every recipient of a held lobbyist contribution, irrespective of the
-    # current roster. A person leaving the roster does not erase proof provenance.
-    targets = list(
+    people = schema.LobbyistRow
+    lobbying_release = schema.LobbyingRelease
+    current_lobbying = schema.LobbyingCurrentRelease
+    roster_names = (
+        select(_normalized_printed_name(people.name))
+        .join(
+            lobbying_release,
+            lobbying_release.lobbyist_snapshot_id == people.snapshot_id,
+        )
+        .join(current_lobbying, current_lobbying.release_id == lobbying_release.id)
+        .where(current_lobbying.id.is_(True), func.btrim(people.name) != "")
+    )
+    # An exact roster name only locates a recipient's report for checking. The
+    # report must independently supply the registration and a full row match.
+    discovered = set(
         db.execute(
             select(gifts.recipient_reg_num, gifts.year)
             .where(
                 gifts.snapshot_id == source.snapshot_id,
                 gifts.year.in_(years),
                 gifts.receipt_type == "Contribution",
-                gifts.contrib_type == "Lobbyist",
-                gifts.contrib_reg_num.is_not(None),
+                or_(
+                    gifts.contrib_type == "Lobbyist",
+                    and_(
+                        gifts.contrib_type == "Individual",
+                        func.nullif(func.btrim(gifts.contrib_reg_num), "").is_(None),
+                        _normalized_printed_name(gifts.contributor).in_(roster_names),
+                    ),
+                ),
                 gifts.recipient_reg_num.is_not(None),
             )
             .distinct()
         ).all()
     )
+    # Recheck prior coverage even if a source correction removed its last direct
+    # lobbyist row. This preserves the publication gate against narrower runs.
+    targets = sorted(discovered | _prior_checked_targets(db, years))
     recipients = sorted({r for r, _ in targets})
     rows = [
         dict(r)
@@ -140,23 +188,31 @@ def inherited_unresolved_donors(
     return [inherited[key] for key in sorted(inherited) if key not in current]
 
 
-def _previous_same_source_evidence(db: Session, snapshot_id):
+def _active_evidence_stmt(db: Session):
     # A pre-deployment dry run must work before the additive migration exists.
     if (
         db.scalar(text("SELECT to_regclass('lobbyist_donation_evidence_current')"))
         is None
     ):
         return None
-    return db.scalar(
+    return (
         select(schema.LobbyistDonationEvidence)
         .join(
             schema.LobbyistDonationEvidenceCurrent,
             schema.LobbyistDonationEvidenceCurrent.evidence_id
             == schema.LobbyistDonationEvidence.id,
         )
-        .where(
-            schema.LobbyistDonationEvidenceCurrent.id.is_(True),
-            schema.LobbyistDonationEvidence.contributions_snapshot_id == snapshot_id,
+        .where(schema.LobbyistDonationEvidenceCurrent.id.is_(True))
+    )
+
+
+def _previous_same_source_evidence(db: Session, snapshot_id):
+    stmt = _active_evidence_stmt(db)
+    if stmt is None:
+        return None
+    return db.scalar(
+        stmt.where(
+            schema.LobbyistDonationEvidence.contributions_snapshot_id == snapshot_id
         )
     )
 
@@ -242,6 +298,11 @@ def publish_run(
     """
     from uuid import UUID
 
+    last_year = last_completed_year()
+    if not run["years"] or any(
+        not FIRST_SUPPORTED_YEAR <= year <= last_year for year in run["years"]
+    ):
+        raise ValueError("choose_supported_completed_years")
     body = json.dumps(run, sort_keys=True, default=str).encode()
     digest = hashlib.sha256(body).hexdigest()
     if digest != reviewed_hash:

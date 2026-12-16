@@ -41,14 +41,17 @@ def setup(db, *, with_bill=True):
     return previous, target
 
 
-def test_promotion_waits_for_start_and_actual_bills(seed_database):
+def test_promotion_waits_for_take_office_day_not_for_bills(seed_database):
     with Session(get_engine()) as db:
-        setup(db, with_bill=False)
+        previous, target = setup(db, with_bill=False)
         definition = session_definition("0952027")
-        with pytest.raises(ValueError, match="has not started"):
-            roster_session_transition(db, definition, today=date(2027, 1, 11))
-        with pytest.raises(ValueError, match="accepted official bill"):
-            roster_session_transition(db, definition, today=date(2027, 1, 12))
+        with pytest.raises(ValueError, match="has not taken office"):
+            roster_session_transition(db, definition, today=date(2027, 1, 3))
+        # Members take office before any bill of theirs is filed.
+        assert roster_session_transition(db, definition, today=date(2027, 1, 4)) == (
+            previous["session"],
+            target["session"],
+        )
         db.rollback()
 
 

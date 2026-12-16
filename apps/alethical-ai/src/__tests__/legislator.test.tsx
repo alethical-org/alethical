@@ -467,9 +467,34 @@ describe('Legislator profile', () => {
         },
       ),
     );
-    expect(text()).toContain(
-      'No chief-authored bills with summaries are available for this session',
+    expect(text()).toContain('No chief-authored bills are available for this session');
+  });
+
+  it('names an unsummarized authored bill by its official description and links to both records', async () => {
+    const bill = {
+      ...BILL,
+      id: '94-2025-HF642',
+      file_type: 'HF',
+      file_number: 642,
+      description: 'Limited home distillation permitted.',
+      official_url: 'https://www.revisor.mn.gov/bills/94/2025/0/HF/642/',
+      summary_available: false,
+      ai_analysis: null,
+    };
+    await render(
+      '/legislators/patty-acomb',
+      answering(CURRENT, {
+        '/bills?role': new Response(JSON.stringify({ data: [bill], page: { total: 1 } }), {
+          status: 200,
+        }),
+      }),
     );
+    const row = container.querySelector('[aria-labelledby="bills-heading"] li')!;
+    expect(row.querySelector('.lg2-bill-title')?.textContent).toBe(bill.description);
+    expect(row.querySelector('a')?.getAttribute('href')).toContain('/bills/94-2025-HF642?from=');
+    const unavailable = row.querySelector('.f-bill-summary-unavailable')!;
+    expect(unavailable.textContent).toContain('Summary unavailable');
+    expect(unavailable.querySelector('a')?.getAttribute('href')).toBe(bill.official_url);
   });
 
   it('a former legislator inherits no current title, party, district or committees', async () => {
@@ -487,9 +512,7 @@ describe('Legislator profile', () => {
     expect(text()).not.toContain('Party as recorded');
     expect(text()).toContain('Committee assignments are held for current service only');
     expect(text()).toContain('No campaign committee is confirmed for this service record');
-    expect(text()).toContain(
-      'No chief-authored bills with summaries are available for this session',
-    );
+    expect(text()).toContain('No chief-authored bills are available for this session');
     expect(text()).not.toContain('Official source website');
     expect(requests.some((url) => url.includes('/finance/legislative-committees'))).toBe(false);
   });

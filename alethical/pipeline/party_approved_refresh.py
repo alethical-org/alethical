@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 
 from alethical.db import models as m
 from alethical.db.approved_spending import ApprovedReport, ApprovedRow
@@ -20,7 +20,12 @@ from alethical.pipeline.campaign_finance_recheck_batches import (
     elapsed_budget,
 )
 from alethical.pipeline.campaign_finance_refresh import state_get, state_set
-from alethical.pipeline.party_approved_index import effective_catalogue
+from alethical.pipeline.party_approved_index import (
+    Edition,
+    effective_catalogue,
+    open_rechecks,
+    recheck_message,
+)
 from alethical.pipeline.request_limits import DatabaseRequestLimiter, RateLimitedSession
 from scripts.index_party_approved_spending import run as index_reports
 
@@ -111,7 +116,7 @@ def cohort_order(indexed, positive, progress, year):
     return sorted(first, key=order)
 
 
-def missing_periods(db, payer, year):
+def missing_periods(db, payer, year, *, effective_only=False):
     stored = set(
         db.execute(
             select(
@@ -126,9 +131,48 @@ def missing_periods(db, payer, year):
         {
             e.report_type
             for e in effective_catalogue(db, year=year, payer=payer)
-            if (e.report_type, e.special, e.amendment, e.cutoff) not in stored
+            if (not effective_only or e.amendment is not None)
+            and (e.report_type, e.special, e.amendment, e.cutoff) not in stored
         }
     )
+
+
+def refresh_pending_periods(db, progress, eligible_keys):
+    """Remove an old pending finding only after checking the current editions."""
+    pending = {}
+    for key, item in progress.items():
+        if (
+            key in eligible_keys
+            and item.get("failed") is False
+            and item.get("outstanding")
+            and item.get("attempt")
+        ):
+            payer, year = key.split("/")
+            pending[(payer, int(year))] = item
+    if not pending:
+        return
+
+    latest_publications = db.execute(
+        select(
+            ApprovedReport.payer,
+            ApprovedReport.year,
+            func.max(ApprovedReport.indexed_at),
+        )
+        .where(tuple_(ApprovedReport.payer, ApprovedReport.year).in_(pending))
+        .group_by(ApprovedReport.payer, ApprovedReport.year)
+    )
+    changed = False
+    for payer, year, indexed_at in latest_publications:
+        item = pending[(payer, year)]
+        if indexed_at <= datetime.fromisoformat(item["attempt"]):
+            continue
+        due = missing_periods(db, payer, year)
+        outstanding = f"missing editions in periods {', '.join(due)}" if due else ""
+        if outstanding != item["outstanding"]:
+            progress[f"{payer}/{year}"] = {**item, "outstanding": outstanding}
+            changed = True
+    if changed:
+        state_set(db, STATE, progress)
 
 
 @dataclass
@@ -205,6 +249,17 @@ def refresh_party_approved(db, *, lease, now=None):
                 result.eligible = len(indexed | positive)
                 eligible_keys = {f"{p}/{y}" for p, y in indexed | positive}
                 progress = state_get(db, STATE) or {}
+                retries = {
+                    Edition(
+                        r.payer,
+                        r.year,
+                        r.report_type,
+                        r.special,
+                        r.amendment,
+                        r.period_end,
+                    ): (r.id, item["checked_at"])
+                    for r, item in open_rechecks(db)
+                }
                 queue = cohort_order(indexed, positive, progress, year)
                 for payer, filing_year in queue:
                     if meter.requests >= MAX_REQUESTS or meter.bytes_read >= MAX_BYTES:
@@ -214,11 +269,27 @@ def refresh_party_approved(db, *, lease, now=None):
                         break
                     key = f"{payer}/{filing_year}"
                     previous = progress.get(key, {})
-                    missing = missing_periods(db, payer, filing_year)
+                    missing = missing_periods(
+                        db, payer, filing_year, effective_only=True
+                    )
+                    # An unfiled period stays visible but cannot use a download turn.
                     # After an error or a limit, rotate through missing report types.
                     # Each check still reads the complete current Board catalogue.
                     period = None
                     if missing:
+                        # One permanently missing period must not starve
+                        # a flagged current edition in another period.
+                        if retries:
+                            missing = sorted(
+                                set(missing)
+                                | {
+                                    e.report_type
+                                    for e in effective_catalogue(
+                                        db, year=filing_year, payer=payer
+                                    )
+                                    if e in retries
+                                }
+                            )
                         last = previous.get("period") or ""
                         period = next((p for p in missing if p > last), missing[0])
                     attempt = {
@@ -242,6 +313,7 @@ def refresh_party_approved(db, *, lease, now=None):
                         batch=batch,
                         limit=MAX_PDFS_PER_COHORT,
                         read_http=http,
+                        retries=retries,
                     )
                     pending = missing_periods(db, payer, filing_year)
                     outstanding = "; ".join(read["unavailable"])
@@ -268,6 +340,9 @@ def refresh_party_approved(db, *, lease, now=None):
         finally:
             result.requests = meter.requests
             result.bytes_read = meter.bytes_read
+    refresh_pending_periods(db, progress, eligible_keys)
+    for report, item in open_rechecks(db):
+        result.failures.append(recheck_message(report, item))
     for key, item in progress.items():
         if key in eligible_keys and item.get("outstanding"):
             message = f"{key}: {item['outstanding']}"

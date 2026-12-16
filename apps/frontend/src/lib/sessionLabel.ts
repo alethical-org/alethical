@@ -82,3 +82,20 @@ export function formatLegislatureLabel(session: SessionDisplayInput): string {
 }
 
 export const SESSION_LABEL_FALLBACK = 'Legislative Session';
+
+/**
+ * The regular session of the Legislature before the current one, if it is loaded.
+ * A new Legislature takes office about a week before its first bills are filed;
+ * this is where its empty bill list points readers.
+ */
+export function previousLegislatureSession<
+  T extends { slug: string; name: string; isCurrent: boolean; sessionNumber: number },
+>(sessions: readonly T[]): T | undefined {
+  const current = sessions.find((session) => session.isCurrent);
+  if (!current) return undefined;
+  return sessions.find(
+    (session) =>
+      session.sessionNumber === current.sessionNumber - 1 &&
+      !/\bspecial session\b/i.test(session.name),
+  );
+}

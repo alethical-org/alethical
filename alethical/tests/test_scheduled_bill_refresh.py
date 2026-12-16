@@ -1,4 +1,6 @@
+from contextlib import nullcontext
 from copy import deepcopy
+import json
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock
@@ -24,6 +26,11 @@ def item(number: int) -> BillSearchResult:
 def setup(monkeypatch, count=3):
     state = {}
     monkeypatch.setattr(scheduled, "stored_bill_keys", lambda *_: set())
+    monkeypatch.setattr(
+        scheduled,
+        "Session",
+        lambda *_: nullcontext(Mock(scalar=Mock(return_value=None))),
+    )
     writes = []
     monkeypatch.setattr(scheduled, "load_progress", lambda *_: deepcopy(state))
 
@@ -41,7 +48,9 @@ def setup(monkeypatch, count=3):
         "discover_complete_session_bills",
         lambda *_args, **_kw: [item(n) for n in range(1, count + 1)],
     )
-    monkeypatch.setattr(scheduled, "check_pending_votes", lambda *_args, **_kw: [])
+    monkeypatch.setattr(
+        scheduled, "check_pending_votes", lambda *_args, **_kw: ([], {})
+    )
     monkeypatch.setattr(scheduled, "CHUNK_SIZE", 2)
     return state, writes
 
@@ -147,7 +156,8 @@ def test_vote_failure_does_not_hold_up_remaining_bill_inventory(monkeypatch):
         scheduled,
         "check_pending_votes",
         lambda *_args, **kwargs: (
-            [item(1).bill_key] if item(1).bill_key in kwargs["bill_keys"] else []
+            [item(1).bill_key] if item(1).bill_key in kwargs["bill_keys"] else [],
+            {},
         ),
     )
     assert run() == 75
@@ -158,10 +168,118 @@ def test_vote_failure_does_not_hold_up_remaining_bill_inventory(monkeypatch):
     assert run() == 1
     assert state["failed_votes"] == [item(1).bill_key]
 
-    monkeypatch.setattr(scheduled, "check_pending_votes", lambda *_args, **_kw: [])
+    monkeypatch.setattr(
+        scheduled, "check_pending_votes", lambda *_args, **_kw: ([], {})
+    )
     assert run() == 75
     assert run() == 0
     assert "failed_votes" not in state
+
+
+def test_repeat_bill_failure_does_not_starve_owed_roll_calls(monkeypatch):
+    """1 bill fails every retry; the roll calls owed on another bill still get read."""
+    state, _ = setup(monkeypatch, count=2)
+    refreshed, checked = [], []
+
+    def refresh(*_args, **kwargs):
+        keys = [row.bill_key for row in kwargs["inventory"]]
+        refreshed.append(keys)
+        return {"failed": [{"bill_key": item(2).bill_key, "error": "source: 500"}]}
+
+    def check(*_args, **kwargs):
+        checked.append(list(kwargs["bill_keys"]))
+        # The first roll-call read of bill 1 fails; every later read succeeds.
+        return ([item(1).bill_key] if len(checked) == 1 else [], {})
+
+    monkeypatch.setattr(scheduled, "refresh_bills", refresh)
+    monkeypatch.setattr(scheduled, "check_pending_votes", check)
+    assert run() == 75  # bills 1 and 2; bill 2 fails
+    assert run() == 75  # roll calls for both; bill 1 could not be read
+    assert state["failed_votes"] == [item(1).bill_key]
+    assert run() == 1  # retry bill 2: still failing, and reported
+    assert state["failures"] == [item(2).bill_key]
+    assert run() == 75  # roll calls for retried bill 2
+    assert run() == 75  # the owed roll call on bill 1 is read now, not after bill 2
+    assert checked[-1] == [item(1).bill_key]
+    assert "failed_votes" not in state or state["failed_votes"] == []
+    assert run() == 1  # bill 2 keeps failing and keeps being named
+    assert state["failures"] == [item(2).bill_key]
+    assert state["failure_checks"] == {
+        item(2).bill_key: f"{item(2).bill_key} bill refresh: source"
+    }
+    assert refreshed == [
+        [item(1).bill_key, item(2).bill_key],
+        [item(2).bill_key],
+        [item(2).bill_key],
+    ]
+
+
+def test_persistent_bill_and_roll_call_failures_take_turns(monkeypatch):
+    """When both keep failing, each is retried on alternate turns and both stay named."""
+    state, _ = setup(monkeypatch, count=2)
+    steps = []
+
+    def refresh(*_args, **kwargs):
+        steps.append(("bills", [row.bill_key for row in kwargs["inventory"]]))
+        return {"failed": [{"bill_key": item(2).bill_key}]}
+
+    def check(*_args, **kwargs):
+        steps.append(("roll calls", list(kwargs["bill_keys"])))
+        return (
+            [item(1).bill_key] if item(1).bill_key in kwargs["bill_keys"] else [],
+            {},
+        )
+
+    monkeypatch.setattr(scheduled, "refresh_bills", refresh)
+    monkeypatch.setattr(scheduled, "check_pending_votes", check)
+    assert [run() for _ in range(2)] == [75, 75]
+    assert [run() for _ in range(6)] == [1, 75, 1, 1, 75, 1]
+    assert steps[2:] == [
+        ("bills", [item(2).bill_key]),
+        ("roll calls", [item(2).bill_key]),
+        ("roll calls", [item(1).bill_key]),
+        ("bills", [item(2).bill_key]),
+        ("roll calls", [item(2).bill_key]),
+        ("roll calls", [item(1).bill_key]),
+    ]
+    assert state["failures"] == [item(2).bill_key]
+    assert state["failed_votes"] == [item(1).bill_key]
+
+
+def test_bounded_retries_reach_every_failed_bill_and_roll_call(monkeypatch):
+    """5 bills and 5 roll calls fail forever with a 2-record chunk: every one of
+    the 10 is retried before any record is retried a third time."""
+    state, _ = setup(monkeypatch, count=5)
+    bills, votes = [], []
+
+    def refresh(*_args, **kwargs):
+        keys = [row.bill_key for row in kwargs["inventory"]]
+        bills.append(keys)
+        return {"failed": [{"bill_key": key} for key in keys]}
+
+    def check(*_args, **kwargs):
+        votes.append(list(kwargs["bill_keys"]))
+        return list(kwargs["bill_keys"]), {}
+
+    monkeypatch.setattr(scheduled, "refresh_bills", refresh)
+    monkeypatch.setattr(scheduled, "check_pending_votes", check)
+    for _ in range(6):
+        run()
+    assert len(state["failures"]) == len(state["failed_votes"]) == 5
+    bills.clear()
+    votes.clear()
+    for _ in range(15):
+        run()
+    # A retried record moves to the back of its list, so with 5 records and a
+    # 2-record chunk no record is retried a third time before every record
+    # has been retried twice, and both lists stay full and visible.
+    retried_bills = [key for keys in bills for key in keys]
+    read_votes = [key for keys in votes for key in keys]
+    for retried in (retried_bills, read_votes):
+        counts = [retried.count(item(n).bill_key) for n in range(1, 6)]
+        assert min(counts) >= 1, counts
+        assert max(counts) - min(counts) <= 1, counts
+    assert len(state["failures"]) == len(state["failed_votes"]) == 5
 
 
 def test_first_scheduled_inventory_must_cover_existing_saved_bills(monkeypatch):
@@ -211,7 +329,8 @@ def test_persistent_failure_cannot_freeze_new_bills_or_later_corrections(
         lambda *_args, **kw: (
             [item(2).bill_key]
             if failure_kind == "vote" and item(2).bill_key in kw["bill_keys"]
-            else []
+            else [],
+            {},
         ),
     )
 
@@ -265,3 +384,240 @@ def test_due_discovery_rejection_preserves_failed_pass_and_vote_evidence(monkeyp
             now=datetime(2026, 3, 1, 4, tzinfo=UTC),
         )
     assert state == held
+
+
+def test_failure_check_names_bill_and_step_and_keeps_names_out():
+    # The line is printed on a public issue: a member's name after the colon
+    # is dropped, and the line stays within the issue's 80-character check.
+    check = scheduled.failure_check(
+        "94-2026-SF2498", "roll call", "official member name did not resolve: Smith"
+    )
+    assert check == "94-2026-SF2498 roll call: official member name did not resolve"
+    assert "Smith" not in check
+    long = scheduled.refresh_failure_check(
+        {
+            "bill_key": "94-2026-SF2498",
+            "error": "fk_ai_enrichment_bill_version_id_bill_version",
+        }
+    )
+    assert long == (
+        "94-2026-SF2498 bill refresh: fk_ai_enrichment_bill_version_id_bill_version"
+    )
+    thin = scheduled.refresh_failure_check(
+        {"bill_key": "94-2026-SF1", "drops": {"actions": {}, "sections": {}}}
+    )
+    assert thin == "94-2026-SF1 bill refresh: fewer actions sections than stored"
+
+
+def test_a_failed_retry_records_which_bill_and_step_failed(monkeypatch, tmp_path):
+    state, _ = setup(monkeypatch, count=2)
+    summary = tmp_path / "summary.jsonl"
+    monkeypatch.setenv("COLLECTION_RUN_SUMMARY", str(summary))
+    monkeypatch.setattr(
+        scheduled,
+        "refresh_bills",
+        lambda *_a, **kw: {
+            "failed": [{"bill_key": item(2).bill_key, "error": "IntegrityError"}]
+        },
+    )
+    assert run() == 75
+    assert run() == 75
+    assert not summary.exists()  # finishing the pass is not a failure to explain
+    assert run() == 1
+    (record,) = [json.loads(line) for line in summary.read_text().splitlines()]
+    assert record["stage"] == "bill sweep" and record["status"] == "failed"
+    assert record["failed_checks"] == [
+        f"{item(2).bill_key} bill refresh: IntegrityError"
+    ]
+    assert record["counts"]["bills failing refresh"] == 1
+
+
+def test_roll_calls_the_record_disagrees_with_finish_the_pass_for_review(
+    monkeypatch,
+):
+    state, _ = setup(monkeypatch, count=2)
+    monkeypatch.setattr(scheduled, "refresh_bills", lambda *_a, **_kw: {"failed": []})
+    disputed = (
+        f"{item(1).bill_key} roll call: official roll call did not match uniquely"
+    )
+    calls = []
+
+    def check(*_a, **kw):
+        calls.append(kw["bill_keys"])
+        return [], (
+            {item(1).bill_key: disputed} if item(1).bill_key in kw["bill_keys"] else {}
+        )
+
+    monkeypatch.setattr(scheduled, "check_pending_votes", check)
+    report = {}
+    assert run() == 75
+    assert run() == 75
+    # The pass ends at once for review: the disputed roll call is not retried.
+    assert (
+        scheduled.run_chunk(
+            Mock(),
+            name="bills",
+            token="owned",
+            target="local",
+            session_code="0942025",
+            report=report,
+        )
+        == scheduled.REVIEW
+    )
+    assert calls == [[item(1).bill_key, item(2).bill_key]]
+    assert report["status"] == "review_required"
+    assert report["corrections"] == {"rejected": 1}
+    assert report["stages"] == [
+        {
+            "stage": "bill sweep",
+            "status": "review_required",
+            "failed_checks": [disputed],
+        }
+    ]
+    assert "inventory" not in state
+
+
+@pytest.mark.parametrize("code", [0, 75, 2, 1])
+def test_standard_output_is_only_the_finding(monkeypatch, capsys, code):
+    # The runner reads standard output as this job's finding and counts a turn
+    # that printed anything else as failed, so collector output must go elsewhere.
+    monkeypatch.setenv("ALETHICAL_REFRESH_JOB_NAME", "bills-0942025")
+    monkeypatch.setenv("ALETHICAL_REFRESH_JOB_TOKEN", "owned")
+    monkeypatch.setattr(
+        scheduled, "database_url_for_target", lambda _t: "postgresql://x"
+    )
+    monkeypatch.setattr(scheduled, "_validated_database_target", lambda *_a: None)
+    monkeypatch.setattr(scheduled, "create_engine", lambda *_a, **_kw: Mock())
+
+    def chunk(*_a, report, **_kw):
+        print("collector progress line")
+        report.update(status="continuing")
+        return code
+
+    monkeypatch.setattr(scheduled, "run_chunk", chunk)
+    assert scheduled.main(["--target", "local", "--session-code", "0942025"]) == code
+    out, err = capsys.readouterr()
+    assert "collector progress line" in err
+    assert (json.loads(out) if out else None) == (
+        None if code == 1 else {"status": "continuing"}
+    )
+
+
+def test_full_pass_reports_dispute_even_while_another_bill_cannot_be_read(monkeypatch):
+    setup(monkeypatch, count=2)
+    monkeypatch.setattr(scheduled, "refresh_bills", lambda *_a, **_kw: {"failed": []})
+    bill = item(1).bill_key
+    failed = item(2).bill_key
+    dispute = {
+        "bill_key": bill,
+        "action_number": 3,
+        "bill_action_id": "11111111-0000-0000-0000-000000000001",
+        "check": f"{bill} House roll call 3: official member name did not resolve",
+    }
+
+    def check(*_a, **kw):
+        return [failed], {bill: [dispute]} if bill in kw["bill_keys"] else {}
+
+    monkeypatch.setattr(scheduled, "check_pending_votes", check)
+    assert run() == 75
+    assert run() == 75
+    report = {}
+    assert (
+        scheduled.run_chunk(
+            Mock(),
+            name="bills",
+            token="owned",
+            target="local",
+            session_code="0942025",
+            report=report,
+        )
+        == 1
+    )
+    assert report["status"] == "failed"
+    assert report["rejected_roll_calls"] == [dispute]
+    assert [stage["status"] for stage in report["stages"]] == [
+        "review_required",
+        "failed",
+    ]
+    assert report["stages"][-1]["failed_checks"] == [
+        f"{failed} roll call: source read failed"
+    ]
+
+
+def test_read_failure_does_not_remove_a_previously_disputed_action_on_the_same_bill():
+    bill = item(1).bill_key
+    previous = {
+        "bill_key": bill,
+        "action_number": 1,
+        "check": f"{bill} roll call 1: disputed",
+    }
+    later = {
+        "bill_key": bill,
+        "action_number": 2,
+        "check": f"{bill} roll call 2: disputed",
+    }
+    saved = {bill: [previous]}
+    scheduled.update_saved_reviews(saved, [bill], [bill], {bill: [later]})
+    assert saved == {bill: [previous, later]}
+    scheduled.update_saved_reviews(saved, [bill], [], {bill: [later]})
+    assert saved == {bill: [later]}
+
+
+def test_preopening_inventory_cannot_lose_bills_or_accept_a_different_session(
+    monkeypatch,
+):
+    from dataclasses import replace
+
+    state, writes = setup(monkeypatch, 0)
+    opening = datetime(2027, 1, 12, 6, tzinfo=UTC)
+    early = opening - timedelta(minutes=1)
+    report = {}
+
+    def check(now):
+        return scheduled.run_chunk(
+            Mock(),
+            name="bills-0952027",
+            token="owned",
+            target="local",
+            session_code="0952027",
+            now=now,
+            report=report,
+        )
+
+    assert check(early) == 0
+    assert report["bills"] == 0 and not writes
+    assert check(opening) == 0
+    with pytest.raises(RuntimeError, match="empty"):
+        check(opening + timedelta(days=1))
+    state["previous_inventory_keys"] = ["95-2027-HF1"]
+    with pytest.raises(RuntimeError):
+        check(early)
+    state.clear()
+    monkeypatch.setattr(scheduled, "stored_bill_keys", lambda *_: {"95-2027-HF1"})
+    with pytest.raises(RuntimeError):
+        check(early)
+    monkeypatch.setattr(scheduled, "stored_bill_keys", lambda *_: set())
+    record = replace(
+        item(1),
+        session_code="0952027",
+        status_xml_uri="https://api.revisor.mn.gov/bills/v1/94/2025/0/HF/1/",
+    )
+    monkeypatch.setattr(
+        scheduled, "discover_complete_session_bills", lambda *a, **k: [record]
+    )
+    with pytest.raises(RuntimeError, match="identity"):
+        check(early)
+    assert not writes
+    record = replace(
+        record, status_xml_uri="https://api.revisor.mn.gov/bills/v1/95/2027/0/HF/1/"
+    )
+    received = []
+
+    def save(_engine, *, inventory, **kwargs):
+        received.extend(inventory)
+        return {"failed": []}
+
+    monkeypatch.setattr(scheduled, "refresh_bills", save)
+    assert check(early) == scheduled.CONTINUE
+    assert received == [record]
+    assert state["pending_votes"] == [record.bill_key]

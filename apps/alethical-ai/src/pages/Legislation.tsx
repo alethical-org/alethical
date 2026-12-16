@@ -23,16 +23,19 @@ import {
   type Option,
 } from '../ui/controls';
 import { Arrow, Chevron, SourcesAndUpdates, WithArrow } from '../ui/parts';
+import { BillSummaryUnavailable } from './BillSummaryUnavailable';
 import {
   billCode,
-  billHeading,
   billsApi,
   billStatus,
   dayLabel,
   fileChamber,
+  listedBillHasSummary,
+  listedBillHeading,
   sessionShortLabel,
   together,
   type BillListItem,
+  previousLegislatureSession,
   type ServedSession,
 } from './legislationRecords';
 import './legislation.css';
@@ -306,6 +309,7 @@ export function Legislation(_props: { match: RouteMatch }) {
     : current;
   const shownSessionLabel = shownSessionRecord ? sessionShortLabel(shownSessionRecord) : null;
   const shownPage = Math.floor(Number(shownFilters.get('offset') ?? 0) / BILLS_PAGE_SIZE) + 1;
+  const returningToLastPage = total !== null && total > 0 && shownPage > pages;
 
   // A page past the end (a stale link, or a search that now matches fewer)
   // opens the last page that exists rather than an empty list.
@@ -337,6 +341,16 @@ export function Legislation(_props: { match: RouteMatch }) {
   }
 
   const filtered = sessionValue !== '' || address.chamber !== '' || address.status !== '';
+  // A new Legislature holds no bills until its first are filed. With nothing
+  // searched or filtered, say so and point to the last Legislature's bills.
+  const previous = previousLegislatureSession(sessions.data ?? []);
+  const newLegislatureEmpty =
+    list.own?.total === 0 &&
+    rows.length === 0 &&
+    !shownQuery &&
+    !filtered &&
+    shownSessionRecord?.is_current &&
+    previous;
   const copied = counts.data?.current_legislature_bills;
   const updated =
     copied?.state === 'reported' && copied.copied_at ? centralDateLabel(copied.copied_at) : null;
@@ -410,14 +424,33 @@ export function Legislation(_props: { match: RouteMatch }) {
               {list.shown && ' Previous results are shown.'}
             </Refused>
           )}
-          {list.updating && !list.failed && <Updating />}
+          {(list.updating || returningToLastPage) && !list.failed && <Updating />}
           {list.shown && (
             <>
               <div aria-live="polite" className="f-count-line lg-count">
                 {total !== null ? billCountLine(total, shownSessionLabel) : null}
                 {shownQuery && `${total === null ? '' : ' · '}Matching “${shownQuery}”`}
               </div>
-              {rows.length === 0 ? (
+              {returningToLastPage ? null : rows.length === 0 && newLegislatureEmpty ? (
+                <>
+                  <Empty
+                    title={`No ${shownSessionLabel} bills yet`}
+                    next="New bills show here as soon as we collect them"
+                  />
+                  <button
+                    type="button"
+                    className="f-btn lg-previous-session"
+                    onClick={() =>
+                      setAddress({
+                        session: newLegislatureEmpty.slug,
+                        page: '1',
+                      })
+                    }
+                  >
+                    See {sessionShortLabel(newLegislatureEmpty)} bills
+                  </button>
+                </>
+              ) : rows.length === 0 ? (
                 <Empty title="No matching records" next="Try another name or bill number" />
               ) : (
                 <>
@@ -522,7 +555,7 @@ function BillRow({
     <>
       {code && <span className="f-code lg-code">{code}</span>}
       <span className="lg-row-text">
-        <span className="lg-row-title">{billHeading(bill.ai_analysis?.short_title, code)}</span>
+        <span className="lg-row-title">{listedBillHeading(bill, code)}</span>
         {/* Each dot ends its line, so a wrapped fact never starts with one (eug-8). */}
         <span className="lg-row-meta">{meta.join('\u00a0· ')}</span>
       </span>
@@ -538,6 +571,7 @@ function BillRow({
       ) : (
         <div className="lg-row">{content}</div>
       )}
+      {!listedBillHasSummary(bill) && <BillSummaryUnavailable officialUrl={bill.official_url} />}
     </li>
   );
 }

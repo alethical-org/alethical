@@ -201,6 +201,7 @@ def backfill(
     name_like: str | None = None,
     limit: int | None = None,
     sess=None,
+    profile_pages: dict[str, str] | None = None,
 ) -> dict[str, int]:
     """Fetch + parse each current member's bio and (unless ``dry_run``) replace
     that member's ``legislator_election_history`` rows. Writes are additive to a
@@ -211,6 +212,7 @@ def backfill(
     targets = _load_targets(db, name_like=name_like, limit=limit)
     stats = {
         "members": len(targets),
+        "profiles_reused": 0,
         "written": 0,
         "rows": 0,
         "skipped_existing": 0,
@@ -230,14 +232,20 @@ def backfill(
                 stats["skipped_existing"] += 1
                 continue
 
-        try:
-            page = fetch_text(sess, target.profile_url)
-        except Exception as exc:  # noqa: BLE001 — isolate one bad bio
-            stats["fetch_errors"] += 1
-            print(f"FETCH ERROR {target.full_name}: {exc}")
-            continue
-
-        history = parse_service_history(page, target.current_chamber_type)
+        saved = profile_pages.get(target.profile_url) if profile_pages else None
+        history = (
+            parse_service_history(saved, target.current_chamber_type) if saved else None
+        )
+        if history and history.periods and history.term:
+            stats["profiles_reused"] += 1
+        else:
+            try:
+                page = fetch_text(sess, target.profile_url)
+            except Exception as exc:  # noqa: BLE001 — isolate one bad bio
+                stats["fetch_errors"] += 1
+                print(f"FETCH ERROR {target.full_name}: {exc}")
+                continue
+            history = parse_service_history(page, target.current_chamber_type)
         if not history.periods:
             stats["no_data"] += 1
             print(f"NO DATA    {target.full_name} ({target.profile_url})")

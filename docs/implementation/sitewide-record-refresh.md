@@ -29,7 +29,7 @@ Activation and per-family automatic-run acceptance completed October 25.
 Follow-up remains in Codex chat `01a1731c-352c-7213-8435-65f7a90017a4`, working folder
 `/Users/eug/.codex/worktrees/bb22/Alethical`, branch
 `codex/finish-record-refresh-activation`. The earlier implementation folders remain
-retained. [Coverage and recovery](../operations/public-record-refresh-status.md)
+retained. The [data ingestion guide](../operations/public-record-refresh-status.md)
 owns the live settings, source holds and completed-run evidence.
 
 ## Source cadence, lanes and clearing
@@ -41,18 +41,18 @@ turn refused by a busy lease exits 76 and never advances its success date.
 
 | Family | Job | Every | What a turn does |
 | --- | --- | --- | --- |
-| campaign | `campaign-discovery` | 15 minutes | Reads the 6 official register and report lists; queues collection on a change |
-| campaign | `campaign-money` | 1 day, or sooner on a change or a Board catch-up | Collects and publishes totals and the 3 payment files without long checks |
+| campaign | `campaign-discovery` | 15 minutes | Reads the 6 official register and report lists; queues collection when any list it could read changed. Each list gets 1 column question (10 seconds) and 1 row read (30 seconds), with no retry. A list the Board itself says is broken (its column question answers `Problem with view ...`) is recorded as `board_view_broken`, keeps its last handled hash and marks the turn for review; any other unread list is recorded as `unreadable` and fails the turn. The finding carries only those code-owned words; the Board's own text goes to the job log |
+| campaign | `campaign-money` | 1 day, or sooner on a change or a Board catch-up | Collects totals and the 3 payment files. During a report-list outage, checks all filer reports when the last successful full check is at least 23 hours old. If only lists or party schedules fail after successful collection, keeps the failure visible and leaves the next bulk download on the daily schedule. Discovery still checks lists every 15 minutes |
 | campaign | `campaign-completion` | 1 hour | Finds filed reports newer than the published totals; asks the Board about up to 25 lagging filers, members first; asks for totals when the Board is ahead (see [Filed reports stay owed until pages catch up](#filed-reports-stay-owed-until-pages-catch-up)) |
-| campaign | `campaign-rechecks` | 5 minutes, only while a checkable file or money page clearing is owed | Finishes at most 10 owed committee-year checks within 120 seconds and 10 requests; a held file waiting for a complete source read owes no turn |
+| campaign | `campaign-rechecks` | 5 minutes, only while a checkable file or money page clearing is owed | Contributions and spending take turns when both match the current totals. Each turn checks at most 20 committee-years within 120 seconds and 10 requests. A held file waiting for a complete source read owes no turn. |
 | campaign | `filing-dates-recent` | 1 hour | Dates up to 25 current and prior-year reports in 120 seconds, saving its position |
 | campaign | `filing-dates` | 1 day | The same bounded turns across 2022 onward; restarts for a newly published register |
 | campaign | `refunds`, `donor-proof-preparation` | 30 days, 1 day | Recheck refund bytes; prepare donor evidence privately for review |
-| notices | `notices` | 15 minutes in July, August, October and November, else 1 hour | Collects newly posted notices |
+| notices | `notices` | 15 minutes | Saves notices first. Only a verified [ballot pair](#ballot-files-for-notice-windows) can change which windows apply |
 | notices | `notice-amendments`, `statement-amendments` | 7 days | Reread retained notices and statement catalogues for corrections; statement PDFs the Board does not hold mark the turn for review and are asked for again |
 | legislative | `bills-discovery-<session>` | 5 minutes while the session's bill interval is 4 hours or less, else 15 minutes | Rereads up to 25 bills with dated actions from both chambers |
 | legislative | `bills-backdated-discovery-<session>` | 1 day | Rereads a 14-day dated-action window for delayed publication |
-| legislative | `bills-<session>` | The approved phase interval | Full official inventory reconciliation, 100 bills per chunk |
+| legislative | `bills-<session>` | Every 15 minutes in the 30 days before a reviewed regular legislature opens, then the approved phase interval | Both official numbered lists, 100 bills per chunk. Through opening day, empty lists pass only with no previously seen bills or saved work. Later, an empty list fails. The current session keeps its dated searches and votes |
 | legislative | `votes` | 1 hour or the session interval if shorter | Collects missing rolls and rotates through saved rolls for corrections |
 | legislative | `roster-discovery`, `roster` | 15 minutes, 4 hours | Roster PDF validators and hash; full member, contact and committee refresh |
 | lobbying | `lobbying-discovery`, `lobbying` | 15 minutes, 1 hour | Download links from the landing page; full paired file publication |
@@ -71,6 +71,12 @@ owe saved-page clearing in the same transaction as the records; the route is in
 A new report on the Minnesota Campaign Finance Board's lists is not finished when its
 list change is handled. The Board updates a filer's summary figures days after the
 report appears, and a valid copy of the older figures used to consume the change.
+The totals publisher writes up to 200 filings with their amounts at a time
+to reduce database round trips. All groups share one transaction. The last
+group and all required older amounts must be present before readers can see
+the replacement. A failed write leaves the earlier publication in place.
+This does not change how often the Board is contacted.
+
 `campaign-completion` (`alethical/pipeline/campaign_money_completion.py`) recomputes
 what is owed from the published data every hour, so no run can mark it done:
 
@@ -182,7 +188,7 @@ local tests alone cannot prove those live facts.
 the source and independent-payment integration. Production runs schema
 `0074_source_refresh`, after migrations `0072` and `0073`. The merged release and
 follow-up pull requests retain their current-head checks and independent reviews;
-[coverage and recovery](../operations/public-record-refresh-status.md#current-state)
+the [data ingestion guide](../operations/public-record-refresh-status.md#current-state)
 records the deployed source outcomes.
 
 Source-only October 24 measurements distinguish the full inventory from dated-action
@@ -304,3 +310,23 @@ The implementation used Claude Opus 5.5 at high effort with independent review.
 The October 25 activation continuation keeps configuration and final acceptance in
 its owning Codex chat, with a separate read-only reviewer. API dispatch, source
 collection and publication remain separate permissions and completion facts.
+
+## Ballot files for notice windows
+
+The Board lists notices. The Secretary of State supplies separate candidate files.
+The 2026 primary file had 367 rows and the general file had 1,378. Together they
+reproduced all 97 saved exclusions on December 16 UTC. A blank general file
+would have wrongly excluded 66 more. Both elections were over at review.
+
+Read each file once with a 15-second request timeout. If either is unavailable,
+redirected or different, keep the prior windows, report the failure and retry
+on the next scheduled turn. The notice copy still stands. Never count an
+unread ballot as evidence of absence.
+
+For a correction, read both official files again, compare every changed row,
+and run the exclusion calculation without writing. Document which candidates
+gain or lose a window and why. Review the pair together before replacing
+`REVIEWED_BALLOTS` in the [collector](../../scripts/collect_campaign_finance_notices.py).
+The SHA-256 check removes a leading byte order mark, sorts the original lines
+and joins them with single line feeds. It preserves duplicates. A new election
+needs its own sources and review. Never freeze a provisional ballot as final.

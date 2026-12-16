@@ -1276,3 +1276,30 @@ def test_statement_copy_date_uses_exact_displayed_records_not_newer_unrelated_sc
     )
     db.commit()
     assert statements_copied_on(db, [str(first.id), str(second.id)]) is None
+
+
+def test_missing_statement_recheck_distinguishes_an_older_retained_copy(
+    db, monkeypatch
+):
+    missing = _statement(db, 1, held=False)
+    retained = _statement(db, 2, held=True)
+    monkeypatch.setattr(notices, "PDF_SPACING_SECONDS", 0)
+    monkeypatch.setattr(
+        notices, "get_bytes", lambda *args: (200, b"Requested file not found.")
+    )
+    report = notices.scan_catalogues_for_statements(
+        db,
+        None,
+        MemoryStore(),
+        filers=[],
+        segment=(2025, 2026),
+        scope="all",
+        dry_run=False,
+        refresh_existing=True,
+    )
+    assert len(report.not_served) == 2
+    assert report.not_served_with_copy == 1
+    assert not report.failures
+    db.refresh(missing)
+    db.refresh(retained)
+    assert missing.document_hash is None and retained.document_hash == "a" * 64

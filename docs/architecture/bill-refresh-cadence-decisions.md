@@ -1,6 +1,7 @@
 # How often to re-fetch bills, and why
 
-**Net:** Bills should be re-fetched every 4 hours while the Legislature is sitting, every 2 hours
+Check both numbered lists every 15 minutes for the 30 days before the first
+reviewed sitting of a new regular legislature. Recheck bills every 4 hours while the Legislature is sitting, every 2 hours
 during a special session, every 4 hours for the 14 days after a session ends, and weekly through
 the interim. That is not one cadence keyed to a clock, it is a cadence keyed to the legislative
 calendar, because the measured activity data shows 102 active days in an 18-month span and 7
@@ -110,6 +111,7 @@ to avoid, because a calendar tells you when the Legislature may sit, not what it
 
 | Phase | Cheap pass | Reasoning |
 | --- | --- | --- |
+| 30 days before a new regular legislature opens | Both numbered lists every 15 minutes | A bill can have no dated action. A valid empty pair is expected until the first bill, through opening day only. Keep the prior legislature’s checks running. |
 | Regular session | Every 4 hours | Hundreds of bills move per sitting day. 4 hours plus a sub-1-hour run keeps the worst case inside the 6-hour promise. |
 | Special session | Every 2 hours | The 2025 special session lasted 2 days and moved 47 bills. A nightly pass would have covered one of its two days. |
 | 14 days after any adjournment | Every 4 hours | This is when a passed bill becomes law, and when a stale status does the most damage: it misframes enacted law as a pending proposal. |
@@ -227,6 +229,18 @@ Capped date windows split until below 500 results; a capped single day is
 incomplete and leaves full reconciliation due. Unknown session identities require
 mapping review, including special sessions within the same Legislature.
 
+A regular search alone missed the entire June 9–10, 2025 special session.
+Each reviewed special sitting gets its own 5-minute and daily dated searches
+through the 14-day follow-up. Keep the full, fast and daily job names together
+in the [cloud workflow](../../.github/workflows/source-record-refresh.yml).
+The weekly full check remains after the follow-up. In a December 16, 2026
+replay the special-session searches recovered the same 19 House and 27 Senate
+bills as the full inventory. House and Senate resolutions, including
+concurrent resolutions such as HC 2 in May 2025, count toward the
+response cap but stay outside the bill list. Where the 2 chambers describe a
+bill differently, use the originating chamber’s description. Conflicting
+identities or contradictory rows within one chamber still fail the check.
+
 Each scoped pass pins a finite candidate list and refreshes at most 25 bills per
 turn. Every candidate's status and current text are reread even if its listing
 wording and addresses stay the same. Vote follow-ups are saved before action
@@ -276,9 +290,11 @@ the shared cooldown rather than trading correctness for a cadence target.
 
 The 2025 and 2026 regular discovery lists share the same sitting clock because bills introduced in 2025 can change in the 2026 sitting. Each reviewed sitting gets its approved interval and 14-day follow-up, then weekly checks. Unknown codes still fail before ingestion.
 
-On October 7, 2026, the [Revisor session selector](https://www.revisor.mn.gov/bills/status_search.php) already lists `0952027`. The [House session information](https://www.house.mn.gov/hinfo/news.asp) states that the 95th Legislature convenes January 12, 2027, and the 2027 sitting must conclude by May 17, 2027. That deadline is not an observed adjournment and is not the end of the 2027–2028 biennium. The reviewed mapping is `0952027` to regular-session slug `95-2027-regular`, Legislature 95, years 2027–2028, and start January 12, 2027. Its final end date remains unknown (`None`), supported by the existing nullable database field. It remains noncurrent, and the runner must wait until January 12, 2027 before initial collection. The reviewed scheduled start enters the sitting clock with no invented adjournment. Do not switch the current roster until its official PDF and reviewed mapping describe the same biennium.
+On October 7, 2026, the [Revisor session selector](https://www.revisor.mn.gov/bills/status_search.php) already lists `0952027`. The [House session information](https://www.house.mn.gov/hinfo/news.asp) states that the 95th Legislature convenes January 12, 2027, and the 2027 sitting must conclude by May 17, 2027. That deadline is not an observed adjournment and is not the end of the 2027–2028 biennium. The reviewed mapping is `0952027` to regular-session slug `95-2027-regular`, Legislature 95, years 2027–2028, and start January 12, 2027. Its final end date remains unknown (`None`), supported by the existing nullable database field. Scheduled bill collection starts January 12, 2027. The roster can become current from January 4, 2027, when members take office. The reviewed scheduled start enters the sitting clock with no invented adjournment. Follow the [roster checks](legislator-roster-canonical-membership-spec.md) before switching. When the roster PDF still covers the old term, the Library must confirm every seat. If the PDF covers the new term, any Library fallback must agree on occupied seats and members.
 
-Pending vote failures are retained separately from bill-source failures so 1 unavailable roll call cannot stop collection of the remaining bills. A pass reports success only after both queues clear. After a complete inventory pass, unresolved records keep their retry queues, but the next reviewed interval starts another complete discovery pass. This lets newly filed bills and corrections to healthy bills continue while a rejected record awaits repair. An in-flight pass stays pinned; a rejected replacement inventory preserves its previous inventory and failure evidence.
+Pending vote failures are retained separately from bill-source failures so 1 unavailable roll call cannot stop collection of the remaining bills. After the pass completes, the 2 queues retry on alternate turns, so a bill that fails every retry never keeps an unread roll call on another bill from being read. A pass reports success only after both queues clear.
+
+A roll call that could not be read is retried; one the official record disagrees with is not, because retrying cannot change the answer. Those disputed roll calls stay saved unchanged and end the finished pass with exit 2, review required, naming each bill and reason and counting them on the public health issue; the next interval's pass checks them again. Recent-action discovery likewise retries only unread roll calls. Every failed turn of either job records which bill and which step failed (`bill refresh` or `roll call`) with a code-owned reason, such as the exception type or the database constraint a write broke; source wording and member names never reach that public line. The roll-call check that compares saved votes with the official record lists each roll call it could not accept the same way, by bill, action number and reason, beside the count the health issue already prints. After a complete inventory pass, unresolved records keep their retry queues, but the next reviewed interval starts another complete discovery pass. This lets newly filed bills and corrections to healthy bills continue while a rejected record awaits repair. An in-flight pass stays pinned; a rejected replacement inventory preserves its previous inventory and failure evidence.
 
 Scheduled discovery no longer assumes bills end at number 6000. The official XML API returns at most 500 results per range (observed October 7, 2026); capped ranges are divided until every response falls below that cap. Every response must have the official search envelope and valid, unique in-range bill identities. This finds sparse high-number bills too. Discovery is bounded to 1–99,999 and fails if the ceiling itself is reached. A malformed response is never accepted as an empty range. Both regular discovery codes return the full biennium, so the scheduler runs 1 job per distinct session slug using the latest mapped discovery code.
 

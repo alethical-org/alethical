@@ -27,16 +27,22 @@ fetch** and Storage credentials to **keep** what it fetched, because the Board k
 no archive and our copy is the only record of what it published on a given date
 (section **H**).
 The separate private FCC archive uses a direct command rather than Oban. Its local
-collection command writes unless `--dry-run` is supplied. Its GitHub workflow
-checks KSTP-TV, KARE and KMSP-TV daily at 06:23 UTC; a manual start defaults to a dry run. See [FCC collection instructions](../implementation/fcc-political-files.md)
+collection command writes unless `--dry-run` is supplied. The 3-station Minnesota
+collection (KSTP-TV, KARE and KMSP-TV) runs on the shared updater; a manual start defaults
+to a dry run. See [FCC collection instructions](../implementation/fcc-political-files.md)
 for station addresses, setup, repeat runs, storage, recovery and known limits.
 
-The legislative pipeline is orchestrated through an **Oban (Postgres-backed) job queue driven
-from a CLI** — **nothing ingests on a schedule; a human runs the pipeline**. That
-legislative batch pipeline is **dry-run by default** and **idempotent**. Scheduled jobs do
-exist beside it (`.github/workflows/`) and **none of them ingests**: they check for
-gaps a human run left behind, and one copies stored files to a second place
-(section **H**).
+**This guide is how to run ingestion by hand. The
+[data ingestion guide](../operations/public-record-refresh-status.md) is what runs on its
+own and when.** An hourly clock and a 60-second wake from the website's server run a shared
+updater that checks each official source and publishes what it finds, for bills, votes,
+the roster, campaign money, notices, lobbying, candidates, maps, election returns and the
+3 FCC stations. The legislative batch pipeline described below is the hand-run path for
+the same records: **dry-run by default** and **idempotent**. It is how you repair, backfill
+or load what the updater does not (for example the nationwide FCC archive). The
+legacy scheduled collectors in `.github/workflows/` stand down while their record family
+is enabled, and a manual start remains available for repairs; one workflow copies stored
+files to a second place (section **H**).
 
 Code: [`alethical/pipeline/`](../../alethical/pipeline) (batch) ·
 [`alethical/api/`](../../alethical/api) (query-time) ·
@@ -139,7 +145,7 @@ specifically the ingestion that _builds the retrieval corpus_ those depend on.
 | #   | Domain                                   | Source                                                                                 | Protocol / Format                          | Auth             | Code                                                                                                                                 |
 | --- | ---------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | A   | Bills, actions, sponsors, versions, text | MN Revisor                                                                             | HTTP `GET`, XML + HTML                     | none             | [minnesota.py](../../alethical/pipeline/minnesota.py)                                                                                |
-| B   | Legislator roster & profiles, committees | Joint directory + House/Senate member pages                                            | HTTP `GET`, HTML (regex)                   | none             | [minnesota.py](../../alethical/pipeline/minnesota.py), [committee_memberships.py](../../alethical/pipeline/committee_memberships.py) |
+| B   | Legislator roster & profiles, committees | Joint directory + House/Senate member pages; Legislative Reference Library list at a new legislature's start | HTTP `GET`, HTML (regex)                   | none             | [minnesota.py](../../alethical/pipeline/minnesota.py), [roster_lrl.py](../../alethical/pipeline/roster_lrl.py), [committee_memberships.py](../../alethical/pipeline/committee_memberships.py) |
 | C   | Roll-call votes                          | House vote pages + Senate journal API→PDF                                              | HTTP `GET`, HTML + JSON + PDF              | none             | [votes.py](../../alethical/pipeline/votes.py)                                                                                        |
 | D   | District lookup (Find My Legislator)     | US Census geocoder + MN statewide address points + bundled official LCC-GIS boundaries | HTTP `GET` JSON + local compressed GeoJSON | none             | [representative_lookup.py](../../alethical/api/services/representative_lookup.py)                                                    |
 | E   | AI bill summaries                        | Anthropic Messages and Message Batches in production; OpenAI Batch and subscription command-line alternatives | HTTPS, JSON or a local command | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or a subscription login | [anthropic_enrichment.py](../../alethical/pipeline/anthropic_enrichment.py), [ai_enrichment.py](../../alethical/pipeline/ai_enrichment.py), [codex_enrichment.py](../../alethical/pipeline/codex_enrichment.py) |
@@ -229,6 +235,12 @@ does not change any bill fact. It immediately fetches all 3 official responses a
 - the chunk continues with its other bills, so 1 rejected bill does not undo up
   to 24 successful ones.
 
+A bill first saved before its text existed holds a placeholder version named `current`. Once
+real text versions arrive the refresh removes that placeholder only when no section, search row
+or AI enrichment (a summary of any type) points at it; those links do not cascade, so a
+placeholder they point at stays, no longer marked current. An AI enrichment's own current flag,
+not its version's, decides what a bill shows.
+
 The future scheduled refresh
 ([#1323](https://github.com/alethical-org/alethical/issues/1323)) owns turning that
 post-retry signal into a GitHub issue. A blank description is non-destructive: it
@@ -266,7 +278,9 @@ For every bill in `summary_changed_bill_keys`, the same transaction marks its di
 ([#1321](https://github.com/alethical-org/alethical/issues/1321)) and `Bill.short_title`, the copy
 of that summary's plain-language headline that keyword search matches (alembic 0033). The product
 therefore shows the new official record without a summary rather than pairing it with an older
-draft's explanation, and search stops matching a headline the bill no longer displays.
+draft's explanation, and search stops matching a headline the bill no longer displays. The bill
+stays listed and counted, with its official description and "Summary unavailable"
+([#2761](https://github.com/alethical-org/alethical/issues/2761)).
 Metadata-only updates and rejected thin responses keep the summary that still matches. The same
 saved change records 1 exact replacement request after all proposal roles and APPENDIX references
 are complete. Recording the request does not call a model or spend money. The automatic worker
@@ -352,10 +366,29 @@ this section exists to prevent.
   or the seat is now held by someone else). Rows are never deleted. Run it via
   `just reconcile-roster` (dry-run) / `just reconcile-roster apply=true`, or
   `scripts/load_minnesota_data.py --reconcile-only [--dry-run]`; the normal
-  roster load also runs it when passed `--reconcile-roster`. **Re-run at each new
-  biennium (~every 2 years, against the new `--session-slug`) and whenever a
-  member leaves mid-session.** Spec:
+  roster load also runs it when passed `--reconcile-roster`. The scheduled roster
+  job runs it every 4 hours, so a member who leaves mid-session drops off on the
+  next run. Spec:
   [legislator-roster-canonical-membership-spec.md](../architecture/legislator-roster-canonical-membership-spec.md).
+- **New legislature (every 2 years, no hand step):** members take office on the
+  first Monday in January (January 4, 2027), about a week before the session
+  convenes. From that day the roster job fills the new legislature, and the whole
+  site switches to it, as soon as an official member list for it is accepted;
+  a date alone never switches it. Until the roster PDF names the new
+  legislature, that list is the
+  [Legislative Reference Library](https://www.lrl.mn.gov/legdb/) session search
+  ([roster_lrl.py](../../alethical/pipeline/roster_lrl.py)), checked seat by seat:
+  its stated count must equal the rows read, no seat may be listed twice, each
+  member's record must start its term that day, and all 201 seats must be listed.
+  Once the PDF names the new legislature, the Library can fill in for incomplete
+  House and Senate member pages only if both sources list the same people and
+  seats. A missing or conflicting record keeps the saved roster. New members get the
+  Library's name, party, residence and photo, with the Library record as their
+  profile link until the House or Senate roster lists them; committee seats and
+  service history wait for those member pages. Before that day, a roster PDF that
+  already names the next legislature leaves the saved roster unchanged. Which
+  source switches when is in the spec's
+  [take-office date section](../architecture/legislator-roster-canonical-membership-spec.md#take-office-date-and-the-sources-that-carry-a-new-legislature).
 
 ## C — Roll-call votes (chamber-specific)
 
@@ -366,17 +399,29 @@ votes need dedicated adapters (User-Agent `Alethical Vote Backfill/0.1`):
   (HTML) → parses `"N YEA and M Nay"` plus affirmative/negative name tables. Each session has
   its own key (`HOUSE_VOTE_SESSION_KEYS` in `alethical/pipeline/votes.py`): 302 for the
   2025–2026 regular session and 304 for the 2025 special session. Asking a special-session bill
-  under 302 returns no roll call, and a session with no key is refused rather than guessed.
+  under 302 returns no roll call. A session missing from that table is looked up by name on
+  `https://www.house.mn.gov/votes/` ("2027 - 2028 Regular Session", "2027 Special Session"),
+  whose heading and search script carry the current session's key and whose links carry every
+  other session's. Missing or conflicting keys go to review. An unnumbered special-session
+  label can identify the first special session, and later sessions require their ordinal.
 - **Senate:** two hops —
-  1. `GET https://www.senate.mn/api/journal/gotopage?page={p}&ls=94` → JSON with
+  1. `GET https://www.mnsenate.gov/api/journal/gotopage?page={p}&ls={legislature}` → JSON with
      `fileBiennium`, `filename`, `internal_page`.
-  2. Download `https://www.senate.mn/journals/{biennium}/{filename}.pdf`, extract
+  2. Download `https://www.mnsenate.gov/journals/{biennium}/{filename}.pdf`, extract
      text with the **`pdftotext` CLI** (poppler — a system dependency), then
      regex-parse names.
 
   A special session has its own journal (`2025060901_ss1.pdf`) whose page numbers start again
   at 1, so the page lookup above cannot reach it. A special-session roll call is found in that
   day's journal instead, from the Senate's journal list filtered to the session's `_ss` files.
+
+  Journal page numbers start again with each Legislature, so both the page lookup (`ls`) and the
+  journal list (`journal_list.php?display_ls_year=`) take the number from the bill's own key: 94
+  for `94-2026-SF1`, 95 for `95-2027-SF1`.
+  Page lookups must return the bill's own biennium and regular-session PDF. Date lookups
+  require one matching PDF from the requested biennium and session. If the source cannot
+  establish a match, the saved roll call stays unchanged. The motion repair also requires
+  the matching vote to appear in the bill's own passage of that journal.
 
   The `senate.mn` addresses answer with a permanent redirect to `www.mnsenate.gov`; the page
   API, the journal list and the PDFs all resolve through it. The largest 2026 journal PDF is
@@ -388,6 +433,27 @@ votes need dedicated adapters (User-Agent `Alethical Vote Backfill/0.1`):
   the journal's own "The question was taken on …" sentence, or, when that sentence only says
   "the adoption of the motion", the last whole "Senator X moved …" sentence before it. With
   neither, the saved motion is the official action text, never a stray line of the page.
+
+  A unanimous roll call prints no "negative" list, so its yes list ends where the roll call
+  ends ("So the …", "The motion …", the next bill number or the next "The roll was called"),
+  never at the next roll call's "negative" heading. One of those words inside a Rule 40 note
+  (a senator casting votes for absent colleagues) can end a list early; the list then fails the
+  tally check and the roll call goes to review, so the cut fails safe.
+
+  Only the bill's own passages of the journal are read: from a mention of its number to the next
+  bill's number, starting on the action's page and widening back up to 2 pages. A same-tally roll
+  call of another bill never becomes this bill's vote; an action with no candidate stays
+  unmatched for review.
+
+In both chambers only a roll call with the action's own tally is a candidate, so the bill's own
+amendment roll call never becomes its passage vote. The same rule means an official roll call
+whose count was corrected after the bill action was written (the action still shows the old
+tally) is not matched and goes to review rather than being saved; the safe side of that choice
+is a held correction, never another roll call's names.
+
+Names on a roll call resolve against the members who served in that chamber in that session.
+Service is recorded once per Legislature, on its regular session, so a special session with
+no service of its own uses the regular session of the same Legislature, never another one.
 
 When 2 roll calls on 1 bill share a tally (HF 2 on 9 June 2025: a 34-33 appeal of the chair's
 ruling and a 34-33 passage), a passage action takes the 1 vote the journal labels as passage;
@@ -401,7 +467,7 @@ gap is visible rather than a bare "review required".
 The daily job still fills only missing roll calls. Saved roll calls use a separate correction
 path: an accepted changed bill action rechecks that exact bill, and a small rotating sample catches
 official corrections made without a bill-action change. The correction is accepted only when the
-official tally equals the complete resolved member list. An accepted change replaces the roll-call
+official tally equals both the action's tally and the complete resolved member list. An accepted change replaces the roll-call
 facts and member votes together; an incomplete or ambiguous official response changes nothing.
 
 A saved-vote correction names its database in exactly 1 way. `--target production` always builds
@@ -476,9 +542,10 @@ source-backed review before money appears beside that candidate. Names alone nev
 confirm it. The [election comparison operating contract](../operations/election-finance-comparison.md)
 owns the three operator commands, required evidence, publication, restoration and
 coverage acceptance. Once an election's first generation is published, the
-`election-results` job rechecks its official files daily during the configured
-counting window and republishes changed vote records through the same guarded
-pointer; see [Daily official-returns check](../operations/election-finance-comparison.md#daily-official-returns-check).
+`election-results` job rechecks its official files during the configured
+counting window (every 15 minutes through 2 days after election day, hourly
+through the state canvass, then daily) and republishes changed vote records through the same guarded
+pointer; see [Official-returns check during a count](../operations/election-finance-comparison.md#official-returns-check-during-a-count).
 Financial collections, account reviews and outcome decisions have no automatic
 schedule. None of these steps makes a paid AI call.
 
@@ -500,9 +567,11 @@ fingerprint). Full reasoning:
 [`campaign-finance-system-design.md`](../architecture/campaign-finance-system-design.md)
 §4 (Ingestion: snapshot and replace).
 
-**It runs every day without anyone.** `.github/workflows/campaign-money-refresh.yml`
-runs `scripts/refresh_campaign_finance.py` at 15:30 UTC daily and, by default, on a
-button press. The manual `clear_pending_only` option is a scoped exception: it
+**The shared updater runs it without anyone** (see the
+[data ingestion guide](../operations/public-record-refresh-status.md)).
+`.github/workflows/campaign-money-refresh.yml` runs `scripts/refresh_campaign_finance.py`;
+its daily schedule stands down while the campaign family is enabled, and a hand start
+still works. The manual `clear_pending_only` option is a scoped exception: it
 retries saved-page clearing without collection, publication or rechecks, as described
 in [Retry pending money-page clearing](../operations/jobs-and-scripts.md#retry-pending-money-page-clearing).
 The normal refresh follows the steps below.
@@ -553,8 +622,8 @@ old obligations remain owed. A malformed nonempty manifest is refused, not treat
 legacy data.
 
 The scheduler uses `refresh_campaign_finance.py --collect-only` to publish and clear
-pages without waiting behind hours of PDF checks. Separate `--recheck-limit 10
---recheck-seconds 120 --recheck-requests 10` turns finish at most 10 exact committee-years
+pages without waiting behind hours of PDF checks. Separate `--recheck-limit 20
+--recheck-seconds 120 --recheck-requests 10` turns finish at most 20 exact committee-years
 for 1 owed file, saving exact-input progress and releasing the same writer lease between
 turns. Source publication, whole-file comparison completion and saved-page recovery are
 separate steps. A new reader invalidates older reader proof, including while a rerun is
@@ -1383,7 +1452,9 @@ just pipeline local --write --allow-writes     # commit after review
    limiter.
 5. **`local` vs `production` targets** — `--target production` writes to Supabase.
    Always dry-run first.
-6. **Session is hardcoded to 94th/2025** in multiple places.
+6. **Check every source address names the bill's own Legislature.** The vote sources take
+   it from the bill key; a new adapter that hard-codes one Legislature attaches another
+   Legislature's same-numbered bill or finds nothing after the next election.
 7. **Do not add a content-hash "nothing changed" shortcut to campaign finance.** The
    Board's export shuffles its rows, so the same data hashes differently on every
    download; a byte-hash shortcut would republish the whole set every run, renumber

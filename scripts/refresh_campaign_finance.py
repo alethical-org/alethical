@@ -2,7 +2,8 @@
 
 Net: this is the command the daily GitHub Actions job runs, and the same one a person
 runs by hand. It reads the Board's 6 small lists, refreshes the official totals for
-every supported year when a list changed or a week has passed, downloads the 3 payment
+every supported year on a release, list change, weekly check or daily fallback during a
+report-list outage, downloads the 3 payment
 files, publishes whatever passes every check, re-checks the published figures against
 the filed reports, and clears the saved pages. Every publication route takes the same
 run-wide lease first (a row in ``cf_refresh_state``, 6-hour expiry), so 2 starts at the
@@ -18,7 +19,8 @@ summary, through the ``gh`` command already signed in; the workflow passes the f
 laptop run does not. Nothing here ever publishes over a failed check: a quarantine
 leaves the previous set live and keeps the bytes.
 
-If only the bounded party purchase stage failed, exit 77 reports its finding for
+If only the bounded party purchase stage or list reads failed after successful
+full totals and payment collection, exit 77 reports the finding for
 the following daily turn without repeating the full payment-file downloads.
 
 A dry run writes nothing: not to the database (so it takes no lease), not to the file
@@ -29,7 +31,7 @@ lease without collecting, publishing or rechecking records. A busy lease or miss
 clearing access fails this mode; unfinished and unknown events remain pending.
 
 Freshness, stated honestly: payments are checked daily; totals are refreshed when a list
-changes and weekly; a run whose lists could not be read is reported as incomplete.
+changes and weekly, or daily during a report-list outage. Unread lists stay flagged.
 
 Usage:
 
@@ -319,7 +321,7 @@ def main() -> int:
     else:
         record_refresh_report(report)
     if not report.ok:
-        return 1
+        return 77 if args.collect_only and report.daily_retry_only else 1
     return 0 if ok else 77
 
 

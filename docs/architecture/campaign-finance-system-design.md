@@ -852,9 +852,12 @@ quarantines the set instead of publishing it. The order: retry any saved-page cl
 then any money re-check, left unfinished last time, at most 1 re-check attempt per run and
 only for a generation of data that is still live or has been replaced by a newer one; read
 the 3 registered-filer lists and the 3 current-report lists and hash their content with row
-order removed; on any change, or weekly regardless, refresh the totals for every supported
+order removed. On any change, on scheduled releases, or weekly regardless, refresh the totals for every supported
 year, because a totals publication replaces the whole set and a 2-year run would erase 2022
-to 2023; download the 3 payment files, which serve no size, date or change marker, and
+to 2023. During an outage of any current-report list, check all filer reports on the daily run
+if at least 23 hours have passed since the last successful full check. This allows for startup
+variation. Keep the list failure visible and leave its previous comparison value intact.
+Download the 3 payment files, which serve no size, date or change marker, and
 publish each complete file after its own checks pass; after any publish clear the saved pages, run both
 re-checks and clear again once their verdicts are live, each unfinished step leaving its
 own marker (`clearing_pending`, `recheck_pending`) that only its success removes.
@@ -878,7 +881,7 @@ the printed reasons, and exits non-zero; the printed summary says which payments
 and which totals snapshot are live at the end and whether this run published each, and the
 GitHub issue the run files quotes that summary rather than asserting anything itself.
 Freshness, wherever stated: payments checked daily; totals refreshed on list change and
-weekly; a run whose lists could not be read is reported as incomplete.
+weekly, or daily during report-list outages. Unread lists stay flagged.
 
 The publication checks cover every supported year from 2022 through the current year;
 replacing a source hash makes older supported verdicts stale too. Failed totals and
@@ -918,9 +921,11 @@ Any comparison or derived figure must identify its exact input versions and prov
 compatible reporting coverage. Otherwise it stays withheld. Pairing with totals,
 verification results, pending rechecks and saved-page clearing follow the relevant file,
 not the newest unrelated slot. Collection can finish with `--collect-only`, clearing
-published pages promptly and retaining each owed comparison. `--recheck-limit 10
---recheck-seconds 120 --recheck-requests 10` then checks at most 10 exact committee-years
-for 1 file per writer-lease turn, with request and elapsed-time caps. Its durable cursor
+published pages promptly and retaining each owed comparison. `--recheck-limit 20
+--recheck-seconds 120 --recheck-requests 10` then checks at most 20 exact committee-years
+for 1 file per writer-lease turn, with request and elapsed-time caps. Paired files
+take turns, even after a failed population read or another publication. Only the
+turn order carries across changed inputs. Each file's durable cursor
 binds the exact file, paired/current totals, supported years, ordered population and
 reader code/dependency fingerprint. Each idempotent verdict commits before its cursor;
 only the whole exact population completes the file. A new reader retires old proof on
@@ -1095,7 +1100,26 @@ held. Directory `q` matches literal name or registration-number substrings; the 
 money name search keeps its name-only contract. Neither read invents dates or amounts. Retention survives
 any number of refreshes, because the copy always carries the original date and source. A
 published filer-year whose filer left the register is therefore not "lost figures" to the
-check in §4.3; a filer still listed whose figures vanished still is.
+check in §4.3. A still-listed filer needs a separate check.
+
+**Closing years stay available.** When the register and the same kind of committee’s
+recent-termination list agree on a closure date that has arrived in Minnesota, an
+explicitly unavailable response for that year keeps the last verified figures, their
+original copy date and source. The snapshot records these pairs under
+`closed_filer_years`. A missing request, unreadable response, wrong committee type,
+disputed closure date or loss of another year does not qualify. All other checks
+still apply. A new official figure replaces the retained copy.
+
+Every required older filing must be copied. If one is missing, discard all candidate
+rows and keep the previous publication. A new candidate is quarantined with
+`all_required_years_retained` and the reason. Previously published archives keep
+their original evidence.
+
+The record-set hash includes the type of each termination list that supplied a date.
+Otherwise conflicting evidence could reuse an older archive. Where termination
+sources exist, the first run under this rule has a new hash even with identical
+figures. An approval for an older hash does not carry over. Review the new
+evidence before granting any new exception.
 
 **A listed filer's committee-year the Board stops serving is kept too, by its exact pair, with
 its own date (Codex, 23 Sep 2026).** Harding, Zac Gov Committee (19448) stayed registered with

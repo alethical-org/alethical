@@ -16,16 +16,18 @@ def main():
         database_url_for_target(args.target), connect_args=NO_PREPARED_STATEMENTS
     )
     try:
-        finished = drain_source_clearing(engine, target=args.target)
-        print(
-            json.dumps(
-                {
-                    "status": "complete" if finished else "pending",
-                    "source_collected": False,
-                }
-            )
+        drain = drain_source_clearing(engine, target=args.target)
+        # A change committed while this clear ran is the next turn's work
+        # (75, continuing), not a failure of the clear that just succeeded.
+        status = (
+            "pending"
+            if not drain.cleared
+            else "continuing"
+            if drain.more_owed
+            else "complete"
         )
-        return 0 if finished else 1
+        print(json.dumps({"status": status, "source_collected": False}))
+        return {"complete": 0, "continuing": 75, "pending": 1}[status]
     finally:
         engine.dispose()
 

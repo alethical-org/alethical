@@ -1105,6 +1105,7 @@ export function NoResults({
   filterCount,
   query,
   legislatorState,
+  emptyLegislature,
   onClear,
 }: {
   variant: 'bills' | 'legislators';
@@ -1118,6 +1119,17 @@ export function NoResults({
     body: string;
     action: 'Clear search' | 'Clear filters' | 'Clear all';
   };
+  /**
+   * Bills only: the current Legislature holds no bills yet (a new one takes office
+   * about a week before its first bills are filed). Shown only with no filters, so
+   * the reader is told the list is empty, not that their search missed.
+   */
+  emptyLegislature?: {
+    total: number | null;
+    years: string;
+    previousYears: string;
+    onShowPrevious: () => void;
+  };
   onClear: () => void;
 }) {
   const { isMobile } = useResponsive();
@@ -1128,13 +1140,19 @@ export function NoResults({
   // three takes a terminal period. Legislators receives its exact copy from the
   // screen's real search and filter state.
   //
-  // A count of 0 is practically unreachable (no filters returns every bill), so it
-  // falls through to the multi-filter wording rather than earning a fourth state.
+  // A count of 0 with no filters means the current Legislature has no bills yet;
+  // the screen passes emptyLegislature for it. Without that, it falls through to
+  // the multi-filter wording.
+  const newLegislature =
+    variant === 'bills' && !filterCount && emptyLegislature?.total === 0 && emptyLegislature;
   const onlyFilterIsQuery = filterCount === 1 && !!query;
   const onlyFilterIsFacet = filterCount === 1 && !query;
   let heading: string;
   let body: string;
-  if (variant === 'legislators') {
+  if (newLegislature) {
+    heading = `No ${newLegislature.years} bills yet`;
+    body = 'New bills show here as soon as we collect them';
+  } else if (variant === 'legislators') {
     heading = legislatorState?.heading ?? 'No legislators match these filters';
     body = legislatorState?.body ?? 'Remove a filter or clear them all.';
   } else if (onlyFilterIsQuery) {
@@ -1190,15 +1208,25 @@ export function NoResults({
       <Text style={[styles.noResultsBody, legislatorMobile && styles.noResultsBodyMobile]}>
         {body}
       </Text>
-      <ClearButton
-        label={
-          variant === 'legislators' ? (legislatorState?.action ?? 'Clear filters') : 'Clear all'
-        }
-        accessibilityLabel={variant === 'bills' ? 'Clear all filters' : undefined}
-        pill={variant === 'bills'}
-        fullWidth={legislatorMobile}
-        onPress={onClear}
-      />
+      {newLegislature ? (
+        <ClearButton
+          label={`See ${newLegislature.previousYears} bills`}
+          pill
+          fullWidth={false}
+          clears={false}
+          onPress={newLegislature.onShowPrevious}
+        />
+      ) : (
+        <ClearButton
+          label={
+            variant === 'legislators' ? (legislatorState?.action ?? 'Clear filters') : 'Clear all'
+          }
+          accessibilityLabel={variant === 'bills' ? 'Clear all filters' : undefined}
+          pill={variant === 'bills'}
+          fullWidth={legislatorMobile}
+          onPress={onClear}
+        />
+      )}
     </View>
   );
 }
@@ -1220,12 +1248,15 @@ function ClearButton({
   accessibilityLabel,
   pill,
   fullWidth,
+  clears = true,
   onPress,
 }: {
   label: string;
   accessibilityLabel?: string;
   pill: boolean;
   fullWidth: boolean;
+  /** False for a button that opens other bills rather than removing filters. */
+  clears?: boolean;
   onPress: () => void;
 }) {
   const [hovered, hover] = useHover();
@@ -1242,7 +1273,7 @@ function ClearButton({
         hovered && styles.clearBtnHover,
       ]}
     >
-      <X size={15} color={t.colors.white} strokeWidth={2.2} />
+      {clears ? <X size={15} color={t.colors.white} strokeWidth={2.2} /> : null}
       <Text style={styles.clearBtnText}>{label}</Text>
     </Pressable>
   );

@@ -84,6 +84,10 @@ from alethical.api.request_admission import (
 )
 from alethical.api.services.contact import log_contact_delivery_readiness
 from alethical.api.services.source_refresh_lifespan import source_refresh_lifespan
+from alethical.api.services.record_alarm import (
+    record_alarm_lifespan,
+    record_updates_health,
+)
 from alethical.api.services.mail_analysis import mail_analysis_lifespan
 from alethical.api.services import finance_account_research, finance_national_search
 from alethical.api.services.comment_email import comment_email_lifespan
@@ -111,6 +115,7 @@ async def email_lifespan(app):
             comment_email_lifespan(app),
             candidate_claim_email_lifespan(app),
             source_refresh_lifespan(app),
+            record_alarm_lifespan(app),
             mail_analysis_lifespan(app),
         ):
             yield
@@ -342,6 +347,13 @@ def create_app() -> FastAPI:
                     )
             request._body = bytes(body)
         return await call_next(request)
+
+    app.add_api_route(
+        "/record-updates/health",
+        record_updates_health,
+        methods=["GET"],
+        include_in_schema=False,
+    )
 
     @app.get("/healthz")
     async def healthz():

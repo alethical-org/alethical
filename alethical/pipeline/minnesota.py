@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import html
 import re
+import sys
 import time
 import uuid
 import xml.etree.ElementTree as ET
@@ -54,6 +55,7 @@ BillStats = schema.BillStats
 BillVersion = schema.BillVersion
 BillVersionAppendixReference = schema.BillVersionAppendixReference
 BillVersionSection = schema.BillVersionSection
+AIEnrichment = schema.AIEnrichment
 Chamber = schema.Chamber
 ChamberType = schema.ChamberType
 Committee = schema.Committee
@@ -73,10 +75,22 @@ SessionType = schema.SessionType
 SourceArtifact = schema.SourceArtifact
 Sponsorship = schema.Sponsorship
 SponsorshipRole = schema.SponsorshipRole
+VoteEvent = schema.VoteEvent
+VoteRecord = schema.VoteRecord
 
 
 class MinnesotaIngestionError(RuntimeError):
     pass
+
+
+class DatedActionWindowCapped(MinnesotaIngestionError):
+    """A dated search could not verify all rows for one day."""
+
+    def __init__(self, day: date):
+        super().__init__(
+            "Official dated-action search reached its single-day cap; full reconciliation remains due"
+        )
+        self.day = day
 
 
 class BillRefreshRejected(MinnesotaIngestionError):
@@ -559,6 +573,23 @@ def parse_bill_search_results(
         raise MinnesotaIngestionError(
             "Bill discovery returned an unreadable source envelope"
         )
+    # Both official chamber searches return a single API_INFO element
+    # when empty. An error or a new response format is not an empty list.
+    if root.find(".//BILL_RESULT") is None and (
+        len(root) != 1
+        or not re.fullmatch(
+            r"Web service API information:\s*(?:https?://)?www\.revisor\.mn\.gov/bills/service/?",
+            (root[0].text or "").strip(),
+        )
+        or len(root[0])
+        or (root.text or "").strip()
+        or (root[0].tail or "").strip()
+        or root.attrib
+        or root[0].attrib
+    ):
+        raise MinnesotaIngestionError(
+            "Bill discovery returned an unreadable empty response"
+        )
     results = []
     for result in root.findall(".//BILL_RESULT"):
         status_xml_uri = result.findtext("STATUS_XML_URI", "").strip()
@@ -670,6 +701,7 @@ def discover_recent_action_bills(
         raise ValueError("Action discovery requires a bounded date window")
     found: dict[str, BillSearchResult] = {}
     for chamber in ("House", "Senate"):
+        view: dict[str, BillSearchResult] = {}
         pending = [(start, end)]
         while pending:
             left, right = pending.pop()
@@ -697,15 +729,13 @@ def discover_recent_action_bills(
             )
             if len(rows) >= 500:
                 if left == right:
-                    raise MinnesotaIngestionError(
-                        "Official dated-action search reached its single-day cap; full reconciliation remains due"
-                    )
+                    raise DatedActionWindowCapped(left)
                 middle = left + timedelta(days=(right - left).days // 2)
                 pending.extend(((left, middle), (middle + timedelta(days=1), right)))
                 continue
             for item in rows:
                 match = re.fullmatch(
-                    r"https://api\.revisor\.mn\.gov/bills/v1/(\d+)/(\d{4})/(\d+)/(HF|SF)/(\d+)/",
+                    r"https://api\.revisor\.mn\.gov/bills/v1/(\d+)/(\d{4})/(\d+)/(HF|SF|HR|SR|HC|SC)/(\d+)/",
                     item.status_xml_uri,
                 )
                 if (
@@ -722,16 +752,40 @@ def discover_recent_action_bills(
                     )
                 mapped_code = f"{int(match[3])}{int(match[1]):02d}{match[2]}"
                 session_definition(mapped_code)
+                # Both dated searches mix resolutions with bills (e.g. HR 1
+                # on June 9, 2025). Count them toward the response cap, but
+                # keep the same HF/SF scope as full bill reconciliation.
+                if item.file_type in {"HR", "SR", "HC", "SC"}:
+                    expected = (
+                        "https://www.revisor.mn.gov/bills/"
+                        + item.status_xml_uri.split("/bills/v1/")[1]
+                        + "versions/latest/"
+                    )
+                    if item.latest_text_html_uri != expected:
+                        raise MinnesotaIngestionError(
+                            "Action discovery returned an invalid official bill identity"
+                        )
+                    continue
                 item = replace(
                     item,
                     chamber="House" if item.file_type == "HF" else "Senate",
                     session_code=mapped_code,
                 )
+                if view.setdefault(item.bill_key, item) != item:
+                    raise MinnesotaIngestionError(
+                        "Rows in one chamber disagree on a bill identity"
+                    )
                 previous = found.get(item.bill_key)
                 if previous is not None and previous != item:
-                    raise MinnesotaIngestionError(
-                        "Chamber action searches disagree on a bill identity"
-                    )
+                    # The House and Senate write their own descriptions.
+                    # Prefer the originating chamber, exactly as in a full
+                    # inventory. No other identity difference is acceptable.
+                    if replace(previous, description=item.description) != item:
+                        raise MinnesotaIngestionError(
+                            "Chamber action searches disagree on a bill identity"
+                        )
+                    if chamber != item.chamber:
+                        continue
                 found[item.bill_key] = item
     return sorted(found.values(), key=lambda item: item.bill_key)
 
@@ -1394,6 +1448,45 @@ def _located_paragraphs(fragment: str) -> list[tuple[int, int, str]]:
         position = end
 
 
+# SF 2498 has a citation followed by just an effective date, without
+# a numbered section. Claim only this complete, plain-text shape. No change
+# to the proof format or to previously accepted, section-linked references.
+_DATE_ONLY_LAW = re.compile(
+    r"""<div\s+class=["']repealed_laws["']>\s*"""
+    r"""<p\b[^>]*>(Laws \d{4}, chapter \d+[^<]*)</p>\s*"""
+    r"""(<div\s+class=["']sec_eff_date["']>\s*"""
+    r"""<h2\s+class=["']effective_date["']>EFFECTIVE DATE\.</h2>\s*"""
+    r"""<p>[^<]*\S</p>\s*</div>)\s*</div>""",
+    flags=re.I,
+)
+
+
+def _date_only_session_laws(appendix_html: str):
+    """Use the same spans for saved references and coverage verification."""
+    sections = locate_div_blocks(appendix_html, "bill_section")
+    for wrapper in _outer_div_blocks(appendix_html, "repealed_laws"):
+        start = int(wrapper["start"])
+        if any(
+            int(section["start"]) <= start < int(section["end"]) for section in sections
+        ):
+            continue
+        match = _DATE_ONLY_LAW.fullmatch(str(wrapper["html"]))
+        if not match:
+            continue
+        body = match.group(2)
+        blocks = parse_section_blocks(body)
+        if len(blocks) != 1 or not str(blocks[0].get("text") or "").strip():
+            continue
+        payload = _appendix_reference_payload(
+            reference_kind="repealed_session_law",
+            official_reference=_one_line(normalize_space(match.group(1))),
+            raw_text=normalize_space(body),
+            body_blocks=blocks,
+        )
+        payload["standalone_effective_date"] = True
+        yield start, int(wrapper["end"]), payload
+
+
 def _parse_appendix_references(
     html_text: str,
     *,
@@ -1414,6 +1507,8 @@ def _parse_appendix_references(
             (int(section["start"]), int(section["end"]))
             for section in appendix_sections
         ]
+        standalone = list(_date_only_session_laws(appendix_html))
+        section_ranges.extend((start, end) for start, end, _ in standalone)
         reference_paragraphs = [
             paragraph
             for paragraph in _located_paragraphs(appendix_html)
@@ -1458,6 +1553,9 @@ def _parse_appendix_references(
                         )
                     )
 
+        for start, _end, payload in standalone:
+            located.append((appendix_start + start, payload))
+
         for section_block in appendix_sections:
             section_html = str(section_block["html"])
             section_start = int(section_block["start"])
@@ -1466,7 +1564,11 @@ def _parse_appendix_references(
                 (
                     value
                     for _start, end, value in reversed(reference_paragraphs)
-                    if end <= section_start and value.casefold().startswith("laws ")
+                    if end <= section_start
+                    and value.casefold().startswith("laws ")
+                    and not any(
+                        end <= stop <= section_start for _, stop, _ in standalone
+                    )
                 ),
                 "",
             )
@@ -1671,6 +1773,10 @@ def _appendix_block_coverage_complete(
         (int(candidate["start"]), int(candidate["end"]))
         for candidate in appendix_sections
     ]
+    standalone = list(_date_only_session_laws(appendix_html))
+    for start, end, _payload in standalone:
+        covered.append((start, end))
+        section_ranges.append((start, end))
     for section in appendix_sections:
         section_start = int(section["start"])
         section_end = int(section["end"])
@@ -1686,6 +1792,9 @@ def _appendix_block_coverage_complete(
             paragraph
             for paragraph in paragraphs
             if paragraph[1] <= section_start
+            and not any(
+                paragraph[1] <= stop <= section_start for _, stop, _ in standalone
+            )
             and paragraph[2].casefold().startswith("laws ")
             and not any(
                 paragraph[0] >= candidate_start and paragraph[1] <= candidate_end
@@ -1863,7 +1972,21 @@ def replace_bill_version_appendix_references(
         linked_section_id = None
         raw_text: str | None = str(reference.get("raw_text") or "")
         body_blocks = reference.get("body_blocks") or None
-        if reference_kind == "repealed_session_law":
+        if (
+            reference_kind == "repealed_session_law"
+            and reference.get("standalone_effective_date") is True
+        ):
+            if (
+                "linked_section_id_text" in reference
+                or "linked_section_source_order" in reference
+                or not body_blocks
+                or not raw_text.strip()
+                or content_hash(raw_text) != source_hash
+            ):
+                raise MinnesotaIngestionError(
+                    "Bill APPENDIX effective date is incomplete"
+                )
+        elif reference_kind == "repealed_session_law":
             linked_order = int(reference.get("linked_section_source_order") or 0)
             linked_section = section_rows.get(linked_order)
             if (
@@ -2078,6 +2201,22 @@ def parse_member_profile(html_text: str, source_url: str) -> dict[str, object]:
     if urlsplit(source_url).hostname in HOUSE_PROFILE_HOSTS:
         return parse_house_profile(html_text, source_url)
     return parse_senate_profile(html_text, source_url)
+
+
+def legislator_vote_counts(
+    db: Session, session_id: Any, legislator_ids: set[Any] | None = None
+) -> dict[Any, int]:
+    """Count held member vote records by the bill's session, including special sessions."""
+    stmt = (
+        select(VoteRecord.legislator_id, func.count(VoteRecord.id))
+        .join(VoteEvent, VoteEvent.id == VoteRecord.vote_event_id)
+        .join(Bill, Bill.id == VoteEvent.bill_id)
+        .where(Bill.session_id == session_id)
+        .group_by(VoteRecord.legislator_id)
+    )
+    if legislator_ids is not None:
+        stmt = stmt.where(VoteRecord.legislator_id.in_(legislator_ids))
+    return dict(db.execute(stmt).all())
 
 
 class MinnesotaIngestionPipeline:
@@ -2481,6 +2620,16 @@ class MinnesotaIngestionPipeline:
         self.db.flush()
         return moved
 
+    def merge_bill_author_placeholder(
+        self, refs: dict[str, Any], member_key: str | None, legislator: Any
+    ) -> None:
+        """Attach early bill authorship to the confirmed roster identity."""
+        placeholder = self._find_placeholder_author(
+            refs, member_key, exclude_id=legislator.id
+        )
+        if placeholder is not None:
+            self._merge_legislator(placeholder, legislator)
+
     def _column_exists(self, table: str, column: str) -> bool:
         """Whether public.<table>.<column> exists.
 
@@ -2739,13 +2888,7 @@ class MinnesotaIngestionPipeline:
             # numeric member id. Follow the member to the current source without
             # creating a second person when they change chambers.
             legislator.external_key = external_key
-        # Fold in any bill-author placeholder created before this roster row
-        # existed (a bill ingested first), so there is one row per member (#302).
-        placeholder = self._find_placeholder_author(
-            refs, member_key, exclude_id=legislator.id
-        )
-        if placeholder is not None:
-            self._merge_legislator(placeholder, legislator)
+        self.merge_bill_author_placeholder(refs, member_key, legislator)
         self.upsert_service_period(refs, legislator, chamber, district, profile)
         self.upsert_committees(refs, legislator, chamber, profile)
         return legislator
@@ -2757,10 +2900,11 @@ class MinnesotaIngestionPipeline:
         fetch_profiles: bool = True,
         session_code: str = DEFAULT_SESSION_CODE,
         validated_session_transition: bool = False,
+        profile_pages: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         definition = session_definition(session_code)
-        # The scheduled caller validates the full PDF's biennium and seats,
-        # locks the current DB session, and checks accepted next-session bills.
+        # The scheduled caller validates the full PDF's biennium and seats
+        # and locks the current DB session before a roster transition.
         if not definition.is_current and not validated_session_transition:
             raise ValueError(
                 "The live roster can only populate the reviewed current session"
@@ -2796,6 +2940,14 @@ class MinnesotaIngestionPipeline:
                     raise MinnesotaIngestionError(
                         f"Incomplete member profile at {profile_url}; keeping the saved roster"
                     )
+                # Share only this run's validated member pages. Bound retained
+                # text to 201 seats x 512 KiB. A miss takes the normal read path.
+                if (
+                    profile_pages is not None
+                    and len(profile_pages) < 201
+                    and sys.getsizeof(profile_html) <= 512 * 1024
+                ):
+                    profile_pages[profile_url] = profile_html
                 profile.update(parsed_profile)
                 profile["image_url"] = member.get("image_url")
             self.ingest_member_profile(refs, profile)
@@ -3304,6 +3456,29 @@ class MinnesotaIngestionPipeline:
             "bill", f"{target.session_code}:{target.chamber}:{target.bill_number}"
         )
         payload = self._fetch_bill_source(target, run)
+        # The same file number can exist in another legislature or sitting.
+        # Use the listing's year, since either regular search spans both years.
+        match = re.fullmatch(
+            r"https://api\.revisor\.mn\.gov/bills/v1/(\d+)/(\d{4})/(\d+)/(HF|SF)/(\d+)/",
+            target.status_xml_uri or "",
+        )
+        if not match and (target.status_xml_uri or "").startswith(
+            "https://api.revisor.mn.gov/"
+        ):
+            raise MinnesotaIngestionError("Unreadable official bill identity")
+        if match:
+            legislature, year, special, kind, number = match.groups()
+            definition = session_definition(target.session_code)
+            if (
+                int(legislature) != definition.session_number
+                or not definition.year_start <= int(year) <= definition.year_end
+                or int(special) != special_session_number(target.session_code)
+                or build_bill_key(legislature, year, kind, number, special)
+                != payload.canonical["bill_key"]
+            ):
+                raise MinnesotaIngestionError(
+                    "Bill identity differs from the official listing"
+                )
         # Summary apply takes this same row lock before checking official text.
         # It prevents a prepared result from passing on old text and becoming
         # current just after this refresh commits its replacement text.
@@ -3689,9 +3864,13 @@ class MinnesotaIngestionPipeline:
         # "current" code and only when *this* fetch carries real versions — never a
         # blanket "delete versions absent from the fetch", which would wipe real rows
         # on a transiently-incomplete fetch. The placeholder is text-empty by
-        # construction (created precisely because text was absent), so it carries no
-        # section/RAG/enrichment dependents; if it somehow does, leave it for the
-        # coordinated one-time cleanup (#531) rather than cascade-deleting from here.
+        # construction (created precisely because text was absent), so it usually
+        # carries no dependents. An older placeholder can still hold a section, a
+        # search row or a bill summary, whose foreign keys deliberately do not
+        # cascade: deleting it then fails the whole bill on every refresh. Leave
+        # such a row in place, already demoted by the current-flag reset above; a
+        # summary's own is_current flag, not the version's, decides what a bill
+        # shows.
         if canonical.get("text_versions"):
             stale_current = self.db.scalar(
                 select(BillVersion).where(
@@ -3699,16 +3878,17 @@ class MinnesotaIngestionPipeline:
                     BillVersion.version_code == "current",
                 )
             )
-            if stale_current is not None:
-                dependent_sections = self.db.scalar(
-                    select(func.count())
-                    .select_from(BillVersionSection)
-                    .where(BillVersionSection.bill_version_id == stale_current.id)
+            if stale_current is not None and not any(
+                self.db.scalar(
+                    select(model.id)
+                    .where(model.bill_version_id == stale_current.id)
+                    .limit(1)
                 )
-                if not dependent_sections:
-                    self.db.execute(
-                        delete(BillVersion).where(BillVersion.id == stale_current.id)
-                    )
+                for model in (BillVersionSection, RagSectionDocument, AIEnrichment)
+            ):
+                self.db.execute(
+                    delete(BillVersion).where(BillVersion.id == stale_current.id)
+                )
 
         if latest_version is None:
             latest_version = self.db.scalar(
@@ -3932,7 +4112,13 @@ class MinnesotaIngestionPipeline:
             len(actions) for actions in canonical.get("actions", {}).values()
         )
         stats.version_count = max(1, len(canonical.get("text_versions", [])))
-        stats.vote_event_count = len(bill.vote_events)
+        # The relationship may have been loaded before separate vote writes.
+        stats.vote_event_count = (
+            self.db.scalar(
+                select(func.count(VoteEvent.id)).where(VoteEvent.bill_id == bill.id)
+            )
+            or 0
+        )
 
     def ingest_bills(self, targets: list[BillTarget]) -> dict[str, Any]:
         # Reference data is resolved per session code, not once per batch: a special
@@ -4023,16 +4209,20 @@ class MinnesotaIngestionPipeline:
         if legislator_ids is not None:
             query = query.where(Legislator.id.in_(legislator_ids))
         legislators = self.db.scalars(query).all()
+        if not legislators:
+            return
+        session_id = refs["session"].id
+        vote_counts = legislator_vote_counts(self.db, session_id, legislator_ids)
         for legislator in legislators:
             stats = self.db.scalar(
                 select(LegislatorStats).where(
                     LegislatorStats.legislator_id == legislator.id,
-                    LegislatorStats.session_id == refs["session"].id,
+                    LegislatorStats.session_id == session_id,
                 )
             )
             if stats is None:
                 stats = LegislatorStats(
-                    legislator_id=legislator.id, session_id=refs["session"].id
+                    legislator_id=legislator.id, session_id=session_id
                 )
                 self.db.add(stats)
             sponsorships = self.db.scalars(
@@ -4046,7 +4236,7 @@ class MinnesotaIngestionPipeline:
                     if item.role == SponsorshipRole.chief_author
                 ]
             )
-            stats.vote_record_count = 0
+            stats.vote_record_count = vote_counts.get(legislator.id, 0)
             # Committees, not rows: an officer's seat can be held as 2 rows.
             stats.committee_count = len(
                 {

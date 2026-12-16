@@ -132,7 +132,19 @@ def _claim(db, name: str, now: datetime) -> uuid.UUID | None:
         and source.last_finished_at >= source.last_started_at
         and source.token is None
     )
-    if (row.next_due_at > now and not completed_dispatch) or (
+    # A pre-window dispatch may never have started its collector. Do not
+    # charge this release its cooldown. A live lease still owns the slot and
+    # the first dispatch in the window restores normal duplicate protection.
+    opening = (
+        job.window_start is not None
+        and (
+            not source
+            or not source.last_started_at
+            or source.last_started_at < job.window_start
+        )
+        and (not row.last_started_at or row.last_started_at < job.window_start)
+    )
+    if (row.next_due_at > now and not completed_dispatch and not opening) or (
         row.lease_expires_at and row.lease_expires_at > now
     ):
         db.commit()

@@ -1803,7 +1803,13 @@ describe('first-response page tags', () => {
         file_type: 'HF',
         file_number: fileNumber,
         title: `Statutory title ${fileNumber}`,
-        ai_analysis: { short_title: `Plain title ${fileNumber}` },
+        description: fileNumber === 12 ? 'Official short description' : undefined,
+        official_url:
+          fileNumber === 12
+            ? 'https://www.revisor.mn.gov/bills/94/2025/0/HF/12/versions/1/'
+            : undefined,
+        summary_available: fileNumber !== 12,
+        ai_analysis: { short_title: fileNumber === 12 ? null : `Plain title ${fileNumber}` },
       };
     });
     stubNetwork((url) => {
@@ -1834,6 +1840,10 @@ describe('first-response page tags', () => {
     expect(body.match(/href="\/bills\/94-2025-HF\d+"/g)).toHaveLength(10);
     expect(body).toContain('HF 11');
     expect(body).toContain('Plain title 11');
+    expect(body).toContain('Official short description · Summary unavailable');
+    expect(body).toMatch(
+      /href="\/bills\/94-2025-HF12"[^]*?<\/a><a class="ps-record-detail" href="https:\/\/www\.revisor\.mn\.gov\/bills\/94\/2025\/0\/HF\/12\/"/,
+    );
     expect(body).toContain('<a href="/bills">Previous</a>');
     expect(body).toContain('<a href="/bills?page=3">Next</a>');
     expect(body).not.toContain('Statutory title 11');

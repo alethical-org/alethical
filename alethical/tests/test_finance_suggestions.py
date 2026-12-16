@@ -8,7 +8,7 @@ import warnings
 
 import pytest
 from sqlalchemy import text
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import SAWarning
 
 from alethical.api.auth import get_auth_service
@@ -16,6 +16,7 @@ from alethical.api.routers.public import pin_campaign_finance_to_one_view
 from alethical.api.services import finance_access, finance_suggestions
 from alethical.db.session import get_session_factory
 from alethical.db import models as m
+from alethical.pipeline.minnesota import MinnesotaIngestionPipeline
 from alethical.tests.finance_fixtures import lock_finance_fixture
 from alethical.tests.finance_fixtures import (
     FINANCE_EMAIL,
@@ -130,6 +131,32 @@ def test_the_reply_carries_its_request_id_and_every_money_group(finance_api):  #
 def test_a_bill_number_finds_its_bill(finance_api):  # noqa: F811
     data = finance_api.get(SUGGEST, params={"q": "SF 1832", "request_id": "a"}).json()
     assert [bill["id"] for bill in data["data"]["bills"]] == ["94-2025-SF1832"]
+
+
+def test_a_new_legislature_keeps_the_last_ones_bills_findable(  # noqa: F811
+    finance_api, finance_db
+):
+    # On the day the 95th takes office it holds no bills yet.
+    new = MinnesotaIngestionPipeline(finance_db).seed_reference_data("0952027")
+    finance_db.execute(update(m.LegislativeSession).values(is_current=False))
+    new["session"].is_current = True
+    finance_db.flush()
+    data = finance_api.get(SUGGEST, params={"q": "SF 1832", "request_id": "a"}).json()
+    assert [bill["id"] for bill in data["data"]["bills"]] == ["94-2025-SF1832"]
+
+
+def test_bill_suggestions_include_an_official_description_when_no_summary_is_held(
+    finance_api,
+):
+    response = finance_api.get(
+        SUGGEST, params={"q": "HF 9901", "request_id": "unavailable"}
+    )
+    assert response.status_code == 200
+    rows = response.json()["data"]["bills"]
+    assert [row["id"] for row in rows] == ["94-2025-HF9901"]
+    assert rows[0]["description"] == "Fixture bill with no RAG chunks"
+    assert rows[0]["summary_available"] is False
+    assert rows[0]["ai_analysis"] is None
 
 
 @pytest.mark.parametrize("column", ["title", "short_title", "description"])

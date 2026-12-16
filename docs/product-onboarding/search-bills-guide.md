@@ -86,6 +86,10 @@ description, and bill-text excerpts. A fixed public vocabulary then groups relat
 labels: for example, `property tax`, `income tax`, and `sales and use tax` all appear
 under **Taxation**. These are Alethical classifications, not official Legislature labels.
 
+An **Issue** filter only includes bills with labels from a current summary. To find
+newly collected bills that may still need labels, clear the Issue filter and search by
+bill number or official wording.
+
 - Tap the **✕** on any tag to drop just that one filter — the rest stay put.
 - **Clear all** wipes them all in one go (your chosen session stays).
 
@@ -125,6 +129,9 @@ Above the list you always see:
   you can always get to the real thing. If you want the legal wording of a bill, open the
   bill and use that section, or follow the source link to the Legislature's own site
   (revisor.mn.gov).
+- **Summary unavailable** appears when the bill has no current summary. The card uses the
+  Legislature's short description as its headline when available and links to the
+  **Official bill page**. You can still find and open the bill as soon as we collect it.
 - **An "OMNIBUS" tag** when the bill is one of the big bundled bills.
 - **Chief author** — the lead legislator, clickable to their profile.
 - **The latest action and its date** — e.g. "Referred to Ways and Means · Mar 12, 2026".
@@ -181,3 +188,17 @@ to wipe your filters and start over:
 
 Your filter tags stay visible just above the message, so you can drop one without
 starting over.
+
+A new Legislature holds no bills until its first are filed. Members take office on the
+first Monday in January, about a week before the session convenes, so for those days
+the list has nothing to show. With no search or filter on, it says **"No 2027–28 bills
+yet"**, adds that new bills show here as soon as we collect them, and offers a **"See
+2025–26 bills"** button that switches the session to the 2025–26 regular session. The
+first 2027 bill we collect replaces the message. If the list cannot be read at all, the
+page says **"Couldn’t load bills right now"** instead, so a failed load never reads as
+an empty Legislature.
+
+A bill address with no year, such as `/bills/SF2483`, opens that number in the current
+Legislature. When the current Legislature has no bill with that number yet, it opens the
+same number in the most recent Legislature that has one, so links shared before January
+keep opening the bill they named.

@@ -27,7 +27,8 @@ hand-started run and a laptop run all follow (D3 on
    current-report lists), hash their content with row order removed, and compare with
    the versions the last successful run handled. A change to any of them means a
    filer registered, terminated or filed a report, which is what moves the official
-   totals. On a change, and once a week regardless, run a **full totals refresh for
+   totals. On a change, a report release, a weekly check or a daily check during
+   a report-list outage, run a **full totals refresh for
    every supported year**: a publication of the totals replaces the whole set, so a
    2-year run would erase 2022 to 2023. A list that could not be read, or that came
    back in the wrong shape, is neither a change nor a no-change: it is named, the run
@@ -58,7 +59,7 @@ reported as "the previous set is still live". With ``--alert-issue`` the script 
 updates one GitHub issue quoting that summary. Freshness, stated honestly wherever it is
 stated: payments are checked daily; totals are refreshed when a list changes, when the
 hourly completion check finds the Board's summary ahead of ours
-(``campaign_money_completion.py``), and weekly; a run whose lists could not be read is
+(``campaign_money_completion.py``), and weekly (daily during report-list outages). A run with unread lists is
 reported as incomplete.
 """
 
@@ -102,6 +103,11 @@ from alethical.pipeline.campaign_finance_recheck import (
     recheck_stated_figures,
     recheck_years,
 )
+from alethical.pipeline.campaign_report_release import (
+    CENTRAL,
+    latest_release,
+    release_reason,
+)
 from alethical.pipeline.cache_purge import (
     A_FILINGS_RELEASE,
     A_MONEY_CHECK_VERDICT_SET,
@@ -116,18 +122,21 @@ from alethical.pipeline.cache_purge import (
 
 # The 6 lists whose content decides whether the official totals moved. Same route and
 # form as the filer directory (design §9.7).
+REPORT_LISTS = ("candidate-reports", "ptu-reports", "pcf-reports")
 LIST_ACTIONS: tuple[str, ...] = (
     "all-registered-candidates",
     "all-registered-ptus",
     "all-registered-pcfs",
-    "candidate-reports",
-    "ptu-reports",
-    "pcf-reports",
+    *REPORT_LISTS,
 )
 
 FULL_REFRESH_EVERY = timedelta(days=7)
+# The dispatcher schedules daily from claim time. Allow an hour for startup
+# jitter so a slightly early start does not cost another full day.
+REPORT_OUTAGE_SPACING = timedelta(hours=23)
 
 LAST_FULL_REFRESH_KEY = "totals_last_full_refresh_at"
+OUTAGE_ATTEMPT_KEY = "totals_report_outage_attempt_at"
 #: Written by the completion check when the Board is ahead of our totals; the same key
 #: as ``campaign_money_completion.CATCH_UP_KEY``, kept here so the planner imports
 #: nothing that reaches the network.
@@ -226,23 +235,102 @@ class ListReading:
     content_hash: Optional[str]
     rows: Optional[int]
     error: Optional[str] = None
+    #: The Board's own route said its database view behind this list is broken.
+    board_broken: bool = False
+
+
+#: How the Board's list route words a failure in the database view behind a list, as
+#: read on 15 December 2026: ``Problem with View_DW_DYN_CandidateReportFilers in
+#: campaign_finance_data``. Matched case-insensitively, because the 3 report views
+#: are spelled ``View_`` and ``view_``.
+BOARD_VIEW_PROBLEM = "problem with view"
+
+
+#: The column question is asked once with this limit and never retried, so a stalled
+#: answer costs at most this long and cannot push a discovery turn past its own limit.
+BOARD_VIEW_QUESTION_TIMEOUT_SECONDS = 10
+
+
+def board_view_problem(
+    http: requests.Session, action: str, base_url: str = BOARD_BASE_URL
+) -> Optional[str]:
+    """The Board's own words when it says the view behind ``action`` is broken.
+
+    ``action=grid_info`` answers the list's column names as JSON when the list works
+    and plain text naming the failed view when it does not (measured 15 December
+    2026: 0.3 to 0.9 seconds for each of the 3 broken report lists). Asked before the
+    rows, because a broken report view answered the rows with ``[]`` or with HTTP 500
+    after 60 seconds, which ``post_form`` retries 3 times. Asked once, with a short
+    limit and no retry. Any other answer, including a timeout or a failure to reach
+    the Board, returns ``None`` and the rows are asked for as before, so this question
+    never adds a failure. The words are for a person reading the run's own log; they
+    never enter a stored finding (``scripts/discover_campaign_records.py``).
+    """
+    form = {**list_form(action), "action": "grid_info"}
+    try:
+        response = http.post(
+            filings.directory_url(base_url),
+            data=form,
+            timeout=BOARD_VIEW_QUESTION_TIMEOUT_SECONDS,
+        )
+    except Exception:  # noqa: BLE001 - an optional question never adds a failure
+        return None
+    if getattr(response, "status_code", None) != 200:
+        return None
+    body = getattr(response, "content", b"")
+    if not isinstance(body, (bytes, bytearray)):
+        return None
+    text_body = bytes(body[:400]).decode("utf-8", errors="replace")
+    if text_body.strip().lower().startswith(BOARD_VIEW_PROBLEM):
+        return " ".join(text_body.split())[:200]
+    return None
 
 
 def read_lists(
-    http: requests.Session, base_url: str = BOARD_BASE_URL
+    http: requests.Session,
+    base_url: str = BOARD_BASE_URL,
+    row_timeout: Optional[float] = None,
 ) -> list[ListReading]:
     """Read the 6 lists. A failure of any kind is an ``error`` on that reading.
 
+    ``row_timeout`` asks each list's rows once with that limit and no retry, for the
+    15-minute discovery check, whose turn must end inside 5 minutes; the daily run
+    leaves it unset and keeps ``post_form``'s retries.
+
     HTTP failure, a body that is not JSON, and a body in the wrong shape are all the
     same thing to the plan: the list could not be read, so whether it changed is
-    unknown. None of them is hashed, so none can be recorded as handled.
+    unknown. None of them is hashed, so none can be recorded as handled. When the
+    Board itself says the view behind a list is broken (:func:`board_view_problem`),
+    the reading says so in our own words and carries ``board_broken``, still unhashed.
     """
     readings: list[ListReading] = []
     for action in LIST_ACTIONS:
-        try:
-            response = filings.post_form(
-                http, filings.directory_url(base_url), list_form(action)
+        problem = board_view_problem(http, action, base_url)
+        if problem is not None:
+            # The Board's words go to this run's log only: a reading's error reaches
+            # the alert issue, so it stays in our own words.
+            _stderr(f"{action}: the Board answered: {problem}")
+            readings.append(
+                ListReading(
+                    action,
+                    None,
+                    None,
+                    "the Board says the database view behind this list is broken",
+                    board_broken=True,
+                )
             )
+            continue
+        try:
+            if row_timeout is None:
+                response = filings.post_form(
+                    http, filings.directory_url(base_url), list_form(action)
+                )
+            else:
+                response = http.post(
+                    filings.directory_url(base_url),
+                    data=list_form(action),
+                    timeout=row_timeout,
+                )
         except requests.RequestException as error:
             readings.append(ListReading(action, None, None, f"not reachable: {error}"))
             continue
@@ -655,6 +743,7 @@ class Plan:
     reasons: list[str] = field(default_factory=list)
     changed_lists: list[str] = field(default_factory=list)
     unreadable_lists: list[str] = field(default_factory=list)
+    outage_fallback: bool = False
 
 
 def plan_totals_refresh(
@@ -665,6 +754,8 @@ def plan_totals_refresh(
     now: datetime,
     force: bool = False,
     catch_up: Optional[Mapping[str, Any]] = None,
+    release: Optional[str] = None,
+    last_outage_attempt: Optional[datetime] = None,
 ) -> Plan:
     """Whether the official totals are refreshed today, and why.
 
@@ -677,14 +768,18 @@ def plan_totals_refresh(
     Pure, so the rule is testable without a Board or a database. A list that could not
     be read is neither a change nor a no-change: it is named in ``unreadable_lists``,
     the run that carries this plan is reported as incomplete, and it never blocks the
-    payments half of the run. The totals still refresh when they are due for another
-    reason (a readable list changed, the weekly rule, a first run, or a request). A
+    payments half of the run. An unread report list shortens the weekly fallback to daily.
+    The totals still refresh when they are due for another
+    reason (a calendar release, readable list change, weekly check, first run or request). A
     list read for the first time (nothing handled yet) is a change, because nothing has
     been compared against it.
     """
     plan = Plan(totals_due=False)
+    report_outage = False
     for reading in readings:
         if reading.error is not None or reading.content_hash is None:
+            if reading.action in REPORT_LISTS:
+                report_outage = True
             plan.unreadable_lists.append(f"{reading.action}: {reading.error}")
             continue
         if handled.get(reading.action) != reading.content_hash:
@@ -701,6 +796,19 @@ def plan_totals_refresh(
             f"last full totals refresh was {last_full_refresh_at.date().isoformat()}, "
             f"{(now - last_full_refresh_at).days} days ago (weekly regardless)"
         )
+    elif (
+        report_outage
+        and now - last_full_refresh_at >= REPORT_OUTAGE_SPACING
+        and (
+            last_outage_attempt is None
+            or not timedelta(0) <= now - last_outage_attempt < REPORT_OUTAGE_SPACING
+        )
+    ):
+        plan.outage_fallback = True
+        plan.totals_due = True
+        plan.reasons.append(
+            "daily check of all filer reports while report lists are unavailable"
+        )
     if catch_up:
         plan.totals_due = True
         plan.reasons.append(
@@ -708,6 +816,12 @@ def plan_totals_refresh(
             f"{len(catch_up.get('filer_years') or [])} committee-year(s) "
             f"(seen {catch_up.get('detected_at', 'at an unknown time')})"
         )
+    if release:
+        # A Board release time passed since the last full run: due whatever the lists
+        # say, since the lists can be unreadable on release morning
+        # (``alethical/pipeline/campaign_report_release.py``).
+        plan.totals_due = True
+        plan.reasons.append(release)
     if force:
         plan.totals_due = True
         plan.reasons.append("a full totals refresh was asked for")
@@ -746,6 +860,20 @@ class RefreshReport:
     @property
     def ok(self) -> bool:
         return not self.failures
+
+    @property
+    def daily_retry_only(self) -> bool:
+        """Discovery retries lists separately. Defer only after both loads succeeded."""
+        return (
+            not self.dry_run
+            and self.plan is not None
+            and bool(self.plan.unreadable_lists)
+            and len(self.failures) == 1
+            and self.totals is not None
+            and not self.totals.blocked
+            and self.payments is not None
+            and not self.payments.refusal
+        )
 
     def _live_lines(self) -> list[str]:
         if self.live is None:
@@ -803,8 +931,12 @@ class RefreshReport:
             )
         if self.plan is not None:
             unread = (
-                f"{len(self.plan.unreadable_lists)} list(s) not read, so whether the "
-                "totals moved is unknown"
+                f"{len(self.plan.unreadable_lists)} list(s) not read"
+                + (
+                    ""
+                    if self.plan.totals_due
+                    else ", so whether the totals moved is unknown"
+                )
                 if self.plan.unreadable_lists
                 else ""
             )
@@ -906,6 +1038,7 @@ def refresh_campaign_money(
     never waives a check, and a quarantined set waits for a person.
     """
     started = now or datetime.now(UTC)
+    today = today or started.astimezone(CENTRAL).date()
     report = RefreshReport(started_at=started, dry_run=dry_run)
     if http is None:
         from alethical.pipeline.request_limits import (
@@ -933,15 +1066,27 @@ def refresh_campaign_money(
     report.readings = read_lists(http, base_url)
     handled = {action: state_get(db, f"list:{action}") for action in LIST_ACTIONS}
     last_full = state_get(db, LAST_FULL_REFRESH_KEY)
+    attempt = state_get(db, OUTAGE_ATTEMPT_KEY)
     last_full_at = datetime.fromisoformat(last_full) if last_full else None
     catch_up = state_get(db, TOTALS_CATCH_UP_KEY)
+    release = latest_release(started)
+    release_state = state_get(db, release.key) if release else None
+    verified_after_run = (
+        datetime.fromisoformat(release_state["release_verified_at"])
+        if release_state and release_state.get("retry_at")
+        else None
+    )
     report.plan = plan_totals_refresh(
         report.readings,
         handled,
         last_full_at,
+        last_outage_attempt=datetime.fromisoformat(attempt) if attempt else None,
         now=started,
         force=force_totals,
         catch_up=catch_up,
+        release=release_reason(
+            started, last_full_at, verified_after_run=verified_after_run
+        ),
     )
     log("\n".join(report.summary().splitlines()[1:]))
     if report.plan.unreadable_lists:
@@ -949,7 +1094,7 @@ def refresh_campaign_money(
             f"incomplete: {len(report.plan.unreadable_lists)} of {len(LIST_ACTIONS)} "
             "lists could not be read ("
             + "; ".join(report.plan.unreadable_lists)
-            + "), so whether the official totals moved is unknown; an unread list is "
+            + "). An unread list is "
             "not recorded as handled and tomorrow's run compares it again"
         )
 
@@ -962,6 +1107,10 @@ def refresh_campaign_money(
                 + " and was skipped"
             )
         else:
+            # A failed or interrupted full scan must not repeat thousands of
+            # reads on every short list retry. Never count an attempt as proof.
+            if report.plan.outage_fallback:
+                state_set(db, OUTAGE_ATTEMPT_KEY, started.isoformat())
             try:
                 report.totals = load_totals(
                     db,
@@ -1003,7 +1152,8 @@ def refresh_campaign_money(
                     state_update(
                         db,
                         set_values=handled_now,
-                        delete_keys=[TOTALS_CATCH_UP_KEY] if settled else [],
+                        delete_keys=[OUTAGE_ATTEMPT_KEY]
+                        + ([TOTALS_CATCH_UP_KEY] if settled else []),
                     )
                     report.lines.append(
                         "totals: published a new snapshot"
@@ -1226,6 +1376,7 @@ def stage_publication_followups(
                 "after": clearing.event,
                 **live.as_marker(),
                 "pending_files": owed,
+                "last_attempted": previous.get("last_attempted"),
             }
     elif recheck_files is None or list(recheck_files):
         updates[RECHECK_PENDING_KEY] = {

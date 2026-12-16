@@ -128,6 +128,7 @@ def test_statement_pdfs_the_board_does_not_hold_ask_for_review(
         notice_amendments=0,
         failures=failures,
         not_served=not_served,
+        not_served_with_copy=int(bool(failures)),
     )
     monkeypatch.setattr(command, "Session", session)
     monkeypatch.setattr(command, "load_reference", lambda engine: reference)
@@ -158,3 +159,131 @@ def test_statement_pdfs_the_board_does_not_hold_ask_for_review(
     summary = json.loads(capsys.readouterr().out)
     assert summary["status"] == status
     assert summary["pdfs_not_served"] == len(not_served)
+    assert summary["pdfs_not_served_with_copy"] == int(bool(failures))
+    assert summary["pdfs_not_served_without_copy"] == len(not_served) - int(
+        bool(failures)
+    )
+
+
+_PRIMARY = b"02270301;Brady Rouhoff;0227;State Representative District 20B;88;03;R"
+_GENERAL = b"02270401;Steve Holm;0227;State Representative District 20B;88;04;DFL"
+
+
+@pytest.fixture
+def reviewed_pair(monkeypatch):
+    import hashlib
+    from scripts import collect_campaign_finance_notices as command
+
+    pair = (_PRIMARY + b"\n" + _GENERAL, _GENERAL)
+    monkeypatch.setattr(
+        command,
+        "REVIEWED_BALLOTS",
+        {
+            command.notices.BALLOT_SOURCE_YEAR: tuple(
+                hashlib.sha256(x).hexdigest() for x in pair
+            )
+        },
+    )
+    return pair
+
+
+@pytest.mark.parametrize(
+    "damaged",
+    [
+        b"",
+        b"<html>access check</html>",
+        b"one;partial;row",
+        _GENERAL[:-1],
+        _GENERAL + b"\n" + _GENERAL,
+    ],
+)
+def test_bad_ballot_never_becomes_evidence_of_absence(reviewed_pair, damaged):
+    from scripts import collect_campaign_finance_notices as command
+
+    def get(url, **kwargs):
+        body = (
+            reviewed_pair[0]
+            if url == command.notices.PRIMARY_CANDIDATES_URL
+            else damaged
+        )
+        return SimpleNamespace(content=body, status_code=200)
+
+    primary, general, failures = command._ballot(SimpleNamespace(get=get))
+    assert failures
+    assert command.notices.GENERAL_CANDIDATES_URL in failures[0]
+    assert not primary and not general
+
+
+def test_ballot_pair_preserves_members_and_rejects_swaps(reviewed_pair, monkeypatch):
+    from scripts import collect_campaign_finance_notices as command
+
+    bodies = iter(
+        [b"\xef\xbb\xbf" + _GENERAL + b"\r\n" + _PRIMARY + b"\r\n", _GENERAL, _GENERAL]
+    )
+
+    def get(url, *, timeout, allow_redirects):
+        assert timeout == 15 and not allow_redirects
+        return SimpleNamespace(content=next(bodies), status_code=200)
+
+    http = SimpleNamespace(get=get)
+    primary, general, failures = command._ballot(http)
+    assert not failures
+    assert sorted(x.name for x in primary) == ["Brady Rouhoff", "Steve Holm"]
+    assert [x.name for x in general] == ["Steve Holm"]
+    assert command._ballot(http)[2]
+    monkeypatch.setattr(command.notices, "BALLOT_SOURCE_YEAR", 2098)
+    assert command._ballot(http)[2] == ["ballot pair needs review"]
+
+
+@pytest.mark.parametrize("status", [None, 200, 302, 503])
+def test_failed_ballot_keeps_previous_windows_and_clears_saved_notice_pages(
+    monkeypatch, status
+):
+    from scripts import collect_campaign_finance_notices as command
+    from datetime import datetime, UTC
+    from unittest.mock import MagicMock
+
+    steps = []
+
+    def collect(*args, **kwargs):
+        steps.append("notices")
+        return command.notices.NoticeRunReport(listed=1, new=1)
+
+    def get(url, **kwargs):
+        steps.append("ballot")
+        if status is None:
+            raise TimeoutError("private transport detail")
+        return SimpleNamespace(content=b"<html>no file</html>", status_code=status)
+
+    def clear(*args, stored):
+        assert stored
+        steps.append("clear")
+        return False, "cleared"
+
+    monkeypatch.setattr(
+        command,
+        "datetime",
+        SimpleNamespace(now=lambda tz: datetime(2026, 12, 16, tzinfo=UTC)),
+    )
+    monkeypatch.setattr(command, "Session", MagicMock())
+    monkeypatch.setattr(command, "DatabaseRequestLimiter", lambda engine: None)
+    monkeypatch.setattr(
+        command, "RateLimitedSession", lambda *args: SimpleNamespace(get=get)
+    )
+    monkeypatch.setattr(command, "raw_file_store_from_env", lambda: None)
+    monkeypatch.setattr(command.notices, "collect_notices", collect)
+    monkeypatch.setattr(
+        command,
+        "load_reference",
+        lambda *a, **k: pytest.fail("must leave exclusions untouched"),
+    )
+    monkeypatch.setattr(command, "clear_and_note", clear)
+    record = MagicMock()
+    monkeypatch.setattr(command, "record_stage", record)
+    args = SimpleNamespace(
+        dry_run=False, pdf_cache=None, refresh_existing=False, skip_ballot=False
+    )
+    assert command._collect(args, None) == 1
+    assert steps == ["notices", "ballot", "clear"]
+    assert record.call_args.kwargs["failed_checks"] == ["ballot files"]
+    assert "private transport detail" not in str(record.call_args)

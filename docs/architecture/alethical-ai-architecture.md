@@ -809,8 +809,9 @@ similarity scan. This read changes no source, check, identity, publication or ad
   Each filing's PDF state is Open (a verified saved copy), Check pending (the FCC check is
   unresolved) or Not available (a conclusive unsuccessful check). Saved-PDF counts exclude
   pending and unavailable filings. Distinct FCC identities survive when their original
-  bytes match, and Minnesota station copies count once. The national archive is an imported
-  snapshot with separate dates and coverage from the recurring Minnesota collection.
+  bytes match, and Minnesota station copies count once. The national archive has its own daily inventory, ongoing PDF
+  checks and [search releases](../operations/national-fcc-archive.md), separate from the
+  hourly Minnesota station checks.
 - Only editors see original station files and their machine-read text, marked Not
   checked. Original files carry campaign staff and agency contact details as the stations
   filed them.

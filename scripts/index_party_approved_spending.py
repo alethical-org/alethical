@@ -13,6 +13,7 @@ import sys
 import tempfile
 from collections import defaultdict
 from datetime import UTC, datetime
+from hashlib import sha256
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -42,6 +43,7 @@ from alethical.pipeline.party_approved_index import (
     catalogue,
     publish,
     record_catalogue,
+    record_recheck,
 )  # noqa: E402
 from alethical.pipeline.party_approved_spending import UnreadableSchedule, parse_pdf  # noqa: E402
 
@@ -78,6 +80,7 @@ def run(
     retained_first=False,
     history=False,
     recheck=False,
+    retries=None,
     read_http=None,
 ):
     batch = batch or uuid4()
@@ -180,7 +183,7 @@ def run(
                         batch=batch,
                     )
                     db.commit()
-                    for e in sorted(
+                    ordered = sorted(
                         entries,
                         key=lambda r: (
                             str(r.cutoff),
@@ -188,7 +191,12 @@ def run(
                             r.amendment if r.amendment is not None else -1,
                         ),
                         reverse=True,
-                    ):
+                    )
+                    # Preserve room for missing reports before retrying failures,
+                    # then rotate the oldest unsuccessful check first.
+                    if retries:
+                        ordered.sort(key=lambda e: retries.get(e, (None, ""))[1])
+                    for e in ordered:
                         if period and e.report_type != period:
                             continue
                         if e.amendment is None:
@@ -207,7 +215,7 @@ def run(
                                 e.cutoff,
                             )
                             already = db.scalar(
-                                select(ApprovedReport.id)
+                                select(ApprovedReport)
                                 .where(
                                     ApprovedReport.payer == payer,
                                     ApprovedReport.year == y,
@@ -216,47 +224,91 @@ def run(
                                     ApprovedReport.amendment == amendment,
                                     ApprovedReport.period_end == e.cutoff,
                                 )
+                                .order_by(
+                                    ApprovedReport.indexed_at.desc(),
+                                    ApprovedReport.id.desc(),
+                                )
                                 .limit(1)
                             )
-                            if already and not recheck:
+                            if (
+                                already
+                                and not recheck
+                                and (
+                                    not retries
+                                    or retries.get(edition, (None,))[0] != already.id
+                                )
+                            ):
                                 summary["unchanged"] += 1
                                 continue
                             if limit is not None and attempts >= limit:
                                 return summary
                             attempts += 1
+                            started = datetime.now(UTC)
                             form = edition.form()
                             kept = (
                                 library.body_for(
                                     **{k: v for k, v in form.items() if k != "kind"}
                                 )
-                                if library and not recheck
+                                if library and not already and not recheck
                                 else None
                             )
+                            failure = digest = follow_up = older_revision = None
                             if kept:
                                 body = kept.body
                             else:
                                 try:
-                                    response, outcome, note = fetch_document(
+                                    response, outcome, _note = fetch_document(
                                         http, **form
                                     )
                                 except RequestException as exc:
-                                    summary["unavailable"].append(
-                                        f"{payer} {y} {e.report_type}/{amendment}: could not fetch original ({type(exc).__name__})"
+                                    failure = f"could not fetch original ({type(exc).__name__})"
+                                else:
+                                    if outcome is DocumentOutcome.served:
+                                        body = response.body
+                                    else:
+                                        failure = outcome.value
+                                        if (
+                                            outcome is DocumentOutcome.http_error
+                                            and getattr(response, "status_code", None)
+                                        ):
+                                            failure = f"HTTP {response.status_code}"
+                            if not failure:
+                                digest = sha256(body).hexdigest() if already else None
+                                try:
+                                    parsed = parse_pdf(body, payer=payer, year=y)
+                                    ident, created = publish(db, edition, parsed, batch)
+                                    if already and not created and ident != already.id:
+                                        older_revision = ident
+                                        failure = f"Original matches an earlier retained version {ident}"
+                                except UnreadableSchedule as exc:
+                                    failure = (
+                                        str(exc) or "Schedule could not be checked"
                                     )
-                                    continue
-                                if outcome is not DocumentOutcome.served:
-                                    summary["unavailable"].append(
-                                        f"{payer} {y} {e.report_type}/{amendment}: {note or outcome.value}"
-                                    )
-                                    continue
-                                body = response.body
-                            try:
-                                parsed = parse_pdf(body, payer=payer, year=y)
-                                ident, created = publish(db, edition, parsed, batch)
-                            except UnreadableSchedule as exc:
-                                summary["unavailable"].append(
-                                    f"{payer} {y} {e.report_type}/{amendment}: {exc}"
+                            if already:
+                                follow_up = record_recheck(
+                                    db,
+                                    already,
+                                    batch=batch,
+                                    checked_at=started,
+                                    reason=failure,
+                                    digest=digest,
+                                    accepted=None if failure else ident,
+                                    older_revision=older_revision,
                                 )
+                            if failure:
+                                # The daily stage reads these from the durable
+                                # check records, never a second, stale progress copy.
+                                if follow_up and retries is not None:
+                                    summary.setdefault("failed_rechecks", []).append(
+                                        follow_up
+                                    )
+                                else:
+                                    summary["unavailable"].append(
+                                        follow_up
+                                        or f"{payer} {y} {e.report_type}/{amendment}: {failure}"
+                                    )
+                                if already:
+                                    db.commit()
                                 continue
                             db.commit()
                             if created:

@@ -23,6 +23,26 @@ env:
 
 jobs:
   plan:
+    # A first dispatch from the dedicated App already names a source job.
+    # Keep FCC, manual runs, reruns, and unfamiliar names on the plan route.
+    if: >-
+      ${{
+        github.ref == 'refs/heads/main' &&
+        !(github.event_name == 'workflow_dispatch' &&
+          github.actor_id == '347571867' && github.run_attempt == '1' &&
+          !inputs.verify &&
+          contains(fromJSON('[
+            "bills-0942026", "bills-0952027", "bills-1942025",
+            "bills-backdated-discovery-0942026", "bills-backdated-discovery-0952027", "bills-backdated-discovery-1942025",
+            "bills-discovery-0942026", "bills-discovery-0952027", "bills-discovery-1942025",
+            "campaign-completion", "campaign-discovery", "campaign-money", "campaign-rechecks", "campaign-release",
+            "candidates", "donor-proof-preparation", "election-results",
+            "filing-dates", "filing-dates-recent", "lobbying", "lobbying-discovery",
+            "maps", "maps-discovery", "notice-amendments", "notices", "refunds",
+            "roster", "roster-discovery", "sessions", "source-clearing",
+            "statement-amendments", "votes", "zip"
+          ]'), inputs.job))
+      }}
     runs-on: ubuntu-latest
     environment: production-keys
     timeout-minutes: 10
@@ -69,12 +89,20 @@ jobs:
 
   collect:
     needs: plan
-    if: needs.plan.outputs.jobs != '[]'
+    # On main, only the direct App route skips plan.
+    if: >-
+      ${{
+        !cancelled() && github.ref == 'refs/heads/main' &&
+        (needs.plan.result == 'skipped' ||
+          (needs.plan.result == 'success' && (needs.plan.outputs.jobs || '[]') != '[]'))
+      }}
     strategy:
       fail-fast: false
       max-parallel: 3
       matrix:
-        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
+        job: >-
+          ${{ fromJSON(needs.plan.result == 'skipped' && format('[{0}]', toJSON(inputs.job)) ||
+              needs.plan.outputs.jobs || '[]') }}
     concurrency:
       group: ${{ matrix.job == 'fcc' && 'production-fcc-political-files' || format('source-record-{0}', matrix.job) }}
       cancel-in-progress: false
@@ -115,8 +143,30 @@ jobs:
         with:
           python-version-file: .python-version
       - run: uv sync --frozen
-      - run: sudo apt-get update && sudo apt-get install --no-install-recommends -y poppler-utils tesseract-ocr
+      - name: Check that the App's source job is still due
+        if: needs.plan.result == 'skipped'
+        id: direct-due
+        env:
+          SOURCE_JOB: ${{ matrix.job }}
+        run: |
+          due="$(uv run python scripts/refresh_public_records.py --target production --due --job "$SOURCE_JOB")"
+          eligible="$(jq -rs --arg job "$SOURCE_JOB" '
+            if length == 1 and (.[0] | type == "array" and all(.[]; type == "string")) then
+              .[0] | index($job) != null
+            else
+              error("Expected one list of due source jobs")
+            end
+          ' <<< "$due")"
+          printf 'due=%s\n' "$eligible" >> "$GITHUB_OUTPUT"
+          if [[ "$eligible" != true ]]; then
+            echo 'The requested source job is no longer due.'
+          fi
+      - if: needs.plan.result != 'skipped' || steps.direct-due.outputs.due == 'true'
+        env:
+          SOURCE_JOB: ${{ matrix.job }}
+        run: bash scripts/install_source_document_tools.sh "$SOURCE_JOB"
       - name: Run due source work with saved progress
+        if: needs.plan.result != 'skipped' || steps.direct-due.outputs.due == 'true'
         env:
           SOURCE_JOB: ${{ matrix.job }}
           VERIFY_FLAG: ${{ inputs.verify && '--force' || '' }}
@@ -140,7 +190,7 @@ jobs:
 
   fcc-report:
     needs: [plan, collect]
-    if: ${{ always() && needs.plan.result == 'success' && contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'fcc') }}
+    if: ${{ always() && github.ref == 'refs/heads/main' && needs.plan.result == 'success' && contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'fcc') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -166,7 +216,7 @@ jobs:
 
   health:
     needs: [plan, collect]
-    if: always()
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     environment: production-keys
     timeout-minutes: 10

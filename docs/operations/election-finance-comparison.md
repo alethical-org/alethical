@@ -217,13 +217,16 @@ pointer-removal transaction and its saved read-back before release if withdrawal
 is needed. Removing a current pointer does not erase the first-publication marker
 or previously published source access.
 
-## Daily official-returns check
+## Official-returns check during a count
 
-`scripts/refresh_election_results.py` rechecks a published result generation once
-a day during that election's counting window, as the `election-results` job of the
+`scripts/refresh_election_results.py` rechecks a published result generation during
+that election's counting window: every 15 minutes from election day through 2 days
+after, hourly through the State Canvassing Board date, then daily, as the `election-results` job of the
 shared [public-record updater](source-refresh-dispatch.md) (family `elections`).
 `ResultsWindow` entries in `alethical/pipeline/election_results_refresh.py` set each
-window: from election day through `checks_until`, in Minnesota time. The 2026
+window: from election day through `checks_until`, in Minnesota time, and its
+`canvass_date`, entered from the official canvass notice and never computed; without
+one the check stays hourly to the window's end. The 2026
 general window runs through December 31, 2026. The results home page states that
 the State Canvassing Board met on November 19, 2026 to certify state and federal
 results and that completed recounts amend the official files; the window covers
@@ -231,10 +234,20 @@ that period. Outside every window the job is not registered, so it neither runs
 nor reports overdue. A new election needs a reviewed first publication and its
 own window entry.
 
-Each run requests exactly the files listed in the published generation, from the
-same official addresses, into a new temporary folder. Every vote file must download
-completely; a 404, refusal, redirect to an unlisted host or partial body stops the
-run. When only the results status page or the canvass statute has changed, nothing
+After a full match, the next scheduled check can ask the state to confirm
+each vote file is unchanged without sending the same bytes again. This works
+only for the same published generation and a full match less than 6 hours old.
+Each vote file must return 304 with its original strong tag (ETag) or
+return the complete file with a strong tag and match the published hash.
+State servers can give the same bytes different tags. A confirmation records
+the check time without resetting the full download clock.
+
+Any change, missing proof or error sends the entire set through the full
+check. That check requests the files listed in the published generation from the
+same official addresses into a new temporary folder. Each vote file must download
+completely before publication. A 404, refusal, redirect to an unlisted host or
+partial body on a vote file stops the full check. If the new file differs
+from the one that triggered the check, hold publication and retry. When only the results status page or the canvass statute has changed, nothing
 is published. When those 2 context pages cannot be read again, including a bot-check
 challenge page served in place of the status page, the hash-verified copy retained
 with the published generation is used and the finding names it. Changed vote files go through `prepare_from_files`,

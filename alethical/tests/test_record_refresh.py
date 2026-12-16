@@ -1,4 +1,5 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+import json
 import uuid
 
 import pytest
@@ -502,3 +503,196 @@ def test_scheduler_does_not_download_collector_inventory(sessions):
             db.get(SourceRefreshState, definition.name).progress["inventory"]
             == ["x" * 4096] * 100
         )
+
+
+def test_named_job_already_held_elsewhere_exits_clean(sessions, monkeypatch, capsys):
+    monkeypatch.setenv("ALETHICAL_SOURCE_REFRESH_FAMILIES", '["supporting"]')
+    definition = job()
+    monkeypatch.setattr(runner, "jobs", lambda: {"test": definition})
+    with sessions() as db:
+        runner.claim_job(db, definition)
+    assert (
+        runner.run_due(
+            sessions,
+            target="local",
+            names=["test"],
+            execute=lambda *a, **k: pytest.fail("lease bypassed"),
+        )
+        == 0
+    )
+    summary = capsys.readouterr().out.strip().splitlines()[-1]
+    assert '"status": "not_started"' in summary
+    assert '"reason": "leased or not due"' in summary
+
+
+def test_named_job_with_insufficient_time_exits_clean(sessions, monkeypatch, capsys):
+    monkeypatch.setenv("ALETHICAL_SOURCE_REFRESH_FAMILIES", '["supporting"]')
+    monkeypatch.setattr(runner, "jobs", lambda: {"test": job()})
+    assert (
+        runner.run_due(
+            sessions,
+            target="local",
+            names=["test"],
+            max_seconds=1,
+            execute=lambda *a, **k: pytest.fail("started without time"),
+        )
+        == 0
+    )
+    assert '"reason": "insufficient time"' in capsys.readouterr().out
+
+
+def test_named_disabled_job_still_reports_76(sessions, monkeypatch, capsys):
+    monkeypatch.setenv("ALETHICAL_SOURCE_REFRESH_FAMILIES", "[]")
+    monkeypatch.setattr(runner, "jobs", lambda: {"test": job()})
+    assert (
+        runner.run_due(
+            sessions,
+            target="local",
+            names=["test"],
+            execute=lambda *a, **k: pytest.fail("disabled job ran"),
+        )
+        == 76
+    )
+    assert '"reason": "not enabled"' in capsys.readouterr().out
+
+
+def test_named_legislative_worker_keeps_its_turn_until_an_actual_claim(
+    sessions, monkeypatch, capsys
+):
+    from scripts import refresh_public_records as command
+
+    work = "bills-0942026"
+    scan = "bills-discovery-0942026"
+    definitions = {
+        work: job(work, lane="legislative"),
+        scan: job(scan, lane="legislative", priority=5),
+    }
+    monkeypatch.setattr(runner, "jobs", lambda *a: definitions)
+    monkeypatch.setattr(command, "jobs", lambda: definitions)
+    monkeypatch.setattr(command, "database_url_for_target", lambda _: "unused")
+    monkeypatch.setattr(
+        command, "create_engine", lambda *_a, **_kw: sessions.kw["bind"]
+    )
+    monkeypatch.setattr(
+        command.sys,
+        "argv",
+        ["worker", "--target", "production", "--due", "--job", work],
+    )
+    now = datetime.now(UTC)
+    with sessions() as db:
+        # Discovery became due while the named request waited for its runner.
+        db.add(
+            SourceRefreshState(
+                name=scan, next_due_at=now + timedelta(minutes=1), failures=0
+            )
+        )
+        db.commit()
+        assert runner.due_names(db, now=now - timedelta(minutes=1)) == [work]
+        db.get(SourceRefreshState, scan).next_due_at = now
+        db.commit()
+        assert runner.due_names(db) == [scan]
+
+    def eligible():
+        assert command.main() == 0
+        return json.loads(capsys.readouterr().out)
+
+    capsys.readouterr()
+    with monkeypatch.context() as off:
+        off.setenv("ALETHICAL_SOURCE_REFRESH_FAMILIES", '["supporting"]')
+        assert not eligible()
+    assert eligible() == [work]
+    with sessions() as db:
+        claim = runner.claim_job(db, definitions[scan])
+        assert not eligible()
+        runner.finish_job(db, claim, code=0)
+        claim = runner.claim_job(db, definitions[work])
+        assert not eligible()
+        runner.finish_job(db, claim, code=0)
+    assert not eligible()
+
+
+def test_named_collection_keeps_filing_priority(sessions, monkeypatch):
+    definitions = {
+        "campaign-money": job("campaign-money", lane="campaign"),
+        "campaign-completion": job("campaign-completion", lane="campaign", priority=6),
+    }
+    monkeypatch.setattr(runner, "jobs", lambda *a: definitions)
+    with sessions() as db:
+        assert runner.due_names(db, now=NOW, requested="campaign-money") == [
+            "campaign-completion"
+        ]
+
+
+def test_cached_committee_comparisons_do_not_expand_network_or_time_budget():
+    job = runner.jobs(NOW)["campaign-rechecks"]
+    args = job.arguments
+    assert args[args.index("--recheck-requests") + 1] == "10"
+    assert args[args.index("--recheck-seconds") + 1] == "120"
+    assert args[args.index("--recheck-limit") + 1] == "20"
+
+
+def test_special_session_has_its_own_dated_search_through_follow_up():
+    for instant in (
+        datetime(2025, 6, 9, 5, tzinfo=UTC),
+        datetime(2025, 6, 25, 4, 59, tzinfo=UTC),
+    ):
+        jobs = runner.jobs(instant)
+        for prefix, interval in (
+            ("bills-discovery-", timedelta(minutes=5)),
+            ("bills-backdated-discovery-", timedelta(days=1)),
+        ):
+            special = jobs[prefix + "1942025"]
+            assert (
+                special.arguments[special.arguments.index("--session-code") + 1]
+                == "1942025"
+            )
+            assert special.interval == interval
+            assert special.lane == jobs[prefix + "0942026"].lane == "legislative"
+    after = runner.jobs(datetime(2025, 6, 25, 5, tzinfo=UTC))
+    assert "bills-discovery-1942025" not in after
+    assert "bills-backdated-discovery-1942025" not in after
+    assert after["bills-1942025"].interval == timedelta(days=7)
+    assert "bills-discovery-1942025" not in runner.jobs(
+        datetime(2025, 6, 9, 4, 59, tzinfo=UTC)
+    )
+
+
+@pytest.mark.parametrize(
+    ("instant", "interval"),
+    (
+        # Noon Central around the November 3, 2026 general; canvass November 19.
+        (datetime(2026, 11, 3, 18, tzinfo=UTC), timedelta(minutes=15)),
+        (datetime(2026, 11, 5, 18, tzinfo=UTC), timedelta(minutes=15)),
+        (datetime(2026, 11, 6, 18, tzinfo=UTC), timedelta(hours=1)),
+        (datetime(2026, 11, 19, 18, tzinfo=UTC), timedelta(hours=1)),
+        (datetime(2026, 11, 20, 18, tzinfo=UTC), timedelta(days=1)),
+        (datetime(2026, 12, 31, 18, tzinfo=UTC), timedelta(days=1)),
+        (datetime(2027, 1, 1, 18, tzinfo=UTC), None),
+    ),
+)
+def test_election_results_check_more_often_while_counting(instant, interval):
+    job = runner.jobs(instant).get(runner.ELECTION_RESULTS_JOB)
+    assert (job and job.interval) == interval
+
+
+def test_unknown_canvass_date_keeps_hourly_checks_through_the_window(monkeypatch):
+    from alethical.pipeline import election_results_refresh as results
+
+    window = results.ResultsWindow(
+        "201", date(2026, 11, 3), "general", True, date(2026, 12, 31)
+    )
+    monkeypatch.setattr(results, "WINDOWS", (window,))
+    for day in (date(2026, 11, 6), date(2026, 12, 13)):
+        assert window.check_interval(day) == timedelta(hours=1)
+        instant = datetime(day.year, day.month, day.day, 18, tzinfo=UTC)
+        assert runner.jobs(instant)[runner.ELECTION_RESULTS_JOB].interval == (
+            timedelta(hours=1)
+        )
+
+
+@pytest.mark.parametrize(
+    "instant",
+    (datetime(2027, 3, 10, 18, tzinfo=UTC), datetime(2027, 7, 10, 18, tzinfo=UTC)),
+)
+def test_notices_are_checked_every_15_minutes_all_year(instant):
+    assert runner.jobs(instant)["notices"].interval == timedelta(minutes=15)

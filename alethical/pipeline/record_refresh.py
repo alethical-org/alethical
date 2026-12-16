@@ -20,8 +20,9 @@ import sys
 import tempfile
 import time
 import uuid
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import select, func, text
+from sqlalchemy import select, func, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, defer
 
@@ -30,8 +31,13 @@ from alethical.db.models import (
     SourceRefreshAttempt,
     CampaignFinanceFilingCurrentSnapshot,
 )
-from alethical.pipeline.legislative_calendar import session_refresh_interval
-from alethical.pipeline.sessions import SESSION_DEFINITIONS
+from alethical.pipeline.legislative_calendar import (
+    EARLY_LOOKAHEAD,
+    preopening_window,
+    session_refresh_interval,
+)
+from alethical.pipeline.roll_call_review import PENDING_ROLL_CALL_REVIEW
+from alethical.pipeline.sessions import SESSION_DEFINITIONS, legislature_term_start
 from alethical.pipeline.source_record_clearing import MARKERS, drain_source_clearing
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,8 +45,10 @@ ROOT = Path(__file__).resolve().parents[2]
 CLEARING_JOB = "source-clearing"
 #: Runs only while a money check it can perform, or money page clearing, is owed.
 CHECK_JOB = "campaign-rechecks"
-#: Daily official-returns check during an election's counting window.
+#: Official-returns check during an election's counting window.
 ELECTION_RESULTS_JOB = "election-results"
+#: Starts the money refresh at each Board release time and records proof of release.
+RELEASE_JOB = "campaign-release"
 #: Where a collector writes its own stage records (``collection_run_summary.py``).
 SUMMARY_ENV = "COLLECTION_RUN_SUMMARY"
 
@@ -57,11 +65,16 @@ class RefreshJob:
     review_exit: int | None = None
     lane: str | None = None
     priority: int = 0
+    window_start: datetime | None = None
+    first_due_at: datetime | None = None
 
 
 def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
     """Return supported source jobs; cadence is not inferred from recent activity."""
+    from alethical.pipeline.campaign_report_release import TOTALS_TARGET, active_release
+
     now = now or datetime.now(UTC)
+    release = active_release(now)
     definitions = [
         RefreshJob(
             "lobbying",
@@ -87,6 +100,7 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
             "Refresh supported totals, payment files and party-approved purchases",
             lane="campaign",
             priority=7,
+            window_start=release.at if release else None,
         ),
         RefreshJob(
             "campaign-completion",
@@ -226,15 +240,17 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
                 "scripts/refresh_campaign_finance.py",
                 "--target",
                 "{target}",
+                # Let retained reports use spare time without asking the
+                # Board for more documents per turn.
                 "--recheck-limit",
-                "10",
+                "20",
                 "--recheck-seconds",
                 "120",
                 "--recheck-requests",
                 "10",
             ),
             "https://cfb.mn.gov/",
-            "Finish at most 10 exact committee-year checks with saved progress",
+            "Finish at most 20 exact committee-year checks with saved progress",
             lane="campaign",
         )
     )
@@ -254,9 +270,8 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
     definitions.append(
         RefreshJob(
             "notices",
-            timedelta(minutes=15)
-            if now.month in (7, 8, 10, 11)
-            else timedelta(hours=1),
+            # Special elections open notice windows in any month.
+            timedelta(minutes=15),
             timedelta(hours=2),
             (
                 "scripts/collect_campaign_finance_notices.py",
@@ -271,15 +286,22 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
             review_exit=2,
         )
     )
+    mn_date = now.astimezone(ZoneInfo("America/Chicago")).date()
     by_slug = {}
     for code, definition in sorted(SESSION_DEFINITIONS.items()):
-        if definition.start_date <= now:
+        if definition.start_date.date() <= mn_date:
             by_slug[definition.slug] = (code, definition)
-    for code, definition in by_slug.values():
+    # Early files can have no action date. Read both numbered lists without
+    # changing the current legislature's dated-action or vote checks.
+    inventories = by_slug.copy()
+    for code, definition in SESSION_DEFINITIONS.items():
+        if preopening_window(code, mn_date):
+            inventories.setdefault(definition.slug, (code, definition))
+    for code, definition in inventories.values():
         definitions.append(
             RefreshJob(
                 f"bills-{code}",
-                session_refresh_interval(code, now.date()),
+                session_refresh_interval(code, mn_date),
                 timedelta(minutes=45),
                 (
                     "scripts/run_scheduled_bill_refresh.py",
@@ -290,7 +312,22 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
                 ),
                 "https://www.revisor.mn.gov/bills/",
                 "Finish the whole official bill inventory and its vote follow-ups",
+                capture_json=True,
                 lane="legislative",
+                # Start grace is measured once from local midnight. Do not
+                # reserve a campaign-release slot for a new bill inventory.
+                first_due_at=(
+                    datetime.combine(
+                        definition.start_date.date() - EARLY_LOOKAHEAD,
+                        datetime.min.time(),
+                        tzinfo=ZoneInfo("America/Chicago"),
+                    )
+                    if definition.slug not in by_slug
+                    else None
+                ),
+                # Saved roll calls the official record disagrees with finish the
+                # pass for review instead of failing it on every retry.
+                review_exit=2,
             )
         )
     current_code, _ = max(
@@ -305,45 +342,77 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
             int(item[0][-4:]),
         ),
     )
-    definitions.append(
-        RefreshJob(
-            f"bills-discovery-{current_code}",
-            timedelta(minutes=5)
-            if session_refresh_interval(current_code, now.date()) <= timedelta(hours=4)
-            else timedelta(minutes=15),
-            timedelta(minutes=30),
-            (
-                "scripts/discover_legislative_records.py",
-                "--target",
-                "{target}",
-                "--session-code",
-                current_code,
-            ),
-            "https://www.revisor.mn.gov/bills/",
-            "Refresh dated actions from both chambers in a finite recent window, up to 25 bills per turn",
-            lane="legislative",
-            priority=5,
-        )
+    # A regular-session dated search omits special-session actions.
+    # Give each reviewed special sitting and its 14-day follow-up the
+    # same fast and backdated searches, with separate saved progress.
+    discovery_codes = [current_code]
+    discovery_codes.extend(
+        code
+        for code, definition in by_slug.values()
+        if definition.session_type == "special"
+        and session_refresh_interval(code, mn_date) <= timedelta(hours=4)
     )
-    definitions.append(
-        RefreshJob(
-            f"bills-backdated-discovery-{current_code}",
-            timedelta(days=1),
-            timedelta(minutes=30),
-            (
-                "scripts/discover_legislative_records.py",
-                "--target",
-                "{target}",
-                "--session-code",
-                current_code,
-                "--lookback-days",
-                "14",
-            ),
-            "https://www.revisor.mn.gov/bills/status_search.php",
-            "Reconcile a finite 14-day dated-action window for delayed publication",
-            lane="legislative",
-            priority=1,
+    for discovery_code in discovery_codes:
+        definitions.append(
+            RefreshJob(
+                f"bills-discovery-{discovery_code}",
+                timedelta(minutes=5)
+                if session_refresh_interval(discovery_code, mn_date)
+                <= timedelta(hours=4)
+                else timedelta(minutes=15),
+                timedelta(minutes=30),
+                (
+                    "scripts/discover_legislative_records.py",
+                    "--target",
+                    "{target}",
+                    "--session-code",
+                    discovery_code,
+                ),
+                "https://www.revisor.mn.gov/bills/",
+                "Refresh dated actions from both chambers in a finite recent window, up to 25 bills per turn",
+                capture_json=True,
+                review_exit=2,
+                lane="legislative",
+                priority=5,
+            )
         )
+        definitions.append(
+            RefreshJob(
+                f"bills-backdated-discovery-{discovery_code}",
+                timedelta(days=1),
+                timedelta(minutes=30),
+                (
+                    "scripts/discover_legislative_records.py",
+                    "--target",
+                    "{target}",
+                    "--session-code",
+                    discovery_code,
+                    "--lookback-days",
+                    "14",
+                ),
+                "https://www.revisor.mn.gov/bills/status_search.php",
+                "Reconcile a finite 14-day dated-action window for delayed publication",
+                capture_json=True,
+                review_exit=2,
+                lane="legislative",
+                priority=1,
+            )
+        )
+    # Members take office on the first Monday in January, about a week before
+    # the session convenes, so the roster follows the newest legislature that
+    # has taken office in Minnesota rather than the newest session that began.
+    roster_code, _ = max(
+        (
+            (code, definition)
+            for code, definition in SESSION_DEFINITIONS.items()
+            if definition.session_type == "regular"
+            and legislature_term_start(definition) <= mn_date
+        ),
+        key=lambda item: (
+            item[1].session_number,
+            item[1].year_start,
+            int(item[0][-4:]),
+        ),
     )
     definitions.extend(
         [
@@ -357,17 +426,19 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
                     "roster",
                     "--target",
                     "{target}",
+                    "--roster-finding",
                     "--session-code",
-                    current_code,
+                    roster_code,
                 ),
                 "https://www.leg.mn.gov/",
                 "Refresh members, contacts, service and committee membership",
+                capture_json=True,
                 lane="legislative",
             ),
             RefreshJob(
                 "votes",
                 min(
-                    session_refresh_interval(current_code, now.date()),
+                    session_refresh_interval(current_code, mn_date),
                     timedelta(hours=1),
                 ),
                 timedelta(hours=2),
@@ -417,6 +488,7 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
                     "zip": "https://www.huduser.gov/portal/datasets/usps_crosswalk.html",
                 }[name],
                 "Detect official changes for review without replacing approved data",
+                capture_json=name == "candidates",
                 review_exit=2,
             )
         )
@@ -430,6 +502,7 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
                 "https://cfb.mn.gov/",
                 "Detect changes to the 6 official register/report lists",
                 capture_json=True,
+                review_exit=2,
                 lane="campaign-discovery",
                 priority=7,
             ),
@@ -446,18 +519,16 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
             ),
         ]
     )
-    from alethical.pipeline.election_results_refresh import (
-        active_windows,
-        minnesota_today,
-    )
+    from alethical.pipeline import election_results_refresh as results
 
-    if active_windows(minnesota_today(now)):
+    today = results.minnesota_today(now)
+    if windows := results.active_windows(today, results.WINDOWS):
         # Registered only inside a configured counting window, so the job stops by
         # itself once every window has closed and is never reported overdue after.
         definitions.append(
             RefreshJob(
                 ELECTION_RESULTS_JOB,
-                timedelta(days=1),
+                min(window.check_interval(today) for window in windows),
                 timedelta(minutes=45),
                 (
                     "scripts/refresh_election_results.py",
@@ -470,6 +541,26 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
                 capture_json=True,
                 lane="election-results",
                 priority=3,
+            )
+        )
+    if release:
+        # The minute dispatcher can queue the first turn at 8 a.m. Central.
+        # Keep checking incomplete work hourly after the 2-hour totals target.
+        definitions.append(
+            RefreshJob(
+                RELEASE_JOB,
+                timedelta(minutes=5)
+                if now < release.at + TOTALS_TARGET
+                else timedelta(hours=1),
+                timedelta(minutes=5),
+                ("scripts/check_campaign_report_release.py", "--target", "{target}"),
+                "https://cfb.mn.gov/",
+                "Queue totals and check a sample for the scheduled release",
+                capture_json=True,
+                review_exit=2,
+                lane="campaign-release",
+                priority=8,
+                window_start=release.at,
             )
         )
     definitions.append(
@@ -514,6 +605,7 @@ def job_family(name: str) -> str:
         "campaign-rechecks",
         "campaign-discovery",
         "campaign-completion",
+        RELEASE_JOB,
         "filing-dates",
         "filing-dates-recent",
         "refunds",
@@ -595,13 +687,33 @@ def save_progress(engine, name: str, token: str, progress: dict) -> None:
             )
 
 
-def _next_due_at(row: SourceRefreshState, job: RefreshJob) -> datetime:
+def _next_due_at(
+    row: SourceRefreshState, job: RefreshJob, *, release_complete: bool | None = None
+) -> datetime:
     """A shorter source cadence advances completed work, never a retry or lease.
 
     Completion schedules from its pass start, matching finish_job. A stored
     weekly deadline must not suppress the first active-session 4-hour check.
     Deferred, failed and continuing runs keep their own saved resume deadline.
     """
+    if job.window_start:
+        # Never inherit the previous deadline's retry, finding or completion.
+        if not row.last_started_at or row.last_started_at < job.window_start:
+            return job.window_start
+        if (
+            job.name == RELEASE_JOB
+            and row.last_status == "succeeded"
+            and row.last_finished_at
+            and row.last_finished_at >= row.last_started_at
+            and (
+                (row.finding or {}).get("complete") is True
+                if release_complete is None
+                else release_complete
+            )
+        ):
+            from alethical.pipeline.campaign_report_release import RELEASE_WINDOW
+
+            return job.window_start + RELEASE_WINDOW
     if (
         row.last_status in {"succeeded", "review_required"}
         and row.failures == 0
@@ -611,7 +723,42 @@ def _next_due_at(row: SourceRefreshState, job: RefreshJob) -> datetime:
     return row.next_due_at
 
 
-def due_names(db: Session, *, now: datetime | None = None) -> list[str]:
+def acknowledge_skipped_dispatch(
+    db: Session, name: str, *, now: datetime | None = None
+) -> None:
+    """Shorten only the matched GitHub request's wait, never the source deadline."""
+    run_id = os.getenv("GITHUB_RUN_ID", "")
+    if (
+        os.getenv("GITHUB_EVENT_NAME") != "workflow_dispatch"
+        or os.getenv("GITHUB_RUN_ATTEMPT") != "1"
+        or not run_id.isascii()
+        or not run_id.isdecimal()
+        or len(run_id) > 19
+        or int(run_id) <= 0
+    ):
+        return
+    # A later dispatch can own this name by the time a delayed runner starts.
+    # Match and change in one statement. No ID or a pending claim means wait.
+    retry = (now or datetime.now(UTC)) + timedelta(minutes=1)
+    db.execute(
+        update(SourceRefreshState)
+        .where(
+            SourceRefreshState.name == f"dispatch:{name}",
+            SourceRefreshState.progress.contains({"workflow_run_id": int(run_id)}),
+            SourceRefreshState.last_status == "dispatched",
+            SourceRefreshState.token.is_(None),
+            SourceRefreshState.lease_expires_at.is_(None),
+            SourceRefreshState.next_due_at > retry,
+        )
+        .values(next_due_at=retry)
+        .execution_options(synchronize_session="fetch")
+    )
+    db.commit()
+
+
+def due_names(
+    db: Session, *, now: datetime | None = None, requested: str | None = None
+) -> list[str]:
     now = now or datetime.now(UTC)
     definitions = jobs(now)
     active = [name for name in definitions if enabled_job(name)]
@@ -674,6 +821,16 @@ def due_names(db: Session, *, now: datetime | None = None) -> list[str]:
             continue
         ready.append(name)
 
+    # A legislative turn already won priority when dispatched. A new sibling
+    # deadline while queued is not a lease. Keep the checks above and let
+    # claim_job arbitrate actual races. Other lanes keep release-day priority.
+    if (
+        requested is not None
+        and requested in definitions
+        and definitions[requested].lane == "legislative"
+    ):
+        return [requested] if requested in ready else []
+
     def urgency(name):
         job = definitions[name]
         row = states.get(name)
@@ -681,7 +838,12 @@ def due_names(db: Session, *, now: datetime | None = None) -> list[str]:
         # Lateness grows without a cap, so old reconciliation eventually outranks
         # fresh discovery. Equal-age jobs retain their durable oldest-first order.
         age = max(0, (now - due).total_seconds()) / 3600
-        return (-(age + job.priority), due, name)
+        # Reserve the first two dispatch slots only until this release's
+        # probe and totals have started. Neither depends on the other.
+        opening = job.window_start is not None and (
+            not row or not row.last_started_at or row.last_started_at < job.window_start
+        )
+        return (not opening, -(age + job.priority), due, name)
 
     ready.sort(key=urgency)
     # Start the oldest work in a shared source lane first. Other due work remains
@@ -842,6 +1004,27 @@ def finish_job(
     attempt.finding = finding
     if finding is not None or code == 0:
         row.finding = finding
+    if (
+        finding
+        and "rejected_roll_calls" in finding
+        and claim.job.name.startswith("bills-")
+    ):
+        # A collector can stop after saving its cursor but before the runner
+        # gets its JSON. Clear the debt in the same transaction as its finding.
+        pending_review = SourceRefreshState.progress[PENDING_ROLL_CALL_REVIEW]
+        db.execute(
+            update(SourceRefreshState)
+            .where(
+                SourceRefreshState.name == row.name,
+                pending_review == {"code": code, "finding": finding},
+            )
+            .values(
+                progress=SourceRefreshState.progress.delete_path(
+                    [PENDING_ROLL_CALL_REVIEW]
+                )
+            )
+            .execution_options(synchronize_session=False)
+        )
     if lane and lane.token == claim.token:
         lane.token = None
         lane.lease_expires_at = None
@@ -860,7 +1043,7 @@ def finish_job(
         row.failures = 0
         row.next_due_at = max(now, claim.started_at + claim.job.interval)
     elif code == 77 and claim.job.name == "campaign-money":
-        # Purchase schedules failed after the core collection finished. Preserve a
+        # Lists or purchase schedules failed after collection finished. Preserve a
         # failed attempt and finding without re-downloading all payment files early.
         row.failures += 1
         row.next_due_at = max(now, claim.started_at + claim.job.interval)
@@ -879,13 +1062,28 @@ def finish_job(
         .where(SourceRefreshState.name == f"signal:{claim.job.name}")
         .with_for_update()
     )
-    if signal_row is not None:
+    if signal_row is not None and signal_row.last_started_at is not None:
+        checked_from = claim.started_at
+        if claim.job.name.removeprefix("bills-") in SESSION_DEFINITIONS:
+            # One inventory can span many leases. Its final turn cannot clear
+            # a signal for records that arrived after it listed the source.
+            pass_start = db.scalar(
+                select(
+                    SourceRefreshState.progress["last_inventory_started_at"].astext
+                ).where(SourceRefreshState.name == claim.job.name)
+            )
+            if pass_start:
+                checked_from = datetime.fromisoformat(pass_start)
         if (
             code in (0, claim.job.review_exit)
-            and signal_row.last_started_at <= claim.started_at
+            and signal_row.last_started_at <= checked_from
         ):
             db.delete(signal_row)
-        elif code in (0, claim.job.review_exit):
+        elif code in (0, claim.job.review_exit) or (
+            claim.job.name == "campaign-money"
+            and signal_row.last_started_at > claim.started_at
+        ):
+            # Even if a pre-release run fails, a newer request is still owed.
             row.next_due_at = now
     db.commit()
     return True
@@ -1028,6 +1226,8 @@ def _run_with_report(claim: Claim, command: list[str], env: dict) -> CommandResu
             _stop_process(process)
             signal.signal(signal.SIGTERM, previous)
         finding = None
+        if code == 124:
+            return CommandResult(code)
         if (claim.job.review_exit or claim.job.capture_json) and (
             code in (0, 75, claim.job.review_exit) or claim.job.capture_json
         ):
@@ -1070,6 +1270,11 @@ def health(db: Session, *, now: datetime | None = None) -> list[dict]:
         overdue = enabled and (
             completed is None or now > completed + job.interval + job.timeout
         )
+        if not row and job.first_due_at:
+            overdue = enabled and now > job.first_due_at + job.timeout
+        if name == RELEASE_JOB and job.window_start:
+            due = _next_due_at(row, job) if row else job.window_start
+            overdue = enabled and now > due + job.timeout
         if name == CHECK_JOB and enabled and not _money_checks_owed(db):
             overdue = False
         if name == CLEARING_JOB:
@@ -1128,6 +1333,10 @@ def run_due(
     selected = [
         name for name in selected if (force and names is not None) or enabled_job(name)
     ]
+    # Why a named job did not start, for the summary line below.
+    skipped: set[str] = set()
+    if names is not None and not selected:
+        skipped.add("not enabled")
     failed = False
     deadline = time.monotonic() + max_seconds
     queue = list(selected)
@@ -1137,10 +1346,12 @@ def run_due(
         name = queue.pop(0)
         turns[name] = turns.get(name, 0) + 1
         if deadline - time.monotonic() < available[name].timeout.total_seconds():
+            skipped.add("insufficient time")
             continue
         with session_factory() as db:
             claim = claim_job(db, available[name], force=force)
         if claim is None:
+            skipped.add("leased or not due")
             continue
         started += 1
         print(
@@ -1165,7 +1376,7 @@ def run_due(
             with session_factory() as db:
                 owed = _clearing_owed(db)
                 engine = db.get_bind()
-            if owed and not drain_source_clearing(engine, target=target):
+            if owed and not drain_source_clearing(engine, target=target).cleared:
                 # The records stay published; the obligation stays for the
                 # dedicated clearing job, and this run does not report success.
                 failed = True
@@ -1186,14 +1397,21 @@ def run_due(
         if stopping:
             return 130
     if names is not None and started == 0:
-        print(
-            json.dumps(
-                {
-                    "status": "not_started",
-                    "reason": "not enabled, not due, leased, or insufficient time",
-                }
-            ),
-            flush=True,
-        )
-        return 76
+        if (
+            target == "production"
+            and not force
+            and len(names) == 1
+            and "leased or not due" in skipped
+        ):
+            with session_factory() as db:
+                acknowledge_skipped_dispatch(db, names[0])
+        reason = ", ".join(sorted(skipped)) or "nothing due"
+        print(json.dumps({"status": "not_started", "reason": reason}), flush=True)
+        # Another dispatch already holds the job, or it is not due yet, or this
+        # run has too little time left: nothing is wrong, so an ordinary run
+        # exits clean. A forced check and a disabled job still exit 76, so a
+        # forced run that did nothing stays visible.
+        if force or "not enabled" in skipped:
+            return 76
+        return 0
     return int(failed)

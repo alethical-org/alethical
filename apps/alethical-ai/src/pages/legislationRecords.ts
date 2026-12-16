@@ -24,14 +24,20 @@ export interface ServedSession {
   year_end?: number | null;
 }
 
-export interface BillListItem {
+export interface BillListPresentation {
+  description?: string | null;
+  official_url?: string | null;
+  summary_available?: boolean;
+  ai_analysis?: { short_title?: string | null; summary?: string | null } | null;
+}
+
+export interface BillListItem extends BillListPresentation {
   id: string;
   file_type?: string | null;
   file_number?: number | null;
   current_status?: string | null;
   status_key?: string | null;
   latest_action_at?: string | null;
-  ai_analysis?: { short_title?: string | null } | null;
 }
 
 export interface Sponsor {
@@ -190,6 +196,21 @@ export function billCode(
  * (docs/architecture/alethical-ai-architecture.md §2). */
 export function billHeading(shortTitle: string | null | undefined, code: string | null): string {
   return shortTitle?.trim() || code || '';
+}
+
+export const SUMMARY_UNAVAILABLE = 'Summary unavailable';
+
+export function listedBillHeading(bill: BillListPresentation, code: string | null): string {
+  return billHeading(bill.ai_analysis?.short_title?.trim() || bill.description, code);
+}
+
+export function listedBillHasSummary(bill: BillListPresentation): boolean {
+  // Compact rows carry a flag. Full reads carry the plain-language summary.
+  // The short-title fallback also supports compact responses from the old API.
+  return (
+    bill.summary_available ??
+    Boolean(bill.ai_analysis?.summary?.trim() || bill.ai_analysis?.short_title?.trim())
+  );
 }
 
 const FILE_CHAMBER: Record<string, 'House' | 'Senate'> = {
@@ -364,7 +385,11 @@ export function voteForAction(row: ActionRow, votes: ServedVote[]): ServedVote |
 /** Roll calls newest first. */
 export function orderVotes(votes: ServedVote[]): ServedVote[] {
   return votes
-    .map((vote, index) => ({ vote, index, time: dayValue(vote.occurred_at) ?? 0 }))
+    .map((vote, index) => ({
+      vote,
+      index,
+      time: dayValue(vote.occurred_at) ?? 0,
+    }))
     .sort((a, b) => b.time - a.time || a.index - b.index)
     .map((entry) => entry.vote);
 }
@@ -579,4 +604,18 @@ export function seatLabel(district: string | null | undefined, chamber: string |
   if (!value) return null;
   const name = chamberName(chamber);
   return name && /^District\b/i.test(value) ? `${name} ${value}` : value;
+}
+
+/** The regular session of the Legislature before the current one, if served. A new
+ * Legislature takes office about a week before its first bills are filed; its
+ * empty bill list points here. */
+export function previousLegislatureSession(
+  sessions: readonly ServedSession[],
+): ServedSession | undefined {
+  const currentNumber = sessions.find((session) => session.is_current)?.session_number;
+  if (currentNumber == null) return undefined;
+  return sessions.find(
+    (session) =>
+      session.session_number === currentNumber - 1 && !/special session/i.test(session.name),
+  );
 }

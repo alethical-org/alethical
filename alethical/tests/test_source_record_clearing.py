@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import delete, select
@@ -9,6 +10,7 @@ from alethical.db.session import get_engine
 from alethical.pipeline import record_refresh as runner
 from alethical.pipeline import source_record_clearing as clearing
 from alethical.pipeline.cache_purge import ClearingResult
+from scripts import clear_source_record_pages as clear_script
 
 NOW = datetime(2026, 10, 24, 20, tzinfo=UTC)
 
@@ -72,7 +74,7 @@ def test_one_shared_clear_covers_every_owed_family(sessions, monkeypatch):
     calls = []
     assert clearing.drain_source_clearing(
         get_engine(), target="production", purge=purge_answering(True, calls)
-    )
+    ) == clearing.Drain(cleared=True, more_owed=False)
     assert len(calls) == 1
     assert "api.alethical.com/api/v1/bills" in calls[0].prefixes
     assert "api.alethical.com/api/v1/committees" in calls[0].prefixes
@@ -93,13 +95,15 @@ def test_failed_or_partial_clear_stays_owed(sessions, monkeypatch, ok, website):
     calls = []
     assert not clearing.drain_source_clearing(
         get_engine(), target="production", purge=purge_answering(ok, calls)
-    )
+    ).cleared
     assert owed(sessions) == {"clearing:legislative"}
     # Without the website step no purge is sent at all, so nothing repeats each turn.
     assert len(calls) == (1 if website else 0)
 
 
-def test_change_committed_during_a_clear_stays_owed(sessions, monkeypatch):
+def test_change_committed_during_a_clear_stays_owed_without_failing(
+    sessions, monkeypatch
+):
     monkeypatch.setenv("ALETHICAL_CLEAR_WEBSITE_PAGES", "on")
     with sessions() as db:
         clearing.stage_source_clearing(db, "legislative")
@@ -112,13 +116,94 @@ def test_change_committed_during_a_clear_stays_owed(sessions, monkeypatch):
             db.commit()
         return ClearingResult(clearing=request, armed=True, ok=True, detail="test")
 
-    assert not clearing.drain_source_clearing(
+    # The captured work is done; the newer marker is the next turn's work.
+    assert clearing.drain_source_clearing(
         get_engine(), target="production", purge=purge
-    )
+    ) == clearing.Drain(cleared=True, more_owed=True)
     assert owed(sessions) == {"clearing:legislative"}
     assert clearing.drain_source_clearing(
         get_engine(), target="production", purge=purge_answering(True, [])
+    ) == clearing.Drain(cleared=True, more_owed=False)
+    assert owed(sessions) == set()
+
+
+@pytest.mark.parametrize(
+    "drain, code, status",
+    [
+        (clearing.Drain(cleared=True), 0, "complete"),
+        (clearing.Drain(cleared=True, more_owed=True), 75, "continuing"),
+        (clearing.Drain(cleared=False, more_owed=True), 1, "pending"),
+    ],
+    ids=["clean", "staged-during-drain", "refused"],
+)
+def test_clearing_job_exit_code_separates_new_work_from_failure(
+    monkeypatch, capsys, drain, code, status
+):
+    monkeypatch.setattr(
+        clear_script,
+        "create_engine",
+        lambda *a, **k: SimpleNamespace(dispose=lambda: None),
     )
+    monkeypatch.setattr(clear_script, "database_url_for_target", lambda target: "")
+    monkeypatch.setattr(clear_script, "drain_source_clearing", lambda *a, **k: drain)
+    monkeypatch.setattr("sys.argv", ["clear", "--target", "production"])
+    assert clear_script.main() == code
+    assert f'"status": "{status}"' in capsys.readouterr().out
+
+
+def test_clearing_job_continues_when_a_collector_stages_during_its_clear(
+    sessions, monkeypatch, capsys
+):
+    """The production race: a bills turn commits while the clearing job purges."""
+    monkeypatch.setenv("ALETHICAL_CLEAR_WEBSITE_PAGES", "on")
+    with sessions() as db:
+        clearing.stage_source_clearing(db, "legislative")
+        db.commit()
+
+    def purge(request):
+        with sessions() as db:
+            clearing.stage_source_clearing(db, "legislative")
+            db.commit()
+        return ClearingResult(clearing=request, armed=True, ok=True, detail="test")
+
+    real_drain = clear_script.drain_source_clearing
+    monkeypatch.setattr(
+        clear_script,
+        "drain_source_clearing",
+        lambda engine, *, target: real_drain(engine, target=target, purge=purge),
+    )
+    monkeypatch.setattr(clear_script, "create_engine", lambda *a, **k: get_engine())
+    monkeypatch.setattr(clear_script, "database_url_for_target", lambda target: "")
+    monkeypatch.setattr("sys.argv", ["clear", "--target", "production"])
+    assert clear_script.main() == 75
+    assert '"status": "continuing"' in capsys.readouterr().out
+    assert owed(sessions) == {"clearing:legislative"}
+
+
+def test_a_turn_whose_clear_meets_newer_work_does_not_fail(sessions, monkeypatch):
+    definition = runner.RefreshJob(
+        "bills-test",
+        timedelta(days=1),
+        timedelta(seconds=5),
+        ("unused",),
+        "https://example.test",
+        "test",
+        lane="legislative",
+    )
+    monkeypatch.setattr(runner, "jobs", lambda: {"bills-test": definition})
+    monkeypatch.setattr(
+        runner,
+        "drain_source_clearing",
+        lambda engine, *, target: clearing.Drain(cleared=True, more_owed=True),
+    )
+
+    def collect(claim, *, target):
+        with sessions() as db:
+            clearing.stage_source_clearing(db, "legislative")
+            db.commit()
+        return 0
+
+    assert runner.run_due(sessions, target="production", execute=collect) == 0
 
 
 def test_clearing_job_is_due_only_while_owed(sessions):
@@ -151,7 +236,7 @@ def test_clearing_is_late_only_after_a_clear_failed(sessions, monkeypatch):
     monkeypatch.setenv("ALETHICAL_CLEAR_WEBSITE_PAGES", "on")
     assert not clearing.drain_source_clearing(
         get_engine(), target="production", purge=purge_answering(False, [])
-    )
+    ).cleared
     with sessions() as db:
         failed_at = datetime.fromisoformat(
             db.get(SourceRefreshState, "clearing:legislative").progress["failed_at"]
@@ -181,7 +266,7 @@ def test_a_published_turn_with_a_failed_clear_does_not_report_success(
 
     def refused(engine, *, target):
         drained.append(target)
-        return False
+        return clearing.Drain(cleared=False, more_owed=True)
 
     monkeypatch.setattr(runner, "drain_source_clearing", refused)
 

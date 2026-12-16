@@ -179,6 +179,21 @@ def test_redirect_destination_gets_its_own_source_slot():
     redirect.close.assert_called_once()
 
 
+def test_senate_old_and_new_hosts_share_one_pacing_budget():
+    """senate.mn redirects to mnsenate.gov; a redirect must not double the
+    Senate's request budget, and the new host's API shares it too."""
+    keys = {
+        DatabaseRequestLimiter.key(url)
+        for url in (
+            "https://www.senate.mn/journals/2025-2026/20260517078.pdf",
+            "https://www.mnsenate.gov/journals/2025-2026/20260517078.pdf",
+            "https://www.mnsenate.gov/api/journal/gotopage?page=7&ls=94",
+            "https://api.mnsenate.gov/journal",
+        )
+    }
+    assert keys == {"senate.mn"}
+
+
 def test_revisor_api_and_website_share_pacing_budget():
     assert DatabaseRequestLimiter.key(
         "https://api.revisor.mn.gov/bills"
@@ -312,7 +327,9 @@ def test_discovery_rejects_malformed_empty_source(monkeypatch):
 def test_future_sitting_uses_planned_start_without_invented_end():
     from alethical.pipeline.legislative_calendar import session_refresh_interval
 
-    assert session_refresh_interval("0952027", date(2027, 1, 11)) == timedelta(days=7)
+    assert session_refresh_interval("0952027", date(2027, 1, 11)) == timedelta(
+        minutes=15
+    )
     assert session_refresh_interval("0952027", date(2027, 1, 12)) == timedelta(hours=4)
 
 
@@ -323,8 +340,11 @@ def test_committee_collection_refuses_a_current_member_without_profile():
         committee_memberships.current_legislator_rows(db, "session")
 
 
-@pytest.mark.parametrize("failure", ["write_errors", "source_errors", "no_profile_url"])
-def test_roster_command_reports_bio_incomplete_as_failure(monkeypatch, failure):
+@pytest.mark.parametrize(
+    "failure",
+    ["write_errors", "source_errors", "no_profile_url", "stage_errors", "service_end"],
+)
+def test_roster_command_reports_incomplete_stages_as_failure(monkeypatch, failure):
     from scripts import refresh_legislative_records as command
 
     monkeypatch.setattr(command, "database_url_for_target", lambda *_: "local")
@@ -336,13 +356,18 @@ def test_roster_command_reports_bio_incomplete_as_failure(monkeypatch, failure):
         "source_errors": 0,
         "no_profile_url": 0,
     }
-    bio[failure] = 1
+    if failure in bio:
+        bio[failure] = 1
     monkeypatch.setattr(
         command,
         "refresh_roster",
         lambda *_a, **_kw: {
             "service": {"fetch_errors": 0, "write_errors": 0, "no_data": 0},
             "bio": bio,
+            "service_end": {"fetch_errors": int(failure == "service_end")},
+            "stage_errors": {"committees": "RuntimeError: x"}
+            if failure == "stage_errors"
+            else {},
         },
     )
     assert (
@@ -397,6 +422,62 @@ def test_votes_command_distinguishes_failure_review_and_success(
     captured = capsys.readouterr()
     assert "source diagnostic" in captured.err
     assert json.loads(captured.out)["missing"][field] == 1
+
+
+def test_votes_finding_names_each_disputed_roll_call(monkeypatch, capsys):
+    """The health issue must name which roll calls need a person, not only how
+    many, and never print the member name a reason ends with."""
+    import json
+    from scripts import refresh_legislative_records as command
+    from alethical.pipeline.votes import BackfillStats
+
+    monkeypatch.setattr(command, "database_url_for_target", lambda *_: "local")
+    monkeypatch.setattr(command, "_validated_database_target", lambda *_: None)
+    monkeypatch.setattr(command, "create_engine", lambda *_a, **_kw: Mock())
+    rejected = [
+        {
+            "bill_key": "94-2026-SF4171",
+            "action_number": 7,
+            "reason": "official member name did not resolve: Jane Q. Senator",
+        },
+        {
+            "bill_key": "94-2025s1-HF2",
+            "action_number": 3,
+            "reason": "official roll call did not match uniquely",
+        },
+    ]
+    monkeypatch.setattr(
+        command,
+        "refresh_votes",
+        lambda *_a, **_kw: {
+            "missing": vars(BackfillStats()),
+            "corrections": {
+                "failed": [],
+                "rejected": rejected,
+                "updated": [],
+                "unchanged": [],
+            },
+        },
+    )
+    assert (
+        command.main(
+            ["--kind", "votes", "--target", "local", "--session-code", "0942026"]
+        )
+        == 2
+    )
+    out = capsys.readouterr().out
+    finding = json.loads(out)
+    assert finding["corrections"]["rejected"] == 2  # the health count stays a count
+    assert finding["stages"][0]["failed_checks"] == [
+        "94-2026-SF4171 roll call 7: official member name did not resolve",
+        "94-2025s1-HF2 roll call 3: official roll call did not match uniquely",
+    ]
+    assert [item["bill_key"] for item in finding["rejected_roll_calls"]] == [
+        "94-2026-SF4171",
+        "94-2025s1-HF2",
+    ]
+    assert "Senator" not in out
+    assert finding["finding_key"]
 
 
 def test_cfb_posts_and_notice_gets_share_the_same_host_budget():
@@ -508,7 +589,7 @@ def test_roster_owes_clearing_before_its_first_and_after_its_last_commit(
     monkeypatch.setattr(refresh, "Session", lambda *_: context)
     monkeypatch.setattr(refresh, "rate_limited_source_session", lambda *a, **k: Mock())
     monkeypatch.setattr(roster_pdf, "fetch_roster_pdf_text", lambda **k: "pdf")
-    monkeypatch.setattr(roster_pdf, "validate_roster_biennium", lambda *a, **k: None)
+    monkeypatch.setattr(roster_pdf, "roster_biennium", lambda text: (2025, 2026))
     monkeypatch.setattr(roster_pdf, "parse_roster_pdf", lambda text: ["member"])
     monkeypatch.setattr(
         roster_rollover, "roster_session_transition", lambda *a, **k: (None, None)
@@ -519,6 +600,12 @@ def test_roster_owes_clearing_before_its_first_and_after_its_last_commit(
         lambda *a: order.append("roster commit") or False,
     )
     pipeline = Mock()
+
+    def remember(**kwargs):
+        kwargs["profile_pages"]["url"] = "current profile"
+        return {"members_ingested": 1}
+
+    pipeline.ingest_roster.side_effect = remember
     pipeline.reconcile_current_members.return_value = SimpleNamespace(
         missing=[], pdf_total=1, deactivated=[]
     )
@@ -529,6 +616,7 @@ def test_roster_owes_clearing_before_its_first_and_after_its_last_commit(
     monkeypatch.setattr(legislator_service, "backfill", lambda *a, **k: {})
 
     def bio(*args, **kwargs):
+        assert kwargs["profile_pages"] == {"url": "current profile"}
         order.append("bio commit")
         if bio_fails:
             raise RuntimeError("bio source unavailable")
@@ -545,15 +633,16 @@ def test_roster_owes_clearing_before_its_first_and_after_its_last_commit(
     monkeypatch.setattr(
         refresh, "stage_source_clearing", lambda db, family: order.append(family)
     )
-    if bio_fails:
-        with pytest.raises(RuntimeError):
-            refresh.refresh_roster(Mock(), session_code="0942025", target="production")
-    else:
-        refresh.refresh_roster(Mock(), session_code="0942025", target="production")
-    expected = ["legislative", "roster commit", "bio commit"]
-    if not bio_fails:
-        expected.append("end date commit")
-    assert order == [*expected, "legislative"]
+    result = refresh.refresh_roster(Mock(), session_code="0942025", target="production")
+    # A failing step is reported by name, and the steps after it still run.
+    assert bool(result["stage_errors"]) is bio_fails
+    assert order == [
+        "legislative",
+        "roster commit",
+        "bio commit",
+        "end date commit",
+        "legislative",
+    ]
 
 
 SPEAKER_PAGE = (
@@ -628,7 +717,11 @@ def test_rejected_vote_correction_asks_for_review_and_failed_one_fails(
     monkeypatch.setattr(command, "create_engine", lambda *_a, **_kw: Mock())
     corrections = {"failed": [], "rejected": [], "updated": [], "unchanged": []}
     corrections[bucket] = [
-        {"reason": "affirmative member list does not equal the official tally"}
+        {
+            "bill_key": "94-2026-HF1",
+            "action_number": 4,
+            "reason": "affirmative member list does not equal the official tally",
+        }
     ]
     monkeypatch.setattr(
         command,
@@ -645,3 +738,190 @@ def test_rejected_vote_correction_asks_for_review_and_failed_one_fails(
         == expected
     )
     assert json.loads(capsys.readouterr().out)["corrections"][bucket] == 1
+
+
+def test_roster_command_waits_without_failing_before_take_office(monkeypatch):
+    from scripts import refresh_legislative_records as command
+
+    monkeypatch.setattr(command, "database_url_for_target", lambda *_: "local")
+    monkeypatch.setattr(command, "_validated_database_target", lambda *_: None)
+    monkeypatch.setattr(command, "create_engine", lambda *_a, **_kw: Mock())
+    monkeypatch.setattr(
+        command,
+        "refresh_roster",
+        lambda *_a, **_kw: {"session_slug": "94-2025-regular", "waiting": "next PDF"},
+    )
+    assert (
+        command.main(
+            ["--kind", "roster", "--target", "local", "--session-code", "0942026"]
+        )
+        == 0
+    )
+
+
+@pytest.mark.parametrize("fetch_errors, expected_exit", [(0, 0), (1, 1)])
+def test_roster_keeps_service_end_finding_without_failing_unresolved_dates(
+    monkeypatch, capsys, fetch_errors, expected_exit
+):
+    import json
+    from alethical.pipeline import record_refresh
+    from scripts import refresh_legislative_records as command
+
+    monkeypatch.setattr(command, "database_url_for_target", lambda *_: "local")
+    monkeypatch.setattr(command, "_validated_database_target", lambda *_: None)
+    monkeypatch.setattr(command, "create_engine", lambda *_a, **_kw: Mock())
+
+    def collect(*_args, **_kwargs):
+        print("collector diagnostics")
+        return {
+            "service_end": {
+                "no_single_match": 2,
+                "no_exact_end": 1,
+                "not_yet_ended": 3,
+                "fetch_errors": fetch_errors,
+            },
+            "committees": {"profiles_without_assignments": 6, "profiles_reused": 7},
+        }
+
+    monkeypatch.setattr(command, "refresh_roster", collect)
+    job = record_refresh.jobs(datetime(2027, 1, 4, 6, tzinfo=UTC))["roster"]
+    args = [value.format(target="local") for value in job.arguments[1:]]
+    assert job.capture_json
+    assert command.main(args) == expected_exit
+    captured = capsys.readouterr()
+    expected = {"service_end_no_single_match": 2, "service_end_no_exact_end": 1}
+    if fetch_errors:
+        expected["service_end_fetch_errors"] = fetch_errors
+    assert json.loads(captured.out) == {
+        "needs_review": expected,
+        "profiles_reused": {"committees": 7},
+    }
+    assert "collector diagnostics" in captured.err
+
+
+@pytest.mark.parametrize(
+    "wrong", ["94-2025-HF1", "95-2027-SF1", "95-2027-HF2", "95-2027s1-HF1"]
+)
+@pytest.mark.parametrize("suffix", ["/", "", "?other=1"])
+def test_listing_and_fetched_bill_must_agree_before_upsert(monkeypatch, wrong, suffix):
+    from alethical.pipeline import minnesota as mn
+
+    db = Mock()
+    pipeline = mn.MinnesotaIngestionPipeline(db, sess=Mock())
+    monkeypatch.setattr(pipeline, "start_run", Mock())
+    monkeypatch.setattr(
+        pipeline,
+        "_fetch_bill_source",
+        Mock(return_value=SimpleNamespace(canonical={"bill_key": wrong})),
+    )
+    upsert = Mock()
+    monkeypatch.setattr(pipeline, "upsert_bill", upsert)
+    target = mn.BillTarget(
+        "House",
+        "1",
+        "0952027",
+        "https://api.revisor.mn.gov/bills/v1/95/2027/0/HF/1" + suffix,
+    )
+    with pytest.raises(mn.MinnesotaIngestionError, match="identity"):
+        pipeline._ingest_bill_target_result({}, target)
+    db.scalar.assert_not_called()
+    upsert.assert_not_called()
+
+
+def test_only_validated_profiles_from_this_read_are_retained(monkeypatch):
+    from alethical.pipeline import minnesota as mn
+
+    pipeline = Mock()
+    url = "https://www.house.mn.gov/members/profile/1"
+    monkeypatch.setattr(
+        mn, "parse_roster", lambda _: {"members": [{"profile_url": url}]}
+    )
+    fetch = Mock(
+        side_effect=[
+            "list",
+            SPEAKER_PAGE,
+            "list",
+            "incomplete",
+            "list",
+            SPEAKER_PAGE + " " * 524288,
+        ]
+    )
+    monkeypatch.setattr(mn, "fetch_text", fetch)
+
+    def read(pages):
+        mn.MinnesotaIngestionPipeline.ingest_roster(
+            pipeline, session_code="0942026", profile_pages=pages
+        )
+
+    first = {}
+    read(first)
+    assert first == {url: SPEAKER_PAGE}
+    second = {}
+    with pytest.raises(mn.MinnesotaIngestionError, match="Incomplete member profile"):
+        read(second)
+    assert not second
+    read(second)
+    assert not second  # oversized page still parsed, but never retained
+    assert fetch.call_count == 6
+    assert pipeline.ingest_member_profile.call_count == 2
+
+
+@pytest.mark.parametrize("case", ["match", "different_url", "incomplete"])
+def test_roster_stages_reuse_exact_page_only_and_still_read_library(monkeypatch, case):
+    from unittest.mock import MagicMock
+    from alethical.pipeline import (
+        legislative_refresh,
+        legislator_bio_backfill as bio,
+        legislator_service as service,
+    )
+
+    url = "https://www.house.mn.gov/members/profile/1"
+    member = SimpleNamespace(
+        id=1, full_name="Member", profile_url=url, current_chamber_type="house"
+    )
+    monkeypatch.setattr(legislative_refresh, "Session", MagicMock())
+    monkeypatch.setattr(
+        committee_memberships,
+        "current_legislator_rows",
+        lambda *_: [(member, SimpleNamespace(slug="house"), url)],
+    )
+    monkeypatch.setattr(committee_memberships, "clear_current_memberships", Mock())
+    monkeypatch.setattr(committee_memberships, "refresh_committee_stats", Mock())
+    monkeypatch.setattr(service, "_load_targets", Mock(return_value=[member]))
+    monkeypatch.setattr(
+        bio, "current_service_rows", Mock(return_value=[(member, member, "house")])
+    )
+    page = SPEAKER_PAGE + (
+        "<ul><li><strong>Elected:</strong> 2020</li><li><strong>Term:</strong> 3rd</li>"
+        "<li><strong>Occupation:</strong> Teacher</li></ul>"
+        '<h4>Committee Assignments:</h4><ul><li><a href="?comm=10">Finance</a></li></ul>'
+    )
+    fetch = Mock(return_value=page)
+    upsert = Mock(return_value=True)
+    monkeypatch.setattr(committee_memberships, "upsert_assignment", upsert)
+    monkeypatch.setattr(service, "_chamber_ids", Mock(return_value={"house": 1}))
+    member.legislator_id = 1
+    for mod in (committee_memberships, service, bio):
+        monkeypatch.setattr(mod, "fetch_text", fetch)
+    pages = {
+        url + "0" if case == "different_url" else url: SPEAKER_PAGE
+        if case == "incomplete"
+        else page
+    }
+    stages = ["committees", "service", "bio"]
+    result = legislative_refresh._run_roster_stages(Mock(), Mock(), stages, pages)
+    assert result["stage_errors"] == {}
+    upsert.assert_called_once()
+    assert upsert.call_args.args[-1].name == "Finance"
+    assert result["service"]["written"] == 1
+    assert result["bio"]["elected_parsed"] == 1
+    match = case == "match"
+    assert [result[stage]["profiles_reused"] for stage in stages] == [int(match)] * 3
+    assert (
+        result["committees"]["profiles_fetched"]
+        == result["bio"]["profiles_fetched"]
+        == int(not match)
+    )
+    urls = [call.args[1] for call in fetch.call_args_list]
+    assert urls[:-1] == ([] if match else [url] * 3)
+    assert urls[-1] == bio.LRL_BIO_URL.format(leg_id="1")

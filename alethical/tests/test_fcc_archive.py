@@ -236,6 +236,24 @@ def test_collect_replays_unchanged_listing_and_retains_changed_pdf_version(db):
     assert any(row.details.get("effective_url") for row in observations)
 
 
+def test_retained_file_count_includes_earlier_listings_and_counts_each_file_once(db):
+    store = MemoryStore()
+    earlier = replace(FILE, file_id="earlier-listing-only")
+    collect(db, store, factory(files=(FILE, earlier)))
+    scan = collect(
+        db,
+        store,
+        factory(bodies={FILE.file_id: PDF + b"changed"}),
+        refresh_existing=True,
+    )
+
+    coverage = archive.status(db)
+    assert coverage["latest_scan"]["id"] == scan["scan_id"]
+    assert coverage["latest_scan"]["counts"]["listed_files"] == 1
+    assert coverage["retained_file_records"] == 2
+    assert coverage["document_versions"] == 3
+
+
 def test_missing_cached_object_cannot_report_successful_reuse(db):
     store = MemoryStore()
     collect(db, store, factory())
@@ -1168,9 +1186,14 @@ def test_operational_retry_recovers_mixed_partial_pdf_with_missing_ocr(db, monke
         ("image_coverage_unreadable;local_ocr_unavailable", True),
         ("not_local_ocr_unavailable", False),
         ("local_ocr_unavailable_elsewhere", False),
+        ("local_ocr_time_limit", True),
+        ("image_coverage_unreadable;local_ocr_time_limit", True),
+        ("local_ocr_time_limit_elsewhere", False),
+        ("local_ocr_no_text", False),
+        ("document_time_limit", False),
     ],
 )
-def test_operational_retry_recovers_native_partial_page_missing_ocr(
+def test_operational_retry_recovers_native_partial_page_with_a_retryable_ocr_error(
     db, monkeypatch, page_error, operational
 ):
     from alethical.pipeline import fcc_document_text
@@ -1425,3 +1448,41 @@ def test_per_file_history_reads_match_grouping_every_observation(db):
     assert first_listed[("23079", "e")] == (scans["s1"].started_at,)
     assert ("28010", "never-observed") not in found(archive.FIRST_LISTED)
     assert archive.for_listed_files(db, [], archive.LATEST_ATTEMPT) == []
+
+
+def test_reviewed_gap_retries_recovers_then_refuses_again(db, monkeypatch):
+    """A real saved version permanently disqualifies a previous refusal."""
+    from alethical.pipeline import fcc_document_text, fcc_refresh
+    from scripts.refresh_fcc_records import outcome
+
+    key = archive.file_key(STATION.facility_id, FILE.file_id)
+    reviewed = {key: "http_401"}
+    attempts = []
+    store = MemoryStore()
+
+    class Refused(factory()):
+        def download(self, file):
+            attempts.append(file.file_id)
+            raise FCCFetchError(file.url, "HTTP 401", 401)
+
+    monkeypatch.setattr(fcc_refresh, "DEFAULT_STATIONS", (STATION,))
+    monkeypatch.setattr(fcc_refresh, "acknowledged_gaps", lambda: reviewed)
+    monkeypatch.setattr(fcc_document_text, "extract_document", lambda *args: reading())
+    mirror = MemoryStore()
+
+    def run(client):
+        monkeypatch.setattr(fcc_refresh, "FCCClient", lambda **kwargs: client())
+        result = fcc_refresh.refresh(db, store, mirror, workers=1)
+        return outcome(result, int(result["needs_attention"]), reviewed)
+
+    assert run(Refused)[1]["status"] == "current_with_gaps"
+    assert run(Refused)[0] == 0
+    assert attempts == [FILE.file_id, FILE.file_id]
+    assert run(factory(files=()))[0] == 2
+    assert run(factory())[1]["status"] == "complete"
+    assert run(factory())[0] == 0
+    db.scalar(select(m.FCCDocument)).last_downloaded_at = archive.now() - timedelta(
+        days=8
+    )
+    db.commit()
+    assert run(Refused)[0] == 2

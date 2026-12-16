@@ -1462,7 +1462,7 @@ own filing."_ Each describes what Alethical lacks without claiming that a report
   a deadline for the losers; hiding the date would give the wrong answer to everyone
   else. So the exemption travels with the date, on its own line under it.
 
-Minnesota's published candidate calendars are transcribed for 2015–2026. Each year
+Minnesota's published candidate calendars are transcribed for 2015–2027. Each year
 uses its actual office groups; the general annual calendars are not inferred from an
 election cycle. The [calendar source evidence](../evidence/campaign-finance-calendars.md)
 records every copied PDF and the checks against its printed dates. A known historical

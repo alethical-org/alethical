@@ -1,0 +1,30 @@
+    <h2 class="leg-portal-header" id="PageHeader">2025 - 2026 Regular Session</h2>
+            <ul class="list-unstyled">
+                            <a href="/Votes/Summary/304">2025 Special Session</a>
+                            <a href="/Votes/Summary/302">2025 - 2026 Regular Session</a>
+                            <a href="/Votes/Summary/300">2023 - 2024 Regular Session</a>
+                            <a href="/Votes/Summary/299">2021 Special Session</a>
+                            <a href="/Votes/Summary/257">2021 - 2022 Regular Session</a>
+                            <a href="/Votes/Summary/259">2020 Seventh Special Session</a>
+                            <a href="/Votes/Summary/258">2020 Sixth Special Session</a>
+                            <a href="/Votes/Summary/256">2020 Fifth Special Session</a>
+                            <a href="/Votes/Summary/255">2020 Fourth Special Session</a>
+                            <a href="/Votes/Summary/254">2020 Third Special Session</a>
+                            <a href="/Votes/Summary/253">2020 Second Special Session</a>
+                            <a href="/Votes/Summary/252">2020 First Special Session</a>
+                            <a href="/Votes/Summary/251">2019 Special Session</a>
+                            <a href="/Votes/Summary/249">2019 - 2020 Regular Session</a>
+                            <a href="/Votes/Summary/248">2017 Special Session</a>
+                            <a href="/Votes/Summary/246">2017 - 2018 Regular Session</a>
+                            <a href="/Votes/Summary/245">2015 Special Session</a>
+                            <a href="/Votes/Summary/243">2015 - 2016 Regular Session</a>
+                            <a href="/Votes/Summary/242">2013 Special Session</a>
+        $(document).ready(function () {
+            $('#BillList').change(function () {
+                window.location.href = "/Votes/Details?SessionKey=" + 302 + "&BillNumber=" + this.value;
+            });
+            var searchData = {
+                SessionKey: 302,
+                sortOption: "BillNumber"
+            }
+            $.ajax({

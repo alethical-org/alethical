@@ -17,7 +17,7 @@ import these without pulling in the ORM or a database connection.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 
 # Legacy default Revisor discovery code; either regular code returns the biennium.
 DEFAULT_SESSION_CODE = "0942025"
@@ -66,8 +66,8 @@ class SessionDef:
 # because a Legislature numbers its special-session files from 1 all over again,
 # so "HF 5" exists in both and they are different bills (#746).
 #
-# A row is created only when its session is actually ingested, so the session
-# picker never offers a session with no bills behind it (grounded-answers rule 2).
+# A row is created when its records are ingested. A new regular Legislature's
+# confirmed roster can create the row before any bills arrive.
 SESSION_DEFINITIONS: dict[str, SessionDef] = {
     "0942025": SessionDef(
         slug=CURRENT_SESSION_SLUG,
@@ -131,6 +131,24 @@ def session_definition(session_code: str) -> SessionDef:
             f"Add one to SESSION_DEFINITIONS (known codes: {known})."
         )
     return definition
+
+
+def legislature_term_start(definition: SessionDef) -> date:
+    """The day a regular legislature's members take office.
+
+    Minnesota's official year begins, and every term of office ends, on the first
+    Monday in January (Minnesota Constitution article VII, section 7,
+    https://www.revisor.mn.gov/constitution/#article_7). Members elected in
+    November therefore hold office from the first Monday of the biennium's first
+    January, before the session convenes on the first Tuesday after the second
+    Monday (Minnesota Statutes 3.011). The Legislative Reference Library records
+    agree: the 94th Legislature's terms read "1/6/2025 to 1/3/2027" and the 95th's
+    "1/4/2027 to 12/31/2028" (https://www.lrl.mn.gov/legdb/fulldetail?id=15659).
+    """
+    if definition.session_type != "regular":
+        raise ValueError("Only a regular session begins a legislature's term")
+    january = date(definition.year_start, 1, 1)
+    return january + timedelta(days=(7 - january.weekday()) % 7)
 
 
 def parse_session_code(session_code: str) -> tuple[int, int]:

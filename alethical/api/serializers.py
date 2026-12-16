@@ -438,6 +438,7 @@ def bill_list_item(
         file_type=bill.file_type,
         file_number=bill.file_number,
         title=bill.title,
+        description=(bill.description or "").strip() or None,
         session=session,
         current_status=bill.current_status,
         status_key=bill.status_key,

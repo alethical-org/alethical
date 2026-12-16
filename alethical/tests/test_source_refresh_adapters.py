@@ -11,6 +11,8 @@ BASE = {
     "collection": {
         "status": "complete",
         "listed_files": 20,
+        "scan_id": "current-scan",
+        "files_unchanged": 20,
         "files_failed": 0,
         "folders_failed": 0,
     },
@@ -20,11 +22,16 @@ BASE = {
     "reading_operational_failures": 0,
     "needs_attention": False,
     "errors": {},
+    "status": "current",
+    "coverage": {"latest_scan": {"id": "current-scan"}},
+    "gaps": {"latest_scan_id": "current-scan", "source_failures": []},
+    "mirror": {},
+    "extraction": {},
 }
 
 
 def test_fcc_complete_is_complete_only_with_full_counts():
-    code, finding = outcome(BASE, 0)
+    code, finding = outcome(BASE, 0, acknowledged={})
     assert code == 0 and finding["status"] == "complete"
     with pytest.raises(ValueError):
         outcome({"needs_attention": False}, 0)
@@ -34,8 +41,10 @@ def test_bounded_fcc_backlog_is_continuation_not_source_success():
     report = deepcopy(BASE)
     report["backlog"]["downloads"] = 10
     report["needs_attention"] = True
+    report["collection"].update(status="limited", files_deferred=10, files_unchanged=10)
+    report["status"] = "needs_attention"
     report["collection"]["provider_error"] = "private provider response"
-    code, finding = outcome(report, 1)
+    code, finding = outcome(report, 1, acknowledged={})
     assert code == 75 and finding["status"] == "continuing"
     assert "provider_error" not in finding["collection"]
 
@@ -93,4 +102,10 @@ def test_workflow_rollout_preserves_fallback_clocks_and_one_fcc_queue():
     )
     assert "'production-fcc-political-files'" in shared
     assert "SOURCE_REFRESH_BILL_EMBEDDINGS_APPROVED == 'true'" in shared
-    assert "poppler-utils tesseract-ocr" in shared
+    installer = "scripts/install_source_document_tools.sh"
+    assert f'bash {installer} "$SOURCE_JOB"' in shared
+    assert (
+        f"bash {installer} fcc"
+        in (root / ".github/workflows/fcc-political-files.yml").read_text()
+    )
+    assert "poppler-utils tesseract-ocr" in (root / installer).read_text()
