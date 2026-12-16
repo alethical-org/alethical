@@ -1673,3 +1673,52 @@ def requests_response(body: bytes):
     response.status_code = 200
     response._content = body
     return response
+
+
+def test_report_outage_does_not_repeat_quarantined_full_reads_on_list_retries(
+    db, monkeypatch
+):
+    board = Board({})
+    _handled(db, board)
+    readings = board.readings()
+    readings[-1] = refresh.ListReading("ptu-reports", None, None, "down")
+    monkeypatch.setattr(refresh, "read_lists", lambda http, base_url: readings)
+    previous = refresh.state_get(db, refresh.LAST_FULL_REFRESH_KEY)
+    args = dict(
+        totals=FakeTotals(blocked=[Check("rows", "missing")]),
+        payments=FakePayments(no_change=True),
+    )
+    dry, calls = _run(db, dry_run=True, **args)
+    assert dry.plan.totals_due and not calls["totals"]
+    failed, calls = _run(db, **args)
+    assert not failed.ok and len(calls["totals"]) == 1
+    for _ in range(2):
+        retry, calls = _run(db, **args)
+        assert not retry.ok and not calls["totals"]
+        assert not retry.daily_retry_only
+        assert calls["payments"]
+    assert refresh.state_get(db, refresh.LAST_FULL_REFRESH_KEY) == previous
+    forced, calls = _run(db, force_totals=True, **args)
+    assert forced.plan.totals_due and len(calls["totals"]) == 1
+
+
+def test_report_retry_spacing_does_not_suppress_other_triggers():
+    readings = _readings()
+    readings[-1] = refresh.ListReading("ptu-reports", None, None, "down")
+    handled = {action: "same" for action in refresh.LIST_ACTIONS}
+
+    def due(hours=1, **kwargs):
+        return refresh.plan_totals_refresh(
+            readings,
+            handled,
+            NOW - timedelta(days=2),
+            now=NOW,
+            last_outage_attempt=NOW - timedelta(hours=hours),
+            **kwargs,
+        ).totals_due
+
+    assert not due(22) and due(23)
+    assert due(release="annual report")
+    assert due(catch_up={"detected_at": NOW.isoformat()})
+    handled[readings[0].action] = "changed"
+    assert due()
