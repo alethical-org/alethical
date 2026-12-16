@@ -40,6 +40,27 @@ def row(name="maps", **changes):
     } | changes
 
 
+def test_candidate_calendar_alert_links_to_official_listing_and_prints_safe_dates():
+    check = {
+        "source": "candidate-special-calendar",
+        "status": "review_required",
+        "evidence": {
+            "source_url": "https://untrusted.example",
+            "review_elections": [
+                {"date": "2027-02-09", "label": "@euglopi <unsafe>"},
+                {"date": "2027-02-09"},
+                {"date": "@euglopi"},
+            ],
+        },
+    }
+    detail = report.public_detail(check)
+    assert detail.count("February 9, 2027") == 1
+    assert report.SPECIAL_CALENDAR_URL in detail
+    assert "@euglopi" not in detail and "untrusted.example" not in detail
+    check["status"] = "unavailable"
+    assert "could not be checked" in report.public_detail(check)
+
+
 def test_repeated_checks_and_runtime_timestamps_do_not_change_fingerprint():
     before = row()
     after = deepcopy(before)
@@ -94,7 +115,7 @@ def test_review_required_is_actionable_without_claiming_collection_failed():
     maps_line = next(line for line in body.splitlines() if "**maps**" in line)
     assert "review" in maps_line.lower()
     assert "failed" not in maps_line.lower()
-    assert "Official map bytes changed" in body
+    assert "official map could not be matched to the reviewed source" in body
 
 
 def test_private_evidence_and_raw_response_fields_never_enter_public_issue():

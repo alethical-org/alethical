@@ -20,24 +20,36 @@ PYTHONPATH=. uv run python scripts/check_supporting_sources.py --source zip
 Each prints JSON with `checked_at`, `published: false`, and `results` containing
 `source`, `status`, `detail`, source-specific `evidence`, and a stable
 `finding_key`. The key excludes daily election countdowns and public JavaScript
-filenames so the same mapping review does not become a new daily finding. Exit 0 means the
-check passed or the next review is not due; 1 means a source was unavailable;
-2 means review is required. The shared scheduler must preserve those meanings,
+filenames from the key. Calendar entries change the key when they need review.
+Exit 0 means the check passed or review is not due. Exit 1 means a source was
+unavailable. Exit 2 means review is required. The shared scheduler must preserve those meanings,
 retain the JSON, and group unchanged findings rather than opening daily duplicate
 issues. A successful source check is not a new publication date.
 
-- Maps: weekly. Read the official LCC download index, then the latest named House
-  and Senate GeoJSON archives. Compare the bytes with the importer's approved
-  hashes, require the complete unique 134 House and 67 Senate district codes,
-  valid shapes and a recognized coordinate system. Changed files need a geometry
-  comparison and reviewed import. Neither matching row counts nor a new timestamp
-  proves a safe map replacement.
-- Candidates: daily. Read the public MyBallot application and its main script,
-  requiring the street and polling-place request contract used by Alethical.
-  Warn 60 days before the approved election ends and continue warning after it.
-  This uses no resident address, calls no address-based API, and claims neither
-  statewide candidate completeness nor working results for an individual address.
-  A new election ID/date still requires official evidence and review.
+- Maps: daily. Read the official LCC download index, then the latest named House
+  and Senate GeoJSON archives. Require all 134 unique House and 67 unique Senate
+  district codes, valid shapes and a recognized coordinate system. Keep the
+  importer's reviewed plan and exact ZIP hashes as the approval check. For an
+  unreviewed download, also fingerprint the contents so ZIP packaging and JSON
+  formatting alone do not create another alert. The fingerprint covers file names,
+  companion files, exact coordinates and every GeoJSON field. A new plan, changed
+  district data or unreadable file stays visible for review. The check never
+  replaces the held map.
+- Candidates: hourly. Read the public MyBallot app and the Secretary of State's
+  [Elections Calendar](https://www.sos.mn.gov/election-administration-campaigns/elections-calendar/)
+  and [Special Elections](https://www.sos.mn.gov/election-administration-campaigns/elections-calendar/special-elections/)
+  pages, even after the reviewed election has passed. Check that the public script
+  still describes the street and polling-place requests. Review that mapping
+  during the 60 days through election day. The calendars prompt review of
+  upcoming primary and general dates and announced special candidate contests
+  in the same 60-day window. A changed official date for the reviewed election
+  prompts review as soon as it is seen. Ballot questions, caucuses, March
+  township dates and the calendar's permissible special-election dates do not
+  trigger candidate review. A calendar that cannot be read gives exit 1.
+  Calendar reports give the observed dates and do not establish ballot coverage
+  or an election ID. Choosing another election still requires official ballot
+  evidence and a reviewed change to `SUPPORTED_ELECTION`
+  (`alethical/api/services/candidate_lookup.py`). No resident address is used.
 - ZIP reference: weekly availability/review-deadline checks for the quarterly release. HUD aims to publish by
   the end of the month following each quarter. Compare that review deadline with
   the held reference's actual quarter-end. A due review is not evidence that a
@@ -75,6 +87,15 @@ it does not establish which boundary is authoritative or warrant replacing the m
 The largest individual district difference is 0.7404639601919994 square degrees.
 Keep the held map until the source difference is resolved.
 
+A December 15, 2026 recheck returned the same two archive hashes. All 134 House
+polygons equal the shipped WGS84 polygons. Senate districts 3 and 8 differ by
+about 0.74046 and 0.03090 square degrees, respectively, when comparing the area
+covered by only one of the two versions. Both new downloads use implicit
+longitude and latitude. The reviewed archives used EPSG:26915 and the importer
+transformed their coordinates for the app. The shipped map omits the source
+metadata and some identifiers. Its polygons cannot verify that a replacement
+has the same source content. Both review findings remain open.
+
 MyBallot's current public script exposes the supported request contract. The
 approved election is 8334, 3 November 2026, 27 days away. The public application
 contract exposes address-based requests, not a proven address-free election or
@@ -84,6 +105,14 @@ review work, not fabricated from a calendar date or a candidate-results file.
 The held ZIP reference covers 30 June 2026. The next review is due 31 October
 2026 for the quarter ending 30 September. The public HUD page states sign-in is
 required for files; an unauthenticated empty response is not a release check.
+
+## Election calendar evidence, 15 December 2026
+
+The Secretary of State listed 3 special candidate contests and 2 local ballot
+questions for February 9, 2027. The November 3, 2026 MyBallot mapping remains the
+reviewed mapping. The regular calendar lists primary and general dates through
+November 7, 2028. The special-election page covers notices received by the
+Secretary of State, and its list may omit local elections.
 
 ## Remaining limits and prevention
 
