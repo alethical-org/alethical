@@ -162,13 +162,34 @@ def delivery_tick(alerts: DeliveryAlerts, *, now: datetime | None = None) -> Non
         elif failure.reason != "content" or content_ready:
             # An old deployment's response cannot confirm a bad new response.
             ready_since = alerts.ready_at if failure.reason == "content" else None
-            if any(
+            # A busy source can change the selected record on every pass.
+            # Confirm a repeat on one address, or a sustained failure across
+            # all three checks for the same reader operation and reason.
+            repeated = any(
                 failure in prior
                 and checked < now
                 and (ready_since is None or checked >= ready_since)
                 and failure.confirmation_delay <= now - checked <= DELIVERY_HISTORY_AGE
                 for checked, prior in alerts.recent
-            ):
+            )
+            sustained = (
+                len(alerts.recent) == 2
+                and failure.confirmation_delay
+                <= now - alerts.recent[0][0]
+                <= DELIVERY_HISTORY_AGE
+                and alerts.recent[0][0] < alerts.recent[1][0] < now
+                and (ready_since is None or alerts.recent[0][0] >= ready_since)
+                and all(
+                    any(
+                        item.path
+                        and item.name == failure.name
+                        and item.reason == failure.reason
+                        for item in prior
+                    )
+                    for _, prior in alerts.recent
+                )
+            )
+            if repeated or sustained:
                 problems.add(failure.operation)
     alerts.recent = [*alerts.recent[-1:], (now, failures)]
     alerts.update(problems, now)

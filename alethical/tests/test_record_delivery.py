@@ -613,3 +613,38 @@ def test_confirms_intermittent_errors_per_path_and_reason(monkeypatch):
         already_ready=True,
     )
     assert sends == [[], [], ["bill-directory-http", "notice-page-http"]]
+
+
+@pytest.mark.parametrize("reason", ["transport", "content"])
+def test_persistent_failure_even_if_each_sample_changes_record(monkeypatch, reason):
+    frames = [
+        (
+            n * 5,
+            delivery.DeliverySample(
+                [delivery.Failure("bill-search", reason, f"/bills?q=HF{n}")]
+            ),
+        )
+        for n in range(3)
+    ]
+    sends, _ = _drive_delivery(monkeypatch, frames, already_ready=True)
+    assert sends == [[], [], [f"bill-search-{reason}"]]
+
+
+def test_changing_records_need_three_consecutive_checks_on_current_release(monkeypatch):
+    def miss(n, ready=False):
+        return delivery.DeliverySample(
+            [delivery.Failure("bill-search", "content", f"/bills?q=HF{n}")],
+            release_ready=ready,
+        )
+
+    frames = [
+        (0, miss(1)),
+        (5, miss(2, True)),
+        (12, miss(3)),
+        (17, delivery.DeliverySample()),
+        (22, miss(4)),
+        (37, miss(5)),
+        (42, miss(6)),
+    ]
+    sends, _ = _drive_delivery(monkeypatch, frames)
+    assert all(not row for row in sends)

@@ -62,11 +62,13 @@ request to start work does not count as collection.
   `/version` and gives saved copies 6 more minutes to refresh once that version
   matches the new release. If the version still does not match after 15 minutes,
   it alerts and judges the reader paths without waiting for a match.
-  A reader failure needs the same address and same kind of failure in 2 of the
-  latest 3 checks. A response missing expected records must still fail after
+  We alert if the same problem hits the same address in 2 of the last 3 checks,
+  or the same reader check fails the same way 3 times in a row within 15 minutes
+  even if each check picks a different record. Missing content must still fail after
   6 minutes for bills and filings or 5 minutes for notices. That gives the cache
-  a chance to refresh after the first read. The separate check for missed starts
-  and failures to read the database alert on the first finding.
+  a chance to refresh after the first read. A missed start, a database read
+  failure or a check skipped because the 45-second budget ran out alerts on
+  the first finding.
   A full pass normally makes up to 8 public record reads, plus the version check
   during startup. It uses the reader's usual address and gives each address one
   request per check. When a new term is empty, the check also searches the prior
