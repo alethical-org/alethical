@@ -643,7 +643,8 @@ class _Response:
         return iter(())
 
 
-def test_bot_check_redirect_is_named_in_the_exhausted_read(monkeypatch):
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+def test_bot_check_redirect_is_named_in_the_exhausted_read(monkeypatch, status):
     """The calendar host sends a distrusted reader to its bot manager with a
     redirect, not a page; the finding must say so, not just count the reads."""
     monkeypatch.setattr(checks.time, "sleep", lambda _seconds: None)
@@ -652,7 +653,7 @@ def test_bot_check_redirect_is_named_in_the_exhausted_read(monkeypatch):
     def get(url, **_kwargs):
         sent.append(url)
         return _Response(
-            302,
+            status,
             {"Location": "https://validate.perfdrive.com/?ssc=" + url},
         )
 
@@ -674,6 +675,44 @@ def test_bot_check_redirect_is_named_in_the_exhausted_read(monkeypatch):
     failures = [result for result in results if result.status == "unavailable"]
     assert [f.evidence["source_url"] for f in failures] == [checks.SPECIAL_CALENDAR_URL]
     assert "bot check redirect" in failures[0].detail
+
+
+@pytest.mark.parametrize(
+    ("status", "location"),
+    [
+        (302, "https://[bad"),
+        (302, "https://validate.perfdrive.com.other.example/?secret=1"),
+        (302, "/relative"),
+        (302, ""),
+        (304, "https://validate.perfdrive.com/"),
+        (503, "https://validate.perfdrive.com/"),
+    ],
+)
+def test_invalid_or_unrelated_location_keeps_http_status(monkeypatch, status, location):
+    monkeypatch.setattr(checks.time, "sleep", lambda _seconds: None)
+    sent = []
+
+    def get(url, **kwargs):
+        assert kwargs["allow_redirects"] is False
+        sent.append(url)
+        return _Response(status, {"Location": location})
+
+    monkeypatch.setattr(checks.requests, "get", get)
+    with pytest.raises(checks.SourceUnavailable) as caught:
+        checks.fetch_public(checks.CALENDAR_URL)
+    assert str(caught.value).endswith(f"3 bounded reads: Source returned HTTP {status}")
+    assert sent == [checks.CALENDAR_URL] * 3
+
+
+def test_invalid_redirect_while_preparing_response_is_bounded(monkeypatch):
+    monkeypatch.setattr(checks.time, "sleep", lambda _seconds: None)
+
+    def get(url, **kwargs):
+        raise ValueError("malformed redirect with private query")
+
+    monkeypatch.setattr(checks.requests, "get", get)
+    with pytest.raises(checks.SourceUnavailable, match=r"3 bounded reads: ValueError$"):
+        checks.fetch_public(checks.CALENDAR_URL)
 
 
 def test_exhausted_read_keeps_its_last_reason(monkeypatch):

@@ -126,7 +126,15 @@ def fetch_public(url: str) -> bytes:
                     # distrusts with a redirect to its check page. Name it, so
                     # the finding says the source blocked the read, not that
                     # the page was gone.
-                    sent_to = urlsplit(response.headers.get("Location", "")).hostname
+                    sent_to = None
+                    if response.status_code in {301, 302, 303, 307, 308}:
+                        try:
+                            sent_to = urlsplit(
+                                response.headers.get("Location", "")
+                            ).hostname
+                        except ValueError:
+                            # Keep the status and never echo the malformed target.
+                            pass
                     if sent_to in BOT_CHECK_HOSTS:
                         raise SourceUnavailable(
                             f"Source answered with a bot check redirect ({sent_to})"
@@ -144,7 +152,8 @@ def fetch_public(url: str) -> bytes:
                 if not body:
                     raise SourceUnavailable("Source returned an empty body")
                 return bytes(body)
-        except (requests.RequestException, SourceUnavailable) as error:
+        except (requests.RequestException, ValueError) as error:
+            # Requests may parse a redirect target even with redirects disabled.
             reason = (
                 str(error)
                 if isinstance(error, SourceUnavailable)
