@@ -1,4 +1,4 @@
-<!-- describes: alethical/api/services/record_alarm.py, alethical/api/services/record_watch.py, alethical/api/services/expected_reports.py, scripts/report_source_refresh_health.py, pyproject.toml, .env.example, alethical/monitoring.py, alethical/logging.py, alethical/api/main.py, alethical/api/problems.py, alethical/api/auth.py, alethical/api/routers/me.py, alethical/pipeline/minnesota.py, alethical/pipeline/oban.py, apps/frontend/src/screens/LegalScreens.tsx, apps/frontend/src/lib/legalContent.ts -->
+<!-- describes: alethical/api/services/record_delivery.py, alethical/api/services/record_alarm.py, alethical/api/services/record_watch.py, alethical/api/services/expected_reports.py, scripts/report_source_refresh_health.py, pyproject.toml, .env.example, alethical/monitoring.py, alethical/logging.py, alethical/api/main.py, alethical/api/problems.py, alethical/api/auth.py, alethical/api/routers/me.py, alethical/pipeline/minnesota.py, alethical/pipeline/oban.py, apps/frontend/src/screens/LegalScreens.tsx, apps/frontend/src/lib/legalContent.ts -->
 
 # Error monitoring
 
@@ -55,6 +55,31 @@ request to start work does not count as collection.
   error. A match proves some coverage for that period only. Review the next
   calendar when no future release remains. Check individual filings, amendments,
   totals and notices separately in the [coverage guide](public-record-refresh-status.md).
+
+- **Public records missing from results.** A separate worker starts 1 minute
+  after startup and waits 5 minutes between samples. It compares saved records
+  with the public API for bill cards, bill search, the older bill directory,
+  committee filings and large contribution notices. It allows 15 minutes for
+  newly stored records to reach readers. On startup, it checks the public API's
+  `/version` and gives saved copies 6 more minutes to refresh once that version
+  matches the new release. If the version still does not match after 15 minutes,
+  it alerts and judges the reader paths without waiting for a match.
+  We alert if the same problem hits the same address in 2 of the last 3 checks,
+  or the same reader check fails the same way 3 times in a row within 15 minutes
+  even if each check picks a different record. Missing content must still fail after
+  6 minutes for bills and filings or 5 minutes for notices. That gives the cache
+  a chance to refresh after the first read. A missed start, a database read
+  failure or a check skipped because the 45-second budget ran out alerts on
+  the first finding.
+  A full pass normally makes up to 8 public record reads, plus the version check
+  during startup. It uses the reader's usual address and gives each address one
+  request per check. When a new term is empty, the check also searches the prior
+  term. For a bill alert compare
+  the latest eligible bill and latest without a summary. For a filing or notice
+  compare the selected committee with the [sample queries](../../alethical/api/services/record_delivery.py)
+  in a private session. If the sample itself fails, check API access and database
+  reads. Alerts use fixed check names and failure kinds. A match cannot prove every
+  filing arrived, that pages rendered or that signed-in research works.
 
 The [shared updater check](https://api.alethical.com/record-updates/health) returns
 only `ok`. A missing sample, one at least 3 minutes old or a shared failure returns

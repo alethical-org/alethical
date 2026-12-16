@@ -206,3 +206,20 @@ def test_first_unsummarized_bill_keeps_both_terms_distinct(
                 delete(Bill).where(Bill.bill_key.in_((first_key, future_only_key)))
             )
             db.commit()
+
+
+def test_readback_checks_prior_bills_while_current_term_is_empty(
+    client, new_legislature_is_current
+):
+    from datetime import datetime, UTC, timedelta
+    from alethical.api.services.record_delivery import bill_probes
+
+    with get_session_factory()() as db:
+        probes = list(bill_probes(db, datetime.now(UTC) + timedelta(days=1)))
+    assert probes[0].minimum == 0
+    prior = [p for p in probes if p.expected.get("id", "").startswith("94-")]
+    assert {p.key for p in prior} == {"bills", "directory"}
+    for probe in probes:
+        response = client.get("/api/v1" + probe.path)
+        assert response.status_code == 200
+        assert probe.matches(response.json()), probe.name
