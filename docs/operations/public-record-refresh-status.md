@@ -284,12 +284,12 @@ December 15, 2026 unless a row says otherwise.
 
 | | |
 | --- | --- |
-| What we hold | 613 roll calls and 63,761 member votes as of December 16, 2026 UTC. The latest vote was May 17, 2026 |
+| What we hold | The December 16 UTC check counts 613 roll calls and 63,761 member votes. The latest vote is May 17, 2026 |
 | Official source | [Minnesota House votes](https://www.house.mn.gov/votes/) and the [Senate journals](https://www.senate.mn/journals/) |
 | How often we check | Bill-action discovery follows pending votes on changed bills; the dedicated vote check runs every hour, finding missing rolls and rereading saved ones for corrections |
 | Target | 15 minutes in a release window. Coverage of this target for votes is not yet proven |
 | Visible today | [SF 4401 on .com](https://www.alethical.com/bills/94-2026-SF4401?tab=votes) and [the .ai roll call](https://alethical.ai/votes/d3dccf64-b4d2-45b1-8b8b-0e0c810311c9) showed 35–32 on concurrence, separate from 34–33 on repassage. The .com Votes tab omits rule-suspension motions |
-| Gap | After [63 repairs](https://github.com/alethical-org/alethical/issues/2723#issuecomment-7757177360), all 613 tallies match their member counts. The source review covered 86 actions. A matching count alone cannot verify each name |
+| Gap | After [63 repairs](https://github.com/alethical-org/alethical/issues/2723#issuecomment-7757177360), all 613 tallies match their member counts. The source review covered the 20 flagged actions and their neighbors, 86 actions in all. A matching count alone cannot verify each name |
 | Stops for a person | Keep an existing vote when an official list is incomplete, ambiguous or disagrees with it. Retry unread pages and review disputed records separately |
 | Year change | The vote reader uses the House’s listed session key and the Senate’s journals for the 95th Legislature. A new roll call needs a matching action, date, tally and complete set of member names. An unresolved roll call stays open for retry. The count of ambiguous or missing names counts affected actions, once each |
 | Check | `votes` |
@@ -541,7 +541,7 @@ The FCC collection has 2 parts, and only the first runs on its own.
 
 ## Who responds
 
-The maintainer owns this guide. The person changing a feed updates its row,
+The maintainer owns this guide and follows up on unread Board lists, blocked calendars and missing FCC files in the [feed issue](https://github.com/alethical-org/alethical/issues/2718). The person changing a feed updates its row,
 calendar, source, trigger, retry rule and reader checks in the same change.
 A second reviewer compares them with the actual job and returned records.
 Refresh the dated evidence after repairs. Use the issue for ongoing incidents
