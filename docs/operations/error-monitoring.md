@@ -59,7 +59,7 @@ request to start work does not count as collection.
 - **Public records missing from results.** A separate worker starts 1 minute
   after startup and waits 5 minutes between samples. It compares saved records
   with the public API for bill cards, bill search, the older bill directory,
-  committee filings and large contribution notices. It allows 15 minutes for
+  global bill lookup, roll calls, committee and recent filings, and large notices. It allows 15 minutes for
   newly stored records to reach readers. On startup, it checks the public API's
   `/version` and gives saved copies 6 more minutes to refresh once that version
   matches the new release. If the version still does not match after 15 minutes,
@@ -71,7 +71,7 @@ request to start work does not count as collection.
   a chance to refresh after the first read. A missed start, a database read
   failure or a check skipped because the 45-second budget ran out alerts on
   the first finding.
-  Each pass makes up to 9 regular public reads plus the startup version check.
+  Each pass makes up to 14 regular public reads plus the startup version check.
   It sends the site's browser origin because saved answers can differ by site.
   It checks browser access, both copies of a notice including its amount and
   contributor, and the filing list's snapshot. A browser-access alert means
@@ -79,17 +79,21 @@ request to start work does not count as collection.
   and saved response before changing access. When a new term is empty, the
   check also searches the prior term.
 
-  After those checks, spare time in the same budget can sample up to 7 new
+  After those checks, spare time in the same budget can sample up to 12 new
   records or variants during the 15-minute grace period. Early misses do
   not trigger alerts. In the private API logs, search for `record-read`.
   For the first hour after bill insertion, filing snapshot fetch completion
-  or notice reading, each selected record logs the site, check, result and
+  notice reading or vote update, each selected record logs the site, check, result and
   seconds since that step. A notice reread can restart its clock. A match
   tests selected fields in an API answer. It gives neither a publication
   time nor an exact time on screen. No sample means no timing evidence.
 
-  For a bill alert compare
-  the latest eligible bill and latest without a summary. For a filing or notice
+  For a bill alert compare the latest eligible bill and latest without a
+  summary. Global bill search on .ai covers its default regular session only.
+  For a vote alert compare the most recently updated roll call, tally and
+  individual votes on the bill's .com response and the .ai vote detail.
+  For recent filings on .com compare the first filing and page length after
+  excluding open periods. For a filing or notice
   compare the selected committee with the [sample queries](../../alethical/api/services/record_delivery.py)
   in a private session. If the sample itself fails, check API access and database
   reads. Alerts use fixed check names and failure kinds. A match cannot prove every

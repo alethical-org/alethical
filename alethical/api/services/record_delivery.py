@@ -32,6 +32,9 @@ SITES = {"com": "https://www.alethical.com", "ai": "https://alethical.ai"}
 CLOCKS = {
     "bills": "bill_insert",
     "directory": "bill_insert",
+    "lookup": "bill_insert",
+    "roll": "vote_update",
+    "vote": "vote_update",
     "filings": "snapshot_fetch_end",
     "notices": "notice_read",
 }
@@ -95,12 +98,11 @@ class Probe:
     page_size: int | None = None
     observed_at: datetime | None = None
     snapshot_id: str | None = field(default=None, repr=False)
+    members: dict[str, str] = field(default_factory=dict, repr=False)
 
     @property
     def site(self) -> str:
-        return (
-            "ai" if self.key == "directory" or self.name == "ai-notice-page" else "com"
-        )
+        return "ai" if self.key == "directory" or self.name.startswith("ai-") else "com"
 
     def matches(self, body: object) -> bool:
         if not isinstance(body, dict):
@@ -124,8 +126,37 @@ class Probe:
             ):
                 return False
             rows = data
+        elif self.key in {"roll", "vote"}:
+            rows = data if self.key == "roll" else [data]
+            if not isinstance(rows, list) or not self.members:
+                return False
+            matches = [
+                r
+                for r in rows
+                if isinstance(r, dict) and r.get("id") == self.expected["id"]
+            ]
+            if len(matches) != 1:
+                return False
+            records = matches[0].get("records")
+            if not isinstance(records, list) or len(records) != len(self.members):
+                return False
+            if not all(
+                isinstance(r, dict) and _text(r.get("legislator_id")) for r in records
+            ):
+                return False
+            if {
+                r["legislator_id"]: r.get("vote_value") for r in records
+            } != self.members:
+                return False
+            rows = matches
         elif not isinstance(data, dict):
             return False
+        elif self.key == "lookup":
+            rows = data.get("bills")
+            if not isinstance(rows, list) or not all(
+                _bill_record(row, directory=False) for row in rows
+            ):
+                return False
         elif self.key == "filings":
             if data.get("state") != "reported" or not isinstance(
                 data.get("filings"), list
@@ -137,6 +168,11 @@ class Probe:
             ):
                 return False
             rows = data["filings"]
+            if self.name == "recent-filings":
+                # The first position and the number of reports matter on /money.
+                if len(rows) != self.minimum:
+                    return False
+                rows = rows[:1]
         else:
             windows = data.get("windows")
             if data.get("state") != "listed" or not isinstance(windows, list):
@@ -272,6 +308,49 @@ def bill_probes(db, cutoff):
         )
 
 
+def vote_probes(db, cutoff):
+    row = db.execute(
+        select(m.VoteEvent, m.Bill.bill_key)
+        .join(m.Bill, m.Bill.id == m.VoteEvent.bill_id)
+        .where(m.VoteEvent.updated_at <= cutoff)
+        .order_by(m.VoteEvent.updated_at.desc(), m.VoteEvent.id)
+        .limit(1)
+    ).first()
+    if row is None:
+        return
+    event, bill_key = row
+    if not re.fullmatch(r"[0-9]{2,3}-[0-9]{4}(?:s[0-9]+)?-[HS]F[0-9]{1,7}", bill_key):
+        raise ValueError("Unexpected vote bill key")
+    members = {str(r.legislator_id): r.vote_value.value for r in event.records}
+    expected = {
+        "id": str(event.id),
+        "motion_text": event.motion_text,
+        "official_url": event.official_url,
+        "result_text": event.result_text,
+        "yes_count": event.yes_count,
+        "no_count": event.no_count,
+        "absent_count": event.absent_count,
+        "present_count": event.present_count,
+        "excused_count": event.excused_count,
+    }
+    yield Probe(
+        "bill-roll-call",
+        f"/bills/{bill_key}/votes",
+        "roll",
+        expected,
+        observed_at=event.updated_at,
+        members=members,
+    )
+    yield Probe(
+        "ai-vote-detail",
+        f"/votes/{event.id}",
+        "vote",
+        {**expected, "bill_id": bill_key},
+        observed_at=event.updated_at,
+        members=members,
+    )
+
+
 def _committee(registration):
     if not re.fullmatch(r"[0-9]{1,20}", registration):
         raise ValueError("Unexpected registration")
@@ -382,6 +461,32 @@ def filing_probes(db, cutoff):
             "effective_amendment_index": row.effective_amendment_index,
             "filed_date": row.filed_date.isoformat() if row.filed_date else None,
         },
+        observed_at=snapshot.fetch_completed_at,
+        snapshot_id=str(snapshot.id),
+    )
+
+    # Unlike the committee page, the landing excludes open periods.
+    from alethical.api.services.campaign_finance_register import recent_filings
+
+    page = recent_filings(db, limit=5, offset=0)
+    if page.snapshot_id != snapshot.id or not page.filings:
+        raise ValueError("No recent filings sample")
+    first = page.filings[0]
+    yield Probe(
+        "recent-filings",
+        "/campaign-finance/filings?limit=5",
+        "filings",
+        {
+            "registration_number": first.registration_number,
+            "filing_year": first.filing_year,
+            "report_type": first.report_type,
+            "report_name": first.report_name,
+            "period_end": first.period_end.isoformat() if first.period_end else None,
+            "special_election": first.special_election,
+            "effective_amendment_index": first.effective_amendment_index,
+            "filed_date": first.filed_date.isoformat() if first.filed_date else None,
+        },
+        minimum=len(page.filings),
         observed_at=snapshot.fetch_completed_at,
         snapshot_id=str(snapshot.id),
     )
@@ -507,6 +612,19 @@ def _site_probes(probes):
         yield probe
         if probe.name == "notice-page":
             yield replace(probe, name="ai-notice-page")
+        elif (
+            probe.key == "directory"
+            and probe.expected
+            and "&session=" not in probe.path
+        ):
+            # Global search always uses the current regular session.
+            number = f"{probe.expected['file_type']}{probe.expected['file_number']}"
+            yield replace(
+                probe,
+                name="ai-bill-lookup",
+                key="lookup",
+                path=f"/search?q={number}&types=bills&limit=20",
+            )
 
 
 def delivery_problems(
@@ -530,6 +648,7 @@ def delivery_problems(
             ("legislative", "bill-sample", bill_probes),
             ("campaign", "filing-sample", filing_probes),
             ("notices", "notice-sample", notice_probes),
+            ("legislative", "vote-sample", vote_probes),
         ):
             if family not in families:
                 continue
