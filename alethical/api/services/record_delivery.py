@@ -6,8 +6,9 @@ cannot establish source completeness, UI visibility or time from publication.
 """
 
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
+from decimal import Decimal
 import json
 import logging
 import re
@@ -26,6 +27,14 @@ from alethical.db import models as m
 from alethical.pipeline.campaign_finance_filings import live_filings_snapshot
 from alethical.pipeline.campaign_finance_notices import NOTICE_WINDOWS
 
+logger = logging.getLogger(__name__)
+SITES = {"com": "https://www.alethical.com", "ai": "https://alethical.ai"}
+CLOCKS = {
+    "bills": "bill_insert",
+    "directory": "bill_insert",
+    "filings": "snapshot_fetch_end",
+    "notices": "notice_read",
+}
 ORIGIN = "https://api.alethical.com"
 API = ORIGIN + "/api/v1"
 MAX_BYTES = 2 * 1024 * 1024
@@ -55,6 +64,16 @@ def _bill_record(row, *, directory):
     )
 
 
+def _matches_value(value, expected):
+    if isinstance(expected, Decimal):
+        return (
+            isinstance(value, str)
+            and re.fullmatch(r"-?[0-9]{1,16}(?:\.[0-9]{1,2})?", value) is not None
+            and Decimal(value) == expected
+        )
+    return type(value) is type(expected) and value == expected
+
+
 def _notice_record(row):
     return (
         isinstance(row, dict)
@@ -69,11 +88,19 @@ def _notice_record(row):
 @dataclass(frozen=True)
 class Probe:
     name: str
-    path: str
+    path: str = field(repr=False)
     key: str
-    expected: dict
+    expected: dict = field(repr=False)
     minimum: int = 0
     page_size: int | None = None
+    observed_at: datetime | None = None
+    snapshot_id: str | None = field(default=None, repr=False)
+
+    @property
+    def site(self) -> str:
+        return (
+            "ai" if self.key == "directory" or self.name == "ai-notice-page" else "com"
+        )
 
     def matches(self, body: object) -> bool:
         if not isinstance(body, dict):
@@ -104,6 +131,11 @@ class Probe:
                 data.get("filings"), list
             ):
                 return False
+            if (
+                self.snapshot_id is not None
+                and data.get("snapshot_id") != self.snapshot_id
+            ):
+                return False
             rows = data["filings"]
         else:
             windows = data.get("windows")
@@ -121,7 +153,7 @@ class Probe:
         return any(
             isinstance(row, dict)
             and all(
-                key in row and type(row[key]) is type(value) and row[key] == value
+                key in row and _matches_value(row[key], value)
                 for key, value in self.expected.items()
             )
             for row in rows
@@ -130,12 +162,15 @@ class Probe:
 
 def bill_probes(db, cutoff):
     scope = current_legislature_scope(db)
+    primary = scope.primary
+    if not isinstance(primary, m.LegislativeSession):
+        raise ValueError("Missing primary session")
     bill = m.Bill
     held = (bill.session_id.in_(scope.ids), bill.created_at <= cutoff)
     total, primary_total = db.execute(
         select(
             func.count(),
-            func.count().filter(bill.session_id == scope.primary.id),
+            func.count().filter(bill.session_id == primary.id),
         )
         .select_from(bill)
         .where(*held)
@@ -167,8 +202,8 @@ def bill_probes(db, cutoff):
             select(term)
             .join(bill, bill.session_id == term.id)
             .where(
-                term.jurisdiction_id == scope.primary.jurisdiction_id,
-                term.session_number < scope.primary.session_number,
+                term.jurisdiction_id == primary.jurisdiction_id,
+                term.session_number < primary.session_number,
                 bill.created_at <= cutoff,
             )
             .order_by(term.session_number.desc(), term.year_start.desc(), term.slug)
@@ -183,7 +218,13 @@ def bill_probes(db, cutoff):
     seen = set()
     for condition in (true(), bill.has_current_summary.is_(False)):
         row = db.execute(
-            select(bill.bill_key, bill.file_type, bill.file_number, bill.session_id)
+            select(
+                bill.bill_key,
+                bill.file_type,
+                bill.file_number,
+                bill.session_id,
+                bill.created_at,
+            )
             .where(*held, condition)
             .order_by(bill.created_at.desc(), bill.bill_key)
             .limit(1)
@@ -212,14 +253,22 @@ def bill_probes(db, cutoff):
             expected,
             1,
             page_size=CARD_SIZE,
+            observed_at=row.created_at,
+        )
+        # The current session is omitted from the reader's cache key.
+        session_query = (
+            ""
+            if not previous and session.id == primary.id
+            else f"&session={session.slug}"
         )
         yield Probe(
             "bill-directory",
-            f"/bills?{DIRECTORY_PAGE}&q={number}&session={session.slug}",
+            f"/bills?{DIRECTORY_PAGE}&q={number}{session_query}",
             "directory",
             expected,
             1,
             page_size=DIRECTORY_SIZE,
+            observed_at=row.created_at,
         )
 
 
@@ -249,6 +298,10 @@ def notice_probes(db, cutoff):
             notice.registration_number,
             notice.filing_year,
             notice.contribution_date,
+            notice.amount,
+            notice.contributor_name,
+            notice.first_listed_at,
+            notice.fetched_at,
             notice.amendment_index,
         )
         .where(
@@ -263,7 +316,11 @@ def notice_probes(db, cutoff):
             notice.first_listed_at <= cutoff,
             func.coalesce(notice.fetched_at, notice.first_listed_at) <= cutoff,
         )
-        .order_by(notice.first_listed_at.desc(), notice.id)
+        .order_by(
+            func.greatest(notice.first_listed_at, notice.fetched_at).desc(),
+            notice.first_listed_at.desc(),
+            notice.id,
+        )
         .limit(1)
     ).first()
     if row:
@@ -274,9 +331,12 @@ def notice_probes(db, cutoff):
             "notices",
             {
                 "id": str(row.id),
+                "amount": row.amount,
+                "contributor": row.contributor_name,
                 "amended": (row.amendment_index or 0) > 0,
                 "contribution_date": row.contribution_date.isoformat(),
             },
+            observed_at=max(row.first_listed_at, row.fetched_at or row.first_listed_at),
         )
 
 
@@ -322,6 +382,8 @@ def filing_probes(db, cutoff):
             "effective_amendment_index": row.effective_amendment_index,
             "filed_date": row.filed_date.isoformat() if row.filed_date else None,
         },
+        observed_at=snapshot.fetch_completed_at,
+        snapshot_id=str(snapshot.id),
     )
 
 
@@ -359,7 +421,9 @@ class Failure:
             return timedelta(0)
         # The first stale notice request can trigger the background refresh.
         # Wait a fresh-cache interval for that refresh, not the stale maximum.
-        return timedelta(seconds=300 if self.name == "notice-page" else 360)
+        return timedelta(
+            seconds=300 if self.name in {"notice-page", "ai-notice-page"} else 360
+        )
 
 
 @dataclass
@@ -369,15 +433,18 @@ class DeliverySample:
 
 
 def _read_json(
-    client: httpx.Client, url: str, *, max_bytes: int
+    client: httpx.Client, url: str, *, max_bytes: int, origin: str | None = None
 ) -> tuple[str | None, object]:
     with _without_httpx_request_logs():
         end = monotonic() + 5
+        headers = {"Accept-Encoding": "identity"}
+        if origin:
+            headers["Origin"] = origin
         try:
             with client.stream(
                 "GET",
                 url,
-                headers={"Accept-Encoding": "identity"},
+                headers=headers,
                 follow_redirects=False,
             ) as response:
                 if response.status_code != 200:
@@ -394,7 +461,12 @@ def _read_json(
                     if len(body) + len(chunk) > max_bytes:
                         return "invalid-response", None
                     body.extend(chunk)
-                return None, json.loads(body)
+                data = json.loads(body)
+                if origin and response.headers.get(
+                    "Access-Control-Allow-Origin"
+                ) not in (origin, "*"):
+                    return "browser-access", None
+                return None, data
         except httpx.HTTPError:
             return "transport", None
         except (ValueError, TypeError, RecursionError):
@@ -402,10 +474,39 @@ def _read_json(
 
 
 def check(client: httpx.Client, probe: Probe) -> Failure | None:
-    reason, body = _read_json(client, API + probe.path, max_bytes=MAX_BYTES)
+    # Each browser origin can have a distinct saved response at the edge.
+    client.cookies.clear()
+    reason, body = _read_json(
+        client, API + probe.path, max_bytes=MAX_BYTES, origin=SITES[probe.site]
+    )
     if reason is None and probe.matches(body):
         return None
     return Failure(probe.name, reason or "content", probe.path)
+
+
+def _sample(client, probe, *, started, now):
+    failure = check(client, probe)
+    if probe.observed_at is not None:
+        # The age bounds a successful API observation only. Neither end
+        # is a posting timestamp or proof that the page rendered.
+        age = (now - probe.observed_at).total_seconds() + monotonic() - started
+        if 0 <= age < 3600:
+            logger.info(
+                "record-read site=%s check=%s result=%s since_%s_seconds=%.1f",
+                probe.site,
+                probe.name,
+                failure.reason if failure else "matched",
+                CLOCKS[probe.key],
+                age,
+            )
+    return failure
+
+
+def _site_probes(probes):
+    for probe in probes:
+        yield probe
+        if probe.name == "notice-page":
+            yield replace(probe, name="ai-notice-page")
 
 
 def delivery_problems(
@@ -416,7 +517,9 @@ def delivery_problems(
     from sqlalchemy import text
 
     sample = DeliverySample()
-    deadline = monotonic() + 45
+    started = monotonic()
+    deadline = started + 45
+    early = []
     with httpx.Client(timeout=5, follow_redirects=False, trust_env=False) as client:
         if expected_release is not None:
             _, body = _read_json(client, ORIGIN + "/version", max_bytes=1024)
@@ -432,7 +535,7 @@ def delivery_problems(
                 continue
             if monotonic() >= deadline:
                 sample.failures.append(Failure("delivery-unavailable"))
-                break
+                return sample
             try:
                 with Session(engine) as db:
                     db.execute(text("SET TRANSACTION READ ONLY"))
@@ -441,11 +544,33 @@ def delivery_problems(
             except Exception:
                 sample.failures.append(Failure(kind))
                 continue
-            for probe in probes:
+            for probe in _site_probes(probes):
                 if monotonic() >= deadline:
                     sample.failures.append(Failure("delivery-unavailable"))
                     return sample
-                failure = check(client, probe)
+                failure = _sample(client, probe, started=started, now=now)
                 if failure is not None:
                     sample.failures.append(failure)
+            # A single active filing snapshot. A mature one cannot also
+            # need an early check. Keep optional work after all alert checks.
+            if family != "campaign" or not probes:
+                early.append((kind, build))
+        for kind, build in early:
+            if monotonic() >= deadline:
+                return sample
+            try:
+                with Session(engine) as db:
+                    db.execute(text("SET TRANSACTION READ ONLY"))
+                    db.execute(text("SET LOCAL statement_timeout = '5s'"))
+                    fresh = [
+                        p
+                        for p in build(db, now)
+                        if p.observed_at and now - GRACE < p.observed_at <= now
+                    ]
+                for probe in _site_probes(fresh):
+                    if monotonic() >= deadline:
+                        return sample
+                    _sample(client, probe, started=started, now=now)
+            except Exception:
+                logger.warning("record-read check=%s result=early-unavailable", kind)
     return sample
