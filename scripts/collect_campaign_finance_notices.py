@@ -58,22 +58,38 @@ from alethical.pipeline.campaign_notice_reference import load_reference  # noqa:
 from alethical.pipeline.request_limits import DatabaseRequestLimiter, RateLimitedSession  # noqa: E402
 
 
+# Completed elections only. Treat the primary and general as one reviewed
+# pair. A lost row can falsely remove a candidate's reporting window.
+# See docs/implementation/sitewide-record-refresh.md before changing either.
+REVIEWED_BALLOTS = {
+    2026: (
+        "34a2f3fd6ee14a5d6d998e82798610f3f6b3708ec5d78343cde06c75a24bbf46",
+        "7dd90cd87b450b1651dcda3becb0867dfdfe259a2bac31854584558a6fe8e47d",
+    ),
+}
+
+
 def _ballot(http) -> tuple[list, list, list[str]]:
-    failures = []
+    expected = REVIEWED_BALLOTS.get(notices.BALLOT_SOURCE_YEAR)
+    if expected is None:
+        return [], [], ["ballot pair needs review"]
     files = []
-    for url in (notices.PRIMARY_CANDIDATES_URL, notices.GENERAL_CANDIDATES_URL):
+    urls = (notices.PRIMARY_CANDIDATES_URL, notices.GENERAL_CANDIDATES_URL)
+    for url, digest in zip(urls, expected, strict=True):
         try:
-            status, body = notices.get_bytes(http, url)
-        except Exception as error:  # noqa: BLE001 - reported, never swallowed
-            failures.append(f"{url}: {error}")
-            files.append([])
-            continue
-        if status != 200:
-            failures.append(f"{url}: HTTP {status}")
-            files.append([])
-            continue
+            # The scheduler retries failed turns. Do not delay notice delivery
+            # for the Board PDF retry budget on an unrelated state server.
+            response = http.get(url, timeout=15, allow_redirects=False)
+        except Exception as error:  # noqa: BLE001 - keep prior exclusions and report failure
+            return [], [], [f"{url}: {type(error).__name__}"]
+        if response.status_code != 200:
+            return [], [], [f"{url}: HTTP {response.status_code}"]
+        body = response.content.removeprefix(b"\xef\xbb\xbf")
+        normalized = b"\n".join(sorted(body.splitlines()))
+        if hashlib.sha256(normalized).hexdigest() != digest:
+            return [], [], [f"{url}: ballot contents changed or incomplete"]
         files.append(notices.parse_candidate_file(body))
-    return files[0], files[1], failures
+    return files[0], files[1], []
 
 
 def main() -> int:
