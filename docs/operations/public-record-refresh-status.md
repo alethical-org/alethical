@@ -17,10 +17,13 @@ each job's cadence.
 
 ## How updates run
 
-- **One shared updater.** An hourly GitHub clock (minute 17 of every hour) and a
-  60-second wake from the website's own server both ask the updater which checks are due.
-  The wake is the fast path; the hourly clock is the backup. A wake or a queued request
-  is never a completed check.
+- **One shared updater.** A 60-second wake from the website's own server asks the updater
+  which checks are due; it is the primary trigger. GitHub's hourly clock (set for minute
+  17 of every hour) also asks, but its starts are irregular: of the 24 hourly starts
+  expected on December 14, 2026, GitHub ran 2 (at 01:59 and 17:37 UTC). For December 8
+  to 15 it ran 2, 2, 2, 1, 2, 1, 2 and 1 a day, and the last on December 15 started at
+  14:05 UTC (counts read December 15, 2026). A check never depends on the hourly clock.
+  A wake or a queued request is never a completed check.
 - **7 record families are on:** campaign money, large contribution notices, legislative,
   lobbying, supporting sources, FCC, and election returns. The family list is held in
   GitHub (`SOURCE_REFRESH_FAMILIES`) and Railway (`ALETHICAL_SOURCE_REFRESH_FAMILIES`),
@@ -106,7 +109,9 @@ Gaps readers can see today:
 ### Incident snapshot: December 15, 2026
 
 This snapshot is dated. After each repair, the Alethical admin role reconciles it with
-the live status table, replacing the snapshot with the recovery times.
+the live status table, replacing the snapshot with the recovery times. A check or job is
+marked live again, or live for the first time, only on observed production operation: a
+completed run that wrote to the source records. A merged repair or change is never enough.
 
 **Automatic checks stopped.** The last attempt of any check started at 21:33 UTC. The
 wake signal kept dispatching: the updater's state table holds one `dispatch:*` row per
@@ -116,6 +121,15 @@ issue ([issue 2718, "Public-record updates need attention"](https://github.com/a
 lists the failed steps, mentioned at 21:35 UTC, and
 [pull request 3171](https://github.com/alethical-org/alethical/pull/3171) is the repair.
 The "Last start" times in the table above are the last checks that ran before this stop.
+
+**Checks resumed.** [Pull request 3171](https://github.com/alethical-org/alethical/pull/3171)
+merged at 23:18 UTC. The first check after the stop started at 23:24 UTC. Read at 00:02 UTC
+on December 16: 31 tries since the stop, of which 11 succeeded, 13 are continuing, 2
+failed, 3 stopped for review and 2 were still running. The bills check is live again: its
+first pass after the stop ran from 23:34 to 23:49 UTC in 3 continuing turns and updated 176
+bills in the source records (the bill cursor moved from 94-2026-SF5038 to 94-2026-SF5238,
+read at 00:02 UTC on December 16 from the bill table). The notices check completed at 23:31
+UTC, but its writes are not yet read, so it and every other check stay unmarked here.
 
 ## Targets: from official posting to readers
 
@@ -140,7 +154,7 @@ whether at least 1 year-end report is released on the Board, and by 10:00 a.m. C
 the full totals are verified. On the day after each due date, an automatic 8 a.m. trigger
 requests the totals run, independent of the Board's lists. That trigger is planned, not
 merged. The probe and the trigger stay marked planned in this guide until the pull request that adds
-them merges; whoever merges that pull request changes the word to live in the same change.
+them merges; each word changes to live only after its first completed production run is observed, never on the merge alone.
 
 **A first-sighting delay is a lower bound.** Where the source carries no posting time (the
 Board's lobbying, notice and statement downloads, and bill actions and votes, which carry
@@ -219,8 +233,11 @@ All terms of office end on the first Monday in January, which in 2027 is January
 The Legislative Reference Library records each new term as beginning that same day
 ([term "1/4/2027 to 12/31/2028"](https://www.lrl.mn.gov/legdb/fulldetail?id=15659)).
 Once an official source lists the new members, the whole site
-switches to the 95th Legislature: legislator, committee and roster pages, and bill lists.
-Until an official source lists them, the site stays on the 94th. Which source carries the
+switches to the 95th Legislature: legislator and roster pages, and bill lists.
+Committee seats for the 95th load once the House and Senate member pages list its members;
+until then legislator pages read "No current committee assignments on record" and the
+committee list is empty. Until an official source lists the new members, the site stays on
+the 94th. Which source carries the
 new members first, and the order the other roster sources switch in, are owned by
 [the roster spec's take-office date section](../architecture/legislator-roster-canonical-membership-spec.md#take-office-date-and-the-sources-that-carry-a-new-legislature).
 
