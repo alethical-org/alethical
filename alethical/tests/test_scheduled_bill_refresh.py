@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 from copy import deepcopy
 import json
 from dataclasses import asdict
@@ -25,6 +26,11 @@ def item(number: int) -> BillSearchResult:
 def setup(monkeypatch, count=3):
     state = {}
     monkeypatch.setattr(scheduled, "stored_bill_keys", lambda *_: set())
+    monkeypatch.setattr(
+        scheduled,
+        "Session",
+        lambda *_: nullcontext(Mock(scalar=Mock(return_value=None))),
+    )
     writes = []
     monkeypatch.setattr(scheduled, "load_progress", lambda *_: deepcopy(state))
 
@@ -355,7 +361,13 @@ def test_roll_calls_the_record_disagrees_with_finish_the_pass_for_review(
     assert calls == [[item(1).bill_key, item(2).bill_key]]
     assert report["status"] == "review_required"
     assert report["corrections"] == {"rejected": 1}
-    assert report["stages"] == [{"stage": "bill sweep", "failed_checks": [disputed]}]
+    assert report["stages"] == [
+        {
+            "stage": "bill sweep",
+            "status": "review_required",
+            "failed_checks": [disputed],
+        }
+    ]
     assert "inventory" not in state
 
 
@@ -383,3 +395,63 @@ def test_standard_output_is_only_the_finding(monkeypatch, capsys, code):
     assert (json.loads(out) if out else None) == (
         None if code == 1 else {"status": "continuing"}
     )
+
+
+def test_full_pass_reports_dispute_even_while_another_bill_cannot_be_read(monkeypatch):
+    setup(monkeypatch, count=2)
+    monkeypatch.setattr(scheduled, "refresh_bills", lambda *_a, **_kw: {"failed": []})
+    bill = item(1).bill_key
+    failed = item(2).bill_key
+    dispute = {
+        "bill_key": bill,
+        "action_number": 3,
+        "bill_action_id": "11111111-0000-0000-0000-000000000001",
+        "check": f"{bill} House roll call 3: official member name did not resolve",
+    }
+
+    def check(*_a, **kw):
+        return [failed], {bill: [dispute]} if bill in kw["bill_keys"] else {}
+
+    monkeypatch.setattr(scheduled, "check_pending_votes", check)
+    assert run() == 75
+    assert run() == 75
+    report = {}
+    assert (
+        scheduled.run_chunk(
+            Mock(),
+            name="bills",
+            token="owned",
+            target="local",
+            session_code="0942025",
+            report=report,
+        )
+        == 1
+    )
+    assert report["status"] == "failed"
+    assert report["rejected_roll_calls"] == [dispute]
+    assert [stage["status"] for stage in report["stages"]] == [
+        "review_required",
+        "failed",
+    ]
+    assert report["stages"][-1]["failed_checks"] == [
+        f"{failed} roll call: source read failed"
+    ]
+
+
+def test_read_failure_does_not_remove_a_previously_disputed_action_on_the_same_bill():
+    bill = item(1).bill_key
+    previous = {
+        "bill_key": bill,
+        "action_number": 1,
+        "check": f"{bill} roll call 1: disputed",
+    }
+    later = {
+        "bill_key": bill,
+        "action_number": 2,
+        "check": f"{bill} roll call 2: disputed",
+    }
+    saved = {bill: [previous]}
+    scheduled.update_saved_reviews(saved, [bill], [bill], {bill: [later]})
+    assert saved == {bill: [previous, later]}
+    scheduled.update_saved_reviews(saved, [bill], [], {bill: [later]})
+    assert saved == {bill: [later]}

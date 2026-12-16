@@ -242,9 +242,9 @@ def test_filed_date_count_requires_an_actual_stored_row(changed, expected):
     )
 
 
-def test_disputed_roll_call_is_not_retried_by_discovery(monkeypatch):
+def test_disputed_roll_call_is_reported_without_hot_retry(monkeypatch):
     # A roll call the official record disagrees with cannot change by retrying,
-    # so recent-action discovery finishes; the full bill pass holds it for review.
+    # so discovery reports review and removes it from immediate retries.
     old = bill(1)
     saved = setup_bill_discovery(monkeypatch, [], set())
     saved["pending_votes"] = [old.bill_key]
@@ -254,5 +254,5 @@ def test_disputed_roll_call_is_not_retried_by_discovery(monkeypatch):
         lambda *a, **k: ([], {old.bill_key: f"{old.bill_key} roll call: disputed"}),
     )
     args = dict(target="local", session_code="0942026", name="test", token="test")
-    assert bills.refresh(None, **args) == 0
+    assert bills.refresh(None, **args) == 2
     assert saved.get("pending_votes") == []
