@@ -321,7 +321,10 @@ jobs:
         run: |
           if ls "$HOME"/.cache/browser-apt-archives/*.deb >/dev/null 2>&1; then
             echo "Installing the cached packages without the mirror."
-            sudo dpkg -i "$HOME"/.cache/browser-apt-archives/*.deb
+            # dpkg installs these in name order, so a newer data package can
+            # meet the older library the runner image ships; --auto-deconfigure
+            # lets it set that library aside until its newer copy is installed.
+            sudo dpkg -i --auto-deconfigure "$HOME"/.cache/browser-apt-archives/*.deb
           else
             sudo apt-get update
             sudo apt-get install --no-install-recommends -y poppler-utils
@@ -606,7 +609,10 @@ jobs:
         run: |
           if ls "$HOME"/.cache/browser-apt-archives/*.deb >/dev/null 2>&1 && [ -d "$HOME/.cache/ms-playwright" ]; then
             echo "Installing the cached system packages without the mirror."
-            sudo dpkg -i "$HOME"/.cache/browser-apt-archives/*.deb
+            # dpkg installs these in name order, so a newer data package can
+            # meet the older library the runner image ships; --auto-deconfigure
+            # lets it set that library aside until its newer copy is installed.
+            sudo dpkg -i --auto-deconfigure "$HOME"/.cache/browser-apt-archives/*.deb
             pnpm exec playwright install chromium
           else
             pnpm exec playwright install --with-deps chromium
@@ -740,7 +746,10 @@ jobs:
         run: |
           if ls "$HOME"/.cache/browser-apt-archives/*.deb >/dev/null 2>&1 && [ -d "$HOME/.cache/ms-playwright" ]; then
             echo "Installing the cached system packages without the mirror."
-            sudo dpkg -i "$HOME"/.cache/browser-apt-archives/*.deb
+            # dpkg installs these in name order, so a newer data package can
+            # meet the older library the runner image ships; --auto-deconfigure
+            # lets it set that library aside until its newer copy is installed.
+            sudo dpkg -i --auto-deconfigure "$HOME"/.cache/browser-apt-archives/*.deb
             pnpm exec playwright install chromium
           else
             pnpm exec playwright install --with-deps chromium
