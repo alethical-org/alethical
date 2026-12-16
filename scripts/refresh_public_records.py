@@ -58,15 +58,15 @@ def main() -> int:
     try:
         if args.due:
             with sessions() as db:
-                due = due_names(db)
+                requested = args.job[0] if args.job and len(args.job) == 1 else None
+                due = due_names(db, requested=requested)
                 if (
                     args.target == "production"
                     and not args.force
-                    and args.job
-                    and len(args.job) == 1
-                    and args.job[0] not in due
+                    and requested is not None
+                    and requested not in due
                 ):
-                    acknowledge_skipped_dispatch(db, args.job[0])
+                    acknowledge_skipped_dispatch(db, requested)
                 print(json.dumps(due))
             return 0
         if args.check:

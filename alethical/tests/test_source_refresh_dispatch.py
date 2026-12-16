@@ -411,7 +411,7 @@ def test_confirmed_named_skip_releases_only_its_dispatch(monkeypatch, phase):
     monkeypatch.setattr(
         command, "create_engine", lambda *_a, **_kw: sessions.kw["bind"]
     )
-    monkeypatch.setattr(command, "due_names", lambda _: ["zip"])
+    monkeypatch.setattr(command, "due_names", lambda _, **kw: ["zip"])
     monkeypatch.setattr(runner, "claim_job", lambda *_a, **_kw: None)
     args = ["worker", "--target", "production", "--job", "maps"]
     monkeypatch.setattr(
