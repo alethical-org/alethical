@@ -131,3 +131,14 @@ def test_refresh_rejects_unbounded_work_before_connecting(monkeypatch, option):
     monkeypatch.setattr(cli, "database_url_for_target", connect)
     assert cli.main(["refresh", option, "10000", "--dry-run"]) == 1
     connect.assert_not_called()
+
+
+def test_missing_review_metadata_never_disables_collection_or_retries(
+    phases, monkeypatch
+):
+    monkeypatch.setattr(fcc_refresh, "acknowledged_gaps", Mock(side_effect=ValueError))
+    report = fcc_refresh.refresh(Mock(), Mock(), Mock())
+    assert report["errors"] == {"gap_review": "ValueError"}
+    assert report["needs_attention"] is True
+    for phase in phases.values():
+        phase.assert_called_once()

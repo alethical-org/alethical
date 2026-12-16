@@ -1473,7 +1473,7 @@ beside their own committees. These date source copying, not receipt, coverage or
 publication. A newer snapshot never refreshes an older retained record’s date.
 
 `filing_schedule` describes the selected committee-year. Published candidate calendars
-cover 2015–2026, with each year's actual office scope preserved. Historical
+cover 2015–2027, with each year's actual office scope preserved. Historical
 `on_the_ballot` and `not_on_the_ballot` states remain known after every printed deadline
 has passed; their next-report fields are then null. A null upcoming date does not make
 a copied calendar missing. A missing calendar, special election, and historical year
@@ -1880,7 +1880,7 @@ where one of the Board's own transcribed disclosure calendars prints it against 
 (`period_start_source: "board_calendar"`, from `CALENDARS` in
 `alethical/pipeline/campaign_finance_filing_calendars.py`), and never for a filer with a
 special-election report that year — filer 19223's 2025 period opens 11 July (§9.5).
-The 2015–2026 calendars supply their printed starts, including the previous year's
+The 2015–2027 calendars supply their printed starts, including the previous year's
 annual report shown on each calendar. An end absent from those sources, or with
 conflicting starts, still carries no start.
 

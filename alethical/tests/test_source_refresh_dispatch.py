@@ -341,3 +341,54 @@ def test_dispatch_does_not_fetch_source_resume_inventory():
         or "source_refresh_state.progress," in sql
         for sql in sent
     )
+
+
+@pytest.mark.parametrize("previous_response", [200, 503])
+def test_earlier_dispatch_without_start_does_not_consume_release_window(
+    monkeypatch, previous_response
+):
+    from alethical.pipeline import record_refresh as runner
+
+    boundary = datetime(2027, 2, 2, 14, tzinfo=UTC)
+    monkeypatch.setenv("ALETHICAL_SOURCE_REFRESH_FAMILIES", '["campaign"]')
+    monkeypatch.setattr(service, "jobs", runner.jobs)
+    monkeypatch.setattr(service, "due_names", runner.due_names)
+    requests = []
+    with client_for(requests, dispatch=previous_response) as client:
+        prior = service.dispatch_due(
+            get_session_factory(),
+            now=boundary - timedelta(minutes=1),
+            client=client,
+            max_dispatches=20,
+        )
+    assert "campaign-money" in {r["job"] for r in prior}
+    with client_for(requests) as client:
+        due = service.dispatch_due(
+            get_session_factory(), now=boundary, client=client, max_dispatches=2
+        )
+        assert [r["job"] for r in due] == ["campaign-release", "campaign-money"]
+        # The new dispatch gets its normal duplicate protection.
+        again = service.dispatch_due(
+            get_session_factory(),
+            now=boundary + timedelta(minutes=1),
+            client=client,
+            max_dispatches=20,
+        )
+        assert not {"campaign-release", "campaign-money"}.intersection(
+            r["job"] for r in again
+        )
+
+
+def test_release_dispatch_keeps_in_flight_claims(monkeypatch):
+    from alethical.pipeline import record_refresh as runner
+
+    at = datetime(2027, 2, 2, 14, tzinfo=UTC)
+    monkeypatch.setenv("ALETHICAL_SOURCE_REFRESH_FAMILIES", '["campaign"]')
+    monkeypatch.setattr(service, "jobs", runner.jobs)
+    with get_session_factory()() as db:
+        held = service._claim(db, "campaign-money", at - timedelta(seconds=1))
+        assert held and service._claim(db, "campaign-money", at) is None
+        service._finish(
+            db, "campaign-money", held, at - timedelta(seconds=1), True, 123
+        )
+        assert service._claim(db, "campaign-money", at)
