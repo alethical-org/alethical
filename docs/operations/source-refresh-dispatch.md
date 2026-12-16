@@ -28,10 +28,12 @@ Credentials, HTTP response bodies and exception messages are not retained.
 ## Queue a named App request once
 
 The first automatic dispatch of a listed job on `main` skips the separate plan
-runner. The collect runner validates the exact job name and checks the same due
-list before collection. That check still applies family switches, handles work
-owed only when new records arrive, and respects the order of work sharing a
-source lane. A due job must still take its normal database lease. A request
+runner. The collect runner validates the exact job name, family switch,
+deadline, pending work and job and source leases. The dispatcher still picks
+one job per shared source by priority. A legislative job that already won a
+turn keeps it if another job comes due while it waits in GitHub. Actual
+collection still requires the exclusive source lease. Other lanes retain
+their priority checks at collection, including filing-day releases. A request
 that is no longer due skips collection and still checks health.
 
 The workflow identifies the App by its GitHub actor ID `347571867`. Its list of

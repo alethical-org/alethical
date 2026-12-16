@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+import json
 import uuid
 
 import pytest
@@ -553,3 +554,70 @@ def test_named_disabled_job_still_reports_76(sessions, monkeypatch, capsys):
         == 76
     )
     assert '"reason": "not enabled"' in capsys.readouterr().out
+
+
+def test_named_legislative_worker_keeps_its_turn_until_an_actual_claim(
+    sessions, monkeypatch, capsys
+):
+    from scripts import refresh_public_records as command
+
+    work = "bills-0942026"
+    scan = "bills-discovery-0942026"
+    definitions = {
+        work: job(work, lane="legislative"),
+        scan: job(scan, lane="legislative", priority=5),
+    }
+    monkeypatch.setattr(runner, "jobs", lambda *a: definitions)
+    monkeypatch.setattr(command, "jobs", lambda: definitions)
+    monkeypatch.setattr(command, "database_url_for_target", lambda _: "unused")
+    monkeypatch.setattr(
+        command, "create_engine", lambda *_a, **_kw: sessions.kw["bind"]
+    )
+    monkeypatch.setattr(
+        command.sys,
+        "argv",
+        ["worker", "--target", "production", "--due", "--job", work],
+    )
+    now = datetime.now(UTC)
+    with sessions() as db:
+        # Discovery became due while the named request waited for its runner.
+        db.add(
+            SourceRefreshState(
+                name=scan, next_due_at=now + timedelta(minutes=1), failures=0
+            )
+        )
+        db.commit()
+        assert runner.due_names(db, now=now - timedelta(minutes=1)) == [work]
+        db.get(SourceRefreshState, scan).next_due_at = now
+        db.commit()
+        assert runner.due_names(db) == [scan]
+
+    def eligible():
+        assert command.main() == 0
+        return json.loads(capsys.readouterr().out)
+
+    capsys.readouterr()
+    with monkeypatch.context() as off:
+        off.setenv("ALETHICAL_SOURCE_REFRESH_FAMILIES", '["supporting"]')
+        assert not eligible()
+    assert eligible() == [work]
+    with sessions() as db:
+        claim = runner.claim_job(db, definitions[scan])
+        assert not eligible()
+        runner.finish_job(db, claim, code=0)
+        claim = runner.claim_job(db, definitions[work])
+        assert not eligible()
+        runner.finish_job(db, claim, code=0)
+    assert not eligible()
+
+
+def test_named_collection_keeps_filing_priority(sessions, monkeypatch):
+    definitions = {
+        "campaign-money": job("campaign-money", lane="campaign"),
+        "campaign-completion": job("campaign-completion", lane="campaign", priority=6),
+    }
+    monkeypatch.setattr(runner, "jobs", lambda *a: definitions)
+    with sessions() as db:
+        assert runner.due_names(db, now=NOW, requested="campaign-money") == [
+            "campaign-completion"
+        ]

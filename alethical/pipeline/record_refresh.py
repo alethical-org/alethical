@@ -723,7 +723,9 @@ def acknowledge_skipped_dispatch(
     db.commit()
 
 
-def due_names(db: Session, *, now: datetime | None = None) -> list[str]:
+def due_names(
+    db: Session, *, now: datetime | None = None, requested: str | None = None
+) -> list[str]:
     now = now or datetime.now(UTC)
     definitions = jobs(now)
     active = [name for name in definitions if enabled_job(name)]
@@ -785,6 +787,16 @@ def due_names(db: Session, *, now: datetime | None = None) -> list[str]:
         if lane and lane.lease_expires_at and lane.lease_expires_at > now:
             continue
         ready.append(name)
+
+    # A legislative turn already won priority when dispatched. A new sibling
+    # deadline while queued is not a lease. Keep the checks above and let
+    # claim_job arbitrate actual races. Other lanes keep release-day priority.
+    if (
+        requested is not None
+        and requested in definitions
+        and definitions[requested].lane == "legislative"
+    ):
+        return [requested] if requested in ready else []
 
     def urgency(name):
         job = definitions[name]
