@@ -39,7 +39,7 @@ dependencies = [
   "email-validator>=2.3.0",
   "pytest>=9.1.1",
   # Parse workflow inheritance and protected environments in the access tests.
-  "pyyaml==6.0.3",
+  "pyyaml==6.0.4",
   # Starlette's test client now runs on httpx2. Keep plain httpx below for the
   # production services and Supabase packages that still import it directly.
   "httpx2>=2.12.0",
@@ -107,4 +107,4 @@ testpaths = ["alethical/tests"]
 pythonpath = ["."]
 
 [dependency-groups]
-dev = ["ruff==0.15.0"]
+dev = ["ruff==0.17.6"]
