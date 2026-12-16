@@ -523,7 +523,6 @@ def test_replay_of_r2_outcomes_reopens_only_a_timed_out_body(
 
     from botocore.exceptions import ClientError, IncompleteReadError, ReadTimeoutError
     from botocore.response import StreamingBody
-    from urllib3.exceptions import ReadTimeoutError as SocketReadTimeout
 
     store = ObjectStore()
     work = [{"k": "TV|1|f", "s": "TV", "e": "1", "f": "f", "m": MANAGER, "n": 4}]
@@ -540,7 +539,7 @@ def test_replay_of_r2_outcomes_reopens_only_a_timed_out_body(
         def read(self, _=-1):
             # Headers arrived and a prefix was consumed before the socket stalled.
             super().read(3)
-            raise SocketReadTimeout(None, None, "R2 body stopped during reading")
+            raise ReadTimeoutError(endpoint_url="https://fixture.invalid")
 
     if mode in {"recovers", "still_times_out"}:
         raw_bodies = [
