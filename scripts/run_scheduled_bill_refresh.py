@@ -25,7 +25,10 @@ from alethical.db.session import NO_PREPARED_STATEMENTS, database_url_for_target
 from alethical.pipeline.collection_run_summary import record_stage, run_script  # noqa: E402
 from alethical.pipeline.record_refresh import load_progress, save_progress  # noqa: E402
 from alethical.pipeline.legislative_refresh import refresh_bills  # noqa: E402
-from alethical.pipeline.legislative_calendar import session_refresh_interval  # noqa: E402
+from alethical.pipeline.legislative_calendar import (  # noqa: E402
+    preopening_window,
+    session_refresh_interval,
+)
 from alethical.pipeline.minnesota import (  # noqa: E402
     BillSearchResult,
     discover_complete_session_bills,
@@ -198,6 +201,30 @@ def run_chunk(
         finally:
             source.close()
         keys = sorted(item.bill_key for item in inventory)
+        if preopening_window(
+            session_code,
+            now.astimezone(ZoneInfo("America/Chicago")).date(),
+            include_opening_day=True,
+        ):
+            # An empty listing is expected only until the first bill appears.
+            # Do not replace a pinned pass, missing bill or outstanding retry.
+            if (
+                not keys
+                and not (progress.keys() - {"session_code"})
+                and not stored_bill_keys(engine, session_code)
+            ):
+                report.update(status="complete", step="first bill inventory", bills=0)
+                return 0
+            definition = session_definition(session_code)
+            for item in inventory:
+                expected = (
+                    f"https://api.revisor.mn.gov/bills/v1/{definition.session_number}/"
+                    f"{definition.year_start}/0/{item.file_type}/{item.file_number}/"
+                )
+                if item.session_code != session_code or item.status_xml_uri != expected:
+                    raise RuntimeError(
+                        "Early bill identity differs from the reviewed session"
+                    )
         if not keys or len(keys) != len(set(keys)):
             raise RuntimeError("The bill source inventory is empty or duplicated")
         missing = (

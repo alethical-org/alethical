@@ -1,6 +1,7 @@
 # How often to re-fetch bills, and why
 
-**Net:** Bills should be re-fetched every 4 hours while the Legislature is sitting, every 2 hours
+Check both numbered lists every 15 minutes for the 30 days before the first
+reviewed sitting of a new regular legislature. Recheck bills every 4 hours while the Legislature is sitting, every 2 hours
 during a special session, every 4 hours for the 14 days after a session ends, and weekly through
 the interim. That is not one cadence keyed to a clock, it is a cadence keyed to the legislative
 calendar, because the measured activity data shows 102 active days in an 18-month span and 7
@@ -110,6 +111,7 @@ to avoid, because a calendar tells you when the Legislature may sit, not what it
 
 | Phase | Cheap pass | Reasoning |
 | --- | --- | --- |
+| 30 days before a new regular legislature opens | Both numbered lists every 15 minutes | A bill can have no dated action. A valid empty pair is expected until the first bill, through opening day only. Keep the prior legislature’s checks running. |
 | Regular session | Every 4 hours | Hundreds of bills move per sitting day. 4 hours plus a sub-1-hour run keeps the worst case inside the 6-hour promise. |
 | Special session | Every 2 hours | The 2025 special session lasted 2 days and moved 47 bills. A nightly pass would have covered one of its two days. |
 | 14 days after any adjournment | Every 4 hours | This is when a passed bill becomes law, and when a stale status does the most damage: it misframes enacted law as a pending proposal. |

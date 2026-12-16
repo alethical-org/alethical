@@ -566,3 +566,24 @@ def test_new_release_has_its_own_grace_after_old_failure(db, select_jobs):
         record_watch.assess_record_watch(db, now=at + timedelta(hours=8)), name
     )
     assert not done["overdue"] and done["status"] != "failed"
+
+
+def test_early_bills_get_one_fixed_start_grace_even_without_dispatch(db):
+    opening = datetime(2026, 12, 13, 6, tzinfo=UTC)
+    name = "bills-0952027"
+
+    def feed(now):
+        return _feed(record_watch.assess_record_watch(db, now=now), name)
+
+    def overdue(now):
+        return next(
+            r["overdue"] for r in runner.health(db, now=now) if r["name"] == name
+        )
+
+    assert not feed(opening)["overdue"]
+    assert not feed(opening + record_watch.START_GRACE - timedelta(seconds=1))[
+        "overdue"
+    ]
+    assert feed(opening + record_watch.START_GRACE)["overdue"]
+    assert not overdue(opening)
+    assert overdue(opening + timedelta(hours=1))

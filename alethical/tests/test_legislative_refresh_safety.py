@@ -327,7 +327,9 @@ def test_discovery_rejects_malformed_empty_source(monkeypatch):
 def test_future_sitting_uses_planned_start_without_invented_end():
     from alethical.pipeline.legislative_calendar import session_refresh_interval
 
-    assert session_refresh_interval("0952027", date(2027, 1, 11)) == timedelta(days=7)
+    assert session_refresh_interval("0952027", date(2027, 1, 11)) == timedelta(
+        minutes=15
+    )
     assert session_refresh_interval("0952027", date(2027, 1, 12)) == timedelta(hours=4)
 
 
@@ -785,3 +787,32 @@ def test_roster_keeps_service_end_finding_without_failing_unresolved_dates(
         expected["service_end_fetch_errors"] = fetch_errors
     assert json.loads(captured.out) == {"needs_review": expected}
     assert "collector diagnostics" in captured.err
+
+
+@pytest.mark.parametrize(
+    "wrong", ["94-2025-HF1", "95-2027-SF1", "95-2027-HF2", "95-2027s1-HF1"]
+)
+@pytest.mark.parametrize("suffix", ["/", "", "?other=1"])
+def test_listing_and_fetched_bill_must_agree_before_upsert(monkeypatch, wrong, suffix):
+    from alethical.pipeline import minnesota as mn
+
+    db = Mock()
+    pipeline = mn.MinnesotaIngestionPipeline(db, sess=Mock())
+    monkeypatch.setattr(pipeline, "start_run", Mock())
+    monkeypatch.setattr(
+        pipeline,
+        "_fetch_bill_source",
+        Mock(return_value=SimpleNamespace(canonical={"bill_key": wrong})),
+    )
+    upsert = Mock()
+    monkeypatch.setattr(pipeline, "upsert_bill", upsert)
+    target = mn.BillTarget(
+        "House",
+        "1",
+        "0952027",
+        "https://api.revisor.mn.gov/bills/v1/95/2027/0/HF/1" + suffix,
+    )
+    with pytest.raises(mn.MinnesotaIngestionError, match="identity"):
+        pipeline._ingest_bill_target_result({}, target)
+    db.scalar.assert_not_called()
+    upsert.assert_not_called()
