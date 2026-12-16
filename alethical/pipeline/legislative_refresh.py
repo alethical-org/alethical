@@ -263,11 +263,18 @@ def refresh_roster(
         _owe_roster_clearing(engine)
         try:
             result: dict[str, Any] = {"session_slug": definition.slug}
+            profile_pages: dict[str, str] = {}
             if pdf_members is not None:
                 try:
                     result.update(
                         _save_member_page_roster(
-                            engine, source, definition, session_code, pdf_members, today
+                            engine,
+                            source,
+                            definition,
+                            session_code,
+                            pdf_members,
+                            today,
+                            profile_pages,
                         )
                     )
                 except _MemberPagesNotReady:
@@ -312,7 +319,13 @@ def refresh_roster(
             stages = ["bio", "service_end"]
             if library is None:
                 stages = ["committees", "service", *stages]
-            result.update(_run_roster_stages(engine, source, stages))
+            # A failed reconciliation rolls back the roster. Never hand
+            # provisional profiles to the library fallback.
+            result.update(
+                _run_roster_stages(
+                    engine, source, stages, profile_pages if library is None else None
+                )
+            )
             return result
         finally:
             _owe_roster_clearing(engine)
@@ -321,7 +334,13 @@ def refresh_roster(
 
 
 def _save_member_page_roster(
-    engine: Any, source: Any, definition: Any, session_code: str, members, today
+    engine: Any,
+    source: Any,
+    definition: Any,
+    session_code: str,
+    members,
+    today,
+    profile_pages: dict[str, str],
 ) -> dict[str, Any]:
     from alethical.pipeline.roster_rollover import (
         promote_roster_session,
@@ -337,7 +356,9 @@ def _save_member_page_roster(
             db, definition, today=today
         )
         stats = pipeline.ingest_roster(
-            session_code=session_code, validated_session_transition=True
+            session_code=session_code,
+            validated_session_transition=True,
+            profile_pages=profile_pages,
         )
         report = pipeline.reconcile_current_members(
             definition.slug, roster_members=members
@@ -358,7 +379,9 @@ def _save_member_page_roster(
     }
 
 
-def _run_roster_stages(engine: Any, source: Any, stages: list[str]) -> dict[str, Any]:
+def _run_roster_stages(
+    engine: Any, source: Any, stages: list[str], profile_pages: dict[str, str] | None
+) -> dict[str, Any]:
     """Run each follow-on step on its own, so 1 failing source stops only itself."""
     from alethical.pipeline.committee_memberships import backfill as committee_backfill
     from alethical.pipeline.legislator_bio_backfill import backfill as bio_backfill
@@ -370,12 +393,22 @@ def _run_roster_stages(engine: Any, source: Any, stages: list[str]) -> dict[str,
     def committees(db):
         return vars(
             committee_backfill(
-                db, dry_run=False, cleanup_orphans=False, source_session=source
+                db,
+                dry_run=False,
+                cleanup_orphans=False,
+                source_session=source,
+                profile_pages=profile_pages,
             )
         )
 
     def service(db):
-        return service_backfill(db, dry_run=False, only_missing=False, sess=source)
+        return service_backfill(
+            db,
+            dry_run=False,
+            only_missing=False,
+            sess=source,
+            profile_pages=profile_pages,
+        )
 
     def bio(db):
         return vars(
@@ -387,6 +420,7 @@ def _run_roster_stages(engine: Any, source: Any, stages: list[str]) -> dict[str,
                 legislator=None,
                 chamber=None,
                 source_session=source,
+                profile_pages=profile_pages,
             )
         )
 

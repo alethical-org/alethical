@@ -88,6 +88,7 @@ class ParsedBio:
 class BackfillStats:
     service_periods_seen: int = 0
     profiles_fetched: int = 0
+    profiles_reused: int = 0
     elected_parsed: int = 0
     term_parsed: int = 0
     biography_parsed: int = 0
@@ -308,7 +309,15 @@ def lrl_id_from_profile_url(profile_url: str) -> str | None:
 
     The same id keys the LRL record for both chambers -- the Senate url carries
     it as ``member_bio.php?leg_id={id}`` and the House url as
-    ``/members/profile/{id}`` (House profile id == LRL id, verified 133/133)."""
+    ``/members/profile/{id}`` or ``/members/members.asp?id={id}``. Only the known
+    House endpoint makes a generic id a legislator identifier."""
+    parts = urlsplit(profile_url or "")
+    if (
+        parts.hostname in HOUSE_PROFILE_HOSTS
+        and parts.path.lower() == "/members/members.asp"
+    ):
+        legacy = re.fullmatch(r"id=([0-9]+)", parts.query, re.I)
+        return legacy.group(1) if legacy else None
     match = re.search(r"leg_id=(\d+)", profile_url or "") or re.search(
         r"/profile/(\d+)", profile_url or ""
     )
@@ -385,6 +394,7 @@ def backfill(
     chamber: str | None,
     city_only: bool = False,
     source_session=None,
+    profile_pages: dict[str, str] | None = None,
 ) -> BackfillStats:
     stats = BackfillStats()
     rows = current_service_rows(
@@ -409,14 +419,26 @@ def backfill(
         if city_only:
             parsed = ParsedBio(elected=None, term=None, biography=None)
         else:
-            try:
-                html_text = fetch_text(sess, profile_url)
-            except Exception as exc:  # noqa: BLE001
-                stats.fetch_errors += 1
-                print(f"fetch error: {legislator_row.full_name} {profile_url}: {exc}")
-                continue
-            stats.profiles_fetched += 1
-            parsed = parse_bio(html_text, profile_url, chamber_slug)
+            saved = profile_pages.get(profile_url) if profile_pages else None
+            parsed = parse_bio(saved, profile_url, chamber_slug) if saved else None
+            if (
+                parsed
+                and parsed.elected
+                and parsed.term
+                and (chamber_slug == "senate" or parsed.biography)
+            ):
+                stats.profiles_reused += 1
+            else:
+                try:
+                    html_text = fetch_text(sess, profile_url)
+                except Exception as exc:  # noqa: BLE001
+                    stats.fetch_errors += 1
+                    print(
+                        f"fetch error: {legislator_row.full_name} {profile_url}: {exc}"
+                    )
+                    continue
+                stats.profiles_fetched += 1
+                parsed = parse_bio(html_text, profile_url, chamber_slug)
 
         # The LRL record supplies the current city of residence for EVERY member,
         # and doubles as the bio fallback when the member page carries none (the

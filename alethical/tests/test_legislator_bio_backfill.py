@@ -261,6 +261,17 @@ def test_lrl_id_extracted_from_both_chamber_profile_urls():
     house_url = "https://www.house.mn.gov/members/profile/15610"
     assert lrl_id_from_profile_url(senate_url) == "15245"
     assert lrl_id_from_profile_url(house_url) == "15610"
+    legacy = "https://www.house.leg.state.mn.us/members/members.asp?id=15610"
+    assert lrl_id_from_profile_url(legacy) == "15610"
+    assert lrl_id_from_profile_url(legacy + "x") is None
+    assert lrl_id_from_profile_url(legacy + "&id=10002") is None
+    assert lrl_id_from_profile_url(legacy.replace("members.asp", "other.asp")) is None
+    assert (
+        lrl_id_from_profile_url(
+            legacy.replace("www.house.leg.state.mn.us", "example.org")
+        )
+        is None
+    )
     assert lrl_id_from_profile_url("") is None
 
 
