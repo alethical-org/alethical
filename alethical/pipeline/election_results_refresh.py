@@ -1,6 +1,7 @@
 """Check official election returns during each election's counting window.
 
-Each run downloads the published generation's official files again into a new
+Between full checks each vote file must match its strong tag or published
+hash. Otherwise the job downloads all the official files into a new
 folder, prepares them with the existing offline importer and compares the result
 with the published generation. Unchanged files do nothing. Changed files are
 staged and published through the existing compare-and-swap pointer, so the
@@ -36,6 +37,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from alethical.db import models as m
+from alethical.pipeline import election_recheck
 from alethical.pipeline.election_comparison import ComparisonImportError
 from alethical.pipeline.election_source_capture import collect
 
@@ -363,6 +365,7 @@ def refresh_window(
     execute: bool,
     workdir: Path,
     download=collect,
+    prior_finding: dict | None = None,
     retained: Callable[[str], bytes] | None = None,
 ) -> dict:
     """Return one code-owned result; raise ``RefreshStop`` before any write."""
@@ -372,6 +375,19 @@ def refresh_window(
         raise RefreshStop("no_published_generation")
     requests = capture_manifest(published, window)
     context = _context_files(published, window)
+    held = {s["file"]: s for s in published.sources}
+    votes = [spec for spec in requests if spec["id"] not in context]
+    if execute and (
+        confirmed := election_recheck.confirm(
+            votes,
+            prior_finding,
+            window.election_key,
+            published.snapshot_id,
+            held,
+            MAX_SOURCE_BYTES,
+        )
+    ):
+        return confirmed
     capture_dir = workdir / "capture"
     inventory = download(requests, capture_dir, max_bytes=MAX_SOURCE_BYTES)
     receipts = {r["id"]: r for r in inventory["sources"]}
@@ -397,7 +413,6 @@ def refresh_window(
                 for name in vote_failures
             ],
         )
-    held = {s["file"]: s for s in published.sources}
     changed = sorted(
         name
         for name in held
@@ -413,6 +428,8 @@ def refresh_window(
         "context_pages_retained": failed,
     }
     if not changed:
+        if evidence := election_recheck.validation(votes, receipts):
+            result["validation"] = evidence
         return {**result, "status": "unchanged"}
     # Both holds below matter only when there is something to publish.
     if published.newer_published:
@@ -522,6 +539,7 @@ def run(
     today: date | None = None,
     windows=WINDOWS,
     download=collect,
+    prior_finding: dict | None = None,
     retained: Callable[[str], bytes] | None = None,
 ) -> tuple[int, dict]:
     """Check every active window; return an exit code and a public-safe finding."""
@@ -539,6 +557,7 @@ def run(
                         execute=execute,
                         workdir=Path(directory),
                         download=download,
+                        prior_finding=prior_finding,
                         retained=retained,
                     )
                 )
