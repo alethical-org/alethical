@@ -2873,3 +2873,41 @@ def test_unreadable_archived_termination_response_does_not_mean_empty():
         None, FilerKind.candidate_committee
     )
     assert errors and not dated
+
+
+def test_recovery_proof_checks_prior_archive_format_without_changing_publication(
+    db, board, store, monkeypatch
+):
+    from types import SimpleNamespace
+    from alethical.pipeline import campaign_finance_rollback as recovery
+
+    board.terminations[FilerKind.candidate_committee] = [
+        {
+            "RegisteredEntityFullName": "Gone, Committee",
+            "RegisteredEntityID": "40404",
+            "RegistrationDate": "2020-01-01 00:00:00.000",
+            "TerminationDate": "2026-09-01 00:00:00.000",
+        }
+    ]
+    first = publish_first(db, board, store)
+    snapshot = db.get(models.CampaignFinanceFilingSnapshot, first.snapshot_id)
+    current = snapshot.record_set_hash
+    first.compute_record_set_hash(include_termination_sources=False)
+    assert first.record_set_hash != current
+    snapshot.record_set_hash = first.record_set_hash
+    db.flush()
+    monkeypatch.setattr(
+        recovery,
+        "live_versions",
+        lambda _: SimpleNamespace(
+            filings_snapshot_id=str(first.snapshot_id), payments_release_id="unchanged"
+        ),
+    )
+    proof = recovery.capture_baseline(db, store)
+    assert proof["baseline_hash"] == first.record_set_hash
+    assert proof["archives"]
+    assert filings.live_filings_snapshot(db).id == first.snapshot_id
+    snapshot.record_set_hash = "0" * 64
+    db.flush()
+    with pytest.raises(filings.CampaignFinanceFilingsRefusal):
+        recovery.capture_baseline(db, store)
