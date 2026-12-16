@@ -542,9 +542,10 @@ source-backed review before money appears beside that candidate. Names alone nev
 confirm it. The [election comparison operating contract](../operations/election-finance-comparison.md)
 owns the three operator commands, required evidence, publication, restoration and
 coverage acceptance. Once an election's first generation is published, the
-`election-results` job rechecks its official files daily during the configured
-counting window and republishes changed vote records through the same guarded
-pointer; see [Daily official-returns check](../operations/election-finance-comparison.md#daily-official-returns-check).
+`election-results` job rechecks its official files during the configured
+counting window (every 15 minutes through 2 days after election day, hourly
+through the state canvass, then daily) and republishes changed vote records through the same guarded
+pointer; see [Official-returns check during a count](../operations/election-finance-comparison.md#official-returns-check-during-a-count).
 Financial collections, account reviews and outcome decisions have no automatic
 schedule. None of these steps makes a paid AI call.
 

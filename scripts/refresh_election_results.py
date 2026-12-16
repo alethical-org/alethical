@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Recheck official election returns once a day inside each counting window.
+"""Recheck official election returns inside each counting window.
 
 The default is a dry run: it downloads the official files into a new temporary
 folder, prepares them offline and reports whether they changed. ``--execute``

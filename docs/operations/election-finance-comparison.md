@@ -217,13 +217,16 @@ pointer-removal transaction and its saved read-back before release if withdrawal
 is needed. Removing a current pointer does not erase the first-publication marker
 or previously published source access.
 
-## Daily official-returns check
+## Official-returns check during a count
 
-`scripts/refresh_election_results.py` rechecks a published result generation once
-a day during that election's counting window, as the `election-results` job of the
+`scripts/refresh_election_results.py` rechecks a published result generation during
+that election's counting window: every 15 minutes from election day through 2 days
+after, hourly through the State Canvassing Board date, then daily, as the `election-results` job of the
 shared [public-record updater](source-refresh-dispatch.md) (family `elections`).
 `ResultsWindow` entries in `alethical/pipeline/election_results_refresh.py` set each
-window: from election day through `checks_until`, in Minnesota time. The 2026
+window: from election day through `checks_until`, in Minnesota time, and its
+`canvass_date`, entered from the official canvass notice and never computed; without
+one the check stays hourly to the window's end. The 2026
 general window runs through December 31, 2026. The results home page states that
 the State Canvassing Board met on November 19, 2026 to certify state and federal
 results and that completed recounts amend the official files; the window covers
