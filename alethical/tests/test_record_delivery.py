@@ -144,7 +144,10 @@ def test_reader_stops_at_size_limit(monkeypatch):
         )
 
 
-def test_eligible_amendment_and_notice_samples(finance_db, client):
+def test_eligible_amendment_and_notice_samples(finance_db, client, monkeypatch):
+    from alethical.api.services import campaign_finance_register
+
+    monkeypatch.setattr(campaign_finance_register, "_utc_today", lambda: NOW.date())
     from alethical.db import models as m
     from alethical.db.session import get_db
     from alethical.tests.test_campaign_finance_payments import Published
@@ -227,7 +230,12 @@ def test_eligible_amendment_and_notice_samples(finance_db, client):
         if kind == "good":
             eligible = notice
     db.flush()
-    (filing,) = delivery.filing_probes(db, cutoff)
+    filing, landing = delivery.filing_probes(db, cutoff)
+    assert landing.path == "/campaign-finance/filings?limit=5"
+    landing_data = client.get("/api/v1" + landing.path).json()
+    assert landing.matches(landing_data)
+    landing_data["data"]["filings"][0]["filed_date"] = None
+    assert not landing.matches(landing_data)
     assert filing.expected["effective_amendment_index"] == 1
     registration = filing.expected["registration_number"]
     assert filing.path == f"/committees/{registration}/filings?limit=100&offset=0"
@@ -739,3 +747,76 @@ def test_fresh_records_measured_without_skipping_mature_guard(monkeypatch, caplo
     assert "unlogged-identifier" not in caplog.text
     assert "result=content" in caplog.text and "result=matched" in caplog.text
     assert "site=com" in caplog.text and "since_bill_insert_seconds=" in caplog.text
+
+
+def test_ai_search_needs_current_bill_and_excludes_prior_or_special(client):
+    from alethical.db.session import get_session_factory
+
+    with get_session_factory()() as db:
+        regular = list(delivery.bill_probes(db, datetime.now(UTC) + timedelta(days=1)))
+    extra = [p for p in delivery._site_probes(regular) if p.name == "ai-bill-lookup"]
+    assert extra and extra[0].site == "ai"
+    probe = extra[0]
+    assert probe.path.startswith("/search?q=") and probe.path.endswith(
+        "&types=bills&limit=20"
+    )
+    result = client.get("/api/v1" + probe.path).json()
+    assert probe.matches(result)
+    result["data"]["bills"][0]["id"] = "different"
+    assert not probe.matches(result)
+    earlier = delivery.Probe(
+        "bill-directory", "/bills?q=SF2&session=old", "directory", {"id": "old"}
+    )
+    assert list(delivery._site_probes([earlier])) == [earlier]
+
+
+def test_roll_call_checks_include_individual_votes_and_both_sites(client):
+    from alethical.db.session import get_session_factory
+    from sqlalchemy import select
+    from alethical.db import models as m
+    from alethical.db.session import get_db
+
+    with get_session_factory()() as db:
+        bill = db.scalar(select(m.Bill).limit(1))
+        ids = db.scalars(select(m.Legislator.id).limit(2)).all()
+        event = m.VoteEvent(
+            bill_id=bill.id,
+            chamber_id=bill.chamber_id,
+            yes_count=1,
+            no_count=1,
+            occurred_at=NOW,
+            motion_text="Test",
+            records=[
+                m.VoteRecord(legislator_id=k, vote_value=v)
+                for k, v in zip(ids, [m.VoteValue.yes, m.VoteValue.no], strict=True)
+            ],
+        )
+        db.add(event)
+        db.flush()
+        checks = list(delivery.vote_probes(db, datetime.now(UTC) + timedelta(days=1)))
+        client.app.dependency_overrides[get_db] = lambda: db
+        try:
+            _assert_roll_calls(client, checks)
+        finally:
+            client.app.dependency_overrides.pop(get_db)
+            db.rollback()
+
+
+def _assert_roll_calls(client, checks):
+    assert [p.site for p in checks] == ["com", "ai"]
+    for probe in checks:
+        response = client.get("/api/v1" + probe.path)
+        assert response.status_code == 200
+        result = response.json()
+        assert probe.matches(result)
+        row = (
+            next(r for r in result["data"] if r["id"] == probe.expected["id"])
+            if probe.site == "com"
+            else result["data"]
+        )
+        row["records"].reverse()
+        assert probe.matches(result)
+        row["records"][0]["vote_value"] = "wrong"
+        assert not probe.matches(result)
+        row["records"] = []
+        assert not probe.matches(result)
