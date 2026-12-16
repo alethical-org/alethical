@@ -37,17 +37,26 @@ _SPECIAL_HELP = (
     "will be compiled",
 )
 _CANDIDATE_OFFICE = re.compile(
-    r"\b(?:u\.?s\.? (?:senate|representative)|congressional district|"
-    r"(?:house|legislative|senate) district|commissioner|mayor|council|"
-    r"school board|supervisor|judge)\b",
-    re.I,
+    r"\b(?:commissioner|mayor|council|school board|supervisor|judge)\b", re.I
 )
+# Federal first: "U.S. Representative" must never read as a state seat.
 _FEDERAL_OFFICE = re.compile(
-    r"\b(?:u\.?s\.? (?:senate|senator|representative|house)|congressional district)\b",
+    r"\b(?:u\.?\s?s\.?|united states)\s+(?:senate|senator|representative|house)\b"
+    r"|\bcongressional district\b",
     re.I,
 )
+# The Secretary of State writes a seat several ways: "House District 6A",
+# "State House Districts 47A and 64A", "State Representative District 23B",
+# "State Senator District 6", "Senate District 60", "Legislative District".
 _LEGISLATURE_OFFICE = re.compile(
-    r"\b(?:state )?(?:house|senate|legislative) district\b", re.I
+    r"\b(?:state\s+)?(?:house(?:\s+of\s+representatives)?|senate|senator|"
+    r"representative|legislative)\s+districts?\b",
+    re.I,
+)
+# Any other mention of a legislative office is ambiguous and must stop the
+# check rather than pass quietly as a local race.
+_LEGISLATIVE_WORDS = re.compile(
+    r"\b(?:house|senate|senator|representative|legislat\w*)\b", re.I
 )
 _BOT_CHECK_TITLE = re.compile(r"<title>[^<]*captcha[^<]*</title>", re.I)
 LEGISLATURE = "legislature"
@@ -61,6 +70,11 @@ def special_scope(label: str) -> str:
         return FEDERAL
     if _LEGISLATURE_OFFICE.search(label):
         return LEGISLATURE
+    if _LEGISLATIVE_WORDS.search(label):
+        raise ValueError(
+            "Official special election list names a legislative office without a"
+            " readable district"
+        )
     return LOCAL
 
 
@@ -246,7 +260,14 @@ def special_elections(body: bytes) -> list[CalendarElection]:
             words = value.casefold()
             if "(question)" in words or "ballot question" in words:
                 kind = "ballot question"
-            elif "(vacancy)" in words or _CANDIDATE_OFFICE.search(value):
+            elif (
+                "(vacancy)" in words
+                or "special election" in words
+                or "special primary" in words
+                or _CANDIDATE_OFFICE.search(value)
+                or _FEDERAL_OFFICE.search(value)
+                or _LEGISLATIVE_WORDS.search(value)
+            ):
                 kind = (
                     "special primary"
                     if "special primary" in words
