@@ -25,7 +25,10 @@ import requests
 from alethical.pipeline.candidate_election_calendar import (
     LEGISLATURE,
     CALENDAR_URL,
+    LIBRARY_SPECIAL_URL,
     SPECIAL_CALENDAR_URL,
+    CalendarElection,
+    library_special_elections,
     regular_elections,
     special_elections,
 )
@@ -84,6 +87,9 @@ class CheckResult:
                 "script_url",
                 "calendar_elections",
                 "recorded_scopes",
+                # The bot check's wording differs between its redirect and its
+                # page; either way the same review is outstanding.
+                "blocked_reason",
             }
         }
         # Retain the raw ZIP hash for evidence. Repackaging the same underlying
@@ -120,12 +126,14 @@ def fetch_public(url: str) -> bytes:
             "gis.lcc.mn.gov",
             "myballotmn.sos.mn.gov",
             "www.huduser.gov",
+            "www.lrl.mn.gov",
             "www.sos.mn.gov",
         }
         or (
             parsed.hostname == "www.sos.mn.gov"
             and url not in {CALENDAR_URL, SPECIAL_CALENDAR_URL}
         )
+        or (parsed.hostname == "www.lrl.mn.gov" and url != LIBRARY_SPECIAL_URL)
         or parsed.username
         or parsed.password
         or parsed.port not in (None, 443)
@@ -513,9 +521,12 @@ def check_candidate_elections(
                     "Official calendar has no current or future dates"
                 )
         except ValueError as error:
-            results.append(
-                CheckResult(source, "unavailable", str(error), {"source_url": url})
-            )
+            if source == "candidate-special-calendar" and "bot check" in str(error):
+                results.append(_library_special_result(str(error), today, fetch))
+            else:
+                results.append(
+                    CheckResult(source, "unavailable", str(error), {"source_url": url})
+                )
             continue
         # Only a Minnesota House or Senate contest needs candidate review: an
         # announced special one as soon as it is listed, a regular even-year
@@ -569,6 +580,62 @@ def check_candidate_elections(
             )
         )
     return results
+
+
+def _describe(item: CalendarElection) -> str:
+    return f"{item.label} {item.kind} on {item.day.isoformat()}"
+
+
+def _library_special_result(blocked: str, today: date, fetch: Callable) -> CheckResult:
+    """The Secretary of State's special calendar answered a bot check; read the
+    Legislative Reference Library's list of legislative special elections.
+
+    It never covers county, city or school specials, so a readable Library page
+    is still a review, never a quiet "unchanged"."""
+    time.sleep(3)
+    try:
+        listed = library_special_elections(fetch(LIBRARY_SPECIAL_URL), today)
+    except ValueError as error:
+        return CheckResult(
+            "candidate-special-calendar",
+            "unavailable",
+            f"{blocked}; Legislative Reference Library fallback also failed: {error}",
+            {
+                "source_url": SPECIAL_CALENDAR_URL,
+                "fallback_url": LIBRARY_SPECIAL_URL,
+            },
+        )
+    upcoming = [item for item in listed if item.day >= today]
+    if upcoming:
+        count = len(upcoming)
+        listing = (
+            f"lists {count} scheduled legislative special"
+            f" election{'s' if count != 1 else ''}"
+            f" ({'; '.join(_describe(item) for item in upcoming)})"
+        )
+    else:
+        listing = "lists no scheduled legislative special elections"
+    return CheckResult(
+        "candidate-special-calendar",
+        "review_required",
+        "Secretary of State special-election calendar answered a bot check;"
+        f" the Legislative Reference Library {listing};"
+        " county, city and school special elections are unchecked",
+        {
+            "source_url": LIBRARY_SPECIAL_URL,
+            "blocked_source_url": SPECIAL_CALENDAR_URL,
+            "blocked_reason": blocked,
+            "calendar_elections": [item.document() for item in upcoming],
+            "review_elections": [
+                item.document() for item in upcoming if item.scope == LEGISLATURE
+            ],
+            "recorded_scopes": {
+                scope: sum(1 for item in upcoming if item.scope == scope)
+                for scope in sorted({item.scope for item in upcoming})
+            },
+            "scope": "Legislative special elections listed by the Legislative Reference Library only; county, city and school special elections and the ballot mapping were not checked",
+        },
+    )
 
 
 def check_zip_reference(as_of: date, today: date) -> CheckResult:
