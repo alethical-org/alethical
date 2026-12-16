@@ -11,6 +11,7 @@ import time
 from collections import defaultdict
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from itertools import zip_longest
 from pathlib import Path
 from typing import Any, Sequence
 from urllib.parse import urlencode, urlsplit
@@ -393,6 +394,7 @@ def pdf_pages_text(
         result = subprocess.run(
             [
                 "pdftotext",
+                "-layout",
                 "-f",
                 str(first_page),
                 "-l",
@@ -616,12 +618,33 @@ def pdf_full_text(pdf_url: str, *, source_session: Any | None = None) -> str:
         response.raise_for_status()
         pdf_path.write_bytes(response.content)
         result = subprocess.run(
-            ["pdftotext", str(pdf_path), "-"],
+            ["pdftotext", "-layout", str(pdf_path), "-"],
             check=True,
             capture_output=True,
             text=True,
         )
         return result.stdout
+
+
+def _senate_member_lines(segment: str):
+    """Read a physical table down each column, keeping one name per line.
+
+    Without -layout, right-hand columns can move past the vote result or
+    across the negative heading. A column boundary is a wide gap or a
+    zero-width PDF cell terminator followed by a gap, never a surname space.
+    """
+    rows = []
+    for line in [*segment.splitlines(), ""]:
+        cells = re.split(r"\u200b\s+|[ \t]{2,}", line.strip())
+        if all(
+            re.fullmatch(r"[A-Z][A-Za-z' -]+", normalize_space(cell)) for cell in cells
+        ):
+            rows.append(cells)
+            continue
+        for column in zip_longest(*rows):
+            yield from (cell for cell in column if cell is not None)
+        rows.clear()
+        yield line
 
 
 def names_between(text: str, start: int, end_pattern: str) -> tuple[list[str], int]:
@@ -635,7 +658,7 @@ def names_between(text: str, start: int, end_pattern: str) -> tuple[list[str], i
         flags=re.I | re.S,
     )
     names: list[str] = []
-    for line in segment.splitlines():
+    for line in _senate_member_lines(segment):
         cleaned = normalize_space(line).strip(".,;")
         if not cleaned or len(cleaned) > 60:
             continue
@@ -703,7 +726,10 @@ def _senate_running_text(prefix: str) -> str:
     joined = ""
     for raw_line in window.splitlines():
         line = normalize_space(raw_line)
-        if not line or _SENATE_PAGE_FURNITURE.fullmatch(line):
+        if not line or all(
+            _SENATE_PAGE_FURNITURE.fullmatch(normalize_space(cell))
+            for cell in re.split(r"\u200b\s+|[ \t]{2,}", raw_line.strip())
+        ):
             continue
         if joined.endswith("-") and line[:1].islower():
             joined += line
@@ -1056,8 +1082,17 @@ _OTHER_MOTION = re.compile(
 def vote_conflicts_with_passage(vote: ParsedVote, action: Any) -> bool:
     """An explicitly different question cannot supply a passage vote's names."""
     motion = vote.motion_text or ""
+    action_text = getattr(action, "action_text", None) or ""
+    # The Revisor records the concurrence motion and third reading as
+    # separate actions. Only the motion belongs to the combined label.
+    if re.fullmatch(r"Senate concurred and repassed bill", action_text, re.I):
+        return not re.search(
+            r"\bmoved that the Senate concur in the amendments by the House to\b",
+            motion,
+            re.I,
+        )
     return bool(
-        _PASSAGE_ACTION.search(getattr(action, "action_text", None) or "")
+        _PASSAGE_ACTION.search(action_text)
         and not _PASSAGE_MOTION.search(motion)
         and _OTHER_MOTION.search(motion)
     )
@@ -1211,6 +1246,15 @@ def _source_vote_for_action(
         if journal is None:
             return None
         pdf_url, internal_page = journal
+        journal_day = _senate_journal_date(
+            Path(urlsplit(pdf_url).path).stem, _legislature_years(legislature)
+        )
+        if (
+            journal_day
+            and action.action_at
+            and journal_day != action.action_at.strftime("%Y%m%d")
+        ):
+            return None
         # Only this bill's own passages of the journal are read: the text from a
         # mention of its number to the next bill's number. A roll call reached
         # any other way can be another bill's vote with the same tally, and its
