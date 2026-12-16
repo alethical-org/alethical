@@ -202,13 +202,15 @@ to reach the reader. No feed has a verified time from official posting to
 both sites and search. Check the exact record and revision on each.
 
 The [delivery monitor](error-monitoring.md#when-public-records-stop-updating)
-checks the answers that feed these pages about every 5 minutes. A site can
-have its own saved copy, so the monitor asks for the copy each site uses.
+samples the public data behind these pages about every 5 minutes.
+It identifies which site is asking (the browser’s Origin) and checks
+that the site can read the answer. A separate browser check is needed
+to see how a page displays it.
 
 | Sample | .com | .ai |
 | --- | --- | --- |
 | Bills | List and number search | Directory and current regular-session lookup |
-| Roll calls | Votes on a bill | Vote detail. Compare totals and each member’s vote |
+| Roll calls | Bill votes API. The Votes tab omits some procedural votes | Vote detail. Compare totals and each member’s vote |
 | Filings | Committee list and first recent filing on the money page | Signed-in figures require a separate check |
 | Large notices | Committee notices | Committee notices. Compare contributor, amount, date and amendment status |
 
@@ -333,7 +335,9 @@ These are not delays measured from a new posting to a reader.
 finished at 16:34:28 UTC, 17 minutes after the
 [prior check](https://github.com/alethical-org/alethical/actions/runs/49843240097).
 The next check was due at 16:46:05, 15 minutes after the 16:31:05
-start. The 62-minute median above describes the earlier schedule.
+start. The [following run](https://github.com/alethical-org/alethical/actions/runs/49850380629)
+finished at 16:49:38, a gap of 15 minutes 10 seconds. The 62-minute
+median above describes the earlier schedule.
 Neither gap measures how long a notice took to appear on a site.
 
 For each check, sort successful finishes inside the period, subtract each
@@ -553,10 +557,10 @@ December 15, 2026 unless a row says otherwise.
 
 **Before a new legislature opens**, we check both numbered lists every
 15 minutes for 30 days. A bill can appear before it has a dated action.
-The [first automatic 2027 check](https://github.com/alethical-org/alethical/actions/runs/49850912141)
+The [first successful automatic 2027 check](https://github.com/alethical-org/alethical/actions/runs/49850912141)
 finished December 16, 2026 at 16:49 UTC. Both chambers returned 0 bills.
-An empty list is acceptable through opening day only when both searches are readable and there are no earlier bills
-or pending work. If a bill goes missing or its official record belongs
+An empty list is acceptable through opening day only when both searches
+are readable and there are no earlier bills or pending work. If a bill goes missing or its official record belongs
 to another session, we hold the affected update and report the problem.
 
 **On opening day**, the 5-minute checks cover dated actions. An undated
