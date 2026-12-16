@@ -1456,6 +1456,8 @@ def _parse_appendix_references(
             (int(section["start"]), int(section["end"]))
             for section in appendix_sections
         ]
+        standalone = list(_date_only_session_laws(appendix_html))
+        section_ranges.extend((start, end) for start, end, _ in standalone)
         reference_paragraphs = [
             paragraph
             for paragraph in _located_paragraphs(appendix_html)
@@ -1500,7 +1502,7 @@ def _parse_appendix_references(
                         )
                     )
 
-        for start, _end, payload in _date_only_session_laws(appendix_html):
+        for start, _end, payload in standalone:
             located.append((appendix_start + start, payload))
 
         for section_block in appendix_sections:
@@ -1511,7 +1513,11 @@ def _parse_appendix_references(
                 (
                     value
                     for _start, end, value in reversed(reference_paragraphs)
-                    if end <= section_start and value.casefold().startswith("laws ")
+                    if end <= section_start
+                    and value.casefold().startswith("laws ")
+                    and not any(
+                        end <= stop <= section_start for _, stop, _ in standalone
+                    )
                 ),
                 "",
             )
@@ -1716,8 +1722,10 @@ def _appendix_block_coverage_complete(
         (int(candidate["start"]), int(candidate["end"]))
         for candidate in appendix_sections
     ]
-    for start, end, _payload in _date_only_session_laws(appendix_html):
+    standalone = list(_date_only_session_laws(appendix_html))
+    for start, end, _payload in standalone:
         covered.append((start, end))
+        section_ranges.append((start, end))
     for section in appendix_sections:
         section_start = int(section["start"])
         section_end = int(section["end"])
@@ -1733,6 +1741,9 @@ def _appendix_block_coverage_complete(
             paragraph
             for paragraph in paragraphs
             if paragraph[1] <= section_start
+            and not any(
+                paragraph[1] <= stop <= section_start for _, stop, _ in standalone
+            )
             and paragraph[2].casefold().startswith("laws ")
             and not any(
                 paragraph[0] >= candidate_start and paragraph[1] <= candidate_end

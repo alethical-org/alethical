@@ -936,3 +936,21 @@ def test_incomplete_date_only_law_stays_unread(before, after):
     assert not parse_bill_text_html(_DATE_ONLY.replace(before, after), SOURCE_URL)[
         "appendix_parse_complete"
     ]
+
+
+@pytest.mark.parametrize("citation", ["", "<p>Laws 2024, chapter 8, section 1</p>"])
+def test_session_law_cannot_borrow_a_standalone_dates_citation(citation):
+    section = """
+        <div class="bill_section" id="laws.0.1.0">
+          <h2 class="section_number">Section 1.</h2>
+          <p>Separate session law.</p>
+        </div>
+    """
+    page = _DATE_ONLY.rsplit("</div>", 1)[0] + citation + section + "</div>"
+    parsed = parse_bill_text_html(page, SOURCE_URL)
+    assert parsed["appendix_parse_complete"] is bool(citation)
+    date_only, linked = parsed["appendix_references"]
+    assert date_only["standalone_effective_date"]
+    assert linked["official_reference"] == (
+        "Laws 2024, chapter 8, section 1" if citation else ""
+    )
