@@ -249,3 +249,59 @@ def test_throttle_sees_retry_after_before_any_error_body_is_downloaded():
     limiter.defer.assert_called_once_with(source, 60)
     response.iter_content.assert_not_called()
     assert meter.requests == 1 and meter.bytes_read == 0
+
+
+def test_damaged_pdf_does_not_abort_other_party_years_and_only_it_is_retried(
+    finance_db, monkeypatch
+):
+    from alethical.pipeline import party_approved_spending as reader
+    from alethical.tests.test_party_approved_spending import COVER, HEAD, TAIL
+
+    parties = {("20003", 2026), ("20006", 2026)}
+    monkeypatch.setattr(refresh, "eligible_cohorts", lambda db, year: (parties, set()))
+
+    def catalogue(_http, _kind, payer, _segment):
+        return (
+            None,
+            [
+                CatalogueReport(
+                    payer, 2026, "E", "Pre-general", DAY, False, 0, 1, None, (0,)
+                )
+            ],
+            [],
+        )
+
+    monkeypatch.setattr(index, "fetch_catalogue", catalogue)
+    requested = []
+
+    def fetch(_http, **form):
+        requested.append(form["registration_number"])
+        return (
+            SimpleNamespace(body=requested[-1].encode()),
+            index.DocumentOutcome.served,
+            "",
+        )
+
+    def pdf(stream):
+        payer = stream.read().decode()
+        if payer == "20003" and requested.count(payer) == 1:
+            raise KeyError("damaged private PDF dictionary")
+        return SimpleNamespace(
+            pages=[
+                SimpleNamespace(
+                    extract_text=lambda **kwargs: COVER.replace("20003", payer)
+                ),
+                SimpleNamespace(extract_text=lambda **kwargs: HEAD),
+                SimpleNamespace(extract_text=lambda **kwargs: TAIL),
+            ]
+        )
+
+    monkeypatch.setattr(index, "fetch_document", fetch)
+    monkeypatch.setattr(reader, "PdfReader", pdf)
+    first = refresh.refresh_party_approved(finance_db, lease=LEASE, now=NOW)
+    assert first.status() == "failed" and first.published == 1 and first.rows == 3
+    assert "private" not in str(first.failures)
+    assert refresh.missing_periods(finance_db, "20003", 2026) == ["E"]
+    second = refresh.refresh_party_approved(finance_db, lease=LEASE, now=NOW)
+    assert not second.missing and second.published == 1 and second.rows == 3
+    assert requested == ["20003", "20006", "20003"]

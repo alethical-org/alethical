@@ -418,3 +418,82 @@ def test_vendor_location_after_a_named_header_preserves_its_transactions(locatio
 def test_vendor_location_cannot_open_or_replace_a_vendor_group(header):
     with pytest.raises(UnreadableSchedule, match="Unresolved vendor or beneficiary"):
         parse([COVER, header, TAIL])
+
+
+def test_independent_vendor_and_recipient_controls_prevent_compensating_errors():
+    groups = """Schedule B2B - CAN Approved Expenditures for Candidate Committees
+Affected Committee: Example House Committee (Registered Id: 19069)
+  Saint Paul, MN 55101
+Vendor: First Press
+  Minneapolis, MN 55401
+10/11/2026    Print    10.00 2.00 12.00
+Total for First Press 10.00 2.00 12.00
+Vendor: Second Press
+  Washington, DC 20005-3819
+10/12/2026    Print    20.00 1.00 21.00
+Total for Second Press 20.00 1.00 21.00
+Total for Example, for House 30.00 3.00 33.00
+Total of itemized 30.00 3.00 33.00
+Total of non-itemized 1.00 1.00 2.00
+Totals 31.00 4.00 35.00"""
+    assert [r.vendor for r in parse([COVER, groups]).rows] == [
+        "First Press",
+        "Second Press",
+    ]
+    # Both rows and the schedule as a whole still reconcile.
+    for wrong in (
+        groups.replace(
+            "Print    10.00 2.00 12.00", "Print    11.00 2.00 13.00"
+        ).replace("Print    20.00 1.00 21.00", "Print    19.00 1.00 20.00"),
+        groups.replace("for House 30.00 3.00", "for House 29.00 4.00"),
+        groups.replace("Totals 31.00 4.00 35.00", "Totals 32.00 4.00 36.00"),
+        groups.replace(
+            "Total of itemized", "Total other 5.00 0.00 5.00\nTotal of itemized"
+        ),
+    ):
+        with pytest.raises(UnreadableSchedule):
+            parse([COVER, wrong])
+
+
+@pytest.mark.parametrize(
+    "vendor",
+    [
+        "Vendor: Minneapolis, MN 55401",
+        "Vendor: Four Lions Media\n  Minneapolis, MN 55401\n  Saint Paul, MN 55101",
+    ],
+)
+def test_city_state_zip_never_serves_as_vendor_name(vendor):
+    with pytest.raises(UnreadableSchedule):
+        parse([COVER, HEAD.replace("Vendor: Four Lions Media", vendor), TAIL])
+
+
+def test_two_summary_lines_cannot_hide_a_missing_schedule():
+    zero = "7B Sch. B2B - CAN 0.00 0.00 0.00"
+    positive = "7B Sch. B2B - CAN 10.00 0.00 10.00"
+    with pytest.raises(UnreadableSchedule):
+        parse([COVER, zero, positive])
+
+
+@pytest.mark.parametrize(
+    "boundary",
+    ["Total 50.00 0.00 50.00", "Total for Example House Committee 60.00 0.00 60.00"],
+)
+def test_bad_support_subtotals_only_withhold_the_support_schedule(boundary):
+    support = f"""Schedule B2A - CAN Contributions to Candidates
+Affected Committee: Example House Committee (Registered Id: 19069)
+10/19/2026    Direct contribution    50.00   0.00    50.00
+{boundary}
+10/19/2026    Direct contribution    80.00   0.00    80.00
+Total of itemized 130.00 0.00 130.00"""
+    result = parse([COVER, support, HEAD, TAIL])
+    assert result.rows == [replace(r, page=r.page + 1) for r in parse().rows]
+    assert result.support_state == "unavailable" and not result.support_rows
+
+
+def test_unknown_beneficiary_before_first_vendor_cannot_reuse_last_name():
+    ambiguous = HEAD.replace(
+        "Vendor: Four Lions Media",
+        "  Minneapolis, MN 55401\nNext House Committee\nVendor: Four Lions Media",
+    )
+    with pytest.raises(UnreadableSchedule):
+        parse([COVER, ambiguous, TAIL])
