@@ -27,16 +27,22 @@ fetch** and Storage credentials to **keep** what it fetched, because the Board k
 no archive and our copy is the only record of what it published on a given date
 (section **H**).
 The separate private FCC archive uses a direct command rather than Oban. Its local
-collection command writes unless `--dry-run` is supplied. Its GitHub workflow
-checks KSTP-TV, KARE and KMSP-TV daily at 06:23 UTC; a manual start defaults to a dry run. See [FCC collection instructions](../implementation/fcc-political-files.md)
+collection command writes unless `--dry-run` is supplied. The 3-station Minnesota
+collection (KSTP-TV, KARE and KMSP-TV) runs on the shared updater; a manual start defaults
+to a dry run. See [FCC collection instructions](../implementation/fcc-political-files.md)
 for station addresses, setup, repeat runs, storage, recovery and known limits.
 
-The legislative pipeline is orchestrated through an **Oban (Postgres-backed) job queue driven
-from a CLI** — **nothing ingests on a schedule; a human runs the pipeline**. That
-legislative batch pipeline is **dry-run by default** and **idempotent**. Scheduled jobs do
-exist beside it (`.github/workflows/`) and **none of them ingests**: they check for
-gaps a human run left behind, and one copies stored files to a second place
-(section **H**).
+**This guide is how to run ingestion by hand. The
+[data ingestion guide](../operations/public-record-refresh-status.md) is what runs on its
+own and when.** An hourly clock and a 60-second wake from the website's server run a shared
+updater that checks each official source and publishes what it finds, for bills, votes,
+the roster, campaign money, notices, lobbying, candidates, maps, election returns and the
+3 FCC stations. The legislative batch pipeline described below is the hand-run path for
+the same records: **dry-run by default** and **idempotent**. It is how you repair, backfill
+or load what the updater does not (for example the nationwide FCC archive). The
+legacy scheduled collectors in `.github/workflows/` stand down while their record family
+is enabled, and a manual start remains available for repairs; one workflow copies stored
+files to a second place (section **H**).
 
 Code: [`alethical/pipeline/`](../../alethical/pipeline) (batch) ·
 [`alethical/api/`](../../alethical/api) (query-time) ·
@@ -534,9 +540,11 @@ fingerprint). Full reasoning:
 [`campaign-finance-system-design.md`](../architecture/campaign-finance-system-design.md)
 §4 (Ingestion: snapshot and replace).
 
-**It runs every day without anyone.** `.github/workflows/campaign-money-refresh.yml`
-runs `scripts/refresh_campaign_finance.py` at 15:30 UTC daily and, by default, on a
-button press. The manual `clear_pending_only` option is a scoped exception: it
+**The shared updater runs it without anyone** (see the
+[data ingestion guide](../operations/public-record-refresh-status.md)).
+`.github/workflows/campaign-money-refresh.yml` runs `scripts/refresh_campaign_finance.py`;
+its daily schedule stands down while the campaign family is enabled, and a hand start
+still works. The manual `clear_pending_only` option is a scoped exception: it
 retries saved-page clearing without collection, publication or rechecks, as described
 in [Retry pending money-page clearing](../operations/jobs-and-scripts.md#retry-pending-money-page-clearing).
 The normal refresh follows the steps below.

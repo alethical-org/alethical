@@ -406,7 +406,10 @@ and ignore that schedule entirely.
   security fixes are not delayed. `.github/workflows/dependabot-accept.yml` queues
   every Dependabot proposal except a major version change into the merge queue, so
   it merges only after every required check passes on top of current `main`. A
-  major version change waits for a person. Current alerts are on
+  major version change waits for a person. Dependabot writes no `Docs check:` line,
+  so `scripts/dependabot_docs_check.py` adds one only when every changed line in a
+  file a guide describes differs by a version number or commit id alone; any other
+  change waits for a person to read the guides. Current alerts are on
   [GitHub's security page](https://github.com/alethical-org/alethical/security/dependabot).
 - **Known package vulnerabilities block release.** The required `changes` job checks
   every locked Python and JavaScript package, including development tools and Python
