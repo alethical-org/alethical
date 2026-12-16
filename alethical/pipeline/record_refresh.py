@@ -375,11 +375,13 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
                     "roster",
                     "--target",
                     "{target}",
+                    "--roster-finding",
                     "--session-code",
                     roster_code,
                 ),
                 "https://www.leg.mn.gov/",
                 "Refresh members, contacts, service and committee membership",
+                capture_json=True,
                 lane="legislative",
             ),
             RefreshJob(

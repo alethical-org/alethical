@@ -589,6 +589,34 @@ describe('Legislation', () => {
     expect(window.location.search).toContain('session=94-2025-regular');
   });
 
+  it('replaces the new-Legislature empty state with its first bill before a summary exists', async () => {
+    const bill = {
+      id: '95-2027-SF2483',
+      file_type: 'SF',
+      file_number: 2483,
+      description: 'Local road funding modified.',
+      official_url: 'https://www.revisor.mn.gov/bills/95/2027/0/SF/2483/',
+      summary_available: false,
+      ai_analysis: null,
+    };
+    await renderLegislation('/bills', () => json([bill], 200, { total: 1 }), [
+      {
+        slug: '95-2027-regular',
+        name: '95th Legislature (2027 - 2028) Regular Session',
+        is_current: true,
+        session_number: 95,
+        year_start: 2027,
+        year_end: 2028,
+      },
+    ]);
+    expect(text()).toContain('1 bill · 2027–28 session');
+    expect(text()).not.toContain('No 2027–28 bills yet');
+    const row = container.querySelector('.lg-row')!;
+    expect(row.getAttribute('href')).toBe('/bills/95-2027-SF2483?from=%2Fbills');
+    expect(row.querySelector('.lg-row-title')?.textContent).toBe(bill.description);
+    expect(row.closest('li')!.textContent).toContain('Summary unavailable');
+  });
+
   it('returns an out-of-range page to held bills without saying there are none', async () => {
     const sessions = [
       {

@@ -134,6 +134,25 @@ def finding_lines(finding: dict) -> list[str]:
             f"  - {rejected} saved roll call(s) no longer match the official record "
             "and were kept unchanged until a person checks them."
         )
+    service_end = finding.get("needs_review")
+    if isinstance(service_end, dict):
+        check_failed = service_end.get("service_end_failed")
+        if type(check_failed) is int and check_failed == 1:
+            lines.append("  - The service-end check could not finish.")
+        for key, label in (
+            (
+                "service_end_fetch_errors",
+                "could not be checked because a Library record was unreadable",
+            ),
+            (
+                "service_end_no_single_match",
+                "had no unique ending term, which can include a continuing Senate term",
+            ),
+            ("service_end_no_exact_end", "had no exact end date in the Library record"),
+        ):
+            count = service_end.get(key)
+            if type(count) is int and count > 0:
+                lines.append(f"  - Service periods that {label}: {count}.")
     return lines
 
 

@@ -1425,7 +1425,13 @@ def _bills(db, s):
         )
         stmt = _search(stmt, s.q, session.name)
     else:
-        label = func.coalesce(b.short_title, b.title, b.bill_key)
+        # Keep legal-title searches working while naming results from what readers
+        # can use: the current summary title or the Legislature's short description.
+        label = func.coalesce(
+            case((b.has_current_summary, func.nullif(func.btrim(b.short_title), ""))),
+            func.nullif(func.btrim(b.description), ""),
+            func.concat(b.file_type, " ", b.file_number),
+        )
         # HF 5, HF5 and HF 0005 name one number within each covered session.
         reference = re.fullmatch(r"(HF|SF)\s*0*(\d{1,6})", s.q, re.I)
         query = "" if reference else s.q
@@ -1453,6 +1459,7 @@ def _bills(db, s):
                         name_words_contain(person.full_name, query),
                         b.bill_key.icontains(query, autoescape=True),
                         label.icontains(query, autoescape=True),
+                        b.title.icontains(query, autoescape=True),
                     )
                 )
             if s.subject:
@@ -1495,7 +1502,7 @@ def _bills(db, s):
                 stmt = select(*_columns(v.id, b.bill_key, **fields)).join_from(
                     v, b, b.id == v.bill_id
                 )
-            stmt = _search(stmt, query, b.bill_key, v.motion_text, label)
+            stmt = _search(stmt, query, b.bill_key, v.motion_text, label, b.title)
         else:
             # Older rows stop at "referred to" or "See"; add what the current
             # action names from its own stored fields (see bill_status_text).
@@ -1527,6 +1534,7 @@ def _bills(db, s):
             )
             fields.update(
                 latest_action=b.latest_action_at,
+                _summary_available=b.has_current_summary,
                 status=case(
                     (
                         b.current_status.op("~*")(r"(\mto|^see)$"),
@@ -1555,6 +1563,7 @@ def _bills(db, s):
                     or_(
                         b.bill_key.icontains(query, autoescape=True),
                         label.icontains(query, autoescape=True),
+                        b.title.icontains(query, autoescape=True),
                         named_author,
                     )
                 )
@@ -1885,6 +1894,9 @@ def _record(s, src, row):
     )
     if src.ranked_gifts is not None:
         result["employers_as_filed"] = row["_employers"]
+    if "_summary_available" in row:
+        result["summary_available"] = row["_summary_available"]
+        result["official_bill_url"] = row["_source"]
     if s.topic == "bills" and s.tab == "committees":
         referred = sorted(row.get("_referred_bills") or [])
         result["fields"]["bills_referred"] = len(referred) or None

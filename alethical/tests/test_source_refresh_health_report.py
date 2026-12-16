@@ -319,3 +319,27 @@ def test_election_returns_failure_names_what_stays_published():
     assert needs_attention
     assert "published returns stay in place" in body
     assert "download_incomplete" not in body
+
+
+def test_roster_service_end_advisory_does_not_open_a_health_issue():
+    finding = {
+        "needs_review": {
+            "service_end_no_single_match": 2,
+            "service_end_no_exact_end": 1,
+            "untrusted label": "source text",
+        }
+    }
+    _, _, needs_attention = report.packet(
+        [row("roster", status="succeeded", finding=finding)]
+    )
+    assert not needs_attention
+
+    finding["needs_review"]["service_end_fetch_errors"] = 1
+    body, _, needs_attention = report.packet(
+        [row("roster", status="failed", finding=finding)]
+    )
+    assert needs_attention
+    assert "Library record was unreadable: 1" in body
+    assert "can include a continuing Senate term: 2" in body
+    assert "no exact end date in the Library record: 1" in body
+    assert "source text" not in body
