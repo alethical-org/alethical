@@ -2617,7 +2617,7 @@ Purpose:
 
 - tracked bills screen
 
-The shipped endpoint returns **every** bill the user tracks, in one page, newest-tracked first (`tracked_bills_stmt` in `alethical/db/models.py` orders by `tracked_bill.created_at DESC, id DESC`). Two things this deliberately does not do, both since [#1007](https://github.com/alethical-org/alethical/issues/1007): it does not order by the bill's own latest action (useful, but it reshuffles as the Legislature acts), and it does not gate on `Bill.has_current_summary` the way the browse and search statements do — a bill the reader saved appears whether or not we have written its AI summary yet.
+The shipped endpoint returns **every** bill the user tracks, in one page, newest-tracked first (`tracked_bills_stmt` in `alethical/db/models.py` orders by `tracked_bill.created_at DESC, id DESC`). Two things this deliberately does not do, both since [#1007](https://github.com/alethical-org/alethical/issues/1007): it does not order by the bill's own latest action (useful, but it reshuffles as the Legislature acts), and it does not gate on `Bill.has_current_summary`, like every other bill list ([#2761](https://github.com/alethical-org/alethical/issues/2761)) — a bill the reader saved appears whether or not we have written its AI summary yet.
 
 "What changed since you last looked" is no longer a gap here — it shipped as [#1009](https://github.com/alethical-org/alethical/issues/1009), but as a client-side grouping rather than a server-side order. The response is unchanged; the frontend compares each bill's own actions against the reader's previous visit (`changesSince` in `apps/frontend/src/lib/billDetail.ts`) and groups the page itself. The one piece the server owns is the comparison point, below.
 

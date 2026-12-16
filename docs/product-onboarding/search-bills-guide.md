@@ -125,6 +125,20 @@ Above the list you always see:
   you can always get to the real thing. If you want the legal wording of a bill, open the
   bill and use that section, or follow the source link to the Legislature's own site
   (revisor.mn.gov).
+- **"Summary unavailable"** in place of the summary when a bill has no current
+  plain-language summary, for example a bill whose text changed after its summary was
+  written, or a newly filed bill. The bill is still listed and counted, never hidden
+  ([#2761](https://github.com/alethical-org/alethical/issues/2761)). Its headline is then
+  the Legislature's own one-line description, word for word (for example "Limited home
+  distillation permitted."), and an **Official bill page** link beside the label opens the
+  bill on the Legislature's site (revisor.mn.gov). The long legal title is never used as
+  the headline while that description exists: it runs to thousands of characters of statute
+  references, which is the legalese this site exists to remove
+  (`.claude/rules/grounded-answers.md` rule 10). An old summary is never shown in its place,
+  because it may describe text the bill no longer has. Searching by bill number or by the
+  description's words finds these bills like any other. **Issue** filters do not: a bill's
+  issues come from its summary, so a bill without one carries no issue until a new summary
+  is written.
 - **An "OMNIBUS" tag** when the bill is one of the big bundled bills.
 - **Chief author** — the lead legislator, clickable to their profile.
 - **The latest action and its date** — e.g. "Referred to Ways and Means · Mar 12, 2026".

@@ -198,13 +198,13 @@ Two tiers: a **primary** tier for scanning, a **secondary** meta block one glanc
   neutral generated headline is scannable while official data still leads on the detail
   page; Phase 1 clamp [#303](https://github.com/alethical-org/alethical/pull/303),
   short_title [#304](https://github.com/alethical-org/alethical/pull/304).)
-- **AI summary** — 2–3 lines, no eyebrow label. (`AIEnrichment` `bill_summary`.) Always
-  present *on this screen*, because its backing query still requires one
-  (`bill_list_stmt` gates on `Bill.has_current_summary`) — but the shared card itself does
-  not guarantee a summary line, and omits it entirely rather than falling back to the
-  official statutory title when a surface hands it a bill with no summary yet
-  ([#1007](https://github.com/alethical-org/alethical/issues/1007), the Tracked page). Read
-  this bullet as this screen's contract, not the component's. This
+- **AI summary** — 2–3 lines, no eyebrow label. (`AIEnrichment` `bill_summary`.) Every
+  held bill is listed, summarized or not: `bill_list_stmt` does not filter on
+  `Bill.has_current_summary` ([#2761](https://github.com/alethical-org/alethical/issues/2761)).
+  A bill with no current summary shows the Legislature's own short description as its
+  headline, then "Summary unavailable" and an "Official bill page" link where the summary
+  would be (`SummaryUnavailableLine`, `lib/billHeadline.ts`). It never falls back to an old
+  summary or to the statutory title while a description exists. This
   originally specified a small purple "AI SUMMARY" eyebrow so official record and AI
   analysis were "distinguishable at a glance". That label was removed for a cleaner card in
   [#345](https://github.com/alethical-org/alethical/pull/345), and **the removal is the

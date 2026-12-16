@@ -1,4 +1,13 @@
-import { Linking, Platform, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import {
+  Linking,
+  Platform,
+  Pressable,
+  StyleProp,
+  StyleSheet,
+  Text,
+  View,
+  ViewStyle,
+} from 'react-native';
 
 import { LinkArrowLabel } from './LinkArrow';
 import { useFineHover } from './billDetail/interactions';
