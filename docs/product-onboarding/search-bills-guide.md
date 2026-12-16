@@ -86,6 +86,10 @@ description, and bill-text excerpts. A fixed public vocabulary then groups relat
 labels: for example, `property tax`, `income tax`, and `sales and use tax` all appear
 under **Taxation**. These are Alethical classifications, not official Legislature labels.
 
+An **Issue** filter only includes bills with labels from a current summary. To find
+newly collected bills that may still need labels, clear the Issue filter and search by
+bill number or official wording.
+
 - Tap the **✕** on any tag to drop just that one filter — the rest stay put.
 - **Clear all** wipes them all in one go (your chosen session stays).
 

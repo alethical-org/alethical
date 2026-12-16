@@ -71,7 +71,7 @@ import {
   stageLabel,
   statusLabel,
 } from './billDetail';
-import { SUMMARY_UNAVAILABLE_LABEL } from './billHeadline';
+import { billDetailHeading, hasCurrentSummary, SUMMARY_UNAVAILABLE_LABEL } from './billHeadline';
 import { citationSectionHref, citationsForRenderedText, renderedTextVersion } from './billText';
 import type { CommitteeConfirmation, MoneyFilingsFeed } from '../data/types';
 import { CONFIRMATION_UNAVAILABLE_LINE } from './committeeConfirmation';
@@ -346,12 +346,6 @@ import { LINK_ARROW_PATH, LINK_ARROW_STROKE_WIDTH, LINK_ARROW_VIEW_BOX } from '.
  * (`plainKeyPoints`, `stageLabel`, `chiefAuthor`, `partyFull`, …) rather than
  * from anything written for this file, and why `pageSnapshot.test.ts` renders
  * the real components and asserts each line appears in what they produce.
- *
- * One deliberate exception, and it says less rather than more: a bill with no
- * plain-language short title is headed by its number alone. The app's own
- * heading falls back to the bill's statutory title, which is a paragraph of
- * legal cross-references that `.claude/rules/grounded-answers.md` rule 10 keeps
- * off the page.
  */
 
 export interface SnapshotFact {
@@ -720,10 +714,14 @@ function sponsorChamber(value: string | null | undefined): 'House' | 'Senate' | 
 
 export function billPageSnapshot(bill: BillSnapshotSource): PageSnapshot {
   const identifier = billNumberFromId(bill.id);
-  const shortTitle = clean(bill.ai_analysis?.short_title);
+  const aiAnalysis = {
+    shortTitle: bill.ai_analysis?.short_title,
+    summary: bill.ai_analysis?.summary,
+  };
+  const analysis = hasCurrentSummary({ aiAnalysis }) ? bill.ai_analysis : null;
   const eyebrow = bienniumEyebrow(bill.id, bill.session?.name ?? undefined);
-  const keyPoints = plainKeyPoints(bill.ai_analysis?.key_points ?? undefined);
-  const summary = plainBillSummary(bill.ai_analysis?.summary ?? null);
+  const keyPoints = plainKeyPoints(analysis?.key_points ?? undefined);
+  const summary = plainBillSummary(analysis?.summary ?? null);
   const officialDescription = bill.description?.trim() ? bill.description : '';
   const usesOfficialDescription = !keyPoints.length && !summary && !!officialDescription;
 
@@ -737,7 +735,7 @@ export function billPageSnapshot(bill: BillSnapshotSource): PageSnapshot {
   const authorName = author ? authorNameOnly(author.name) : '';
 
   const overview = billOverviewUrl(bill.official_url ?? undefined);
-  const served: Citation[] = (bill.ai_analysis?.citations ?? [])
+  const served: Citation[] = (analysis?.citations ?? [])
     .filter((citation) => clean(citation.label).length > 0)
     .map((citation, index) => ({
       id: clean(citation.id) || `citation-${index}`,
@@ -767,7 +765,7 @@ export function billPageSnapshot(bill: BillSnapshotSource): PageSnapshot {
   });
 
   return {
-    heading: shortTitle || identifier,
+    heading: billDetailHeading({ identifier, officialDescription, aiAnalysis }),
     subheading: [identifier, eyebrow].filter(Boolean).join(' · '),
     bodyHeading: keyPoints.length
       ? 'Key points'
