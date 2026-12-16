@@ -510,6 +510,88 @@ def test_cached_outcomes_are_appended_or_reread_in_object_order(tmp_path):
     check_equal(reopened, work, results[:600] + results[1200:] + results[600:1200])
 
 
+@pytest.mark.parametrize(
+    "mode",
+    ["recovers", "still_times_out", "damaged_body", "denied", "listed_then_missing"],
+)
+def test_replay_of_r2_outcomes_reopens_only_a_timed_out_body(
+    tmp_path, monkeypatch, mode
+):
+    import io
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from botocore.exceptions import ClientError, IncompleteReadError, ReadTimeoutError
+    from botocore.response import StreamingBody
+    from urllib3.exceptions import ReadTimeoutError as SocketReadTimeout
+
+    store = ObjectStore()
+    work = [{"k": "TV|1|f", "s": "TV", "e": "1", "f": "f", "m": MANAGER, "n": 4}]
+    rows = [outcome("saved", 10, sha="a" * 64, b=5, p=1)]
+    name = "1700000000-1-00001.jsonl.gz"
+    put_worklist(store, work)
+    put_results(store, name, rows)
+    census = census_for(tmp_path, store)
+    census.load_work(census.manifest())
+    key = f"{PREFIX}/results/{name}"
+    data = store.objects[key]
+
+    class TimesOut(io.BytesIO):
+        def read(self, _=-1):
+            # Headers arrived and a prefix was consumed before the socket stalled.
+            super().read(3)
+            raise SocketReadTimeout(None, None, "R2 body stopped during reading")
+
+    if mode in {"recovers", "still_times_out"}:
+        raw_bodies = [
+            TimesOut(data),
+            io.BytesIO(data) if mode == "recovers" else TimesOut(data),
+        ]
+    else:
+        raw_bodies = [io.BytesIO(data[:-1])] if mode == "damaged_body" else []
+    opened = []
+
+    def get_object(*, Bucket, Key):
+        assert (Bucket, Key) == ("private-fixture", key)
+        if mode in {"denied", "listed_then_missing"}:
+            code = "AccessDenied" if mode == "denied" else "NoSuchKey"
+            raise ClientError({"Error": {"Code": code}}, "GetObject")
+        assert all(body.closed for body in opened)
+        raw_body = raw_bodies[len(opened)]
+        opened.append(raw_body)
+        return {"Body": StreamingBody(raw_body, len(data))}
+
+    archive = collect.Store.__new__(collect.Store)
+    archive.bucket = "private-fixture"
+    archive.client = SimpleNamespace(get_object=Mock(side_effect=get_object))
+    monkeypatch.setattr(store, "get", archive.get)
+    pause = Mock()
+    monkeypatch.setattr(collect.time, "sleep", pause)
+
+    if mode == "recovers":
+        census.load_results()
+        assert census.settled_count() == 1
+        assert list(census.export_rows()) == list(memory_export(work, rows))
+        assert census._result_path(name).read_bytes() == data
+        census.load_results()
+        assert census.settled_count() == 1
+    else:
+        error = {
+            "still_times_out": ReadTimeoutError,
+            "damaged_body": IncompleteReadError,
+            "denied": ClientError,
+            "listed_then_missing": ClientError,
+        }[mode]
+        with pytest.raises(error):
+            census.load_results()
+        assert not census._result_path(name).exists()
+        assert census.db.execute("SELECT COUNT(*) FROM loaded").fetchone() == (0,)
+
+    assert archive.client.get_object.call_count == (2 if len(raw_bodies) == 2 else 1)
+    assert pause.call_count == (1 if len(raw_bodies) == 2 else 0)
+    assert all(body.closed for body in opened)
+
+
 def test_an_interrupted_change_is_rebuilt_from_the_cache(tmp_path):
     work, results = sample_run(seed=3)
     store = ObjectStore()

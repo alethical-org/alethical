@@ -149,9 +149,21 @@ class Store:
         self.bucket = store.bucket
 
     def get(self, key: str) -> bytes:
-        response = self.client.get_object(Bucket=self.bucket, Key=key)
-        with closing(response["Body"]) as body:
-            return body.read()
+        from botocore.exceptions import ReadTimeoutError
+
+        retrying = False
+        while True:
+            response = self.client.get_object(Bucket=self.bucket, Key=key)
+            with closing(response["Body"]) as body:
+                try:
+                    return body.read()
+                except ReadTimeoutError:
+                    if retrying:
+                        raise
+            # The SDK returns after the headers. Reopen an interrupted response
+            # once, from the start, after its body has been closed.
+            retrying = True
+            time.sleep(1)
 
     def put_small(self, key: str, body: bytes, content_type: str) -> None:
         self.client.put_object(
