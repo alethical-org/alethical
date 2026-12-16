@@ -31,7 +31,10 @@ from alethical.db.models import (
     SourceRefreshAttempt,
     CampaignFinanceFilingCurrentSnapshot,
 )
-from alethical.pipeline.legislative_calendar import session_refresh_interval
+from alethical.pipeline.legislative_calendar import (
+    preopening_window,
+    session_refresh_interval,
+)
 from alethical.pipeline.roll_call_review import PENDING_ROLL_CALL_REVIEW
 from alethical.pipeline.sessions import SESSION_DEFINITIONS, legislature_term_start
 from alethical.pipeline.source_record_clearing import MARKERS, drain_source_clearing
@@ -287,7 +290,13 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
     for code, definition in sorted(SESSION_DEFINITIONS.items()):
         if definition.start_date.date() <= mn_date:
             by_slug[definition.slug] = (code, definition)
-    for code, definition in by_slug.values():
+    # Early files can have no action date. Read both numbered lists without
+    # changing the current legislature's dated-action or vote checks.
+    inventories = by_slug.copy()
+    for code, definition in SESSION_DEFINITIONS.items():
+        if preopening_window(code, mn_date):
+            inventories.setdefault(definition.slug, (code, definition))
+    for code, definition in inventories.values():
         definitions.append(
             RefreshJob(
                 f"bills-{code}",

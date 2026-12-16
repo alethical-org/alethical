@@ -52,7 +52,7 @@ turn refused by a busy lease exits 76 and never advances its success date.
 | notices | `notice-amendments`, `statement-amendments` | 7 days | Reread retained notices and statement catalogues for corrections; statement PDFs the Board does not hold mark the turn for review and are asked for again |
 | legislative | `bills-discovery-<session>` | 5 minutes while the session's bill interval is 4 hours or less, else 15 minutes | Rereads up to 25 bills with dated actions from both chambers |
 | legislative | `bills-backdated-discovery-<session>` | 1 day | Rereads a 14-day dated-action window for delayed publication |
-| legislative | `bills-<session>` | The approved phase interval | Full official inventory reconciliation, 100 bills per chunk |
+| legislative | `bills-<session>` | Every 15 minutes in the 30 days before a reviewed regular legislature opens, then the approved phase interval | Both official numbered lists, 100 bills per chunk. Empty lists pass before opening only with no previously seen bills or saved work. The current session keeps its dated searches and votes |
 | legislative | `votes` | 1 hour or the session interval if shorter | Collects missing rolls and rotates through saved rolls for corrections |
 | legislative | `roster-discovery`, `roster` | 15 minutes, 4 hours | Roster PDF validators and hash; full member, contact and committee refresh |
 | lobbying | `lobbying-discovery`, `lobbying` | 15 minutes, 1 hour | Download links from the landing page; full paired file publication |

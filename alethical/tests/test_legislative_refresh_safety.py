@@ -327,7 +327,9 @@ def test_discovery_rejects_malformed_empty_source(monkeypatch):
 def test_future_sitting_uses_planned_start_without_invented_end():
     from alethical.pipeline.legislative_calendar import session_refresh_interval
 
-    assert session_refresh_interval("0952027", date(2027, 1, 11)) == timedelta(days=7)
+    assert session_refresh_interval("0952027", date(2027, 1, 11)) == timedelta(
+        minutes=15
+    )
     assert session_refresh_interval("0952027", date(2027, 1, 12)) == timedelta(hours=4)
 
 

@@ -561,3 +561,62 @@ def test_read_failure_does_not_remove_a_previously_disputed_action_on_the_same_b
     assert saved == {bill: [previous, later]}
     scheduled.update_saved_reviews(saved, [bill], [], {bill: [later]})
     assert saved == {bill: [later]}
+
+
+def test_preopening_inventory_cannot_lose_bills_or_accept_a_different_session(
+    monkeypatch,
+):
+    from dataclasses import replace
+
+    state, writes = setup(monkeypatch, 0)
+    opening = datetime(2027, 1, 12, 6, tzinfo=UTC)
+    early = opening - timedelta(minutes=1)
+    report = {}
+
+    def check(now):
+        return scheduled.run_chunk(
+            Mock(),
+            name="bills-0952027",
+            token="owned",
+            target="local",
+            session_code="0952027",
+            now=now,
+            report=report,
+        )
+
+    assert check(early) == 0
+    assert report["bills"] == 0 and not writes
+    with pytest.raises(RuntimeError, match="empty"):
+        check(opening)
+    state["previous_inventory_keys"] = ["95-2027-HF1"]
+    with pytest.raises(RuntimeError):
+        check(early)
+    state.clear()
+    monkeypatch.setattr(scheduled, "stored_bill_keys", lambda *_: {"95-2027-HF1"})
+    with pytest.raises(RuntimeError):
+        check(early)
+    monkeypatch.setattr(scheduled, "stored_bill_keys", lambda *_: set())
+    record = replace(
+        item(1),
+        session_code="0952027",
+        status_xml_uri="https://api.revisor.mn.gov/bills/v1/94/2025/0/HF/1/",
+    )
+    monkeypatch.setattr(
+        scheduled, "discover_complete_session_bills", lambda *a, **k: [record]
+    )
+    with pytest.raises(RuntimeError, match="identity"):
+        check(early)
+    assert not writes
+    record = replace(
+        record, status_xml_uri="https://api.revisor.mn.gov/bills/v1/95/2027/0/HF/1/"
+    )
+    received = []
+
+    def save(_engine, *, inventory, **kwargs):
+        received.extend(inventory)
+        return {"failed": []}
+
+    monkeypatch.setattr(scheduled, "refresh_bills", save)
+    assert check(early) == scheduled.CONTINUE
+    assert received == [record]
+    assert state["pending_votes"] == [record.bill_key]
