@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 from contextlib import redirect_stdout
-import hashlib
 import json
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
@@ -33,10 +32,16 @@ from alethical.pipeline.record_refresh import (  # noqa: E402
     save_progress,
 )
 from alethical.pipeline.collection_run_summary import record_stage, run_script  # noqa: E402
+from alethical.pipeline.roll_call_review import (  # noqa: E402
+    PENDING_ROLL_CALL_REVIEW,
+    review_finding,
+)
 from scripts.run_scheduled_bill_refresh import (  # noqa: E402
     check_pending_votes,
     failure_check,
     refresh_failure_check,
+    saved_review_items,
+    update_saved_reviews,
 )
 
 LIMIT = 25
@@ -44,6 +49,10 @@ LIMIT = 25
 
 def refresh(engine, *, target, session_code, name, token, lookback_days=2, report=None):
     progress = load_progress(engine, name, token)
+    report = report if report is not None else {}
+    if pending_review := progress.get(PENDING_ROLL_CALL_REVIEW):
+        report.update(pending_review["finding"])
+        return pending_review["code"]
     if "inventory" not in progress:
         today = datetime.now(ZoneInfo("America/Chicago")).date()
         start = today - timedelta(days=lookback_days)
@@ -92,10 +101,7 @@ def refresh(engine, *, target, session_code, name, token, lookback_days=2, repor
         failed_votes, rejected = check_pending_votes(
             engine, target=target, bill_keys=pending[:LIMIT]
         )
-        for key in pending[:LIMIT]:
-            if key not in failed_votes:
-                disputed.pop(key, None)
-        disputed.update(rejected)
+        update_saved_reviews(disputed, pending[:LIMIT], failed_votes, rejected)
         pending = pending[LIMIT:] + failed_votes
     inventory = [BillSearchResult(**item) for item in progress["inventory"]]
     offset = progress["cursor"]
@@ -142,39 +148,45 @@ def refresh(engine, *, target, session_code, name, token, lookback_days=2, repor
     progress.update(
         last_attempted_scope=progress["scope"], retry_records=failed_records
     )
-    progress.pop("disputed_rolls", None)
-    for key in ("inventory", "cursor", "failures", "scope", "failure_checks"):
-        progress.pop(key, None)
-    save_progress(engine, name, token, progress)
+    code = 1 if failed_records or pending else 2 if disputed else 0
     if disputed:
-        checks = sorted(disputed.values())
-        record_stage("bill discovery", "pending", failed_checks=checks[:12])
-        if report is not None:
-            report.update(
-                corrections={"rejected": len(checks)},
-                stages=[{"stage": "bill discovery", "failed_checks": checks[:12]}],
-                finding_key=hashlib.sha256(json.dumps(checks).encode()).hexdigest()[
-                    :16
-                ],
-            )
+        report.update(review_finding(saved_review_items(disputed), "bill discovery"))
+        record_stage(
+            "roll call review",
+            "pending",
+            failed_checks=report["stages"][0]["failed_checks"],
+        )
     if failed_records or pending:
         # Say which bill and which step failed, so the failed turn is not anonymous.
         failed_keys = sorted({item["bill_key"] for item in map(_key, failed_records)})
+        failed_checks = [
+            failure_checks.get(key) or failure_check(key, "bill refresh", "failed")
+            for key in failed_keys
+        ] + [failure_check(key, "roll call", "not read") for key in pending]
         record_stage(
             "bill discovery",
             "failed",
-            failed_checks=[
-                failure_checks.get(key) or failure_check(key, "bill refresh", "failed")
-                for key in failed_keys
-            ]
-            + [failure_check(key, "roll call", "not read") for key in pending],
+            failed_checks=failed_checks,
             counts={
                 "bills failing refresh": len(failed_keys),
                 "bills whose roll calls were not read": len(pending),
             },
         )
-        return 1
-    return 2 if disputed else 0
+        report.setdefault("stages", []).append(
+            {
+                "stage": "bill discovery",
+                "status": "failed",
+                "failed_checks": failed_checks[:12],
+            }
+        )
+    if disputed:
+        # The scheduler clears this checkpoint only when it retains this finding.
+        progress[PENDING_ROLL_CALL_REVIEW] = {"code": code, "finding": report}
+    progress.pop("disputed_rolls", None)
+    for key in ("inventory", "cursor", "failures", "scope", "failure_checks"):
+        progress.pop(key, None)
+    save_progress(engine, name, token, progress)
+    return code
 
 
 def _key(record: dict) -> dict:

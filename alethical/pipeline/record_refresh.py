@@ -22,7 +22,7 @@ import time
 import uuid
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select, func, text
+from sqlalchemy import select, func, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, defer
 
@@ -32,6 +32,7 @@ from alethical.db.models import (
     CampaignFinanceFilingCurrentSnapshot,
 )
 from alethical.pipeline.legislative_calendar import session_refresh_interval
+from alethical.pipeline.roll_call_review import PENDING_ROLL_CALL_REVIEW
 from alethical.pipeline.sessions import SESSION_DEFINITIONS, legislature_term_start
 from alethical.pipeline.source_record_clearing import MARKERS, drain_source_clearing
 
@@ -299,6 +300,7 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
                 ),
                 "https://www.revisor.mn.gov/bills/",
                 "Finish the whole official bill inventory and its vote follow-ups",
+                capture_json=True,
                 lane="legislative",
                 # Saved roll calls the official record disagrees with finish the
                 # pass for review instead of failing it on every retry.
@@ -333,6 +335,7 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
             ),
             "https://www.revisor.mn.gov/bills/",
             "Refresh dated actions from both chambers in a finite recent window, up to 25 bills per turn",
+            capture_json=True,
             review_exit=2,
             lane="legislative",
             priority=5,
@@ -354,6 +357,7 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
             ),
             "https://www.revisor.mn.gov/bills/status_search.php",
             "Reconcile a finite 14-day dated-action window for delayed publication",
+            capture_json=True,
             review_exit=2,
             lane="legislative",
             priority=1,
@@ -920,6 +924,27 @@ def finish_job(
     attempt.finding = finding
     if finding is not None or code == 0:
         row.finding = finding
+    if (
+        finding
+        and "rejected_roll_calls" in finding
+        and claim.job.name.startswith("bills-")
+    ):
+        # A collector can stop after saving its cursor but before the runner
+        # gets its JSON. Clear the debt in the same transaction as its finding.
+        pending_review = SourceRefreshState.progress[PENDING_ROLL_CALL_REVIEW]
+        db.execute(
+            update(SourceRefreshState)
+            .where(
+                SourceRefreshState.name == row.name,
+                pending_review == {"code": code, "finding": finding},
+            )
+            .values(
+                progress=SourceRefreshState.progress.delete_path(
+                    [PENDING_ROLL_CALL_REVIEW]
+                )
+            )
+            .execution_options(synchronize_session=False)
+        )
     if lane and lane.token == claim.token:
         lane.token = None
         lane.lease_expires_at = None
@@ -1121,6 +1146,8 @@ def _run_with_report(claim: Claim, command: list[str], env: dict) -> CommandResu
             _stop_process(process)
             signal.signal(signal.SIGTERM, previous)
         finding = None
+        if code == 124:
+            return CommandResult(code)
         if (claim.job.review_exit or claim.job.capture_json) and (
             code in (0, 75, claim.job.review_exit) or claim.job.capture_json
         ):

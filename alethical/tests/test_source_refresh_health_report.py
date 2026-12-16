@@ -468,3 +468,108 @@ def test_disputes_count_bills_on_sweeps_and_individual_votes_on_vote_checks():
     assert "did not finish" not in body
     body = "\n".join(report.finding_lines({"corrections": {"rejected": 2}}))
     assert "2 saved roll call" in body
+
+
+def test_discovery_review_only_describes_finished_work_and_counts_affected_bills():
+    finding = {
+        "corrections": {"rejected": 2},
+        "stages": [
+            {
+                "stage": "bill discovery",
+                "failed_checks": ["94-2026-SF10 roll call: disputed"],
+            }
+        ],
+    }
+    body = report.packet([row("bills-discovery-0942026", finding=finding)])[0]
+    assert "did not finish" not in body
+    assert "2 bills have disputed votes" in body
+
+
+def test_the_same_roll_call_has_one_alert_key_across_collectors():
+    item = {
+        "bill_key": "94-2026-SF10",
+        "action_number": 3,
+        "bill_action_id": "11111111-0000-0000-0000-000000000001",
+        "check": "94-2026-SF10 roll call 3: disputed",
+    }
+    rows = [
+        row(
+            name,
+            finding={
+                "status": "review_required",
+                "corrections": {"rejected": 1},
+                "rejected_roll_calls": [item],
+                "finding_key": name,
+            },
+        )
+        for name in ("votes", "bills-0942026", "bills-discovery-0942026")
+    ]
+    for entry in rows:
+        assert report.problem_keys([entry]) == report.problem_keys(rows)
+    assert len(report.problem_keys(rows)) == 1
+    body = report.packet(rows)[0]
+    assert body.count(item["check"]) == 1
+    assert "1 roll call needs review" in body
+
+    failure = deepcopy(rows[2])
+    failure["status"] = "failed"
+    failure["finding"]["stages"] = [
+        {"stage": "bill discovery", "failed_checks": ["source read failed"]}
+    ]
+    assert len(report.problem_keys([rows[0], failure])) == 2
+    assert "did not finish" in report.packet([rows[0], failure])[0]
+
+
+def test_same_bill_and_action_number_can_hold_two_roll_calls():
+    from alethical.pipeline.roll_call_review import review_finding, review_item
+
+    records = [
+        review_item(
+            {
+                "bill_key": "94-2026-SF10",
+                "action_number": 3,
+                "bill_action_id": f"11111111-0000-0000-0000-00000000000{index}",
+                "acting_chamber": chamber,
+                "reason": "official member name did not resolve: Jane Q. Senator",
+            }
+        )
+        for index, chamber in enumerate(("house", "senate"), start=1)
+    ]
+    finding = review_finding(records, "bill discovery")
+    item = row("bills-discovery-0942026", finding=finding)
+    assert len(report.problem_keys([item])) == 2
+    body = report.packet([item])[0]
+    assert "2 roll calls need review" in body
+    assert "House roll call 3" in body
+    assert "Senate roll call 3" in body
+    assert "Jane" not in body
+
+
+def test_large_mixed_review_fits_the_runner_report_and_flags_an_overflow():
+    from uuid import UUID
+
+    from alethical.pipeline.roll_call_review import review_finding, review_item
+
+    exact = [
+        review_item(
+            {
+                "bill_key": f"94-2026-SF{number}",
+                "action_number": 123456,
+                "bill_action_id": str(UUID(int=number)),
+                "vote_event_id": str(UUID(int=number + 1000)),
+                "acting_chamber": "senate",
+                "reason": "a" * 80,
+            }
+        )
+        for number in range(1000, 1350)
+    ]
+    legacy = [
+        {"bill_key": f"94-2026-SF{number}", "check": "a" * 80}
+        for number in range(2000, 2350)
+    ]
+    finding = review_finding([*exact, *legacy], "bill discovery")
+    assert len(json.dumps(finding, sort_keys=True).encode()) < 128 * 1024
+    assert finding["corrections"]["rejected"] == len(exact)
+    body = report.packet([row("bills-discovery-0942026", finding=finding)])[0]
+    assert "At least 200 roll calls need review" in body
+    assert "roll-call-review:more:" in body

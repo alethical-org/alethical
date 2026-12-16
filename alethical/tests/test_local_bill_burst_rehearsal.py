@@ -10,6 +10,7 @@ from alethical.db.models import SourceRefreshAttempt, SourceRefreshState
 from alethical.db.session import get_engine
 from alethical.pipeline import minnesota, record_refresh
 from alethical.pipeline.minnesota import BillSearchResult
+from alethical.pipeline.roll_call_review import PENDING_ROLL_CALL_REVIEW
 from alethical.pipeline.request_limits import (
     DatabaseRequestLimiter,
     DEFAULT_SOURCE_REQUEST_INTERVAL_SECONDS,
@@ -410,3 +411,80 @@ def test_dated_vote_disagreement_survives_a_turn_and_reaches_review(monkeypatch)
     for prefix in ("bills-discovery-", "bills-backdated-discovery-"):
         assert record_refresh.jobs(JAN12)[prefix + "0952027"].review_exit == 2
     assert not progress["pending_votes"]
+
+
+@pytest.mark.parametrize("failed_read", [False, True])
+def test_review_checkpoint_replays_until_scheduler_retains_the_exact_evidence(
+    monkeypatch,
+    failed_read,
+):
+    sessions = own_sessions(monkeypatch)
+    now = RUN_START
+    first = claim_turn(sessions, NEW_FAST, now)
+    bill = "95-2027-HF1"
+    items = [
+        dict(
+            bill_key=bill,
+            action_number=number,
+            bill_action_id=f"11111111-0000-0000-0000-{number:012d}",
+            check=f"{bill} roll call {number}: disputed",
+        )
+        for number in (1, 2)
+    ]
+    progress = {
+        "inventory": [],
+        "cursor": 0,
+        "scope": {},
+        "pending_votes": [bill, "95-2027-HF2"],
+    }
+    record_refresh.save_progress(get_engine(), NEW_FAST, str(first.token), progress)
+    monkeypatch.setattr(
+        fast,
+        "check_pending_votes",
+        lambda *_a, **_kw: (["95-2027-HF2"] if failed_read else [], {bill: items}),
+    )
+    args = dict(target="local", session_code="0952027", name=NEW_FAST)
+    finding = {}
+    code = fast.refresh(get_engine(), **args, token=str(first.token), report=finding)
+    assert code == (1 if failed_read else 2)
+    assert finding["rejected_roll_calls"] == items
+    assert finding["corrections"] == {"rejected": 2}
+    if failed_read:
+        assert finding["stages"][-1]["status"] == "failed"
+    checkpoint = record_refresh.load_progress(get_engine(), NEW_FAST, str(first.token))
+    assert checkpoint[PENDING_ROLL_CALL_REVIEW] == {"code": code, "finding": finding}
+    assert bill not in checkpoint["pending_votes"]
+
+    # A stopped command yields no JSON. Its report survives until a later lease
+    # successfully records the exact evidence, without fetching the source again.
+    with sessions() as db:
+        record_refresh.finish_job(db, first, code=124, now=now + timedelta(seconds=1))
+        assert db.get(SourceRefreshState, NEW_FAST).finding is None
+        assert PENDING_ROLL_CALL_REVIEW in db.get(SourceRefreshState, NEW_FAST).progress
+
+    replay_at = now + timedelta(minutes=20)
+    next_turn = claim_turn(sessions, NEW_FAST, replay_at)
+
+    def unexpected_read(*_a, **_kw):
+        pytest.fail("replay opened the source again before recording evidence")
+
+    monkeypatch.setattr(fast, "rate_limited_source_session", unexpected_read)
+    monkeypatch.setattr(fast, "check_pending_votes", unexpected_read)
+    replay = {}
+    assert (
+        fast.refresh(get_engine(), **args, token=str(next_turn.token), report=replay)
+        == code
+    )
+    assert replay == finding
+    with sessions() as db:
+        assert record_refresh.finish_job(
+            db,
+            next_turn,
+            code=code,
+            finding=replay,
+            now=replay_at + timedelta(seconds=1),
+        )
+        row = db.get(SourceRefreshState, NEW_FAST)
+        assert row.finding == replay
+        assert PENDING_ROLL_CALL_REVIEW not in row.progress
+        assert db.get(SourceRefreshAttempt, next_turn.token).finding == replay

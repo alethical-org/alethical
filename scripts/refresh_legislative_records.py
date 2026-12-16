@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 from contextlib import redirect_stdout
 import json
 import sys
@@ -22,7 +21,7 @@ from alethical.pipeline.legislative_refresh import (  # noqa: E402
     refresh_votes,
 )
 from scripts.load_minnesota_data import _validated_database_target  # noqa: E402
-from scripts.run_scheduled_bill_refresh import failure_check  # noqa: E402
+from alethical.pipeline.roll_call_review import review_finding, review_item  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -96,16 +95,7 @@ def main(argv: list[str] | None = None) -> int:
             # Each disputed roll call keeps its bill, action and reason, so the
             # health issue names them; the reason stops before any member name.
             disputed = [
-                {
-                    "bill_key": item["bill_key"],
-                    "action_number": item.get("action_number"),
-                    "check": failure_check(
-                        item["bill_key"],
-                        f"roll call {item.get('action_number')}",
-                        item.get("reason") or "rejected",
-                    ),
-                }
-                for item in report["corrections"].get("rejected", [])
+                review_item(item) for item in report["corrections"].get("rejected", [])
             ]
             report = {
                 "missing": report["missing"],
@@ -114,17 +104,12 @@ def main(argv: list[str] | None = None) -> int:
                     for key, value in report["corrections"].items()
                     if isinstance(value, list)
                 },
-                "rejected_roll_calls": disputed,
                 "review_required": review_required,
             }
             if disputed:
-                checks = [item["check"] for item in disputed]
-                report["stages"] = [
-                    {"stage": "roll call review", "failed_checks": checks[:12]}
-                ]
-                report["finding_key"] = hashlib.sha256(
-                    json.dumps(checks).encode()
-                ).hexdigest()[:16]
+                finding = review_finding(disputed, "roll call review")
+                report["corrections"].update(finding.pop("corrections"))
+                report.update(finding)
         print(json.dumps(report, default=str, sort_keys=True))
         return 1 if failed else 2 if review_required else 0
     finally:

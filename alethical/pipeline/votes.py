@@ -77,6 +77,8 @@ class VoteReconciliationItem:
     action_number: int | None
     outcome: str
     reason: str | None = None
+    bill_action_id: str | None = None
+    acting_chamber: str | None = None
 
 
 @dataclass(frozen=True)
@@ -96,6 +98,8 @@ class VoteReconciliationReport:
                 "bill_key": item.bill_key,
                 "vote_event_id": item.vote_event_id,
                 "action_number": item.action_number,
+                "bill_action_id": item.bill_action_id,
+                "acting_chamber": item.acting_chamber,
                 "outcome": item.outcome,
                 "reason": item.reason,
             }
@@ -1336,6 +1340,7 @@ def reconcile_saved_votes(
                         action.action_number,
                         "rejected",
                         "roll-call action has no chamber",
+                        bill_action_id=str(action.id),
                     )
                 )
                 continue
@@ -1365,6 +1370,8 @@ def reconcile_saved_votes(
                         action.action_number,
                         "rejected",
                         f"bill action has {len(events)} saved roll calls",
+                        bill_action_id=str(action.id),
+                        acting_chamber=chamber.slug,
                     )
                 )
                 continue
@@ -1390,6 +1397,7 @@ def reconcile_saved_votes(
                         getattr(action, "action_number", None),
                         "rejected",
                         "saved roll call is not linked to a complete bill action",
+                        bill_action_id=str(action.id) if action is not None else None,
                     )
                 )
                 continue
@@ -1431,7 +1439,11 @@ def reconcile_saved_votes(
         if parsed_vote is None:
             groups["rejected"].append(
                 VoteReconciliationItem(
-                    *item_args, "rejected", "official roll call did not match uniquely"
+                    *item_args,
+                    "rejected",
+                    "official roll call did not match uniquely",
+                    bill_action_id=str(action.id),
+                    acting_chamber=chamber.slug,
                 )
             )
             continue
@@ -1445,7 +1457,13 @@ def reconcile_saved_votes(
         )
         if validated is None:
             groups["rejected"].append(
-                VoteReconciliationItem(*item_args, "rejected", rejection)
+                VoteReconciliationItem(
+                    *item_args,
+                    "rejected",
+                    rejection,
+                    bill_action_id=str(action.id),
+                    acting_chamber=chamber.slug,
+                )
             )
             continue
         saved_records = (
