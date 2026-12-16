@@ -483,3 +483,55 @@ def test_shared_source_budget_paces_every_hop_and_honors_busy_replies(monkeypatc
     # Station listings and file downloads share 1 FCC budget.
     assert DatabaseRequestLimiter.key("https://files.fcc.gov/x") == "fcc.gov"
     assert DatabaseRequestLimiter.key(ROOT) == "fcc.gov"
+
+
+@pytest.mark.parametrize("headers", [{}, {"location": " "}])
+def test_folder_redirect_without_address_retries_original_with_pacing(
+    monkeypatch, headers
+):
+    from types import SimpleNamespace
+
+    requests = []
+    paced = []
+    delays = []
+    monkeypatch.setattr("alethical.pipeline.fcc_public_files.time.sleep", delays.append)
+
+    def handler(request):
+        requests.append(str(request.url))
+        if len(requests) == 1:
+            return httpx.Response(302, headers=headers)
+        return httpx.Response(200, content=table(FILE_ROW))
+
+    http = FCCClient(
+        transport=httpx.MockTransport(handler),
+        attempts=2,
+        limiter=SimpleNamespace(wait=paced.append),
+    )
+    try:
+        assert len(http.read_folder(URL, PATH).files) == 1
+        assert requests == paced == [URL, URL]
+        assert delays == [1]
+    finally:
+        http.close()
+
+
+@pytest.mark.parametrize(("status", "attempts"), [(307, 3), (304, 1), (401, 1)])
+def test_bad_folder_response_cannot_mark_empty_or_retry_forever(
+    monkeypatch, status, attempts
+):
+    seen = []
+    monkeypatch.setattr(
+        "alethical.pipeline.fcc_public_files.time.sleep", lambda _: None
+    )
+
+    def handler(request):
+        seen.append(str(request.url))
+        return httpx.Response(status)
+
+    http = FCCClient(transport=httpx.MockTransport(handler), attempts=3)
+    try:
+        with pytest.raises(FCCFetchError):
+            http.read_folder(URL, PATH)
+        assert seen == [URL] * attempts
+    finally:
+        http.close()
