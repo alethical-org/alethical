@@ -98,6 +98,7 @@ async def test_alarm_survives_failure_and_stops_with_api(monkeypatch):
         return set()
 
     monkeypatch.setattr(alarm, "observe", observe)
+    monkeypatch.setattr(alarm, "national_fcc_problems", lambda now: set())
     monkeypatch.setattr(alarm, "capture_operational_error", lambda *a, **kw: "event")
     async with alarm.record_alarm_lifespan(app):
         async with asyncio.timeout(3):
@@ -121,3 +122,70 @@ def test_missing_reporter_retries_without_logging_every_minute(monkeypatch):
     for minute in (0, 1, 2, 5):
         alerts.update({"updater_outage"}, now + timedelta(minutes=minute))
     assert len(sent) == 2
+
+
+def test_national_fcc_watch_only_reads_dates_and_counts(monkeypatch):
+    from contextlib import nullcontext
+    from alethical.api.services import finance_national_search as search
+
+    now = datetime(2026, 12, 16, 3, tzinfo=UTC)  # still Dec 15 in Eastern time
+    release = SimpleNamespace(
+        index_through=now.date() - timedelta(days=3),
+        saved_updated=now.date(),
+        filings=9,
+        saved=7,
+        unavailable=1,
+        unchecked=1,
+    )
+    expires = now + timedelta(days=2)
+
+    def execute(statement):
+        query = str(statement).lower()
+        assert "token" not in query and "object_key" not in query
+        if "read_grant" in query:
+            return SimpleNamespace(scalar_one_or_none=lambda: expires)
+        return SimpleNamespace(one_or_none=lambda: release)
+
+    db = SimpleNamespace(execute=execute)
+    monkeypatch.setattr(alarm, "get_session_factory", lambda: lambda: nullcontext(db))
+    monkeypatch.setattr(search, "FILES", SimpleNamespace(failed=None))
+    assert alarm.national_fcc_problems(now) == set()
+    expires = now + timedelta(hours=23)
+    release.index_through -= timedelta(days=1)
+    release.saved_updated -= timedelta(days=3)
+    release.saved += 1
+    search.FILES.failed = "private detail"
+    assert alarm.national_fcc_problems(now) == {
+        "national-fcc-access",
+        "national-fcc-index",
+        "national-fcc-originals",
+        "national-fcc-counts",
+        "national-fcc-load",
+    }
+    expires = release = search.FILES.failed = None
+    assert alarm.national_fcc_problems(now) == {
+        "national-fcc-access",
+        "national-fcc-release",
+    }
+
+
+def test_national_fcc_failure_is_private_and_does_not_mask_other_feeds(
+    monkeypatch, caplog
+):
+    monkeypatch.setenv("RAILWAY_ENVIRONMENT_NAME", "production")
+    monkeypatch.setattr(alarm, "observe", lambda **kw: {"fcc"})
+
+    def denied(now):
+        raise PermissionError("private database error")
+
+    monkeypatch.setattr(alarm, "national_fcc_problems", denied)
+    sent = []
+    monkeypatch.setattr(
+        alarm,
+        "capture_operational_error",
+        lambda *a, **kw: sent.append(kw["operation"]) or "event",
+    )
+    alerts = alarm.Alerts()
+    assert alarm.tick(alerts).ok and alarm.tick(alerts).ok
+    assert sent == ["fcc", "national-fcc-watch-unavailable"]
+    assert "private database error" not in caplog.text

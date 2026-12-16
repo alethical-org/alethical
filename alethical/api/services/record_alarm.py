@@ -11,10 +11,11 @@ from datetime import UTC, datetime, timedelta
 import logging
 import os
 from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from alethical.db.session import get_session_factory
 from alethical.monitoring import capture_operational_error
@@ -99,6 +100,50 @@ def observe(*, now: datetime, history: dict | None = None) -> set[str]:
         return problems
 
 
+def national_fcc_problems(now: datetime) -> set[str]:
+    """Check the separate national search without reading credentials or files."""
+    from alethical.api.services.finance_national_search import FILES
+    from alethical.db.models import NationalFCCReadGrant as Grant
+    from alethical.db.models import NationalFCCSearchRelease as Release
+    from alethical.pipeline.national_fcc_read_grant import PURPOSE
+
+    with get_session_factory()() as db:
+        db.execute(text("SET TRANSACTION READ ONLY"))
+        db.execute(text("SET LOCAL statement_timeout = '5s'"))
+        expires = db.execute(
+            select(Grant.expires_at).where(Grant.purpose == PURPOSE)
+        ).scalar_one_or_none()
+        release = db.execute(
+            select(
+                Release.filings,
+                Release.saved,
+                Release.unavailable,
+                Release.unchecked,
+                Release.index_through,
+                Release.saved_updated,
+            ).where(Release.active)
+        ).one_or_none()
+
+    problems = set()
+    if expires is None or expires <= now + timedelta(days=1):
+        problems.add("national-fcc-access")
+    if FILES.failed:
+        problems.add("national-fcc-load")
+    if release is None:
+        return problems | {"national-fcc-release"}
+    counts = (release.saved, release.unavailable, release.unchecked)
+    if release.filings <= 0 or min(counts) < 0 or sum(counts) != release.filings:
+        problems.add("national-fcc-counts")
+    # The FCC publishes completed Eastern days. Allow one missed daily cycle.
+    today = now.astimezone(ZoneInfo("America/New_York")).date()
+    if not 1 <= (today - release.index_through).days <= 2:
+        problems.add("national-fcc-index")
+    age = (now.astimezone(UTC).date() - release.saved_updated).days
+    if age < 0 or (release.unchecked and age > 2):
+        problems.add("national-fcc-originals")
+    return problems
+
+
 def tick(alerts: Alerts) -> Sample:
     now = datetime.now(UTC)
     try:
@@ -106,6 +151,11 @@ def tick(alerts: Alerts) -> Sample:
     except Exception:
         # No exception chain or connection details in telemetry.
         problems = {"watch_unavailable"}
+    if os.getenv("RAILWAY_ENVIRONMENT_NAME", "").lower() == "production":
+        try:
+            problems.update(national_fcc_problems(now))
+        except Exception:
+            problems.add("national-fcc-watch-unavailable")
     alerts.update(problems, now)
     return Sample(now, not SYSTEM.intersection(problems))
 

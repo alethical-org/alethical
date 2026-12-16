@@ -1,7 +1,7 @@
 name: Keep the national FCC filing inventory current
 on:
   schedule:
-    - cron: "23 4 * * *"
+    - cron: "23 5 * * *"
   workflow_dispatch:
 
 permissions:

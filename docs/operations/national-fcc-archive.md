@@ -148,12 +148,25 @@ because a full-inventory build needs about 25 GB of scratch space at its peak.
    for and keeps its current copy when the active release has another format. Withdraw by
    activating the previous release the same way.
 
-The **Publish the Alethical.AI national FCC search** workflow runs `release` at 05:41 and
-17:41 UTC. It computes the inputs digest first and stops, without restoring, downloading,
+The **Publish the Alethical.AI national FCC search** workflow runs `release` after the
+scheduled inventory finishes successfully on main. Its independent 17:41 UTC run
+can publish new PDF outcomes even when the inventory is delayed. Manual inventory
+runs do not publish. GitHub may start scheduled work late. It computes the inputs digest first and stops, without restoring, downloading,
 building or uploading anything, when the digest equals the active release's. Any other
 change, including a corrected census outcome that leaves the saved, unavailable and
 unchecked totals equal, builds, publishes and activates a new file. While the census runs,
 each scheduled release finds new outcome files and publishes.
+
+### What can interrupt search
+
+The production API checks the active release and read access every minute. It alerts
+when access expires within 24 hours, a load fails, the active release is missing,
+counts disagree, the index falls more than 2 Eastern days behind, or pending PDF
+checks have a saved update date more than 2 UTC days old. Failure to run this check
+has its own alert. These checks cannot prove an individual PDF opens. Check the
+grant renewal job, inventory and search runs, then retry a member search after
+access returns. A failed start releases the download slot for the next request.
+An access failure never widens permissions.
 
 ### How the file is arranged
 
@@ -242,7 +255,7 @@ Whole-day answers are therefore the authoritative source.
 4. `python -m scripts.national_fcc_history status` reports the current inventory, its
    filings per folder year, those transfer-only counts and the missing and unverified days.
 
-The **Keep the national FCC filing inventory current** workflow runs daily at 04:23 UTC:
+The **Keep the national FCC filing inventory current** workflow is scheduled daily at 05:23 UTC, after the Eastern day ends even in winter:
 one job runs `fetch --backfill` for up to 4 hours, then a separate job runs `compact` (it
 folds every complete stored day even when a fetch failed), so the backfill of about 5,400 days
 finishes over several runs and later runs keep the newest days current. Every command

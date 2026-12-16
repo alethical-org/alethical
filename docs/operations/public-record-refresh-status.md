@@ -535,14 +535,15 @@ that no election was announced.
 
 ### FCC advertising files
 
-The FCC collection has 2 parts, and only the first runs on its own.
+Both collections run automatically. Station originals and editorial checks are restricted to editors. National search has its own schedule in Alethical.AI.
 
 | | |
 | --- | --- |
 | **Minnesota 3 stations (automatic)** | KSTP-TV, KARE and KMSP-TV political files from the [FCC public files](https://publicfiles.fcc.gov/). The archive holds 5,671 files: KARE 1,587 (2022–2026), KMSP-TV 1,540 (2024–2026), KSTP-TV 2,544 (2022–2026). Of 5,169 files the FCC listed at the December 16, 2026 11:23 UTC check, 5,160 had retained copies and 9 could not be downloaded. Another 511 held files came from earlier listings. New checks run hourly. 5 files still have no link and 4 still return an FCC access refusal. A missing file is not evidence of zero spending. Alethical.AI only |
-| **Nationwide (loaded by hand)** | A snapshot taken November 16, 2026: 10,797 original files, 2,704,694 index rows, 24 states. It is loaded by hand and not on the updater; [the national archive guide](national-fcc-archive.md) owns it. Alethical.AI only |
+| **Nationwide (automatic)** | Each day after midnight Eastern we request completed days. PDF checks run separately. [National search](national-fcc-archive.md) updates after a successful scheduled inventory and has a separate 17:41 UTC run. GitHub can start late. A listing does not guarantee a readable PDF |
+| Search coverage at December 16, 2026, 12:40 UTC | 19,710,789 filings through December 13. That includes 16,697,226 saved originals, 3,013,563 awaiting a conclusive check and 0 confirmed unavailable. The [inventory through December 14](https://github.com/alethical-org/alethical/actions/runs/49683700653) held 19,712,817 filings, 2,028 more than the published search. The November transfer was an earlier sample |
 | Stops for a person | The 3-station check stops for review while files are missing or unreadable. Extracted amounts never publish on their own |
-| Check | `fcc` |
+| Check | `fcc` covers the 3 stations. The API separately warns of expiring national access, failed loads or checks, stale dates and missing or inconsistent search totals |
 
 ## Not loaded
 

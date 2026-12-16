@@ -796,3 +796,73 @@ def test_a_filing_whose_folder_has_no_year_is_searchable_under_its_upload_year(
     assert [(r["name"], r["folder"]) for r in answer["rows"]] == [
         ("Undated folder order", "Political Files")
     ]
+
+
+@pytest.mark.parametrize("reason", ["grant", "start"])
+def test_loading_can_retry_after_failed_start(monkeypatch, tmp_path, reason):
+    from fastapi import HTTPException
+
+    files = search.SearchFiles(tmp_path)
+    db = FakeDatabase("r1")
+    started = []
+    no_threads(monkeypatch, started)
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("private error")
+
+    with monkeypatch.context() as isolated:
+        if reason == "grant":
+            isolated.setattr(search, "_member_store", fail)
+        else:
+            isolated.setattr(
+                search.threading, "Thread", lambda **kwargs: SimpleNamespace(start=fail)
+            )
+        with pytest.raises(RuntimeError):
+            files.current(db)
+    assert files.loading is None and files.failed == "RuntimeError"
+    with pytest.raises(HTTPException) as raised:
+        files.current(db)
+    assert raised.value.status_code == 503 and started == ["r1"]
+    assert files.failed is None
+
+
+def test_replacement_does_not_race_an_unfinished_download(monkeypatch, tmp_path):
+    files = search.SearchFiles(tmp_path)
+    files.loading = "r1"
+    files.ready = search.Ready("r0", tmp_path / "r0.sqlite", {})
+    started = []
+    no_threads(monkeypatch, started)
+    db = FakeDatabase("r2")
+    assert files.current(db).release_id == "r0" and not started
+    files.loading = None
+    assert files.current(db).release_id == "r0" and started == ["r2"]
+
+
+def test_national_publication_follows_successful_inventory_on_main():
+    import yaml
+
+    workflows = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+    history = yaml.load(
+        (workflows / "national-fcc-history.yml").read_text(), Loader=yaml.BaseLoader
+    )
+    search_job = yaml.load(
+        (workflows / "national-fcc-search-release.yml").read_text(),
+        Loader=yaml.BaseLoader,
+    )
+    triggers = search_job["on"]
+    assert triggers["workflow_run"] == {
+        "workflows": [history["name"]],
+        "types": ["completed"],
+        "branches": ["main"],
+    }
+    assert triggers["schedule"] == [{"cron": "41 17 * * *"}]
+    guard = search_job["jobs"]["release"]["if"]
+    for condition in (
+        "github.event.workflow_run.conclusion == 'success'",
+        "github.event.workflow_run.head_repository.full_name == github.repository",
+        "github.event.workflow_run.event == 'schedule'",
+        "github.event.workflow_run.head_branch == github.event.repository.default_branch",
+    ):
+        assert condition in guard
+    assert search_job["jobs"]["release"]["environment"] == "production-keys"
+    assert search_job["concurrency"]["cancel-in-progress"] == "false"

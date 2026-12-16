@@ -104,13 +104,20 @@ class SearchFiles:
             ready = self.ready
             if ready is not None and ready.release_id == release.release_id:
                 return ready
-            if self.loading != release.release_id:
+            # One writer at a time. A failed grant lookup or thread start never
+            # reaches _load, so it must release its own claim for the next try.
+            if self.loading is None:
                 self.loading = release.release_id
                 self.failed = None
-                store = _member_store(db)
-                threading.Thread(
-                    target=self._load, args=(release, store), daemon=True
-                ).start()
+                try:
+                    store = _member_store(db)
+                    threading.Thread(
+                        target=self._load, args=(release, store), daemon=True
+                    ).start()
+                except Exception as error:
+                    self.loading = None
+                    self.failed = type(error).__name__
+                    raise
         if ready is not None:
             return ready
         raise problem_exception(
