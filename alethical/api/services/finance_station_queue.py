@@ -133,7 +133,9 @@ def _queue(db, *, q, station, sort, limit, offset):
             document.facility_id,
         ):
             continue
-        if q.casefold() not in (document.name + " " + document.folder_path).casefold():
+        if q.casefold() not in (
+            document.name + " " + document.folder_path
+        ).casefold() and not reader.folder_name_matches(q, document.folder_path):
             continue
         identity = (*pair, document.content_hash)
         drafts = _drafts(

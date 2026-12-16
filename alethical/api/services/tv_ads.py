@@ -849,6 +849,15 @@ def _like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+def folder_name_matches(query: str, label: str) -> bool:
+    """Match equivalent word separators without changing a filed folder name."""
+    query, label = query.casefold(), label.casefold()
+    if query in label:
+        return True
+    words = re.sub(r"[-\s]+", " ", query).strip()
+    return " " in words and words in re.sub(r"[-\s]+", " ", label)
+
+
 @projection
 def browse(
     db,
@@ -1005,6 +1014,12 @@ def browse(
                             False,
                         )
                         break
+            if (
+                match is None
+                and _originals(db)
+                and folder_name_matches(q, p.safe_folder)
+            ):
+                match = ("Matched the folder label", f"Folder “{p.safe_folder}”", False)
             if match is None and name_match:
                 # Alethical.AI discovery can find a held machine-read agency spelling;
                 # it never marks that text checked or rewrites a file's source key.
@@ -1136,15 +1151,12 @@ def browse(
     else:
         raise ValueError("Unknown browse view")
     if q and tab_search:
-        rows = [
-            row
-            for row in rows
-            if (
-                name_match(q, row["label"])
-                if name_match and tab == "agencies"
-                else q.casefold() in row["label"].casefold()
-            )
-        ]
+        if tab == "folders":
+            rows = [row for row in rows if folder_name_matches(q, row["label"])]
+        elif name_match and tab == "agencies":
+            rows = [row for row in rows if name_match(q, row["label"])]
+        else:
+            rows = [row for row in rows if q.casefold() in row["label"].casefold()]
     tab_counts = {}
     if _originals(db):
         tab_counts = {

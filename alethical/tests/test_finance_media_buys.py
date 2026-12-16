@@ -573,6 +573,71 @@ def test_finance_tab_search_returns_groups_not_file_rows(
     assert empty["tab_counts"] == data["tab_counts"]
 
 
+@pytest.fixture()
+def hyphenated_folder(listed, held):
+    from sqlalchemy import select
+
+    for document in listed.scalars(
+        select(m.FCCDocument).where(m.FCCDocument.folder_id == "folder-1")
+    ):
+        document.folder_path = "political-files/2026/Federal/Lisa-DeMuth"
+    listed.commit()
+    return held
+
+
+def test_folder_label_search_matches_spaces_without_changing_the_source_name(
+    finance_api, hyphenated_folder
+):
+    def search(query, **filters):
+        result = finance_api.get(
+            f"{BASE}/browse",
+            params={"tab": "folders", "search_scope": "tab", "q": query, **filters},
+        )
+        assert result.status_code == 200, result.text
+        return result.json()["data"]
+
+    key = hyphenated_folder["folder"]
+    filters = {"station": "KSTP-TV", "year": 2026, "category": "Federal"}
+    exact = search("lisa-demuth", **filters)
+    assert [(row["key"], row["label"]) for row in exact["rows"]] == [
+        (key, "Lisa-DeMuth")
+    ]
+    for query in ("LISA dEMuth", "Lisa  Demuth", "lisa de", "muth"):
+        result = search(query, **filters)
+        assert result["q"] == query
+        assert result["rows"] == exact["rows"]
+    assert search("Lisa Denuth", **filters)["total"] == 0
+    assert search("lisa demuth", year=2025)["total"] == 0
+    assert search("lisa demuth", station="KARE")["total"] == 0
+    assert search("lisa demuth", category="Local")["total"] == 0
+    second_page = search("lisa demuth", page=2, **filters)
+    assert second_page["total"] == 1 and second_page["rows"] == []
+    shown = finance_api.get(f"{BASE}/folders/{key}")
+    assert shown.status_code == 200
+    assert shown.json()["data"]["label"] == "Lisa-DeMuth"
+
+
+def test_profile_station_file_leads_match_the_spaced_name(
+    finance_api, hyphenated_folder
+):
+    # The profile's Media buys card calls this route with the printed name.
+    path = f"{BASE}/browse"
+    exact = finance_api.get(path, params={"tab": "folders", "q": "Lisa-DeMuth"})
+    spaced = finance_api.get(path, params={"tab": "folders", "q": "Lisa DeMuth"})
+    assert exact.status_code == spaced.status_code == 200
+    expected = {
+        (hyphenated_folder["key"], hyphenated_folder["document"].content_hash),
+        (hyphenated_folder["second"], hyphenated_folder["second_version"]),
+    }
+    assert {
+        (r["key"], r["version_id"]) for r in spaced.json()["data"]["rows"]
+    } == expected
+    assert spaced.json()["data"]["rows"] == exact.json()["data"]["rows"]
+    for row in spaced.json()["data"]["rows"]:
+        assert row["match_label"] == "Matched the folder label"
+        assert row["excerpt"] == "Folder “Lisa-DeMuth”"
+
+
 def test_finance_rows_keep_saved_date_address_quote_and_connection_page(
     finance_api, held
 ):

@@ -6,10 +6,12 @@ TV ad records collect station files from KSTP-TV, KARE and KMSP-TV. They help re
 
 ## In Alethical.AI (Media buys)
 
-Every Alethical.AI account reads the same station files under Media buys
-(`/api/v1/finance/media-buys/...`, `alethical/api/services/finance_media_buys.py`), using
-the shared station file service with `originals=True`, and
-checks them (`alethical/api/services/finance_station_checks.py`).
+Sign in to use Media buys (`/api/v1/finance/media-buys/...`). Editors can read
+and check the retained station originals. Other accounts can read approved copies
+and their approved metadata where available. In original station-file searches,
+a space can find a hyphenated folder name. The result keeps the station's spelling.
+
+In the editor's view:
 
 - **Every file is the station's original.** The file page, every list row (recent files,
   folders, agencies, stations, years, connections) and every search result gives the file's
