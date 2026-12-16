@@ -195,6 +195,11 @@ def observe(
     )
 
 
+def file_key(facility_id: str, file_id: str) -> str:
+    """Match reviewed public records without publishing their names or IDs."""
+    return hashlib.sha256(f"{facility_id}/{file_id}".encode()).hexdigest()
+
+
 def collect(
     db: Session,
     store: Any,
@@ -204,6 +209,7 @@ def collect(
     max_files: int | None = None,
     refresh_existing: bool = False,
     incremental: bool = False,
+    track_files: frozenset[str] = frozenset(),
     client_factory: Callable = FCCClient,
     log: Callable[[dict], None] = lambda row: None,
 ) -> dict:
@@ -607,9 +613,22 @@ def collect(
                     session.commit()
                     return status
 
+        tracked = {}
         with ThreadPoolExecutor(max_workers=workers) as executor:
             for index, result in enumerate(executor.map(process, work), 1):
                 counts["files_" + result] += 1
+                if incremental and track_files:
+                    # map yields in input order. Tracking never changes selection,
+                    # downloads or retry order, or requires another history scan.
+                    station, file = work[index - 1]
+                    identity = (station.facility_id, file.file_id)
+                    key = file_key(*identity)
+                    if key in track_files:
+                        tracked[key] = (
+                            "regressed"
+                            if result == "unavailable" and identity in previous_by_id
+                            else result
+                        )
                 if index % 25 == 0:
                     log({"scan_id": str(scan_id), **dict(counts)})
                     db.execute(
@@ -642,7 +661,10 @@ def collect(
         .values(status=status, finished_at=now(), counts=dict(counts))
     )
     db.commit()
-    return {"scan_id": str(scan_id), "status": status, **dict(counts)}
+    report = {"scan_id": str(scan_id), "status": status, **dict(counts)}
+    if incremental and track_files:
+        report["tracked"] = tracked
+    return report
 
 
 def save_extraction(

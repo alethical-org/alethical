@@ -2,12 +2,36 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+import re
 from typing import Any, Callable
 
 from sqlalchemy.orm import Session
 
 from alethical.pipeline import fcc_archive as archive
 from alethical.pipeline.fcc_public_files import DEFAULT_STATIONS, FCCClient
+
+
+ACKNOWLEDGED_GAPS = Path(__file__).parent / "data/fcc_acknowledged_source_gaps.json"
+
+
+def acknowledged_gaps(path: Path = ACKNOWLEDGED_GAPS) -> dict[str, str]:
+    """A reviewed identity permits only its exact, original source limitation."""
+    entries = json.loads(path.read_text())["gaps"]
+    if not isinstance(entries, list):
+        raise ValueError("Invalid FCC gap list")
+    reviewed = {}
+    for entry in entries:
+        key, reason = entry["key"], entry["reason"]
+        if (
+            not re.fullmatch("[0-9a-f]{64}", key)
+            or key in reviewed
+            or reason not in ("http_401", "no_public_link")
+        ):
+            raise ValueError("Invalid or duplicate FCC gap")
+        reviewed[key] = reason
+    return reviewed
 
 
 def refresh(
@@ -42,6 +66,12 @@ def refresh(
         ),
         "errors": {},
     }
+    try:
+        tracked = frozenset(acknowledged_gaps())
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        # Bad review metadata must never stop an archive or backup attempt.
+        report["errors"]["gap_review"] = type(error).__name__
+        tracked = frozenset()
     phases = (
         (
             "collection",
@@ -52,6 +82,7 @@ def refresh(
                 workers=workers,
                 max_files=max_files,
                 incremental=True,
+                track_files=tracked,
                 client_factory=lambda: FCCClient(limiter=request_limiter),
                 log=log,
             ),
