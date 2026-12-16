@@ -132,6 +132,19 @@ def _is_confirmation_template(template: str, *, with_code: bool) -> bool:
     )
 
 
+def _same_email_text(live: object, tracked: str | None) -> bool:
+    """Compare a live email with its tracked copy, ignoring trailing line breaks.
+
+    Supabase drops the final line break when it saves an email, so the tracked
+    file's ending newline is never a real difference.
+    """
+    return (
+        isinstance(live, str)
+        and tracked is not None
+        and live.rstrip("\n") == tracked.rstrip("\n")
+    )
+
+
 def _template_difference(name: str, live: object, tracked: str | None) -> str:
     """Say which part of a live email differs and where, without quoting either."""
     if not isinstance(live, str) or tracked is None:
@@ -1561,7 +1574,7 @@ class Checker:
                         magic_link_template,
                     ),
                 )
-                if config.get(key) != tracked
+                if not _same_email_text(config.get(key), tracked)
             ]
             self.record_hidden(
                 confirmation_row,
