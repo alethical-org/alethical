@@ -247,3 +247,126 @@ def test_a_report_that_always_times_out_does_not_hold_the_pass(
     # not a failure that restarts the whole history straight away.
     assert result.outcomes["http_error"] == 1
     assert result.exit_code == 2
+
+
+def test_unreadable_date_reasons_follow_the_pass_without_source_text(
+    engine, live_snapshot, source, monkeypatch
+):
+    from alethical.pipeline.campaign_finance_report_documents import (
+        filed_date_from_lines,
+    )
+
+    live_snapshot()
+    items = [wanted(i) for i in range(1, 8)]
+    monkeypatch.setattr(dates, "_wanted", lambda db, snapshot, year: items)
+    token = claim(engine)
+    outcomes = iter(
+        [
+            ([], None),
+            ([" \t", ""], 1),
+            (["Printed 02/10/2026"], 1),
+            (
+                [
+                    "Received by the Board Julyy 24, 2026",
+                    "Received by the Board July 24, 2026",
+                ],
+                1,
+            ),
+            (
+                [
+                    "Received by the Board July 24, 2026",
+                    "Received by the Board July 25, 2026",
+                ],
+                2,
+            ),
+            (["Received by the Board July 25, 2026"], 1),
+        ]
+    )
+    monkeypatch.setattr(dates, "extract_lines", lambda body: next(outcomes))
+    monkeypatch.setattr(dates, "filed_date_from_lines", filed_date_from_lines)
+    source.answers[7] = DocumentOutcome.not_found
+    first = turn(engine, token, limit=3)
+    assert first.exit_code == 75
+    second = turn(engine, token, limit=4)
+    assert source.stored == [6]
+    assert second.exit_code == 2
+    finding = second.finding()
+    assert finding["outcomes"] == {
+        "served": 6,
+        "served_without_a_readable_date": 5,
+        "not_found": 1,
+    }
+    assert finding["receipt_gaps"] == {
+        "pdf_unreadable": 1,
+        "no_extractable_text": 1,
+        "no_matching_stamp": 1,
+        "invalid_or_conflicting_stamp": 2,
+    }
+    assert "Julyy" not in str(finding)
+    assert "Minnesota's gap" not in second.summary()
+
+
+def test_reviewed_stamp_cannot_transfer_to_another_copy_or_report(
+    engine, live_snapshot, source, monkeypatch
+):
+    from dataclasses import replace
+    from hashlib import sha256
+    from alethical.pipeline.campaign_finance_report_documents import (
+        filed_date_from_lines,
+    )
+
+    live_snapshot()
+    item = wanted(1)
+    items = [
+        item,
+        replace(item, row_number=2, special_election=True),
+        replace(item, row_number=3, amendment_index=1),
+        replace(item, row_number=4, report_type="E"),
+        wanted(5),
+        replace(item, row_number=6, kind=schema.CampaignFinanceFilerKind.party_unit),
+        replace(item, row_number=7, filing_year=2025),
+    ]
+    monkeypatch.setattr(dates, "_wanted", lambda db, snapshot, year: items)
+    monkeypatch.setattr(dates, "extract_lines", lambda body: ([], 1))
+    monkeypatch.setattr(dates, "filed_date_from_lines", filed_date_from_lines)
+    monkeypatch.setattr(
+        dates,
+        "_reviewed_receipts",
+        lambda: {
+            ("10001", 2026, "YE", False, 0, item.kind): (
+                sha256(b"pdf").hexdigest(),
+                date(2026, 8, 13),
+            )
+        },
+    )
+    token = claim(engine)
+    first = turn(engine, token, limit=10)
+    assert first.dated == 1 and source.stored == [1]
+    assert first.finding()["receipt_gaps"] == {"no_extractable_text": 6}
+    monkeypatch.setattr(
+        dates,
+        "fetch_document",
+        lambda *a, **kw: (
+            SimpleNamespace(body=b"changed"),
+            DocumentOutcome.served,
+            None,
+        ),
+    )
+    second = turn(engine, token, limit=10)
+    assert second.dated == 0 and source.stored == [1]
+
+
+def test_the_reviewed_receipts_have_one_exact_file_and_identity_each():
+    import re
+
+    reviews = dates._reviewed_receipts()
+    assert reviews
+    for (registration, year, period, special, amendment, kind), (
+        digest,
+        day,
+    ) in reviews.items():
+        assert registration.isdigit() and 2022 <= year <= day.year
+        assert period and isinstance(special, bool) and amendment >= 0
+        assert isinstance(kind, schema.CampaignFinanceFilerKind)
+        assert re.fullmatch(r"[0-9a-f]{64}", digest)
+    assert len({digest for digest, _ in reviews.values()}) == len(reviews)

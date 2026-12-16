@@ -221,6 +221,9 @@ def _collect(args, engine, summary: dict | None = None) -> int:
             statements_new=report.new,
             pdfs_kept=report.pdfs_fetched,
             pdfs_not_served=len(report.not_served),
+            pdfs_not_served_with_copy=report.not_served_with_copy,
+            pdfs_not_served_without_copy=len(report.not_served)
+            - report.not_served_with_copy,
             problems=len(report.failures),
         )
     return code
