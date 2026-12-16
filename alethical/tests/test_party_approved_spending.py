@@ -497,3 +497,99 @@ def test_unknown_beneficiary_before_first_vendor_cannot_reuse_last_name():
     )
     with pytest.raises(UnreadableSchedule):
         parse([COVER, ambiguous, TAIL])
+
+
+def test_pdf_reader_boundary_does_not_hide_errors_in_our_own_parser(monkeypatch):
+    from types import SimpleNamespace
+    from alethical.pipeline import party_approved_spending as reader
+
+    monkeypatch.setattr(reader, "PdfReader", lambda _: SimpleNamespace(pages=[]))
+
+    def broken(*args, **kwargs):
+        raise AssertionError("internal parser fault")
+
+    monkeypatch.setattr(reader, "parse_pages", broken)
+    with pytest.raises(AssertionError, match="internal parser fault"):
+        parse_pdf(b"raw", payer="20003", year=2026)
+
+
+def test_line_prefix_does_not_hide_a_conflicting_summary_or_zero():
+    zero = "Line 7B Sch. B2B - CAN 0.00 0.00 0.00"
+    assert not parse([COVER, zero]).schedule
+    with pytest.raises(UnreadableSchedule, match="summary line 7B"):
+        parse([COVER, zero, HEAD, TAIL])
+    with pytest.raises(UnreadableSchedule, match="Multiple summary"):
+        parse([COVER, zero, "7B Sch. B2B - CAN 0.00 0.00 0.00"])
+
+
+@pytest.mark.parametrize("repeat", ["vendor", "both"])
+def test_repeated_page_headers_keep_the_open_group_for_its_subtotals(repeat):
+    schedule, committee, vendor, labels, row = HEAD.splitlines()
+    repeated = [schedule, " State Party"]
+    if repeat == "both":
+        repeated.append(committee)
+    repeated.extend([vendor, labels, row])
+    tail = """Total for Four Lions Media 25.00 4.00 29.00
+Total for Example House Committee 25.00 4.00 29.00
+Total of itemized 25.00 4.00 29.00"""
+    final = "\n".join([*repeated, tail])
+    assert [r.page for r in parse([COVER, HEAD, final]).rows] == [2, 3]
+    with pytest.raises(UnreadableSchedule, match="group subtotal"):
+        parse([COVER, HEAD, final.replace("25.00 4.00 29.00", "12.50 2.00 14.50", 1)])
+
+
+def test_repeated_support_page_heading_keeps_the_open_recipient():
+    support = """Schedule B2A - CAN Contributions to Candidates
+Affected Committee: Example House Committee (Registered Id: 19069)
+10/19/2026    Direct contribution    50.00   0.00    50.00"""
+    tail = "\nTotal 100.00 0.00 100.00\nTotal of itemized 100.00 0.00 100.00"
+    result = parse([COVER, support, support + tail, HEAD, TAIL])
+    assert result.support_state == "checked"
+    assert [r["page"] for r in result.support_rows] == [2, 3]
+
+
+def test_indented_page_footer_cannot_become_the_purchase_purpose():
+    page = (
+        HEAD + "\n              for the campaign\n                               2 of 4"
+    )
+    result = parse([COVER, page, TAIL])
+    assert result.rows[0].purpose == "Direct mail for the campaign"
+
+
+@pytest.mark.parametrize("missing", ["", "              Another Vendor\n"])
+def test_new_table_on_same_page_without_a_vendor_is_not_a_continuation(missing):
+    labels = HEAD.splitlines()[-2]
+    with pytest.raises(UnreadableSchedule):
+        parse([COVER, f"{HEAD}\n{missing}{labels}\n{TAIL}"])
+
+
+def test_registered_vendor_with_a_comma_subtotal_needs_both_checked_controls():
+    group = """Schedule B2B - CAN Approved Expenditures for Candidate Committees
+Affected Committee: Example House Committee (Registered Id: 19069)
+  Kent, MN 56553
+Vendor: Example House Committee (Registered Id: 19069)
+  Kent, MN 56553
+Date            Purpose of expenditure       Paid       Unpaid       Total
+04/14/2026      Contribution to local committee    400.00 0.00 400.00
+06/09/2026      Contribution to local committee    600.00 0.00 600.00
+Total for , 1,000.00 0.00 1,000.00
+
+Total for Example House Committee 1,000.00 0.00 1,000.00
+Total of itemized 1,000.00 0.00 1,000.00"""
+    rows = parse([COVER, group]).rows
+    assert [(r.candidate, r.vendor, r.total) for r in rows] == [
+        ("19069", "Example House Committee (Registered Id: 19069)", 400),
+        ("19069", "Example House Committee (Registered Id: 19069)", 600),
+    ]
+    for damaged in (
+        group.replace("Vendor: Example", "Vendor: Another"),
+        group.replace("Id: 19069)", "Id: 22222)", 1),
+        group.replace(
+            "Total for , 1,000.00 0.00 1,000.00", "Total for , 1.00 0.00 1.00"
+        ),
+        group.replace("Total for Example", "Total for Another"),
+        group.replace("Total for Example House Committee 1,000.00 0.00 1,000.00", ""),
+        group.replace("Total for Example", "Vendor: More\nTotal for Example"),
+    ):
+        with pytest.raises(UnreadableSchedule):
+            parse([COVER, damaged])

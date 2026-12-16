@@ -251,8 +251,12 @@ def test_throttle_sees_retry_after_before_any_error_body_is_downloaded():
     assert meter.requests == 1 and meter.bytes_read == 0
 
 
+@pytest.mark.parametrize(
+    "problem",
+    [KeyError, AttributeError, RecursionError, AssertionError, NotImplementedError],
+)
 def test_damaged_pdf_does_not_abort_other_party_years_and_only_it_is_retried(
-    finance_db, monkeypatch
+    finance_db, monkeypatch, problem
 ):
     from alethical.pipeline import party_approved_spending as reader
     from alethical.tests.test_party_approved_spending import COVER, HEAD, TAIL
@@ -285,7 +289,13 @@ def test_damaged_pdf_does_not_abort_other_party_years_and_only_it_is_retried(
     def pdf(stream):
         payer = stream.read().decode()
         if payer == "20003" and requested.count(payer) == 1:
-            raise KeyError("damaged private PDF dictionary")
+
+            def unreadable(**kwargs):
+                raise problem("damaged private PDF dictionary")
+
+            if problem is KeyError:
+                unreadable()
+            return SimpleNamespace(pages=[SimpleNamespace(extract_text=unreadable)])
         return SimpleNamespace(
             pages=[
                 SimpleNamespace(
