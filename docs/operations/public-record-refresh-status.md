@@ -142,7 +142,7 @@ See [actual check gaps](#measured-checks) and [how to measure delivery](#timing-
 
 | Record | Planned checks | Reader goal or limit | .com | .ai | What needs a person |
 | --- | --- | --- | --- | --- | --- |
-| [Bills](#bills) and [actions](#bill-actions) | 5 min during a mapped sitting and 14 days afterward. Newest regular session otherwise 15 min | 15 min while active. Older or undated corrections may need the full inventory | Bill list, history | Research, history | Disputed record or unmapped session. No summary required |
+| [Bills](#bills) and [actions](#bill-actions) | 5 min during a mapped sitting and 14 days afterward. 15 min outside that window for the newest regular session and for [early bills](#bills) in the next legislature | 15 min while active. Older or undated corrections may need the full inventory | Bill list, history | Research, history | Disputed record or unmapped session. No summary required |
 | [Roll calls](#roll-call-votes) | Changed bills plus hourly regular-session checks | 15 min while active is a goal. A missing official roll can take longer | Votes tab, some motions excluded | Vote detail | Conflicting lists or unverified session |
 | [Legislators and committees](#legislators-committees-and-the-roster) | Roster every 15 min, full check every 4 hours | 4 hours | Profiles and lookup | Profiles and lookup | Resolve incomplete or conflicting rosters |
 | [Sessions](#legislative-sessions) | Daily | New session needs matching official codes | Bill lists | Bill lists | Confirm new code and dates |
@@ -256,7 +256,7 @@ its own. A failed refresh of saved pages stays due even if collection succeeded.
 
 ### Live status
 
-This snapshot predates the faster notice and election checks. The 7-day period ends December 16, 2026 15:27 UTC. Start and last success are UTC month-day and time, even for checks before the week.
+This snapshot predates early bill checks and the faster notice and election checks. The 7-day period ends December 16, 2026 15:27 UTC. Start and last success are UTC month-day and time, even for checks before the week.
 “None” means no run marked successful in the retained history. The
 [feed issue](https://github.com/alethical-org/alethical/issues/2718) also counts
 a finished check that needs review as a complete check. It can still save data.
@@ -392,7 +392,7 @@ See [error monitoring](error-monitoring.md) and [the response steps](#who-respon
 | Record | What to check |
 | --- | --- |
 | Terms and roster | From January 4, 2027, verify all 201 seats before the 95th becomes current |
-| Bills | Check early filings separately before scheduled collection starts January 12, then confirm the active schedule and older bill links |
+| Bills | Confirm the early check sees both numbered lists. On January 12, verify the 5-minute action search, the full inventory and older bill links |
 | Votes | Check the official House session key and Senate journal before accepting a new term’s votes |
 | Sessions | The new session code is reviewed |
 | Campaign payments and totals | The year list extends to 2027 on its own; confirm 2027 rows appear |
@@ -538,11 +538,23 @@ checks start.
 
 ## Records
 
-“Check” names the job in the live status table above, which
-holds the last start and outcomes of each. Figures are from the production tables on
+“Check” names the job. The [dated snapshot](#current-state) includes only jobs active then. Figures are from the production tables on
 December 15, 2026 unless a row says otherwise.
 
 ### Bills
+
+**Before a new legislature opens**, we check both numbered lists every
+15 minutes for 30 days. A bill can appear before it has a dated action.
+The Revisor already offered both 2027 searches on December 16, 2026.
+Both returned 0 bills. A first empty list is acceptable through opening
+day only when both searches are readable and there are no earlier bills
+or pending work. If a bill goes missing or its official record belongs
+to another session, we hold the affected update and report the problem.
+
+**On opening day**, the 5-minute checks cover dated actions. An undated
+bill can wait for the next full pass, normally every 4 hours. Checks use
+Minnesota time. [Term changes](#switch-to-a-new-legislature) decide
+which legislature readers see first.
 
 | | |
 | --- | --- |
@@ -610,7 +622,7 @@ require review.
 | Official source | The [Revisor's bill search](https://www.revisor.mn.gov/bills/status_search.php) |
 | How often we check | Daily |
 | Stops for a person | A session code nobody has mapped. None is open today |
-| Year change | The 95th Legislature is registered as `0952027`. Check early filings separately from the January 12 opening day. Review new special sessions against the official calendar |
+| Year change | The 95th Legislature is registered as `0952027`. Its numbered list check is `bills-0952027`. The [early check](#bills) starts 30 days before the January 12 opening. Review new special sessions against the official calendar |
 | Check | `sessions` |
 
 ### Campaign payments
