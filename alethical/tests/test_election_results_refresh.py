@@ -23,7 +23,12 @@ command = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(command)
 
 WINDOW = refresh.ResultsWindow(
-    "201", date(2026, 11, 3), "general", False, date(2026, 12, 31)
+    "201",
+    date(2026, 11, 3),
+    "general",
+    False,
+    date(2026, 12, 31),
+    canvass_date=date(2026, 11, 19),
 )
 TODAY = date(2026, 11, 23)
 FILES = "https://electionresultsfiles.sos.mn.gov/20261103/"
@@ -545,3 +550,21 @@ def test_family_is_off_until_listed(monkeypatch):
     assert not record_refresh.enabled_job(record_refresh.ELECTION_RESULTS_JOB)
     monkeypatch.setenv("ALETHICAL_SOURCE_REFRESH_FAMILIES", '["elections"]')
     assert record_refresh.enabled_job(record_refresh.ELECTION_RESULTS_JOB)
+
+
+@pytest.mark.parametrize(
+    ("day", "interval"),
+    (
+        (date(2026, 11, 3), timedelta(minutes=15)),
+        (date(2026, 11, 5), timedelta(minutes=15)),
+        (date(2026, 11, 6), timedelta(hours=1)),
+        (date(2026, 11, 19), timedelta(hours=1)),
+        (date(2026, 11, 20), timedelta(days=1)),
+        (date(2026, 12, 31), timedelta(days=1)),
+    ),
+)
+def test_reviewed_canvass_date_sets_the_check_interval(day, interval):
+    (window,) = refresh.WINDOWS
+    assert window.canvass_date == date(2026, 11, 19)
+    assert window.check_interval(day) == interval
+    assert not window.active(date(2027, 1, 1))

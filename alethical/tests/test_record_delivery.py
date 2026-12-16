@@ -777,7 +777,25 @@ def test_roll_call_checks_include_individual_votes_and_both_sites(client):
     from alethical.db.session import get_db
 
     with get_session_factory()() as db:
-        bill = db.scalar(select(m.Bill).limit(1))
+        # Other tests may leave nonofficial keys in the database. A real
+        # bill key and an isolated newest event exercise both actual routes.
+        scope = delivery.current_legislature_scope(db)
+        source = db.scalar(
+            select(m.Bill).where(
+                m.Bill.session_id == scope.primary.id, m.Bill.file_type == "SF"
+            )
+        )
+        bill = m.Bill(
+            session_id=scope.primary.id,
+            chamber_id=source.chamber_id,
+            bill_key="94-2025-SF98763",
+            file_type="SF",
+            file_number=98763,
+            title="Vote check",
+        )
+        db.add(bill)
+        db.flush()
+        cutoff = datetime.now(UTC) + timedelta(days=1)
         ids = db.scalars(select(m.Legislator.id).limit(2)).all()
         event = m.VoteEvent(
             bill_id=bill.id,
@@ -785,6 +803,7 @@ def test_roll_call_checks_include_individual_votes_and_both_sites(client):
             yes_count=1,
             no_count=1,
             occurred_at=NOW,
+            updated_at=cutoff,
             motion_text="Test",
             records=[
                 m.VoteRecord(legislator_id=k, vote_value=v)
@@ -793,7 +812,8 @@ def test_roll_call_checks_include_individual_votes_and_both_sites(client):
         )
         db.add(event)
         db.flush()
-        checks = list(delivery.vote_probes(db, datetime.now(UTC) + timedelta(days=1)))
+        checks = list(delivery.vote_probes(db, cutoff))
+        assert checks[0].expected["id"] == str(event.id)
         client.app.dependency_overrides[get_db] = lambda: db
         try:
             _assert_roll_calls(client, checks)

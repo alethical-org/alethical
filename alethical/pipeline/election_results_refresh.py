@@ -1,4 +1,4 @@
-"""Daily check of official election returns during each election's counting window.
+"""Check official election returns during each election's counting window.
 
 Each run downloads the published generation's official files again into a new
 folder, prepares them with the existing offline importer and compares the result
@@ -26,7 +26,7 @@ import json
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -56,11 +56,14 @@ MAX_SOURCE_BYTES = 100_000_000
 
 @dataclass(frozen=True)
 class ResultsWindow:
-    """One election whose published returns are rechecked once a day.
+    """One election whose published returns are rechecked while it is counted.
 
     ``checks_until`` is the last Minnesota calendar day of automatic checks. It
     covers the county and state canvasses, certification and the recount period
     in which the Secretary of State amends the official files.
+
+    ``canvass_date`` is a reviewed setting, entered from the official canvass
+    notice and never computed. Unknown (``None``) keeps hourly checks to the end.
     """
 
     election_id: str
@@ -68,6 +71,7 @@ class ResultsWindow:
     stage: str
     include_local: bool
     checks_until: date
+    canvass_date: date | None = None
 
     @property
     def election_key(self) -> str:
@@ -76,13 +80,29 @@ class ResultsWindow:
     def active(self, today: date) -> bool:
         return self.election_date <= today <= self.checks_until
 
+    def check_interval(self, today: date) -> timedelta:
+        """Every 15 minutes through 2 days after the election, then hourly through
+        the reviewed canvass date (to the window's end when unknown), then daily."""
+        if today <= self.election_date + timedelta(days=2):
+            return timedelta(minutes=15)
+        if self.canvass_date is None or today <= self.canvass_date:
+            return timedelta(hours=1)
+        return timedelta(days=1)
+
 
 WINDOWS: tuple[ResultsWindow, ...] = (
     # The results home page says the State Canvassing Board met on Thursday,
     # November 19, 2026 to certify state and federal results, and that recounted
     # results amend the official files afterwards. December 31 leaves room for
     # recounts requested after that canvass.
-    ResultsWindow("201", date(2026, 11, 3), "general", True, date(2026, 12, 31)),
+    ResultsWindow(
+        "201",
+        date(2026, 11, 3),
+        "general",
+        True,
+        date(2026, 12, 31),
+        canvass_date=date(2026, 11, 19),
+    ),
 )
 
 
