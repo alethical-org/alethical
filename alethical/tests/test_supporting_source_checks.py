@@ -349,6 +349,99 @@ def test_even_year_regular_dates_are_reviewed_only_inside_the_window():
     assert odd_year.evidence["recorded_scopes"] == {"legislature": 2, "local": 2}
 
 
+RESULTS_STYLE_SPECIALS = b"""
+<h2>Upcoming Special Elections</h2>
+<p>The Office of the Secretary of State has been notified of the following special elections.</p>
+<h3>February 9, 2027</h3>
+<ul>
+<li>State House Districts 47A and 64A Special Election</li>
+<li>State Representative District 23B Special Election</li>
+<li>State Senator District 6 Special Primary</li>
+<li>Senate District 60 Special Election</li>
+<li>Minnesota House of Representatives District 12B Special Election</li>
+<li>United States Senator Special Election</li>
+<li>Special Election U.S. Representative Congressional District 7 (Vacancy)</li>
+<li>Special Election Lighthouse Township Supervisor (Vacancy)</li>
+<li>Special Election City of Columbus (Question)</li>
+</ul>
+<h2>Special Election Dates</h2>
+"""
+
+
+def test_results_style_labels_parse_with_the_right_scope_and_kind():
+    from alethical.pipeline.candidate_election_calendar import special_elections
+
+    parsed = {
+        item.label: (item.kind, item.scope)
+        for item in special_elections(RESULTS_STYLE_SPECIALS)
+    }
+    assert parsed == {
+        "State House Districts 47A and 64A Special Election": (
+            "special election",
+            "legislature",
+        ),
+        "State Representative District 23B Special Election": (
+            "special election",
+            "legislature",
+        ),
+        "State Senator District 6 Special Primary": ("special primary", "legislature"),
+        "Senate District 60 Special Election": ("special election", "legislature"),
+        "Minnesota House of Representatives District 12B Special Election": (
+            "special election",
+            "legislature",
+        ),
+        "United States Senator Special Election": ("special election", "federal"),
+        "Special Election U.S. Representative Congressional District 7 (Vacancy)": (
+            "special election",
+            "federal",
+        ),
+        "Special Election Lighthouse Township Supervisor (Vacancy)": (
+            "special election",
+            "local",
+        ),
+        "Special Election City of Columbus (Question)": ("ballot question", "local"),
+    }
+
+
+def test_results_style_legislature_labels_prompt_review():
+    def fetch(url):
+        return (
+            RESULTS_STYLE_SPECIALS
+            if url == checks.SPECIAL_CALENDAR_URL
+            else candidate_fetch(url)
+        )
+
+    _, _, special = checks.check_candidate_elections(
+        ELECTION, date(2026, 12, 15), fetch
+    )
+    assert special.status == "review_required"
+    assert special.evidence["recorded_scopes"] == {
+        "federal": 2,
+        "legislature": 5,
+        "local": 2,
+    }
+    assert len(special.evidence["review_elections"]) == 5
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Special Election Representative (Vacancy)",
+        "State Senator Special Election",
+        "Legislative Seat Special Election",
+    ],
+)
+def test_legislative_label_without_a_district_stops_the_check(label):
+    from alethical.pipeline.candidate_election_calendar import special_elections
+
+    body = SPECIAL_DATES.replace(
+        b"<li>Special Election House District 6A (Vacancy)</li>",
+        b"<li>" + label.encode() + b"</li>",
+    )
+    with pytest.raises(ValueError, match="legislative office"):
+        special_elections(body)
+
+
 @pytest.mark.parametrize(
     "bad_source", [checks.CALENDAR_URL, checks.SPECIAL_CALENDAR_URL]
 )
