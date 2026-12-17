@@ -283,7 +283,12 @@ def test_embedding_failure_rolls_back_canonical_bill_too(monkeypatch):
     source.close.assert_called_once()
 
 
-def test_discovery_splits_source_cap_and_finds_sparse_high_number(monkeypatch):
+@pytest.mark.parametrize(
+    ("code", "session", "year"), [("0942026", 94, 2025), ("0952027", 95, 2027)]
+)
+def test_discovery_splits_source_cap_and_finds_sparse_high_number(
+    monkeypatch, code, session, year
+):
     from alethical.pipeline import minnesota
 
     numbers = [*range(1, 501), 8001]
@@ -303,15 +308,15 @@ def test_discovery_splits_source_cap_and_finds_sparse_high_number(monkeypatch):
                 file_type="HF",
                 file_number=n,
                 description="Bill",
-                status_xml_uri=f"https://api.revisor.mn.gov/bills/v1/94/2025/0/HF/{n}/",
-                latest_text_html_uri=f"https://www.revisor.mn.gov/bills/94/2025/0/HF/{n}/latest/",
+                status_xml_uri=f"https://api.revisor.mn.gov/bills/v1/{session}/{year}/0/HF/{n}/",
+                latest_text_html_uri=f"https://www.revisor.mn.gov/bills/{session}/{year}/0/HF/{n}/latest/",
                 session_code=session_code,
             )
             for n in selected
         ]
 
     monkeypatch.setattr(minnesota, "discover_bill_range", discover)
-    rows = minnesota.discover_complete_session_bills(Mock(), session_code="0942026")
+    rows = minnesota.discover_complete_session_bills(Mock(), session_code=code)
     assert [row.file_number for row in rows] == numbers
     assert len(calls) < 30
 

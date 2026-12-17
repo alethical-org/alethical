@@ -146,6 +146,8 @@ const fields: Record<string, string> = {
   author_role: 'Role',
   bill_title: 'Bill',
   campaign_account: 'Campaign account',
+  filed_date: 'Filed',
+  period_end: 'Period end',
   itemized_amount: 'Itemized amount',
   total_giving: 'Total giving',
   cash: 'Cash',
@@ -327,6 +329,10 @@ const notes: Record<string, string[]> = {
 };
 /** Each Legislation tab explains only its own records; the service note lives on Legislators. */
 function aboutNotes(topic: string, tab: string): string[] | undefined {
+  if (topic === 'campaign-finance' && tab === 'filings')
+    return [
+      'Each report shows the latest edition on file. Reports without a filing date appear last when sorted by date.',
+    ];
   if (topic !== 'bills') return notes[topic];
   if (tab === 'authors')
     return [
@@ -393,6 +399,16 @@ function value(key: string, v: RecordRow['fields'][string]) {
 }
 
 function rowName(topic: string, tab: string, row: RecordRow) {
+  if (topic === 'campaign-finance' && tab === 'filings') {
+    const edition = row.fields.amendment_index;
+    return [
+      row.fields.filing_year,
+      row.title,
+      edition == null ? '' : Number(edition) === 0 ? 'as filed' : `Amendment ${edition}`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
   if (topic === 'campaign-finance' && tab === 'overview') return label(row.title);
   if (
     topic === 'pcr' &&
@@ -1471,6 +1487,7 @@ function ResearchRows({
       'rows_without_registration',
     ],
     votes: ['legislator', 'recorded_vote', 'motion', 'occurred_at', 'reported_result', 'yes', 'no'],
+    filings: ['committee', 'registration', 'period_end', 'filed_date'],
     expenditures: ['payer_registration', 'payment_date', 'amount', 'purpose_as_filed'],
     payments: ['payer_registration', 'payment_date', 'amount', 'purpose_as_filed'],
     'all-filings': ['station', 'uploaded', 'file_id', 'pdf'],

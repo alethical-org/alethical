@@ -1,7 +1,17 @@
 import { hrefFor } from '../routes';
 
+export const accounts = [
+  ['overview', 'Overview'],
+  ['candidate-committees', 'Candidate committees'],
+  ['pacs', 'PACs'],
+  ['party-units', 'Party units'],
+  ['contributions', 'Contributions'],
+  ['expenditures', 'Expenditures'],
+  ['filings', 'Filings'],
+];
 type Section = { value: string; label: string; path?: string };
 export const sections: Record<string, readonly Section[]> = {
+  'campaign-finance': accounts.map(([value, label]) => ({ value, label })),
   elections: [
     { value: 'overview', label: 'Overview' },
     { value: 'races-and-candidates', label: 'Races and candidates' },

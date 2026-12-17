@@ -569,6 +569,24 @@ def test_preopening_inventory_cannot_lose_bills_or_accept_a_different_session(
     from dataclasses import replace
 
     state, writes = setup(monkeypatch, 0)
+    controls_called = []
+
+    def control(_source, *, chamber, bill_range, session_code):
+        controls_called.append(chamber)
+        file_type = {"House": "HF", "Senate": "SF"}[chamber]
+        assert bill_range == "1-1" and session_code == "0942025"
+        return [
+            replace(
+                item(1),
+                chamber=chamber,
+                file_type=file_type,
+                status_xml_uri=(
+                    f"https://api.revisor.mn.gov/bills/v1/94/2025/0/{file_type}/1/"
+                ),
+            )
+        ]
+
+    monkeypatch.setattr(scheduled, "discover_bill_range", control, raising=False)
     opening = datetime(2027, 1, 12, 6, tzinfo=UTC)
     early = opening - timedelta(minutes=1)
     report = {}
@@ -586,15 +604,21 @@ def test_preopening_inventory_cannot_lose_bills_or_accept_a_different_session(
 
     assert check(early) == 0
     assert report["bills"] == 0 and not writes
+    assert report["session_code"] == "0952027"
+    assert report["known_bill_checks"] == ["94-2025-HF1", "94-2025-SF1"]
     assert check(opening) == 0
     with pytest.raises(RuntimeError, match="empty"):
         check(opening + timedelta(days=1))
     state["previous_inventory_keys"] = ["95-2027-HF1"]
-    with pytest.raises(RuntimeError):
+    with pytest.raises(
+        RuntimeError, match=r"0952027.*1 previously listed bills \(0 stored"
+    ):
         check(early)
     state.clear()
     monkeypatch.setattr(scheduled, "stored_bill_keys", lambda *_: {"95-2027-HF1"})
-    with pytest.raises(RuntimeError):
+    with pytest.raises(
+        RuntimeError, match=r"0952027.*1 previously listed bills \(1 stored"
+    ):
         check(early)
     monkeypatch.setattr(scheduled, "stored_bill_keys", lambda *_: set())
     record = replace(
@@ -621,3 +645,57 @@ def test_preopening_inventory_cannot_lose_bills_or_accept_a_different_session(
     assert check(early) == scheduled.CONTINUE
     assert received == [record]
     assert state["pending_votes"] == [record.bill_key]
+    assert controls_called == ["House", "Senate", "House", "Senate"]
+
+
+@pytest.mark.parametrize(
+    "failure", ["empty", "wrong session", "duplicate", "unreadable"]
+)
+def test_empty_preopening_inventory_needs_both_known_bill_checks(monkeypatch, failure):
+    from dataclasses import replace
+    from xml.etree.ElementTree import ParseError
+
+    _, writes = setup(monkeypatch, 0)
+    checks = []
+
+    def control(_source, *, chamber, bill_range, session_code):
+        checks.append((chamber, bill_range, session_code))
+        file_type = "HF" if chamber == "House" else "SF"
+        record = replace(
+            item(1),
+            chamber=chamber,
+            file_type=file_type,
+            status_xml_uri=f"https://api.revisor.mn.gov/bills/v1/94/2025/0/{file_type}/1/",
+        )
+        if chamber == "House":
+            return [record]
+        if failure == "unreadable":
+            raise ParseError("broken XML")
+        if failure == "wrong session":
+            return [
+                replace(
+                    record,
+                    status_xml_uri="https://api.revisor.mn.gov/bills/v1/94/2025/1/SF/1/",
+                )
+            ]
+        return [] if failure == "empty" else [record, record]
+
+    monkeypatch.setattr(scheduled, "discover_bill_range", control, raising=False)
+    report = {}
+    assert (
+        scheduled.run_chunk(
+            Mock(),
+            name="bills-0952027",
+            token="owned",
+            target="local",
+            session_code="0952027",
+            now=datetime(2027, 1, 11, tzinfo=UTC),
+            report=report,
+        )
+        == 1
+    )
+    assert report["status"] == "failed"
+    assert report["session_code"] == "0952027"
+    assert "94-2025-SF1" in report["stages"][0]["failed_checks"][0]
+    assert checks == [("House", "1-1", "0942025"), ("Senate", "1-1", "0942025")]
+    assert not writes

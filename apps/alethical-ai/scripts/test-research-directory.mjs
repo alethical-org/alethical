@@ -1121,3 +1121,172 @@ test('Committee officer source records stay together on a phone and desktop', as
     assert.equal(await card.getByRole('link').count(), 0);
   }
 });
+
+test('Incoming and Past Legislators remain separate from Current at phone and desktop widths', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  const incoming = JSON.parse(
+    await readFile(
+      new URL('../../../alethical/api/data/incoming_legislature_95.json', import.meta.url),
+    ),
+  );
+  const first = incoming.members[0];
+  const former = {
+    kind: 'legislator',
+    id: 'past-member',
+    slug: 'past-member',
+    name: 'Past Member',
+    service_status: 'former',
+    periods: [{ chamber: 'house', district: '12A', end_date: '2025-06-01' }],
+  };
+  await installBrowserAccount(page, origin);
+  let phase = 'scheduled';
+  await page.route('**/api/v1/legislator-rosters/incoming', (route) =>
+    route.fulfill({ json: { data: { ...incoming, status: phase } } }),
+  );
+  await page.route('**/api/v1/finance/people?**', (route) => {
+    const past = new URL(route.request().url()).searchParams.get('service') === 'former';
+    const rows = past ? [former] : [];
+    return route.fulfill({
+      json: {
+        data: {
+          version: 'aaaaaaaaaaaaaaaa',
+          rows,
+          total: rows.length,
+          limit: 10,
+          offset: 0,
+          type: 'legislators',
+          status_as_of: '2026-12-17',
+        },
+      },
+    });
+  });
+
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto(origin + '/legislators');
+    await page.getByRole('link', { name: 'Incoming Legislators' }).click();
+    await page.getByText('Scheduled to take office January 4, 2027', { exact: false }).waitFor();
+    const name = page.getByRole('link', { name: first.name, exact: true });
+    assert.equal(await name.getAttribute('href'), first.record_url);
+    const search = page.getByRole('searchbox', { name: 'Search incoming legislators by name' });
+    await search.fill(first.name);
+    assert.equal(await page.locator('.pp-roster-list li').count(), 1);
+    await search.fill('');
+    assert.equal(await page.locator('.pp-roster-list li').count(), 201);
+    await page.getByRole('link', { name: 'Past Legislators' }).click();
+    await page.getByRole('link', { name: /Past Member/ }).waitFor();
+    assert.equal(await name.count(), 0);
+    await page.getByRole('link', { name: 'Current Legislators' }).click();
+    assert.equal(
+      await page.getByRole('link', { name: 'Current Legislators' }).getAttribute('aria-current'),
+      'page',
+    );
+  }
+  phase = 'pending';
+  await page.reload();
+  const pending = page.getByText(
+    'The new term has begun. The current roster is pending verification.',
+  );
+  await pending.waitFor();
+  await page.getByRole('link', { name: 'Incoming Legislators' }).click();
+  await pending.waitFor();
+  assert.equal(
+    await page.getByText('Check Current Legislators for who is serving', { exact: false }).count(),
+    0,
+  );
+});
+
+test('Filings opens the selected edition and restores the campaign search', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  await installBrowserAccount(page, origin);
+  page.setDefaultTimeout(5000);
+  await page.route('**/api/v1/finance/investigations/account-research?**', (route) =>
+    route.fulfill({
+      json: { data: { source_version: 'held', rows: [], total: 0, more: false, year: 2026 } },
+    }),
+  );
+  await page.route('**/api/v1/finance/workspace/**', (route) =>
+    route.fulfill({ json: { data: { saved: false } } }),
+  );
+  await page.route('**/api/v1/finance/research/campaign-finance?**', (route) => {
+    const scope = Object.fromEntries(new URL(route.request().url()).searchParams);
+    const names = scope.sort === 'committee' ? ['Alpha', 'Beta'] : ['Beta', 'Alpha'];
+    return route.fulfill({
+      json: {
+        data: {
+          scope: { ...scope, topic: 'campaign-finance' },
+          source_version: 'held',
+          state: 'ready',
+          title: 'Campaign finance',
+          active_tab: 'filings',
+          tabs: [{ id: 'filings', label: 'Filings' }],
+          sort_options: [
+            { id: '', label: 'Newest filing first' },
+            { id: 'committee', label: 'Committee name A–Z' },
+          ],
+          findings: names.map((name) => ({
+            id: name,
+            title: 'Year-end report',
+            kind: 'record',
+            qualifications: [],
+            export_rows: {},
+            fields: {
+              committee: name,
+              filing_year: 2025,
+              registration: name === 'Alpha' ? '12345' : '12346',
+              period_end: '2025-12-31',
+              filed_date: name === 'Alpha' ? '2026-01-20' : '2026-01-23',
+              amendment_index: 1,
+            },
+            path:
+              '/money/committees/' +
+              (name === 'Alpha' ? '12345' : '12346') +
+              '?year=2025&report=17&report_snapshot=held',
+            citations: [
+              {
+                source: 'Board',
+                locator: 'Filing',
+                source_url: 'https://cfb.mn.gov/',
+                retrieved_at: '2026-12-16',
+              },
+            ],
+          })),
+          has_more: false,
+          total: 2,
+          gaps: [],
+        },
+      },
+    });
+  });
+  for (const width of [390, 820, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(origin + '/research/campaign-finance?tab=candidate-committees');
+    await page.getByRole('tab', { name: 'Filings' }).click();
+    const results = page.getByRole('main');
+    const first = results.getByRole('link', { name: /Year-end report/ }).first();
+    await first.waitFor();
+    assert.match(await first.getAttribute('href'), /12346\?/);
+    await page.getByRole('combobox', { name: /Sort by/ }).selectOption('committee');
+    await results.locator('a[href*="12345?"]').first().waitFor();
+    await page.waitForFunction(() =>
+      document.querySelector('main a[href*="report="]')?.href.includes('12345?'),
+    );
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+      false,
+    );
+    const from = new URL(page.url());
+    await first.press('Enter');
+    await page.waitForURL('**/money/committees/12345?**');
+    const params = new URL(page.url()).searchParams;
+    assert.equal(params.get('report_snapshot'), 'held');
+    assert.equal(params.get('report'), '17');
+    assert.equal(params.get('year'), '2025');
+    assert.equal(params.get('from'), from.pathname + from.search);
+    await page.goBack();
+    await results.locator('a[href*="12345?"]').first().waitFor();
+    await page.waitForFunction(() =>
+      document.querySelector('main a[href*="report="]')?.href.includes('12345?'),
+    );
+  }
+});

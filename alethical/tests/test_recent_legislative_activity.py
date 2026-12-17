@@ -1,0 +1,249 @@
+from datetime import UTC, date, datetime
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from alethical.api.routers.legislative_activity import router
+from alethical.api.services import legislative_activity as activity
+from alethical.db import models as m
+from alethical.pipeline.legislative_hearing_archive import (
+    ADAPTER,
+    Archive,
+    parse_recordings,
+    parse_senate_index,
+    record,
+)
+from alethical.tests.finance_fixtures import finance_api, finance_db  # noqa: F401
+
+
+def test_minnesota_day_and_invalid_custom_dates():
+    now = datetime(2026, 3, 12, 1, 30, tzinfo=UTC)
+    assert activity.date_range("today", None, None, now=now) == (date(2026, 3, 11),) * 2
+    assert (
+        activity.date_range("yesterday", None, None, now=now)
+        == (date(2026, 3, 10),) * 2
+    )
+    with pytest.raises(ValueError):
+        activity.date_range("custom", date(2026, 3, 11), date(2026, 3, 12), now=now)
+
+
+def test_senate_requires_a_dated_action_and_reads_hearing_date():
+    def row(number, hearing, action):
+        return (
+            "<tr>"
+            + "".join(
+                f"<td>{cell}</td>"
+                for cell in [
+                    number,
+                    "Author",
+                    "Description",
+                    "03/09/2026",
+                    hearing,
+                    action,
+                    "",
+                ]
+            )
+            + "</tr>"
+        )
+
+    html = (
+        "<!--startindex--><h2>Taxes</h2><p>2025-2026 Regular Session</p><table><tbody>"
+        + "".join(
+            [
+                row("SF 3826", "03/12/2026", "Laid over"),
+                row("SF 3827", "03/12/2026", ""),
+                row("SF 3828", "03/12/2026", "Hearing canceled"),
+                row("SF 3829", "", "Recommended to pass"),
+                row("SF 3830", "03/12/2026", "No action taken"),
+                row("SF 3831", "03/12/2026", "Heard; no action taken"),
+                row("SF 3832", "03/12/2024", "Heard; no action taken"),
+                row("SF 3833", "03/13/2026", "Recommended to pass"),
+            ]
+        )
+        + "</tbody></table>"
+    )
+
+    def parse(legislature: int):
+        return parse_senate_index(
+            html,
+            legislature=legislature,
+            code="1019",
+            name="Taxes",
+            source_url="https://www.senate.mn/index",
+            through=date(2026, 3, 12),
+        )
+
+    assert [(event[4], event[6]) for event in parse(94)] == [
+        (3826, "Laid over"),
+        (3831, "Heard; no action taken"),
+    ]
+    with pytest.raises(ValueError, match="different legislative session"):
+        parse(95)
+
+
+def test_house_requires_expected_session_and_past_recorded_chapter():
+    def recording(day, video_session, file, bill_session):
+        return (
+            '<b>House Taxes Committee</b><br /><font color="#0080FF">'
+            f'{day}</font> - <a href="https://www.house.mn.gov/hjvid/{video_session}/{file}">'
+            "Archive Video</a><br /><br />05:10 - "
+            '<a href="https://www.house.mn.gov/bills/billnum.asp?'
+            f'Billnumber=HF{file}&ls_year={bill_session}&session_year=2025&session_number=0">'
+            f"HF{file}</a><br />"
+        )
+
+    html = "".join(
+        [
+            recording("Wednesday, March 11 2026", 94, 1, 94),
+            recording("Thursday, March 12 2026", 94, 2, 94),
+            recording("Monday, March 11 2024", 94, 3, 94),
+            recording("Wednesday, March 11 2026", 93, 4, 94),
+            recording("Wednesday, March 11 2026", 94, 5, 93),
+        ]
+    )
+    assert [
+        event[4]
+        for event in parse_recordings(
+            html, legislature=94, code="94001", name="Taxes", through=date(2026, 3, 11)
+        )
+    ] == [1]
+
+
+def test_hearing_refresh_keeps_previous_evidence_and_ignores_report_timestamp(
+    finance_db,  # noqa: F811
+):
+    url = "https://www.senate.mn/committees/cmte_bill_index.php?ls=95&cmte_id=1019"
+    first = ["2027-01-20", "1019", "Taxes", "SF", 10, url, "Laid over"]
+    second = ["2027-01-21", "1019", "Taxes", "SF", 20, url, "Recommended to pass"]
+    record(finance_db, "senate", 95, [Archive("1019", url, "first source", [first])])
+    record(finance_db, "senate", 95, [Archive("1019", url, "partial source", [second])])
+    record(
+        finance_db,
+        "senate",
+        95,
+        [Archive("1019", url, "report timestamp changed", [second])],
+    )
+    assert [
+        row["file_number"]
+        for row in activity._hearing_events(
+            finance_db, date(2027, 1, 20), date(2027, 1, 21)
+        )
+    ] == [10, 20]
+    versions = finance_db.scalars(
+        select(m.SourceArtifact).where(m.SourceArtifact.adapter == ADAPTER)
+    ).all()
+    assert {row.metadata_json["conditional_body"] for row in versions} == {
+        "first source",
+        "partial source",
+    }
+    assert sum(row.is_current for row in versions) == 1
+
+    # An already-current historical snapshot can be healed without discarding
+    # either source page or creating a duplicate current copy of it.
+    next(row for row in versions if not row.is_current).is_current = True
+    record(finance_db, "senate", 95, [Archive("1019", url, "first source", [first])])
+    assert sum(row.is_current for row in versions) == 1
+    assert [
+        row["file_number"]
+        for row in activity._hearing_events(
+            finance_db, date(2027, 1, 20), date(2027, 1, 21)
+        )
+    ] == [10, 20]
+
+
+def test_signed_in_feed_pages_real_hearings_and_bill_actions(finance_api, finance_db):  # noqa: F811
+    db = finance_db
+    legislature = db.scalar(
+        select(m.LegislativeSession).where(
+            m.LegislativeSession.slug == "94-2025-regular"
+        )
+    )
+    house = db.scalar(select(m.Chamber).where(m.Chamber.slug == "house"))
+    senate = db.scalar(select(m.Chamber).where(m.Chamber.slug == "senate"))
+    bill = m.Bill(
+        session_id=legislature.id,
+        chamber_id=house.id,
+        bill_key="test-hf3826",
+        file_type="HF",
+        file_number=3826,
+        title="Test bill for source-date joins",
+    )
+    committee = m.Committee(
+        session_id=legislature.id,
+        chamber_id=house.id,
+        name="State Government Finance and Policy",
+        code="94020",
+    )
+    source = db.scalar(
+        select(m.SourceArtifact).where(m.SourceArtifact.source_url.like("https://%"))
+    )
+    db.add_all([bill, committee])
+    db.flush()
+    for number, chamber_id, committee_id, day, action_text in [
+        (1, house.id, None, 2, "Prefiled"),
+        (2, house.id, None, 4, "Introduction and first reading"),
+        (3, senate.id, None, 6, "Introduction and first reading"),
+        (4, house.id, committee.id, 16, "Committee report, to adopt and re-refer to"),
+        (5, house.id, None, 18, "Rule 12.10: report of votes in committee"),
+        (6, house.id, None, 19, "Motion to recall and re-refer, motion failed"),
+    ]:
+        db.add(
+            m.BillAction(
+                bill_id=bill.id,
+                chamber_id=chamber_id,
+                committee_id=committee_id,
+                source_artifact_id=source.id,
+                action_number=number,
+                action_at=datetime(2026, 3, day, tzinfo=UTC),
+                action_text=action_text,
+            )
+        )
+    db.flush()
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides.update(finance_api.app.dependency_overrides)
+    client = TestClient(app)
+    endpoint = "/finance/research/legislative-activity"
+    assert client.get(endpoint).status_code == 401
+    client.headers.update(finance_api.headers)
+    query = {"period": "custom", "start_date": "2026-03-01", "end_date": "2026-03-31"}
+    response = client.get(endpoint, params=query)
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    events = [item for item in data["events"] if item["bill_key"] == bill.bill_key]
+    assert {(item["kind"], item["date"]) for item in events} >= {
+        ("introduction", "2026-03-04"),
+        ("committee_movement", "2026-03-16"),
+        ("committee_hearing", "2026-03-11"),
+        ("committee_hearing", "2026-03-17"),
+        ("committee_hearing", "2026-03-25"),
+    }
+    assert "2026-03-02" not in {item["date"] for item in events}
+    assert "2026-03-06" not in {item["date"] for item in events}
+    assert "2026-03-18" not in {item["date"] for item in events}
+    assert "2026-03-19" not in {item["date"] for item in events}
+    assert [item["date"] for item in events] == sorted(
+        (item["date"] for item in events), reverse=True
+    )
+    picked = {
+        **query,
+        "committee": str(committee.id),
+        "chamber": "house",
+        "limit": 1,
+    }
+    first = client.get(endpoint, params=picked).json()["data"]
+    second = client.get(endpoint, params={**picked, "offset": 1}).json()["data"]
+    assert first["has_more"] is True
+    assert first["events"][0]["kind"] == "committee_hearing"
+    assert "hjvid/94/" in first["events"][0]["source_url"]
+    assert second["events"][0]["kind"] == "committee_movement"
+    assert second["has_more"] is False
+    assert (
+        client.get(endpoint, params={**picked, "topic": "Education"}).json()["data"][
+            "events"
+        ]
+        == []
+    )
+    assert client.get(endpoint, params={"period": "custom"}).status_code == 422

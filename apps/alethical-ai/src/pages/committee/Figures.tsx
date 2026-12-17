@@ -99,18 +99,45 @@ export function Figures({
   read,
   year,
   report,
+  unavailableYear,
+  snapshot,
   onReport,
   byKind,
 }: {
   read: Read<ReportFigures>;
   year: number;
   report: string;
+  unavailableYear?: boolean;
+  snapshot?: string;
   onReport: (value: string) => void;
   /** The committee-year's filed contribution lines, for the report they match. */
   byKind?: StatedByKind;
 }) {
   const data = read.data && read.data.year === year ? read.data : null;
   const held = data?.reports ?? [];
+  const changed = snapshot && snapshot !== data?.snapshot_id;
+  if (
+    unavailableYear ||
+    (data && report && (changed || !held.some((row) => String(row.record_number) === report)))
+  ) {
+    return (
+      <section aria-labelledby="cmt-official-h" className="f-card cmt-card cmt-official">
+        <h3 id="cmt-official-h" className="cmt-mono-label">
+          Totals from the filing
+        </h3>
+        <p>
+          {unavailableYear
+            ? 'The linked filing year is unavailable'
+            : changed
+              ? 'The filing list has changed. Choose a report from the current list.'
+              : 'This report is missing from the selected year'}
+        </p>
+        <button type="button" className="f-btn f-btn-secondary" onClick={() => onReport('')}>
+          Show current reports
+        </button>
+      </section>
+    );
+  }
   const options = held.map((row) => ({
     value: String(row.record_number),
     label: reportFigureLabel(row) ?? `Report ${row.record_number}`,

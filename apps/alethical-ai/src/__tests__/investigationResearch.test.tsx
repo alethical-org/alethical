@@ -1371,3 +1371,56 @@ it('distinguishes a source outage from no report for the selected year', async (
   expect(host.textContent).toContain('Couldn’t load reporting years');
   expect(host.textContent).not.toContain('No spending report held');
 });
+
+it('keeps the same campaign tabs and opens a specific filed report with the search return link', async () => {
+  const path = '/research/campaign-finance?tab=filings&q=Demuth&sort=committee';
+  const data = result('campaign-finance', 'filings');
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({
+        data: {
+          ...data,
+          title: 'Campaign finance',
+          sort_options: [
+            { id: '', label: 'Newest filing first' },
+            { id: 'committee', label: 'Committee name A–Z' },
+          ],
+          findings: [
+            {
+              ...data.findings[0],
+              title: 'Pre-General Report',
+              path: '/money/committees/19287?year=2026&report=1747&report_snapshot=v1',
+              fields: {
+                registration: '19287',
+                committee: 'Demuth',
+                filing_year: 2026,
+                filed_date: '2026-12-16',
+                period_end: '2026-10-19',
+                amendment_index: 1,
+              },
+            },
+          ],
+        },
+      }),
+    ),
+  );
+  await act(async () => {
+    navigate(path);
+    root.render(<ResearchTopic topic="campaign-finance" />);
+  });
+  await wait();
+  expect([...host.querySelectorAll('[role=tab]')].map((t) => t.textContent)).toEqual([
+    'Overview',
+    'Candidate committees',
+    'PACs',
+    'Party units',
+    'Contributions',
+    'Expenditures',
+    'Filings',
+  ]);
+  const link = host.querySelector<HTMLAnchorElement>('a[href*="report=1747"]')!;
+  expect(new URL(link.href).searchParams.get('from')).toBe(path);
+  expect(host.textContent).toContain('Amendment 1');
+  expect(host.textContent).toContain('Dec 16, 2026');
+});

@@ -560,6 +560,16 @@ December 15, 2026 unless a row says otherwise.
 
 ### Bills
 
+Before accepting a first empty inventory, check known HF 1 and SF 1 entries
+through the same Revisor search. A missing or mismatched control fails the
+run. This checks for a shared outage. An error confined to the new session
+can still look like an empty list.
+
+The [daily browser check](../../apps/frontend/scripts/check-bill-rollover.mjs)
+compares high-numbered bills in each chamber with public search, the detail
+page and the official record. This sample complements full inventory checks.
+See the [session checks](../implementation/session-records.md) for both sites.
+
 **Before a new legislature opens**, we check both numbered lists every
 15 minutes for 30 days. A bill can appear before it has a dated action.
 The [first successful automatic 2027 check](https://github.com/alethical-org/alethical/actions/runs/49850912141)
@@ -595,6 +605,9 @@ require review.
 
 ### Bill actions
 
+[Committee hearing evidence](legislative-activity.md) has a separate clock.
+A hearing and a later report can have different dates.
+
 | | |
 | --- | --- |
 | What we hold | 31,132 actions, the newest dated May 17, 2026 |
@@ -620,6 +633,9 @@ require review.
 | Check | `votes` |
 
 ### Legislators, committees and the roster
+
+The [incoming list](../product-onboarding/legislator-profile-guide.md) is a
+dated preview. The scheduled roster job still controls the change of office.
 
 | | |
 | --- | --- |

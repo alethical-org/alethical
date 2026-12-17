@@ -216,6 +216,16 @@ describe('addresses with no page behind them', () => {
 });
 
 describe('live URLs still resolve to themselves', () => {
+  it.each(['incoming', 'past'])('round-trips the %s legislator roster', (roster) => {
+    expect(targetFromPathname(`/legislators?roster=${roster}`)).toMatchObject({
+      kind: 'legislators',
+      params: { roster },
+    });
+    expect(pathForRoute({ name: 'Legislators', params: { roster } })).toBe(
+      `/legislators?roster=${roster}`,
+    );
+  });
+
   it('round-trips the 2 private email-link pages without keeping their secrets in navigation', () => {
     expect(
       targetFromPathname('/confirm?token_hash=private-confirmation&type=signup&pending=opaque'),

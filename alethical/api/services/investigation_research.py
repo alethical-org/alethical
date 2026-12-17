@@ -145,6 +145,11 @@ def tabs(topic):
 
 
 def sort_options(s):
+    if (s.topic, s.tab) == ("campaign-finance", "filings"):
+        return [
+            {"id": "", "label": "Newest filing first"},
+            {"id": "committee", "label": "Committee name A–Z"},
+        ]
     if s.topic == "media-buys" and s.tab == "all-filings":
         return [
             {"id": "", "label": "Newest upload first"},
@@ -827,8 +832,16 @@ def _register(db, s):
                 )
             )
         stmt = _search(stmt, s.q, cast(f.kind, String)).group_by(f.kind)
+    order = ("title", "key")
+    if s.tab == "filings":
+        # A scheduled cutoff never establishes a receipt date. Undated editions go last.
+        order = (
+            ("committee", "-filed_date", "key")
+            if s.sort == "committee"
+            else ("-filed_date", "committee", "key")
+        )
     return SourceList(
-        stmt, str(source.id), BOARD, BOARD_SITE, source.fetch_completed_at
+        stmt, str(source.id), BOARD, BOARD_SITE, source.fetch_completed_at, order=order
     )
 
 
@@ -1782,6 +1795,11 @@ def _record(s, src, row):
     exports = {}
     qualifications = []
     path = row.get("_path")
+    if path and (s.topic, s.tab) == ("campaign-finance", "filings"):
+        # Row numbers belong to a particular Board catalogue copy.
+        path += "?" + urlencode(
+            {"year": row["filing_year"], "report": key, "report_snapshot": version}
+        )
     if src.ranked_gifts is not None:
         period = {"year": s.year} if s.year else {}
         if row.get("person_id"):

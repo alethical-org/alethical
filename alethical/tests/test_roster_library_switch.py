@@ -18,6 +18,7 @@ from alethical.db.models import (
     Legislator,
     LegislatorServicePeriod,
     Sponsorship,
+    legislator_profile_stmt,
 )
 from alethical.db.session import get_engine
 from alethical.pipeline import legislative_refresh, roster_lrl, roster_pdf
@@ -300,10 +301,26 @@ def test_take_office_day_rehearsal(seed_database, monkeypatch):
                     Legislator.external_key.op("~")(r"\d+\s*$"),
                 )
             ).all()
-        assert len(sitting) >= 2, "the sample roster needs sitting members"
-        stays, leaves = sitting[0], sitting[1]
+        staying = [
+            next(row for row in sitting if row[1].value == name)
+            for name in ("house", "senate")
+        ]
+        leaves = next(row for row in sitting if row not in staying)
         keep = {}
-        for legislator, chamber_type, code in (stays,):
+        with session_for(None) as db:
+            prior_addresses = {
+                legislator.id: db.scalar(
+                    select(LegislatorServicePeriod.profile_url)
+                    .join(Chamber, Chamber.id == LegislatorServicePeriod.chamber_id)
+                    .where(
+                        LegislatorServicePeriod.legislator_id == legislator.id,
+                        LegislatorServicePeriod.is_current.is_(True),
+                        Chamber.chamber_type == chamber_type,
+                    )
+                )
+                for legislator, chamber_type, _ in staying
+            }
+        for legislator, chamber_type, code in staying:
             member_id = re.search(r"(\d+)\s*$", legislator.external_key).group(1)
             keep[(chamber_type.value, code)] = (
                 member_id,
@@ -406,15 +423,35 @@ def test_take_office_day_rehearsal(seed_database, monkeypatch):
             assert author_key == roster_lrl.LRL_RECORD_URL.format(leg_id=newcomer_id)
             assert db.get(Legislator, placeholder_id) is None
 
-            # A re-elected member keeps 1 record, its name and both periods.
-            stayed = db.get(Legislator, stays[0].id)
-            assert stayed.full_name == stays[0].full_name
-            periods = db.scalars(
-                select(LegislatorServicePeriod).where(
-                    LegislatorServicePeriod.legislator_id == stayed.id
+            # Re-elected House and Senate members keep 1 identity, both periods,
+            # their original slug and the official member profile they already use.
+            for prior, chamber_type, code in staying:
+                by_slug = (
+                    db.execute(legislator_profile_stmt(legislator_slug=prior.slug))
+                    .unique()
+                    .one()[0]
                 )
-            ).all()
-            assert {p.is_current for p in periods} == {True, False}
+                by_id = (
+                    db.execute(legislator_profile_stmt(legislator_id=prior.id))
+                    .unique()
+                    .one()[0]
+                )
+                assert by_slug.id == by_id.id == prior.id
+                assert by_id.full_name == prior.full_name
+                [serving] = by_id.service_periods
+                assert serving.chamber.chamber_type == chamber_type
+                assert serving.district.code == code
+                assert serving.profile_url == prior_addresses[prior.id]
+                periods = db.scalars(
+                    select(LegislatorServicePeriod).where(
+                        LegislatorServicePeriod.legislator_id == prior.id
+                    )
+                ).all()
+                assert {p.is_current for p in periods} == {True, False}
+                assert (
+                    next(p for p in periods if not p.is_current).profile_url
+                    == (prior_addresses[prior.id])
+                )
 
             # A departing member keeps their history and is no longer current.
             left = db.scalars(

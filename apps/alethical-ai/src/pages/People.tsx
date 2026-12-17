@@ -4,7 +4,12 @@ import { ResearchAreaHeader } from '../investigation/ResearchAreaHeader';
 import { RECORDS_CHANGED, useVersionedRead } from '../api/versionedRead';
 import { useEffect, useRef, type FormEvent } from 'react';
 import { currentChamber, legislatorDistrictLine } from '@alethical/shared/legislatorProfile';
-import { apiPath } from '../api/read';
+import { apiPath, useRead } from '../api/read';
+import {
+  PENDING_ROSTER_MESSAGE,
+  type IncomingLegislatorRoster,
+} from '@alethical/shared/legislatorRosterViews';
+import { IncomingLegislators } from './IncomingLegislators';
 import { Link, navigate, useLocation } from '../router';
 import { useLiveSearch } from '../search/useLiveSearch';
 import { safeFrom, withFrom } from '../returnContext';
@@ -255,6 +260,11 @@ export function People({
       : location.pathname === '/legislators'
         ? 'legislators'
         : '';
+  const incomingSelected =
+    directoryType === 'legislators' && location.searchParams.get('roster') === 'incoming';
+  const incoming = useRead<IncomingLegislatorRoster>(
+    directoryType === 'legislators' ? apiPath(['legislator-rosters', 'incoming']) : null,
+  );
   const type = directoryType || (TYPES.some((t) => t.value === state.type) ? state.type : 'all');
   const page = Math.max(1, Math.trunc(Number(state.page) || 1)),
     query = state.q.trim().slice(0, 200);
@@ -278,6 +288,11 @@ export function People({
       : SERVICE.some((s) => s.value === state.service)
         ? state.service
         : '';
+  const rosterPending = incoming.data?.status === 'pending';
+  const rosterBlocked =
+    directoryType === 'legislators' &&
+    service === 'current' &&
+    (rosterPending || incoming.pending || incoming.loading || incoming.failed || incoming.notFound);
   const scope = state.scope === 'past' ? 'past' : 'all';
   const year =
     /^\d{4}$/.test(state.year) && Number(state.year) >= 1900 && Number(state.year) <= 2200
@@ -292,23 +307,25 @@ export function People({
   const chamber =
     type === 'legislators' && ['house', 'senate'].includes(state.chamber) ? state.chamber : '';
   const read = useVersionedRead<PeoplePage>(
-    apiPath(['finance', 'people'], {
-      q: query,
-      type,
-      party,
-      office,
-      office_level: type === 'candidates' ? state.office_level : '',
-      office_group: type === 'candidates' ? state.office_group : '',
-      office_choice: type === 'candidates' ? state.office_choice : '',
-      place: type === 'candidates' ? state.place : '',
-      chamber,
-      service: type === 'legislators' ? service : '',
-      scope: type === 'candidates' ? scope : 'all',
-      year: type === 'candidates' ? year : '',
-      sort,
-      limit: PAGE_SIZE,
-      offset: (page - 1) * PAGE_SIZE,
-    }),
+    incomingSelected || rosterBlocked
+      ? null
+      : apiPath(['finance', 'people'], {
+          q: query,
+          type,
+          party,
+          office,
+          office_level: type === 'candidates' ? state.office_level : '',
+          office_group: type === 'candidates' ? state.office_group : '',
+          office_choice: type === 'candidates' ? state.office_choice : '',
+          place: type === 'candidates' ? state.place : '',
+          chamber,
+          service: type === 'legislators' ? service : '',
+          scope: type === 'candidates' ? scope : 'all',
+          year: type === 'candidates' ? year : '',
+          sort,
+          limit: PAGE_SIZE,
+          offset: (page - 1) * PAGE_SIZE,
+        }),
     { page, onRestart: () => setState({ page: '1' }) },
   );
   const data = read.data,
@@ -350,6 +367,64 @@ export function People({
         : '';
   const filterOptions = data?.type === type ? data : undefined;
   const electionYear = state.scope === 'past' ? 'past' : state.year;
+  const rosterNav = (
+    <nav aria-label="Legislator rosters" className="pp-roster-nav">
+      <Link
+        to="/legislators"
+        aria-current={!incomingSelected && service === 'current' ? 'page' : undefined}
+      >
+        Current Legislators
+      </Link>
+      {(incoming.data || incomingSelected) && (
+        <Link
+          to="/legislators?roster=incoming"
+          aria-current={incomingSelected ? 'page' : undefined}
+        >
+          Incoming Legislators
+        </Link>
+      )}
+      <Link
+        to="/legislators?service=former"
+        aria-current={!incomingSelected && service === 'former' ? 'page' : undefined}
+      >
+        Past Legislators
+      </Link>
+      <Link
+        to="/legislators?service=all"
+        aria-current={!incomingSelected && service === '' ? 'page' : undefined}
+      >
+        All Legislators
+      </Link>
+    </nav>
+  );
+  if (incomingSelected || rosterBlocked) {
+    return (
+      <main id="main" className="f-page f-directory-page pp-legislators">
+        <div className="f-content">
+          <ResearchAreaHeader topic="bills" active="legislators" query={() => ''} />
+          <h2 className="f-section-title">Legislators</h2>
+          {rosterNav}
+          {incoming.loading || incoming.pending ? (
+            <LoadingRows />
+          ) : incoming.failed || incoming.notFound ? (
+            <Refused onRetry={incoming.retry} retrying={incoming.pending}>
+              {incomingSelected
+                ? 'Couldn’t load incoming legislators'
+                : 'Couldn’t check the current roster'}
+            </Refused>
+          ) : rosterPending && !incomingSelected ? (
+            <p role="status">{PENDING_ROSTER_MESSAGE}</p>
+          ) : incoming.data ? (
+            <IncomingLegislators roster={incoming.data} />
+          ) : (
+            <p>
+              The incoming roster is now on <Link to="/legislators">Current Legislators</Link>
+            </p>
+          )}
+        </div>
+      </main>
+    );
+  }
   const Container = embeddedCandidates ? 'section' : 'main';
   return (
     <Container
@@ -373,6 +448,7 @@ export function People({
             <h2 className="f-section-title">
               {directoryType === 'legislators' ? 'Legislators' : 'Candidates'}
             </h2>
+            {directoryType === 'legislators' && rosterNav}
             {directoryType === 'legislators' && dayLabel(data?.status_as_of) && (
               <p className="pp-status-as-of">
                 Status as of {dayLabel(data?.status_as_of)}, from dated service records. An election
@@ -393,22 +469,9 @@ export function People({
             same person
           </p>
         )}
-        {(directoryType === 'legislators' ||
-          (directoryType === 'candidates' && filterOptions?.office_levels)) && (
+        {directoryType === 'candidates' && filterOptions?.office_levels && (
           <div className="pp-controls">
             {' '}
-            {directoryType === 'legislators' && (
-              <Chips
-                label="Service"
-                value={service}
-                options={[
-                  { value: 'current', label: 'Current' },
-                  { value: 'former', label: 'Former' },
-                  { value: '', label: 'All' },
-                ]}
-                onChange={(service) => setState({ service: service || 'all', page: '1' })}
-              />
-            )}
             {directoryType === 'candidates' && filterOptions?.office_levels && (
               <>
                 <Chips

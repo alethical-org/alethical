@@ -12,8 +12,9 @@ the ``campaign-completion`` job (``alethical/pipeline/record_refresh.py``). Each
 works out, from the published data alone, what is still owed, so nothing can be consumed
 by a run that copied old figures:
 
-1. **Lagging filer-years**: a regular report in the live snapshot ends later than the
-   period its stored summary covers. A termination report is listed with a December 31
+1. **Lagging filer-years**: a regular report with a filed edition in the live snapshot
+   ends later than the period its stored summary covers. A listing with no edition is
+   not evidence of a filing. A termination report is listed with a December 31
    cut-off, so a report's period is taken to end on the earliest of its cut-off, its
    filed date and the committee's termination date.
 2. **A small, bounded probe** of those filers' own summaries on the Board, sitting
@@ -94,6 +95,7 @@ reports AS (
     LEFT JOIN cf_filer t ON t.snapshot_id = r.snapshot_id
                         AND t.registration_number = r.registration_number
     WHERE NOT r.special_election AND r.cut_off_date IS NOT NULL
+      AND r.effective_amendment_index IS NOT NULL
       AND r.filing_year = ANY(:years)
 ),
 newest AS (
