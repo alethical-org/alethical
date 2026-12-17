@@ -98,6 +98,9 @@ jobs:
             done
             echo "$state" | jq .
             if jq -e "$passed" <<<"$state" >/dev/null; then
+              # An auto-merge left on from an earlier commit makes this request a
+              # silent no-op that never enters the queue, so clear it first.
+              gh pr merge --disable-auto "$PR_URL" 2>/dev/null || true
               gh pr merge --auto --match-head-commit "$HEAD_SHA" "$PR_URL"
               exit 0
             fi
