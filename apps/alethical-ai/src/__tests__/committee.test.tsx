@@ -714,6 +714,73 @@ describe('Committee page', () => {
     expect(text()).toContain('Signed: Jul 1, 2026 · Received by the Board: Jul 6, 2026');
   });
 
+  it('opens the exact lobbyist refund past the first 25 names and retains the expanded return link', async () => {
+    const from = '/lobbying/lobbyists/5013?year=2026&recipient=90001';
+    const query = new URLSearchParams({
+      tab: 'lobbyists',
+      year: '2026',
+      release_id: 'r1',
+      record_number: '98',
+      from,
+    });
+    const rows = [
+      ...Array.from({ length: 26 }, (_, i) =>
+        received('Donor ' + i, 'Lobbyist', '800', '2026-03-03', i + 1),
+      ),
+      received('Example, Jordan', 'Lobbyist', '500', '2026-04-01', 97),
+      received('Example, Jordan', 'Lobbyist', '-100', '2026-04-02', 98),
+    ];
+    await render(
+      '/money/committees/90001?' + query,
+      loadedAnswers({
+        '/committees/90001/payments?direction=received': {
+          status: 200,
+          body: page('reported', rows),
+        },
+      }),
+    );
+    const marked = container.querySelector('[data-jumped]');
+    expect(marked?.textContent).toContain('Apr 2, 2026');
+    expect(container.querySelectorAll('[data-jumped]')).toHaveLength(1);
+    expect(marked?.getAttribute('aria-current')).toBe('true');
+    await vi.waitFor(() => expect(document.activeElement).toBe(marked));
+    expect(container.querySelector('.f-back')?.getAttribute('href')).toBe(from);
+    const other = [...container.querySelectorAll('[role="tab"]')].find((t) =>
+      t.textContent?.includes('Individuals'),
+    ) as HTMLButtonElement;
+    await act(async () => other.click());
+    expect(window.location.search).not.toContain('record_number=');
+    expect(window.location.search).not.toContain('release_id=');
+    expect(container.querySelector('[data-jumped]')).toBeNull();
+    await act(async () => container.querySelector<HTMLAnchorElement>('.f-back')!.click());
+    expect(window.location.pathname + window.location.search).toBe(from);
+  });
+
+  it('locates a lobbyist gift recorded as an individual in the original file', async () => {
+    await render(
+      '/money/committees/90001?tab=lobbyists&year=2026&release_id=r1&record_number=11',
+      loadedAnswers(),
+    );
+    expect(container.querySelector('[data-jumped]')?.textContent).toContain('May 14, 2026');
+    expect(container.querySelector('.cmt-tab-row [aria-selected="true"]')?.textContent).toContain(
+      'Individuals',
+    );
+  });
+
+  it.each([
+    'year=2026&release_id=stale&record_number=11',
+    'year=2026&release_id=r1&record_number=11&record_number=12',
+    'year=2026&record_number=11',
+    'year=2026&release_id=r1&record_number=999',
+    'year=2026&release_id=r1&record_number=17',
+    'year=1900&release_id=r1&record_number=11',
+    'release_id=r1&record_number=11',
+  ])('never marks an unconfirmed payment for %s', async (query) => {
+    await render('/money/committees/90001?tab=lobbyists&' + query, loadedAnswers());
+    expect(container.querySelector('[data-jumped]')).toBeNull();
+    expect(text()).toContain('The linked payment could not be matched');
+  });
+
   it('jumps from a matched notice to its payment under Party units', async () => {
     await render('/money/committees/90001', loadedAnswers());
     expect(text()).toContain('Large-contribution notices');
