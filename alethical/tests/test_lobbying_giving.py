@@ -399,3 +399,57 @@ def test_late_itemization_mismatch_keeps_documented_subtotal():
     assert ranked["contributions"] is None
     assert ranked["partial_contributions"] == "125"
     assert ranked["recipients"][0]["partial_amount"] == "125"
+
+
+def test_identity_only_proof_adds_to_reconciled_rows_once_on_both_sites(
+    roster, giving_source, monkeypatch
+):
+    _, add = giving_source
+    add("444", 2024, "20", 300)
+    add(None, 2024, "20", 200)
+    proof = dict(status="agrees", row_numbers=[2])
+    evidence = dict(
+        id="identity-only",
+        checked_at=datetime.now(UTC),
+        recipients=[dict(registration_number="20", year=2024, donors={"444": proof})],
+    )
+    monkeypatch.setattr(giving, "active_evidence", lambda *args: evidence)
+    pair = lobbying.published_pair(roster)
+    for numbers in ([2], [1, 2]):
+        proof["row_numbers"] = numbers
+        directory = research.directory(roster, view="lobbyists", sort="contributions")
+        public = lobbying.lobbyists_page(
+            roster,
+            pair,
+            query="",
+            offset=0,
+            limit=1,
+            sort="donations_desc",
+            filing_scope=True,
+        )
+        profile = research.person_profile(roster, "444")["contributions"]
+        itemized = profile["recipients"][0]["payments"]
+        assert len(itemized) == 2
+        assert sum(Decimal(p["amount"]) for p in itemized) == 500
+        assert Decimal(directory["rows"][0]["contributions"]) == 500
+        assert Decimal(public["lobbyists"][0]["donation_amount"]) == 500
+        assert Decimal(profile["all_years"]["contributions"]) == 500
+    proof["row_numbers"] = [2]
+    evidence["withheld_recipients"] = [dict(registration_number="20", year=2024)]
+    assert (
+        research.directory(roster, view="lobbyists")["finance"]["eligible_count"] == 0
+    )
+
+
+def test_legacy_completed_year_preserves_source_year_for_prior_dated_receipt(
+    roster, giving_source
+):
+    _, add = giving_source
+    add("444", 2024, "20", 500, day=date(2023, 12, 1))
+    pair = lobbying.published_pair(roster)
+    legacy = giving.annual_donations(roster, pair.lobbyist_snapshot_id)
+    assert legacy.amounts["444", 2024] == 500
+    assert legacy.metadata["available_years"] == [2024]
+    assert (
+        research.directory(roster, view="lobbyists")["finance"]["eligible_count"] == 0
+    )

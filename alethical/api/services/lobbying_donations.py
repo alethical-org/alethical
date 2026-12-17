@@ -280,7 +280,10 @@ def annual_donations(
         and_(
             gifts.amount.is_not(None),
             gifts.recipient_reg_num.not_in(("", "0")),
+            # The completed-year API follows the filed source year even for
+            # an earlier payment. New filing-scope rankings require in-year dates.
             or_(
+                not include_current,
                 gifts.receipt_date.is_(None),
                 gifts.receipt_date >= func.make_date(gifts.year, 1, 1),
             ),
@@ -445,20 +448,23 @@ def annual_donations(
                         and values[number].receipt_type == "Contribution"
                         for number in row_numbers
                     )
-                    # A partial identity proof must never replace a larger set of
-                    # registration-matched rows, even when the dollar sums tie.
-                    and sum(bool(values[n].contrib_reg_num) for n in row_numbers)
-                    == held_counts.get(key, 0)
                 )
-                if not supported and key not in groups:
-                    unproved.add(key)
-                groups[key] = (
-                    sum((values[number].amount for number in row_numbers), Decimal(0))
-                    if supported
-                    else None
-                )
+                # A proof containing only missing-ID rows adds distinct payments
+                # to an independently reconciled group. A proof that claims any
+                # direct rows must cover every one, even if omitted rows net to 0.
+                amount = None
                 if supported:
-                    documented[key] = groups[key]
+                    direct = sum(bool(values[n].contrib_reg_num) for n in row_numbers)
+                    proven = sum((values[n].amount for n in row_numbers), Decimal(0))
+                    if direct == held_counts.get(key, 0):
+                        amount = proven
+                    elif direct == 0 and groups.get(key) is not None:
+                        amount = groups[key] + proven
+                if amount is None and key not in groups:
+                    unproved.add(key)
+                groups[key] = amount
+                if amount is not None:
+                    documented[key] = amount
         # Previously proved missing-ID rows remain known even when a newer report
         # cannot be read. Losing the proof must not publish a smaller partial amount.
         for unresolved in evidence.get("unresolved_donors", []):
