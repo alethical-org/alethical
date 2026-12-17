@@ -453,7 +453,12 @@ type RankedProfile = Omit<LobbyingLobbyist, 'contributions' | 'principals'> & {
       payments: Array<
         Pick<
           LobbyingContributionPayment,
-          'record_number' | 'amount' | 'received_on' | 'in_kind' | 'identity_basis' | 'excluded_date'
+          | 'record_number'
+          | 'amount'
+          | 'received_on'
+          | 'in_kind'
+          | 'identity_basis'
+          | 'excluded_date'
         > & {
           year: number;
           filing_url: string | null;

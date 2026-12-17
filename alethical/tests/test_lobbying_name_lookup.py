@@ -78,6 +78,7 @@ def test_person_words_and_registration_keep_one_source_number(roster, query, exp
         ("Chamb", ["444"]),
         ("Test Chamber", []),
         ("Minnesota Athletes", []),
+        ("MN Athletes", []),
         ("Cham_er", []),
     ],
 )

@@ -294,16 +294,14 @@ def client_filters(entity_id, client_type, industry):
 
 def principal_name_match(column, query):
     """Look within one filed name. Allow the same state abbreviation as Research."""
-    match = name_words_contain(column, query)
     expanded = re.sub(r"\bmn\b", "Minnesota", query, flags=re.I)
-    if expanded != query:
-        match = or_(match, name_words_contain(column, expanded))
-    short = re.sub(r"\bminnesota\b", "MN", query, flags=re.I)
-    if short != query:
-        # Only a standalone MN means Minnesota. Alumni contains those letters.
-        has_mn = func.lower(column).regexp_match(r"(^|[^a-z0-9_])mn([^a-z0-9_]|$)")
-        match = or_(match, and_(has_mn, name_words_contain(column, short)))
-    return match
+    short = re.sub(r"\bminnesota\b", "MN", expanded, flags=re.I)
+    match = name_words_contain(column, expanded)
+    if short == expanded:
+        return match
+    # Only a standalone MN means Minnesota. Alumni contains those letters.
+    has_mn = func.lower(column).regexp_match(r"(^|[^a-z0-9_])mn([^a-z0-9_]|$)")
+    return or_(match, and_(has_mn, name_words_contain(column, short)))
 
 
 def principal_search_page(db, pair, *, query, name_match, limit):

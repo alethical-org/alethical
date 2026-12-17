@@ -44,12 +44,11 @@ def _pair(db):
 def _matches(q, *names):
     if not q:
         return True
+    expanded = re.sub(r"\bmn\b", "Minnesota", q, flags=re.I)
+    if "minnesota" not in expanded.casefold():
+        return any(direct_text(q, name) for name in names if name)
     return any(
-        direct_text(q, name)
-        or direct_text(
-            re.sub(r"\bmn\b", "Minnesota", q, flags=re.I),
-            re.sub(r"\bmn\b", "Minnesota", name, flags=re.I),
-        )
+        direct_text(expanded, re.sub(r"\bmn\b", "Minnesota", name, flags=re.I))
         for name in names
         if name
     )
