@@ -355,7 +355,7 @@ export function SearchLegislatorsScreen() {
           <Pressable
             key={label}
             {...linkProps(routePath.legislators({ roster: mode }), () => showRoster(mode))}
-            accessibilityState={{ selected: rosterMode === mode }}
+            aria-current={rosterMode === mode ? 'page' : undefined}
             style={styles.rosterLink}
           >
             <Text style={[styles.rosterLinkText, rosterMode === mode && styles.rosterLinkSelected]}>
