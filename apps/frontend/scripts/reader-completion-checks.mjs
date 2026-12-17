@@ -219,6 +219,14 @@ export async function runReaderChecks(options) {
         page.getByRole('heading', { name: 'Search legislators', exact: true }),
       ).toBeVisible();
       if (fixture) {
+        await page.getByRole('link', { name: 'Incoming Legislators', exact: true }).click();
+        await expect(page.getByRole('link', { name: 'Patty Acomb', exact: true })).toHaveAttribute(
+          'href',
+          'https://www.lrl.mn.gov/legdb/fulldetail?id=15513',
+        );
+        await page.getByRole('link', { name: 'Past Legislators', exact: true }).click();
+        await expect(page.getByText('No legislators match your search')).toBeVisible();
+        await page.getByRole('link', { name: 'Current Legislators', exact: true }).click();
         const search = page.getByPlaceholder('Search by name', { exact: true });
         const jim = page.locator('a[href="/legislators/jim-abeler"]');
         for (const query of ['Jim Abeler', 'Abeler, Jim']) {

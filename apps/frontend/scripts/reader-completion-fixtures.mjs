@@ -13,6 +13,12 @@ export async function readerFixtures(options = {}) {
     data,
     page: { total: data.length, limit: 250, offset: 0, has_more: false },
   });
+  const incoming = JSON.parse(
+    await readFile(
+      new URL('../../../alethical/api/data/incoming_legislature_95.json', import.meta.url),
+      'utf8',
+    ),
+  );
   const endpoints = new Map([
     ['/api/v1/meta', { data: { data_as_of: '2026-07-14T19:38:30Z' } }],
     ['/api/v1/sessions', page([bill.session])],
@@ -21,6 +27,8 @@ export async function readerFixtures(options = {}) {
     ['/api/v1/bills/featured', { data: [billRow] }],
     [`/api/v1/bills/${bill.id}`, { data: billRow }],
     [`/api/v1/bills/${bill.id}/votes`, page([])],
+    ['/api/v1/legislator-rosters/incoming', { data: { ...incoming, status: 'scheduled' } }],
+    ['/api/v1/legislator-rosters/past', { data: { members: [], total: 0 } }],
     ['/api/v1/legislators', page([legislator])],
     [`/api/v1/legislators/${legislator.slug}`, { data: legislator }],
     [`/api/v1/legislators/${legislator.id}`, { data: legislator }],
