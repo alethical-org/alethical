@@ -461,7 +461,14 @@ export function ResearchTopic({ topic }: { topic: string }) {
   return <RecordTopic topic={topic} />;
 }
 
+// Keep restart revisions when a reader opens a record and returns. Read results
+// are still scoped and stored by useRead.
+const researchReadRevisions = new Map<string, number>();
+
 function RecordTopic({ topic }: { topic: string }) {
+  const [lastRestart, setLastRestart] = useState<{ topic: string; revision: number }>();
+  const readRevision =
+    lastRestart?.topic === topic ? lastRestart.revision : (researchReadRevisions.get(topic) ?? 0);
   const [state, set] = useAddressState(defaults);
   const location = useLocation(),
     position = location.pathname + location.search;
@@ -505,8 +512,9 @@ function RecordTopic({ topic }: { topic: string }) {
   const read = useRead<Result>(candidates || dated ? null : path, {
     sharePending: true,
     keepPrevious: true,
+    revision: readRevision,
   });
-  const actual = read.dataPath === path;
+  const actual = read.dataPath === path && !read.updating;
   const held = read.data?.scope.topic === topic ? read.data : null;
   const data = actual ? held : null,
     title = held?.title ?? topicBySlug[topic]?.name ?? 'Research',
@@ -704,7 +712,18 @@ function RecordTopic({ topic }: { topic: string }) {
       {readFailed && (
         <div role="alert">
           <p>{read.changed ? 'The source changed' : 'Couldn’t load the records'}</p>
-          <button className="f-btn" onClick={() => (read.changed ? next({}) : read.retry())}>
+          <button
+            className="f-btn"
+            onClick={() => {
+              if (read.changed) {
+                // The previous first page can still be cached under this address.
+                const revision = (researchReadRevisions.get(topic) ?? 0) + 1;
+                researchReadRevisions.set(topic, revision);
+                setLastRestart({ topic, revision });
+                next({});
+              } else read.retry();
+            }}
+          >
             Try again
           </button>
         </div>

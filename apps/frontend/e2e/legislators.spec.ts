@@ -104,7 +104,7 @@ test('a district survives switching rosters, including a link opened before sear
               name: 'Incoming Member',
               chamber: 'house',
               district_code: '01A',
-              record_url: 'https://www.lrl.mn.gov/legdb/',
+              record_url: 'https://www.lrl.mn.gov/legdb/fulldetail?id=1',
             },
           ],
         },
@@ -244,4 +244,29 @@ test('a roster lookup from the second page resets to page one without opening No
   await input.fill('1A');
   await expect(page).toHaveURL(/legislators\?q=1A$/, { timeout: 3000 });
   await expect(page.getByText('Test 01', { exact: true })).toBeVisible();
+});
+
+test('a damaged Past roster offers retry instead of rendering invalid rows', async ({ page }) => {
+  let row: unknown = null;
+  await page.route('**/api/v1/legislator-rosters/past?**', (route) =>
+    route.fulfill({ json: { data: { total: 1, members: [row] } } }),
+  );
+  await page.goto('/legislators?roster=past');
+  const retry = page.getByRole('button', { name: 'Try again' });
+  await expect(retry).toBeVisible({ timeout: 4000 });
+  await expect(page.getByText('No legislators match your search')).toHaveCount(0);
+  row = {
+    id: '1',
+    name: 'Past Member',
+    slug: 'past-member',
+    district: '06',
+    chamber: 'senate',
+    start_date: null,
+    end_date: '2025-05-05',
+  };
+  await retry.click();
+  await expect(page.getByRole('link', { name: 'Past Member' })).toHaveAttribute(
+    'href',
+    '/legislators/past-member',
+  );
 });

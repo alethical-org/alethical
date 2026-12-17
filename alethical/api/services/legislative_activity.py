@@ -40,7 +40,7 @@ from alethical.db.models import (
     SessionType,
     SourceArtifact,
 )
-from alethical.pipeline.legislative_hearing_archive import ADAPTER
+from alethical.pipeline.legislative_hearing_archive import ADAPTER, REGULAR_YEARS
 
 MINNESOTA_TIME = ZoneInfo("America/Chicago")
 HEARING_DATA = Path(__file__).parents[1] / "data"
@@ -95,6 +95,39 @@ def held_hearings() -> tuple[dict, ...]:
     return tuple(records)
 
 
+def _valid_hearing(row, chamber: str, legislature: int, code: str) -> bool:
+    """Validate a whole committee copy before it can replace any earlier date."""
+    if not isinstance(row, list) or len(row) != 7:
+        return False
+    day, committee, name, kind, number, link, detail = row
+    if (
+        committee != code
+        or not all(isinstance(s, str) and s.strip() for s in (day, name, link, detail))
+        or kind not in ("HF", "SF")
+        or type(number) is not int
+        or not 1 <= number <= 99_999
+    ):
+        return False
+    try:
+        parsed = date.fromisoformat(day)
+        first, last = REGULAR_YEARS[legislature]
+    except (ValueError, KeyError):
+        return False
+    if parsed.isoformat() != day or not first <= parsed.year <= last:
+        return False
+    if chamber == "house":
+        return (
+            re.fullmatch(
+                rf"https://www\.house\.(?:leg\.state\.mn\.us|mn\.gov)/hjvid/{legislature}/[0-9]+",
+                link,
+            )
+            is not None
+        )
+    return link == (
+        f"https://www.senate.mn/committees/cmte_bill_index.php?ls={legislature}&cmte_id={code}"
+    )
+
+
 def _hearing_events(db: Session, start: date, end: date) -> list[dict]:
     first, last = start.isoformat(), end.isoformat()
     artifacts = (
@@ -121,17 +154,13 @@ def _hearing_events(db: Session, start: date, end: date) -> list[dict]:
         if not match or match.groups()[:2] != (source_chamber, session):
             continue
         code = match[3]
-        if not isinstance(events, list) or any(
-            not isinstance(row, list)
-            or len(row) != 7
-            or row[1] != code
-            or not isinstance(row[0], str)
-            for row in events
-        ):
-            continue
         # A verified replacement (even an empty one) owns the whole committee,
         # not just the dates that survived the reader's filter.
         legislature = int(session)
+        if not isinstance(events, list) or any(
+            not _valid_hearing(row, source_chamber, legislature, code) for row in events
+        ):
+            continue
         replaced.add((source_chamber, legislature, code))
         for row in events:
             if first <= row[0] <= last:

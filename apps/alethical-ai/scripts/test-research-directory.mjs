@@ -1630,3 +1630,105 @@ test('Recent activity starts on page one when Minnesota rolls into a new day', a
   assert.ok(reads.length > 0);
   assert.ok(reads.every((filters) => !filters.has('offset') && filters.get('chamber') === 'house'));
 });
+
+test('Filings restart fetches a fresh first page when the published source changes', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  await installBrowserAccount(page, origin);
+  page.setDefaultTimeout(3500);
+  let version = 'first-release';
+  const reads = [];
+  await page.route('**/api/v1/finance/research/campaign-finance?**', (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const offset = Number(query.get('offset'));
+    const pinned = query.get('version');
+    reads.push({ offset, pinned, version });
+    if (pinned && pinned !== version) {
+      return route.fulfill({
+        status: 409,
+        json: { type: 'https://api.alethical.com/problems/records-changed' },
+      });
+    }
+    return route.fulfill({
+      json: {
+        data: {
+          scope: { topic: 'campaign-finance', tab: 'filings' },
+          source_version: version,
+          state: 'ready',
+          title: 'Campaign finance',
+          active_tab: 'filings',
+          tabs: [{ id: 'filings', label: 'Filings' }],
+          findings: [
+            {
+              id: String(offset),
+              title: (offset ? 'Page 2' : 'Page 1') + ' filing from ' + version,
+              kind: 'record',
+              qualifications: [],
+              export_rows: {},
+              fields: { filing_year: 2025 },
+              path: '/money/committees/12345?year=2025&report=17&report_snapshot=' + version,
+              citations: [
+                { source: 'Board', locator: 'Filing', source_url: 'https://cfb.mn.gov/' },
+              ],
+            },
+          ],
+          has_more: offset < 50,
+          total: 51,
+          gaps: [],
+        },
+      },
+    });
+  });
+  const initial = origin + '/research/campaign-finance?tab=filings&year=2025&sort=committee';
+  await page.goto(initial);
+  await page
+    .getByRole('link', { name: '2025 · Page 1 filing from first-release', exact: true })
+    .waitFor();
+  version = 'second-release';
+  const next = page.getByRole('button', { name: 'Next', exact: true });
+  await next.click();
+  await page.getByText('The source changed', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  await page.waitForURL(initial);
+  const refreshed = page.getByRole('link', {
+    name: '2025 · Page 1 filing from second-release',
+    exact: true,
+  });
+  await refreshed.click();
+  await page.waitForURL('**/money/committees/12345?**');
+  await page.goBack();
+  await page.waitForURL(initial);
+  await refreshed.waitFor();
+  await next.click();
+  await page
+    .getByRole('link', { name: '2025 · Page 2 filing from second-release', exact: true })
+    .waitFor();
+  assert.deepEqual(reads.slice(-3), [
+    { offset: 25, pinned: 'first-release', version: 'second-release' },
+    { offset: 0, pinned: null, version: 'second-release' },
+    { offset: 25, pinned: 'second-release', version: 'second-release' },
+  ]);
+
+  version = 'third-release';
+  await next.click();
+  await page.getByText('The source changed', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  await page.waitForURL(initial);
+  const newest = page.getByRole('link', {
+    name: '2025 · Page 1 filing from third-release',
+    exact: true,
+  });
+  await newest.click();
+  await page.waitForURL('**/money/committees/12345?**');
+  await page.goBack();
+  await page.waitForURL(initial);
+  await newest.waitFor();
+  await next.click();
+  await page
+    .getByRole('link', { name: '2025 · Page 2 filing from third-release', exact: true })
+    .waitFor();
+  assert.deepEqual(reads.slice(-3), [
+    { offset: 50, pinned: 'second-release', version: 'third-release' },
+    { offset: 0, pinned: null, version: 'third-release' },
+    { offset: 25, pinned: 'third-release', version: 'third-release' },
+  ]);
+});

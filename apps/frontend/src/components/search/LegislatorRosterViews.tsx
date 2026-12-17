@@ -11,6 +11,7 @@ import {
   rosterSeat,
   type IncomingLegislatorRoster,
 } from '../../lib/legislatorRosterViews';
+import { isISODate } from '../../lib/shortPostCalculations';
 import { linkProps, routePath } from '../../navigation/links';
 import { theme as t } from '../../theme/tokens';
 import { Pagination, ResultsHeader } from './searchPieces';
@@ -25,6 +26,26 @@ interface PastLegislator {
   district: string;
   start_date: string | null;
   end_date: string | null;
+}
+
+function readablePastMember(member: PastLegislator) {
+  return (
+    member &&
+    typeof member.id === 'string' &&
+    member.id.trim() &&
+    typeof member.slug === 'string' &&
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(member.slug) &&
+    typeof member.name === 'string' &&
+    member.name.trim() &&
+    (member.chamber === 'house' || member.chamber === 'senate') &&
+    typeof member.district === 'string' &&
+    member.district.trim() &&
+    (member.start_date == null ||
+      (typeof member.start_date === 'string' && isISODate(member.start_date))) &&
+    (member.end_date == null ||
+      (typeof member.end_date === 'string' && isISODate(member.end_date))) &&
+    !('record_url' in member)
+  );
 }
 
 export function useIncomingLegislatorRoster() {
@@ -104,6 +125,8 @@ export function LegislatorRosterViews({
       ).data;
       if (
         !Array.isArray(result?.members) ||
+        !result.members.every(readablePastMember) ||
+        new Set(result.members.map((member) => member.id)).size !== result.members.length ||
         !Number.isSafeInteger(result.total) ||
         result.total < 0 ||
         result.members.length !==
@@ -149,6 +172,9 @@ export function LegislatorRosterViews({
   const members =
     mode === 'incoming' ? matching.slice(first, first + PAGE_SIZE) : (shownPast?.members ?? []);
 
+  if (mode === 'incoming' && roster?.status === 'pending' && !roster.members.length) {
+    return <Text accessibilityLiveRegion="polite">{PENDING_ROSTER_MESSAGE}</Text>;
+  }
   if (mode === 'incoming' && !roster && !read.isPending) {
     return (
       <Pressable {...linkProps(currentHref, onCurrent)} style={styles.item}>

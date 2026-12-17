@@ -171,7 +171,7 @@ describe('People', () => {
       name: 'New Member',
       chamber: 'house',
       district_code: '01A',
-      record_url: 'https://www.lrl.mn.gov/legdb/',
+      record_url: 'https://www.lrl.mn.gov/legdb/fulldetail?id=1',
     };
     await render('/legislators?roster=incoming&q=12A', (url) =>
       url.includes('/legislator-rosters/incoming')
@@ -179,7 +179,7 @@ describe('People', () => {
             term_start: '2027-01-04',
             status: 'scheduled',
             checked_on: '2026-12-17',
-            source_url: member.record_url,
+            source_url: 'https://www.lrl.mn.gov/legdb/',
             members: [member],
           })
         : loaded(url),
@@ -239,6 +239,22 @@ describe('People', () => {
     expect(text()).not.toContain('Previous results are shown');
   });
 
+  it('never treats an empty scheduled roster as a completed search', async () => {
+    await render('/legislators?roster=incoming', () =>
+      json({
+        session: '95-2027-regular',
+        term_start: '2027-01-04',
+        status: 'scheduled',
+        checked_on: '2026-12-17',
+        source_url: 'https://www.lrl.mn.gov/legdb/',
+        members: [],
+      }),
+    );
+    expect(text()).toContain('Couldn’t load incoming legislators');
+    expect(text()).not.toContain('0 legislators');
+    expect(button('Try again')).toBeTruthy();
+  });
+
   it('treats an unreadable handover as a retryable error, never as permission to show Current', async () => {
     await render('/legislators', (url) =>
       url.includes('/legislator-rosters/incoming') ? json({ members: [] }) : loaded(url),
@@ -287,6 +303,7 @@ describe('People', () => {
     await settle();
     expect(text()).toContain(notice);
     expect(text()).not.toContain('Check Current Legislators for who is serving');
+    expect(text()).not.toContain('0 legislators');
   });
 
   it('hides the incoming entry after the official roster becomes current', async () => {

@@ -474,3 +474,48 @@ def test_only_accepted_bill_actions_appear_after_a_correction(finance_db):  # no
     run.stats = {"action_source_id": str(empty.id)}
     db.flush()
     assert reported().isdisjoint({first, withdrawn})
+
+
+def test_bad_hearing_detail_cannot_displace_real_evidence(finance_db):  # noqa: F811
+    db = finance_db
+    day = date(2026, 3, 25)
+    url = "https://www.house.mn.gov/htv/archivesCOMM.asp?comm=94018&ls_year=94"
+    record(db, "house", 94, [Archive("94018", url, "copy", [])])
+    saved = db.scalar(
+        select(m.SourceArtifact).where(m.SourceArtifact.adapter == ADAPTER)
+    )
+    event = [
+        "2026-03-25",
+        "94018",
+        "Taxes",
+        "HF",
+        1,
+        "https://www.house.mn.gov/hjvid/94/34",
+        "01:00",
+    ]
+    for index, value in [
+        (0, "2026-02-30"),
+        (0, "2028-03-25"),
+        (2, {}),
+        (3, "XX"),
+        (4, "1"),
+        (4, 0),
+        (5, "https://example.org/"),
+        (6, []),
+    ]:
+        broken = event.copy()
+        broken[index] = value
+        saved.metadata_json = {**saved.metadata_json, "events": [broken]}
+        db.flush()
+        held = activity._hearing_events(db, day, day)
+        assert any(
+            r["committee_code"] == "94018" and r["file_number"] == 3826 for r in held
+        )
+    # A real, well-formed replacement can still correct the original.
+    saved.metadata_json = {**saved.metadata_json, "events": [event]}
+    db.flush()
+    assert [
+        r["file_number"]
+        for r in activity._hearing_events(db, day, day)
+        if r["committee_code"] == "94018"
+    ] == [1]

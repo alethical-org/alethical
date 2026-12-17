@@ -28,28 +28,45 @@ export interface IncomingLegislatorRoster {
 // interpret a broken preview as clearance to show the current roster.
 export function readableIncomingRoster(roster: IncomingLegislatorRoster | null): boolean {
   if (roster === null) return true;
-  const libraryLink = (value: string) =>
-    typeof value === 'string' && value.startsWith('https://www.lrl.mn.gov/legdb/');
-  return Boolean(
-    roster &&
-    (roster.status === 'scheduled' || roster.status === 'pending') &&
-    isISODate(roster.checked_on) &&
-    isISODate(roster.term_start) &&
-    libraryLink(roster.source_url) &&
-    Array.isArray(roster.members) &&
-    roster.members.every(
-      (member) =>
-        member &&
-        typeof member.member_id === 'string' &&
-        typeof member.name === 'string' &&
-        member.name.trim() &&
-        (member.chamber === 'house' || member.chamber === 'senate') &&
-        typeof member.district_code === 'string' &&
-        member.district_code &&
-        (member.party == null || typeof member.party === 'string') &&
-        libraryLink(member.record_url),
-    ),
-  );
+  if (
+    !roster ||
+    (roster.status !== 'scheduled' && roster.status !== 'pending') ||
+    !isISODate(roster.checked_on) ||
+    !isISODate(roster.term_start) ||
+    typeof roster.source_url !== 'string' ||
+    !/^https:\/\/www\.lrl\.mn\.gov\/legdb\/(?:results(?:\?[^#\s]+)?)?$/.test(roster.source_url) ||
+    !Array.isArray(roster.members) ||
+    (roster.status === 'scheduled' && !roster.members.length)
+  )
+    return false;
+
+  const ids = new Set<string>();
+  const seats = new Set<string>();
+  for (const member of roster.members) {
+    if (
+      !member ||
+      typeof member.member_id !== 'string' ||
+      !/^\d+$/.test(member.member_id) ||
+      member.record_url !== `https://www.lrl.mn.gov/legdb/fulldetail?id=${member.member_id}` ||
+      typeof member.name !== 'string' ||
+      !member.name.trim() ||
+      (member.party != null && typeof member.party !== 'string') ||
+      (member.chamber !== 'house' && member.chamber !== 'senate') ||
+      typeof member.district_code !== 'string'
+    )
+      return false;
+    const seat = member.district_code.replace(/^0/, '').toUpperCase();
+    if (
+      !/^(?:[1-9]|[1-5]\d|6[0-7])[AB]?$/.test(seat) ||
+      (member.chamber === 'house') !== /[AB]$/.test(seat) ||
+      ids.has(member.member_id) ||
+      seats.has(seat)
+    )
+      return false;
+    ids.add(member.member_id);
+    seats.add(seat);
+  }
+  return true;
 }
 
 export const PENDING_ROSTER_MESSAGE =

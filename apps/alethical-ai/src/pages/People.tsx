@@ -428,7 +428,7 @@ export function People({
                 ? 'Couldn’t load incoming legislators'
                 : 'Couldn’t check the current roster'}
             </Refused>
-          ) : rosterPending && !incomingSelected ? (
+          ) : rosterPending && (!incomingSelected || !incoming.data?.members.length) ? (
             <p role="status">{PENDING_ROSTER_MESSAGE}</p>
           ) : incoming.data ? (
             <IncomingLegislators roster={incoming.data} search={typed} onSearch={applySearch} />
