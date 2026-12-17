@@ -116,7 +116,12 @@ export function principalsNote(_copiedAt: string | null, _latestYear: number | n
 }
 
 export type PrincipalDirectoryRow = LobbyingPrincipalsPage['principals'][number] & {
-  classification?: { type: string; industry: string | null; basis: string; source: string } | null;
+  classification?: {
+    type: string;
+    industry: string | null;
+    basis: string;
+    source: string;
+  } | null;
   spending_year?: number | null;
   total_spent?: string | null;
   spending_state?: 'reported' | 'not_reported' | 'ambiguous';
@@ -835,7 +840,11 @@ export function Lobbying(_props: { match: RouteMatch }) {
                   value={address.ctype}
                   onChange={(e) =>
                     setAddress(
-                      { ctype: e.target.value, page: '1', principalsSearchPage: '1' },
+                      {
+                        ctype: e.target.value,
+                        page: '1',
+                        principalsSearchPage: '1',
+                      },
                       { replace: false },
                     )
                   }
@@ -854,7 +863,11 @@ export function Lobbying(_props: { match: RouteMatch }) {
                   value={address.ind}
                   onChange={(e) =>
                     setAddress(
-                      { ind: e.target.value, page: '1', principalsSearchPage: '1' },
+                      {
+                        ind: e.target.value,
+                        page: '1',
+                        principalsSearchPage: '1',
+                      },
                       { replace: false },
                     )
                   }
@@ -869,7 +882,12 @@ export function Lobbying(_props: { match: RouteMatch }) {
                 <button
                   className="f-btn f-btn-secondary"
                   onClick={() =>
-                    setAddress({ ctype: '', ind: '', page: '1', principalsSearchPage: '1' })
+                    setAddress({
+                      ctype: '',
+                      ind: '',
+                      page: '1',
+                      principalsSearchPage: '1',
+                    })
                   }
                 >
                   Clear client filters
@@ -891,7 +909,13 @@ export function Lobbying(_props: { match: RouteMatch }) {
                   value={dated ? address.role : ''}
                   onChange={(e) =>
                     setAddress(
-                      { tab: 'lobbyists', view: '', role: e.target.value, firm: '', page: '1' },
+                      {
+                        tab: 'lobbyists',
+                        view: '',
+                        role: e.target.value,
+                        firm: '',
+                        page: '1',
+                      },
                       { replace: false },
                     )
                   }
@@ -1014,7 +1038,14 @@ export function LobbyingEntry({ match }: { match: RouteMatch }) {
   const simple = [...p.keys()].every((key) =>
     ['tab', 'q', 'role', 'firm', 'ctype', 'ind', 'from'].includes(key),
   );
-  const client = p.get('tab') === 'principals';
+  const client = [
+    'principals',
+    'clients',
+    'clients-and-organizations',
+    'lobbying-associations',
+    'spending',
+    'reported-spending',
+  ].includes(p.get('tab') ?? '');
   const role = p.get('role');
   const target = simple
     ? withFrom(
@@ -1022,7 +1053,11 @@ export function LobbyingEntry({ match }: { match: RouteMatch }) {
           'research-topic',
           { topic: 'lobbying' },
           {
-            tab: client ? 'clients-and-organizations' : 'lobbyists',
+            tab: client
+              ? p.get('tab')?.includes('spending')
+                ? 'spending'
+                : 'lobbying-associations'
+              : p.get('tab') || (role ? 'lobbyists' : 'overview'),
             q: p.get('q'),
             mode: !client && (role === 'activity' || role === 'firms') ? role : null,
             firm: !client && role === 'firms' ? p.get('firm') : null,

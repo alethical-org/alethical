@@ -1,3 +1,13 @@
+import {
+  EarlierRosters,
+  ProfileActivity,
+  ProfileYear,
+  useProfileQuery,
+  type HistoryPage,
+  type ObservedRoster,
+  type ProfileActivityRows,
+} from './lobbying/ProfileRecords';
+import { useAddressState } from '../ui/addressState';
 import { RegistrationHistory } from './lobbying/RegistrationHistory';
 import { DatedActivity } from './lobbying/DatedActivity';
 import { ChamberPosition } from './roles/ChamberPrograms';
@@ -27,7 +37,7 @@ import { PAYMENT_FILE_LABELS } from '@alethical/shared/paymentCopyDates';
 
 import { apiPath, useRead } from '../api/read';
 import { sumAmounts } from './committee/data';
-import { Link, useLocation } from '../router';
+import { cameByHistory, Link, useLocation } from '../router';
 import { returnTarget, withFrom } from '../returnContext';
 import { hrefFor, isBuilt, type RouteMatch } from '../routes';
 import { EvidencePanel, Refused, type Evidence } from '../ui/controls';
@@ -42,6 +52,7 @@ import {
   useConfirmedIdentity,
 } from './lobbying/parts';
 import './lobbying.css';
+import './lobbying/profileReports.css';
 
 const BOARD = 'Minnesota Campaign Finance and Public Disclosure Board';
 const CONTRIBUTION_FILE_PAGE =
@@ -110,7 +121,9 @@ export function registrationStatus(state: LobbyingLobbyist['state']): string {
 }
 
 /** A payment's kind: donated goods or services are marked, with their description. */
-export function paymentKind(payment: LobbyingContributionPayment): string {
+export function paymentKind(
+  payment: Pick<LobbyingContributionPayment, 'in_kind'> & Partial<LobbyingContributionPayment>,
+): string {
   if (payment.in_kind === 'Yes') {
     const what = payment.in_kind_description?.trim();
     return what ? `Donated goods or services · ${what}` : 'Donated goods or services';
@@ -126,7 +139,10 @@ export function paymentKind(payment: LobbyingContributionPayment): string {
 export function revealed(
   years: readonly LobbyingContributionYear[],
   limit: number,
-): Array<{ year: LobbyingContributionYear; committees: Array<LobbyingContributionCommittee> }> {
+): Array<{
+  year: LobbyingContributionYear;
+  committees: Array<LobbyingContributionCommittee>;
+}> {
   let remaining = limit;
   const shown = [];
   for (const year of years) {
@@ -157,7 +173,12 @@ function evidenceFor(
     rows: [
       { label: 'Saved source', value: PAYMENT_FILE_LABELS.contributions },
       ...(copiedAt
-        ? [{ label: 'Source version', value: `Copy of ${centralDateLabel(copiedAt)}` }]
+        ? [
+            {
+              label: 'Source version',
+              value: `Copy of ${centralDateLabel(copiedAt)}`,
+            },
+          ]
         : []),
     ],
     quote: 'No saved source excerpt is held for this record',
@@ -397,26 +418,203 @@ function Donations({
   );
 }
 
-/**
- * Lobbyist (Lobbyist drawing): 1 registration on the Board's copied lobbyist list,
- * the organizations it represented on the copy date, and campaign contribution
- * records matched to its registration number or confirmed in an official report.
- * Keyed on the registration number. Amounts are never added up here.
- */
+type RankedProfile = Omit<LobbyingLobbyist, 'contributions' | 'principals'> & {
+  principals: ObservedRoster<LobbyingLobbyist['principals']>;
+  year: number | null;
+  from_year: number | null;
+  through_year: number | null;
+  partial_year: number | null;
+  activity: ProfileActivityRows;
+  past_organizations: HistoryPage;
+  contributions: {
+    contributions: string | null;
+    contribution_status: string;
+    recipient_count: number | null;
+    release_id: string | null;
+    available_years: number[];
+    copied_at: string | null;
+    recipients: Array<{
+      registration_number: string;
+      name: string | null;
+      amount: string | null;
+      payments: Array<
+        Pick<
+          LobbyingContributionPayment,
+          'record_number' | 'amount' | 'received_on' | 'in_kind' | 'identity_basis'
+        > & {
+          year: number;
+          filing_url: string | null;
+          filing_status: string;
+          filing_through: string | null;
+          path: string | null;
+        }
+      >;
+    }>;
+  };
+};
+
+function RankedDonations({
+  profile,
+  here,
+  retry,
+  pending,
+}: {
+  profile: RankedProfile;
+  here: string;
+  retry: () => void;
+  pending: boolean;
+}) {
+  const [{ recipient }, set] = useAddressState({ recipient: '' });
+  const gifts = profile.contributions;
+  const review = contributionRecordReview(profile.registration_number, gifts.release_id);
+  const count = gifts.recipient_count;
+  return (
+    <section id="contributions" aria-labelledby="lbl-gave" className="lbl-section">
+      <h2 id="lbl-gave" tabIndex={-1} className="f-section-title lbl-gave">
+        Campaign contributions
+      </h2>
+      <div className="f-view-row lbp-view-row">
+        <ProfileYear
+          year={profile.year}
+          from={profile.from_year}
+          through={profile.through_year}
+          years={gifts.available_years}
+          all
+        />
+      </div>
+      {profile.partial_year != null && (
+        <p className="f-scope">{profile.partial_year} partial · Reporting is still in progress</p>
+      )}
+      {gifts.contribution_status === 'unavailable' ? (
+        <Refused onRetry={retry} retrying={pending}>
+          {DONATIONS_FAILED}
+        </Refused>
+      ) : gifts.contribution_status === 'no_matching_records' ? (
+        <div className="f-empty-box lbl-box">{COPY.noDonations}</div>
+      ) : (
+        <>
+          <div className="lbl-count f-num">
+            <strong>{formatMoney(gifts.contributions) ?? 'Incomplete'}</strong> in itemized personal
+            contributions
+            {count != null && ` · ${count} ${count === 1 ? 'recipient' : 'recipients'}`}
+          </div>
+          {review && (
+            <div className="lbl-review" role="note">
+              <strong>{review.title}</strong>
+              <p>{review.body}</p>
+            </div>
+          )}
+          {gifts.recipients.length > 0 && (
+            <div className="lbl-year">
+              {gifts.recipients.map((group) => {
+                const id = group.registration_number;
+                const open = recipient === id;
+                const name = group.name || `Committee ${id}`;
+                return (
+                  <div key={id} className="lbl-committee">
+                    <button
+                      type="button"
+                      className="lbl-committee-head lb-donation-toggle"
+                      aria-expanded={open}
+                      onClick={() => set({ recipient: open ? '' : id })}
+                    >
+                      <span className="lbl-committee-name">{name}</span>
+                      <span className="lbl-committee-count">{records(group.payments.length)}</span>
+                      <span className="lbl-committee-total f-num">
+                        {formatMoney(group.amount) ?? 'Incomplete'}
+                      </span>
+                      <span aria-hidden="true">{open ? '−' : '+'}</span>
+                    </button>
+                    {open &&
+                      group.payments.map((payment) => (
+                        <div key={payment.year + '-' + payment.record_number} className="lbl-pay">
+                          <span className="lbl-pay-date f-num">
+                            {formatDay(payment.received_on) ?? DATE_MISSING}
+                          </span>
+                          <span className="lbl-pay-kind">
+                            <span>
+                              {Number(payment.amount) < 0 ? 'Refund' : paymentKind(payment)} ·
+                              Filing year {payment.year}
+                            </span>
+                            {payment.identity_basis === 'official_report' && (
+                              <span className="lbl-pay-note">{COPY.reportIdentityNote}</span>
+                            )}
+                            {payment.filing_url ? (
+                              <a
+                                className="lb-gift-source"
+                                aria-label={`Original filing for ${name} · ${formatDay(payment.received_on) ?? DATE_MISSING} · ${formatMoney(payment.amount) ?? AMOUNT_MISSING} · record ${payment.record_number}`}
+                                href={payment.filing_url}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                Original filing
+                                {payment.filing_status === 'interim_report' &&
+                                payment.filing_through
+                                  ? ` · through ${formatDay(payment.filing_through)}`
+                                  : ''}
+                              </a>
+                            ) : (
+                              <span className="lbl-pay-note">Original filing unavailable</span>
+                            )}
+                          </span>
+                          <span className="lbl-pay-amount f-num">
+                            {formatMoney(payment.amount) ?? AMOUNT_MISSING}
+                          </span>
+                          {payment.path && (
+                            <Link
+                              className="lbl-view"
+                              aria-label={`Open in report · ${name} · ${formatDay(payment.received_on) ?? DATE_MISSING} · ${formatMoney(payment.amount) ?? AMOUNT_MISSING} · record ${payment.record_number}`}
+                              to={withFrom(payment.path, here)}
+                            >
+                              Open in report
+                            </Link>
+                          )}
+                        </div>
+                      ))}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <p className="lb-note lbl-end-note">
+            Years follow the filing year. Dates show each payment as reported. Refunds reduce the
+            total once. An incomplete total means some payments could not be confirmed.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function Lobbyist({ match }: { match: RouteMatch }) {
   const location = useLocation();
   const here = location.pathname + location.search;
   // With no usable earlier page, the drawn named fallback (contextual page-return rule).
-  const back = returnTarget(location.search) ?? { to: hrefFor('lobbying'), name: 'Lobbying' };
+  const back = returnTarget(location.search) ?? {
+    to: hrefFor('lobbying'),
+    name: 'Lobbying',
+  };
   const reg = recordNumber(match.params.id);
   const askedYear = location.searchParams.get('year') ?? '';
-  const read = useRead<LobbyingLobbyist>(reg ? apiPath(['lobbying', 'lobbyists', reg]) : null);
-  const record = read.data && read.data.registration_number === reg ? read.data : null;
+  const query = useProfileQuery(true);
+  const profile = useRead<RankedProfile>(
+    reg ? apiPath(['finance', 'research', 'lobbying', 'lobbyists', reg], query) : null,
+  );
+  // An earlier registration can have payments even when missing from the current roster.
+  const archived =
+    profile.notFound || Boolean(profile.data && !profile.data.contributions?.recipients);
+  const history = useRead<LobbyingLobbyist>(
+    reg && archived ? apiPath(['lobbying', 'lobbyists', reg]) : null,
+  );
+  const read = archived ? history : profile;
+  const ranked = !archived && profile.data?.registration_number === reg ? profile.data : null;
+  const legacy = archived && history.data?.registration_number === reg ? history.data : null;
+  const record = ranked ?? legacy;
   // A number on no copied list and in no contribution record is a record we do not have.
   const missing =
     !reg ||
     read.notFound ||
-    (record?.state === 'not_registered_today' && record.contributions.state === 'not_reported');
+    (legacy?.state === 'not_registered_today' && legacy.contributions.state === 'not_reported');
   const unavailable = !missing && record?.state === 'unavailable';
   const shown = !missing && !unavailable ? record : null;
   const identity = useConfirmedIdentity('lobbyist', shown ? reg : null);
@@ -424,6 +622,7 @@ export function Lobbyist({ match }: { match: RouteMatch }) {
   const name = shown
     ? (shown.name ?? shown.formatted_name ?? `Registration number ${shown.registration_number}`)
     : '';
+  const observed = ranked?.principals.rows[0]?.observed_at ?? shown?.copied_at;
   const orgs = shown?.principals.rows ?? [];
   // 5 at a time with "Show more", the approved reveal for a lobbyist's clients.
   const [orgsShown, setOrgsShown] = useState(LOBBYING_RECORD_REVEAL_STEP);
@@ -435,7 +634,7 @@ export function Lobbyist({ match }: { match: RouteMatch }) {
   // section heading. It waits a task so the page's own arrival scroll runs first.
   const arrived = useRef<string | null>(null);
   useEffect(() => {
-    if (!shown || window.location.hash !== '#contributions') return;
+    if (!shown || (ranked && cameByHistory()) || window.location.hash !== '#contributions') return;
     const key = `${reg}|${askedYear}`;
     if (arrived.current === key) return;
     arrived.current = key;
@@ -449,14 +648,13 @@ export function Lobbyist({ match }: { match: RouteMatch }) {
       document.getElementById('lbl-gave')?.focus({ preventScroll: true });
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [shown, reg, askedYear]);
+  }, [shown, reg, askedYear, ranked]);
 
   const contributionsCopied =
-    shown &&
-    shown.contributions.state === 'reported' &&
-    (shown.contributions.payment_count ?? 0) > 0
-      ? shown.contributions.copied_at
-      : null;
+    ranked?.contributions.copied_at ??
+    (legacy?.contributions.state === 'reported' && (legacy.contributions.payment_count ?? 0) > 0
+      ? legacy.contributions.copied_at
+      : null);
 
   return (
     <main id="main" className="f-page f-record-page">
@@ -503,27 +701,38 @@ export function Lobbyist({ match }: { match: RouteMatch }) {
                 {name}
               </h1>
             </header>
-            {reg === '5013' ? (
-              <ChamberPosition here={here} signer />
-            ) : reg === '1772' ? (
-              <DatedActivity registration={reg} />
-            ) : (
-              <section className="lbl-section">
-                <h2 className="f-section-title">Activity</h2>
-                <p className="f-scope">No dated lobbying activity is linked to this registration</p>
-              </section>
-            )}
+            {!ranked &&
+              (reg === '5013' ? (
+                <ChamberPosition here={here} signer />
+              ) : reg === '1772' ? (
+                <DatedActivity registration={reg} />
+              ) : (
+                <section className="lbl-section">
+                  <h2 className="f-section-title">Activity</h2>
+                  <p className="f-scope">
+                    No dated lobbying activity is linked to this registration
+                  </p>
+                </section>
+              ))}
             {identity && <IdentityBox identity={identity} from={here} />}
 
             <div className="lb-main">
+              {ranked && (
+                <RankedDonations
+                  profile={ranked}
+                  here={here}
+                  retry={profile.retry}
+                  pending={profile.pending}
+                />
+              )}
               <section aria-labelledby="lbl-orgs" className="lbl-section">
                 <h2 id="lbl-orgs" className="f-section-title">
                   {ORGS_HEADING}
                 </h2>
                 <h3>Current</h3>
                 <p className="f-scope">
-                  {shown.copied_at
-                    ? `Listed on the Board roster copied ${centralDateLabel(shown.copied_at)}`
+                  {observed
+                    ? `Listed on the Board roster copied ${centralDateLabel(observed)}`
                     : 'As listed on the Board roster'}
                 </p>
                 {orgs.length === 0 ? (
@@ -542,7 +751,14 @@ export function Lobbyist({ match }: { match: RouteMatch }) {
                         .join(' · ');
                       const href =
                         row.linkable && isBuilt('principal')
-                          ? withFrom(hrefFor('principal', { id: String(row.entity_id) }), here)
+                          ? withFrom(
+                              hrefFor(
+                                'principal',
+                                { id: String(row.entity_id) },
+                                { year: ranked ? query.year : undefined },
+                              ),
+                              here,
+                            )
                           : null;
                       return (
                         <li key={`${row.entity_id}-${row.position}`}>
@@ -567,25 +783,39 @@ export function Lobbyist({ match }: { match: RouteMatch }) {
                         setOrgsShown((value) => value + LOBBYING_RECORD_REVEAL_STEP);
                       }}
                     >
-                      {lobbyingRevealLabel(orgs.length - visibleOrgs.length, 'client', 'clients')}
+                      {lobbyingRevealLabel(
+                        orgs.length - visibleOrgs.length,
+                        ranked ? 'association' : 'client',
+                        ranked ? 'associations' : 'clients',
+                      )}
                     </button>
                   </div>
                 )}
-                <RegistrationHistory
-                  key={reg}
-                  principal={false}
-                  id={shown.registration_number}
-                  from={here}
-                />
+                {ranked ? (
+                  <EarlierRosters page={ranked.past_organizations} here={here} />
+                ) : (
+                  <RegistrationHistory
+                    key={reg}
+                    principal={false}
+                    id={shown.registration_number}
+                    from={here}
+                  />
+                )}
               </section>
-              <Donations
-                record={shown}
-                pathname={location.pathname}
-                search={location.search}
-                year={askedYear}
-                onRetry={read.retry}
-                retrying={read.pending}
-              />
+              {ranked ? (
+                <ProfileActivity rows={ranked.activity} here={here} />
+              ) : (
+                legacy && (
+                  <Donations
+                    record={legacy}
+                    pathname={location.pathname}
+                    search={location.search}
+                    year={askedYear}
+                    onRetry={read.retry}
+                    retrying={read.pending}
+                  />
+                )
+              )}
             </div>
           </>
         )}
@@ -607,9 +837,9 @@ export function Lobbyist({ match }: { match: RouteMatch }) {
               View the Board’s campaign contribution file
             </OfficialLink>
           </div>
-          {shown.copied_at && (
+          {observed && (
             <p className="f-sources-line f-num">
-              Lobbyist registration list copied {centralDateLabel(shown.copied_at)}
+              Lobbyist registration list copied {centralDateLabel(observed)}
             </p>
           )}
           {contributionsCopied && (
