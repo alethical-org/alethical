@@ -1501,6 +1501,23 @@ describe('Contributions made and report availability', () => {
       'Retained registration copied Oct 27, 2026',
     );
   });
+  it('never substitutes the default year for an unavailable linked filing', async () => {
+    await render('/money/committees/90001?year=2014&report=7', answers());
+    expect(text()).toContain('The linked filing year is unavailable');
+    expect(container.querySelector('.cmt-figures')).toBeNull();
+  });
+  it('reports a missing report even in a legacy link without a snapshot', async () => {
+    await render('/money/committees/90001?report=999999', answers());
+    expect(text()).toContain('This report is missing from the selected year');
+    expect(container.querySelector('.cmt-figures')).toBeNull();
+  });
+  it('never substitutes another report when a catalogue row has been reused', async () => {
+    await render('/money/committees/90001?report=7&report_snapshot=old', answers());
+    expect(text()).toContain('The filing list has changed');
+    expect(container.querySelector('.cmt-figures')).toBeNull();
+    await act(async () => button('Show current reports')!.click());
+    expect(text()).not.toContain('The filing list has changed');
+  });
   it.each([
     ['made', 'Recipient', 'Matching itemized contributions made $100'],
     ['expenditures', 'Printing', 'Matching itemized expenditures $200'],

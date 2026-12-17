@@ -20,7 +20,7 @@ function rosterPage({ total = 200, hasMore = false }: { total?: number; hasMore?
   };
 }
 
-async function requestRoster(page = rosterPage()) {
+async function requestRoster(page: unknown = rosterPage()) {
   vi.stubEnv('EXPO_PUBLIC_API_URL', 'https://api.example.test');
   vi.resetModules();
   const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify(page), { status: 200 }));
@@ -46,6 +46,16 @@ describe('listLegislatorsFromApi roster request', () => {
       `https://api.example.test/api/v1/legislators?limit=250&offset=0&session=${session}`,
       expect.any(Object),
     );
+  });
+
+  it('distinguishes a term awaiting verification from a broken or empty list', async () => {
+    await expect(
+      requestRoster({
+        verification_pending: true,
+        data: [],
+        page: { total: null, has_more: false },
+      }),
+    ).rejects.toMatchObject({ name: 'RosterPendingError' });
   });
 
   it('refuses a response that would silently omit part of the roster', async () => {

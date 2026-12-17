@@ -386,6 +386,22 @@ def test_lagging_filer_years_are_read_from_the_live_snapshot(database):
                     report_name=name,
                     cut_off_date=cut_off,
                     filed_date=filed,
+                    effective_amendment_index=1 if number == "90001" else 0,
+                    special_election=False,
+                )
+            )
+        # A listed placeholder has a reporting period but no filed edition.
+        # It must not displace an existing amendment or trigger work for another filer.
+        for row_number, number in enumerate(("90001", "90002"), start=20):
+            db.add(
+                models.CampaignFinanceFilingReport(
+                    snapshot_id=snapshot,
+                    row_number=row_number,
+                    registration_number=number,
+                    filing_year=2026,
+                    report_type="YE",
+                    report_name="2026 Year-End Report",
+                    cut_off_date=date(2026, 12, 31),
                     special_election=False,
                 )
             )
@@ -679,6 +695,7 @@ def test_the_script_records_a_catch_up_and_requests_totals(database, monkeypatch
                 report_name="2026 Pre-General Report",
                 cut_off_date=date(2026, 10, 19),
                 filed_date=date(2026, 10, 21),
+                effective_amendment_index=0,
                 special_election=False,
             )
         )

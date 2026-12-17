@@ -1,0 +1,1817 @@
+{
+  "session": "95-2027-regular",
+  "term_start": "2027-01-04",
+  "checked_on": "2026-12-17",
+  "source_url": "https://www.lrl.mn.gov/legdb/results?search=session&q=&gender=&sess=95&body=Both",
+  "members": [
+    {
+      "member_id": "15513",
+      "chamber": "house",
+      "district_code": "45B",
+      "name": "Patty Acomb",
+      "last_name": "Acomb",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15513"
+    },
+    {
+      "member_id": "15551",
+      "chamber": "house",
+      "district_code": "59B",
+      "name": "Esther Agbaje",
+      "last_name": "Agbaje",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15551"
+    },
+    {
+      "member_id": "15627",
+      "chamber": "house",
+      "district_code": "19A",
+      "name": "Keith Allen",
+      "last_name": "Allen",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15627"
+    },
+    {
+      "member_id": "15602",
+      "chamber": "house",
+      "district_code": "20A",
+      "name": "Pam Altendorf",
+      "last_name": "Altendorf",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15602"
+    },
+    {
+      "member_id": "15301",
+      "chamber": "house",
+      "district_code": "12A",
+      "name": "Paul H. Anderson",
+      "last_name": "Anderson",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15301"
+    },
+    {
+      "member_id": "15428",
+      "chamber": "house",
+      "district_code": "09A",
+      "name": "Jeff Backer",
+      "last_name": "Backer",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15428"
+    },
+    {
+      "member_id": "15505",
+      "chamber": "house",
+      "district_code": "37B",
+      "name": "Kristin Bahner",
+      "last_name": "Bahner",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15505"
+    },
+    {
+      "member_id": "15455",
+      "chamber": "senate",
+      "district_code": "31",
+      "name": "Cal Bahr",
+      "last_name": "Bahr",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15455"
+    },
+    {
+      "member_id": "15429",
+      "chamber": "house",
+      "district_code": "16B",
+      "name": "Dave Baker",
+      "last_name": "Baker",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15429"
+    },
+    {
+      "member_id": "15684",
+      "chamber": "house",
+      "district_code": "54B",
+      "name": "Natalie Barnes",
+      "last_name": "Barnes",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15684"
+    },
+    {
+      "member_id": "15667",
+      "chamber": "house",
+      "district_code": "20B",
+      "name": "Sara Bertschinger",
+      "last_name": "Bertschinger",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15667"
+    },
+    {
+      "member_id": "15526",
+      "chamber": "house",
+      "district_code": "56A",
+      "name": "Robert Bierman",
+      "last_name": "Bierman",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15526"
+    },
+    {
+      "member_id": "15679",
+      "chamber": "house",
+      "district_code": "41A",
+      "name": "Cole Birkeland",
+      "last_name": "Birkeland",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15679"
+    },
+    {
+      "member_id": "15458",
+      "chamber": "house",
+      "district_code": "02B",
+      "name": "Matt Bliss",
+      "last_name": "Bliss",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15458"
+    },
+    {
+      "member_id": "15545",
+      "chamber": "senate",
+      "district_code": "25",
+      "name": "Liz Boldon",
+      "last_name": "Boldon",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15545"
+    },
+    {
+      "member_id": "15655",
+      "chamber": "house",
+      "district_code": "47A",
+      "name": "Shelley Buck",
+      "last_name": "Buck",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15655"
+    },
+    {
+      "member_id": "15538",
+      "chamber": "house",
+      "district_code": "01A",
+      "name": "John Burkel",
+      "last_name": "Burkel",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15538"
+    },
+    {
+      "member_id": "15524",
+      "chamber": "house",
+      "district_code": "55B",
+      "name": "Hunter Cantrell",
+      "last_name": "Cantrell",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15524"
+    },
+    {
+      "member_id": "15617",
+      "chamber": "house",
+      "district_code": "42A",
+      "name": "Ned Carroll",
+      "last_name": "Carroll",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15617"
+    },
+    {
+      "member_id": "15621",
+      "chamber": "house",
+      "district_code": "47B",
+      "name": "Ethan Cha",
+      "last_name": "Cha",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15621"
+    },
+    {
+      "member_id": "15317",
+      "chamber": "senate",
+      "district_code": "59",
+      "name": "Bobby Joe Champion",
+      "last_name": "Champion",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15317"
+    },
+    {
+      "member_id": "15568",
+      "chamber": "house",
+      "district_code": "53A",
+      "name": "Mary Frances Clardy",
+      "last_name": "Clardy",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15568"
+    },
+    {
+      "member_id": "15649",
+      "chamber": "senate",
+      "district_code": "60",
+      "name": "Doron Clark",
+      "last_name": "Clark",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15649"
+    },
+    {
+      "member_id": "15658",
+      "chamber": "house",
+      "district_code": "05B",
+      "name": "Jonathan Claussen",
+      "last_name": "Claussen",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15658"
+    },
+    {
+      "member_id": "15685",
+      "chamber": "house",
+      "district_code": "57B",
+      "name": "Brian Cohn",
+      "last_name": "Cohn",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15685"
+    },
+    {
+      "member_id": "15556",
+      "chamber": "senate",
+      "district_code": "48",
+      "name": "Julia E. Coleman",
+      "last_name": "Coleman",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15556"
+    },
+    {
+      "member_id": "15567",
+      "chamber": "house",
+      "district_code": "51B",
+      "name": "Nathan Coulter",
+      "last_name": "Coulter",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15567"
+    },
+    {
+      "member_id": "15698",
+      "chamber": "senate",
+      "district_code": "53",
+      "name": "Paul Cumings",
+      "last_name": "Cumings",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15698"
+    },
+    {
+      "member_id": "15614",
+      "chamber": "house",
+      "district_code": "36B",
+      "name": "Brion Curran",
+      "last_name": "Curran",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15614"
+    },
+    {
+      "member_id": "15663",
+      "chamber": "house",
+      "district_code": "14A",
+      "name": "Abdi Daisane",
+      "last_name": "Daisane",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15663"
+    },
+    {
+      "member_id": "10123",
+      "chamber": "house",
+      "district_code": "26B",
+      "name": "Greg Davids",
+      "last_name": "Davids",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=10123"
+    },
+    {
+      "member_id": "15594",
+      "chamber": "house",
+      "district_code": "06A",
+      "name": "Ben Davis",
+      "last_name": "Davis",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15594"
+    },
+    {
+      "member_id": "15674",
+      "chamber": "house",
+      "district_code": "36A",
+      "name": "Jim DeMay",
+      "last_name": "DeMay",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15674"
+    },
+    {
+      "member_id": "10142",
+      "chamber": "senate",
+      "district_code": "61",
+      "name": "Scott Dibble",
+      "last_name": "Dibble",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=10142"
+    },
+    {
+      "member_id": "15393",
+      "chamber": "house",
+      "district_code": "14B",
+      "name": "Zach Dorholt",
+      "last_name": "Dorholt",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15393"
+    },
+    {
+      "member_id": "15560",
+      "chamber": "senate",
+      "district_code": "23",
+      "name": "Gene Dornink",
+      "last_name": "Dornink",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15560"
+    },
+    {
+      "member_id": "15558",
+      "chamber": "senate",
+      "district_code": "57",
+      "name": "Zach Duckworth",
+      "last_name": "Duckworth",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15558"
+    },
+    {
+      "member_id": "15629",
+      "chamber": "house",
+      "district_code": "02A",
+      "name": "Bidal Duran",
+      "last_name": "Duran",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15629"
+    },
+    {
+      "member_id": "15517",
+      "chamber": "house",
+      "district_code": "50B",
+      "name": "Steve Elkins",
+      "last_name": "Elkins",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15517"
+    },
+    {
+      "member_id": "15686",
+      "chamber": "house",
+      "district_code": "65B",
+      "name": "Sebastian Ellefson",
+      "last_name": "Ellefson",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15686"
+    },
+    {
+      "member_id": "15678",
+      "chamber": "house",
+      "district_code": "40A",
+      "name": "Aisha Elmquist",
+      "last_name": "Elmquist",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15678"
+    },
+    {
+      "member_id": "15630",
+      "chamber": "house",
+      "district_code": "49A",
+      "name": "Alex Falconer",
+      "last_name": "Falconer",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15630"
+    },
+    {
+      "member_id": "15579",
+      "chamber": "senate",
+      "district_code": "07",
+      "name": "Rob Farnsworth",
+      "last_name": "Farnsworth",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15579"
+    },
+    {
+      "member_id": "15559",
+      "chamber": "senate",
+      "district_code": "62",
+      "name": "Omar Fateh",
+      "last_name": "Fateh",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15559"
+    },
+    {
+      "member_id": "15575",
+      "chamber": "house",
+      "district_code": "66A",
+      "name": "Leigh Dawn Finke",
+      "last_name": "Finke",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15575"
+    },
+    {
+      "member_id": "15396",
+      "chamber": "house",
+      "district_code": "44A",
+      "name": "Peter Fischer",
+      "last_name": "Fischer",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15396"
+    },
+    {
+      "member_id": "15604",
+      "chamber": "house",
+      "district_code": "21B",
+      "name": "Marj J. Fogelman",
+      "last_name": "Fogelman",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15604"
+    },
+    {
+      "member_id": "15691",
+      "chamber": "senate",
+      "district_code": "32",
+      "name": "Chris Ford",
+      "last_name": "Ford",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15691"
+    },
+    {
+      "member_id": "15680",
+      "chamber": "house",
+      "district_code": "41B",
+      "name": "Jen Fox",
+      "last_name": "Fox",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15680"
+    },
+    {
+      "member_id": "15347",
+      "chamber": "house",
+      "district_code": "12B",
+      "name": "Mary Franson",
+      "last_name": "Franson",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15347"
+    },
+    {
+      "member_id": "15542",
+      "chamber": "house",
+      "district_code": "18B",
+      "name": "Luke Frederick",
+      "last_name": "Frederick",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15542"
+    },
+    {
+      "member_id": "15398",
+      "chamber": "senate",
+      "district_code": "43",
+      "name": "Mike Freiberg",
+      "last_name": "Freiberg",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15398"
+    },
+    {
+      "member_id": "15481",
+      "chamber": "senate",
+      "district_code": "18",
+      "name": "Nick A. Frentz",
+      "last_name": "Frentz",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15481"
+    },
+    {
+      "member_id": "15631",
+      "chamber": "house",
+      "district_code": "01B",
+      "name": "Steve Gander",
+      "last_name": "Gander",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15631"
+    },
+    {
+      "member_id": "15687",
+      "chamber": "senate",
+      "district_code": "13",
+      "name": "Jared J. Gapinski",
+      "last_name": "Gapinski",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15687"
+    },
+    {
+      "member_id": "15600",
+      "chamber": "house",
+      "district_code": "17A",
+      "name": "Dawn Gillman",
+      "last_name": "Gillman",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15600"
+    },
+    {
+      "member_id": "15702",
+      "chamber": "senate",
+      "district_code": "24",
+      "name": "Simon Glaser",
+      "last_name": "Glaser",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15702"
+    },
+    {
+      "member_id": "15661",
+      "chamber": "house",
+      "district_code": "13A",
+      "name": "Tanja Goering",
+      "last_name": "Goering",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15661"
+    },
+    {
+      "member_id": "15531",
+      "chamber": "house",
+      "district_code": "62A",
+      "name": "Aisha Gomez",
+      "last_name": "Gomez",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15531"
+    },
+    {
+      "member_id": "15632",
+      "chamber": "house",
+      "district_code": "28A",
+      "name": "Jimmy Gordon",
+      "last_name": "Gordon",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15632"
+    },
+    {
+      "member_id": "15650",
+      "chamber": "house",
+      "district_code": "40B",
+      "name": "David Gottfried",
+      "last_name": "Gottfried",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15650"
+    },
+    {
+      "member_id": "15395",
+      "chamber": "senate",
+      "district_code": "02",
+      "name": "Steve Green",
+      "last_name": "Green",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15395"
+    },
+    {
+      "member_id": "15633",
+      "chamber": "house",
+      "district_code": "50A",
+      "name": "Julie Greene",
+      "last_name": "Greene",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15633"
+    },
+    {
+      "member_id": "15552",
+      "chamber": "house",
+      "district_code": "63B",
+      "name": "Emma Greenman",
+      "last_name": "Greenman",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15552"
+    },
+    {
+      "member_id": "15350",
+      "chamber": "senate",
+      "district_code": "17",
+      "name": "Glenn H. Gruenhagen",
+      "last_name": "Gruenhagen",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15350"
+    },
+    {
+      "member_id": "15700",
+      "chamber": "senate",
+      "district_code": "65",
+      "name": "Robyn Gulley",
+      "last_name": "Gulley",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15700"
+    },
+    {
+      "member_id": "15582",
+      "chamber": "senate",
+      "district_code": "36",
+      "name": "Heather Gustafson",
+      "last_name": "Gustafson",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15582"
+    },
+    {
+      "member_id": "12282",
+      "chamber": "house",
+      "district_code": "53B",
+      "name": "Rick Hansen",
+      "last_name": "Hansen",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=12282"
+    },
+    {
+      "member_id": "15563",
+      "chamber": "house",
+      "district_code": "55A",
+      "name": "Jess Hanson",
+      "last_name": "Hanson",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15563"
+    },
+    {
+      "member_id": "15666",
+      "chamber": "house",
+      "district_code": "18A",
+      "name": "Leah Hanson",
+      "last_name": "Hanson",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15666"
+    },
+    {
+      "member_id": "15601",
+      "chamber": "house",
+      "district_code": "17B",
+      "name": "Bobbie V. Harder",
+      "last_name": "Harder",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15601"
+    },
+    {
+      "member_id": "15577",
+      "chamber": "senate",
+      "district_code": "03",
+      "name": "Grant Hauschild",
+      "last_name": "Hauschild",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15577"
+    },
+    {
+      "member_id": "15380",
+      "chamber": "senate",
+      "district_code": "67",
+      "name": "Foung Hawj",
+      "last_name": "Hawj",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15380"
+    },
+    {
+      "member_id": "15673",
+      "chamber": "house",
+      "district_code": "34A",
+      "name": "Jason Heaser",
+      "last_name": "Heaser",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15673"
+    },
+    {
+      "member_id": "15435",
+      "chamber": "house",
+      "district_code": "06B",
+      "name": "Josh Heintzeman",
+      "last_name": "Heintzeman",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15435"
+    },
+    {
+      "member_id": "15651",
+      "chamber": "senate",
+      "district_code": "06",
+      "name": "Keri Heintzeman",
+      "last_name": "Heintzeman",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15651"
+    },
+    {
+      "member_id": "15620",
+      "chamber": "senate",
+      "district_code": "47",
+      "name": "Amanda Hemmingsen-Jaeger",
+      "last_name": "Hemmingsen-Jaeger",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15620"
+    },
+    {
+      "member_id": "15664",
+      "chamber": "house",
+      "district_code": "15A",
+      "name": "Brad Hennen",
+      "last_name": "Hennen",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15664"
+    },
+    {
+      "member_id": "15605",
+      "chamber": "house",
+      "district_code": "25A",
+      "name": "Kim Hicks",
+      "last_name": "Hicks",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15605"
+    },
+    {
+      "member_id": "15611",
+      "chamber": "house",
+      "district_code": "33B",
+      "name": "Josiah Hill",
+      "last_name": "Hill",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15611"
+    },
+    {
+      "member_id": "15381",
+      "chamber": "senate",
+      "district_code": "34",
+      "name": "John A. Hoffman",
+      "last_name": "Hoffman",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15381"
+    },
+    {
+      "member_id": "15553",
+      "chamber": "house",
+      "district_code": "66B",
+      "name": "Athena Hollins",
+      "last_name": "Hollins",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15553"
+    },
+    {
+      "member_id": "15653",
+      "chamber": "senate",
+      "district_code": "29",
+      "name": "Michael W. Holmstrom",
+      "last_name": "Holmstrom",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15653"
+    },
+    {
+      "member_id": "15382",
+      "chamber": "senate",
+      "district_code": "33",
+      "name": "Karin Housley",
+      "last_name": "Housley",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15382"
+    },
+    {
+      "member_id": "15518",
+      "chamber": "house",
+      "district_code": "51A",
+      "name": "Mike Howard",
+      "last_name": "Howard",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15518"
+    },
+    {
+      "member_id": "15607",
+      "chamber": "house",
+      "district_code": "30A",
+      "name": "Walter Hudson",
+      "last_name": "Hudson",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15607"
+    },
+    {
+      "member_id": "15696",
+      "chamber": "senate",
+      "district_code": "50",
+      "name": "Karla E. Hult",
+      "last_name": "Hult",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15696"
+    },
+    {
+      "member_id": "15527",
+      "chamber": "house",
+      "district_code": "56B",
+      "name": "John Huot",
+      "last_name": "Huot",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15527"
+    },
+    {
+      "member_id": "15573",
+      "chamber": "house",
+      "district_code": "65A",
+      "name": "Samakab Hussein",
+      "last_name": "Hussein",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15573"
+    },
+    {
+      "member_id": "15540",
+      "chamber": "house",
+      "district_code": "07A",
+      "name": "Spencer Igo",
+      "last_name": "Igo",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15540"
+    },
+    {
+      "member_id": "15603",
+      "chamber": "senate",
+      "district_code": "20",
+      "name": "Steven E. Jacob",
+      "last_name": "Jacob",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15603"
+    },
+    {
+      "member_id": "15693",
+      "chamber": "senate",
+      "district_code": "37",
+      "name": "Kristy A. Janigo",
+      "last_name": "Janigo",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15693"
+    },
+    {
+      "member_id": "15483",
+      "chamber": "senate",
+      "district_code": "19",
+      "name": "John R. Jasinski",
+      "last_name": "Jasinski",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15483"
+    },
+    {
+      "member_id": "15683",
+      "chamber": "house",
+      "district_code": "52A",
+      "name": "Christos Jensen",
+      "last_name": "Jensen",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15683"
+    },
+    {
+      "member_id": "15690",
+      "chamber": "senate",
+      "district_code": "26",
+      "name": "Cherie Johnson",
+      "last_name": "Johnson",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15690"
+    },
+    {
+      "member_id": "15485",
+      "chamber": "senate",
+      "district_code": "01",
+      "name": "Mark T. Johnson",
+      "last_name": "Johnson",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15485"
+    },
+    {
+      "member_id": "15636",
+      "chamber": "house",
+      "district_code": "08A",
+      "name": "Pete Johnson",
+      "last_name": "Johnson",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15636"
+    },
+    {
+      "member_id": "15555",
+      "chamber": "senate",
+      "district_code": "45",
+      "name": "Ann M. Johnson Stewart",
+      "last_name": "Johnson Stewart",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15555"
+    },
+    {
+      "member_id": "15638",
+      "chamber": "house",
+      "district_code": "61A",
+      "name": "Katie Jones",
+      "last_name": "Jones",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15638"
+    },
+    {
+      "member_id": "15535",
+      "chamber": "house",
+      "district_code": "60A",
+      "name": "Sydney Jordan",
+      "last_name": "Jordan",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15535"
+    },
+    {
+      "member_id": "15591",
+      "chamber": "house",
+      "district_code": "04B",
+      "name": "Jim Joy",
+      "last_name": "Joy",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15591"
+    },
+    {
+      "member_id": "15676",
+      "chamber": "house",
+      "district_code": "39A",
+      "name": "Aaron Klemz",
+      "last_name": "Klemz",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15676"
+    },
+    {
+      "member_id": "15512",
+      "chamber": "house",
+      "district_code": "42B",
+      "name": "Ginny Klevorn",
+      "last_name": "Klevorn",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15512"
+    },
+    {
+      "member_id": "15689",
+      "chamber": "senate",
+      "district_code": "21",
+      "name": "Chris Knoll",
+      "last_name": "Knoll",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15689"
+    },
+    {
+      "member_id": "15592",
+      "chamber": "house",
+      "district_code": "05A",
+      "name": "Krista Knudsen",
+      "last_name": "Knudsen",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15592"
+    },
+    {
+      "member_id": "15487",
+      "chamber": "senate",
+      "district_code": "28",
+      "name": "Mark W. Koran",
+      "last_name": "Koran",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15487"
+    },
+    {
+      "member_id": "15515",
+      "chamber": "house",
+      "district_code": "49B",
+      "name": "Carlie Kotyza-Witthuhn",
+      "last_name": "Kotyza-Witthuhn",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15515"
+    },
+    {
+      "member_id": "15595",
+      "chamber": "house",
+      "district_code": "08B",
+      "name": "Liish Kozlowski",
+      "last_name": "Kozlowski",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15595"
+    },
+    {
+      "member_id": "15436",
+      "chamber": "house",
+      "district_code": "57A",
+      "name": "Jon Koznick",
+      "last_name": "Koznick",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15436"
+    },
+    {
+      "member_id": "15619",
+      "chamber": "house",
+      "district_code": "46A",
+      "name": "Larry Kraft",
+      "last_name": "Kraft",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15619"
+    },
+    {
+      "member_id": "15466",
+      "chamber": "senate",
+      "district_code": "39",
+      "name": "Mary K. Kunesh",
+      "last_name": "Kunesh",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15466"
+    },
+    {
+      "member_id": "15489",
+      "chamber": "senate",
+      "district_code": "16",
+      "name": "Andrew R. Lang",
+      "last_name": "Lang",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15489"
+    },
+    {
+      "member_id": "10772",
+      "chamber": "senate",
+      "district_code": "46",
+      "name": "Ron Latz",
+      "last_name": "Latz",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=10772"
+    },
+    {
+      "member_id": "15626",
+      "chamber": "house",
+      "district_code": "27B",
+      "name": "Bryan Lawrence",
+      "last_name": "Lawrence",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15626"
+    },
+    {
+      "member_id": "15468",
+      "chamber": "house",
+      "district_code": "59A",
+      "name": "Fue Lee",
+      "last_name": "Lee",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15468"
+    },
+    {
+      "member_id": "15576",
+      "chamber": "house",
+      "district_code": "67A",
+      "name": "Liz Lee",
+      "last_name": "Lee",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15576"
+    },
+    {
+      "member_id": "15652",
+      "chamber": "house",
+      "district_code": "34B",
+      "name": "Xp Lee",
+      "last_name": "Lee",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15652"
+    },
+    {
+      "member_id": "15699",
+      "chamber": "senate",
+      "district_code": "58",
+      "name": "Mark O. Legvold",
+      "last_name": "Legvold",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15699"
+    },
+    {
+      "member_id": "15682",
+      "chamber": "house",
+      "district_code": "43B",
+      "name": "Jess Lewis",
+      "last_name": "Lewis",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15682"
+    },
+    {
+      "member_id": "12268",
+      "chamber": "house",
+      "district_code": "24B",
+      "name": "Tina Liebling",
+      "last_name": "Liebling",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=12268"
+    },
+    {
+      "member_id": "12269",
+      "chamber": "house",
+      "district_code": "44B",
+      "name": "Leon M. Lillie",
+      "last_name": "Lillie",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=12269"
+    },
+    {
+      "member_id": "15662",
+      "chamber": "house",
+      "district_code": "13B",
+      "name": "Dawn Loberg",
+      "last_name": "Loberg",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15662"
+    },
+    {
+      "member_id": "15529",
+      "chamber": "house",
+      "district_code": "61B",
+      "name": "Jamie Long",
+      "last_name": "Long",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15529"
+    },
+    {
+      "member_id": "15438",
+      "chamber": "senate",
+      "district_code": "30",
+      "name": "Eric Lucero",
+      "last_name": "Lucero",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15438"
+    },
+    {
+      "member_id": "15654",
+      "chamber": "house",
+      "district_code": "64A",
+      "name": "Meg Luger-Nikolai",
+      "last_name": "Luger-Nikolai",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15654"
+    },
+    {
+      "member_id": "15639",
+      "chamber": "house",
+      "district_code": "62B",
+      "name": "Anquam Mahamoud",
+      "last_name": "Mahamoud",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15639"
+    },
+    {
+      "member_id": "10403",
+      "chamber": "senate",
+      "district_code": "40",
+      "name": "John J. Marty",
+      "last_name": "Marty",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=10403"
+    },
+    {
+      "member_id": "15491",
+      "chamber": "senate",
+      "district_code": "27",
+      "name": "Andrew Mathews",
+      "last_name": "Mathews",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15491"
+    },
+    {
+      "member_id": "15473",
+      "chamber": "senate",
+      "district_code": "56",
+      "name": "Erin K. Maye Quade",
+      "last_name": "Maye Quade",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15473"
+    },
+    {
+      "member_id": "15360",
+      "chamber": "house",
+      "district_code": "29A",
+      "name": "Joe McDonald",
+      "last_name": "McDonald",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15360"
+    },
+    {
+      "member_id": "15537",
+      "chamber": "senate",
+      "district_code": "08",
+      "name": "Jen McEwen",
+      "last_name": "McEwen",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15537"
+    },
+    {
+      "member_id": "15675",
+      "chamber": "house",
+      "district_code": "37A",
+      "name": "Tom McKee",
+      "last_name": "McKee",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15675"
+    },
+    {
+      "member_id": "15500",
+      "chamber": "house",
+      "district_code": "27A",
+      "name": "Shane Mekeland",
+      "last_name": "Mekeland",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15500"
+    },
+    {
+      "member_id": "15588",
+      "chamber": "senate",
+      "district_code": "63",
+      "name": "Zaynab Mohamed",
+      "last_name": "Mohamed",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15588"
+    },
+    {
+      "member_id": "15634",
+      "chamber": "house",
+      "district_code": "38A",
+      "name": "Huldah Momanyi-Hiltsley",
+      "last_name": "Momanyi-Hiltsley",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15634"
+    },
+    {
+      "member_id": "15561",
+      "chamber": "house",
+      "district_code": "23B",
+      "name": "Patricia K. Mueller",
+      "last_name": "Mueller",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15561"
+    },
+    {
+      "member_id": "15496",
+      "chamber": "senate",
+      "district_code": "22",
+      "name": "Jeremy Munson",
+      "last_name": "Munson",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15496"
+    },
+    {
+      "member_id": "15284",
+      "chamber": "senate",
+      "district_code": "64",
+      "name": "Erin P. Murphy",
+      "last_name": "Murphy",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15284"
+    },
+    {
+      "member_id": "15596",
+      "chamber": "house",
+      "district_code": "09B",
+      "name": "Tom Murphy",
+      "last_name": "Murphy",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15596"
+    },
+    {
+      "member_id": "15618",
+      "chamber": "house",
+      "district_code": "45A",
+      "name": "Andrew Myers",
+      "last_name": "Myers",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15618"
+    },
+    {
+      "member_id": "15677",
+      "chamber": "house",
+      "district_code": "39B",
+      "name": "Amáda Márquez Simula",
+      "last_name": "Márquez Simula",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15677"
+    },
+    {
+      "member_id": "15441",
+      "chamber": "house",
+      "district_code": "48A",
+      "name": "Jim Nash",
+      "last_name": "Nash",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15441"
+    },
+    {
+      "member_id": "15692",
+      "chamber": "senate",
+      "district_code": "35",
+      "name": "Angela Nelson",
+      "last_name": "Nelson",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15692"
+    },
+    {
+      "member_id": "15534",
+      "chamber": "house",
+      "district_code": "11B",
+      "name": "Nathan Nelson",
+      "last_name": "Nelson",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15534"
+    },
+    {
+      "member_id": "15608",
+      "chamber": "house",
+      "district_code": "31A",
+      "name": "Harry Niska",
+      "last_name": "Niska",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15608"
+    },
+    {
+      "member_id": "15528",
+      "chamber": "house",
+      "district_code": "60B",
+      "name": "Mohamud Noor",
+      "last_name": "Noor",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15528"
+    },
+    {
+      "member_id": "15609",
+      "chamber": "house",
+      "district_code": "32B",
+      "name": "Matt Norris",
+      "last_name": "Norris",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15609"
+    },
+    {
+      "member_id": "15544",
+      "chamber": "house",
+      "district_code": "22A",
+      "name": "Bjorn Olson",
+      "last_name": "Olson",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15544"
+    },
+    {
+      "member_id": "15701",
+      "chamber": "senate",
+      "district_code": "54",
+      "name": "Rick Olson",
+      "last_name": "Olson",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15701"
+    },
+    {
+      "member_id": "15589",
+      "chamber": "senate",
+      "district_code": "66",
+      "name": "Clare Oumou Verbeten",
+      "last_name": "Oumou Verbeten",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15589"
+    },
+    {
+      "member_id": "15703",
+      "chamber": "senate",
+      "district_code": "04",
+      "name": "Austin Peterson",
+      "last_name": "Peterson",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15703"
+    },
+    {
+      "member_id": "15583",
+      "chamber": "senate",
+      "district_code": "38",
+      "name": "Susan Pha",
+      "last_name": "Pha",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15583"
+    },
+    {
+      "member_id": "15444",
+      "chamber": "house",
+      "district_code": "64B",
+      "name": "Dave Pinto",
+      "last_name": "Pinto",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15444"
+    },
+    {
+      "member_id": "15557",
+      "chamber": "senate",
+      "district_code": "55",
+      "name": "Lindsey Port",
+      "last_name": "Port",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15557"
+    },
+    {
+      "member_id": "15571",
+      "chamber": "house",
+      "district_code": "58A",
+      "name": "Kristi Pursell",
+      "last_name": "Pursell",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15571"
+    },
+    {
+      "member_id": "15564",
+      "chamber": "senate",
+      "district_code": "14",
+      "name": "Aric Putnam",
+      "last_name": "Putnam",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15564"
+    },
+    {
+      "member_id": "15366",
+      "chamber": "house",
+      "district_code": "24A",
+      "name": "Duane Quam",
+      "last_name": "Quam",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15366"
+    },
+    {
+      "member_id": "15445",
+      "chamber": "senate",
+      "district_code": "11",
+      "name": "Jason Rarick",
+      "last_name": "Rarick",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15445"
+    },
+    {
+      "member_id": "15409",
+      "chamber": "house",
+      "district_code": "29B",
+      "name": "Marion Rarick",
+      "last_name": "Rarick",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15409"
+    },
+    {
+      "member_id": "15541",
+      "chamber": "senate",
+      "district_code": "09",
+      "name": "Jordan Rasmusson",
+      "last_name": "Rasmusson",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15541"
+    },
+    {
+      "member_id": "15622",
+      "chamber": "house",
+      "district_code": "48B",
+      "name": "Lucy Rehm",
+      "last_name": "Rehm",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15622"
+    },
+    {
+      "member_id": "15640",
+      "chamber": "house",
+      "district_code": "35B",
+      "name": "Kari Rehrauer",
+      "last_name": "Rehrauer",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15640"
+    },
+    {
+      "member_id": "15549",
+      "chamber": "senate",
+      "district_code": "52",
+      "name": "Liz Reyer",
+      "last_name": "Reyer",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15549"
+    },
+    {
+      "member_id": "15642",
+      "chamber": "house",
+      "district_code": "58B",
+      "name": "Drew Roach",
+      "last_name": "Roach",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15642"
+    },
+    {
+      "member_id": "15669",
+      "chamber": "house",
+      "district_code": "23A",
+      "name": "Nick Ronnenberg",
+      "last_name": "Ronnenberg",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15669"
+    },
+    {
+      "member_id": "15694",
+      "chamber": "senate",
+      "district_code": "44",
+      "name": "Sam Rosemark",
+      "last_name": "Rosemark",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15694"
+    },
+    {
+      "member_id": "15643",
+      "chamber": "house",
+      "district_code": "28B",
+      "name": "Max Rymer",
+      "last_name": "Rymer",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15643"
+    },
+    {
+      "member_id": "15681",
+      "chamber": "house",
+      "district_code": "43A",
+      "name": "Kyrstin Schuette",
+      "last_name": "Schuette",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15681"
+    },
+    {
+      "member_id": "15597",
+      "chamber": "house",
+      "district_code": "10B",
+      "name": "Isaac Schultz",
+      "last_name": "Schultz",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15597"
+    },
+    {
+      "member_id": "15656",
+      "chamber": "house",
+      "district_code": "03B",
+      "name": "Aaron Schweiger",
+      "last_name": "Schweiger",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15656"
+    },
+    {
+      "member_id": "15314",
+      "chamber": "house",
+      "district_code": "31B",
+      "name": "Peggy Scott",
+      "last_name": "Scott",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15314"
+    },
+    {
+      "member_id": "15584",
+      "chamber": "senate",
+      "district_code": "41",
+      "name": "Judy Seeberger",
+      "last_name": "Seeberger",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15584"
+    },
+    {
+      "member_id": "15688",
+      "chamber": "senate",
+      "district_code": "15",
+      "name": "Braxton Seifert",
+      "last_name": "Seifert",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15688"
+    },
+    {
+      "member_id": "15572",
+      "chamber": "house",
+      "district_code": "63A",
+      "name": "Samantha Sencer-Mura",
+      "last_name": "Sencer-Mura",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15572"
+    },
+    {
+      "member_id": "15645",
+      "chamber": "house",
+      "district_code": "19B",
+      "name": "Tom Sexton",
+      "last_name": "Sexton",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15645"
+    },
+    {
+      "member_id": "15623",
+      "chamber": "house",
+      "district_code": "03A",
+      "name": "Roger J Skraba",
+      "last_name": "Skraba",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15623"
+    },
+    {
+      "member_id": "15606",
+      "chamber": "house",
+      "district_code": "25B",
+      "name": "Andy Smith",
+      "last_name": "Smith",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15606"
+    },
+    {
+      "member_id": "15507",
+      "chamber": "house",
+      "district_code": "35A",
+      "name": "Zack Stephenson",
+      "last_name": "Stephenson",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15507"
+    },
+    {
+      "member_id": "15646",
+      "chamber": "house",
+      "district_code": "22B",
+      "name": "Terry M. Stier",
+      "last_name": "Stier",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15646"
+    },
+    {
+      "member_id": "15672",
+      "chamber": "house",
+      "district_code": "33A",
+      "name": "Stacey Stout",
+      "last_name": "Stout",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15672"
+    },
+    {
+      "member_id": "15659",
+      "chamber": "house",
+      "district_code": "10A",
+      "name": "Mark Striemer",
+      "last_name": "Striemer",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15659"
+    },
+    {
+      "member_id": "15695",
+      "chamber": "senate",
+      "district_code": "49",
+      "name": "Krish Subrahmanian",
+      "last_name": "Subrahmanian",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15695"
+    },
+    {
+      "member_id": "15660",
+      "chamber": "house",
+      "district_code": "11A",
+      "name": "Chris Swanson",
+      "last_name": "Swanson",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15660"
+    },
+    {
+      "member_id": "15523",
+      "chamber": "house",
+      "district_code": "54A",
+      "name": "Brad Tabke",
+      "last_name": "Tabke",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15523"
+    },
+    {
+      "member_id": "15665",
+      "chamber": "house",
+      "district_code": "15B",
+      "name": "Geri Theis",
+      "last_name": "Theis",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15665"
+    },
+    {
+      "member_id": "15697",
+      "chamber": "senate",
+      "district_code": "51",
+      "name": "Simon Trautmann Cordova",
+      "last_name": "Trautmann Cordova",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15697"
+    },
+    {
+      "member_id": "15647",
+      "chamber": "house",
+      "district_code": "16A",
+      "name": "Scott Van Binsbergen",
+      "last_name": "Van Binsbergen",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15647"
+    },
+    {
+      "member_id": "15510",
+      "chamber": "house",
+      "district_code": "38B",
+      "name": "Sam Vang",
+      "last_name": "Vang",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15510"
+    },
+    {
+      "member_id": "15625",
+      "chamber": "house",
+      "district_code": "52B",
+      "name": "Bianca Ward Virnig",
+      "last_name": "Virnig",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15625"
+    },
+    {
+      "member_id": "15648",
+      "chamber": "house",
+      "district_code": "07B",
+      "name": "Cal Warwas",
+      "last_name": "Warwas",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15648"
+    },
+    {
+      "member_id": "15580",
+      "chamber": "senate",
+      "district_code": "10",
+      "name": "Nathan Wesenberg",
+      "last_name": "Wesenberg",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15580"
+    },
+    {
+      "member_id": "15476",
+      "chamber": "house",
+      "district_code": "32A",
+      "name": "Nolan West",
+      "last_name": "West",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15476"
+    },
+    {
+      "member_id": "15671",
+      "chamber": "house",
+      "district_code": "30B",
+      "name": "Chad Westberg",
+      "last_name": "Westberg",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15671"
+    },
+    {
+      "member_id": "15585",
+      "chamber": "senate",
+      "district_code": "42",
+      "name": "Bonnie S. Westlin",
+      "last_name": "Westlin",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15585"
+    },
+    {
+      "member_id": "10709",
+      "chamber": "senate",
+      "district_code": "12",
+      "name": "Torrey N. Westrom",
+      "last_name": "Westrom",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=10709"
+    },
+    {
+      "member_id": "15593",
+      "chamber": "senate",
+      "district_code": "05",
+      "name": "Mike Wiener",
+      "last_name": "Wiener",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15593"
+    },
+    {
+      "member_id": "15670",
+      "chamber": "house",
+      "district_code": "26A",
+      "name": "Dan Wilson",
+      "last_name": "Wilson",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15670"
+    },
+    {
+      "member_id": "15668",
+      "chamber": "house",
+      "district_code": "21A",
+      "name": "Krist Wollum",
+      "last_name": "Wollum",
+      "party": "R",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15668"
+    },
+    {
+      "member_id": "15533",
+      "chamber": "house",
+      "district_code": "67B",
+      "name": "Jay Xiong",
+      "last_name": "Xiong",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15533"
+    },
+    {
+      "member_id": "15657",
+      "chamber": "house",
+      "district_code": "04A",
+      "name": "Erika Yoney",
+      "last_name": "Yoney",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15657"
+    },
+    {
+      "member_id": "15450",
+      "chamber": "house",
+      "district_code": "46B",
+      "name": "Cheryl Youakim",
+      "last_name": "Youakim",
+      "party": "DFL",
+      "record_url": "https://www.lrl.mn.gov/legdb/fulldetail?id=15450"
+    }
+  ]
+}

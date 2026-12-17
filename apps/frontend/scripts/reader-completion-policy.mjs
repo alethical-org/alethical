@@ -8,7 +8,7 @@ const METRIC_HOSTS = new Set([
   'cloudflareinsights.com',
 ]);
 const PUBLIC_API =
-  /^\/api\/v1\/(?:bills|legislators|sessions|meta|policy-areas|campaign-finance|lobbying)(?:\/|$)/;
+  /^\/api\/v1\/(?:bills|legislators|legislator-rosters\/(?:incoming|past)$|sessions|meta|policy-areas|campaign-finance|lobbying)(?:\/|$)/;
 const ASSET_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com', 'www.lrl.mn.gov']);
 
 export function readerBaseUrl(value) {

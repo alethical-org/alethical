@@ -8,7 +8,7 @@ addresses, emails or account records are read.
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -67,6 +67,10 @@ def directory(
 ) -> dict:
     now = now or read_time()
     today = now.astimezone(ZoneInfo("America/Chicago")).date()
+    january_first = date(today.year, 1, 1)
+    first_monday = january_first + timedelta(days=(-january_first.weekday()) % 7)
+    # The outgoing Legislature still serves until the first Monday in January.
+    current_year = today.year - (today < first_monday)
     candidate, person, member, period, session = (
         m.CandidateRecord,
         m.PublicPerson,
@@ -83,7 +87,7 @@ def directory(
             period.is_current,
             session.is_current,
             session.year_start <= today.year,
-            session.year_end >= today.year,
+            session.year_end >= current_year,
             or_(period.start_date.is_(None), period.start_date <= today),
             or_(period.end_date.is_(None), period.end_date >= today),
         )
@@ -119,7 +123,25 @@ def directory(
         .correlate(member)
         .scalar_subquery()
     )
-    status = case((current, "current"), (ended, "former"), else_="unknown")
+    # Until a verified roster replaces a previous Legislature, its expired
+    # roster flags neither establish current service nor a departure.
+    transition_pending = (
+        select(1)
+        .select_from(period)
+        .join(session, session.id == period.session_id)
+        .where(
+            period.legislator_id == member.id,
+            period.is_current,
+            session.is_current,
+            session.year_end < current_year,
+        )
+        .exists()
+    )
+    status = case(
+        (current, "current"),
+        (and_(ended, ~transition_pending), "former"),
+        else_="unknown",
+    )
     # Every branch has the same small sort/filter shape; full payloads are read
     # only for the selected page, so a directory never loads all profile details.
     candidates = select(

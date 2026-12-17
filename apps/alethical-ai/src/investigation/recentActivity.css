@@ -1,0 +1,309 @@
+.recent-page .inv-content {
+  min-height: 100svh;
+}
+.recent-tools,
+.recent-days,
+.recent-active,
+.recent-pager {
+  display: flex;
+  align-items: center;
+}
+.recent-tools,
+.recent-active,
+.recent-pager {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.recent-tools {
+  margin-top: 32px;
+}
+.recent-days > button {
+  display: block;
+  min-height: 44px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  background: white;
+  cursor: pointer;
+  padding: 0 18px;
+  border: 1px solid var(--border);
+  margin-left: -1px;
+}
+.recent-days > button:first-child {
+  border-radius: 6px 0 0 6px;
+  margin-left: 0;
+}
+.recent-days > button:last-of-type {
+  border-radius: 0 6px 6px 0;
+}
+.recent-days > button[aria-pressed='true'] {
+  color: white;
+  background: var(--ink);
+}
+.recent-days > button:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+.recent-days > button[aria-expanded='true'],
+.recent-tools .rf-trigger:has(span) {
+  background: var(--tint);
+  color: var(--ink);
+}
+.recent-tools .rf-trigger span {
+  border-radius: 50%;
+  background: var(--fill);
+  color: #fff;
+  min-width: 20px;
+  line-height: 20px;
+  font-size: 13px;
+}
+.recent-panel.rf-panel {
+  position: fixed;
+  margin: 0;
+  padding: 20px;
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100dvh - 24px);
+  max-width: none;
+  font: inherit;
+}
+.recent-days .recent-panel {
+  width: min(320px, calc(100vw - 32px));
+}
+.recent-panel::backdrop {
+  background: transparent;
+}
+.recent-panel .rf-fields label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--secondary);
+  min-width: 0;
+}
+.recent-panel :is(select, input) {
+  font: inherit;
+  font-weight: 400;
+  font-size: 16px;
+  box-sizing: border-box;
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  min-height: 44px;
+  padding: 6px 12px;
+  width: 100%;
+  min-width: 0;
+}
+.recent-panel [role='alert'] {
+  color: var(--refused);
+}
+.recent-panel .recent-actions {
+  margin-top: 18px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  border-top: 1px solid var(--hairline);
+  padding-top: 14px;
+  flex-wrap: wrap;
+}
+.recent-page .f-btn {
+  min-height: 44px;
+}
+.recent-active {
+  margin-top: 12px;
+}
+.recent-active button.f-btn {
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  padding-block: 6px;
+}
+.recent-results {
+  scroll-margin-top: 84px;
+  margin-top: 14px;
+}
+.recent-scope {
+  margin: 0 0 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.recent-note {
+  display: flex;
+  gap: 12px;
+  background: var(--tint);
+  border: 1px solid #bddde5;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 12px 15px;
+  margin: 0 0 24px;
+}
+.recent-note > span {
+  color: var(--fill);
+  font-weight: 700;
+}
+.recent-results [aria-busy='true']:not(.f-skeleton) {
+  opacity: 0.65;
+}
+.recent-empty,
+.recent-cards li,
+.recent-table {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+}
+.recent-empty {
+  padding: 20px;
+  font-weight: 600;
+}
+.recent-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.recent-table :is(th, td) {
+  padding: 13px 16px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.recent-table thead th {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--secondary);
+}
+.recent-table tbody tr {
+  border-top: 1px solid var(--hairline);
+}
+.recent-table tbody th {
+  width: 44%;
+}
+.recent-table td:nth-child(2) {
+  width: 18%;
+}
+.recent-table td:last-child {
+  width: 23%;
+}
+.recent-table td:not(:nth-child(2), :last-child) {
+  white-space: nowrap;
+}
+.recent-page a.recent-bill {
+  display: block;
+  color: var(--link);
+  font-weight: 600;
+  line-height: 1.45;
+  text-decoration: none;
+}
+.recent-bill .f-code {
+  display: flex;
+  width: fit-content;
+  min-width: 0;
+  margin-bottom: 5px;
+}
+.recent-label {
+  font-weight: 400;
+}
+.recent-label,
+.recent-committee {
+  display: block;
+  font-size: 14px;
+  color: var(--secondary);
+  margin-top: 3px;
+}
+.recent-page a.recent-source {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  width: fit-content;
+  color: var(--link);
+  font-weight: 600;
+  text-decoration: none;
+}
+.recent-cards {
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 12px;
+}
+.recent-cards li {
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+.recent-cards dl {
+  margin: 10px 0 0;
+  font-size: 14px;
+}
+.recent-cards dl div {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 5px;
+}
+.recent-cards dt {
+  color: var(--secondary);
+}
+.recent-cards dd {
+  margin: 0;
+}
+.recent-pager {
+  justify-content: center;
+  margin-top: 20px;
+}
+.recent-pager .f-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+  background: white;
+  color: var(--secondary);
+  border-color: var(--border);
+}
+@media (hover: hover) {
+  .recent-days > button[aria-pressed='false']:hover {
+    background: var(--tint);
+  }
+  .recent-page a:is(.recent-bill, .recent-source):hover {
+    text-decoration: underline;
+    color: var(--link-hover);
+  }
+  .recent-table tbody tr:hover {
+    background: var(--row-hover);
+  }
+}
+@media (max-width: 1099px) {
+  .recent-table :is(th, td) {
+    padding-inline: 10px;
+  }
+  .recent-table tbody th {
+    width: 38%;
+  }
+}
+@media (max-width: 767px) {
+  .recent-days {
+    width: 100%;
+  }
+  .recent-days > button {
+    flex: 1;
+    padding: 0 6px;
+  }
+  .recent-page .inv-area-nav .f-tab {
+    padding-inline: 10px;
+  }
+  .recent-pager {
+    gap: 8px;
+  }
+  .recent-pager .f-btn {
+    padding-inline: 10px;
+  }
+}
+
+.recent-days > button:not(:first-child, :last-of-type) {
+  border-radius: 0;
+}
+.recent-panel .rf-fields {
+  grid-template-columns: minmax(0, 1fr);
+}
+.recent-page .recent-panel select {
+  padding-right: 34px;
+}

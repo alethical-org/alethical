@@ -170,7 +170,12 @@ export interface PaymentPage<T> {
   version?: string;
   state: BlockState;
   payments: T[];
-  page: { limit: number; offset: number; has_more: boolean; total_payments: number | null };
+  page: {
+    limit: number;
+    offset: number;
+    has_more: boolean;
+    total_payments: number | null;
+  };
   linkable_registration_numbers: string[];
   release_id: string;
   fetched_at: string | null;
@@ -213,6 +218,7 @@ export interface ReportFigureRow {
 }
 
 export interface ReportFigures {
+  snapshot_id?: string;
   registration_number: string;
   year: number;
   state: 'reported' | 'not_reported' | 'unavailable' | string;

@@ -1932,6 +1932,21 @@ describe('first-response page tags', () => {
     expect(body).toContain('2025 First Special Session');
   });
 
+  it('withholds the initial roster while the new term is pending verification', async () => {
+    stubNetwork(() => ({
+      status: 200,
+      payload: {
+        verification_pending: true,
+        data: [],
+        page: { limit: 250, offset: 0, has_more: false, total: null },
+      },
+    }));
+    const { body, status } = await serve({ path: '/legislators' });
+    expect(status).toBe(200);
+    expect(body).not.toContain('<h1>Search legislators</h1>');
+    expect(body).not.toContain('0 legislators');
+  });
+
   it('serves one crawlable Legislators page after applying the app name sort and 12-record page size', async () => {
     const legislators = Array.from({ length: 13 }, (_, index) => {
       const number = String(index + 1).padStart(2, '0');

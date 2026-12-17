@@ -36,6 +36,8 @@ from alethical.api.routers.mail_upload import (
 from alethical.api.routers.tv_ads import router as tv_ads_router
 from alethical.api.routers.admin import router as admin_router
 from alethical.api.routers.finance import router as finance_router
+from alethical.api.routers.legislative_activity import router as activity_router
+from alethical.api.routers.legislator_rosters import router as roster_router
 from alethical.api.routers.finance_workspace import router as finance_workspace_router
 from alethical.api.routers.finance_investigation_research import (
     router as research_topic_router,
@@ -404,6 +406,7 @@ def create_app() -> FastAPI:
         app.include_router(policy_ad_router, prefix="/api/v1", tags=["policy-ads"])
     app.include_router(tv_ads_router, prefix="/api/v1")
     app.include_router(admin_router, prefix="/api/v1", tags=["admin"])
+    app.include_router(activity_router, prefix="/api/v1", tags=["finance"])
     app.include_router(research_topic_router, prefix="/api/v1", tags=["finance"])
     app.include_router(documentary_router, prefix="/api/v1", tags=["finance"])
     app.include_router(
@@ -418,6 +421,7 @@ def create_app() -> FastAPI:
     app.include_router(
         finance_similar_agencies_router, prefix="/api/v1", tags=["finance"]
     )
+    app.include_router(roster_router, prefix="/api/v1", tags=["public"])
     app.include_router(public_router, prefix="/api/v1", tags=["public"])
     app.include_router(lobbying_router, prefix="/api/v1", tags=["lobbying"])
     app.include_router(site_metrics_router, prefix="/api/v1", tags=["site-metrics"])

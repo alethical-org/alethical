@@ -1057,10 +1057,19 @@ async function legislatorListContent(
   // No issue buttons on this page, so it reads 2 of the 3 rather than all 3.
   const [collection, seeds] = await Promise.all([
     getDirectoryApiResponse<
-      CollectionPayload<LegislatorDirectorySnapshotSource>
+      CollectionPayload<LegislatorDirectorySnapshotSource> & {
+        verification_pending?: boolean;
+      }
     >(`/legislators?limit=${LEGISLATOR_ROSTER_LIMIT}&offset=0`),
     searchControlSeeds(null),
   ]);
+  if (collection.verification_pending) {
+    // The app renders the pending message. Never cache an empty or expired roster.
+    return {
+      ...headOnly(legislatorListPageMetadata(page, { noindex: true })),
+      noStore: true,
+    };
+  }
   const total = collection.page?.total;
   if (
     typeof total !== "number" ||

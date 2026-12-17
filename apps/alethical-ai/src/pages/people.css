@@ -807,3 +807,28 @@ a.pp-row:active,
   font-size: 14px;
   line-height: 1.5;
 }
+
+.pp-roster-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.pp-roster-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.pp-roster-nav a[aria-current='page'] {
+  font-weight: 700;
+}
+.pp-roster-list {
+  list-style: none;
+  padding: 0;
+}
+.pp-roster-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 8px 0;
+}

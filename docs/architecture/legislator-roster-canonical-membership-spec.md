@@ -128,3 +128,24 @@ So on the day members take office, only the library is certain to list them. The
 Human-reviewed campaign-account links and their reviewed office/year bounds are not copied, widened, or otherwise changed during rollover. New members still require their own campaign-link review. Missing member profile links block whole-list committee replacement, and unreadable biography responses preserve held biographies.
 
 Profile refreshes accept nonempty official contact, party, address and photo corrections. A field missing from a partial profile does not erase its held value; clearing requires a recognized source absence signal.
+
+### Incoming and past legislators
+
+Both legislator directories keep Current Legislators as the default. Incoming
+Legislators lists the 95th separately and identifies January 4, 2027 as the
+scheduled term start. The December 17, 2026 snapshot contains 134 House and 67
+Senate records. It was collected with `read_library_roster` for Revisor session
+`0952027`, which checked the full seat list and the term start in each member's
+own Legislative Reference Library record. A row links to that record by its
+official ID. The preview uses this dated copy and makes no calls to the Library
+during a page read.
+
+The existing roster refresh still verifies current membership before promoting
+the session. The alternate Incoming view closes only when the database marks
+the 95th or a later regular legislature current. Publishing the preview creates
+no legislators, changes no service periods and needs no production data update.
+From the scheduled term start until promotion, both websites say the current
+roster is pending verification. Expired roster flags cannot establish either
+current service or a departure during this gap. Past Legislators uses held
+service end dates and existing profile IDs, leaving unknown term endings out
+of the Past list.

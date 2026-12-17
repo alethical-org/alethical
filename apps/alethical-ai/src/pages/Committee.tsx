@@ -187,6 +187,7 @@ export function Committee({ match }: { match: RouteMatch }) {
     q: '',
     sort: 'total',
     report: '',
+    report_snapshot: '',
     release_id: '',
     record_number: '',
   });
@@ -802,7 +803,12 @@ export function Committee({ match }: { match: RouteMatch }) {
                         aria-pressed={value === year}
                         className="f-chip"
                         onClick={() =>
-                          value !== year && setAddress({ year: String(value), report: '' })
+                          value !== year &&
+                          setAddress({
+                            year: String(value),
+                            report: '',
+                            report_snapshot: '',
+                          })
                         }
                       >
                         {value}
@@ -853,8 +859,15 @@ export function Committee({ match }: { match: RouteMatch }) {
                   <Figures
                     read={reports}
                     year={year}
+                    unavailableYear={!!address.report && requestedYear !== year}
                     report={address.report}
-                    onReport={(value) => updateAddress({ report: value })}
+                    snapshot={address.report_snapshot}
+                    onReport={(value) =>
+                      updateAddress({
+                        report: value,
+                        report_snapshot: reports.data?.snapshot_id ?? '',
+                      })
+                    }
                     byKind={current.stated_by_kind}
                   />
 

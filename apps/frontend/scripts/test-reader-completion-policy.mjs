@@ -29,6 +29,15 @@ test('only official production and bare HTTP loopback origins can be targets', (
   }
 });
 
+test('only the two public roster reads are allowed', () => {
+  const rosters = 'https://api.alethical.com/api/v1/legislator-rosters';
+  for (const path of ['incoming', 'past?limit=20&offset=0']) {
+    assert.equal(readerRequestPolicy(`${rosters}/${path}`, 'GET', base), 'read');
+    assert.equal(readerRequestPolicy(`${rosters}/${path}`, 'POST', base), 'deny');
+  }
+  assert.equal(readerRequestPolicy(`${rosters}/other`, 'GET', base), 'deny');
+});
+
 test('unexpected mutation methods and private or paid paths are always denied', () => {
   for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
     assert.equal(readerRequestPolicy(`${base}/bills`, method, base), 'deny');

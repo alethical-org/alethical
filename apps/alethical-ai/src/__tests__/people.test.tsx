@@ -121,6 +121,84 @@ describe('People', () => {
     expect(requests.some((url) => url.includes('/landing/counts'))).toBe(false);
   });
 
+  it('keeps future members out of Current and links their official records in Incoming', async () => {
+    const member = {
+      member_id: '15023',
+      name: 'Incoming Member',
+      last_name: 'Member',
+      record_url: 'https://www.lrl.mn.gov/legdb/fulldetail?id=15023',
+      chamber: 'house',
+      district_code: '12A',
+      party: 'R',
+    };
+    await render('/legislators', (url) =>
+      url.includes('/legislator-rosters/incoming')
+        ? json({
+            session: '95-2027-regular',
+            term_start: '2027-01-04',
+            status: 'scheduled',
+            checked_on: '2026-12-17',
+            source_url: 'https://www.lrl.mn.gov/legdb/',
+            members: [member],
+          })
+        : loaded(url),
+    );
+
+    expect(text()).not.toContain(member.name);
+    expect(container.querySelector('a[href="/legislators?service=former"]')?.textContent).toBe(
+      'Past Legislators',
+    );
+    const incoming = container.querySelector<HTMLAnchorElement>(
+      'a[href="/legislators?roster=incoming"]',
+    )!;
+    await act(async () => incoming.click());
+    await settle();
+    expect(text()).toContain('Scheduled to take office January 4, 2027');
+    expect(container.querySelector(`a[href="${member.record_url}"]`)?.textContent).toBe(
+      member.name,
+    );
+    expect(container.querySelector('a[aria-current="page"]')?.textContent).toBe(
+      'Incoming Legislators',
+    );
+    expect(text()).not.toContain(ROWS[0].name);
+  });
+
+  it('shows the pending transition on Current and Incoming until the roster is verified', async () => {
+    const notice = 'The new term has begun. The current roster is pending verification.';
+    await render('/legislators', (url) =>
+      url.includes('/legislator-rosters/incoming')
+        ? json({
+            session: '95-2027-regular',
+            term_start: '2027-01-04',
+            status: 'pending',
+            checked_on: '2026-12-17',
+            source_url: 'https://www.lrl.mn.gov/legdb/',
+            members: [],
+          })
+        : loaded(url),
+    );
+    expect(text()).toContain(notice);
+    expect(text()).not.toContain(ROWS[0].name);
+    expect(requests.some((url) => url.includes('/finance/people'))).toBe(false);
+    const incoming = container.querySelector<HTMLAnchorElement>(
+      'a[href="/legislators?roster=incoming"]',
+    )!;
+    await act(async () => incoming.click());
+    await settle();
+    expect(text()).toContain(notice);
+    expect(text()).not.toContain('Check Current Legislators for who is serving');
+  });
+
+  it('hides the incoming entry after the official roster becomes current', async () => {
+    await render('/legislators', (url) =>
+      url.includes('/legislator-rosters/incoming') ? json(null) : loaded(url),
+    );
+    expect(text()).not.toContain('Incoming Legislators');
+    expect(container.querySelector('a[href="/legislators"]')?.getAttribute('aria-current')).toBe(
+      'page',
+    );
+  });
+
   it('prints confirmed source-record counts including zero without inventing a missing count', async () => {
     await render('/people', async (url) => {
       const body = await loaded(url).json();

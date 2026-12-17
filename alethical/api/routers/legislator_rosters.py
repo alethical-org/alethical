@@ -1,0 +1,95 @@
+"""Public roster views that do not change who serves in the current Legislature."""
+
+from __future__ import annotations
+
+import json
+from functools import cache
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Depends, Query, Response
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from alethical.api.services.finance_people import directory, read_time
+from alethical.db.models import Jurisdiction, LegislativeSession, SessionType
+from alethical.db.session import get_db
+
+router = APIRouter(prefix="/legislator-rosters")
+_INCOMING = (
+    Path(__file__).resolve().parents[1] / "data" / "incoming_legislature_95.json"
+)
+
+
+@cache
+def _incoming_snapshot() -> dict:
+    return json.loads(_INCOMING.read_text(encoding="utf-8"))
+
+
+def incoming_status() -> str:
+    today = read_time().astimezone(ZoneInfo("America/Chicago")).date().isoformat()
+    return "scheduled" if today < _incoming_snapshot()["term_start"] else "pending"
+
+
+def verification_pending(session: LegislativeSession) -> bool:
+    return (
+        session.is_current
+        and session.year_start < int(_incoming_snapshot()["term_start"][:4])
+        and incoming_status() == "pending"
+    )
+
+
+@router.get("/incoming")
+def incoming_roster(response: Response, db: Session = Depends(get_db)) -> dict:
+    snapshot = _incoming_snapshot()
+    # The roster may stay unchanged if the sources disagree on term day.
+    # Hide the preview only after the real roster promotion has committed.
+    promoted = db.scalar(
+        select(LegislativeSession.id)
+        .join(Jurisdiction, Jurisdiction.id == LegislativeSession.jurisdiction_id)
+        .where(
+            Jurisdiction.slug == "minnesota",
+            LegislativeSession.session_type == SessionType.regular,
+            LegislativeSession.year_start >= int(snapshot["term_start"][:4]),
+            LegislativeSession.is_current.is_(True),
+        )
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return {"data": None if promoted else {**snapshot, "status": incoming_status()}}
+
+
+@router.get("/past")
+def past_roster(
+    response: Response,
+    q: str = Query("", max_length=200, pattern=r"^[^\x00]*$"),
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+) -> dict:
+    members = directory(
+        db,
+        type="legislators",
+        service="former",
+        query=q,
+        limit=limit,
+        offset=offset,
+        rows_only=True,
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return {
+        "data": {
+            "members": [
+                {
+                    "id": row["id"],
+                    "slug": row["slug"],
+                    "name": row["name"],
+                    "chamber": row["periods"][0]["chamber"],
+                    "district": row["periods"][0]["district"],
+                    "start_date": row["periods"][0]["start_date"],
+                    "end_date": row["periods"][0]["end_date"],
+                }
+                for row in members["rows"]
+            ],
+            "total": members["total"],
+        }
+    }

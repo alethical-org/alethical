@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 
+import { RosterPendingError } from '../../data/api';
 import { LinkArrowLabel } from '../../components/LinkArrow';
 import { theme as t } from '../../theme/tokens';
 import { IaItem, MenuKey } from '../../navigation/ia';
@@ -12,6 +13,10 @@ import { usePaginatedListScroll } from '../../hooks/usePaginatedListScroll';
 import { useLegislators, useMeta, useSessions } from '../../hooks/useAppQueries';
 import { useDebouncedSearchCommit } from '../../hooks/useDebouncedSearchCommit';
 import { LegislatorResultCard } from '../../components/search/LegislatorResultCard';
+import {
+  LegislatorRosterViews,
+  useIncomingLegislatorRoster,
+} from '../../components/search/LegislatorRosterViews';
 import {
   ChamberFilter,
   ChamberSegmented,
@@ -40,6 +45,10 @@ import {
   type LegislatorPartyFilter,
 } from '../../lib/legislatorRosterHeader';
 import { Skeleton, useOneScreenTall } from '../../components/Skeleton';
+import {
+  INCOMING_LEGISLATOR_SEARCH_LABEL,
+  PENDING_ROSTER_MESSAGE,
+} from '../../lib/legislatorRosterViews';
 import { linkProps, routePath } from '../../navigation/links';
 import {
   compareLegislatorNames,
@@ -94,6 +103,9 @@ export function SearchLegislatorsScreen() {
   // The route params are the single source of truth; only the search-box draft
   // and open-menu/dropdown state are local.
   const params: Record<string, unknown> = route.params ?? {};
+  const rosterMode =
+    params.roster === 'incoming' || params.roster === 'past' ? params.roster : undefined;
+  const incoming = useIncomingLegislatorRoster();
   const profileTab = params.tab === 'money' ? 'money' : undefined;
   const query = typeof params.q === 'string' ? params.q : '';
   const chamber: ChamberFilter =
@@ -103,7 +115,11 @@ export function SearchLegislatorsScreen() {
   const session = typeof params.session === 'string' ? params.session : '';
   const page = directoryPageNumber(params.page == null ? undefined : String(params.page));
   const defaultDirectory =
-    query.trim().length === 0 && chamber === 'All' && party === 'All' && session.length === 0;
+    !rosterMode &&
+    query.trim().length === 0 &&
+    chamber === 'All' &&
+    party === 'All' &&
+    session.length === 0;
 
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
   const [openFilter, setOpenFilter] = useState<'party' | 'session' | null>(null);
@@ -133,7 +149,11 @@ export function SearchLegislatorsScreen() {
 
   // The complete selected-session roster is read once. Name, chamber, party, and
   // paging choices then update from the saved roster without another request.
-  const rosterQuery = useLegislators(undefined, apiSession, {});
+  const rosterQuery = useLegislators(undefined, apiSession, {}, { enabled: !rosterMode });
+  const rosterPending =
+    !apiSession &&
+    (incoming.data?.status === 'pending' || rosterQuery.error instanceof RosterPendingError);
+  const showCurrentRoster = !rosterMode && !rosterPending;
   const metaQuery = useMeta();
 
   const allLegislators = rosterQuery.data ?? [];
@@ -162,7 +182,7 @@ export function SearchLegislatorsScreen() {
     query,
     context: JSON.stringify([apiSession ?? 'current', chamber, party]),
     page,
-    isSuccess: rosterQuery.isSuccess,
+    isSuccess: showCurrentRoster && rosterQuery.isSuccess,
     isPlaceholderData: rosterQuery.isPlaceholderData,
     isFetching: rosterQuery.isFetching,
     displayedResults: filtered.length,
@@ -175,7 +195,7 @@ export function SearchLegislatorsScreen() {
   useEffect(() => {
     if (
       loadedDirectoryPageIsOutOfRange({
-        isSuccess: rosterQuery.isSuccess,
+        isSuccess: showCurrentRoster && rosterQuery.isSuccess,
         isDefaultDirectory: defaultDirectory,
         page,
         total: filtered.length,
@@ -184,7 +204,14 @@ export function SearchLegislatorsScreen() {
     ) {
       navigation.replace('NotFound', { path: directoryPagePath('/legislators', page) });
     }
-  }, [defaultDirectory, filtered.length, navigation, page, rosterQuery.isSuccess]);
+  }, [
+    defaultDirectory,
+    filtered.length,
+    navigation,
+    page,
+    rosterQuery.isSuccess,
+    showCurrentRoster,
+  ]);
 
   const submitSearch = () => {
     updateFilters({ q: queryInput.trim() || undefined });
@@ -242,12 +269,31 @@ export function SearchLegislatorsScreen() {
   };
 
   const addressLink = (
-    <FindMyLegislatorLink
-      mobile={isMobile}
-      onPress={() => navigation.navigate('FindMyLegislator')}
-    />
+    <>
+      {showCurrentRoster && (
+        <FindMyLegislatorLink
+          mobile={isMobile}
+          onPress={() => navigation.navigate('FindMyLegislator')}
+        />
+      )}
+    </>
   );
 
+  const showRoster = (mode?: 'incoming' | 'past') =>
+    updateFilters({
+      roster: mode,
+      q: undefined,
+      chamber: undefined,
+      party: undefined,
+      session: undefined,
+    });
+  const rosterLinks = [
+    { mode: undefined, label: 'Current Legislators' },
+    ...(incoming.data || incoming.isError || rosterMode === 'incoming'
+      ? [{ mode: 'incoming' as const, label: 'Incoming Legislators' }]
+      : []),
+    { mode: 'past' as const, label: 'Past Legislators' },
+  ];
   const filterRow = (
     <View style={styles.filterRow}>
       <ChamberSegmented
@@ -291,108 +337,154 @@ export function SearchLegislatorsScreen() {
       hero={
         <SearchHero
           title={LEGISLATOR_DIRECTORY_HEADING}
-          placeholder={LEGISLATOR_SEARCH_LABEL}
+          placeholder={
+            rosterMode === 'incoming' ? INCOMING_LEGISLATOR_SEARCH_LABEL : LEGISLATOR_SEARCH_LABEL
+          }
           query={queryInput}
           onQueryChange={setQueryInput}
           onClear={clearSearch}
           onSubmit={submitSearch}
           variant="legislators"
           helper={isMobile ? addressLink : undefined}
-          filters={filterRow}
+          filters={showCurrentRoster ? filterRow : undefined}
         />
       }
     >
-      <View style={oneScreenTall}>
-        <ResultsHeader
-          {...scrollAnchorProps}
-          // Null until the roster answers, so the line stays blank rather than
-          // saying "0 legislators" about a chamber that has 200 of them (#1996).
-          count={rosterQuery.data ? filtered.length : null}
-          // Singular; ResultsHeader pluralizes it, so one result reads "1 legislator".
-          noun="legislator"
-          sortLabel="Sorted by name (A–Z)"
-          dataAsOf={metaQuery.data?.dataAsOf}
-          uniformDetails
-          showRosterNote={rosterHeader.unnarrowed}
-        />
-
-        {rosterQuery.isLoading ? (
-          <View style={styles.grid} accessible accessibilityLabel="Loading legislators">
-            {SKELETON_CARDS.map((i) => (
-              <View key={i} style={isDesktop ? styles.gridItem : styles.gridItemMobile}>
-                <Skeleton width="100%" height={132} radius={t.radii.card} />
-              </View>
-            ))}
-          </View>
-        ) : rosterQuery.isError ? (
+      <View style={styles.rosterLinks} accessibilityLabel="Legislator rosters">
+        {rosterLinks.map(({ mode, label }) => (
+          <Pressable
+            key={label}
+            {...linkProps(routePath.legislators({ roster: mode }), () => showRoster(mode))}
+            aria-current={rosterMode === mode ? 'page' : undefined}
+            style={styles.rosterLink}
+          >
+            <Text style={[styles.rosterLinkText, rosterMode === mode && styles.rosterLinkSelected]}>
+              {label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      {rosterMode ? (
+        <View style={oneScreenTall}>
+          <LegislatorRosterViews
+            mode={rosterMode}
+            incoming={incoming}
+            query={query}
+            page={page}
+            onPage={(next) => navigation.setParams({ page: next > 1 ? String(next) : undefined })}
+            scrollAnchorProps={scrollAnchorProps}
+            onPageChange={onPageChange}
+            onCurrent={() => showRoster()}
+            onProfile={(slug) => navigation.navigate('LegislatorProfile', { legislatorId: slug })}
+          />
+        </View>
+      ) : rosterPending ? (
+        <View style={oneScreenTall}>
           <View style={styles.stateBox}>
-            <Text style={styles.stateText}>
-              Couldn’t load legislators right now. Please try again in a moment.
+            <Text style={styles.stateText} accessibilityLiveRegion="polite">
+              {PENDING_ROSTER_MESSAGE}
             </Text>
           </View>
-        ) : filtered.length === 0 && !emptyState ? (
-          <View style={styles.stateBox} accessibilityLiveRegion="polite">
-            <Text style={styles.stateText}>No legislator data is available for this session.</Text>
-          </View>
-        ) : filtered.length === 0 ? (
-          <NoResults
-            variant="legislators"
-            legislatorState={emptyState ?? undefined}
-            onClear={clearEmptyState}
+        </View>
+      ) : (
+        <View style={oneScreenTall}>
+          <ResultsHeader
+            {...scrollAnchorProps}
+            // Null until the roster answers, so the line stays blank rather than
+            // saying "0 legislators" about a chamber that has 200 of them (#1996).
+            count={rosterQuery.data ? filtered.length : null}
+            // Singular; ResultsHeader pluralizes it, so one result reads "1 legislator".
+            noun="legislator"
+            sortLabel="Sorted by name (A–Z)"
+            dataAsOf={metaQuery.data?.dataAsOf}
+            uniformDetails
+            showRosterNote={rosterHeader.unnarrowed}
           />
-        ) : (
-          <>
-            <View style={styles.grid}>
-              {pagination.items.map((legislator, cardIndex) => (
-                <View
-                  key={legislator.id}
-                  style={isDesktop ? styles.gridItem : styles.gridItemMobile}
-                >
-                  <LegislatorResultCard
-                    legislator={legislator}
-                    profileTab={profileTab}
-                    portraitEager={isLegislatorPortraitEager(cardIndex, isDesktop)}
-                    onPress={() =>
-                      navigation.navigate('LegislatorProfile', {
-                        legislatorId: legislator.slug ?? legislator.id,
-                        ...(profileTab ? { tab: profileTab } : {}),
-                      })
-                    }
-                  />
+
+          {rosterQuery.isLoading ? (
+            <View style={styles.grid} accessible accessibilityLabel="Loading legislators">
+              {SKELETON_CARDS.map((i) => (
+                <View key={i} style={isDesktop ? styles.gridItem : styles.gridItemMobile}>
+                  <Skeleton width="100%" height={132} radius={t.radii.card} />
                 </View>
               ))}
             </View>
-            <Pagination
-              page={pagination.page}
-              totalPages={pagination.totalPages}
-              hasPrev={pagination.page > 1}
-              hasNext={pagination.page < pagination.totalPages}
-              onPrev={() =>
-                navigation.setParams({
-                  page: pagination.page > 2 ? String(pagination.page - 1) : undefined,
-                })
-              }
-              onNext={() => navigation.setParams({ page: String(pagination.page + 1) })}
-              onPageChange={onPageChange}
-              prevHref={
-                defaultDirectory && pagination.page > 1
-                  ? directoryPagePath('/legislators', pagination.page - 1)
-                  : undefined
-              }
-              nextHref={
-                defaultDirectory && pagination.page < pagination.totalPages
-                  ? directoryPagePath('/legislators', pagination.page + 1)
-                  : undefined
-              }
+          ) : rosterQuery.isError ? (
+            <View style={styles.stateBox}>
+              <Text style={styles.stateText}>
+                Couldn’t load legislators right now. Please try again in a moment.
+              </Text>
+            </View>
+          ) : filtered.length === 0 && !emptyState ? (
+            <View style={styles.stateBox} accessibilityLiveRegion="polite">
+              <Text style={styles.stateText}>
+                No legislator data is available for this session.
+              </Text>
+            </View>
+          ) : filtered.length === 0 ? (
+            <NoResults
+              variant="legislators"
+              legislatorState={emptyState ?? undefined}
+              onClear={clearEmptyState}
             />
-          </>
-        )}
-      </View>
+          ) : (
+            <>
+              <View style={styles.grid}>
+                {pagination.items.map((legislator, cardIndex) => (
+                  <View
+                    key={legislator.id}
+                    style={isDesktop ? styles.gridItem : styles.gridItemMobile}
+                  >
+                    <LegislatorResultCard
+                      legislator={legislator}
+                      profileTab={profileTab}
+                      portraitEager={isLegislatorPortraitEager(cardIndex, isDesktop)}
+                      onPress={() =>
+                        navigation.navigate('LegislatorProfile', {
+                          legislatorId: legislator.slug ?? legislator.id,
+                          ...(profileTab ? { tab: profileTab } : {}),
+                        })
+                      }
+                    />
+                  </View>
+                ))}
+              </View>
+              <Pagination
+                page={pagination.page}
+                totalPages={pagination.totalPages}
+                hasPrev={pagination.page > 1}
+                hasNext={pagination.page < pagination.totalPages}
+                onPrev={() =>
+                  navigation.setParams({
+                    page: pagination.page > 2 ? String(pagination.page - 1) : undefined,
+                  })
+                }
+                onNext={() => navigation.setParams({ page: String(pagination.page + 1) })}
+                onPageChange={onPageChange}
+                prevHref={
+                  defaultDirectory && pagination.page > 1
+                    ? directoryPagePath('/legislators', pagination.page - 1)
+                    : undefined
+                }
+                nextHref={
+                  defaultDirectory && pagination.page < pagination.totalPages
+                    ? directoryPagePath('/legislators', pagination.page + 1)
+                    : undefined
+                }
+              />
+            </>
+          )}
+        </View>
+      )}
     </SearchPageShell>
   );
 }
 
 const styles = StyleSheet.create({
+  rosterLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
+  rosterLink: { minHeight: 44, justifyContent: 'center' },
+  rosterLinkText: { color: t.colors.text.greenOnLight, textDecorationLine: 'underline' },
+  rosterLinkSelected: { fontWeight: t.fontWeights.bold },
   filterRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12 },
   addressLink: {
     minHeight: 44,

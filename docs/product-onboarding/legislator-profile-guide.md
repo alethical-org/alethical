@@ -150,3 +150,12 @@ live in [`design-principles.md`](../design/design-principles.md). Exact renderin
 `LegislatorProfileWebScreen.tsx`, `LegislatorProfileMobileScreen.tsx`, and the shared
 legislator components. Design previews are temporary working files and are not permanent
 product records.
+
+## Before a new term
+
+On both sites, **Incoming Legislators** shows the next roster separately from
+current service. Search by name or district and open a member’s Legislative
+Reference Library record. The list gives its source date. A scheduled start
+does not confirm someone took office. Once the new membership is verified,
+look under **Current Legislators**. **Past Legislators** keeps earlier profiles
+and service already on file. It does not cover all of Minnesota history.

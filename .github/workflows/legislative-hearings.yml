@@ -1,0 +1,92 @@
+name: Minnesota bill search and hearing checks
+
+on:
+  workflow_dispatch:
+    inputs:
+      verify:
+        description: Check the published 94th archives without saving
+        type: boolean
+        default: true
+  schedule:
+    - cron: '43 */2 * * *'
+    - cron: '27 14 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  hearings:
+    if: github.ref == 'refs/heads/main' && github.event.schedule != '27 14 * * *'
+    runs-on: ubuntu-latest
+    environment: production-keys
+    strategy:
+      fail-fast: false
+      matrix:
+        chamber: [house, senate]
+    concurrency:
+      group: hearing-archive-${{ matrix.chamber }}
+      cancel-in-progress: false
+    timeout-minutes: 12
+    steps:
+      - id: window
+        env:
+          VERIFY: ${{ inputs.verify }}
+        run: |
+          today=$(TZ=America/Chicago date +%Y%m%d)
+          if [[ "$VERIFY" == true ]]; then
+            echo 'mode=verify' >> "$GITHUB_OUTPUT"
+          elif (( today >= 20270112 && today <= 20281231 )); then
+            echo 'mode=record' >> "$GITHUB_OUTPUT"
+          else
+            echo "Outside the reviewed 95th Legislature collection window"
+          fi
+      - if: steps.window.outputs.mode
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: steps.window.outputs.mode
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: 0.12.5
+          enable-cache: true
+      - if: steps.window.outputs.mode
+        run: uv sync --frozen
+      - if: steps.window.outputs.mode == 'verify'
+        run: uv run python -m alethical.pipeline.legislative_hearing_archive ${{ matrix.chamber }} 94 --dry-run
+      - if: steps.window.outputs.mode == 'record'
+        env:
+          ALETHICAL_DATABASE_TARGET: production
+          SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: uv run python -m alethical.pipeline.legislative_hearing_archive ${{ matrix.chamber }} 95 --record --target production
+
+  explore:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.schedule == '27 14 * * *')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.33.0
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install saved dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Bound browser dependency downloads
+        uses: ./.github/actions/prepare-browser-install
+
+      - name: Install Chromium
+        timeout-minutes: 10
+        run: pnpm --dir apps/frontend exec playwright install --with-deps chromium
+
+      - name: Compare the published House and Senate numbers to Explore Bills
+        run: node apps/frontend/scripts/check-bill-rollover.mjs

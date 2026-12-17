@@ -3044,7 +3044,11 @@ def vote_detail(
     )
 
 
-@router.get("/legislators", response_model=CollectionResponse)
+class LegislatorDirectoryResponse(CollectionResponse):
+    verification_pending: bool = False
+
+
+@router.get("/legislators", response_model=LegislatorDirectoryResponse)
 def legislators(
     session: str | None = None,
     q: str | None = None,
@@ -3054,8 +3058,17 @@ def legislators(
     db: Session = Depends(get_db),
     response: Response = None,  # type: ignore[assignment]
 ):
+    from alethical.api.routers.legislator_rosters import verification_pending
+
     response.headers["Cache-Control"] = PUBLIC_CACHE_CONTROL
     session_row = get_session_by_slug(db, session)
+    if not session and verification_pending(session_row):
+        response.headers["Cache-Control"] = "no-store"
+        return LegislatorDirectoryResponse(
+            verification_pending=True,
+            data=[],
+            page={"limit": limit, "offset": offset, "total": None},
+        )
     stmt = legislator_directory_stmt(session_row.id)
     if q:
         name_clause = keyword_search_clause([Legislator.full_name], q)
@@ -3079,7 +3092,7 @@ def legislators(
         ).model_dump(exclude_none=True)
         for row in rows
     ]
-    return CollectionResponse(
+    return LegislatorDirectoryResponse(
         data=data,
         page={
             "limit": limit,

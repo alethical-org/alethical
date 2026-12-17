@@ -1121,3 +1121,350 @@ test('Committee officer source records stay together on a phone and desktop', as
     assert.equal(await card.getByRole('link').count(), 0);
   }
 });
+
+test('Incoming and Past Legislators remain separate from Current at phone and desktop widths', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  const incoming = JSON.parse(
+    await readFile(
+      new URL('../../../alethical/api/data/incoming_legislature_95.json', import.meta.url),
+    ),
+  );
+  const first = incoming.members[0];
+  const former = {
+    kind: 'legislator',
+    id: 'past-member',
+    slug: 'past-member',
+    name: 'Past Member',
+    service_status: 'former',
+    periods: [{ chamber: 'house', district: '12A', end_date: '2025-06-01' }],
+  };
+  await installBrowserAccount(page, origin);
+  let phase = 'scheduled';
+  await page.route('**/api/v1/legislator-rosters/incoming', (route) =>
+    route.fulfill({ json: { data: { ...incoming, status: phase } } }),
+  );
+  await page.route('**/api/v1/finance/people?**', (route) => {
+    const past = new URL(route.request().url()).searchParams.get('service') === 'former';
+    const rows = past ? [former] : [];
+    return route.fulfill({
+      json: {
+        data: {
+          version: 'aaaaaaaaaaaaaaaa',
+          rows,
+          total: rows.length,
+          limit: 10,
+          offset: 0,
+          type: 'legislators',
+          status_as_of: '2026-12-17',
+        },
+      },
+    });
+  });
+
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto(origin + '/legislators');
+    await page.getByRole('link', { name: 'Incoming Legislators' }).click();
+    await page.getByText('Scheduled to take office January 4, 2027', { exact: false }).waitFor();
+    const name = page.getByRole('link', { name: first.name, exact: true });
+    assert.equal(await name.getAttribute('href'), first.record_url);
+    const search = page.getByRole('searchbox', {
+      name: 'Search incoming legislators by name or district',
+    });
+    await search.fill(first.name);
+    assert.equal(await page.locator('.pp-roster-list li').count(), 1);
+    await search.fill('1A');
+    assert.equal(await page.locator('.pp-roster-list li').count(), 1);
+    const seat = incoming.members.find((member) => member.district_code === '01A');
+    assert.equal(await page.locator('.pp-roster-list li a').textContent(), seat.name);
+    await search.fill('House District 01A');
+    assert.equal(await page.locator('.pp-roster-list li a').textContent(), seat.name);
+    await search.fill('');
+    assert.equal(await page.locator('.pp-roster-list li').count(), 201);
+    await page.getByRole('link', { name: 'Past Legislators' }).click();
+    await page.getByRole('link', { name: /Past Member/ }).waitFor();
+    assert.equal(await name.count(), 0);
+    await page.getByRole('link', { name: 'Current Legislators' }).click();
+    assert.equal(
+      await page.getByRole('link', { name: 'Current Legislators' }).getAttribute('aria-current'),
+      'page',
+    );
+  }
+  phase = 'pending';
+  await page.reload();
+  const pending = page.getByText(
+    'The new term has begun. The current roster is pending verification.',
+  );
+  await pending.waitFor();
+  await page.getByRole('link', { name: 'Incoming Legislators' }).click();
+  await pending.waitFor();
+  assert.equal(
+    await page.getByText('Check Current Legislators for who is serving', { exact: false }).count(),
+    0,
+  );
+});
+
+test('Filings opens the selected edition and restores the campaign search', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  await installBrowserAccount(page, origin);
+  page.setDefaultTimeout(5000);
+  await page.route('**/api/v1/finance/investigations/account-research?**', (route) =>
+    route.fulfill({
+      json: { data: { source_version: 'held', rows: [], total: 0, more: false, year: 2026 } },
+    }),
+  );
+  await page.route('**/api/v1/finance/workspace/**', (route) =>
+    route.fulfill({ json: { data: { saved: false } } }),
+  );
+  await page.route('**/api/v1/finance/research/campaign-finance?**', (route) => {
+    const scope = Object.fromEntries(new URL(route.request().url()).searchParams);
+    const names = scope.sort === 'committee' ? ['Alpha', 'Beta'] : ['Beta', 'Alpha'];
+    return route.fulfill({
+      json: {
+        data: {
+          scope: { ...scope, topic: 'campaign-finance' },
+          source_version: 'held',
+          state: 'ready',
+          title: 'Campaign finance',
+          active_tab: 'filings',
+          tabs: [{ id: 'filings', label: 'Filings' }],
+          sort_options: [
+            { id: '', label: 'Newest filing first' },
+            { id: 'committee', label: 'Committee name A–Z' },
+          ],
+          findings: names.map((name) => ({
+            id: name,
+            title: 'Year-end report',
+            kind: 'record',
+            qualifications: [],
+            export_rows: {},
+            fields: {
+              committee: name,
+              filing_year: 2025,
+              registration: name === 'Alpha' ? '12345' : '12346',
+              period_end: '2025-12-31',
+              filed_date: name === 'Alpha' ? '2026-01-20' : '2026-01-23',
+              amendment_index: 1,
+            },
+            path:
+              '/money/committees/' +
+              (name === 'Alpha' ? '12345' : '12346') +
+              '?year=2025&report=17&report_snapshot=held',
+            citations: [
+              {
+                source: 'Board',
+                locator: 'Filing',
+                source_url: 'https://cfb.mn.gov/',
+                retrieved_at: '2026-12-16',
+              },
+            ],
+          })),
+          has_more: false,
+          total: 2,
+          gaps: [],
+        },
+      },
+    });
+  });
+  await page.route('**/api/v1/**/12345/**', (route) => {
+    const url = new URL(route.request().url());
+    const common = { registration_number: '12345', year: 2025 };
+    if (url.pathname.endsWith('/finance')) {
+      return route.fulfill({
+        json: {
+          data: {
+            ...common,
+            committee_name: 'Alpha',
+            entity_type: 'PCC',
+            register: { state: 'reported', kind: 'candidate_committee', name: 'Alpha' },
+            money_in: { state: 'not_reported' },
+            money_out: { state: 'not_reported' },
+            payment_copied_at: {},
+            filings_copied_at: '2026-03-01',
+          },
+        },
+      });
+    }
+    if (url.pathname.endsWith('/report-figures')) {
+      return route.fulfill({
+        json: {
+          data: {
+            ...common,
+            state: 'reported',
+            snapshot_id: 'held',
+            reports: [
+              { record_number: 16, report_name: 'Earlier filing', figures_state: 'unavailable' },
+              {
+                record_number: 17,
+                report_name: 'Year-end report',
+                effective_amendment_index: 1,
+                cut_off_date: '2025-12-31',
+                filed_date: '2026-01-20',
+                figures_state: 'unavailable',
+              },
+            ],
+          },
+        },
+      });
+    }
+    return route.fulfill({ status: 404, json: { detail: 'No records' } });
+  });
+  for (const width of [390, 820, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(origin + '/research/campaign-finance?tab=candidate-committees');
+    await page.getByRole('tab', { name: 'Filings' }).click();
+    const results = page.getByRole('main');
+    const first = results.getByRole('link', { name: /Year-end report/ }).first();
+    await first.waitFor();
+    assert.match(await first.getAttribute('href'), /12346\?/);
+    await page.getByRole('combobox', { name: /Sort by/ }).selectOption('committee');
+    await results.locator('a[href*="12345?"]').first().waitFor();
+    await page.waitForFunction(() =>
+      document.querySelector('main a[href*="report="]')?.href.includes('12345?'),
+    );
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+      false,
+    );
+    const from = new URL(page.url());
+    await first.press('Enter');
+    await page.waitForURL('**/money/committees/12345?**');
+    const params = new URL(page.url()).searchParams;
+    assert.equal(params.get('report_snapshot'), 'held');
+    assert.equal(params.get('report'), '17');
+    assert.equal(params.get('year'), '2025');
+    assert.equal(params.get('from'), from.pathname + from.search);
+    const figures = page.locator('.cmt-official');
+    await figures
+      .getByText(/Year-end report/)
+      .first()
+      .waitFor();
+    assert.doesNotMatch(await figures.innerText(), /Earlier filing|list has changed/);
+    await page.goBack();
+    await results.locator('a[href*="12345?"]').first().waitFor();
+    await page.waitForFunction(() =>
+      document.querySelector('main a[href*="report="]')?.href.includes('12345?'),
+    );
+  }
+});
+
+test('Recent activity keeps both hearings, sources and return context', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  await installBrowserAccount(page, origin);
+  page.setDefaultTimeout(4500);
+  let fail = false;
+  await page.route('**/api/v1/finance/research/legislative-activity**', (route) => {
+    const p = new URL(route.request().url()).searchParams;
+    if (fail) return route.fulfill({ status: 503, json: { detail: 'Unavailable' } });
+    const committees = [
+      {
+        id: 'house:94:1',
+        name: 'Judiciary Finance and Civil Law',
+        chamber: 'house',
+      },
+      {
+        id: 'house:94:2',
+        name: 'Public Safety Finance and Policy',
+        chamber: 'house',
+      },
+    ];
+    const day =
+      p.get('start_date') || (p.get('period') === 'yesterday' ? '2026-12-16' : '2026-12-17');
+    const events =
+      day === '2026-03-25' && p.get('chamber') !== 'senate'
+        ? committees
+            .map(({ id, name }, i) => ({
+              id: 'hearing:' + id,
+              date: day,
+              kind: 'committee_hearing',
+              chamber: 'house',
+              bill_key: '94-2026-HF3826',
+              bill_number: 'HF 3826',
+              bill_title:
+                'Identity theft crime; definitions modified and added, attorney general and county attorneys provided with additional subpoena authority, and statutes of limitation altered for fraud-related offenses',
+              bill_label: 'Identity theft',
+              committee_id: id,
+              committee_name: name,
+              action_text: i ? 'Recording at 32:47' : 'Recording at 12:39',
+              source_url: 'https://www.house.mn.gov/hjvid/94/' + (i ? '899962' : '899955'),
+            }))
+            .filter((e) => !p.get('committee') || e.committee_id === p.get('committee'))
+        : [];
+    return route.fulfill({
+      json: {
+        data: {
+          events,
+          start_date: day,
+          end_date: p.get('end_date') || day,
+          offset: Number(p.get('offset')),
+          limit: 25,
+          has_more: day === '2026-03-25' && !p.has('offset') && !p.has('committee'),
+          filters: { committees, topics: [{ id: 'Health', name: 'Health' }] },
+        },
+      },
+    });
+  });
+  for (const width of [390, 820, 1280]) {
+    await page.setViewportSize({ width, height: 820 });
+    await page.goto(origin + '/research/bills?tab=activity');
+    await page.getByRole('tab', { name: 'Recent activity', selected: true }).waitFor();
+    await page.getByText('No matching activity found').waitFor();
+    await page.getByText('Custom', { exact: true }).click();
+    await page.getByRole('button', { name: 'Apply dates' }).click();
+    await page.getByText('Choose a start and end date on or before today').waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Custom');
+    await page.getByText('Custom', { exact: true }).click();
+    for (const label of ['Start date', 'End date']) await page.getByLabel(label).fill('2026-03-25');
+    await page.getByRole('button', { name: 'Apply dates' }).click();
+    await page.getByText('Recording at 32:47', { exact: true }).first().waitFor();
+    const bills = page.getByRole('link', { name: /^HF 3826/ });
+    assert.equal(await bills.count(), 2);
+    assert.match(await bills.first().innerText(), /definitions modified and added/);
+    assert.equal(await page.getByText('Identity theft', { exact: true }).count(), 2);
+    const evidence = page.getByRole('link', { name: /View source/ });
+    assert.equal(await evidence.count(), 2);
+    assert.equal(
+      await evidence.last().getAttribute('href'),
+      'https://www.house.mn.gov/hjvid/94/899962',
+    );
+    assert.equal(await evidence.last().getAttribute('referrerpolicy'), 'no-referrer');
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+      false,
+    );
+    const filters = page.getByRole('button', { name: /^Filters/ });
+    await filters.click();
+    await page.mouse.click(4, 4);
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    assert.equal(new URL(page.url()).searchParams.get('when'), 'custom');
+    await filters.click();
+    const box = page.getByRole('dialog');
+    await box.getByLabel('Committee').selectOption('house:94:2');
+    await box.getByLabel('Topic').selectOption('Health');
+    await box.getByRole('button', { name: 'Done' }).click();
+    await page.getByText(/New bills may not have a topic yet/).waitFor();
+    await page.getByText('Recording at 12:39').waitFor({ state: 'hidden' });
+    assert.equal(await bills.count(), 1);
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await page.getByText('Page 2', { exact: true }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('offset'), '25');
+    const before = page.url();
+    await bills.last().press('Enter');
+    await page.waitForURL('**/bills/94-2026-HF3826?**');
+    await page.goBack();
+    await page.waitForURL(before);
+    await page.waitForFunction(() => document.activeElement?.textContent.includes('HF 3826'));
+    assert.ok(await bills.last().evaluate((el) => el === document.activeElement));
+    fail = true;
+    await page.getByText('Yesterday', { exact: true }).click();
+    await page.getByText('Previous results', { exact: true }).waitFor();
+    assert.equal(await bills.count(), 2);
+    fail = false;
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await page.getByText('No matching activity found').waitFor();
+    assert.equal(await bills.count(), 0);
+  }
+});

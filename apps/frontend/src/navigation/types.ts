@@ -33,6 +33,7 @@ export type RootStackParamList = {
     | undefined;
   Legislators:
     | {
+        roster?: 'incoming' | 'past';
         /** The Campaign finance and lobbying route opens a chosen member on Campaign money. */
         tab?: 'money';
         q?: string;

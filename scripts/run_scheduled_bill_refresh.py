@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import sys
+from xml.etree.ElementTree import ParseError
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,6 +32,8 @@ from alethical.pipeline.legislative_calendar import (  # noqa: E402
 )
 from alethical.pipeline.minnesota import (  # noqa: E402
     BillSearchResult,
+    MinnesotaIngestionError,
+    discover_bill_range,
     discover_complete_session_bills,
 )
 from alethical.pipeline.roll_call_review import (  # noqa: E402
@@ -50,6 +53,7 @@ CONTINUE = 75
 # are kept unchanged for a person to check; retrying cannot change the answer.
 REVIEW = 2
 STAGE = "bill sweep"
+KNOWN_BILL_SESSION = "0942025"
 
 
 def saved_review_items(disputed: dict):
@@ -101,6 +105,49 @@ def stored_bill_keys(engine, session_code: str) -> set[str]:
         )
 
 
+def check_empty_preopening_inventory(source, report: dict) -> int:
+    """Prove both chamber searches can still return an exact known bill."""
+    known_bills: list[str] = []
+    failed_checks: list[str] = []
+    for chamber, file_type in (("House", "HF"), ("Senate", "SF")):
+        key = f"94-2025-{file_type}1"
+        uri = f"https://api.revisor.mn.gov/bills/v1/94/2025/0/{file_type}/1/"
+        try:
+            rows = discover_bill_range(
+                source,
+                chamber=chamber,
+                bill_range="1-1",
+                session_code=KNOWN_BILL_SESSION,
+            )
+        except (MinnesotaIngestionError, ParseError):
+            failed_checks.append(f"{key} known bill search could not be read")
+            continue
+        if len(rows) != 1 or (
+            rows[0].chamber,
+            rows[0].file_type,
+            rows[0].file_number,
+            rows[0].session_code,
+            rows[0].status_xml_uri,
+        ) != (chamber, file_type, 1, KNOWN_BILL_SESSION, uri):
+            failed_checks.append(
+                f"{key} known bill search did not return the exact bill"
+            )
+        else:
+            known_bills.append(key)
+    report.update(step="first bill inventory", known_bill_checks=known_bills)
+    if failed_checks:
+        report.update(
+            status="failed",
+            stages=[
+                {"stage": STAGE, "status": "failed", "failed_checks": failed_checks}
+            ],
+        )
+        record_stage(STAGE, "failed", failed_checks=failed_checks)
+        return 1
+    report.update(status="complete", bills=0)
+    return 0
+
+
 def check_pending_votes(
     engine, *, target: str, bill_keys: list[str]
 ) -> tuple[list[str], dict[str, list[dict]]]:
@@ -145,6 +192,7 @@ def run_chunk(
     if progress.get("session_code", session_code) != session_code:
         raise RuntimeError("Saved bill refresh progress belongs to another session")
     progress["session_code"] = session_code
+    report["session_code"] = session_code
     pending = progress.get("pending_votes", [])
     if pending:
         checked = pending[:CHUNK_SIZE]
@@ -193,28 +241,26 @@ def run_chunk(
                     is not None
                 )
     if "inventory" not in progress or refresh_inventory:
+        early = preopening_window(
+            session_code,
+            now.astimezone(ZoneInfo("America/Chicago")).date(),
+            include_opening_day=True,
+        )
         source = rate_limited_source_session(engine, target=target)
         try:
             inventory = discover_complete_session_bills(
                 source, session_code=session_code
             )
+            stored = stored_bill_keys(engine, session_code)
+            # A bare API header can mean the list is truly empty or that the
+            # search is broken. Keep every prior claim and check both chambers
+            # against known bills before accepting a first empty inventory.
+            if early and not inventory and len(progress) == 1 and not stored:
+                return check_empty_preopening_inventory(source, report)
         finally:
             source.close()
         keys = sorted(item.bill_key for item in inventory)
-        if preopening_window(
-            session_code,
-            now.astimezone(ZoneInfo("America/Chicago")).date(),
-            include_opening_day=True,
-        ):
-            # An empty listing is expected only until the first bill appears.
-            # Do not replace a pinned pass, missing bill or outstanding retry.
-            if (
-                not keys
-                and not (progress.keys() - {"session_code"})
-                and not stored_bill_keys(engine, session_code)
-            ):
-                report.update(status="complete", step="first bill inventory", bills=0)
-                return 0
+        if early:
             definition = session_definition(session_code)
             for item in inventory:
                 expected = (
@@ -225,20 +271,17 @@ def run_chunk(
                     raise RuntimeError(
                         "Early bill identity differs from the reviewed session"
                     )
-        if not keys or len(keys) != len(set(keys)):
-            raise RuntimeError("The bill source inventory is empty or duplicated")
-        missing = (
-            set(progress.get("previous_inventory_keys", []))
-            | {
-                BillSearchResult(**item).bill_key
-                for item in progress.get("inventory", [])
-            }
-            | stored_bill_keys(engine, session_code)
-        ) - set(keys)
+        previous = set(progress.get("previous_inventory_keys", [])) | {
+            BillSearchResult(**item).bill_key for item in progress.get("inventory", [])
+        }
+        missing = (previous | stored) - set(keys)
         if missing:
             raise RuntimeError(
-                f"The bill source inventory omitted {len(missing)} previously listed bills"
+                f"The {session_code} bill inventory omitted {len(missing)} previously listed bills"
+                f" ({len(missing & stored)} stored in that session)"
             )
+        if not keys or len(keys) != len(set(keys)):
+            raise RuntimeError("The bill source inventory is empty or duplicated")
         progress.update(
             inventory=[asdict(item) for item in inventory],
             cursor=None,

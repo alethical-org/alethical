@@ -210,6 +210,7 @@ function billsFilterParams(searchParams: URLSearchParams): Record<string, string
 // opening Overview.
 export const LEGISLATORS_FILTER_PARAMS = [
   'tab',
+  'roster',
   'q',
   'chamber',
   'party',

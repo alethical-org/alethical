@@ -1,3 +1,4 @@
+import { accounts } from './researchSections';
 import { DirectorySaveSearch } from '../workspace/SaveSearch';
 import { useResearchList } from './useResearchList';
 import { useAreaSearch } from './ResearchAreaHeader';
@@ -29,14 +30,6 @@ import { AccountFlows } from './AccountFlows';
 import './investigation.css';
 import './researchTopic.css';
 
-const accounts = [
-  ['overview', 'Overview'],
-  ['candidate-committees', 'Candidate committees'],
-  ['pacs', 'PACs'],
-  ['party-units', 'Party units'],
-  ['contributions', 'Contributions'],
-  ['expenditures', 'Expenditures'],
-];
 const refunds = [
   ['overview', 'Overview'],
   ['candidate-committees', 'Candidate committees'],

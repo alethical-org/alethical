@@ -1,0 +1,135 @@
+# ruff: noqa: F811
+from collections import Counter
+from datetime import UTC, date, datetime
+
+from sqlalchemy import select
+
+from alethical.api.routers import legislator_rosters
+from alethical.api.services.finance_people import directory
+from alethical.db import models as m
+from alethical.pipeline.roster_lrl import SEATS
+from alethical.tests.finance_fixtures import finance_api, finance_db  # noqa: F401
+from alethical.tests.test_finance_people import service_member
+
+BASE = "/api/v1/legislator-rosters"
+
+
+def test_incoming_snapshot_carries_one_official_record_for_every_seat():
+    snapshot = legislator_rosters._incoming_snapshot()
+    rows = snapshot["members"]
+    assert snapshot["term_start"] == "2027-01-04"
+    assert snapshot["checked_on"] < snapshot["term_start"]
+    assert Counter((row["chamber"], row["district_code"]) for row in rows) == {
+        (chamber, seat): 1 for chamber, seats in SEATS.items() for seat in seats
+    }
+    assert len({row["member_id"] for row in rows}) == 201
+    for row in rows:
+        assert row["record_url"] == (
+            "https://www.lrl.mn.gov/legdb/fulldetail?id=" + row["member_id"]
+        )
+
+
+def test_preview_reports_pending_after_term_start_until_promotion(
+    finance_api, finance_db, monkeypatch
+):
+    finance_api.headers.pop("Authorization")
+    old = finance_db.scalar(
+        select(m.LegislativeSession).where(m.LegislativeSession.is_current)
+    )
+    upcoming = m.LegislativeSession(
+        jurisdiction_id=old.jurisdiction_id,
+        slug="95-2027-regular",
+        name="95th Legislature",
+        session_number=95,
+        session_type=m.SessionType.regular,
+        year_start=2027,
+        year_end=2028,
+        is_current=False,
+    )
+    finance_db.add(upcoming)
+    finance_db.flush()
+    monkeypatch.setattr(
+        legislator_rosters, "read_time", lambda: datetime(2027, 1, 4, 5, 59, tzinfo=UTC)
+    )
+    before = finance_api.get(f"{BASE}/incoming")
+    assert before.status_code == 200
+    assert before.headers["cache-control"] == "no-store"
+    assert len(before.json()["data"]["members"]) == 201
+    assert before.json()["data"]["status"] == "scheduled"
+    monkeypatch.setattr(
+        legislator_rosters, "read_time", lambda: datetime(2027, 1, 4, 6, 0, tzinfo=UTC)
+    )
+    pending = finance_api.get(f"{BASE}/incoming")
+    assert pending.json()["data"]["status"] == "pending"
+    assert pending.json()["data"]["members"] == before.json()["data"]["members"]
+    current = finance_api.get("/api/v1/legislators")
+    assert current.status_code == 200
+    assert current.json()["verification_pending"] is True
+    assert current.json()["data"] == []
+    assert current.json()["page"]["total"] is None
+    assert current.headers["cache-control"] == "no-store"
+    assert old.is_current and not upcoming.is_current
+    old.is_current = False
+    upcoming.is_current = True
+    finance_db.flush()
+    after = finance_api.get(f"{BASE}/incoming")
+    assert after.json()["data"] is None
+
+
+def test_past_roster_returns_only_public_fields_for_dated_departures(
+    finance_api, finance_db
+):
+    finance_api.headers.pop("Authorization")
+    former = service_member(finance_db, "past-roster-ended")
+    period = former.service_periods[0]
+    period.end_date = date(2025, 6, 1)
+    service_member(finance_db, "past-roster-unconfirmed")
+    finance_db.flush()
+
+    response = finance_api.get(f"{BASE}/past", params={"q": "past-roster"})
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["total"] == 1
+    [row] = data["members"]
+    assert row == {
+        "id": str(former.id),
+        "slug": former.slug,
+        "name": former.full_name,
+        "chamber": period.chamber.chamber_type.value,
+        "district": period.district.code,
+        "start_date": None,
+        "end_date": "2025-06-01",
+    }
+
+
+def test_94th_current_roster_spans_the_first_three_days_of_january(finance_db):
+    member = service_member(finance_db, "outgoing-january-member")
+    period = member.service_periods[0]
+    period.is_current = True
+    period.end_date = date(2027, 1, 3)
+    period.session.year_start = 2025
+    period.session.year_end = 2026
+    finance_db.flush()
+
+    for day in (1, 2, 3):
+        result = directory(
+            finance_db,
+            query=member.full_name,
+            type="legislators",
+            service="current",
+            rows_only=True,
+            now=datetime(2027, 1, day, 18, tzinfo=UTC),
+        )
+        assert result["total"] == 1
+
+    # The ended term is not evidence of a departure while rollover is pending.
+    for service in ("current", "former"):
+        result = directory(
+            finance_db,
+            query=member.full_name,
+            type="legislators",
+            service=service,
+            rows_only=True,
+            now=datetime(2027, 1, 4, 6, 0, tzinfo=UTC),
+        )
+        assert result["total"] == 0
