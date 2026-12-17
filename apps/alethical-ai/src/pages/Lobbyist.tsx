@@ -98,7 +98,7 @@ export function committeeTotal(
 export function firstShown(years: readonly LobbyingContributionYear[], year: string): number {
   const at = years.findIndex((item) => String(item.year) === year);
   if (at <= 0) return LOBBYING_RECORD_REVEAL_STEP;
-  const before = years.slice(0, at).reduce((sum, item) => sum + item.payment_count, 0);
+  const before = years.slice(0, at).reduce((sum, item) => sum + (item.payment_count ?? 0), 0);
   return before + LOBBYING_RECORD_REVEAL_STEP;
 }
 
@@ -287,7 +287,9 @@ function Donations({
                   <div className="lbl-year-head">
                     <span className="lbl-year-label f-num">{label}</span>
                     <span className="lbl-year-sum f-num">
-                      {committees(year.committee_count)} · {records(year.payment_count)}
+                      {year.committee_count == null || year.payment_count == null
+                        ? 'Record counts unavailable'
+                        : committees(year.committee_count) + ' · ' + records(year.payment_count)}
                     </span>
                   </div>
                   {groups.map((committee, index) => {

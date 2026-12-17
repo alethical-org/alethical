@@ -91,6 +91,10 @@ def test_name_orders_through_search_and_export(
         def do_GET(self):
             if not self.path.startswith("/api/v1/"):
                 return self.send_error(404)
+            # A previous request (such as identity lookup) can close the session's
+            # savepoint. Rejoin the fixture's REPEATABLE READ transaction before
+            # the next request tries to pin an already-open connection.
+            finance_db.connection()
             response = finance_api.get(self.path)
             self.send_response(response.status_code)
             for name in ("content-type", "content-disposition"):
