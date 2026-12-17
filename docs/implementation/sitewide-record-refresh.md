@@ -182,6 +182,25 @@ families retain old clocks until staged activation. Parent acceptance covers cur
 schema integration, spending intent, actual settings and measurable public results;
 local tests alone cannot prove those live facts.
 
+## Private donor archive recovery
+
+Use the private receipt from the exact `donor-proof-preparation` attempt with
+status `review_required` and `approved` false. Never paste receipts or object
+paths into alerts. From the private worker environment, pass that finding as
+`receipt` and an unused private local path as `destination` to
+[`restore_archive(raw_file_store_from_env(), receipt, destination)`](../../alethical/pipeline/lobbyist_candidate_archive.py).
+It restores the original compressed file without extracting it or changing
+approval. Check the enclosed audit against the intended release before review.
+
+The original single archive remains readable. Version 1 saves large archives
+in 7 MiB pieces, reads each back, then stores a verified index last. Never
+count loose pieces as backups. On failure, keep the last verified receipt,
+check the private storage limit and access, and let the collector retry.
+Preserve every piece referenced by any retained index. There is no automatic
+deletion. A rollback to the old writer leaves existing copies in place.
+Keep the linked reader for indexed copies. Never raise access or publish
+evidence to resolve a failed save.
+
 ## Implementation evidence
 
 [Pull request 2511](https://github.com/alethical-org/alethical/pull/2511) completed

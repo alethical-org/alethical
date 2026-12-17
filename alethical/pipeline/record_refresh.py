@@ -22,7 +22,7 @@ import time
 import uuid
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select, func, text, update
+from sqlalchemy import select, func, text, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, defer
 
@@ -158,6 +158,7 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
             "https://cfb.mn.gov/",
             "Recheck retained notice PDFs for corrections",
             lane="notice-discovery",
+            capture_json=True,
             review_exit=2,
         ),
         RefreshJob(
@@ -283,6 +284,7 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
             "Collect newly posted notices without a hardcoded election year",
             lane="notice-discovery",
             priority=8,
+            capture_json=True,
             review_exit=2,
         )
     )
@@ -1233,6 +1235,8 @@ def _run_with_report(claim: Claim, command: list[str], env: dict) -> CommandResu
         ):
             report.seek(0)
             body = report.read(131073)
+            if code == 76 and not body and claim.job.lane == "notice-discovery":
+                return CommandResult(code)
             try:
                 finding = json.loads(body) if len(body) <= 131072 else None
                 if not isinstance(finding, dict):
@@ -1252,6 +1256,25 @@ def health(db: Session, *, now: datetime | None = None) -> list[dict]:
             )
         )
     }
+    # The scheduler retains the previous finding across empty retries. It can
+    # still be needed for recovery, but is not evidence for the latest result.
+    # Match the finish, not the start (another turn may already be running).
+    definitions = jobs(now)
+    attempts = SourceRefreshAttempt
+    wanted = [
+        (row.name, row.last_finished_at, row.last_status)
+        for row in rows.values()
+        if row.name in definitions
+        and row.last_finished_at
+        and row.last_status
+        and row.last_status != "succeeded"
+    ]
+    findings = {}
+    if wanted:
+        current = select(attempts.name, attempts.finding).where(
+            tuple_(attempts.name, attempts.finished_at, attempts.status).in_(wanted)
+        )
+        findings = {name: finding for name, finding in db.execute(current)}
     failed_markers = dict(
         db.execute(
             select(
@@ -1260,7 +1283,7 @@ def health(db: Session, *, now: datetime | None = None) -> list[dict]:
         ).all()
     )
     result = []
-    for name, job in jobs(now).items():
+    for name, job in definitions.items():
         row = rows.get(name)
         running = bool(row and row.lease_expires_at and row.lease_expires_at > now)
         last_success = row.last_succeeded_at if row else None
@@ -1302,7 +1325,9 @@ def health(db: Session, *, now: datetime | None = None) -> list[dict]:
                 else row.last_status or "never_completed",
                 last_succeeded_at=last_success,
                 last_checked_at=completed,
-                finding=row.finding if row else None,
+                finding=row.finding
+                if row and row.last_status == "succeeded"
+                else findings.get(name),
                 last_started_at=row.last_started_at if row else None,
                 next_due_at=_next_due_at(row, job) if row else None,
                 running=running,

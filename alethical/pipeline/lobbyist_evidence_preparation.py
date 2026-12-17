@@ -16,9 +16,14 @@ from alethical.api.services.lobbying_donations import last_completed_year
 from alethical.pipeline.campaign_finance_recheck import FIRST_SUPPORTED_YEAR
 from alethical.pipeline.campaign_finance_filings import parse_catalogue_payload
 from alethical.pipeline.campaign_finance_refresh import live_versions
+from alethical.pipeline.lobbyist_candidate_archive import retain_archive
 from alethical.pipeline.lobbyist_evidence_publication import audit_digest, prepare_run
 from alethical.pipeline.lobbyist_report_collection import collect_reports
 from alethical.pipeline.raw_file_store import sha256_of_file
+
+
+class ArchiveSaveError(RuntimeError):
+    """A save did not verify. Never log private storage paths or partial receipts."""
 
 
 def supported_years() -> list[int]:
@@ -126,8 +131,10 @@ def retain_candidate(store, directory: Path, run: dict) -> dict:
                 if sha256_of_file(str(path)) != hashes[name]:
                     raise ValueError("source_changed_during_storage")
         digest = sha256_of_file(str(archive))
-        key = f"campaign-finance/lobbyist-evidence/prepared/{digest}.tar.gz"
-        store.put_and_verify(key, str(archive), digest)
+        try:
+            key = retain_archive(store, archive, digest)
+        except Exception:
+            raise ArchiveSaveError("private archive could not be verified") from None
     return {
         k: manifest[k]
         for k in (

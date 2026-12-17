@@ -479,7 +479,7 @@ def packet(report: list[dict]) -> tuple[str, str, bool]:
         ]
         stable.append((row["name"], row["status"], row["overdue"], keys))
         lines.append(
-            f"- **{row['name']}**: {row['status'] or 'not yet completed'}; last complete check: {row.get('last_checked_at') or 'none'}. [Official source]({row['source']})."
+            f"- **{row['name']}**: last result {row['status'] or 'not yet completed'}; last success or review: {row.get('last_checked_at') or 'none'}. [Official source]({row['source']})."
         )
         for result in finding.get("results", []):
             if detail := public_detail(result):
@@ -491,6 +491,17 @@ def packet(report: list[dict]) -> tuple[str, str, bool]:
         lines.extend(
             finding_lines(finding, status=row["status"], include_roll_calls=False)
         )
+        if (
+            row["name"] == "campaign-discovery"
+            and type(read := finding.get("lists_read")) is int
+        ):
+            from alethical.pipeline.campaign_finance_refresh import LIST_ACTIONS
+
+            if 0 <= read < len(LIST_ACTIONS):
+                lines.append(
+                    f"  - Read {read} of {len(LIST_ACTIONS)} Board lists. Coverage is incomplete. "
+                    "This does not mean no reports were filed. Daily downloads run separately."
+                )
         if row["name"] == "campaign-discovery" and isinstance(
             unread := finding.get("unread_lists"), dict
         ):
@@ -503,18 +514,41 @@ def packet(report: list[dict]) -> tuple[str, str, bool]:
                     + ", ".join(missing)
                     + ". This does not mean no reports were filed."
                 )
+        if row["name"] in ("notices", "notice-amendments"):
+            held, listed = finding.get("notices_held"), finding.get("notices_listed")
+            if (
+                type(held) is int
+                and type(listed) is int
+                and held == listed
+                and listed > 0
+            ):
+                lines.append(
+                    f"  - {held} of {listed} listed notices held. Separate checks still need attention."
+                )
+            unread_count = finding.get("notices_needing_reading")
+            if type(unread_count) is int and unread_count > 0:
+                lines.append(
+                    f"  - Notices with unread fields kept out of view: {unread_count}."
+                )
         if row["name"] == "record-monitor-unavailable":
             lines.append(
                 "  - Check the hosted API and recent collection starts. The independent "
                 "monitor could not confirm that the shared updater is working."
             )
-        if (
-            row["name"] == "donor-proof-preparation"
-            and row["status"] == "review_required"
-        ):
-            lines.append(
-                "  - A private donor-evidence bundle is ready for review; it has not been approved or published."
-            )
+        if row["name"] == "donor-proof-preparation":
+            if (
+                row["status"] == "review_required"
+                and finding.get("approved") is False
+                and finding.get("object_key")
+                and finding.get("audit_hash")
+            ):
+                lines.append(
+                    "  - A private donor-evidence bundle is ready for review; it has not been approved or published."
+                )
+            else:
+                lines.append(
+                    "  - No new private bundle confirmed. Earlier evidence stays private."
+                )
         if finding.get("unreviewed_session_codes"):
             lines.append(
                 "  - New official session codes: "

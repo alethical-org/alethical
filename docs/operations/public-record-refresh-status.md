@@ -188,6 +188,11 @@ does not mean zero spending, no votes or no filings.
   A continuing run saved progress and has more work due. A failed, deferred,
   interrupted or review result needs the finding for that step. Earlier
   steps may have published records even if a later step failed.
+  The [feed issue](https://github.com/alethical-org/alethical/issues/2718) separates
+  the last success or review date from the latest outcome. A retry without
+  details cannot borrow the previous result. A review can still mean partial
+  coverage. For example, 3 readable Board lists tell us nothing about filings
+  on the other 3. Daily full downloads run separately.
 
 - **Missed starts and stalled checks are separate.** The server looks every
   minute. After 4 minutes of grace it flags work that never started or
@@ -738,7 +743,8 @@ pre-election report through the day before the election; for 2026 that is July 2
 
 | | |
 | --- | --- |
-| What we hold | 804 notices, filing year 2026 only, the newest received December 9, 2026 |
+| What we hold | 804 notices from 2026, newest received December 9. On December 17 the [Board page](https://cfb.mn.gov/reports-and-data/viewers/campaign-finance/large-contribution-notices/) had 485 links for 484 distinct notices. We held all 484 and kept earlier records no longer listed |
+| What counts | Count an identical link once. Conflicting details for the same notice, an empty list after earlier notices or a missing PDF prevent a new complete check. A saved PDF with unread fields stays out of view and needs review |
 | Official source | The Board’s notice download |
 | How often we check | Every 15 minutes year-round, including months with special elections. Reread weekly for corrections |
 | Target | 15 minutes in a release window; 1 hour otherwise. No posting time in the download. Use the [timing test](#timing-test) |
@@ -797,9 +803,13 @@ to $1,000, for a late report (subdivision 5). The spending rows above come from 
 principal reports. Lobbyist reports are not loaded (see [Not loaded](#not-loaded)).
 
 **Donor evidence** (which donors gave to which recipients, from official reports) is
-prepared daily and is private. It always stops for review, and its approved flag is false,
-so nothing is shown. The December 16 check for 2022–2025 collected 829 records and found 45 unavailable. Check:
-`donor-proof-preparation`.
+prepared daily. It stays private pending review. The December 16 check for
+2022–2025 collected 829 records and found 45 unavailable. On December 17,
+[storage refused a large archive](https://github.com/alethical-org/alethical/actions/runs/50016934169).
+Large copies now use smaller files. Only a verified set with its index can
+go to review. A failed save leaves the earlier copy intact.
+See [private recovery](../implementation/sitewide-record-refresh.md#private-donor-archive-recovery)
+for `donor-proof-preparation`.
 
 ### Candidates
 

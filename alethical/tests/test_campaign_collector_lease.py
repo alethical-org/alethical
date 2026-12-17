@@ -283,7 +283,27 @@ def test_failed_ballot_keeps_previous_windows_and_clears_saved_notice_pages(
     args = SimpleNamespace(
         dry_run=False, pdf_cache=None, refresh_existing=False, skip_ballot=False
     )
-    assert command._collect(args, None) == 1
+    import io
+    import json
+    from scripts.report_source_refresh_health import packet
+
+    output = io.StringIO()
+    assert command._collect(args, None, json_output=output) == 1
+    finding = json.loads(output.getvalue())
+    body = packet(
+        [
+            dict(
+                name="notices",
+                source="https://cfb.mn.gov/",
+                status="failed",
+                finding=finding,
+                overdue=False,
+                running=False,
+            )
+        ]
+    )[0]
+    assert "1 of 1 listed notices held" in body and "ballot files" in body
+    assert "private transport" not in body
     assert steps == ["notices", "ballot", "clear"]
     assert record.call_args.kwargs["failed_checks"] == ["ballot files"]
     assert "private transport detail" not in str(record.call_args)

@@ -277,6 +277,7 @@ def test_donor_bundle_alert_tracks_evidence_not_collection_time_or_private_filen
     finding = {
         "finding_key": "semantic-evidence-a",
         "audit_hash": "timestamp-sensitive-audit-a",
+        "approved": False,
         "release_id": "release-a",
         "filings_snapshot_id": "filings-a",
         "object_key": "private/bundle-a.tar.gz",
@@ -601,3 +602,26 @@ def test_large_mixed_review_fits_the_runner_report_and_flags_an_overflow():
     body = report.packet([row("bills-discovery-0942026", finding=finding)])[0]
     assert "At least 200 roll calls need review" in body
     assert "roll-call-review:more:" in body
+
+
+def test_current_board_outage_reports_partial_coverage_without_claiming_no_filings():
+    finding = {
+        "status": "incomplete",
+        "lists_read": 3,
+        "stages": [{"stage": "lists", "failed_checks": ["pcf-reports: unreadable"]}],
+    }
+    entry = row("campaign-discovery", status="failed", finding=finding)
+    body, _, alert = report.packet([entry])
+    assert alert and "3 of 6 Board lists" in body and "pcf-reports" in body
+    assert "does not mean no reports were filed" in body
+    for invalid in [True, 6, -1, "private"]:
+        finding["lists_read"] = invalid
+        assert "of 6 Board lists" not in report.packet([entry])[0]
+
+
+def test_no_private_donor_review_claim_without_a_current_receipt():
+    for status in ("review_required", "failed"):
+        entry = row("donor-proof-preparation", status=status, finding=None)
+        body, _, alert = report.packet([entry])
+        assert alert and "ready for review" not in body
+        assert "No new private bundle confirmed" in body

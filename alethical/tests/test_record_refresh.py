@@ -696,3 +696,68 @@ def test_unknown_canvass_date_keeps_hourly_checks_through_the_window(monkeypatch
 )
 def test_notices_are_checked_every_15_minutes_all_year(instant):
     assert runner.jobs(instant)["notices"].interval == timedelta(minutes=15)
+
+
+@pytest.mark.parametrize("code", [1, 75, 76, 2])
+def test_health_only_reports_the_last_finished_attempt(sessions, monkeypatch, code):
+    definition = job(review_exit=2)
+    monkeypatch.setattr(runner, "jobs", lambda *args: {"test": definition})
+    saved = {"finding_key": "earlier", "object_key": "private"}
+    with sessions() as db:
+        first = runner.claim_job(db, definition, now=NOW)
+        assert first is not None
+        runner.finish_job(db, first, code=2, now=NOW, finding=saved)
+        assert runner.health(db, now=NOW)[0]["finding"] == saved
+        later = NOW + timedelta(days=1)
+        second = runner.claim_job(db, definition, now=later)
+        assert second is not None
+        runner.finish_job(db, second, code=code, now=later)
+        report = runner.health(db, now=later)[0]
+        assert report["finding"] is None
+        assert report["last_checked_at"] == (later if code == 2 else NOW)
+        assert db.get(SourceRefreshState, "test").finding == saved
+        current = {"finding_key": "new"}
+        third = runner.claim_job(db, definition, now=later, force=True)
+        assert third is not None
+        runner.finish_job(
+            db, third, code=1, now=later + timedelta(seconds=1), finding=current
+        )
+        assert runner.health(db, now=later)[0]["finding"] == current
+        db.delete(db.get(SourceRefreshAttempt, third.token))
+        db.commit()
+        assert runner.health(db, now=later)[0]["finding"] is None
+
+
+@pytest.mark.parametrize("name", ["notices", "notice-amendments"])
+def test_notice_runner_preserves_ballot_failure_and_empty_busy_deferral(name):
+    import sys
+
+    claim = runner.Claim(runner.jobs(NOW)[name], uuid.uuid4(), NOW)
+    for code in (1, 76):
+        finding = {"status": "failed", "notices_held": 484} if code == 1 else None
+        command = f"print({json.dumps(finding)!r});" if finding else ""
+        result = runner._run_with_report(
+            claim, [sys.executable, "-c", command + f"raise SystemExit({code})"], {}
+        )
+        assert result.code == code and result.finding == finding
+
+
+def test_health_reads_completed_review_even_if_state_copy_is_absent(
+    sessions, monkeypatch
+):
+    definition = job(review_exit=2)
+    monkeypatch.setattr(runner, "jobs", lambda *args: {"test": definition})
+    evidence = {"finding_key": "verified"}
+    with sessions() as db:
+        first = runner.claim_job(db, definition, now=NOW)
+        assert first is not None
+        runner.finish_job(db, first, code=2, now=NOW, finding=evidence)
+        state = db.get(SourceRefreshState, "test")
+        assert state is not None
+        state.finding = None
+        db.commit()
+        assert runner.claim_job(
+            db, definition, now=NOW + timedelta(seconds=1), force=True
+        )
+        report = runner.health(db, now=NOW + timedelta(seconds=2))[0]
+        assert report["running"] and report["finding"] == evidence

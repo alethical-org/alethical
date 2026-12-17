@@ -175,6 +175,7 @@ def notice_finding(report, *, now_year: int, skip_ballot: bool, failed: bool) ->
         "ballot_source_years_needing_review": missing_ballot_sources,
         "notices_needing_reading": len(report.parse_failures),
         "notices_listed": report.listed,
+        "repeated_links": report.repeated_links,
         "notices_kept": report.new,
         "notices_corrected": report.changed,
     }
@@ -298,6 +299,14 @@ def _collect(args, engine, *, json_output=None) -> int:
         else []
     )
     checks += ["notice fields need review"] if report.parse_failures else []
+    if not args.dry_run and report.ok:
+        finding["notices_held"] = report.new + report.already_held + report.changed
+    if checks and exit_code == 1:
+        # Only code-owned check names. Omit exception messages and source text.
+        finding["stages"] = [{"stage": "notices", "failed_checks": checks}]
+        finding["finding_key"] = hashlib.sha256(
+            json.dumps([finding["finding_key"], checks]).encode()
+        ).hexdigest()
     record_stage(
         "notices",
         "failed"
