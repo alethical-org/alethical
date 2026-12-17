@@ -22,7 +22,7 @@ interface PastLegislator {
   chamber: 'house' | 'senate';
   district: string;
   start_date: string | null;
-  end_date: string;
+  end_date: string | null;
 }
 
 export function useIncomingLegislatorRoster() {
@@ -156,7 +156,9 @@ export function LegislatorRosterViews({
               {rosterSeat(member.chamber, incomingMember ? member.district_code : member.district)}
               {incomingMember
                 ? member.party && ` · ${member.party}`
-                : ` · Term ended ${rosterDate(member.end_date)}`}
+                : member.end_date
+                  ? ` · Term ended ${rosterDate(member.end_date)}`
+                  : ' · Term end date unavailable'}
             </Text>
           </View>
         );

@@ -236,9 +236,9 @@ export async function runReaderChecks(options) {
         await expect(
           page.getByRole('link', { name: 'Current Legislators', exact: true }),
         ).toHaveAttribute('aria-current', 'page');
-        const search = page.getByPlaceholder('Search by name', { exact: true });
+        const search = page.getByPlaceholder('Search by name or district', { exact: true });
         const jim = page.locator('a[href="/legislators/jim-abeler"]');
-        for (const query of ['Jim Abeler', 'Abeler, Jim']) {
+        for (const query of ['Jim Abeler', 'Abeler, Jim', '35', 'Senate District 35']) {
           await search.fill('absent fixture name');
           await expect(page.getByText('No legislators match “absent fixture name”')).toBeVisible();
           await search.fill(query);

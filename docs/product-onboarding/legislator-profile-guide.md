@@ -121,8 +121,9 @@ the **Request to claim or update** card, described in
 ## The directory that leads here
 
 The **Legislators** row in the top bar opens the directory at `/legislators`: every member of
-the selected session, as cards, with a name search box and filters for chamber, party, and
-session. Each card carries the member's name, a neutral party chip spelling the party out in
+the selected session, as cards, with a name or district search box and filters for chamber, party, and
+session. On Current, Incoming and Past, 1A and 01A match the same seat and exclude 11A.
+Each card carries the member's name, a neutral party chip spelling the party out in
 full ("Democratic-Farmer-Labor", "Republican", "Independent"; never a partisan colour,
 `.claude/rules/grounded-answers.md` rule 3), the chamber and district ("Senate · District 12"),
 a title derived from the chamber alone ("State Senator" or "State Representative"), up to 2
@@ -137,7 +138,7 @@ such as "Chair", because roles are not ingested; and "signed into law this sessi
 it is not computed. Only what the record holds is drawn (`.claude/rules/grounded-answers.md`
 rule 2).
 
-If the member list itself cannot be read, the directory keeps its heading, its name search
+If the member list itself cannot be read, the directory keeps its heading, its name or district search
 box and its filters, and one line replaces the cards: "We couldn't load legislators right
 now. Please try again in a moment." The message sits where the first card would have been
 and the page keeps the height it had a moment earlier, so nothing below it jumps up the

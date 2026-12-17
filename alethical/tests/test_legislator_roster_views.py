@@ -102,6 +102,47 @@ def test_past_roster_returns_only_public_fields_for_dated_departures(
     }
 
 
+def test_past_search_matches_exact_seat_before_paging(finance_api, finance_db):
+    finance_api.headers.pop("Authorization")
+    chamber = finance_db.scalar(
+        select(m.Chamber).where(m.Chamber.chamber_type == m.ChamberType.house)
+    )
+    for code in ("01A", "11A"):
+        member = service_member(finance_db, f"past-seat-{code}")
+        seat = finance_db.scalar(
+            select(m.District).filter_by(chamber_id=chamber.id, code=code)
+        ) or m.District(
+            chamber_id=chamber.id,
+            jurisdiction_id=chamber.jurisdiction_id,
+            code=code,
+            label=f"District {code}",
+        )
+        period = member.service_periods[0]
+        period.chamber = chamber
+        period.district = seat
+        period.end_date = date(2025, 6, 1)
+    finance_db.flush()
+    # A newer stint cannot lend its seat or dates to a historical match.
+    first = finance_db.scalar(select(m.Legislator).filter_by(slug="past-seat-01A"))
+    first.service_periods.append(
+        m.LegislatorServicePeriod(
+            session_id=period.session_id,
+            chamber_id=chamber.id,
+            district_id=period.district_id,
+            period_sequence=2,
+            is_current=False,
+            end_date=date(2025, 7, 1),
+        )
+    )
+    finance_db.flush()
+    for query in ("1a", "House District 1A", "01A", "house 1a"):
+        response = finance_api.get(f"{BASE}/past", params={"q": query, "limit": 1})
+        data = response.json()["data"]
+        assert data["total"] == 1
+        assert data["members"][0]["district"] == "01A"
+        assert data["members"][0]["end_date"] == "2025-06-01"
+
+
 def test_94th_current_roster_spans_the_first_three_days_of_january(finance_db):
     member = service_member(finance_db, "outgoing-january-member")
     period = member.service_periods[0]

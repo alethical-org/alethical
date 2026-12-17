@@ -13,6 +13,7 @@ import {
   clearLegislatorSearchParams,
   deriveLegislatorEmptyState,
   filterLegislatorsByName,
+  filterLegislatorRoster,
   isLegislatorPortraitEager,
   legislatorPortraitFallbackProps,
   legislatorPortraitImageProps,
@@ -22,7 +23,7 @@ import {
 
 describe('Search Legislators presentation', () => {
   it('uses the approved visible and spoken search wording and clear target', () => {
-    expect(LEGISLATOR_SEARCH_LABEL).toBe('Search by name');
+    expect(LEGISLATOR_SEARCH_LABEL).toBe('Search by name or district');
     expect(CLEAR_SEARCH_TARGET_SIZE).toBe(44);
   });
 
@@ -32,7 +33,7 @@ describe('Search Legislators presentation', () => {
       { query: 'Ada', chamber: 'All', party: 'All', hasSessionData: true } as const,
       {
         heading: 'No legislators match “Ada”',
-        body: 'Try a different name.',
+        body: 'Try another name or district',
         action: 'Clear search',
       },
     ],
@@ -50,7 +51,7 @@ describe('Search Legislators presentation', () => {
       { query: 'Ada', chamber: 'House', party: 'DFL', hasSessionData: true } as const,
       {
         heading: 'No legislators match “Ada” with these filters',
-        body: 'Try a different name or remove a filter.',
+        body: 'Try another name or district, or remove a filter',
         action: 'Clear all',
       },
     ],
@@ -95,6 +96,24 @@ describe('Search Legislators presentation', () => {
     expect(result.totalPages).toBe(2);
     expect(result.page).toBe(2);
     expect(result.items).toEqual(['legislator-13']);
+  });
+
+  it('matches the exact displayed seat across current and incoming rosters', () => {
+    const current = { name: 'Ada Test', chamber: 'House', district: '01A' };
+    const incoming = { name: 'B Test', chamber: 'house', district_code: '1A' };
+    const roster = [
+      current,
+      incoming,
+      { name: 'C Test', chamber: 'House', district: '11A' },
+      { name: 'D Test', chamber: 'Senate', district: '01' },
+      { name: 'E Test' },
+    ];
+    for (const query of ['1A', '01a', 'House District 1A', 'house 1a']) {
+      expect(filterLegislatorRoster(roster, query)).toEqual([current, incoming]);
+    }
+    expect(filterLegislatorRoster(roster, 'Senate 1A')).toEqual([]);
+    expect(filterLegislatorRoster(roster, '1')).toEqual([roster[3]]);
+    expect(filterLegislatorRoster(roster, 'Test, Ada')).toEqual([current]);
   });
 
   it('filters the saved roster by every word in a name search', () => {

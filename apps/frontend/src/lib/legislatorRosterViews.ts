@@ -1,4 +1,7 @@
-import { filterLegislatorsByName } from './legislatorSearch';
+export {
+  filterLegislatorRoster as filterIncomingLegislators,
+  LEGISLATOR_SEARCH_LABEL as INCOMING_LEGISLATOR_SEARCH_LABEL,
+} from './legislatorSearch';
 
 export interface IncomingLegislator {
   member_id: string;
@@ -31,18 +34,4 @@ export function rosterDate(value: string): string {
 
 export function rosterSeat(chamber: 'house' | 'senate', district: string): string {
   return `${chamber === 'house' ? 'House' : 'Senate'} District ${district.replace(/^0/, '')}`;
-}
-
-export const INCOMING_LEGISLATOR_SEARCH_LABEL = 'Search by name or district';
-
-export function filterIncomingLegislators(members: readonly IncomingLegislator[], query: string) {
-  const district = /^(?:(house|senate)\s+)?(?:district\s*)?(\d{1,3})([ab]?)$/i.exec(query.trim());
-  if (!district) return filterLegislatorsByName(members, query);
-  const [, chamber, number, side] = district;
-  const code = `${Number(number)}${side.toUpperCase()}`;
-  return members.filter(
-    (member) =>
-      (!chamber || member.chamber === chamber.toLowerCase()) &&
-      member.district_code.replace(/^0+/, '') === code,
-  );
 }

@@ -83,12 +83,14 @@ def past_roster(
                     "id": row["id"],
                     "slug": row["slug"],
                     "name": row["name"],
-                    "chamber": row["periods"][0]["chamber"],
-                    "district": row["periods"][0]["district"],
-                    "start_date": row["periods"][0]["start_date"],
-                    "end_date": row["periods"][0]["end_date"],
+                    "chamber": period["chamber"],
+                    "district": period["district"],
+                    "start_date": period["start_date"],
+                    "end_date": period["end_date"],
                 }
                 for row in members["rows"]
+                # A district can match an earlier term. Keep its own seat and dates.
+                for period in (row["matching_periods"] or row["periods"])[:1]
             ],
             "total": members["total"],
         }

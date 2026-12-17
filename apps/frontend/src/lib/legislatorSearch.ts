@@ -1,6 +1,6 @@
 import { LEGISLATOR_DIRECTORY_PAGE_SIZE } from './directoryPagination';
 
-export const LEGISLATOR_SEARCH_LABEL = 'Search by name';
+export const LEGISLATOR_SEARCH_LABEL = 'Search by name or district';
 export const CLEAR_SEARCH_TARGET_SIZE = 44;
 export const LEGISLATOR_PAGE_SIZE = LEGISLATOR_DIRECTORY_PAGE_SIZE;
 // Portrait boxes use the 160:207 shape of the tallest source photo, and every
@@ -45,14 +45,14 @@ export function deriveLegislatorEmptyState({
   if (hasQuery && hasFilters) {
     return {
       heading: `No legislators match “${trimmedQuery}” with these filters`,
-      body: 'Try a different name or remove a filter.',
+      body: 'Try another name or district, or remove a filter',
       action: 'Clear all',
     };
   }
   if (hasQuery) {
     return {
       heading: `No legislators match “${trimmedQuery}”`,
-      body: 'Try a different name.',
+      body: 'Try another name or district',
       action: 'Clear search',
     };
   }
@@ -76,6 +76,20 @@ export function clearLegislatorFilterParams() {
 
 export function clearAllLegislatorSearchParams() {
   return { ...clearLegislatorSearchParams(), ...clearLegislatorFilterParams() };
+}
+
+export function filterLegislatorRoster<
+  T extends { name: string; chamber?: string; district?: string; district_code?: string },
+>(members: readonly T[], query: string) {
+  const district = /^(?:(house|senate)\s+)?(?:district\s*)?(\d{1,3})([ab]?)$/i.exec(query.trim());
+  if (!district) return filterLegislatorsByName(members, query);
+  const [, chamber, number, side] = district;
+  const code = `${Number(number)}${side.toUpperCase()}`;
+  return members.filter(
+    (member) =>
+      (!chamber || member.chamber?.toLowerCase() === chamber.toLowerCase()) &&
+      (member.district_code ?? member.district)?.toUpperCase().replace(/^0+/, '') === code,
+  );
 }
 
 export function filterLegislatorsByName<T extends { name: string }>(
