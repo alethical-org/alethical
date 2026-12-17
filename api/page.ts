@@ -40,6 +40,8 @@ import {
   lobbyingSummaryQueryKey,
   lobbyingDonationYear,
   lobbyingDonationSort,
+  lobbyingSpendingSort,
+  lobbyingSpendingYear,
   lobbyingRecordDonationYear,
   lobbyingPrincipalQueryKey,
   lobbyingLobbyistQueryKey,
@@ -1868,10 +1870,7 @@ async function lobbyingDirectoryContent(
   const noindex = !isUnfilteredDirectory(params);
   if (
     noindex &&
-    (kind === "principals" ||
-      Object.keys(params).some(
-        (key) => !["page", "year", "sort"].includes(key),
-      ))
+    Object.keys(params).some((key) => !["page", "year", "sort"].includes(key))
   )
     return headOnly(
       lobbyingPageMetadata(path, name, {
@@ -1881,19 +1880,32 @@ async function lobbyingDirectoryContent(
       }),
     );
   const year =
-    kind === "lobbyists" ? lobbyingDonationYear(params.year) : undefined;
-  const sort = lobbyingDonationSort(params.sort);
+    kind === "lobbyists"
+      ? lobbyingDonationYear(params.year)
+      : lobbyingSpendingYear(params.year);
+  const sort =
+    kind === "lobbyists"
+      ? lobbyingDonationSort(params.sort)
+      : lobbyingSpendingSort(params.sort);
   const apiParams = new URLSearchParams({
     limit: "50",
     offset: String((page - 1) * 50),
   });
   if (year) apiParams.set("year", String(year));
   // Stated rather than inferred: this function and the API deploy separately.
-  if (kind === "lobbyists") apiParams.set("sort", sort);
+  if (kind === "principals" && !year) apiParams.set("scope", "all");
+  apiParams.set("sort", sort);
+  if (kind === "lobbyists") apiParams.set("scope", "filing");
   const payload = await getApiData<
     LobbyingPrincipalsPage | LobbyingLobbyistsPage
   >(`/lobbying/${kind}?${apiParams}`);
-  if (payload.state === "unavailable" || payload.total === null)
+  // An older API silently ignores scope and serves only the latest year.
+  const scope = apiParams.get("scope");
+  if (
+    (scope && payload.scope !== scope) ||
+    payload.state === "unavailable" ||
+    payload.total === null
+  )
     throw new DataUnavailable("lobbying directory unavailable");
   if (page > directoryTotalPages(payload.total, 50))
     throw new UnknownAddress("lobbying directory page outside range");
@@ -1910,7 +1922,7 @@ async function lobbyingDirectoryContent(
       {
         key:
           kind === "principals"
-            ? lobbyingPrincipalsQueryKey({ page })
+            ? lobbyingPrincipalsQueryKey({ page, year, sort })
             : lobbyingLobbyistsQueryKey({ page, year, sort }),
         payload: { data: payload },
       },
@@ -1927,7 +1939,7 @@ async function lobbyingRecordContent(
   if (!id || Number(id) <= 0 || !Number.isSafeInteger(Number(id)))
     throw new UnknownAddress("invalid lobbying identifier");
   const payload = await getApiData<LobbyingPrincipal | LobbyingLobbyist>(
-    `/lobbying/${kind}/${id}`,
+    `/lobbying/${kind}/${id}${kind === "lobbyists" ? "?scope=filing" : ""}`,
   );
   if (payload.state === "unavailable")
     throw new DataUnavailable("lobbying record unavailable");
@@ -1947,7 +1959,7 @@ async function lobbyingRecordContent(
     }),
     snapshot: renderPageSnapshot(
       "entity_id" in payload
-        ? lobbyingPrincipalSnapshot(payload)
+        ? lobbyingPrincipalSnapshot(payload, selectedYear)
         : lobbyingLobbyistSnapshot(payload, selectedYear),
     ),
     data: [
@@ -2033,7 +2045,11 @@ async function contentFor(
     case "lobbyingLobbyists":
       return lobbyingDirectoryContent("lobbyists", target.params);
     case "lobbyingPrincipal":
-      return lobbyingRecordContent("principals", target.slug);
+      return lobbyingRecordContent(
+        "principals",
+        target.slug,
+        lobbyingSpendingYear(target.year),
+      );
     case "lobbyingLobbyist":
       return lobbyingRecordContent(
         "lobbyists",

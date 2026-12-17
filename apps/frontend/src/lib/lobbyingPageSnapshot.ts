@@ -10,6 +10,11 @@ import {
   CONTRIBUTION_REPORTING_URL,
 } from './moneyRecordTrust';
 import {
+  givingLabel,
+  spendingLabel,
+  allSpendingLabel,
+  recipientCount,
+  committeeOffice,
   lobbyingCampaignFileDate,
   lobbyingDonationAmountLabel,
   lobbyingEligibleAmountLine,
@@ -136,14 +141,15 @@ export function lobbyingDirectorySnapshot(
   const rows = 'principals' in data ? data.principals : data.lobbyists;
   const total = data.total ?? 0;
   const donations = 'donations' in data ? data.donations : undefined;
+  const period = 'principals' in data ? data.year : donations?.year;
+  const defaultSort = kind === 'principals' ? 'name' : LOBBYING_DEFAULT_DONATION_SORT;
   const pages = directoryTotalPages(total, 50);
   const path = `/money/lobbying/${kind}` as const;
   const pagePath = (target: number) => {
     const params = new URLSearchParams();
     if (data.q) params.set('q', data.q);
-    if (donations?.year) params.set('year', String(donations.year));
-    if ('sort' in data && data.sort && data.sort !== LOBBYING_DEFAULT_DONATION_SORT)
-      params.set('sort', data.sort);
+    if (period) params.set('year', String(period));
+    if (data.sort && data.sort !== defaultSort) params.set('sort', data.sort);
     if (target > 1) params.set('page', String(target));
     return params.size ? `${path}?${params}` : path;
   };
@@ -170,7 +176,7 @@ export function lobbyingDirectorySnapshot(
             donations?.copied_at
               ? lobbyingCampaignFileDate(centralDateLabel(donations.copied_at))
               : null,
-            total > 0 && donations?.eligible_count != null && donations.year != null
+            total > 0 && donations?.eligible_count != null
               ? lobbyingEligibleAmountLine(donations.eligible_count, total, donations.year)
               : null,
           ]
@@ -187,7 +193,10 @@ export function lobbyingDirectorySnapshot(
               detail: [
                 lobbyingPrincipalCount(row.principal_count),
                 lobbyingDonationAmountLabel(row, donations?.year ?? null),
-              ].join(' · '),
+                recipientCount(row.recipient_count),
+              ]
+                .filter(Boolean)
+                .join(' · '),
               href:
                 recordPath('lobbyists', row.name, row.registration_number) +
                 (donations?.year ? `?year=${donations.year}` : ''),
@@ -195,11 +204,22 @@ export function lobbyingDirectorySnapshot(
           return {
             label: row.name,
             detail: row.linkable
-              ? (lobbyingLatestYear(row.latest_reported_year) ?? undefined)
+              ? [
+                  lobbyingLatestYear(row.latest_reported_year),
+                  spendingLabel(row, period, 'principals' in data ? (data.years?.length ?? 0) : 0),
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || undefined
               : lobbyingNoSpendingRows(
                   'latest_reported_year' in data ? data.latest_reported_year : null,
                 ),
-            ...(row.linkable ? { href: recordPath('principals', row.name, row.entity_id) } : {}),
+            ...(row.linkable
+              ? {
+                  href:
+                    recordPath('principals', row.name, row.entity_id) +
+                    (period ? `?year=${period}` : ''),
+                }
+              : {}),
           };
         }),
       },
@@ -238,14 +258,21 @@ export function lobbyingDirectorySnapshot(
   };
 }
 
-export function lobbyingPrincipalSnapshot(data: LobbyingPrincipal): PageSnapshot {
+export function lobbyingPrincipalSnapshot(
+  data: LobbyingPrincipal,
+  selectedYear?: number,
+): PageSnapshot {
+  const allSpending = allSpendingLabel(data, selectedYear);
+  const displayed = selectedYear
+    ? data.spending.rows.filter((row) => row.year === selectedYear)
+    : data.spending.rows;
   const rows = data.lobbyists.rows.slice(0, LOBBYING_RECORD_REVEAL_STEP);
   const spending: SnapshotSection = {
     heading: principalCopy.spendingHeading,
     blocks: [
       {
         kind: 'prose',
-        lines: [principalCopy.spendingIntroduction],
+        lines: [principalCopy.spendingIntroduction, ...(allSpending ? [allSpending] : [])],
       },
       {
         kind: 'table',
@@ -260,7 +287,7 @@ export function lobbyingPrincipalSnapshot(data: LobbyingPrincipal): PageSnapshot
           'Administrative',
           'Metropolitan',
         ],
-        rows: data.spending.rows.map((row) => [
+        rows: displayed.map((row) => [
           String(row.year ?? 'Not reported'),
           amount(row.total_spent),
           amount(row.puc_lobbying_amount),
@@ -276,7 +303,7 @@ export function lobbyingPrincipalSnapshot(data: LobbyingPrincipal): PageSnapshot
           principalCopy.kindsNote,
           [
             principalCopy.spendingValueNote,
-            ...(spendingRowsHaveMissingAmounts(data.spending.rows)
+            ...(spendingRowsHaveMissingAmounts(displayed)
               ? [principalCopy.spendingMissingValueNote]
               : []),
           ].join(' '),
@@ -285,7 +312,7 @@ export function lobbyingPrincipalSnapshot(data: LobbyingPrincipal): PageSnapshot
       },
     ],
   };
-  if (data.spending.state !== 'reported' || data.spending.rows.length === 0) {
+  if (data.spending.state !== 'reported' || displayed.length === 0) {
     spending.blocks = [
       {
         kind: 'prose',
@@ -293,7 +320,9 @@ export function lobbyingPrincipalSnapshot(data: LobbyingPrincipal): PageSnapshot
           principalCopy.spendingIntroduction,
           data.spending.state === 'unavailable'
             ? PRINCIPAL_SPENDING_UNAVAILABLE
-            : lobbyingNoSpendingRows(data.source_latest_year),
+            : selectedYear && data.spending.rows.length
+              ? `No spending report for ${selectedYear} in this file.`
+              : lobbyingNoSpendingRows(data.source_latest_year),
         ],
       },
     ];
@@ -349,18 +378,29 @@ export function lobbyingLobbyistSnapshot(
     ? data.contributions.years.filter((item) => item.year === selectedYear)
     : data.contributions.years;
   const paymentCount = selectedYear
-    ? years.reduce((n, year) => n + year.payment_count, 0)
+    ? years.length
+      ? years[0].payment_count
+      : 0
     : data.contributions.payment_count;
   const rows = data.principals.rows.slice(0, LOBBYING_RECORD_REVEAL_STEP);
+  const unresolved = years.some((item) => item.payment_count === null);
+  const all =
+    data.contributions.state === 'reported' || unresolved
+      ? data.contributions.all_years
+      : undefined;
   const visibleYears =
-    data.contributions.state === 'reported'
-      ? visibleLobbyingDonationYears(years, LOBBYING_RECORD_REVEAL_STEP)
-      : [];
-  const shownPayments = visibleYears.reduce(
-    (n, year) =>
-      n + year.committees.reduce((count, committee) => count + committee.payments.length, 0),
-    0,
-  );
+    all || unresolved
+      ? years
+      : data.contributions.state === 'reported'
+        ? visibleLobbyingDonationYears(years, LOBBYING_RECORD_REVEAL_STEP)
+        : [];
+  const shownPayments = all
+    ? 0
+    : visibleYears.reduce(
+        (n, year) =>
+          n + year.committees.reduce((count, committee) => count + committee.payments.length, 0),
+        0,
+      );
   const donationDate = campaignContributionCopiedLine(
     data.contributions.copied_at,
     centralDateLabel,
@@ -368,14 +408,25 @@ export function lobbyingLobbyistSnapshot(
   const review = contributionRecordReview(data.registration_number, data.contributions.release_id);
   const donations: SnapshotSection[] = visibleYears.map((year) => ({
     heading: year.year != null ? `Filing year ${year.year}` : 'Filing year not reported',
+    body:
+      all || unresolved
+        ? [[givingLabel(year), recipientCount(year.recipient_count)].filter(Boolean).join(' · ')]
+        : [],
     blocks: year.committees.flatMap((committee) => [
       {
         kind: 'links' as const,
         items: [
           {
-            label: committee.name ?? `Registration ${committee.registration_number}`,
+            label:
+              committee.name ??
+              (committee.registration_number
+                ? `Registration ${committee.registration_number}`
+                : 'Committee name not reported'),
             detail: [
-              registerKindLabel(committee.kind),
+              all ? givingLabel(committee) : null,
+              committeeOffice(committee) ??
+                registerKindLabel(committee.kind) ??
+                committee.recipient_type,
               committee.registration_number
                 ? `Registration ${committee.registration_number}`
                 : null,
@@ -384,32 +435,38 @@ export function lobbyingLobbyistSnapshot(
               .join(' · '),
             ...(committee.linkable && committee.registration_number
               ? {
-                  href: `/money/committees/${committeeSlug(committee.name ?? '', committee.registration_number)}`,
+                  href: `/money/committees/${committeeSlug(committee.name ?? '', committee.registration_number)}${year.year ? `?year=${year.year}` : ''}`,
                 }
               : {}),
           },
         ],
       },
-      {
-        kind: 'bullets' as const,
-        items: committee.payments.map((payment) =>
-          [
-            formatDay(payment.received_on) ?? 'Date not reported',
-            payment.contributor_name && payment.contributor_name !== data.name
-              ? `Filed as ${payment.contributor_name}`
-              : null,
-            payment.identity_basis === 'official_report' ? lobbyistCopy.reportIdentityNote : null,
-            payment.in_kind === 'Yes'
-              ? ['DONATED GOODS OR SERVICES', payment.in_kind_description]
+      ...(all
+        ? []
+        : [
+            {
+              kind: 'bullets' as const,
+              items: committee.payments.map((payment) =>
+                [
+                  formatDay(payment.received_on) ?? 'Date not reported',
+                  payment.contributor_name && payment.contributor_name !== data.name
+                    ? `Filed as ${payment.contributor_name}`
+                    : null,
+                  payment.identity_basis === 'official_report'
+                    ? lobbyistCopy.reportIdentityNote
+                    : null,
+                  payment.in_kind === 'Yes'
+                    ? ['DONATED GOODS OR SERVICES', payment.in_kind_description]
+                        .filter(Boolean)
+                        .join(' · ')
+                    : null,
+                  amount(payment.amount),
+                ]
                   .filter(Boolean)
-                  .join(' · ')
-              : null,
-            amount(payment.amount),
-          ]
-            .filter(Boolean)
-            .join(' · '),
-        ),
-      },
+                  .join(' · '),
+              ),
+            },
+          ]),
     ]),
   }));
   return {
@@ -420,6 +477,52 @@ export function lobbyingLobbyistSnapshot(
     profileLabel: true,
     body: [copied(data.copied_at)].filter(Boolean),
     sections: [
+      {
+        heading: lobbyistCopy.donationsHeading,
+        body: [
+          ...(all
+            ? [
+                ['All years', givingLabel(all), recipientCount(all.recipient_count)]
+                  .filter(Boolean)
+                  .join(' · '),
+              ]
+            : []),
+          lobbyistCopy.donationsIntroduction,
+          lobbyistCopy.filingYearNote,
+          NAME_REGISTRATION_DIFFERENCE,
+          ...(data.contributions.state === 'reported'
+            ? [`Matched to registration number ${data.registration_number}`]
+            : []),
+          ...(review && data.contributions.state !== 'unavailable'
+            ? [review.title, review.body]
+            : []),
+          ...(selectedYear ? [`Filing year: ${selectedYear}`] : []),
+          ...(selectedYear && paymentCount === 0 && data.contributions.state !== 'unavailable'
+            ? [
+                `The state’s contribution file has no matching contribution records under this registration number for filing year ${selectedYear}. This does not mean no donation was made.`,
+              ]
+            : []),
+          ...(donationDate ? [donationDate] : []),
+          ...(!all &&
+          data.contributions.state === 'reported' &&
+          data.contributions.payment_count != null
+            ? [
+                recordCountLine(
+                  paymentCount ?? 0,
+                  shownPayments,
+                  'contribution record',
+                  'contribution records',
+                ),
+              ]
+            : []),
+          ...(data.contributions.state === 'not_reported'
+            ? [lobbyistCopy.noDonations]
+            : data.contributions.state === 'unavailable' && !unresolved
+              ? [LOBBYIST_DONATIONS_UNAVAILABLE]
+              : []),
+        ],
+      },
+      ...donations,
       {
         heading: lobbyistCopy.principalsHeading,
         body: [
@@ -450,40 +553,6 @@ export function lobbyingLobbyistSnapshot(
         })),
       },
       {
-        heading: lobbyistCopy.donationsHeading,
-        body: [
-          lobbyistCopy.donationsIntroduction,
-          lobbyistCopy.filingYearNote,
-          NAME_REGISTRATION_DIFFERENCE,
-          `Matched to registration number ${data.registration_number}`,
-          ...(review && data.contributions.state !== 'unavailable'
-            ? [review.title, review.body]
-            : []),
-          ...(selectedYear ? [`Filing year: ${selectedYear}`] : []),
-          ...(selectedYear && paymentCount === 0 && data.contributions.state !== 'unavailable'
-            ? [
-                `The state’s contribution file has no matching contribution records under this registration number for filing year ${selectedYear}. This does not mean no donation was made.`,
-              ]
-            : []),
-          ...(donationDate ? [donationDate] : []),
-          ...(data.contributions.state === 'reported' && data.contributions.payment_count != null
-            ? [
-                recordCountLine(
-                  paymentCount ?? 0,
-                  shownPayments,
-                  'contribution record',
-                  'contribution records',
-                ),
-              ]
-            : []),
-          ...(data.contributions.state === 'not_reported'
-            ? [lobbyistCopy.noDonations]
-            : data.contributions.state === 'unavailable'
-              ? [LOBBYIST_DONATIONS_UNAVAILABLE]
-              : []),
-        ],
-      },
-      {
         heading: 'How these records are counted',
         body: [
           REGISTRATION_MATCH_LIMIT,
@@ -493,7 +562,6 @@ export function lobbyingLobbyistSnapshot(
           FILE_COPY_MEANING,
         ],
       },
-      ...donations,
     ],
     links: [
       lobbyingReturnLink,

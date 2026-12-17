@@ -19,3 +19,48 @@
   align-items: center;
   min-height: 44px;
 }
+.lbl-summary {
+  margin-block: 14px;
+  font-size: 14px;
+  color: var(--secondary);
+}
+.lbl-summary strong {
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 700;
+}
+.lbl-filing-years {
+  margin-block: 16px;
+}
+.lbl-filing-years .f-chip {
+  min-height: 44px;
+  padding: 6px 12px;
+}
+.lbl-filing-years .f-chip[aria-pressed='true'] {
+  background: var(--fill);
+  border-color: var(--fill);
+}
+.lbl-filing-years .f-chip span {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+}
+.lbl-recipient {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+.lb-donation-toggle .lbl-committee-total {
+  white-space: normal;
+  text-align: right;
+  max-width: 44%;
+}
+.f-app .lb-donation-toggle {
+  min-height: 62px;
+  background: var(--surface);
+}
+.f-app .lb-donation-toggle:hover,
+.f-app .lb-donation-toggle[aria-expanded='true'] {
+  background: var(--row-hover);
+}

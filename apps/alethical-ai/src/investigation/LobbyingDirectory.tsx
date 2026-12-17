@@ -1,6 +1,11 @@
 import { lobbyingRecordDonationYear } from '@alethical/shared/lobbyingTypes';
 import { apiPath, useRead } from '../api/read';
 import { useResearchSession } from '../auth/session';
+import {
+  contributionLabel,
+  recipientCount,
+  type ContributionSummary,
+} from '../pages/lobbying/ContributionSummary';
 import { DatedActivity } from '../pages/lobbying/DatedActivity';
 import { Link, useLocation } from '../router';
 import { withFrom } from '../returnContext';
@@ -17,14 +22,13 @@ type Year = {
   fields: Record<string, string | number | null>;
   citations: { source_url: string; retrieved_at?: string }[];
 };
-type Entry = {
+type Entry = ContributionSummary & {
   id: string;
   kind: 'lobbyist' | 'association';
   name: string;
   path: string;
-  contributions?: string | null;
-  contribution_status?: string;
-  recipient_count?: number | null;
+  reported_years?: number;
+  available_years?: number;
   classification?: {
     type: string;
     industry: string | null;
@@ -33,16 +37,23 @@ type Entry = {
   };
   spending?: string | null;
   explanation?: string | null;
-  filings?: { record_number: number; total_spent: string | null }[];
+  filings?: {
+    year?: number;
+    record_number: number;
+    total_spent: string | null;
+  }[];
 };
 type Directory = {
   rows: Entry[];
   total: number;
   next_offset: number | null;
   year: number | null;
+  source_years?: number[];
   filters?: { types: string[]; industries: string[] };
   finance?: {
     available_years?: number[];
+    eligible_count?: number | null;
+    partial_count?: number | null;
     state?: string;
     source_url?: string;
   } | null;
@@ -57,13 +68,6 @@ const root = '/research/lobbying';
 const size = 25;
 const annualLink = (year: string) =>
   root + '?tab=lobbying-associations&represented=true&reporting_status=reported&year=' + year;
-const contribution = (row: Entry) =>
-  formatMoney(row.contributions) ??
-  (row.contribution_status === 'incomplete'
-    ? 'Incomplete'
-    : row.contribution_status === 'no_verified_account'
-      ? 'No verified account'
-      : 'Not held');
 const copyDate = (date?: string) => (date ? formatDay(date.slice(0, 10)) : null);
 function Choices({
   label,
@@ -112,8 +116,10 @@ export function LobbyingDirectory() {
   const [draft, update, apply] = useLiveSearch(state.q, here, (q) => set({ q, offset: '' }));
   const change = (patch: Partial<typeof state>) => set({ q: draft.trim(), offset: '', ...patch });
   const offset = /^\d{1,9}$/.test(state.offset) ? Number(state.offset) : 0;
-  const selectedYear =
-    /^(19|20)\d{2}$/.test(state.year) && (!people || lobbyingRecordDonationYear(state.year))
+  const allSpending = associations && state.year === 'all';
+  const selectedYear = allSpending
+    ? 'all'
+    : /^(19|20)\d{2}$/.test(state.year) && (!people || lobbyingRecordDonationYear(state.year))
       ? state.year
       : '';
   const sort =
@@ -126,7 +132,7 @@ export function LobbyingDirectory() {
     ? 'reported'
     : state.reporting_status;
   const yearsRead = useRead<{ findings: Year[]; state: string }>(
-    people ? null : apiPath(base, { tab: 'overview', limit: 100 }),
+    overview ? apiPath(base, { tab: 'overview', limit: 100 }) : null,
     {
       sharePending: true,
       acceptData: (value) => value.state !== 'unavailable' && Array.isArray(value.findings),
@@ -135,9 +141,6 @@ export function LobbyingDirectory() {
   const years = (yearsRead.failed ? [] : (yearsRead.data?.findings ?? []))
     .filter((r) => /^\d{4}$/.test(r.title))
     .sort((a, b) => b.title.localeCompare(a.title));
-  const year = selectedYear || years[0]?.title || '';
-  const chosen = years.find((y) => y.title === year);
-  const summary = overview && chosen ? researchOverview('lobbying', [chosen], true) : null;
   const ready = !overview || Boolean(state.q.trim());
   const searchPath = ready
     ? apiPath([...base, 'directory'], {
@@ -159,7 +162,10 @@ export function LobbyingDirectory() {
   const read = useRead<Directory>(searchPath, { sharePending: true });
   const malformed = read.data && !Array.isArray(read.data.rows);
   const data = read.dataPath === searchPath && !read.failed && !malformed ? read.data : null;
-  const available = data?.finance?.available_years ?? [];
+  const year = selectedYear || (associations ? data?.year?.toString() : years[0]?.title) || '';
+  const chosen = years.find((y) => y.title === year);
+  const summary = overview && chosen ? researchOverview('lobbying', [chosen], true) : null;
+  const available = people ? data?.finance?.available_years : data?.source_years;
   const label = people ? 'lobbyists' : overview ? 'matches' : 'associations';
   const range =
     data?.from_year && data.through_year
@@ -168,7 +174,7 @@ export function LobbyingDirectory() {
         (data.from_year === data.through_year ? '' : '–' + data.through_year) +
         ')'
       : '';
-  const yearList = people ? available.map(String) : years.map((y) => y.title);
+  const yearList = overview ? years.map((y) => y.title) : (available ?? []).map(String);
   const reportTab = people ? 'lobbyists' : associations ? 'clients-and-organizations' : 'overview';
   const reportSearch = new URLSearchParams({ tab: reportTab, records: '1' });
   if (state.q) reportSearch.set('q', state.q);
@@ -191,7 +197,8 @@ export function LobbyingDirectory() {
         ) : (
           !year && <option value="">Latest available</option>
         )}
-        {[...new Set([...yearList, selectedYear])]
+        {associations && <option value="all">All years</option>}
+        {[...new Set([...yearList, allSpending ? '' : year])]
           .filter(Boolean)
           .sort()
           .reverse()
@@ -228,7 +235,9 @@ export function LobbyingDirectory() {
                 : 'Find a lobbying association'}
             <input
               type="search"
-              placeholder="Name, part of a name, or other name"
+              placeholder={
+                people ? 'Name or registration number' : 'Name, part of a name, or other name'
+              }
               maxLength={200}
               value={draft}
               onChange={(e) => update(e.target.value)}
@@ -250,7 +259,11 @@ export function LobbyingDirectory() {
               Sort by
               <select value={sort} onChange={(e) => change({ sort: e.target.value })}>
                 <option value="name">Name</option>
-                {associations && <option value="spending">Annual lobbying spending</option>}
+                {associations && (
+                  <option value="spending">
+                    {allSpending ? 'Total lobbying spending' : 'Annual lobbying spending'}
+                  </option>
+                )}
                 <option value="contributions">
                   {people ? 'Most contributed' : 'Campaign contributions'}
                 </option>
@@ -318,13 +331,48 @@ export function LobbyingDirectory() {
               {people && data.finance?.state === 'unavailable' && (
                 <p role="alert">Contribution records unavailable</p>
               )}
+              {people && data.rows.length > 0 && (
+                <>
+                  <h3 className="lb-giving-heading">
+                    Personal contributions · {selectedYear || 'All years' + range}
+                  </h3>
+                  {sort === 'contributions' && data.finance?.state !== 'unavailable' && (
+                    <p className="lb-ranking-note">
+                      {data.finance?.eligible_count != null
+                        ? `${data.finance.eligible_count.toLocaleString('en-US')} of ${data.total.toLocaleString('en-US')} ranked by verified total.`
+                        : 'Verified totals first.'}
+                      {data.finance?.partial_count !== 0 && ' Partial amounts are unranked.'}
+                    </p>
+                  )}
+                </>
+              )}
               {data.rows.length > 0 && (
-                <ul className="lb-match-list">
+                <ul className={people ? 'lb-people' : 'lb-match-list'}>
                   {data.rows.map((row) => {
                     const c = row.classification;
                     const profileYear =
-                      row.kind === 'lobbyist' && !lobbyingRecordDonationYear(period) ? '' : period;
+                      row.kind === 'lobbyist' && !people && !lobbyingRecordDonationYear(period)
+                        ? ''
+                        : period;
                     const link = profileYear ? row.path + '?year=' + profileYear : row.path;
+                    if (people) {
+                      const count = recipientCount(row.recipient_count);
+                      return (
+                        <li key={row.id}>
+                          <Link className="lb-person-card" to={withFrom(link, here)}>
+                            <strong className="lb-person-name">{row.name}</strong>
+                            <span className="lb-person-id">
+                              Registration {row.id}
+                              {data.roster_observed_at && <span>On register</span>}
+                            </span>
+                            <span className="lb-person-gifts">
+                              {count && <span>{count}</span>}
+                              <strong>{contributionLabel(row)}</strong>
+                            </span>
+                          </Link>
+                        </li>
+                      );
+                    }
                     return (
                       <li key={row.kind + row.id}>
                         <div>
@@ -336,7 +384,6 @@ export function LobbyingDirectory() {
                               {row.kind === 'association' ? 'Lobbying association' : 'Lobbyist'}
                             </span>
                           )}
-                          {people && <span>Registration {row.id}</span>}
                           {associations && c && (
                             <span>
                               {c.source ? (
@@ -350,47 +397,49 @@ export function LobbyingDirectory() {
                             </span>
                           )}
                         </div>
-                        {people && (
-                          <>
-                            <div>
-                              <span>
-                                Personal contributions · {selectedYear || 'All years' + range}
-                              </span>
-                              <strong>{contribution(row)}</strong>
-                            </div>
-                            <div>
-                              <span>Recipients</span>
-                              {row.recipient_count ??
-                                (row.contribution_status === 'incomplete'
-                                  ? 'Incomplete'
-                                  : 'Not held')}
-                            </div>
-                          </>
-                        )}
                         {associations && (
                           <>
                             <div>
-                              <span>Lobbying spending · {data.year}</span>
-                              <strong>{formatMoney(row.spending) ?? 'Not reported'}</strong>
+                              <span>
+                                Lobbying spending · {allSpending ? 'All years' : data.year}
+                              </span>
+                              <strong>
+                                {formatMoney(row.spending) ??
+                                  (row.filings?.length ? 'Total unavailable' : 'Not reported')}
+                              </strong>
+                              {allSpending &&
+                                !row.explanation &&
+                                row.reported_years != null &&
+                                row.available_years != null && (
+                                  <span>
+                                    {row.reported_years} of {row.available_years} years with totals
+                                  </span>
+                                )}
                               {row.explanation && <span>{row.explanation}</span>}
-                              {row.filings?.map((f) => (
-                                <span key={f.record_number}>
-                                  {data.sources.expenditures ? (
-                                    <a href={data.sources.expenditures}>
-                                      Filing · record {f.record_number}
-                                    </a>
-                                  ) : (
-                                    <>Filing · record {f.record_number}</>
-                                  )}
-                                  {(row.filings?.length ?? 0) > 1
-                                    ? ' · ' + (formatMoney(f.total_spent) ?? 'Not reported')
-                                    : ''}
-                                </span>
-                              ))}
+                              {allSpending && !!row.filings?.length && (
+                                <Link to={withFrom(link, here)}>Annual reports and filings</Link>
+                              )}
+                              {!allSpending &&
+                                row.filings?.map((f) => (
+                                  <span key={f.record_number}>
+                                    {data.sources.expenditures ? (
+                                      <a href={data.sources.expenditures}>
+                                        Filing · record {f.record_number}
+                                      </a>
+                                    ) : (
+                                      <>Filing · record {f.record_number}</>
+                                    )}
+                                    {(row.filings?.length ?? 0) > 1
+                                      ? ' · ' + (formatMoney(f.total_spent) ?? 'Not reported')
+                                      : ''}
+                                  </span>
+                                ))}
                             </div>
                             <div>
-                              <span>Campaign contributions · {data.year}</span>
-                              {contribution(row)}
+                              <span>
+                                Campaign contributions · {allSpending ? 'All years' : data.year}
+                              </span>
+                              {contributionLabel(row)}
                             </div>
                           </>
                         )}
@@ -435,7 +484,7 @@ export function LobbyingDirectory() {
               )}
             </>
           ))}
-        {!people && yearsRead.failed && (
+        {overview && yearsRead.failed && (
           <Refused onRetry={yearsRead.retry} retrying={yearsRead.pending}>
             Couldn’t load reporting years
           </Refused>
@@ -473,9 +522,9 @@ export function LobbyingDirectory() {
           <h2>About these records</h2>
           <p>
             {people
-              ? 'Itemized personal gifts follow the filing year. Refunds count once. A missing amount leaves the total incomplete.'
+              ? 'Personal gifts follow the filing year. Refunds count once. Partial amounts include only documented payments when the full total cannot be verified.'
               : associations
-                ? 'Campaign totals include only verified accounts owned by the association. Affiliated PACs appear separately.'
+                ? 'Campaign totals include only years with verified account ownership. Affiliated PACs appear separately.'
                 : 'Registration counts reflect the published roster. Spending covers the selected year. A missing report does not mean zero spending.'}
           </p>
           {canUseWorkspace && (

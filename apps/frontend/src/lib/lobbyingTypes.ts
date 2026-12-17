@@ -5,7 +5,12 @@ export interface LobbyingListOptions {
   q?: string;
   page?: number;
   year?: number;
-  sort?: LobbyingDonationSort;
+  sort?: LobbyingDonationSort | LobbyingSpendingSort;
+}
+
+export type LobbyingSpendingSort = 'name' | 'spending_desc' | 'spending_asc';
+export function lobbyingSpendingSort(value: unknown): LobbyingSpendingSort {
+  return value === 'spending_desc' || value === 'spending_asc' ? value : 'name';
 }
 
 export type LobbyingDonationSort = 'name' | 'donations_desc' | 'donations_asc';
@@ -39,9 +44,13 @@ export function lobbyingRecordDonationYear(value: unknown): number | undefined {
     : undefined;
 }
 
-export function lobbyingDonationYear(value: unknown): number | undefined {
+export const lobbyingDonationYear = lobbyingRecordDonationYear;
+
+export function lobbyingSpendingYear(value: unknown): number | undefined {
   const year = Number(value);
-  return Number.isInteger(year) && year >= 2015 && year < lobbyingCalendarYear() ? year : undefined;
+  return Number.isInteger(year) && year >= 2009 && year <= lobbyingCalendarYear()
+    ? year
+    : undefined;
 }
 
 export const LOBBYING_PAGE_SIZE = 50;
@@ -57,7 +66,13 @@ export const lobbyingLobbyistQueryKey = (id: LobbyingIdentifier | null | undefin
   ['lobbying-lobbyist', String(id ?? '')] as const;
 export function lobbyingPrincipalsQueryKey(options: LobbyingListOptions = {}) {
   const { q, page } = lobbyingListOptions(options);
-  return ['lobbying-principals', q, page] as const;
+  return [
+    'lobbying-principals',
+    q,
+    page,
+    lobbyingSpendingYear(options.year) ?? null,
+    lobbyingSpendingSort(options.sort),
+  ] as const;
 }
 export function lobbyingLobbyistsQueryKey(options: LobbyingListOptions = {}) {
   const { q, page } = lobbyingListOptions(options);
@@ -114,6 +129,7 @@ export interface LobbyingPrincipal extends LobbyingSourceStamp {
   source_latest_year: number | null;
   spending: {
     state: 'reported' | 'no_spending_rows' | 'unavailable';
+    all_years?: { spending: string | null; reported_years: number; available_years: number };
     rows: LobbyingSpendingRow[];
   };
   lobbyists: { state: LobbyingState; total: number | null; rows: LobbyingPrincipalLobbyist[] };
@@ -139,7 +155,15 @@ export interface LobbyingContributionPayment {
   in_kind_description: string | null;
 }
 
-export interface LobbyingContributionCommittee {
+export interface LobbyingGiving {
+  contribution_status?: string;
+  contributions?: string | null;
+  partial_contributions?: string | null;
+  recipient_count?: number | null;
+}
+export interface LobbyingContributionCommittee extends LobbyingGiving {
+  registered_office?: string | null;
+  registered_district?: string | null;
   registration_number: string | null;
   name: string | null;
   kind: string | null;
@@ -149,14 +173,17 @@ export interface LobbyingContributionCommittee {
   payments: LobbyingContributionPayment[];
 }
 
-export interface LobbyingContributionYear {
+export interface LobbyingContributionYear extends LobbyingGiving {
   year: number | null;
-  payment_count: number;
-  committee_count: number;
+  payment_count: number | null;
+  committee_count: number | null;
   committees: LobbyingContributionCommittee[];
 }
 
 export interface LobbyingContributions {
+  all_years?: LobbyingGiving;
+  current_year?: number;
+  missing_matches?: boolean;
   state: LobbyingState;
   payment_count: number | null;
   committee_count: number | null;
@@ -183,16 +210,20 @@ export interface LobbyingLobbyist extends LobbyingSourceStamp {
 }
 
 export interface LobbyingListPage extends LobbyingSourceStamp {
+  scope?: 'all' | 'filing';
   state: LobbyingState;
   limit: number;
   offset: number;
   q: string;
-  matched_on: 'substring_of_the_filed_name';
+  matched_on: 'substring_of_the_filed_name' | 'name_or_registration_number';
   total: number | null;
   has_more: boolean;
 }
 
 export interface LobbyingPrincipalListRow {
+  total_spent?: string | null;
+  spending_state?: 'reported' | 'not_reported' | 'ambiguous';
+  reported_years?: number;
   /** Distinct current registered spellings sharing this official entity ID. */
   registered_names?: string[];
   entity_id: number;
@@ -203,6 +234,9 @@ export interface LobbyingPrincipalListRow {
 }
 
 export interface LobbyingPrincipalsPage extends LobbyingListPage {
+  years?: number[];
+  year?: number | null;
+  sort?: LobbyingSpendingSort;
   /** The entire spending file's latest year; each row also carries its own year. */
   latest_reported_year: number | null;
   principals: LobbyingPrincipalListRow[];
@@ -213,6 +247,8 @@ export interface LobbyingLobbyistListRow {
   name: string;
   formatted_name: string;
   principal_count: number;
+  recipient_count?: number | null;
+  partial_contributions?: string | null;
   donation_amount?: string | null;
   donation_state?: 'reported' | 'no_records' | 'unavailable';
 }
@@ -225,6 +261,7 @@ export interface LobbyingLobbyistsPage extends LobbyingListPage {
 }
 
 export interface LobbyingDirectoryDonations {
+  current_year?: number;
   state: 'reported' | 'unavailable';
   year: number | null;
   available_years: number[];

@@ -19,7 +19,12 @@ import {
   getLobbyingPrincipals,
   getLobbyingSummary,
 } from '../../data/lobbying';
-import live from '../../data/__tests__/fixtures/lobbying-live.json';
+import legacy from '../../data/__tests__/fixtures/lobbying-live.json';
+const live = {
+  ...legacy,
+  lobbyists_page_2: { ...legacy.lobbyists_page_2, scope: 'filing' },
+  principals_page_2: { ...legacy.principals_page_2, scope: 'all' },
+};
 import { lobbyingSummaryQueryKey } from '../../lib/lobbyingTypes';
 import { renderPageData, resetSeededPayloadsForTests } from '../../lib/pageData';
 import { useLobbyingLobbyist, useLobbyingLobbyists, useLobbyingSummary } from '../useLobbying';
@@ -82,19 +87,28 @@ describe('the lobbying source reads', () => {
     expect(request.mock.calls.map(([path]) => path)).toEqual([
       '/lobbying/summary',
       '/lobbying/principals/2263',
-      '/lobbying/lobbyists/999999999',
+      '/lobbying/lobbyists/999999999?scope=filing',
     ]);
+  });
+
+  it('rejects stale single-year responses from a server ignoring scope', async () => {
+    request.mockResolvedValueOnce({ data: legacy.principals_page_2 });
+    await expect(getLobbyingPrincipals()).rejects.toThrow('All-years spending');
+    request.mockResolvedValueOnce({ data: legacy.lobbyists_page_2 });
+    await expect(getLobbyingLobbyists()).rejects.toThrow('Filing-year giving');
   });
 
   it('requests numbered pages of 50 and preserves the typed filter', async () => {
     request.mockResolvedValueOnce({ data: live.lobbyists_page_2 });
     expect(await getLobbyingLobbyists({ page: 2 })).toEqual(live.lobbyists_page_2);
     expect(request.mock.calls[0][0]).toBe(
-      '/lobbying/lobbyists?limit=50&offset=50&sort=donations_desc',
+      '/lobbying/lobbyists?limit=50&offset=50&sort=donations_desc&scope=filing',
     );
     request.mockResolvedValueOnce({ data: live.principals_page_2 });
     await getLobbyingPrincipals({ page: 2, q: ' A & B ' });
-    expect(request.mock.calls[1][0]).toBe('/lobbying/principals?limit=50&offset=50&q=A+%26+B');
+    expect(request.mock.calls[1][0]).toBe(
+      '/lobbying/principals?limit=50&offset=50&q=A+%26+B&scope=all&sort=name',
+    );
   });
 
   it('requests year and dollar order and gives each combination its own cached result', async () => {
@@ -109,7 +123,7 @@ describe('the lobbying source reads', () => {
     await settle();
     // The order is always stated in the request, whatever the API's own default is.
     expect(request.mock.calls[0][0]).toBe(
-      '/lobbying/lobbyists?limit=50&offset=50&q=Ann&year=2025&sort=donations_desc',
+      '/lobbying/lobbyists?limit=50&offset=50&q=Ann&year=2025&sort=donations_desc&scope=filing',
     );
     request.mockImplementation(() => new Promise(() => {}));
     year = 2024;
@@ -155,7 +169,7 @@ describe('the lobbying source reads', () => {
     enabled = true;
     rerender();
     await settle();
-    expect(request.mock.calls[0][0]).toBe('/lobbying/lobbyists/0141');
+    expect(request.mock.calls[0][0]).toBe('/lobbying/lobbyists/0141?scope=filing');
     expect(request.mock.calls[0][1]).toBeInstanceOf(AbortSignal);
   });
 
