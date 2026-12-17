@@ -34,6 +34,7 @@ export const sections: Record<string, readonly Section[]> = {
     },
     { value: 'committees', label: 'Committees' },
     { value: 'votes', label: 'Votes' },
+    { value: 'activity', label: 'Recent activity' },
   ],
   lobbying: [
     { value: 'overview', label: 'Overview' },

@@ -1347,3 +1347,120 @@ test('Filings opens the selected edition and restores the campaign search', asyn
     );
   }
 });
+
+test('Recent activity keeps both hearings, sources and return context', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  await installBrowserAccount(page, origin);
+  page.setDefaultTimeout(4500);
+  let fail = false;
+  await page.route('**/api/v1/finance/research/legislative-activity**', (route) => {
+    const p = new URL(route.request().url()).searchParams;
+    if (fail) return route.fulfill({ status: 503, json: { detail: 'Unavailable' } });
+    const committees = [
+      {
+        id: 'house:94:1',
+        name: 'Judiciary Finance and Civil Law',
+        chamber: 'house',
+      },
+      {
+        id: 'house:94:2',
+        name: 'Public Safety Finance and Policy',
+        chamber: 'house',
+      },
+    ];
+    const day =
+      p.get('start_date') || (p.get('period') === 'yesterday' ? '2026-12-16' : '2026-12-17');
+    const events =
+      day === '2026-03-25' && p.get('chamber') !== 'senate'
+        ? committees
+            .map(({ id, name }, i) => ({
+              id: 'hearing:' + id,
+              date: day,
+              kind: 'committee_hearing',
+              chamber: 'house',
+              bill_key: '94-2026-HF3826',
+              bill_number: 'HF 3826',
+              bill_title: 'Identity theft',
+              committee_id: id,
+              committee_name: name,
+              action_text: i ? 'Recording at 32:47' : 'Recording at 12:39',
+              source_url: 'https://www.house.mn.gov/hjvid/94/' + (i ? '899962' : '899955'),
+            }))
+            .filter((e) => !p.get('committee') || e.committee_id === p.get('committee'))
+        : [];
+    return route.fulfill({
+      json: {
+        data: {
+          events,
+          start_date: day,
+          end_date: p.get('end_date') || day,
+          offset: Number(p.get('offset')),
+          limit: 25,
+          has_more: day === '2026-03-25' && !p.has('offset') && !p.has('committee'),
+          filters: { committees, topics: [{ id: 'Health', name: 'Health' }] },
+        },
+      },
+    });
+  });
+  for (const width of [390, 820, 1280]) {
+    await page.setViewportSize({ width, height: 820 });
+    await page.goto(origin + '/research/bills?tab=activity');
+    await page.getByRole('tab', { name: 'Recent activity', selected: true }).waitFor();
+    await page.getByText('No matching activity found').waitFor();
+    await page.getByText('Custom', { exact: true }).click();
+    await page.getByRole('button', { name: 'Apply dates' }).click();
+    await page.getByText('Choose a start and end date on or before today').waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Custom');
+    await page.getByText('Custom', { exact: true }).click();
+    for (const label of ['Start date', 'End date']) await page.getByLabel(label).fill('2026-03-25');
+    await page.getByRole('button', { name: 'Apply dates' }).click();
+    await page.getByText('Recording at 32:47', { exact: true }).first().waitFor();
+    const bills = page.getByRole('link', { name: /^HF 3826/ });
+    assert.equal(await bills.count(), 2);
+    const evidence = page.getByRole('link', { name: /View source/ });
+    assert.equal(await evidence.count(), 2);
+    assert.equal(
+      await evidence.last().getAttribute('href'),
+      'https://www.house.mn.gov/hjvid/94/899962',
+    );
+    assert.equal(await evidence.last().getAttribute('referrerpolicy'), 'no-referrer');
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+      false,
+    );
+    const filters = page.getByRole('button', { name: /^Filters/ });
+    await filters.click();
+    await page.mouse.click(4, 4);
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    assert.equal(new URL(page.url()).searchParams.get('when'), 'custom');
+    await filters.click();
+    const box = page.getByRole('dialog');
+    await box.getByLabel('Committee').selectOption('house:94:2');
+    await box.getByLabel('Topic').selectOption('Health');
+    await box.getByRole('button', { name: 'Done' }).click();
+    await page.getByText(/New bills may not have a topic yet/).waitFor();
+    await page.getByText('Recording at 12:39').waitFor({ state: 'hidden' });
+    assert.equal(await bills.count(), 1);
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await page.getByText('Page 2', { exact: true }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('offset'), '25');
+    const before = page.url();
+    await bills.last().press('Enter');
+    await page.waitForURL('**/bills/94-2026-HF3826?**');
+    await page.goBack();
+    await page.waitForURL(before);
+    await page.waitForFunction(() => document.activeElement?.textContent.includes('HF 3826'));
+    assert.ok(await bills.last().evaluate((el) => el === document.activeElement));
+    fail = true;
+    await page.getByText('Yesterday', { exact: true }).click();
+    await page.getByText('Previous results', { exact: true }).waitFor();
+    assert.equal(await bills.count(), 2);
+    fail = false;
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await page.getByText('No matching activity found').waitFor();
+    assert.equal(await bills.count(), 0);
+  }
+});

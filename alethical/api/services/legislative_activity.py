@@ -2,9 +2,11 @@
 
 import gzip
 import json
+import re
 from datetime import UTC, date, datetime, time, timedelta
 from functools import cache
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import (
@@ -285,6 +287,29 @@ def _published_hearings(records: list[dict]):
     )
 
 
+def _reader_event(row) -> dict:
+    """Link the same status history in its readable form, preserving session and file."""
+    event = dict(row)
+    if event["kind"] == "committee_hearing":
+        return event
+    url = event["source_url"]
+    match = re.fullmatch(
+        r"https://api[.]revisor[.]mn[.]gov/bills/v1/(\d+/\d{4}/\d+/(?:HF|SF)/\d+)/?",
+        url,
+    )
+    if match:
+        event["source_url"] = f"https://www.revisor.mn.gov/bills/{match[1]}/"
+    elif url.startswith("https://www.revisor.mn.gov/bills/status_result.php?"):
+        parts = urlsplit(url)
+        query = [
+            (key, value)
+            for key, value in parse_qsl(parts.query, keep_blank_values=True)
+            if not (key in {"format", "type"} and value.lower() == "xml")
+        ]
+        event["source_url"] = parts._replace(query=urlencode(query)).geturl()
+    return event
+
+
 def read(
     db: Session,
     *,
@@ -340,7 +365,7 @@ def read(
         .all()
     )
     return {
-        "events": [dict(row) for row in rows[:limit]],
+        "events": [_reader_event(row) for row in rows[:limit]],
         "filters": {
             "topics": [{"id": name, "name": name} for name in sorted(CANONICAL_ISSUES)],
             "committees": [dict(row) for row in choices],

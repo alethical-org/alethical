@@ -32,6 +32,7 @@ import { RaceCandidateRows, type RaceCandidate } from './RaceCandidateRows';
 import { FollowControl, FollowListAccess } from '../following/FollowControl';
 import { VendorJourney } from './VendorJourney';
 import { CampaignFinanceResearch, PcrResearch } from './AccountResearch';
+import { RecentActivity } from './RecentActivity';
 import { ResearchAreaHeader, useAreaSearch } from './ResearchAreaHeader';
 import { sections } from './researchSections';
 import { topicBySlug } from './researchTopics';
@@ -448,6 +449,7 @@ export function ResearchTopic({ topic }: { topic: string }) {
     navigate(dest.pathname + dest.search, { replace: true });
   }, [external, location.search]);
   if (external) return null;
+  if (topic === 'bills' && tab === 'activity') return <RecentActivity />;
   if (topic === 'campaign-finance' && tab !== 'filings') return <CampaignFinanceResearch />;
   if (topic === 'pcr') return <PcrResearch />;
   if (

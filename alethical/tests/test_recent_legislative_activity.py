@@ -233,6 +233,7 @@ def test_signed_in_feed_pages_real_hearings_and_bill_actions(finance_api, financ
     source = db.scalar(
         select(m.SourceArtifact).where(m.SourceArtifact.source_url.like("https://%"))
     )
+    source.source_url = "https://api.revisor.mn.gov/bills/v1/94/2026/0/HF/3826/"
     db.add_all([bill, committee])
     db.flush()
     for number, chamber_id, committee_id, day, action_text in [
@@ -304,6 +305,9 @@ def test_signed_in_feed_pages_real_hearings_and_bill_actions(finance_api, financ
     assert first["events"][0]["kind"] == "committee_hearing"
     assert "hjvid/94/" in first["events"][0]["source_url"]
     assert second["events"][0]["kind"] == "committee_movement"
+    assert second["events"][0]["source_url"] == (
+        "https://www.revisor.mn.gov/bills/94/2026/0/HF/3826/"
+    )
     assert second["has_more"] is False
     assert (
         client.get(endpoint, params={**picked, "topic": "Education"}).json()["data"][
@@ -326,3 +330,10 @@ def test_unverified_committee_fails_the_job(monkeypatch):
     with pytest.raises(SystemExit) as exc:
         archive.main()
     assert exc.value.code == 1
+
+
+def test_reader_history_keeps_session_and_bill_from_legacy_status_address():
+    address = "https://www.revisor.mn.gov/bills/status_result.php?session=0942025&body=House&bill=HF3826"
+    for suffix in ("&format=xml", "&type=xml", ""):
+        item = {"kind": "introduction", "source_url": address + suffix}
+        assert activity._reader_event(item)["source_url"] == address

@@ -1,8 +1,8 @@
 # Recent legislative activity
 
-The signed-in Alethical.AI service returns Minnesota bill introductions, committee movement and documented hearings. Today and Yesterday follow Central time. Custom ranges include both dates. Dates are shown newest first, with a stable order for events sharing a date. The chamber filter uses the chamber that took the action. The issue filter uses the same labels as bill search. The committee filter uses committee links backed by source IDs.
+The signed-in Alethical.AI service returns Minnesota bill introductions, committee movement and documented hearings. Today and Yesterday follow Central time. Custom ranges include both dates. Dates are shown newest first, with a stable order for events sharing a date. The chamber filter uses the chamber that took the action. The topic filter uses the same current summary labels as bill search. A new bill without a topic still appears under All topics. Keep this limitation visible whenever a topic is selected. The committee filter uses committee links backed by source IDs.
 
-Bill histories supply formal introductions, referrals and committee reports. An introduction with a referral appears as one event with the source wording. An action without a source date or a source link cannot appear. Filing before session, a first reading in the other chamber and a committee report do not establish a bill introduction. A committee report keeps the date the bill history gives it.
+Bill histories supply formal introductions, referrals and committee reports. View source opens the readable Revisor history for the same Legislature, year, session, file type and number. The original XML address stays with the source record. An introduction with a referral appears as one event with the source wording. An action without a source date or a source link cannot appear. Filing before session, a first reading in the other chamber and a committee report do not establish a bill introduction. A committee report keeps the date the bill history gives it.
 
 ## Hearing sources
 
