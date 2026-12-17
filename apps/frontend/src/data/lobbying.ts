@@ -5,6 +5,8 @@ import {
   lobbyingListOptions,
   lobbyingDonationYear,
   lobbyingDonationSort,
+  lobbyingSpendingSort,
+  lobbyingSpendingYear,
   type LobbyingIdentifier,
   type LobbyingListOptions,
   type LobbyingLobbyist,
@@ -49,6 +51,12 @@ function listPath(kind: 'principals' | 'lobbyists', options: LobbyingListOptions
     // window where they disagree about the default would leave the directory
     // loading forever against its own request-matching guard.
     params.set('sort', sort);
+    params.set('scope', 'filing');
+  } else {
+    const year = lobbyingSpendingYear(options.year);
+    if (year) params.set('year', String(year));
+    else params.set('scope', 'all');
+    params.set('sort', lobbyingSpendingSort(options.sort));
   }
   return `/lobbying/${kind}?${params.toString()}`;
 }
@@ -69,23 +77,28 @@ export function getLobbyingLobbyist(
   signal?: AbortSignal,
 ): Promise<LobbyingLobbyist> {
   return read<LobbyingLobbyist>(
-    `/lobbying/lobbyists/${encodeURIComponent(registrationNumber)}`,
+    `/lobbying/lobbyists/${encodeURIComponent(registrationNumber)}?scope=filing`,
     signal,
   );
 }
 
-export function getLobbyingPrincipals(
+export async function getLobbyingPrincipals(
   options: LobbyingListOptions = {},
   signal?: AbortSignal,
 ): Promise<LobbyingPrincipalsPage> {
-  return read<LobbyingPrincipalsPage>(listPath('principals', options), signal);
+  const page = await read<LobbyingPrincipalsPage>(listPath('principals', options), signal);
+  if (!lobbyingSpendingYear(options.year) && page.scope !== 'all')
+    throw new Error('All-years spending is unavailable.');
+  return page;
 }
 
-export function getLobbyingLobbyists(
+export async function getLobbyingLobbyists(
   options: LobbyingListOptions = {},
   signal?: AbortSignal,
 ): Promise<LobbyingLobbyistsPage> {
-  return read<LobbyingLobbyistsPage>(listPath('lobbyists', options), signal);
+  const page = await read<LobbyingLobbyistsPage>(listPath('lobbyists', options), signal);
+  if (page.scope !== 'filing') throw new Error('Filing-year giving is unavailable.');
+  return page;
 }
 
 /** Five-row previews have distinct query keys from the 50-row directories. */

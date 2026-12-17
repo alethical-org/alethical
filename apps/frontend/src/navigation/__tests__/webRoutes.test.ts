@@ -1049,6 +1049,8 @@ describe('Mobile menu roadmap row', () => {
 
 describe('lobbying addresses', () => {
   it.each([
+    '/money/lobbying/principals?q=abc&page=2&year=2025&sort=spending_desc',
+    '/money/lobbying/principals/abc-545?year=2025',
     '/money/lobbying/lobbyists?q=Ann&page=2&year=2025&sort=donations_desc',
     '/money/lobbying/lobbyists/anderson-chas-3337?year=2025',
   ])('preserves donation choices at %s', (path) => {

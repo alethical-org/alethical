@@ -46,50 +46,34 @@ export function useProfileQuery(person = false) {
   const offset = Number(searchParams.get('history_offset'));
   return {
     year:
-      /^\d{4}$/.test(year) &&
-      (person ? lobbyingRecordDonationYear(year) : Number(year) >= 1900 && Number(year) <= 2100)
-        ? year
-        : undefined,
+      !person && year === 'all'
+        ? 'all'
+        : /^\d{4}$/.test(year) &&
+            (person
+              ? lobbyingRecordDonationYear(year)
+              : Number(year) >= 1900 && Number(year) <= 2100)
+          ? year
+          : undefined,
     history_offset:
       Number.isSafeInteger(offset) && offset > 0 && offset <= 2147483647 ? offset : undefined,
   };
 }
 
-export function ProfileYear({
-  year,
-  from,
-  through,
-  all = false,
-  years,
-}: {
-  year: number | null;
-  from: number | null;
-  through: number | null;
-  years?: number[];
-  all?: boolean;
-}) {
-  const [, set] = useAddressState({ year: '', recipient: '' });
-  const range =
-    from != null && through != null
-      ? Array.from({ length: Math.max(0, through - from + 1) }, (_, i) => through - i)
-      : [];
-  const choices = new Set(years ?? range);
+export function ProfileYear({ year, years }: { year: number | null; years: number[] }) {
+  const [, set] = useAddressState({ year: '' });
+  const choices = new Set(years);
   if (year != null) choices.add(year);
   const options = [...choices]
     .sort((a, b) => b - a)
     .map((y) => ({ label: String(y), value: String(y) }));
-  if (all)
-    options.unshift({
-      label: from != null && through != null ? `All years (${from}–${through})` : 'All years',
-      value: 'all',
-    });
   if (!options.length) return null;
+  options.unshift({ label: 'All years', value: 'all' });
   return (
     <Dropdown
-      name={all ? 'Filing year' : 'Spending report year'}
+      name="Spending report year"
       options={options}
       value={year == null ? 'all' : String(year)}
-      onChange={(value) => set({ year: value, recipient: '' })}
+      onChange={(value) => set({ year: value })}
     />
   );
 }

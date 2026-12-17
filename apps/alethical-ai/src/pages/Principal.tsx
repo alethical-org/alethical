@@ -146,10 +146,14 @@ function Figure({ value }: { value: string | null }) {
   return <span data-missing={value === null || undefined}>{text}</span>;
 }
 
-function Spending({ principal }: { principal: LobbyingPrincipal }) {
+function Spending({ principal, year }: { principal: LobbyingPrincipal; year?: number | null }) {
   const band = useBand();
-  const rows = principal.spending.rows;
+  const rows =
+    year == null
+      ? principal.spending.rows
+      : principal.spending.rows.filter((row) => row.year === year);
   const [view, setView] = useView('spendView');
+  if (!rows.length) return null;
   return (
     <>
       <div className="f-view-row lbp-view-row">
@@ -234,8 +238,8 @@ function Spending({ principal }: { principal: LobbyingPrincipal }) {
 
 /**
  * Principal (Principal drawing): 1 principal's reported lobbying spending by year,
- * each figure the Board's own and never added across years, and the lobbyists
- * listed for it on the copy date. Keyed on the Board's entity ID.
+ * the API's cross-year summary and lobbyists listed on the copy date.
+ * Keyed on the Board's entity ID.
  */
 export function Principal({ match }: { match: RouteMatch }) {
   const location = useLocation();
@@ -343,7 +347,11 @@ export function Principal({ match }: { match: RouteMatch }) {
             <div className="lb-main">
               <section aria-labelledby="lbp-spend" className="lbl-section">
                 <h2 id="lbp-spend" className="f-section-title">
-                  {report ? 'Annual lobbying spending' : COPY.spendingHeading}
+                  {report
+                    ? report.year == null
+                      ? 'Lobbying spending'
+                      : 'Annual lobbying spending'
+                    : COPY.spendingHeading}
                 </h2>
                 {report ? (
                   <AnnualSpending record={report} />
@@ -357,7 +365,9 @@ export function Principal({ match }: { match: RouteMatch }) {
                     </Refused>
                   </div>
                 ) : (
-                  shown.spending.rows.length > 0 && <Spending principal={shown} />
+                  shown.spending.rows.length > 0 && (
+                    <Spending principal={shown} year={report?.year} />
+                  )
                 )}
               </section>
 

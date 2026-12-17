@@ -121,108 +121,15 @@ the directory and search, with "No spending rows in the Board's file through {la
 so no page to open". A link requires spending rows under the same entity ID. The displayed
 record name comes from the spending file where that file holds the principal.
 
-## Alethical.AI principal spending directory
+## Principal spending
 
-`GET /api/v1/lobbying/principals` accepts `year` and `sort` (`name`,
-`spending_desc`, `spending_asc`). It defaults to the newest year with a reported
-amount. Each row keeps its registration and latest reported year, and adds the
-selected `spending_year`, the source's `total_spent`, and `spending_state`.
-A missing total stays null; 2 source rows for the same principal and year return
-`ambiguous` with no total. Categories and years are never added together.
-Missing amounts sort after reported amounts in either direction. The response
-lists held `years` and names the source copy; source-copy dates never stand in
-for the spending year. These added fields support Alethical.AI's approved directory
-without changing the public site's display.
+Choose All years to compare the sum of documented annual totals. The coverage count shows how many published years have usable amounts. Missing reports contribute no amount. A reported zero remains visible. Duplicate filings for a year or a filing without a year or annual total can prevent a combined total. Inspect the underlying filings in the profile. Annual spending remains available for comparison within one year.
 
-## Annual donation order in the lobbyist directory
+## Lobbyist contributions
 
-`/money/lobbying/lobbyists` adds Year and Sort by controls. The page opens on
-`Recorded amount: highest first` for the latest supported completed calendar year,
-so a reader who arrives at the bare address sees the largest recorded amounts
-first. Name A–Z and `Recorded amount: lowest first` are the other 2 choices. The opening order
-is the 1 value left out of both the address and the request to the API, so the
-bare address, the first response and the served default cannot drift apart; every
-other choice is spelled out, including `sort=name`. The lobbying name search is
-unaffected and stays alphabetical. The server orders the whole matching list before selecting 50 rows;
-missing amounts follow supported amounts in either direction, with name and
-registration number breaking ties. Search, year, sort and page stay in the address.
-Changing a control returns to page 1. Filtered addresses are not indexed.
+Search by name or registration number. Choose All years or a filing year. Order by name or recorded amount. Only verified totals enter the amount ranking. A partial subtotal shows what the available records establish. The current filing year can still be in progress.
 
-The lobbyist directory retains its last successful response during name, year, order and
-page changes. Rows, result count, copy dates, amount year and record links stay together;
-the controls show the requested choices and a reserved status line says the previous
-results are still shown. Numbered-page controls keep their space and displayed page but
-are disabled until replacement. A failed update keeps the previous response with a retry;
-a first visit without any successful response uses the loading or failure state.
-Only a matching successful replacement can move pagination focus or establish an
-out-of-range address. An older response cannot replace a newer selection.
-
-Matching reads stay fresh for 5 minutes and remain in memory for 30 minutes. After a
-successful requested read, the browser prepares at most the next numbered page using
-the same freshness window. It does not prepare every year or order, or continue a chain
-of speculative pages. Data-saving and slow-connection preferences suppress this extra
-read. Unused in-flight preparation is cancelled when the selection changes. New data
-replaces its full source dates and release identifiers together after the freshness
-window or an explicit refresh; source checks on the server remain required.
-
-Each row opens that lobbyist's record with the donation year displayed beside its amount.
-The 2 copy dates stay apart, each against the records it dates: the registration
-list's date sits under the introduction, and the campaign file's date sits inside
-the results card as “Campaign contribution file copied {date}”, directly under the
-paragraph that explains the amounts. Neither date ever stands in for the other, and
-a date whose own source date is missing is not printed. The always-visible paragraph
-says the amounts are campaign contributions rather than lobbying spending by the
-clients, and that they are not a complete record of the lobbyist's giving. The
-availability count reads “{year} campaign contribution amounts are available for
-{count} of the {total} lobbyists in these results”, and the total covers the whole
-name search rather than the visible page. It is kept for a search that matched a
-single lobbyist and withheld when a search matched nobody, because 0 of 0 states no
-ratio a reader can use.
-
-The name field sits above one results card. That card's header carries the result
-count, Year and Sort by together: side by side on a computer, the count above the
-2 controls on a tablet, and everything stacked on a phone. The count is the
-results heading and announces its own change politely. Under it, inside the same
-card, in this order, sit the amount limitation, the campaign file's copy date, the
-availability count, and the expandable explanation with its source link. The rows
-follow, with name, client count, amount and arrow in aligned columns above the
-phone band and wrapped beneath the name on a phone. Nothing repeats the chosen
-order as a separate caption, because Sort by already names it.
-
-Both menus are drawn by the page rather than handed to the browser: the closed
-box and the open list are ours, on a computer, a tablet and a phone alike. The
-open list sits 8 pixels below its box at the box's own width, with the chosen
-option carrying a green wash, a heavier weight and a tick, so its state never
-rests on colour alone. The list leaves the card rather than being cut off by it,
-and flips above the box when the window has no room below. Each box is as wide as
-its own longest choice, and it is the open list that sets that width. A menu that
-cannot be offered is greyed out and its label greys with it.
-
-Everything the browser's own list used to give is built here instead. A visible
-label beside or above the box names the control. Enter, Space or an arrow key
-opens the list on the option already chosen; the arrows move and stop at the ends
-rather than wrapping; Home and End jump to the first and last; Enter or Space
-chooses and returns focus to the box; Escape closes it with the value untouched
-and focus back on the box; Tab closes it and carries focus onward; a press
-anywhere else closes it and leaves the value alone. Typing a letter jumps to the
-first choice starting with it. Focus stays on the box the whole time, which is
-where the page names the option a reader is on, so a screen reader reads it. The
-purple ring is a keyboard reader's; a press never paints it. On a phone the same
-list opens under the box at the box's own width, and each choice is at least 44
-pixels tall. Where the longest choice cannot fit on one line, the value and the
-choice wrap to 2 lines and their boxes grow, rather than a value being cut in
-half.
-
-The lobbyist's own record page keeps the browser's menu for its donation year;
-this pair is the only drawn one.
-
-Loading, a failed read and both empty results keep that header and limitation,
-because they describe the list whatever it currently holds. A pending or failed
-read prints no count and no availability sentence, since neither has been
-established. A
-failure keeps Sort by usable and keeps a year already chosen in the address
-selected. Browser Back restores the search, year, order, page and the place in
-the list.
+The selected period controls personal giving. The registration list has its own copy date. Search or period changes reset pagination. During an update the previous records keep their original labels and links. Retry a failed update in place. Back restores the search and place in the list.
 
 An amount uses unchanged Contribution rows for the selected source year. The original
 path requires exact registration number, Lobbyist contributor kind, and every recipient's
@@ -243,8 +150,7 @@ only and their payments are not added again. Cross-year reports are checked in f
 then their transactions are compared for the selected calendar year. A held source-year
 row dated outside that year cannot pass this donor-specific check; the date is not moved.
 
-Known missing or contradictory payments, identity ambiguity, unsupported recipients or
-missing amounts withhold the donor's entire annual amount. An unsuccessful new check
+Missing payments or amounts, conflicting identity evidence and unsupported recipients prevent a verified total. An unsuccessful new check
 cannot forget a previously established donor/recipient relationship and publish a smaller
 amount. New effective reports invalidate superseded comparisons even when their PDFs
 cannot be read. A partially pruned contribution snapshot withholds all amounts. State
@@ -255,9 +161,7 @@ and profile consume the same successful row associations. Collection, audit revi
 publication and rollback are described in
 [lobbyist-donor-evidence.md](../operations/lobbyist-donor-evidence.md).
 
-The year menu offers completed years with at least 1 supported amount; the latest
-such year is the default. An explicitly requested unsupported completed year is
-retained and explains its missing amounts. “No matching donation records” and
+Older API clients can still request completed years without the filing scope. “No matching donation records” and
 “Amount unavailable” never become $0. This approved directory order does not
 rank influence, combine donors or join client spending to donations.
 
@@ -319,24 +223,9 @@ reveals 5 rows, then offers “Show 5 more clients” until all rows are visible
 no past clients. A registration missing from the copied list says “not listed on the copy
 date”; it can still have older donations.
 
-“Campaign contribution records matched to this lobbyist” is a separate card. It says that
-campaign donations are separate from lobbying spending and the represented organisations.
-It finds Contribution rows of Lobbyist kind by registration number and adds held rows
-whose missing identity is established by official-report proof. Rows are
-grouped by year and receiving committee, with the committee's kind and a link only where
-records support one. It reveals 5 payment rows at first and 5 more per selection.
-Dates, amounts and donated-goods-or-services markers stay on the payment lines.
-An added missing-ID match says “Identity confirmed in an official report.” If a new filing
-snapshot or failed evidence refresh makes a previously known association unresolved, the
-profile shows its existing unavailable state rather than a smaller apparent record list.
-A differently typed donor name remains visible as "Filed as {name}". Repeated source rows remain separate records; they are not claimed as separate donations. The Filing year control offers all years or a selected source filing year and resets
-the visible payment count to 5 when changed. The card adds no per-committee,
-per-year or page total; the guarded directory amount above is the scoped exception.
+The personal contributions section shows an all-years amount plus a breakdown by filing year. Choose a year to see each recipient with its amount and payment count inline. Open a recipient row to inspect dates and individual records. A committee link requires supporting evidence. A documented partial amount remains labelled. No matching records does not establish zero giving.
 
-There is no sentence joining a client's spending to a legislator. Listed clients and donations
-are different records. Beyond the guarded annual donation order in the lobbyist
-directory, no chart, ranking, map, trend or combined money total is drawn on the
-lobbying screens.
+A lobbyist's own payments are separate from spending by represented organisations. A contribution or appearance on a hearing agenda does not establish who requested a bill.
 
 ## Expanded donation rows elsewhere
 

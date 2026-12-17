@@ -126,6 +126,60 @@ try {
         ).toHaveValue('2025');
       }
     }
+    // The isolated spending snapshot has 12 annual American Express filings.
+    await page.goto(directory + '?tab=lobbying-associations&sort=spending&year=2025');
+    const spendYear = page.getByRole('combobox', {
+      name: 'Spending report year',
+      exact: true,
+    });
+    const express = page.locator('.lb-match-list li').filter({ hasText: 'American Express' });
+    await expect(express).toContainText('$35,000');
+    await spendYear.selectOption('all');
+    await expect(express).toContainText('$444,072');
+    await expect(express).toContainText('12 of 12 years with totals');
+    const allReports = page.url();
+    await express.getByRole('link', { name: 'Annual reports and filings' }).click();
+    await expect(page.locator('h1.lb-title')).toHaveText('American Express');
+    await expect(page.locator('.lbp-spending-summary')).toContainText('$444,072');
+    const annual = page.locator('.lbp-chart .f-bar-row');
+    await expect(annual).toHaveCount(12);
+    await expect(annual.first().locator('.f-bar-label')).toHaveText('2025');
+    await expect(annual.first().locator('.f-bar-value')).toHaveText('$35,000');
+    await expect(annual.nth(1).locator('.f-bar-label')).toHaveText('2024');
+    await expect(annual.nth(1).locator('.f-bar-value')).toHaveText('$36,000');
+    await page.locator('.lbp-filings summary').click();
+    await expect(page.locator('.lbp-filings a')).toHaveCount(12);
+    await expect(page.locator('.lbp-filings')).toContainText('2025 · record 3010');
+    await page.goBack();
+    await expect(page).toHaveURL(allReports);
+    await expect(spendYear).toHaveValue('all');
+    await expect(express).toContainText('$444,072');
+
+    await page.goto(directory + '?tab=lobbyists');
+    const sortBy = page.getByRole('combobox', { name: 'Sort by', exact: true });
+    await sortBy.selectOption('contributions');
+    const lobbyists = await search('98000', '/lobbying/directory', 'q', 'Find a lobbyist');
+    assert.deepEqual(
+      lobbyists.rows.map((row) => row.id),
+      ['98000'],
+    );
+    const card = page.locator('.lb-person-card');
+    await expect(card).toContainText('Registration 98000');
+    const bounds = await card.boundingBox();
+    assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width);
+    const peopleUrl = page.url();
+    await card.click();
+    await expect(page.locator('h1.lb-title')).toHaveText('Example, Jordan');
+    await expect(
+      page.getByRole('group', { name: 'Filing year' }).getByRole('button', { name: 'All years' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await page.goBack();
+    await expect(page).toHaveURL(peopleUrl);
+    await expect(sortBy).toHaveValue('contributions');
+    await expect(card).toContainText('Registration 98000');
+    await sortBy.selectOption('name');
+    await expect(sortBy).toHaveValue('name');
+    await expect(card).toContainText('Registration 98000');
     for (const mode of ['activity', 'firms']) {
       await page.goto(origin + '/research/lobbying?tab=lobbyists&mode=' + mode);
       for (const name of ['Jeremy Estenson', 'Estenson, Jeremy']) {

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { LobbyingDrawnSelect } from '../../components/lobbying/LobbyingDonationControls';
+import { spendingLabel } from '../../lib/lobbyingDonationDirectory';
 import { MoneyNameSearchField } from '../../components/campaignMoney/MoneyNameSearchField';
 import { LinkArrowLabel } from '../../components/LinkArrow';
 import { PageContextLabel } from '../../components/PageContextLabel';
@@ -25,7 +27,12 @@ import {
   lobbyingShowingLine,
   type LobbyingDirectoryKind,
 } from '../../lib/lobbyingDirectoryCopy';
-import { LOBBYING_DEFAULT_DONATION_SORT, type LobbyingListPage } from '../../lib/lobbyingTypes';
+import {
+  LOBBYING_DEFAULT_DONATION_SORT,
+  lobbyingSpendingYear,
+  lobbyingSpendingSort,
+  type LobbyingListPage,
+} from '../../lib/lobbyingTypes';
 import { lobbyingPageMetadata } from '../../lib/lobbyingMetadata';
 import { useDocumentTitle } from '../../navigation/documentTitle';
 import { linkProps, routePath } from '../../navigation/links';
@@ -44,6 +51,7 @@ export interface LobbyingDirectoryRow {
   slug: string;
   linkable: boolean;
   meta: string | null;
+  spending?: string | null;
   year?: string;
 }
 
@@ -56,8 +64,8 @@ export function LobbyingDirectoryPage({
   result,
   rows,
   year,
-  navigationYear,
   sort,
+  spendingControls,
   responseMatches = true,
   retainResults = false,
   renderResults,
@@ -75,8 +83,8 @@ export function LobbyingDirectoryPage({
   };
   rows: LobbyingDirectoryRow[];
   year?: string;
-  navigationYear?: string;
   sort?: string;
+  spendingControls?: ReactNode;
   responseMatches?: boolean;
   /** Opt-in only for the lobbyist screen, which retains a whole successful response. */
   retainResults?: boolean;
@@ -105,17 +113,19 @@ export function LobbyingDirectoryPage({
     navigation.setParams({
       q: q || undefined,
       page: undefined,
-      ...(kind === 'lobbyists' && (year ?? navigationYear) ? { year: year ?? navigationYear } : {}),
+      ...(kind === 'lobbyists' && year ? { year } : {}),
     });
   useDebouncedSearchCommit(draft, query, applyQuery);
   const address = (target: number) =>
     kind === 'principals'
       ? routePath.lobbyingPrincipals({
+          year,
+          sort,
           q: query || undefined,
           page: target > 1 ? String(target) : undefined,
         })
       : routePath.lobbyingLobbyists({
-          year: year ?? navigationYear,
+          year,
           sort,
           q: query || undefined,
           page: target > 1 ? String(target) : undefined,
@@ -161,7 +171,7 @@ export function LobbyingDirectoryPage({
   // name, year or order does not scroll, because the reader is looking at the
   // control that did it.
   const resultsRef = useRef<View>(null);
-  const selectionKey = JSON.stringify([query, page, year ?? navigationYear, sort]);
+  const selectionKey = JSON.stringify([query, page, year, sort]);
   const pagedFrom = useRef<{ key: string; trigger: Element | null } | null>(null);
   useEffect(() => {
     const requested = pagedFrom.current;
@@ -186,12 +196,12 @@ export function LobbyingDirectoryPage({
   const goToPage = (target: number) => {
     if (lobbyists)
       pagedFrom.current = {
-        key: JSON.stringify([query, target, year ?? navigationYear, sort]),
+        key: JSON.stringify([query, target, year, sort]),
         trigger: typeof document !== 'undefined' ? document.activeElement : null,
       };
     navigation.setParams({
       page: target > 1 ? String(target) : undefined,
-      ...(kind === 'lobbyists' && (year ?? navigationYear) ? { year: year ?? navigationYear } : {}),
+      ...(kind === 'lobbyists' && year ? { year } : {}),
     });
   };
   const introSize = lobbyists
@@ -239,7 +249,7 @@ export function LobbyingDirectoryPage({
       : { paddingTop: 30, paddingHorizontal: 32, paddingBottom: 28 };
   return (
     <PageBackground>
-      <ScrollView {...(lobbyists ? scrollRestoration : {})} contentContainerStyle={styles.page}>
+      <ScrollView {...scrollRestoration} contentContainerStyle={styles.page}>
         <TopNav onHome={() => navigation.navigate('Tabs', { screen: 'Home' })} />
         <Container
           style={[
@@ -307,6 +317,7 @@ export function LobbyingDirectoryPage({
               {lobbyists ? copy.lobbyists.searchHelp : copy.filterNote}
             </Text>
           </View>
+          {spendingControls}
           {renderResults ? (
             renderResults({
               // A failed read establishes no count, so the slot stays empty rather
@@ -372,7 +383,9 @@ export function LobbyingDirectoryPage({
                         {lobbyingShowingLine(kind, page, rows.length, total)}
                       </Text>
                     ) : null}
-                    {rows.length > 0 ? <Text style={styles.order}>{copy.order}</Text> : null}
+                    {!spendingControls && rows.length > 0 ? (
+                      <Text style={styles.order}>{copy.order}</Text>
+                    ) : null}
                   </View>
                   {rows.length === 0 ? (
                     <View role="status" style={[styles.card, styles.emptyCard, cardPadding]}>
@@ -408,15 +421,21 @@ export function LobbyingDirectoryPage({
                               )}
                               {row.meta ? <Text style={styles.rowMeta}>{row.meta}</Text> : null}
                             </View>
+                            {row.spending ? (
+                              <Text style={styles.spending}>{row.spending}</Text>
+                            ) : null}
                           </>
                         );
                         const href =
                           kind === 'principals'
-                            ? routePath.lobbyingPrincipal(row.slug)
+                            ? routePath.lobbyingPrincipal(row.slug, year)
                             : routePath.lobbyingLobbyist(row.slug, row.year);
                         const open = () =>
                           kind === 'principals'
-                            ? navigation.push('LobbyingPrincipal', { slug: row.slug })
+                            ? navigation.push('LobbyingPrincipal', {
+                                slug: row.slug,
+                                ...(year ? { year } : {}),
+                              })
                             : navigation.push('LobbyingLobbyist', {
                                 slug: row.slug,
                                 ...(row.year ? { year: row.year } : {}),
@@ -424,11 +443,16 @@ export function LobbyingDirectoryPage({
                         return (
                           <View role="listitem" key={row.id}>
                             {row.linkable ? (
-                              <Pressable {...linkProps(href, open)} style={styles.row}>
+                              <Pressable
+                                {...linkProps(href, open)}
+                                style={[styles.row, isMobile && styles.stacked]}
+                              >
                                 {contents}
                               </Pressable>
                             ) : (
-                              <View style={styles.row}>{contents}</View>
+                              <View style={[styles.row, isMobile && styles.stacked]}>
+                                {contents}
+                              </View>
                             )}
                           </View>
                         );
@@ -465,9 +489,44 @@ export function LobbyingPrincipalsScreen({
 }: RootScreenProps<'LobbyingPrincipals'>) {
   const query = typeof route.params?.q === 'string' ? route.params.q : '';
   const page = directoryPageNumber(route.params?.page);
-  const result = useLobbyingPrincipals({ q: query.trim() || undefined, page });
+  const { isMobile } = useResponsive();
+  const year = lobbyingSpendingYear(route.params?.year);
+  const sort = lobbyingSpendingSort(route.params?.sort);
+  const result = useLobbyingPrincipals({ q: query.trim() || undefined, page, year, sort });
+  const years = result.data?.years ?? [];
+  const options = [...new Set([...years, ...(year ? [year] : [])])].sort((a, b) => b - a);
+  const spendingControls = (
+    <View style={[styles.spendingControls, isMobile && styles.stacked]}>
+      <LobbyingDrawnSelect
+        label="Spending report year"
+        options={[
+          { value: '', label: 'All years' },
+          ...options.map((y) => ({ value: String(y), label: String(y) })),
+        ]}
+        width={164}
+        fullWidth={isMobile}
+        value={String(year ?? '')}
+        onChange={(value) => navigation.setParams({ year: value || undefined, page: undefined })}
+      />
+      <LobbyingDrawnSelect
+        label="Sort by"
+        options={[
+          { value: 'name', label: 'Name A–Z' },
+          { value: 'spending_desc', label: 'Most spent' },
+          { value: 'spending_asc', label: 'Least spent' },
+        ]}
+        width={196}
+        fullWidth={isMobile}
+        value={sort}
+        onChange={(value) =>
+          navigation.setParams({ sort: value === 'name' ? undefined : value, page: undefined })
+        }
+      />
+    </View>
+  );
   const rows = (result.data?.principals ?? []).map((row) => ({
     id: String(row.entity_id),
+    spending: row.linkable ? spendingLabel(row, year, years.length) : null,
     name: row.name,
     slug: committeeSlug(row.name, String(row.entity_id)),
     linkable: row.linkable && row.state === 'reported',
@@ -480,6 +539,9 @@ export function LobbyingPrincipalsScreen({
     <LobbyingDirectoryPage
       navigation={navigation}
       kind="principals"
+      year={year ? String(year) : undefined}
+      sort={sort === 'name' ? undefined : sort}
+      spendingControls={spendingControls}
       query={query}
       page={page}
       result={result}
@@ -617,7 +679,16 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(17,21,15,0.08)',
   },
-  rowText: { minWidth: 0, flex: 1, gap: 3 },
+  rowText: { minWidth: 0, flexGrow: 1, flexShrink: 1, gap: 3 },
+  spending: {
+    color: t.colors.text.greenOnLight,
+    fontFamily: t.typography.body,
+    fontSize: 16,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  spendingControls: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 18, gap: 18, zIndex: 3 },
+  stacked: { flexDirection: 'column', alignItems: 'stretch', gap: 8 },
   rowName: {
     color: '#11150f',
     fontFamily: t.typography.body,

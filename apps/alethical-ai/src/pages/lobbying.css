@@ -1015,3 +1015,21 @@ a.lbl-committee-name {
 .lb-dated h3 {
   margin-top: 0;
 }
+
+.lbp-spending-summary {
+  display: flex;
+  gap: 10px 20px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  align-items: center;
+}
+.lbp-spending-summary strong {
+  font-size: 20px;
+}
+.lbp-filings summary {
+  padding: 12px 0;
+  color: var(--link);
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 600;
+}

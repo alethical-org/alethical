@@ -1372,6 +1372,127 @@ it('distinguishes a source outage from no report for the selected year', async (
   expect(host.textContent).not.toContain('No spending report held');
 });
 
+async function chooseLobbyingFilter(index: number, value: string) {
+  const el = host.querySelectorAll<HTMLSelectElement>('.lb-filter select')[index];
+  await act(async () => {
+    el.value = value;
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await wait();
+}
+it('keeps a documented subtotal unranked on whole-card links and passes the sort and year to the directory', async () => {
+  const seen: URLSearchParams[] = [];
+  vi.stubGlobal('fetch', async (input: string) => {
+    const u = new URL(input);
+    if (!u.pathname.endsWith('/directory')) return Response.json({ data: { rows: [] } });
+    seen.push(u.searchParams);
+    const a = {
+      kind: 'lobbyist',
+      id: '101',
+      path: '/lobbying/lobbyists/101',
+      name: 'A Lobbyist',
+      recipient_count: 3,
+      contributions: null,
+      partial_contributions: '100000',
+      contribution_status: 'incomplete',
+    };
+    const b = {
+      ...a,
+      id: '102',
+      name: 'B Lobbyist',
+      path: '/lobbying/lobbyists/102',
+      recipient_count: 1,
+      contributions: '500',
+      partial_contributions: null,
+      contribution_status: 'reported',
+    };
+    return Response.json({
+      data: {
+        sources: {},
+        finance: {
+          available_years: [2026, 2025],
+          eligible_count: 1,
+          partial_count: 1,
+        },
+        total: 2,
+        rows: u.searchParams.get('sort') === 'contributions' ? [b, a] : [a, b],
+      },
+    });
+  });
+  await act(async () => {
+    navigate('/research/lobbying?tab=lobbyists&sort=contributions&offset=25');
+    root.render(<ResearchTopic topic="lobbying" />);
+  });
+  await wait();
+  const cards = () => [...host.querySelectorAll<HTMLAnchorElement>('.lb-person-card')];
+  expect(cards()[0].textContent).toContain('1 recipient');
+  expect(cards()[1].textContent).toContain('$100,000 · Partial');
+  expect(host.textContent).toContain(
+    '1 of 2 ranked by verified total. Partial amounts are unranked',
+  );
+  await chooseLobbyingFilter(0, '2025');
+  expect(seen.at(-1)?.get('year')).toBe('2025');
+  expect(seen.at(-1)?.get('offset')).toBe('0');
+  expect(new URL(cards()[0].href).searchParams.get('year')).toBe('2025');
+  await chooseLobbyingFilter(1, 'name');
+  expect(cards()[0].textContent).toContain('A Lobbyist');
+  await chooseLobbyingFilter(0, '');
+  expect(seen.at(-1)?.has('year')).toBe(false);
+  expect(seen.at(-1)?.get('sort')).toBe('name');
+  expect(new URL(cards()[0].href).searchParams.get('from')).toBe(
+    location.pathname + location.search,
+  );
+});
+
+it('requests all association years without a second overview request or dropping filters', async () => {
+  const seen: URL[] = [];
+  vi.stubGlobal('fetch', async (input: string) => {
+    const u = new URL(input);
+    seen.push(u);
+    const all = u.searchParams.get('year') === 'all';
+    return Response.json({
+      data: {
+        sources: {},
+        source_years: [2025, 2024],
+        year: all ? null : 2025,
+        total: 1,
+        rows: [
+          {
+            kind: 'association',
+            id: '20',
+            name: 'Example',
+            path: '/lobbying/principals/20',
+            spending: all ? '300' : '200',
+            reported_years: 2,
+            available_years: 2,
+          },
+        ],
+      },
+    });
+  });
+  await act(async () => {
+    navigate(
+      '/research/lobbying?tab=lobbying-associations&sort=spending&industry=Education&reporting_status=reported',
+    );
+    root.render(<ResearchTopic topic="lobbying" />);
+  });
+  await wait();
+  expect(host.querySelector<HTMLSelectElement>('.lb-filter select')?.value).toBe('2025');
+  expect(host.textContent).toContain('Annual lobbying spending');
+  await chooseLobbyingFilter(0, 'all');
+  expect(seen.every((u) => u.pathname.endsWith('/directory'))).toBe(true);
+  const q = seen.at(-1)!.searchParams;
+  expect([q.get('year'), q.get('sort'), q.get('industry'), q.get('reporting_status')]).toEqual([
+    'all',
+    'spending',
+    'Education',
+    'reported',
+  ]);
+  expect(host.textContent).toContain('$300');
+  expect(host.textContent).toContain('Total lobbying spending');
+  expect(host.querySelector('.lb-match-name')?.getAttribute('href')).toContain('?year=all');
+});
+
 it('keeps the same campaign tabs and opens a specific filed report with the search return link', async () => {
   const path = '/research/campaign-finance?tab=filings&q=Demuth&sort=committee';
   const data = result('campaign-finance', 'filings');

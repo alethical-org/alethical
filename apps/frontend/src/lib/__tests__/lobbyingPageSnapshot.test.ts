@@ -45,6 +45,16 @@ describe('lobbying before the app starts', () => {
     expect(lobbyingRecordNumberFromSlug('unlisted-999999999999999999999')).toBeNull();
   });
 
+  it('labels combined spending coverage only when viewing all reporting years', () => {
+    const data = structuredClone(live.principal) as LobbyingPrincipal;
+    data.spending.all_years = { spending: '2345', available_years: 12, reported_years: 3 };
+    const label = 'All years · $2,345 · 3 of 12 years with totals';
+    expect(renderPageSnapshot(lobbyingPrincipalSnapshot(data))).toContain(label);
+    expect(renderPageSnapshot(lobbyingPrincipalSnapshot(data, 2025))).not.toContain(label);
+    data.spending.all_years.spending = null;
+    expect(renderPageSnapshot(lobbyingPrincipalSnapshot(data))).toContain('Total unavailable');
+  });
+
   it('keeps table captions, year headers, and labels every blank amount', () => {
     const data = structuredClone(live.principal) as LobbyingPrincipal;
     const row = data.spending.rows[0];

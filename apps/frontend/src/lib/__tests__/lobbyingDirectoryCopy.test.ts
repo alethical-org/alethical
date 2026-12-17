@@ -96,7 +96,7 @@ describe('lobbyist directory donation wording', () => {
     );
     expect(lobbyingDonationAmountLabel(row('unavailable', null), 2025)).toBe('Amount unavailable');
     expect(lobbyingDonationAmountLabel(row('reported', '2000.0000'), null)).toBe(
-      'Amount unavailable',
+      '$2,000 · All years',
     );
   });
 

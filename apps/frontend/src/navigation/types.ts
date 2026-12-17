@@ -100,9 +100,9 @@ export type RootStackParamList = {
   Unsubscribe: undefined;
   CommentEmails: undefined;
   LobbyingLanding: { q?: string } | undefined;
-  LobbyingPrincipals: { q?: string; page?: string } | undefined;
+  LobbyingPrincipals: { q?: string; page?: string; year?: string; sort?: string } | undefined;
   LobbyingLobbyists: { q?: string; page?: string; year?: string; sort?: string } | undefined;
-  LobbyingPrincipal: { slug: string };
+  LobbyingPrincipal: { slug: string; year?: string };
   LobbyingLobbyist: { slug: string; year?: string };
   Read: undefined;
   ReadResearch: { page?: string; post?: string } | undefined;

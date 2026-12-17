@@ -651,7 +651,7 @@ export function targetFromPathname(pathname: string): WebRouteTarget {
     if (!principals && segments[2] !== 'lobbyists') return { kind: 'notFound', path: pathname };
     if (segments.length === 3) {
       const params: Record<string, string> = {};
-      for (const key of principals ? ['q', 'page'] : ['q', 'page', 'year', 'sort']) {
+      for (const key of ['q', 'page', 'year', 'sort']) {
         const value = searchParams.get(key);
         if (value) params[key] = value;
       }
@@ -663,7 +663,7 @@ export function targetFromPathname(pathname: string): WebRouteTarget {
         return {
           kind: principals ? 'lobbyingPrincipal' : 'lobbyingLobbyist',
           slug,
-          ...(!principals && searchParams.get('year') ? { year: searchParams.get('year')! } : {}),
+          ...(searchParams.get('year') ? { year: searchParams.get('year')! } : {}),
         };
     }
     return { kind: 'notFound', path: pathname };
@@ -972,9 +972,7 @@ export function pathForRoute(activeRoute: {
           ? '/money/lobbying/principals'
           : '/money/lobbying/lobbyists';
       const params = new URLSearchParams();
-      for (const key of activeRoute.name === 'LobbyingPrincipals'
-        ? ['q', 'page']
-        : ['q', 'page', 'year', 'sort']) {
+      for (const key of ['q', 'page', 'year', 'sort']) {
         const value = activeRoute.params?.[key];
         if (value) params.set(key, String(value));
       }
@@ -983,7 +981,7 @@ export function pathForRoute(activeRoute: {
     case 'LobbyingPrincipal':
     case 'LobbyingLobbyist': {
       const base = `/money/lobbying/${activeRoute.name === 'LobbyingPrincipal' ? 'principals' : 'lobbyists'}/${encodeURIComponent(String(activeRoute.params?.slug ?? ''))}`;
-      return activeRoute.name === 'LobbyingLobbyist' && activeRoute.params?.year
+      return activeRoute.params?.year
         ? `${base}?${new URLSearchParams({ year: String(activeRoute.params.year) })}`
         : base;
     }

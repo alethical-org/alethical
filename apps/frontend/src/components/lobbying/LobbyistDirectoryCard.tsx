@@ -1,10 +1,10 @@
 import { type ReactNode, type Ref } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { GreenLinkArrow } from '../LinkArrow';
 import { useHover } from '../billDetail/interactions';
 import { LobbyingDonationNotes, LobbyingDonationSelects } from './LobbyingDonationControls';
-import { lobbyingDonationAmountParts } from '../../lib/lobbyingDonationDirectory';
+import { lobbyingDonationAmountParts, recipientCount } from '../../lib/lobbyingDonationDirectory';
 import { LOBBYING_DIRECTORY_COPY as copy } from '../../lib/lobbyingDirectoryCopy';
 import type {
   LobbyingDirectoryDonations,
@@ -76,7 +76,7 @@ export function LobbyistDirectoryCard({
 }) {
   const { isMobile, isTablet } = useResponsive();
   const settled = !pending && !failed;
-  // One left inset for the header, the note and every row, so they share an edge.
+  // Keep the controls, source line and grid aligned.
   const inset = isMobile ? 16 : isTablet ? 24 : 28;
   const headerPad = isMobile
     ? { paddingTop: 16, paddingBottom: 14 }
@@ -117,9 +117,7 @@ export function LobbyistDirectoryCard({
             </Text>
           ) : null}
           <LobbyingDonationSelects
-            donations={
-              donations && requestedYear ? { ...donations, year: requestedYear } : donations
-            }
+            donations={donations ? { ...donations, year: requestedYear ?? null } : undefined}
             sort={sort}
             requestedYear={requestedYear}
             loading={pending}
@@ -132,7 +130,7 @@ export function LobbyistDirectoryCard({
         <View
           style={{
             paddingHorizontal: inset,
-            minHeight: isMobile ? 69 : 44,
+            minHeight: updating || updateFailed ? 44 : 0,
             flexDirection: 'row',
             alignItems: 'center',
             gap: 12,
@@ -196,17 +194,13 @@ export function LobbyistDirectoryCard({
             )}
           </View>
         ) : (
-          <View role="list">
+          <View role="list" style={[styles.grid, { paddingHorizontal: inset }]}>
             {rows.map((row) => (
               <DirectoryRow
                 key={row.id}
                 row={row}
                 year={donationYear}
-                stacked={isMobile}
-                last={row.id === rows[rows.length - 1]?.id}
-                paddingHorizontal={inset}
-                metaWidth={isTablet ? 140 : 150}
-                amountWidth={isTablet ? 218 : 232}
+                width={isMobile ? '100%' : isTablet ? '49%' : '32%'}
               />
             ))}
           </View>
@@ -217,81 +211,47 @@ export function LobbyistDirectoryCard({
   );
 }
 
-/** Name, client count, amount and arrow line up in their own columns above the phone band. */
 function DirectoryRow({
   row,
   year,
-  stacked,
-  last,
-  paddingHorizontal,
-  metaWidth,
-  amountWidth,
+  width,
 }: {
   row: LobbyistDirectoryCardRow;
   year?: number | null;
-  stacked: boolean;
-  /** The bottom row keeps its hover wash inside the card's own rounded corner. */
-  last: boolean;
-  paddingHorizontal: number;
-  metaWidth: number;
-  amountWidth: number;
+  width: `${number}%`;
 }) {
   const [hovered, hover] = useHover();
+  const parts = lobbyingDonationAmountParts(row.amount, year);
+  const count = recipientCount(row.amount.recipient_count);
   return (
-    <View role="listitem">
+    <View role="listitem" style={{ width }}>
       <Pressable
         {...linkProps(row.href, row.open)}
         {...hover}
-        style={[
-          styles.row,
-          { paddingHorizontal },
-          stacked && styles.rowStacked,
-          last && styles.rowLast,
-          hovered && styles.rowHovered,
-        ]}
+        style={[styles.row, hovered && styles.rowHovered]}
       >
         <View style={styles.nameCell}>
           <Text style={styles.name}>{row.name}</Text>
-          {stacked ? <GreenLinkArrow /> : null}
+          <GreenLinkArrow />
         </View>
-        {row.meta ? (
-          <Text style={[styles.meta, stacked ? null : { width: metaWidth, ...styles.metaColumn }]}>
-            {row.meta}
+        <Text style={styles.meta}>
+          {[`Registration ${row.id}`, row.meta].filter(Boolean).join(' · ')}
+        </Text>
+        <View style={styles.figures}>
+          <Text style={styles.amount}>
+            {parts.figure ? (
+              <>
+                <Text style={styles.amountFigure}>{parts.figure}</Text>
+                {` ${parts.tail}`}
+              </>
+            ) : (
+              parts.message
+            )}
           </Text>
-        ) : null}
-        <Amount
-          row={row.amount}
-          year={year}
-          style={stacked ? null : { width: amountWidth, flexShrink: 0 }}
-        />
-        {stacked ? null : <GreenLinkArrow />}
+          {count ? <Text style={styles.meta}>{count}</Text> : null}
+        </View>
       </Pressable>
     </View>
-  );
-}
-
-/** The figure carries the weight; its year tail stays quiet, with a real space between. */
-function Amount({
-  row,
-  year,
-  style,
-}: {
-  row: LobbyingLobbyistListRow;
-  year?: number | null;
-  style: StyleProp<TextStyle>;
-}) {
-  const parts = lobbyingDonationAmountParts(row, year);
-  return (
-    <Text style={[styles.amount, style]}>
-      {parts.figure ? (
-        <>
-          <Text style={styles.amountFigure}>{parts.figure}</Text>
-          <Text>{` ${parts.tail}`}</Text>
-        </>
-      ) : (
-        parts.message
-      )}
-    </Text>
   );
 }
 
@@ -380,20 +340,19 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 23,
   },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '2%', rowGap: 14, paddingBottom: 24 },
   row: {
-    minHeight: 60,
-    paddingVertical: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 20,
-    borderTopWidth: 1,
-    borderTopColor: divider,
-  },
-  rowLast: { borderBottomLeftRadius: 15, borderBottomRightRadius: 15 },
-  rowHovered: { backgroundColor: '#f4f7f5' },
-  rowStacked: { flexDirection: 'column', alignItems: 'stretch', gap: 4 },
-  nameCell: {
     flex: 1,
+    flexDirection: 'column',
+    padding: 16,
+    borderRadius: 12,
+    borderColor: 'rgba(17,21,15,0.15)',
+    borderWidth: 1,
+    gap: 5,
+  },
+  rowHovered: { backgroundColor: '#f4f7f5', borderColor: t.colors.text.greenOnLight },
+  figures: { marginTop: 'auto', borderTopWidth: 1, borderTopColor: divider, paddingTop: 8 },
+  nameCell: {
     minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
@@ -421,7 +380,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     lineHeight: 22,
   },
-  metaColumn: { flexShrink: 0, textAlign: 'right' },
+
   amount: {
     color: '#4f5651',
     fontFamily: t.typography.body,
@@ -429,5 +388,5 @@ const styles = StyleSheet.create({
     fontSize: 15.5,
     lineHeight: 23,
   },
-  amountFigure: { color: '#11150f', fontSize: 16.5, fontWeight: '800' },
+  amountFigure: { color: t.colors.text.greenOnLight, fontSize: 19, fontWeight: '800' },
 });

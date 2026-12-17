@@ -1,4 +1,4 @@
-import React, { useEffect, useState, type ReactNode } from 'react';
+import React, { useId, useState, type ReactNode } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
@@ -21,18 +21,20 @@ import {
   principalLobbyistsIntroduction,
   PRINCIPAL_LOBBYISTS_UNAVAILABLE,
   recordCountLine,
-  visibleLobbyingDonationYears,
 } from '../../lib/lobbyingRecordCopy';
 import type {
   LobbyingAssociation,
   LobbyingContributions,
+  LobbyingContributionCommittee,
   LobbyingContributionYear,
   LobbyingPrincipalLobbyist,
 } from '../../lib/lobbyingTypes';
 import { externalLinkProps, linkProps, routePath } from '../../navigation/links';
 import { theme } from '../../theme/tokens';
+import { currentWebHistoryEntry } from '../../navigation/webHistory';
 import { LobbyingCard } from './LobbyingPageFrame';
-import { LobbyingSelect } from './LobbyingDonationControls';
+import { givingLabel, recipientCount, committeeOffice } from '../../lib/lobbyingDonationDirectory';
+import { LobbyingYearButtons } from './LobbyingYearButtons';
 import { contributionRecordReview, NAME_REGISTRATION_DIFFERENCE } from '../../lib/moneyRecordTrust';
 import { ContributionRecordDetails } from '../campaignMoney/ContributionRecordDetails';
 
@@ -189,68 +191,62 @@ export function LobbyistDonationsCard({
   registrationNumber?: string;
   registeredName: string;
   copiedDate: string | null;
-  onOpenCommittee: (registrationNumber: string, name: string) => void;
+  onOpenCommittee: (registrationNumber: string, name: string, year: number | null) => void;
 }) {
-  const [shown, setShown] = useState(LOBBYING_RECORD_REVEAL_STEP);
-  useEffect(() => setShown(LOBBYING_RECORD_REVEAL_STEP), [selectedYear, contributions.release_id]);
   const years = selectedYear
     ? contributions.years.filter((item) => item.year === selectedYear)
     : contributions.years;
-  const total =
-    contributions.payment_count === null
-      ? null
-      : selectedYear
-        ? years.reduce((n, item) => n + item.payment_count, 0)
-        : contributions.payment_count;
-  const availableYears = [
-    ...new Set([
-      ...contributions.years.flatMap((item) => (item.year === null ? [] : [item.year])),
-      ...(selectedYear ? [selectedYear] : []),
-    ]),
-  ].sort((a, b) => b - a);
+  const unresolved = years.some((item) => item.payment_count === null);
+  const total = selectedYear
+    ? years.length
+      ? years[0].payment_count
+      : 0
+    : contributions.payment_count;
   const review = contributionRecordReview(registrationNumber ?? '', contributions.release_id);
-  const visible = visibleLobbyingDonationYears(years, shown);
-  const visibleCount = visible.reduce(
-    (yearTotal, year) =>
-      yearTotal +
-      year.committees.reduce(
-        (committeeTotal, committee) => committeeTotal + committee.payments.length,
-        0,
-      ),
-    0,
-  );
+  const all = contributions.all_years;
+  const openYear = contributions.current_year;
   return (
     <LobbyingCard
       scan
       label="Campaign contribution records"
-      title={lobbyingLobbyistCopy.donationsHeading}
+      title="Personal campaign contributions"
     >
-      <Paragraph>{lobbyingLobbyistCopy.donationsIntroduction}</Paragraph>
-      <Paragraph>{NAME_REGISTRATION_DIFFERENCE}</Paragraph>
-      {onYearChange ? (
-        <View style={{ marginTop: 16 }}>
-          <LobbyingSelect
-            label="Filing year"
-            value={selectedYear ? String(selectedYear) : ''}
-            onChange={onYearChange}
-            options={[
-              { value: '', label: 'All years' },
-              ...availableYears.map((year) => ({ value: String(year), label: String(year) })),
-            ]}
-          />
+      {all && contributions.state === 'reported' ? (
+        <View style={styles.summary}>
+          <Text style={styles.metaLine}>
+            {['All years', recipientCount(all.recipient_count)].filter(Boolean).join(' · ')}
+          </Text>
+          <Text style={styles.headline}>{givingLabel(all)}</Text>
         </View>
       ) : null}
-      <Paragraph>{lobbyingLobbyistCopy.filingYearNote}</Paragraph>
+      {contributions.missing_matches || all?.partial_contributions != null ? (
+        <Paragraph>
+          Partial amounts include only available records. Some contributions could not be verified.
+        </Paragraph>
+      ) : null}
+      {openYear && contributions.state === 'reported' ? (
+        <Paragraph>
+          {openYear} is still in progress. Amounts for that year are year to date.
+        </Paragraph>
+      ) : null}
+      {onYearChange && (years.length || selectedYear) ? (
+        <LobbyingYearButtons
+          label="Filing year"
+          years={contributions.years.map((item) => item.year)}
+          value={selectedYear}
+          onChange={onYearChange}
+        />
+      ) : null}
       <RecordStrip
         sourceUrl={contributions.source_url}
         sourceLabel={CAMPAIGN_CONTRIBUTION_SOURCE_LABEL}
       >
         {total !== null && total > 0 ? (
           <CountLine inline>
-            {recordCountLine(total, visibleCount, 'contribution record', 'contribution records')}
+            {recordCountLine(total, total, 'contribution record', 'contribution records')}
           </CountLine>
         ) : null}
-        {registrationNumber ? (
+        {registrationNumber && contributions.state === 'reported' ? (
           <Text style={styles.fileDate}>Matched to registration number {registrationNumber}</Text>
         ) : null}
         {copiedDate ? <FileDate inline>{copiedDate}</FileDate> : null}
@@ -261,10 +257,9 @@ export function LobbyistDonationsCard({
           <Paragraph fullWidth>{review.body}</Paragraph>
         </View>
       ) : null}
-      <ContributionRecordDetails matching="registration" />
-      {contributions.state === 'unavailable' || total === null ? (
+      {!unresolved && (contributions.state === 'unavailable' || total === null) ? (
         <Unavailable>{LOBBYIST_DONATIONS_UNAVAILABLE}</Unavailable>
-      ) : total === 0 || contributions.state === 'not_reported' ? (
+      ) : !unresolved && (total === 0 || contributions.state === 'not_reported') ? (
         <Paragraph primary>
           {selectedYear
             ? `The state’s contribution file has no matching contribution records under this registration number for filing year ${selectedYear}. This does not mean no donation was made.`
@@ -272,114 +267,211 @@ export function LobbyistDonationsCard({
         </Paragraph>
       ) : (
         <>
-          {visible.map((year) => (
+          {years.map((year) => (
             <DonationYear
-              key={year.year ?? 'unknown'}
+              key={`${registrationNumber}-${contributions.release_id}-${selectedYear}-${year.year}`}
+              disclosureKey={
+                registrationNumber
+                  ? `${registrationNumber}:${contributions.release_id}:${selectedYear ?? 'all'}:${year.year}`
+                  : undefined
+              }
               year={year}
               registeredName={registeredName}
               onOpenCommittee={onOpenCommittee}
             />
           ))}
-          {shown < total ? (
-            <RevealButton
-              label={lobbyingRevealLabel(
-                total - visibleCount,
-                'contribution record',
-                'contribution records',
-              )}
-              onPress={() => setShown((value) => value + LOBBYING_RECORD_REVEAL_STEP)}
-            />
-          ) : null}
         </>
       )}
+      <Paragraph>{lobbyingLobbyistCopy.donationsIntroduction}</Paragraph>
+      <Paragraph>{NAME_REGISTRATION_DIFFERENCE}</Paragraph>
+      <Paragraph>{lobbyingLobbyistCopy.filingYearNote}</Paragraph>
+      <ContributionRecordDetails matching="registration" />
     </LobbyingCard>
   );
 }
 
+// Each history entry owns its disclosures. Never reuse a previous visit's
+// payments on a new visit to the same URL or after a source release changes.
+function disclosureStorageKey(group?: string) {
+  const entry = group && currentWebHistoryEntry();
+  return entry ? `alethical:lobbying:${entry.sessionId}:${entry.entryId}:${group}` : null;
+}
+
+function readDisclosures(group?: string): Set<string> {
+  const key = disclosureStorageKey(group);
+  try {
+    const saved = key && window.sessionStorage.getItem(key);
+    const ids = saved && JSON.parse(saved);
+    if (Array.isArray(ids)) return new Set(ids.filter((id) => typeof id === 'string'));
+  } catch {
+    /* Storage may be disabled. The local controls still work. */
+  }
+  return new Set();
+}
+
 function DonationYear({
+  disclosureKey,
   year,
   registeredName,
   onOpenCommittee,
 }: {
+  disclosureKey?: string;
   year: LobbyingContributionYear;
   registeredName: string;
-  onOpenCommittee: (registrationNumber: string, name: string) => void;
+  onOpenCommittee: (registrationNumber: string, name: string, year: number | null) => void;
 }) {
-  const { isMobile, isTablet } = useResponsive();
-  const paymentDateWidth = isMobile ? 100 : isTablet ? 116 : 124;
-  const paymentAmountWidth = isMobile ? 96 : isTablet ? 104 : 108;
+  const [expanded, setExpanded] = useState(() => readDisclosures(disclosureKey));
+  const toggle = (id: string) => {
+    const next = new Set(expanded);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setExpanded(next);
+    const key = disclosureStorageKey(disclosureKey);
+    if (!key) return;
+    try {
+      if (next.size) window.sessionStorage.setItem(key, JSON.stringify([...next]));
+      else window.sessionStorage.removeItem(key);
+    } catch {
+      /* Storage is optional. */
+    }
+  };
   return (
     <View style={styles.donationYear}>
       <View style={styles.yearBand}>
-        <Text style={styles.yearLabel}>
-          {year.year != null ? `Filing year ${year.year}` : 'FILING YEAR NOT REPORTED'}
+        <Text accessibilityRole="header" aria-level={3} style={styles.yearLabel}>
+          {[
+            year.year == null ? 'Filing year not reported' : `Filing year ${year.year}`,
+            recipientCount(year.recipient_count),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </Text>
-        <View style={styles.yearRule} />
+        <Text style={styles.yearAmount}>{givingLabel(year)}</Text>
       </View>
       <View role="list" style={styles.committeeList}>
         {year.committees.map((committee, index) => {
-          const name = committee.name ?? 'Committee name not reported';
-          const registration = committee.registration_number;
-          const kind = registerKindLabel(committee.kind);
-          const meta = [kind?.toUpperCase(), registration ? `REGISTRATION ${registration}` : null]
-            .filter(Boolean)
-            .join(' · ');
-          const linkable = committee.linkable && registration !== null && committee.name !== null;
+          const id =
+            committee.registration_number ??
+            `unknown-${committee.payments[0]?.record_number ?? index}`;
           return (
-            <View
-              key={`${committee.registration_number ?? 'unknown'}-${index}`}
-              role="listitem"
-              style={styles.committeeBlock}
-            >
-              {linkable ? (
-                <Pressable
-                  {...linkProps(routePath.moneyCommittee(committeeSlug(name, registration)), () =>
-                    onOpenCommittee(registration, name),
-                  )}
-                  style={styles.committeeLink}
-                >
-                  <LinkArrowLabel label={name} style={styles.committeeName} />
-                </Pressable>
-              ) : (
-                <Text style={styles.committeeName}>{name}</Text>
-              )}
-              {meta ? <Text style={styles.committeeMeta}>{meta}</Text> : null}
-              <View style={styles.payments}>
-                {committee.payments.map((payment) => {
-                  const filedName = payment.contributor_name?.trim() || null;
-                  const showFiledName = filedName !== null && filedName !== registeredName;
-                  const donatedGoods = payment.in_kind === 'Yes';
-                  return (
-                    <View key={payment.record_number} style={styles.paymentRow}>
-                      <View style={[styles.paymentText, { width: paymentDateWidth }]}>
-                        <Text style={styles.paymentDate}>
-                          {formatDay(payment.received_on) ?? 'Date not reported'}
-                        </Text>
-                        {showFiledName ? (
-                          <Text style={styles.paymentNote}>Filed as {filedName}</Text>
-                        ) : null}
-                        {payment.identity_basis === 'official_report' ? (
-                          <Text style={styles.paymentNote}>
-                            {lobbyingLobbyistCopy.reportIdentityNote}
-                          </Text>
-                        ) : null}
-                        {donatedGoods ? (
-                          <Text style={styles.paymentMarker}>
-                            DONATED GOODS OR SERVICES
-                            {payment.in_kind_description ? ` · ${payment.in_kind_description}` : ''}
-                          </Text>
-                        ) : null}
-                      </View>
-                      <Text style={[styles.paymentAmount, { width: paymentAmountWidth }]}>
-                        {formatMoney(payment.amount) ?? 'Not reported'}
-                      </Text>
-                    </View>
-                  );
-                })}
-              </View>
-            </View>
+            <Recipient
+              key={id}
+              open={expanded.has(id)}
+              onToggle={() => toggle(id)}
+              committee={committee}
+              year={year.year}
+              registeredName={registeredName}
+              onOpenCommittee={onOpenCommittee}
+            />
           );
         })}
+      </View>
+    </View>
+  );
+}
+
+function Recipient({
+  open,
+  onToggle,
+  committee,
+  year,
+  registeredName,
+  onOpenCommittee,
+}: {
+  open: boolean;
+  onToggle: () => void;
+  committee: LobbyingContributionCommittee;
+  year: number | null;
+  registeredName: string;
+  onOpenCommittee: (registrationNumber: string, name: string, year: number | null) => void;
+}) {
+  const panel = useId();
+  const name = committee.name ?? 'Committee name not reported';
+  const registration = committee.registration_number;
+  const meta = [
+    committeeOffice(committee) ?? registerKindLabel(committee.kind) ?? committee.recipient_type,
+    registration ? `Registration ${registration}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const label = recordCountLine(
+    committee.payment_count,
+    committee.payment_count,
+    'payment',
+    'payments',
+  );
+  return (
+    <View role="listitem" style={styles.committeeBlock}>
+      <View style={styles.recipient}>
+        <View style={{ flexGrow: 1, flexBasis: 190, minWidth: 0 }}>
+          {committee.linkable && registration && committee.name ? (
+            <Pressable
+              {...linkProps(
+                routePath.moneyCommittee(
+                  committeeSlug(name, registration),
+                  year ? { year: String(year) } : undefined,
+                ),
+                () => onOpenCommittee(registration, name, year),
+              )}
+              style={styles.committeeLink}
+            >
+              <LinkArrowLabel label={name} style={styles.committeeName} />
+            </Pressable>
+          ) : (
+            <Text style={styles.committeeName}>{name}</Text>
+          )}
+          {meta ? <Text style={styles.committeeMeta}>{meta}</Text> : null}
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${name} · ${givingLabel(committee)} · ${label}`}
+          aria-expanded={open}
+          aria-controls={panel}
+          onPress={onToggle}
+          style={styles.details}
+        >
+          <Text style={styles.yearAmount}>{givingLabel(committee)}</Text>
+          <Text style={styles.metaLine}>
+            {label} {open ? '▴' : '▾'}
+          </Text>
+        </Pressable>
+      </View>
+      <View nativeID={panel}>
+        {open ? (
+          <View style={styles.payments}>
+            {committee.payments.map((payment) => {
+              const filedName = payment.contributor_name?.trim() || null;
+              const showFiledName = filedName !== null && filedName !== registeredName;
+              const donatedGoods = payment.in_kind === 'Yes';
+              return (
+                <View key={payment.record_number} style={styles.paymentRow}>
+                  <View style={styles.paymentText}>
+                    <Text style={styles.paymentDate}>
+                      {formatDay(payment.received_on) ?? 'Date not reported'}
+                    </Text>
+                    {showFiledName ? (
+                      <Text style={styles.paymentNote}>Filed as {filedName}</Text>
+                    ) : null}
+                    {payment.identity_basis === 'official_report' ? (
+                      <Text style={styles.paymentNote}>
+                        {lobbyingLobbyistCopy.reportIdentityNote}
+                      </Text>
+                    ) : null}
+                    {donatedGoods ? (
+                      <Text style={styles.paymentMarker}>
+                        DONATED GOODS OR SERVICES
+                        {payment.in_kind_description ? ` · ${payment.in_kind_description}` : ''}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Text style={styles.paymentAmount}>
+                    {formatMoney(payment.amount) ?? 'Not reported'}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        ) : null}
       </View>
     </View>
   );
@@ -674,8 +766,51 @@ const styles: Record<string, any> = {
     fontWeight: '700',
   },
   donationYear: { marginTop: 20 },
-  yearBand: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  yearRule: { height: 1, flex: 1, backgroundColor: 'rgba(17,21,15,0.14)' },
+  summary: { marginTop: 16, gap: 4 },
+  metaLine: {
+    color: '#4f5651',
+    fontFamily: theme.typography.body,
+    fontSize: 15,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  headline: {
+    color: theme.colors.text.greenOnLight,
+    fontFamily: theme.typography.body,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+    fontSize: 30,
+  },
+  yearBand: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingVertical: 10,
+  },
+  yearAmount: {
+    color: theme.colors.text.greenOnLight,
+    fontFamily: theme.typography.body,
+    fontWeight: '800',
+    fontSize: 18,
+    fontVariant: ['tabular-nums'],
+  },
+  details: {
+    minHeight: 44,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 4,
+    marginLeft: 'auto',
+  },
+  recipient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    columnGap: 16,
+    rowGap: 6,
+  },
+
   yearLabel: {
     color: '#4f5651',
     fontFamily: theme.typography.body,
@@ -685,7 +820,7 @@ const styles: Record<string, any> = {
     fontVariant: ['tabular-nums'],
   },
   committeeList: { marginTop: 2 },
-  committeeBlock: { marginTop: 18 },
+  committeeBlock: { paddingVertical: 10, borderTopWidth: 1, borderTopColor: 'rgba(17,21,15,0.12)' },
   committeeLink: {
     ...linkArrowRow,
     minHeight: 45,
@@ -702,9 +837,8 @@ const styles: Record<string, any> = {
   committeeMeta: {
     color: '#656c66',
     fontFamily: theme.typography.body,
-    fontSize: 12.5,
-    fontWeight: '800',
-    letterSpacing: 1.125,
+    fontSize: 14,
+    fontWeight: '500',
     fontVariant: ['tabular-nums'],
   },
   payments: {
@@ -723,7 +857,7 @@ const styles: Record<string, any> = {
     borderTopWidth: 1,
     borderTopColor: 'rgba(17,21,15,0.07)',
   },
-  paymentText: { flexShrink: 0, minWidth: 0 },
+  paymentText: { flex: 1, minWidth: 0 },
   paymentDate: {
     color: '#11150f',
     fontFamily: theme.typography.body,
