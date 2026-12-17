@@ -34,7 +34,7 @@ class DonationYears:
     # A key with None has records, but cannot support an amount. No key means no
     # matching records, and must never be treated as a recorded zero.
     amounts: dict[tuple[str, int], Decimal | None]
-    by_recipient: dict[tuple[str, int, str | None], Decimal | None] = field(
+    by_recipient: dict[tuple[str, int | None, str | None], Decimal | None] = field(
         default_factory=dict
     )
 
@@ -81,7 +81,11 @@ def annual_donations(
     final_year = last_completed_year()
     through_year = final_year + int(include_current)
     period = compared.cut_off_date == func.make_date(gifts.year, 12, 31)
+    in_scope = gifts.year.between(2015, through_year)
     if include_current:
+        # Keep undated records in finance all-years reads. A receipt date cannot
+        # establish the missing filing year or make an overall sum complete.
+        in_scope = or_(in_scope, gifts.year.is_(None))
         # Finance research also shows itemized payments in the open filing year.
         # Every payment must still fit the period compared to the filed statement.
         period = or_(
@@ -92,7 +96,7 @@ def annual_donations(
                     func.make_date(through_year, 1, 1),
                     datetime.now(ZoneInfo("America/Chicago")).date(),
                 ),
-                gifts.receipt_date.is_not(None),
+                gifts.receipt_date >= func.make_date(through_year, 1, 1),
             ),
         )
     supported = func.coalesce(
@@ -139,7 +143,7 @@ def annual_donations(
             gifts.snapshot_id == release.contributions.snapshot_id,
             gifts.contrib_type == "Lobbyist",
             gifts.receipt_type == "Contribution",
-            gifts.year.between(2015, through_year),
+            in_scope,
         )
         .group_by(gifts.contrib_reg_num, gifts.year, gifts.recipient_reg_num)
     ).all()
@@ -149,6 +153,7 @@ def annual_donations(
         else None
         for row in rows
     }
+    unproved = set()
     if evidence is not None:
         people_numbers = set(
             db.scalars(
@@ -218,7 +223,10 @@ def annual_donations(
                         for number in row_numbers
                     )
                 )
-                groups[donor, year, recipient["registration_number"]] = (
+                key = (donor, year, recipient["registration_number"])
+                if not supported and key not in groups:
+                    unproved.add(key)
+                groups[key] = (
                     sum((values[number].amount for number in row_numbers), Decimal(0))
                     if supported
                     else None
@@ -229,9 +237,13 @@ def annual_donations(
             donor = unresolved["donor_registration_number"]
             year = unresolved["year"]
             if donor in people_numbers and 2015 <= year <= through_year:
-                groups[donor, year, unresolved["recipient_registration_number"]] = None
+                key = (donor, year, unresolved["recipient_registration_number"])
+                unproved.add(key)
+                groups[key] = None
     amounts: dict[tuple[str, int], Decimal | None] = {}
     for (donor, year, _), amount in groups.items():
+        if year is None:
+            continue
         key = (donor, year)
         if amount is None or (key in amounts and amounts[key] is None):
             amounts[key] = None
@@ -255,5 +267,16 @@ def annual_donations(
             "evidence_checked_at": evidence["checked_at"] if evidence else None,
         },
         amounts=amounts,
-        by_recipient=groups,
+        # A missing amount still has a countable recipient when held rows
+        # identify both parties. An unresolved donor match is not a receipt.
+        by_recipient={
+            (
+                donor,
+                year,
+                None if (donor, year, recipient) in unproved else recipient,
+            ): amount
+            for (donor, year, recipient), amount in groups.items()
+        }
+        if unproved
+        else groups,
     )

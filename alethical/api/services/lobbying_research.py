@@ -19,6 +19,9 @@ from alethical.api.services import (
 )
 from alethical.api.services.finance_name_matching import direct_text
 from alethical.db import models as m
+from alethical.pipeline.campaign_finance_filing_calendars import (
+    printed_period_start_for_end,
+)
 from alethical.pipeline.campaign_finance_reader import (
     ReleaseNoLongerHeld,
     TRANSFER_EXPENDITURE_TYPE,
@@ -145,17 +148,15 @@ def _summary(groups, state):
                 "unavailable" if state == "unavailable" else "no_matching_records"
             ),
         )
-    if any(
-        not recipient or recipient == "0" or amount is None
-        for (_, recipient), amount in groups.items()
-    ):
-        return dict(
-            contributions=None, recipient_count=None, contribution_status="incomplete"
-        )
+    recipients = {recipient for _, recipient in groups}
+    count = len(recipients) if all(r and r != "0" for r in recipients) else None
+    incomplete = count is None or any(
+        y is None or amount is None for (y, _), amount in groups.items()
+    )
     return dict(
-        contributions=str(sum(groups.values(), Decimal(0))),
-        recipient_count=len({recipient for _, recipient in groups}),
-        contribution_status="reported",
+        contributions=None if incomplete else str(sum(groups.values(), Decimal(0))),
+        recipient_count=count,
+        contribution_status="incomplete" if incomplete else "reported",
     )
 
 
@@ -479,14 +480,18 @@ def _ranked(raw, groups, metadata, filings, year):
     for annual in raw["years"]:
         y = annual["year"]
         if (
-            y is None
-            or not 2015 <= y <= lobbying_donations.last_completed_year() + 1
-            or (year and year != y)
-        ):
+            y is not None
+            and not 2015 <= y <= lobbying_donations.last_completed_year() + 1
+        ) or (year and year != y):
             continue
         for committee in annual["committees"]:
             number = committee["registration_number"]
             key = y, number
+            if y is None:
+                # Never guess the year for a payment link, even if it is dated.
+                observed[key] = None
+                result.update(contributions=None, contribution_status="incomplete")
+                continue
             if not number or number == "0":
                 # Leave other recipients inspectable while withholding the total.
                 observed[key] = None
@@ -519,10 +524,11 @@ def _ranked(raw, groups, metadata, filings, year):
                     )
                 )
                 url, cutoff = filings.get(key, (None, None))
+                start = printed_period_start_for_end(cutoff) if cutoff else None
                 if (
                     not payment.get("received_on")
-                    or not cutoff
-                    or not date(y, 1, 1) <= payment["received_on"] <= cutoff
+                    or not start
+                    or not start <= payment["received_on"] <= cutoff
                 ):
                     url = None
                 recipient["payments"].append(
@@ -557,7 +563,9 @@ def _ranked(raw, groups, metadata, filings, year):
                 )
             observed[key] = paid
     if observed != groups:
-        result.update(_summary({(year, None): None}, "reported"))
+        result.update(contributions=None, contribution_status="incomplete")
+        if observed.keys() != groups.keys():
+            result["recipient_count"] = None
     for reg, recipient in recipients.items():
         parts = {k: v for k, v in groups.items() if k[1] == reg}
         if (
@@ -712,6 +720,14 @@ def _account_amounts(db, year):
 
 
 def _account(number, year, role, proof, name=None):
+    # ReaderSources projects links by key. A verified account's document
+    # must pass through the same checks as all other source URLs.
+    if (
+        role == "owned"
+        and isinstance(proof, str)
+        and proof.startswith(("https://", "http://", "/"))
+    ):
+        proof = {"source_url": proof}
     # Use the committee's existing grouped reads and permission-checked invoice links.
     root = f"/api/v1/finance/committees/{quote(number, safe='')}"
     return dict(
