@@ -12,6 +12,7 @@ const CACHE_MS = 60_000;
 /** Every payment one committee filed for one year in one direction: the grouped
  * rows, the tab counts and the name totals all need the whole year, never a page. */
 export interface YearPayments<T> {
+  releaseId: string;
   state: BlockState;
   payments: T[];
   linkable: ReadonlySet<string>;
@@ -83,6 +84,7 @@ async function loadAll<T>(
     if (count !== total) return null;
   }
   return {
+    releaseId: head.release_id,
     state: head.state,
     payments: head.state === 'reported' ? pages.flatMap((page) => page.payments) : [],
     linkable: new Set(pages.flatMap((page) => page.linkable_registration_numbers ?? [])),

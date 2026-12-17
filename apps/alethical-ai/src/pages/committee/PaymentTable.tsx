@@ -237,6 +237,7 @@ export function PaymentTable({
                       id={row.id}
                       tabIndex={-1}
                       className={`cmt-detail ${phone ? 'cmt-detail-phone' : 'cmt-grid'}`}
+                      aria-current={jumped === row.id || undefined}
                       data-jumped={jumped === row.id || undefined}
                     >
                       <span role="cell" className="cmt-date" data-missing={!row.date || undefined}>
