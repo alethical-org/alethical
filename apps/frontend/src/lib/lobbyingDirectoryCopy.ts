@@ -39,12 +39,12 @@ export const LOBBYING_DIRECTORY_COPY = {
     title: 'Lobbyists',
     lane: 'People registered to influence government decisions on behalf of others',
     intro:
-      'Lobbyists are people registered to attempt to influence government decisions. Open a lobbyist to see the clients listed in these records.',
-    searchLabel: 'Search lobbyists by name',
+      'Lobbyists are people registered to attempt to influence government decisions. See their personal campaign contributions and the organisations they represent.',
+    searchLabel: 'Search lobbyists by name or registration number',
     // The lobbyist directory carries its own field wording; the principals
     // directory keeps the shared `filter` and `filterNote` strings.
-    searchPlaceholder: 'Enter a name',
-    searchHelp: 'You can enter a full or partial name',
+    searchPlaceholder: 'Name or registration number',
+    searchHelp: 'You can enter a full or partial name or an exact registration number',
     empty: 'No lobbyist is listed under that spelling in these records',
     loading: 'Loading registered lobbyists',
     unavailable:

@@ -40,6 +40,9 @@ export function LobbyingLobbyistsScreen({
   const donations = data?.donations;
   const donationYear = donations?.year ?? null;
   const navigationYear = donationYear != null ? String(donationYear) : undefined;
+  // A retained response describes the previous period, never the controls in use.
+  const selectedYear =
+    year ?? (data?.requested_year == null ? (donationYear ?? undefined) : undefined);
   const served = data?.lobbyists ?? [];
   const rows = served.map((row) => ({
     id: row.registration_number,
@@ -60,7 +63,6 @@ export function LobbyingLobbyistsScreen({
       retainResults={Boolean(accepted)}
       rows={rows}
       year={year ? String(year) : undefined}
-      navigationYear={navigationYear}
       sort={sort === LOBBYING_DEFAULT_DONATION_SORT ? undefined : sort}
       responseMatches={accepted ? usable : responseMatches}
       renderResults={(state) => (
@@ -83,13 +85,13 @@ export function LobbyingLobbyistsScreen({
           donations={donations}
           donationYear={donationYear}
           sort={sort}
-          requestedYear={year}
+          requestedYear={selectedYear}
           onYear={(value) => navigation.setParams({ year: value || undefined, page: undefined })}
           onSort={(value) =>
             navigation.setParams({
               sort: value === LOBBYING_DEFAULT_DONATION_SORT ? undefined : value,
               page: undefined,
-              ...((year ?? donationYear) ? { year: String(year ?? donationYear) } : {}),
+              ...(selectedYear ? { year: String(selectedYear) } : {}),
             })
           }
         />

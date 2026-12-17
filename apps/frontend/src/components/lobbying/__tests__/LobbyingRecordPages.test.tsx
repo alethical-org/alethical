@@ -280,7 +280,7 @@ describe('lobbying record lists', () => {
 describe('lobbyist donations', () => {
   const contributions = live.kozak.contributions as LobbyingContributions;
 
-  it('filters to the linked year, reveals 5 payments, and resets the reveal after a year change', () => {
+  it('lists all recipients for the linked year and resets payment disclosures when the year changes', () => {
     const onYear = vi.fn();
     const render = (selectedYear?: number) => (
       <LobbyistDonationsCard
@@ -293,19 +293,16 @@ describe('lobbyist donations', () => {
       />
     );
     const page = mountPage(render(2024));
-    expect(page.textContent).toContain(
-      `${contributions.years.find((item) => item.year === 2024)!.payment_count} contribution records · showing 5`,
-    );
-    clickButton(page, 'Show 5 more contribution records');
-    expect(page.textContent).toContain('showing 10');
+    const year2024 = contributions.years.find((item) => item.year === 2024)!;
+    expect(page.querySelectorAll('[role="listitem"]')).toHaveLength(year2024.committees.length);
+    const details = () => page.querySelector<HTMLElement>('[role="listitem"] [aria-expanded]')!;
+    expect(details().getAttribute('aria-expanded')).toBe('false');
+    act(() => details().click());
+    expect(details().getAttribute('aria-expanded')).toBe('true');
     act(() => root!.render(render(2023)));
-    expect(page.textContent).toContain('showing 5');
-    const year = page.querySelector('select[aria-label="Filing year"]') as HTMLSelectElement;
-    expect(year.value).toBe('2023');
-    act(() => {
-      year.value = '';
-      year.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    expect(details().getAttribute('aria-expanded')).toBe('false');
+    expect(page.querySelector('[aria-pressed="true"]')?.textContent).toBe('2023');
+    clickButton(page, 'All years');
     expect(onYear).toHaveBeenCalledWith('');
     act(() =>
       root!.render(
@@ -327,6 +324,39 @@ describe('lobbyist donations', () => {
     expect(page.textContent).not.toContain('$0');
   });
 
+  it.each(['reported', 'unavailable'] as const)(
+    'keeps unresolved-only years visible in a %s profile',
+    (state) => {
+      const page = mountPage(
+        <LobbyistDonationsCard
+          contributions={{
+            ...contributions,
+            state,
+            payment_count: state === 'reported' ? 2 : null,
+            years: [
+              {
+                year: 2025,
+                contribution_status: 'unavailable',
+                recipient_count: null,
+                committee_count: null,
+                payment_count: null,
+                committees: [],
+              },
+            ],
+          }}
+          selectedYear={2025}
+          registeredName={live.kozak.name}
+          copiedDate={null}
+          onOpenCommittee={() => undefined}
+        />,
+      );
+      expect(page.textContent).toContain('Filing year 2025');
+      expect(page.textContent).toContain('Amount unavailable');
+      expect(page.textContent).not.toContain('no matching contribution records');
+      expect(page.textContent).not.toContain('$0');
+    },
+  );
+
   it('keeps all 3 payments, the different filed name and the campaign-file date', () => {
     const year = contributions.years.find((candidate) => candidate.year === 2025)!;
     const abeler = year.committees.find((committee) => committee.registration_number === '17868')!;
@@ -337,27 +367,41 @@ describe('lobbyist donations', () => {
     ]);
     const page = mountPage(
       <LobbyistDonationsCard
-        contributions={contributions}
+        contributions={{
+          ...contributions,
+          all_years: { contributions: null, partial_contributions: '100000', recipient_count: 40 },
+          years: contributions.years.map((y) =>
+            y === year
+              ? {
+                  ...year,
+                  committees: year.committees.map((c) =>
+                    c === abeler ? { ...c, contributions: '400' } : c,
+                  ),
+                }
+              : y,
+          ),
+        }}
         registeredName={live.kozak.name}
         copiedDate="Campaign contribution file copied Sep 1, 2026"
         onOpenCommittee={() => undefined}
       />,
     );
-    expect(page.textContent).toContain('240 contribution records · showing 5');
-    expect(page.textContent).toContain('Show 5 more contribution records');
+    expect(page.textContent).toContain('$100,000 · Partial');
     expect(page.textContent).toContain('Campaign contribution file copied Sep 1, 2026');
     expect(page.textContent).toContain("View the Board's campaign contribution file");
-    expect(page.textContent).toContain('Filed as Kozak, Andrew V');
-    for (let shown = 10; shown <= 30; shown += 5)
-      clickButton(page, 'Show 5 more contribution records');
     const abelerLink = page.querySelector(
-      'a[href="/money/committees/abeler-jim-senate-committee-17868"]',
+      'a[href="/money/committees/abeler-jim-senate-committee-17868?year=2025"]',
     );
     expect(abelerLink).not.toBeNull();
     const abelerBlock = abelerLink!.closest('[role="listitem"]')!;
+    expect(abelerBlock.textContent).toContain('$400');
+    expect(abelerBlock.textContent).not.toContain('$200');
+    act(() => abelerBlock.querySelector<HTMLElement>('[aria-expanded]')!.click());
+    act(() => page.querySelector<HTMLElement>('[role="listitem"] [aria-expanded]')!.click());
+    expect(page.textContent).toContain('Filed as Kozak, Andrew V');
     expect(abelerBlock.textContent?.match(/\$100/g)).toHaveLength(2);
     expect(abelerBlock.textContent?.match(/\$200/g)).toHaveLength(1);
-    expect(abelerBlock.textContent).not.toContain('$400');
+    expect(abelerBlock.textContent?.match(/\$400/g)).toHaveLength(1);
   });
 
   it('truncates payment rows without merging duplicates or breaking their groups', () => {
@@ -407,7 +451,7 @@ describe('lobbyist donations', () => {
         },
       ],
     };
-    const page = staticPage(
+    const page = mountPage(
       <LobbyistDonationsCard
         contributions={edgeCases}
         registeredName={live.kozak.name}
@@ -415,6 +459,7 @@ describe('lobbyist donations', () => {
         onOpenCommittee={() => undefined}
       />,
     );
+    act(() => page.querySelector<HTMLElement>('[role="listitem"] [aria-expanded]')!.click());
     expect(page.textContent?.match(/DONATED GOODS OR SERVICES/g)).toHaveLength(1);
     expect(page.textContent).toContain('DONATED GOODS OR SERVICES · Goods');
     expect(page.textContent).not.toContain('Unknown value');
@@ -459,6 +504,7 @@ describe('contribution record trust', () => {
         onOpenCommittee={() => {}}
       />,
     );
+    act(() => page.querySelector<HTMLElement>('[role="listitem"] [aria-expanded]')!.click());
     expect(page.textContent).toContain('Identity confirmed in an official report');
     expect(page.textContent).toContain('A name alone is not enough');
   });

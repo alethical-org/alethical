@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type CSSProperties } from 'react';
+import { useId, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import {
@@ -16,7 +16,6 @@ import {
 import { centralDateLabel } from '../../lib/moneyLanding';
 import type { LobbyingDirectoryDonations, LobbyingDonationSort } from '../../lib/lobbyingTypes';
 import { theme } from '../../theme/tokens';
-import { ensureYearFilterWebStyles, yearFilterSelectProps } from '../../theme/yearFilters';
 import { LobbyingChoiceMenu } from './LobbyingChoiceMenu';
 import { externalLinkProps } from '../../navigation/links';
 import { LinkArrowLabel } from '../LinkArrow';
@@ -29,64 +28,6 @@ import {
   CONTRIBUTION_REPORTING_URL,
   CONTRIBUTION_REPORTING_LABEL,
 } from '../../lib/moneyRecordTrust';
-
-/**
- * The lobbyist record page's donation-year control, unchanged: a browser menu in
- * a box we style. The directory's own 2 controls use `LobbyingDrawnSelect` below.
- */
-export function LobbyingSelect({
-  label,
-  value,
-  options,
-  onChange,
-  disabled = false,
-  inRow = false,
-}: {
-  label: string;
-  value: string;
-  options: readonly { value: string; label: string }[];
-  onChange: (value: string) => void;
-  disabled?: boolean;
-  inRow?: boolean;
-}) {
-  useEffect(() => ensureYearFilterWebStyles(), []);
-  return (
-    <View style={[styles.field, inRow && styles.fieldInRow]}>
-      <Text style={[styles.label, disabled && styles.labelDisabled]}>{label}</Text>
-      {Platform.OS === 'web' ? (
-        <View style={styles.selectBox}>
-          <select
-            aria-label={label}
-            {...yearFilterSelectProps}
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-            disabled={disabled}
-            style={{ ...selectStyle, ...(disabled ? disabledSelectStyle : null) }}
-          >
-            {options.map((item) => (
-              <option key={item.value} value={item.value}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-          <View style={styles.chevron} pointerEvents="none">
-            <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" aria-hidden>
-              <Path
-                d="M6 9 L12 15 L18 9"
-                stroke={disabled ? '#8a908a' : '#4f5651'}
-                strokeWidth={2.4}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </Svg>
-          </View>
-        </View>
-      ) : (
-        <Choices value={value} options={options} onChange={onChange} disabled={disabled} />
-      )}
-    </View>
-  );
-}
 
 /**
  * The directory's own control: a closed box we draw and an open list we draw.
@@ -218,7 +159,7 @@ export function LobbyingDonationSelects({
   // Each box is as wide as its own longest choice, so nothing clips and the box
   // never resizes as the choice changes. Year widens only while it is showing a
   // disabled stand-in, which a reader never sees mid-interaction.
-  const yearWidth = years.length ? 104 : loading ? 168 : 148;
+  const yearWidth = years.length ? 138 : loading ? 168 : 148;
   // The phone takes the card's full width, where a 2-line value is the right
   // failure rather than a value cut in half.
   const fontSize = stacked ? 15 : 16;
@@ -235,7 +176,10 @@ export function LobbyingDonationSelects({
         disabled={!years.length}
         options={
           years.length
-            ? years.map((year) => ({ value: String(year), label: String(year) }))
+            ? [
+                { value: '', label: 'All years' },
+                ...years.map((year) => ({ value: String(year), label: String(year) })),
+              ]
             : [{ value: '', label: loading ? 'Loading years' : 'Unavailable' }]
         }
       />
@@ -243,11 +187,7 @@ export function LobbyingDonationSelects({
         label="Sort by"
         labelBeside={!stacked}
         fullWidth={stacked}
-        // It is the open list that sets this figure, not the closed box:
-        // `Recorded amount: highest first` measures 237.4 at 16 · 700, and an
-        // option adds a 15 tick, a 9 gap, 12 of its own padding each side and
-        // the panel's 6 each side.
-        width={stacked ? undefined : 304}
+        width={stacked ? undefined : 230}
         fontSize={fontSize}
         value={sort}
         options={LOBBYING_DONATION_SORTS}
@@ -285,13 +225,21 @@ export function LobbyingDonationNotes({
   // no-match message would read as a figure rather than as an empty result.
   const matched = total != null && total > 0;
   const eligible =
-    matched && donations?.eligible_count != null && donations.year != null
+    matched &&
+    donations?.eligible_count != null &&
+    (donations.year != null || donations.available_years.length > 0)
       ? lobbyingEligibleAmountLine(donations.eligible_count, total, donations.year)
       : null;
   const width = measure != null ? { maxWidth: measure } : null;
   return (
     <View>
       <Text style={[styles.note, styles.pretty, width]}>{LOBBYING_DONATION_AMOUNT_NOTE}</Text>
+      {donations?.current_year &&
+      (donations.year == null || donations.year === donations.current_year) ? (
+        <Text style={styles.fileDate}>
+          {donations.current_year} reporting is still in progress.
+        </Text>
+      ) : null}
       {date ? <Text style={styles.fileDate}>{lobbyingCampaignFileDate(date)}</Text> : null}
       {settled && matched ? (
         <Text style={[styles.note, width, eligible ? styles.eligible : null]}>
@@ -360,37 +308,9 @@ export function LobbyingDonationNotes({
   );
 }
 
-const selectStyle: CSSProperties = {
-  appearance: 'none',
-  WebkitAppearance: 'none',
-  height: 48,
-  width: '100%',
-  maxWidth: '100%',
-  padding: '0 42px 0 14px',
-  borderRadius: 12,
-  border: '1px solid rgba(17,21,15,0.18)',
-  background: '#fff',
-  color: '#11150f',
-  cursor: 'pointer',
-  fontFamily: theme.typography.body,
-  fontSize: 16,
-  fontWeight: 700,
-  fontVariantNumeric: 'tabular-nums',
-};
-const disabledSelectStyle: CSSProperties = {
-  background: '#f4f5f4',
-  border: '1px solid rgba(17,21,15,0.1)',
-  color: '#8a908a',
-  cursor: 'not-allowed',
-};
 const styles = StyleSheet.create({
   field: { minWidth: 0, maxWidth: 370, gap: 8 },
   fieldStacked: { maxWidth: undefined, gap: 5 },
-  fieldInRow: { flexGrow: 1, flexBasis: 180 },
-  selectBox: { position: 'relative', minWidth: 0 },
-  // The glyph carries 3.75 of slack inside its own 15 box, so a 16 offset puts
-  // the drawn arrow 20 from the border, which is what a reader sees.
-  chevron: { position: 'absolute', right: 16, top: '50%', transform: [{ translateY: -7.5 }] },
   fieldBeside: {
     maxWidth: undefined,
     flexDirection: 'row',

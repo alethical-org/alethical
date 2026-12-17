@@ -42,12 +42,22 @@ def principals(
     offset: int = Query(default=0, ge=0),
     q: str = Query(default="", max_length=200),
     year: int | None = Query(default=None, ge=2009, le=2100),
+    scope: Literal["all"] | None = None,
     sort: Literal["name", "spending_desc", "spending_asc"] = "name",
     db: Session = Depends(get_db),
 ):
+    if scope == "all" and year is not None:
+        raise HTTPException(status_code=422, detail="Choose one year or all years.")
     return DetailResponse(
         data=lobbying.principals_page(
-            db, _pair(db), limit=limit, offset=offset, query=q, year=year, sort=sort
+            db,
+            _pair(db),
+            limit=limit,
+            offset=offset,
+            query=q,
+            year=year,
+            sort=sort,
+            all_years=scope == "all",
         )
     )
 
@@ -58,16 +68,28 @@ def lobbyists(
     offset: int = Query(default=0, ge=0),
     q: str = Query(default="", max_length=200),
     year: int | None = Query(default=None, ge=2015),
+    scope: Literal["filing"] | None = None,
     # The directory opens on the dollar order, so the served default matches what a
     # reader sees at the bare address and neither side has to spell it out.
     sort: Literal["name", "donations_desc", "donations_asc"] = "donations_desc",
     db: Session = Depends(get_db),
 ):
-    if year is not None and year > last_completed_year():
+    if scope and year is not None and year > last_completed_year() + 1:
+        raise HTTPException(
+            status_code=422, detail="Choose a current or earlier filing year."
+        )
+    if not scope and year is not None and year > last_completed_year():
         raise HTTPException(status_code=422, detail="Choose a completed calendar year.")
     return DetailResponse(
         data=lobbying.lobbyists_page(
-            db, _pair(db), limit=limit, offset=offset, query=q, year=year, sort=sort
+            db,
+            _pair(db),
+            limit=limit,
+            offset=offset,
+            query=q,
+            year=year,
+            sort=sort,
+            filing_scope=scope == "filing",
         )
     )
 
@@ -80,13 +102,19 @@ def principal(entity_id: int, db: Session = Depends(get_db)):
 @router.get("/lobbyists/{registration_number}", response_model=DetailResponse)
 def lobbyist(
     registration_number: str = Path(min_length=1, max_length=20, pattern=r"^[0-9]+$"),
+    scope: Literal["filing"] | None = None,
     db: Session = Depends(get_db),
 ):
     if int(registration_number) == 0:
         raise HTTPException(
             status_code=422, detail="Registration number must identify a lobbyist."
         )
-    return DetailResponse(data=lobbying.lobbyist(db, _pair(db), registration_number))
+    pair = _pair(db)
+    if scope == "filing":
+        return DetailResponse(
+            data=lobbying.lobbyist_filing_profile(db, pair, registration_number)
+        )
+    return DetailResponse(data=lobbying.lobbyist(db, pair, registration_number))
 
 
 @router.get("/{kind}/{ident}/earlier-registrations", response_model=DetailResponse)

@@ -294,7 +294,7 @@ def test_all_years_deduplicates_recipients_and_withholds_unproved_totals(
             if d == "5013"
         ],
     )
-    monkeypatch.setattr(lobbying, "_contributions", lambda db, number, year: raw)
+    monkeypatch.setattr(lobbying, "_contributions", lambda db, number, year, **kw: raw)
     result = research.person_profile(roster, "5013")
     first, second = result["contributions"]["recipients"]
     assert first["amount"] == "40" and second["amount"] == "25"
@@ -379,6 +379,22 @@ def test_routes_and_saved_research_share_names(roster, monkeypatch):
             == finding["title"]
         )
         assert client.get(root + "/principals/9999").status_code == 404
+        assert (
+            client.get(root + "/principals/444?year=all").json()["data"]["year"] is None
+        )
+        assert (
+            client.get(root + "/directory?view=associations&year=all").json()["data"][
+                "year"
+            ]
+            is None
+        )
+        assert (
+            client.get(root + "/directory?view=lobbyists&year=all").status_code == 422
+        )
+        assert (
+            client.get(root + "/directory?view=associations&year=1799").status_code
+            == 422
+        )
         monkeypatch.setattr(lobbying, "published_pair", lambda db: None)
         assert client.get(root + "/directory").status_code == 503
 
@@ -657,7 +673,7 @@ def test_history_links_only_to_profiles_available_in_current_sources(
         ),
     )
     monkeypatch.setattr(
-        lobbying, "_contributions", lambda *a: dict(state="unavailable")
+        lobbying, "_contributions", lambda *a, **kw: dict(state="unavailable")
     )
     assert [
         r["path"]
@@ -749,3 +765,65 @@ def test_research_routes_check_access_and_protect_nested_file_links(
             data["contributions"]["recipients"][0]["payments"][0]["filing_url"]
             == direct
         )
+
+
+def test_combined_spending_is_ranked_before_paging_and_preserves_coverage(roster):
+    pair = lobbying.published_pair(roster)
+    roster.add(
+        m.LobbyingExpenditureRow(
+            snapshot_id=pair.expenditure_snapshot_id,
+            row_number=20,
+            report_year=2023,
+            entity_id="777",
+            principal="Test Spending Only",
+            total_spent=3000000,
+        )
+    )
+    roster.flush()
+    query = dict(view="associations", year="all", sort="spending")
+    result = research.directory(roster, **query, limit=1)
+    assert result["year"] is None and result["source_years"] == [2024, 2023]
+    first = result["rows"][0]
+    assert first["id"] == "777" and Decimal(first["spending"]) == 3000100
+    assert [row["year"] for row in first["filings"]] == [2024, 2023]
+    assert first["reported_years"] == first["available_years"] == 2
+    profile = research.association_profile(roster, 777, "all")
+    assert profile["annual"]["spending"] == first["spending"]
+    assert profile["year"] is None
+    assert profile["source_years"] == result["source_years"]
+    rows = research.directory(roster, **query, offset=1)["rows"]
+    assert rows[0]["reported_years"] == 1 and "1 of 2" in rows[0]["explanation"]
+    assert Decimal(rows[1]["spending"]) == 0
+    assert all(r["spending"] is None for r in rows[2:])
+    duplicate = next(r for r in rows if r["id"] == "666")
+    assert len(duplicate["filings"]) == 2
+    assert duplicate["reporting_status"] == "reported"
+    assert research.directory(roster, **query, reporting_status="missing")["total"] == 2
+    assert research.directory(roster, view="associations")["year"] == 2024
+
+
+def test_combined_spending_keeps_undated_filings_and_withholds_ambiguous_totals(roster):
+    pair = lobbying.published_pair(roster)
+    roster.add(
+        m.LobbyingExpenditureRow(
+            snapshot_id=pair.expenditure_snapshot_id,
+            row_number=21,
+            report_year=None,
+            entity_id="444",
+            principal="Minnesota Chamber of Commerce",
+            total_spent=300,
+        )
+    )
+    roster.flush()
+    rows = research.directory(roster, view="associations", year="all")["rows"]
+    for key, years in (("444", 1), ("666", 0)):
+        row = next(r for r in rows if r["id"] == key)
+        profile = research.association_profile(roster, int(key), "all")["annual"]
+        for result in (row, profile):
+            assert result["reported_years"] == years
+            assert len(result["filings"]) == 2
+            assert result["spending"] is None
+    assert (
+        research.association_profile(roster, 444, 2024)["annual"]["spending"]
+        is not None
+    )

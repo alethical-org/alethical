@@ -16,6 +16,7 @@ from alethical.api.services import (
     lobbying_activity,
     lobbying_donations,
     lobbying_registration_history,
+    lobbying_spending,
 )
 from alethical.api.services.finance_name_matching import direct_text
 from alethical.db import models as m
@@ -130,36 +131,6 @@ def _coverage(gifts, year):
     )
 
 
-def _rollups(donations, year):
-    """One count per recipient ID across years. Never rank an incomplete sum."""
-    groups = defaultdict(dict)
-    for (number, filing_year, recipient), amount in donations.by_recipient.items():
-        if year is None or year == filing_year:
-            groups[number][filing_year, recipient] = amount
-    return groups
-
-
-def _summary(groups, state):
-    if state == "unavailable" or not groups:
-        return dict(
-            contributions=None,
-            recipient_count=None,
-            contribution_status=(
-                "unavailable" if state == "unavailable" else "no_matching_records"
-            ),
-        )
-    recipients = {recipient for _, recipient in groups}
-    count = len(recipients) if all(r and r != "0" for r in recipients) else None
-    incomplete = count is None or any(
-        y is None or amount is None for (y, _), amount in groups.items()
-    )
-    return dict(
-        contributions=None if incomplete else str(sum(groups.values(), Decimal(0))),
-        recipient_count=count,
-        contribution_status="incomplete" if incomplete else "reported",
-    )
-
-
 def _spending(rows):
     # This matches the Overview card even if a category is the only amount supplied.
     reported = any(
@@ -183,23 +154,28 @@ def _spending(rows):
     )
 
 
-def _reports(db, pair, year):
+def _reports(db, pair, year, entity_ids=None):
     e = m.LobbyingExpenditureRow
     rows = db.execute(
         select(
             e.entity_id,
+            e.report_year,
             e.row_number,
             e.principal,
             *(getattr(e, c) for c in lobbying.MONEY_COLUMNS),
         )
-        .where(e.snapshot_id == pair.expenditure_snapshot_id, e.report_year == year)
-        .order_by(e.row_number)
+        .where(
+            e.snapshot_id == pair.expenditure_snapshot_id,
+            e.report_year == year if year is not None else True,
+            e.entity_id.in_(entity_ids) if entity_ids is not None else True,
+        )
+        .order_by(e.report_year.desc(), e.row_number)
     )
     reports = defaultdict(list)
     for row in rows:
         reports[row.entity_id].append(
             dict(
-                year=year,
+                year=row.report_year,
                 record_number=row.row_number,
                 name=row.principal,
                 **{
@@ -238,6 +214,9 @@ def directory(
         raise HTTPException(
             422, "Association filters require the association directory"
         )
+    combined = year == "all"
+    if combined and view != "associations":
+        raise HTTPException(422, "Only association spending accepts year=all")
     if view == "lobbyists":
         _validate_donation_year(year)
     pair = _pair(db)
@@ -283,8 +262,8 @@ def directory(
         gifts = lobbying_donations.annual_donations(
             db, pair.lobbyist_snapshot_id, include_current=True
         )
-        groups = _rollups(gifts, year)
-        data["finance"] = gifts.metadata
+        summaries = lobbying_donations.donor_summaries(gifts, year)
+        missing = lobbying_donations.summary({}, gifts.metadata["state"])
         data.update(_coverage(gifts, year))
         for number, person in people.items():
             if _matches(q, person.name, person.formatted_name, number):
@@ -295,9 +274,20 @@ def directory(
                         name=person.name,
                         formatted_name=person.formatted_name,
                         path=_person_path(number),
-                        **_summary(groups[number], gifts.metadata["state"]),
+                        **summaries.get(number, missing),
                     )
                 )
+        # Explain ranking coverage across the full filtered list before paging.
+        available = gifts.metadata["state"] != "unavailable"
+        data["finance"] = dict(
+            **gifts.metadata,
+            eligible_count=sum(r["contributions"] is not None for r in rows)
+            if available
+            else None,
+            partial_count=sum(r["partial_contributions"] is not None for r in rows)
+            if available
+            else None,
+        )
     if view != "lobbyists":
         a = m.LobbyistAssociation
         register = db.execute(
@@ -333,8 +323,14 @@ def directory(
                         )
                     )
         if view == "associations":
-            year = year or lobbying._latest_year(db, pair)
-            reports = _reports(db, pair, year)
+            data["source_years"] = lobbying_spending.source_years(db, pair)
+            if combined:
+                year = None
+                available = len(data["source_years"])
+                summaries = lobbying_spending.summaries(db, pair, available)
+            else:
+                year = year or lobbying._latest_year(db, pair)
+                reports = _reports(db, pair, year)
             classes = lobbying.client_classifications()
             data["filters"] = lobbying.classification_options()
             amounts, data["finance"] = _account_amounts(db, year)
@@ -359,7 +355,9 @@ def directory(
                 ):
                     continue
                 row.update(
-                    _spending(reports[key]),
+                    (summaries.get(key) or lobbying_spending.all_years([], available))
+                    if combined
+                    else _spending(reports[key]),
                     classification=item,
                     **amounts.get(
                         key,
@@ -377,6 +375,10 @@ def directory(
         value = row.get(sort) if sort != "name" else None
         return (
             value is None,
+            # Put unranked subtotals ahead of unavailable records, in name order.
+            sort == "contributions"
+            and value is None
+            and row.get("partial_contributions") is None,
             -Decimal(value) if value is not None else 0,
             (row["name"] or "").casefold(),
             row["kind"],
@@ -384,11 +386,16 @@ def directory(
         )
 
     rows.sort(key=order)
+    page = rows[offset : offset + limit]
+    if combined and page:
+        filings = _reports(db, pair, None, [row["id"] for row in page])
+        for row in page:
+            row["filings"] = filings[row["id"]]
     return dict(
         **data,
         year=year,
         total=len(rows),
-        rows=rows[offset : offset + limit],
+        rows=page,
         next_offset=offset + limit if offset + limit < len(rows) else None,
     )
 
@@ -466,15 +473,14 @@ def _filings(db, keys):
     return links
 
 
-def _ranked(raw, groups, metadata, filings, year):
-    result = {**metadata, **_summary(groups, metadata["state"]), "recipients": []}
-    if (
-        raw["state"] == "unavailable"
-        or raw["release_id"] != metadata["release_id"]
-        or raw.get("evidence_id") != metadata.get("evidence_id")
-        or metadata["state"] == "unavailable"
-    ):
-        return {**result, **_summary({}, "unavailable")}
+def _ranked(raw, groups, metadata, filings, year, documented=None):
+    result = {
+        **metadata,
+        **lobbying_donations.summary(groups, metadata["state"], documented),
+        "recipients": [],
+    }
+    if not lobbying_donations.same_source(raw, metadata):
+        return {**result, **lobbying_donations.summary({}, "unavailable")}
     recipients = {}
     observed = {}
     for annual in raw["years"]:
@@ -495,15 +501,24 @@ def _ranked(raw, groups, metadata, filings, year):
             if not number or number == "0":
                 # Leave other recipients inspectable while withholding the total.
                 observed[key] = None
-                result.update(_summary({key: None}, "reported"))
+                result.update(
+                    contributions=None,
+                    contribution_status="incomplete",
+                    recipient_count=None,
+                )
                 continue
             recipient = recipients.setdefault(
                 number,
                 dict(
                     registration_number=number,
                     name=committee["name"],
+                    kind=committee.get("kind"),
+                    recipient_type=committee.get("recipient_type"),
+                    registered_office=committee.get("registered_office"),
+                    registered_district=committee.get("registered_district"),
                     payments=[],
                     amount=None,
+                    partial_amount=None,
                 ),
             )
             paid = Decimal(0)
@@ -566,19 +581,30 @@ def _ranked(raw, groups, metadata, filings, year):
         result.update(contributions=None, contribution_status="incomplete")
         if observed.keys() != groups.keys():
             result["recipient_count"] = None
+
+    # Index once. A large donor can have hundreds of recipient-year pairs.
+    def by_recipient(values):
+        indexed = defaultdict(dict)
+        for (y, reg), value in values.items():
+            indexed[reg][y] = value
+        return indexed
+
+    verified = by_recipient(groups)
+    itemized = by_recipient(observed)
+    subtotals = by_recipient(documented or {})
     for reg, recipient in recipients.items():
-        parts = {k: v for k, v in groups.items() if k[1] == reg}
-        if (
-            parts
-            and None not in parts.values()
-            and parts == {k: v for k, v in observed.items() if k[1] == reg}
-        ):
+        parts = verified[reg]
+        if parts and None not in parts.values() and parts == itemized[reg]:
             recipient["amount"] = str(sum(parts.values(), Decimal(0)))
+        elif reg in subtotals:
+            recipient["partial_amount"] = str(sum(subtotals[reg].values(), Decimal(0)))
     result["recipients"] = sorted(
         recipients.values(),
         key=lambda r: (
             r["amount"] is None,
             -Decimal(r["amount"] or "0"),
+            r["partial_amount"] is None,
+            (r["name"] or "").casefold(),
             r["registration_number"],
         ),
     )
@@ -588,16 +614,25 @@ def _ranked(raw, groups, metadata, filings, year):
 def person_profile(db, number, year=None, history_offset=0):
     _validate_donation_year(year)
     pair = _pair(db)
-    person = lobbying.lobbyist(db, pair, number, donation_year=year)
+    person = lobbying.lobbyist(db, pair, number, show_partial=True)
     if person["state"] == "not_registered_today":
         raise HTTPException(404, "Lobbyist not on the current register")
-    gifts = lobbying_donations.annual_donations(
-        db, pair.lobbyist_snapshot_id, include_current=True
-    )
-    groups = _rollups(gifts, year)[number]
     raw = person.pop("contributions")
+    gifts = lobbying_donations.annual_donations(
+        db,
+        pair.lobbyist_snapshot_id,
+        include_current=True,
+        registration=number,
+    )
+    groups = lobbying_donations.groups_by_donor(gifts.by_recipient, year)[number]
+    documented = lobbying_donations.groups_by_donor(
+        gifts.documented_by_recipient, year
+    )[number]
     person["contributions"] = _ranked(
-        raw, groups, gifts.metadata, _filings(db, groups), year
+        raw, groups, gifts.metadata, _filings(db, groups), year, documented
+    )
+    person["contributions"].update(
+        lobbying_donations.donor_profile_summary(gifts, number, raw)
     )
     person["year"] = year
     person.update(_coverage(gifts, year))
@@ -644,6 +679,23 @@ PROGRAMS = {
 
 
 def _account_amounts(db, year):
+    if year is None:
+        # Never project an ownership finding onto a different filing year.
+        parts = defaultdict(list)
+        source = None
+        for y in sorted({y for _, y in OWNED_ACCOUNTS}):
+            annual, source = _account_amounts(db, y)
+            for key, fields in annual.items():
+                parts[key].append(fields["contributions"])
+        return {
+            key: dict(contributions=None, contribution_status="incomplete")
+            if None in values
+            else dict(
+                contributions=str(sum(map(Decimal, values), Decimal(0))),
+                contribution_status="reported",
+            )
+            for key, values in parts.items()
+        }, source
     accounts = {
         key: regs for (key, y), regs in OWNED_ACCOUNTS.items() if y == year and regs
     }
@@ -764,10 +816,17 @@ def association_profile(db, entity_id, year=None, history_offset=0):
     for person in people:
         person["path"] = _person_path(person["registration_number"])
         person["observed_at"] = pair.roster_observed_at
-    year = year or record["source_latest_year"]
+    combined = year == "all"
+    record["source_years"] = lobbying_spending.source_years(db, pair)
+    year = None if combined else year or record["source_latest_year"]
     record["year"] = year
-    record["annual"] = _spending(
-        [r for r in record["spending"]["rows"] if r["year"] == year]
+    record["annual"] = (
+        lobbying_spending.all_years(
+            record["spending"]["rows"],
+            len(record["source_years"]),
+        )
+        if combined
+        else _spending([r for r in record["spending"]["rows"] if r["year"] == year])
     )
     record["classification"] = lobbying.client_classifications().get(
         key, {"type": "Other or unclassified", "industry": None}
@@ -799,6 +858,13 @@ def association_profile(db, entity_id, year=None, history_offset=0):
     ]
     owned = OWNED_ACCOUNTS.get((key, year), {})
     accounts = [_account(n, year, "owned", proof) for n, proof in owned.items()]
+    if combined:
+        accounts = [
+            dict(_account(n, y, "owned", proof), year=y)
+            for (entity, y), regs in sorted(OWNED_ACCOUNTS.items(), reverse=True)
+            if entity == key
+            for n, proof in regs.items()
+        ]
     related = [
         _account(n, year, role, "https://www.mnchamber.com/your-voice/elections", name)
         for n, name, role in PROGRAMS.get(key, ())
@@ -817,7 +883,11 @@ def association_profile(db, entity_id, year=None, history_offset=0):
     amounts, source = _account_amounts(db, year)
     explanation = None
     if not accounts:
-        explanation = "No verified campaign account for this organization and year."
+        explanation = (
+            "No verified campaign account for this organization."
+            if combined
+            else "No verified campaign account for this organization and year."
+        )
     elif amounts[key]["contribution_status"] != "reported":
         explanation = "The available records do not establish a complete itemized contribution total."
     record["campaign"] = dict(

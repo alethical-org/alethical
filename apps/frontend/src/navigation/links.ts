@@ -58,8 +58,8 @@ export const routePath = {
     pathForRoute({ name: 'LobbyingPrincipals', params }),
   lobbyingLobbyists: (params?: RootStackParamList['LobbyingLobbyists']) =>
     pathForRoute({ name: 'LobbyingLobbyists', params }),
-  lobbyingPrincipal: (slug: string) =>
-    pathForRoute({ name: 'LobbyingPrincipal', params: { slug } }),
+  lobbyingPrincipal: (slug: string, year?: string) =>
+    pathForRoute({ name: 'LobbyingPrincipal', params: { slug, year } }),
   lobbyingLobbyist: (slug: string, year?: string) =>
     pathForRoute({ name: 'LobbyingLobbyist', params: { slug, year } }),
   read: () => pathForRoute({ name: 'Read' }),

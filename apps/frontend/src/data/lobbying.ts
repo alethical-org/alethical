@@ -5,6 +5,8 @@ import {
   lobbyingListOptions,
   lobbyingDonationYear,
   lobbyingDonationSort,
+  lobbyingSpendingSort,
+  lobbyingSpendingYear,
   type LobbyingIdentifier,
   type LobbyingListOptions,
   type LobbyingLobbyist,
@@ -49,6 +51,12 @@ function listPath(kind: 'principals' | 'lobbyists', options: LobbyingListOptions
     // window where they disagree about the default would leave the directory
     // loading forever against its own request-matching guard.
     params.set('sort', sort);
+    params.set('scope', 'filing');
+  } else {
+    const year = lobbyingSpendingYear(options.year);
+    if (year) params.set('year', String(year));
+    else params.set('scope', 'all');
+    params.set('sort', lobbyingSpendingSort(options.sort));
   }
   return `/lobbying/${kind}?${params.toString()}`;
 }
@@ -69,7 +77,7 @@ export function getLobbyingLobbyist(
   signal?: AbortSignal,
 ): Promise<LobbyingLobbyist> {
   return read<LobbyingLobbyist>(
-    `/lobbying/lobbyists/${encodeURIComponent(registrationNumber)}`,
+    `/lobbying/lobbyists/${encodeURIComponent(registrationNumber)}?scope=filing`,
     signal,
   );
 }

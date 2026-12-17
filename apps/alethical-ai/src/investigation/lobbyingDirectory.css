@@ -90,3 +90,99 @@
     box-sizing: border-box;
   }
 }
+
+.lb-giving-heading {
+  margin: 20px 0 4px;
+  font-size: 16px;
+}
+.lb-ranking-note {
+  color: var(--secondary);
+  margin: 0;
+  font-size: 14px;
+}
+.lb-people {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  padding: 0;
+  margin: 16px 0 0;
+  list-style: none;
+}
+.lb-people li {
+  display: flex;
+  min-width: 0;
+}
+.f-app .lb-person-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 16px;
+  min-width: 0;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.lb-person-name {
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--link);
+}
+.lb-person-id,
+.lb-person-gifts {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  color: var(--secondary);
+  font-size: 13px;
+}
+.lb-person-id {
+  padding-bottom: 8px;
+}
+.lb-person-id span {
+  color: var(--link);
+  background: var(--tint);
+  padding: 1px 8px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+.lb-person-gifts {
+  margin-top: auto;
+  border-top: 1px solid var(--hairline);
+  padding-top: 10px;
+}
+.lb-person-gifts strong {
+  margin-left: auto;
+  color: var(--ink);
+  font-size: 16px;
+}
+@media (hover: hover) {
+  .lb-person-card:hover {
+    border-color: var(--link);
+  }
+  .lb-person-card:hover .lb-person-name {
+    text-decoration: underline;
+  }
+}
+@media (max-width: 1099px) {
+  .lb-people {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 840px) {
+  .lb-people {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .lb-people {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}

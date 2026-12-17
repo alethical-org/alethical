@@ -71,15 +71,15 @@ const destinations: {
   },
   {
     path: '/money/lobbying/principals',
-    api: '/lobbying/principals?limit=50&offset=50',
+    api: '/lobbying/principals?limit=50&offset=50&scope=all&sort=name',
     data: live.principals_page_2,
-    key: ['lobbying-principals', '', 2],
+    key: ['lobbying-principals', '', 2, null, 'name'],
     title: 'Principals — page 2 — Minnesota lobbying | Alethical',
     query: { page: '2' },
   },
   {
     path: '/money/lobbying/lobbyists',
-    api: '/lobbying/lobbyists?limit=50&offset=50',
+    api: '/lobbying/lobbyists?limit=50&offset=50&sort=donations_desc&scope=filing',
     data: live.lobbyists_page_2,
     key: ['lobbying-lobbyists', '', 2, null, 'donations_desc'],
     title: 'Lobbyists — page 2 — Minnesota lobbying | Alethical',
@@ -95,7 +95,7 @@ const destinations: {
   },
   {
     path: '/money/lobbying/lobbyists/unlisted-999999999',
-    api: '/lobbying/lobbyists/999999999',
+    api: '/lobbying/lobbyists/999999999?scope=filing',
     data: live.absent,
     key: ['lobbying-lobbyist', '999999999'],
     title: 'Registration 999999999 — Minnesota lobbyist | Alethical',
@@ -104,6 +104,77 @@ const destinations: {
 ];
 
 describe('every lobbying address works before the app loads', () => {
+  it('keeps the spending year and order on pages and links to the selected year', async () => {
+    const data = {
+      ...live.principals_page_2,
+      year: 2025,
+      years: [2025, 2024],
+      sort: 'spending_desc',
+      principals: [
+        {
+          ...live.principals_page_2.principals[0],
+          latest_reported_year: 2025,
+          total_spent: '35000',
+          spending_state: 'reported',
+        },
+      ],
+    };
+    const fetcher = answer(data);
+    const result = await serve({
+      path: '/money/lobbying/principals',
+      page: '2',
+      year: '2025',
+      sort: 'spending_desc',
+    });
+    expect(result.status).toBe(200);
+    expect(fetcher.mock.calls[0][0]).toContain('limit=50&offset=50&year=2025&sort=spending_desc');
+    expect(seeds(result.body)[0].key).toEqual([
+      'lobbying-principals',
+      '',
+      2,
+      2025,
+      'spending_desc',
+    ]);
+    expect(snapshot(result.body)).toContain('?year=2025&amp;sort=spending_desc&amp;page=3');
+    expect(snapshot(result.body)).toContain('actwireless-7325?year=2025');
+    expect(snapshot(result.body)).toContain('$35,000 · 2025');
+  });
+
+  it('filters the spending table while preserving every year for the year buttons', async () => {
+    answer(live.principal);
+    const result = await serve({
+      path: '/money/lobbying/principals/american-express-2263',
+      year: '2025',
+    });
+    expect(result.status).toBe(200);
+    expect(snapshot(result.body)).toContain('$35,000');
+    expect(snapshot(result.body)).not.toContain('$36,000');
+    expect(seeds(result.body)[0].payload).toEqual({ data: live.principal });
+  });
+
+  it('renders known recipient totals before individual payments open', async () => {
+    const item = live.kozak.contributions.years[0];
+    const committee = {
+      ...item.committees[0],
+      contributions: '250',
+      registered_office: 'House',
+      registered_district: '12B',
+    };
+    answer({
+      ...live.kozak,
+      contributions: {
+        ...live.kozak.contributions,
+        all_years: { recipient_count: 1, partial_contributions: '250' },
+        years: [{ ...item, committees: [committee], recipient_count: 1, contributions: '250' }],
+      },
+    });
+    const result = await serve({ path: '/money/lobbying/lobbyists/kozak-andrew-141' });
+    expect(result.status).toBe(200);
+    expect(snapshot(result.body)).toContain('All years · $250 · Partial · 1 recipient');
+    expect(snapshot(result.body)).toContain('$250 · Register · House · District 12B');
+    expect(snapshot(result.body)).not.toContain('Filed as Kozak');
+  });
+
   it('serves the linked donation year while keeping the whole record seed', async () => {
     answer(live.kozak);
     const result = await serve({

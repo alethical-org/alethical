@@ -274,3 +274,151 @@ it('shows only owned contributions with matching expenses and separate PACs', as
   expect(target.querySelector('a.cmt-invoice-link')).not.toBeNull();
   expect(requests.some((s) => s.includes('/committees/7070/payments'))).toBe(false);
 });
+
+it('keeps the all-years subtotal above annual recipients and resets the open payment on year change', async () => {
+  const partial = {
+    contributions: null,
+    contribution_status: 'incomplete',
+    partial_contributions: '1250',
+    recipient_count: 2,
+  };
+  const gifts = {
+    ...person.contributions,
+    ...partial,
+    all_years: partial,
+    annual_summaries: [
+      { year: 2026, ...partial, partial_contributions: '1050' },
+      {
+        year: 2025,
+        contributions: '200',
+        recipient_count: 1,
+        contribution_status: 'reported',
+      },
+    ],
+    recipients: [
+      {
+        ...person.contributions.recipients[0],
+        payments: [payment],
+        amount: '200',
+        kind: 'candidate_committee',
+        registered_office: 'House',
+        registered_district: '12B',
+      },
+      {
+        registration_number: '15',
+        name: 'Example Political Fund',
+        amount: null,
+        partial_amount: '1050',
+        recipient_type: 'PCF',
+        payments: [{ ...payment, year: 2026, amount: '1050' }],
+      },
+    ],
+  };
+  await render('/lobbying/lobbyists/123?year=all', {
+    ...person,
+    contributions: gifts,
+  });
+  const totals = () =>
+    [...target.querySelectorAll('.lb-donation-toggle .lbl-committee-total')].map(
+      (el) => el.textContent,
+    );
+  expect(totals()).toEqual(['$200', '$1,050 · Partial']);
+  expect(target.textContent).toContain('Register · House · District 12B');
+  expect(target.textContent).toContain('Political committee or fund');
+  expect(target.querySelector('.lbl-pay')).toBeNull();
+  await act(async () => target.querySelector<HTMLButtonElement>('.lb-donation-toggle')!.click());
+  expect(location.search).toContain('recipient=444');
+  selected = {
+    ...person,
+    year: 2025,
+    partial_year: null,
+    contributions: {
+      ...gifts,
+      ...gifts.annual_summaries[1],
+      partial_contributions: null,
+      recipients: [gifts.recipients[0]],
+    },
+  };
+  const choose = (year: string) =>
+    [...target.querySelectorAll<HTMLButtonElement>('.lbl-filing-years button')].find((el) =>
+      el.textContent?.startsWith(year),
+    )!;
+  await act(async () => choose('2025').click());
+  expect(requests).toContain('/api/v1/finance/research/lobbying/lobbyists/123?year=2025');
+  expect(location.search).not.toContain('recipient');
+  expect(totals()).toEqual(['$200']);
+  expect(target.querySelector('.lbl-pay')).toBeNull();
+  expect(target.querySelector('.lbl-summary')?.textContent).toContain('$1,250 · Partial');
+  await act(async () => choose('All years').click());
+  expect(totals()).toEqual(['$200', '$1,050 · Partial']);
+  expect(target.textContent).toContain('Register · House · District 12B');
+});
+it('shows the requested empty year separately from all-years giving', async () => {
+  await render('/lobbying/lobbyists/123?year=2021', {
+    ...person,
+    year: 2021,
+    partial_year: null,
+    contributions: {
+      ...person.contributions,
+      contributions: null,
+      recipient_count: null,
+      recipients: [],
+      contribution_status: 'no_matching_records',
+      all_years: person.contributions,
+    },
+  });
+  expect(target.querySelector('.lbl-filing-years [aria-pressed=true]')?.textContent).toBe('2021');
+  expect(target.textContent).toContain('$150');
+  expect(target.textContent).toContain('No matching payments for filing year 2021');
+  expect(target.textContent).not.toContain('$0');
+});
+
+it('uses the all-years spending summary, source years and individual filings', async () => {
+  const rows = [...association.spending.rows, { year: 2025, total_spent: '90', record_number: 36 }];
+  const data = {
+    ...association,
+    year: null,
+    source_years: [2025, 2024, 2023],
+    spending: { ...association.spending, rows },
+    annual: {
+      spending: '90',
+      reported_years: 2,
+      available_years: 3,
+      explanation: 'Totals reported for 2 of 3 years. Missing years are excluded.',
+    },
+    campaign: {
+      ...association.campaign,
+      accounts: [{ ...association.campaign.accounts[0], year: 2024 }],
+    },
+  };
+  await render('/lobbying/principals/43?year=all', data);
+  expect(requests).toContain('/api/v1/finance/research/lobbying/principals/43?year=all');
+  expect(target.querySelector('.lbp-spending-summary')?.textContent).toContain('$90');
+  expect(target.textContent).toContain('2 of 3 years');
+  expect(target.querySelectorAll('.lbp-filings a')).toHaveLength(2);
+  const annualAmounts = () =>
+    [...target.querySelectorAll('.lbp-chart .f-bar-row')].map((row) => [
+      row.querySelector('.f-bar-label')?.textContent,
+      row.querySelector('.f-bar-value')?.textContent,
+    ]);
+  expect(annualAmounts()).toEqual([
+    ['2025', '$90'],
+    ['2024', '$0'],
+  ]);
+  expect(target.textContent).toContain('Includes only years with verified account ownership.');
+  expect(requests.some((url) => url.includes('/4848/payments?direction=received&year=2024'))).toBe(
+    true,
+  );
+  expect(requests.some((url) => url.includes('/7070/payments'))).toBe(false);
+  await act(async () =>
+    target.querySelector<HTMLButtonElement>('.lbp-spending-summary button')!.click(),
+  );
+  const options = [...target.querySelectorAll<HTMLButtonElement>('.f-dropdown-option')];
+  expect(options.map((el) => el.textContent)).toEqual(['All years', '2025', '2024', '2023']);
+  selected = { ...association, spending: data.spending };
+  await act(async () => options[2].click());
+  expect(requests).toContain('/api/v1/finance/research/lobbying/principals/43?year=2024');
+  expect(target.querySelector('.lbp-spending-summary')?.textContent).toContain('$0');
+  expect(annualAmounts()).toEqual([['2024', '$0']]);
+  expect(target.textContent).not.toContain('$90');
+});

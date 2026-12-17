@@ -27,7 +27,8 @@ import {
 import { lobbyingNoSpendingRows } from '../../lib/lobbyingDirectoryCopy';
 import { lobbyingPageMetadata } from '../../lib/lobbyingMetadata';
 import { publicPageUrl, type ShareContent } from '../../lib/share';
-import type { LobbyingPrincipalLobbyist } from '../../lib/lobbyingTypes';
+import { LobbyingYearButtons } from '../../components/lobbying/LobbyingYearButtons';
+import { lobbyingSpendingYear, type LobbyingPrincipalLobbyist } from '../../lib/lobbyingTypes';
 import { forgetReturnPageName, useReturnPageName } from '../../navigation/returnDestination';
 import { useDocumentTitle } from '../../navigation/documentTitle';
 import { routePath } from '../../navigation/links';
@@ -41,6 +42,7 @@ export function LobbyingPrincipalScreen({
   route,
   navigation,
 }: RootScreenProps<'LobbyingPrincipal'>) {
+  const year = lobbyingSpendingYear(route.params?.year);
   const slug = route.params?.slug ?? '';
   const entityId = lobbyingRecordNumberFromSlug(slug);
   const query = useLobbyingPrincipal(entityId);
@@ -125,10 +127,13 @@ export function LobbyingPrincipalScreen({
       kind: 'principal',
     }).socialTitle,
     description: `${principal.name}'s reported lobbying spending and lobbyists listed on the source copy date, from Minnesota's own records.`,
-    url: publicPageUrl(routePath.lobbyingPrincipal(finalSlug)),
+    url: publicPageUrl(routePath.lobbyingPrincipal(finalSlug, year ? String(year) : undefined)),
   };
   const copiedDate = principal.copied_at ? centralDateLabel(principal.copied_at) : null;
   const copiedLine = boardFilesCopiedLine(principal.copied_at, centralDateLabel);
+  const rows = year
+    ? principal.spending.rows.filter((row) => row.year === year)
+    : principal.spending.rows;
   const spellingLines = principalSpellingLines(principal.lobbyists.rows);
 
   return (
@@ -162,7 +167,19 @@ export function LobbyingPrincipalScreen({
           principal.spending.state === 'no_spending_rows' ? (
           <Text style={styles.empty}>{lobbyingNoSpendingRows(principal.source_latest_year)}</Text>
         ) : (
-          <LobbyingSpendingTable rows={principal.spending.rows} />
+          <>
+            <LobbyingYearButtons
+              label="Spending report year"
+              years={principal.spending.rows.map((row) => row.year)}
+              value={year}
+              onChange={(value) => navigation.setParams({ year: value || undefined })}
+            />
+            {rows.length ? (
+              <LobbyingSpendingTable rows={rows} />
+            ) : (
+              <Text style={styles.empty}>No spending report for {year} in this file.</Text>
+            )}
+          </>
         )}
       </LobbyingCard>
       <PrincipalLobbyistsCard

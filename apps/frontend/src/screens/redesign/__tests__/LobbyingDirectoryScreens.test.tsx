@@ -307,13 +307,13 @@ describe('lobbying directories', () => {
     });
     pick(0, '2024');
     expect(navigation.setParams).toHaveBeenCalledWith({ year: '2024', page: undefined });
-    pick(1, 'Recorded amount: lowest first');
+    pick(1, 'Least contributed');
     expect(navigation.setParams).toHaveBeenCalledWith({
       sort: 'donations_asc',
       page: undefined,
       year: '2025',
     });
-    pick(1, 'Recorded amount: highest first');
+    pick(1, 'Most contributed');
     expect(navigation.setParams).toHaveBeenCalledWith({
       sort: undefined,
       page: undefined,
@@ -599,7 +599,7 @@ describe('the lobbyist results card', () => {
     const header = heading.parentElement!;
     const boxes = [...header.querySelectorAll('[role="combobox"]')];
     expect(boxes).toHaveLength(2);
-    expect(boxes.map((box) => box.textContent)).toEqual(['2025', 'Recorded amount: highest first']);
+    expect(boxes.map((box) => box.textContent)).toEqual(['2025', 'Most contributed']);
     // The Sort by control names the order, so nothing repeats it as a caption.
     const captions = [...host.querySelectorAll('*')].filter(
       (item) => item.children.length === 0 && item.textContent === 'Name A–Z',
@@ -615,7 +615,7 @@ describe('the lobbyist results card', () => {
     expect(words()).not.toContain('registered lobbyists');
     expect(words()).not.toContain('Donation amounts are unavailable');
     expect(words()).not.toContain('amount available for');
-    expect(menus()[1].textContent).toBe('Recorded amount: highest first');
+    expect(menus()[1].textContent).toBe('Most contributed');
     expect(menus()[1].getAttribute('aria-disabled')).toBeNull();
     // A year the reader chose survives the failure; only a directory with no year
     // at all falls back to the unavailable label.
@@ -673,16 +673,75 @@ describe('the lobbyist results card', () => {
     expect(host.querySelector('[aria-label="Clear the field"]')).not.toBeNull();
   });
 
-  it('leaves the principals directory with its own caption and no donation controls', () => {
+  it('keeps unranked partial subtotals visible under verified all-year totals', () => {
+    state.lobbyists = lobbyists({
+      requested_year: null,
+      donations: {
+        state: 'reported',
+        year: null,
+        current_year: 2026,
+        available_years: [2026, 2025],
+        eligible_count: 1,
+      },
+      lobbyists: [
+        {
+          ...fixture.lobbyists_page_2.lobbyists[0],
+          donation_state: 'reported',
+          donation_amount: '500',
+          recipient_count: 1,
+        },
+        {
+          ...fixture.lobbyists_page_2.lobbyists[1],
+          donation_state: 'unavailable',
+          partial_contributions: '100000',
+          recipient_count: 12,
+        },
+      ],
+    });
+    render(screen({ year: undefined }));
+    expect(menus()[0].textContent).toBe('All years');
+    expect(listRows()[0].textContent).toContain('$500');
+    expect(listRows()[0].textContent).toContain('1 recipient');
+    expect(listRows()[1].textContent).toContain('$100,000 · Partial');
+    expect(listRows()[1].textContent).toContain('12 recipients');
+    expect(listRows()[1].textContent).toContain('Registration ');
+    expect(listRows()[1].querySelector('a')!.getAttribute('href')).not.toContain('year=');
+    pick(0, '2026');
+    expect(navigation.setParams).toHaveBeenCalledWith({ year: '2026', page: undefined });
+    render(screen());
+    pick(0, 'All years');
+    expect(navigation.setParams).toHaveBeenCalledWith({ year: undefined, page: undefined });
+  });
+
+  it('offers spending year and order for principals without campaign controls', () => {
+    state.principals = success({
+      ...fixture.principals_page_2,
+      years: [2025, 2024],
+      year: null,
+      principals: [
+        {
+          ...fixture.principals_page_2.principals[0],
+          linkable: true,
+          state: 'reported',
+          total_spent: '25000',
+          spending_state: 'reported',
+          reported_years: 1,
+        },
+      ],
+    });
     render(
       <LobbyingPrincipalsScreen
         navigation={navigation as never}
         route={route('LobbyingPrincipals', { page: '2' })}
       />,
     );
-    expect(words()).toContain(copy.order);
-    expect(host.querySelector('select')).toBeNull();
-    expect(menus()).toHaveLength(0);
+    expect(words()).toContain('$25,000');
+    expect(words()).toContain('1 of 2 years');
+    expect(menus()[0].textContent).toBe('All years');
+    pick(1, 'Most spent');
+    expect(navigation.setParams).toHaveBeenCalledWith({ sort: 'spending_desc', page: undefined });
+    pick(0, '2025');
+    expect(navigation.setParams).toHaveBeenCalledWith({ year: '2025', page: undefined });
     expect(host.querySelectorAll('[aria-level="2"]')).toHaveLength(0);
   });
 });
@@ -737,8 +796,8 @@ describe('the lobbyist card’s drawn controls', () => {
     const options = listedOptions();
     expect(options.map((item) => item.textContent)).toEqual([
       'Name A–Z',
-      'Recorded amount: highest first',
-      'Recorded amount: lowest first',
+      'Most contributed',
+      'Least contributed',
     ]);
     // The chosen option carries 3 marks, so its state never rests on colour alone.
     const chosen = options[1];
@@ -759,16 +818,16 @@ describe('the lobbyist card’s drawn controls', () => {
     // only place assistive technology reads that attribute.
     expect(sort.getAttribute('aria-expanded')).toBe('true');
     const onOpen = sort.getAttribute('aria-activedescendant')!;
-    expect(document.getElementById(onOpen)?.textContent).toBe('Recorded amount: highest first');
+    expect(document.getElementById(onOpen)?.textContent).toBe('Most contributed');
     press(1, 'ArrowDown');
     expect(
       document.getElementById(menus()[1].getAttribute('aria-activedescendant')!)?.textContent,
-    ).toBe('Recorded amount: lowest first');
+    ).toBe('Least contributed');
     // Movement stops at the end rather than wrapping round to the top.
     press(1, 'ArrowDown');
     expect(
       document.getElementById(menus()[1].getAttribute('aria-activedescendant')!)?.textContent,
-    ).toBe('Recorded amount: lowest first');
+    ).toBe('Least contributed');
     press(1, 'Home');
     expect(
       document.getElementById(menus()[1].getAttribute('aria-activedescendant')!)?.textContent,
@@ -789,7 +848,7 @@ describe('the lobbyist card’s drawn controls', () => {
     press(1, 'ArrowDown');
     press(1, 'Escape');
     expect(menus()[1].getAttribute('aria-expanded')).toBe('false');
-    expect(menus()[1].textContent).toBe('Recorded amount: highest first');
+    expect(menus()[1].textContent).toBe('Most contributed');
     expect(navigation.setParams).not.toHaveBeenCalled();
     // Tab closes it the same way and lets focus carry on out of the control.
     press(1, 'ArrowDown');
@@ -802,9 +861,9 @@ describe('the lobbyist card’s drawn controls', () => {
     state.lobbyists = served();
     render(screen());
     const wrapper = (which: number) => menus()[which].parentElement as HTMLElement;
-    expect(wrapper(0).style.width).toBe('104px');
+    expect(wrapper(0).style.width).toBe('138px');
     // It is the open list that sets this figure, not the closed box.
-    expect(wrapper(1).style.width).toBe('304px');
+    expect(wrapper(1).style.width).toBe('230px');
     state.lobbyists = { isPending: true, isSuccess: false, isError: false, refetch: vi.fn() };
     render(
       <LobbyingLobbyistsScreen
@@ -812,9 +871,9 @@ describe('the lobbyist card’s drawn controls', () => {
         route={route('LobbyingLobbyists')}
       />,
     );
-    // A replacement retains available years and the box width.
-    expect(menus()[0].textContent).toBe('2025');
-    expect(wrapper(0).style.width).toBe('104px');
+    // A replacement retains available years but shows the requested period.
+    expect(menus()[0].textContent).toBe('All years');
+    expect(wrapper(0).style.width).toBe('138px');
   });
 
   it('marks a dropdown it cannot offer, and dims its label with it', () => {
@@ -837,7 +896,7 @@ describe('the lobbyist card’s drawn controls', () => {
     expect(getComputedStyle(label).color).toBe('rgb(138, 144, 138)');
   });
 
-  it('lets the open list leave the card, and keeps the last row inside its corner', () => {
+  it('lets the open list leave the card, and keeps each card rounded', () => {
     state.lobbyists = served();
     render(screen());
     const card = [...host.querySelectorAll('[tabindex="-1"]')].at(-1) as HTMLElement;
@@ -845,10 +904,8 @@ describe('the lobbyist card’s drawn controls', () => {
     expect(getComputedStyle(card).overflow).not.toBe('hidden');
     const header = host.querySelector('[aria-level="2"]')!.parentElement!;
     expect(Number(getComputedStyle(header).zIndex)).toBeGreaterThan(0);
-    // So the bottom row rounds its own corners instead, and no other row does.
     const rows = listRows().map((row) => row.firstElementChild as HTMLElement);
-    expect(getComputedStyle(rows[rows.length - 1]).borderBottomLeftRadius).toBe('15px');
-    expect(parseFloat(getComputedStyle(rows[0]).borderBottomLeftRadius) || 0).toBe(0);
+    expect(getComputedStyle(rows[0]).borderBottomLeftRadius).toBe('12px');
   });
 
   it('closes on a press outside and leaves the value untouched', () => {
@@ -860,7 +917,7 @@ describe('the lobbyist card’s drawn controls', () => {
       document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     });
     expect(menus()[1].getAttribute('aria-expanded')).toBe('false');
-    expect(menus()[1].textContent).toBe('Recorded amount: highest first');
+    expect(menus()[1].textContent).toBe('Most contributed');
     expect(navigation.setParams).not.toHaveBeenCalled();
   });
 
@@ -997,6 +1054,23 @@ describe('the lobbyist card’s two record dates and its page jump', () => {
     expect(focus).toHaveBeenCalledWith({ preventScroll: true });
     focus.mockRestore();
     Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+  });
+
+  it('keeps previous profile links but never reapplies their year to an All years search', () => {
+    state.lobbyists = served();
+    render(screen());
+    state.lobbyists = { isPending: true, isSuccess: false, isError: false, refetch: vi.fn() };
+    render(screen({ year: '' }));
+    expect(menus()[0].textContent).toBe('All years');
+    expect(listRows()[0].querySelector('a')?.getAttribute('href')).toContain('year=2025');
+    expect(host.querySelector('a[aria-label="Next page"]')).toBeNull();
+    act(() => {
+      host
+        .querySelector('input')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(navigation.setParams).toHaveBeenCalledWith({ q: undefined, page: undefined });
+    expect(navigation.setParams.mock.calls.at(-1)?.[0]).not.toHaveProperty('year', '2025');
   });
 
   it('does not complete an abandoned pagination jump after a year change', () => {

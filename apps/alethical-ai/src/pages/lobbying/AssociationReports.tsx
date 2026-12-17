@@ -25,6 +25,7 @@ import '../committee.css';
 
 type Account = {
   name: string | null;
+  year?: number;
   registration_number: string;
   relationship: 'owned' | 'affiliated_pac' | 'related_program' | 'related_fund';
   proof?: string | { source_url?: string | null } | null;
@@ -32,7 +33,13 @@ type Account = {
 export type AssociationReport = Omit<LobbyingPrincipal, 'lobbyists'> & {
   lobbyists: ObservedRoster<LobbyingPrincipal['lobbyists']>;
   year: number | null;
-  annual: { spending: string | null; explanation: string | null };
+  source_years?: number[];
+  annual: {
+    spending: string | null;
+    explanation: string | null;
+    reported_years?: number;
+    available_years?: number;
+  };
   classification: { type: string; industry: string | null; source?: string };
   activity: ProfileActivityRows;
   past_lobbyists: HistoryPage;
@@ -47,38 +54,49 @@ export type AssociationReport = Omit<LobbyingPrincipal, 'lobbyists'> & {
 export function AnnualSpending({ record }: { record: AssociationReport }) {
   const years = record.spending.rows.flatMap((row) => (row.year == null ? [] : [row.year]));
   const year = record.year;
-  if (!year) return <p className="f-scope">No annual lobbying report held</p>;
+  const { reported_years, available_years } = record.annual;
+  if (record.source_latest_year != null) years.push(record.source_latest_year);
+  if (year == null && !years.length && !record.source_years?.length)
+    return <p className="f-scope">No annual lobbying report held</p>;
+  const source = record.sources.expenditures;
+  const links =
+    source &&
+    record.spending.rows
+      .filter((row) => year == null || row.year === year)
+      .map((row) => (
+        <p key={row.year + '-' + row.record_number}>
+          <a href={source} className="f-dest" target="_blank" rel="noreferrer">
+            {source === BOARD_DIRECTORY ? 'Board source directory' : 'Board spending file'} ·{' '}
+            {row.year ?? 'Year unavailable'} · record {row.record_number}
+          </a>
+        </p>
+      ));
   return (
     <>
-      <div className="f-view-row lbp-view-row">
-        <ProfileYear
-          year={year}
-          from={Math.min(year, ...years)}
-          through={Math.max(year, record.source_latest_year ?? year, ...years)}
-        />
-        <strong className="f-num">
-          {formatMoney(record.annual.spending) ?? 'Total unavailable'}
-        </strong>
+      <div className="lbp-spending-summary">
+        <ProfileYear year={year} years={record.source_years ?? years} />
+        <div className="f-num">
+          <strong>{formatMoney(record.annual.spending) ?? 'Total unavailable'}</strong>
+          {year == null &&
+            !record.annual.explanation &&
+            reported_years != null &&
+            available_years != null && (
+              <>
+                {' '}
+                · {reported_years} of {available_years} years with totals
+              </>
+            )}
+        </div>
       </div>
       {record.annual.explanation && <p className="f-scope">{record.annual.explanation}</p>}
-      {record.sources.expenditures &&
-        record.spending.rows
-          .filter((row) => row.year === year)
-          .map((row) => (
-            <p key={row.record_number}>
-              <a
-                href={record.sources.expenditures!}
-                className="f-dest"
-                target="_blank"
-                rel="noreferrer"
-              >
-                {record.sources.expenditures === BOARD_DIRECTORY
-                  ? 'Board source directory'
-                  : 'Board spending file'}{' '}
-                · {year} · record {row.record_number}
-              </a>
-            </p>
-          ))}
+      {year == null && links && links.length > 1 ? (
+        <details className="lbp-filings">
+          <summary>Annual filings ({links.length})</summary>
+          {links}
+        </details>
+      ) : (
+        links
+      )}
     </>
   );
 }
@@ -99,8 +117,9 @@ function AccountPayments({
   here: string;
 }) {
   const id = account.registration_number;
-  const [address, set] = useAddressState({ ['flow' + id]: 'received' });
-  const tab = tabs.find((item) => item.value === address['flow' + id]) ?? tabs[0];
+  const flowKey = 'flow' + id + (account.year ? '-' + account.year : '');
+  const [address, set] = useAddressState({ [flowKey]: 'received' });
+  const tab = tabs.find((item) => item.value === address[flowKey]) ?? tabs[0];
   const incoming = tab.value === 'received';
   // The same complete release-pinned reads as the committee page. Only the
   // authorized expense endpoint can include links to matching invoices.
@@ -170,7 +189,7 @@ function AccountPayments({
         value={tab.value}
         tabs={tabs}
         onChange={(value) => {
-          set({ ['flow' + id]: value });
+          set({ [flowKey]: value });
           setOpen(new Set());
           setLimit(10);
         }}
@@ -256,16 +275,20 @@ export function CampaignAccounts({ record, here }: { record: AssociationReport; 
             {formatMoney(campaign.contributions)} in itemized contributions made
           </p>
         )}
-        {year != null &&
-          year >= 2015 &&
-          campaign.accounts.map((a) => (
+        {year == null && campaign.contributions != null && (
+          <p className="f-scope">Includes only years with verified account ownership.</p>
+        )}
+        {campaign.accounts.map((a) => {
+          const accountYear = year ?? a.year;
+          return accountYear != null && accountYear >= 2015 ? (
             <AccountPayments
-              key={a.registration_number + '-' + year}
+              key={a.registration_number + '-' + accountYear}
               account={a}
-              year={year}
+              year={accountYear}
               here={here}
             />
-          ))}
+          ) : null;
+        })}
       </section>
       {!!related.length && (
         <section className="lbl-section">

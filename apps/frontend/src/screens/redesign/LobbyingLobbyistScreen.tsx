@@ -140,6 +140,20 @@ export function LobbyingLobbyistScreen({ route, navigation }: RootScreenProps<'L
       onBack={() => navigation.navigate('LobbyingLanding')}
       onHome={() => navigation.navigate('Tabs', { screen: 'Home' })}
     >
+      <LobbyistDonationsCard
+        contributions={lobbyist.contributions}
+        registrationNumber={lobbyist.registration_number}
+        selectedYear={selectedYear}
+        onYearChange={(value) => navigation.setParams({ year: value || undefined })}
+        registeredName={lobbyist.name ?? displayName}
+        copiedDate={contributionDate}
+        onOpenCommittee={(committeeRegistration, committeeName, year) =>
+          navigation.push('CommitteeMoney', {
+            slug: committeeSlug(committeeName, committeeRegistration),
+            ...(year ? { year: String(year) } : {}),
+          })
+        }
+      />
       <LobbyistPrincipalsCard
         state={lobbyist.principals.state}
         registrationNumber={lobbyist.registration_number}
@@ -149,19 +163,6 @@ export function LobbyingLobbyistScreen({ route, navigation }: RootScreenProps<'L
         onOpenPrincipal={(row: LobbyingAssociation) =>
           navigation.push('LobbyingPrincipal', {
             slug: lobbyingRecordSlug(row.spending_name ?? row.name, row.entity_id),
-          })
-        }
-      />
-      <LobbyistDonationsCard
-        contributions={lobbyist.contributions}
-        registrationNumber={lobbyist.registration_number}
-        selectedYear={selectedYear}
-        onYearChange={(value) => navigation.setParams({ year: value || undefined })}
-        registeredName={lobbyist.name ?? displayName}
-        copiedDate={contributionDate}
-        onOpenCommittee={(committeeRegistration, committeeName) =>
-          navigation.push('CommitteeMoney', {
-            slug: committeeSlug(committeeName, committeeRegistration),
           })
         }
       />

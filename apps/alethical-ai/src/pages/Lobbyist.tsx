@@ -1,12 +1,16 @@
 import {
   EarlierRosters,
   ProfileActivity,
-  ProfileYear,
   useProfileQuery,
   type HistoryPage,
   type ObservedRoster,
   type ProfileActivityRows,
 } from './lobbying/ProfileRecords';
+import {
+  contributionLabel,
+  recipientCount,
+  type ContributionSummary,
+} from './lobbying/ContributionSummary';
 import { useAddressState } from '../ui/addressState';
 import { RegistrationHistory } from './lobbying/RegistrationHistory';
 import { DatedActivity } from './lobbying/DatedActivity';
@@ -14,7 +18,10 @@ import { ChamberPosition } from './roles/ChamberPrograms';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { boardRecordUrl } from '@alethical/shared/boardRecordLink';
-import { registerKindFromEntityType } from '@alethical/shared/committeeMoneyShared';
+import {
+  registerKindFromEntityType,
+  registerKindLabel,
+} from '@alethical/shared/committeeMoneyShared';
 import {
   LOBBYIST_SOURCE_URL,
   lobbyingLobbyistCopy as COPY,
@@ -426,17 +433,21 @@ type RankedProfile = Omit<LobbyingLobbyist, 'contributions' | 'principals'> & {
   partial_year: number | null;
   activity: ProfileActivityRows;
   past_organizations: HistoryPage;
-  contributions: {
-    contributions: string | null;
-    contribution_status: string;
-    recipient_count: number | null;
+  contributions: ContributionSummary & {
+    all_years?: ContributionSummary;
+    annual_summaries?: (ContributionSummary & { year: number })[];
     release_id: string | null;
     available_years: number[];
     copied_at: string | null;
     recipients: Array<{
       registration_number: string;
       name: string | null;
+      kind?: string | null;
+      recipient_type?: string | null;
+      registered_office?: string | null;
+      registered_district?: string | null;
       amount: string | null;
+      partial_amount?: string | null;
       payments: Array<
         Pick<
           LobbyingContributionPayment,
@@ -464,24 +475,59 @@ function RankedDonations({
   retry: () => void;
   pending: boolean;
 }) {
-  const [{ recipient }, set] = useAddressState({ recipient: '' });
+  const [{ recipient }, set] = useAddressState({ recipient: '', year: '' });
   const gifts = profile.contributions;
   const review = contributionRecordReview(profile.registration_number, gifts.release_id);
-  const count = gifts.recipient_count;
+  const lifetime = profile.year == null ? gifts : gifts.all_years;
+  const years = new Set(gifts.available_years);
+  if (profile.year != null) years.add(profile.year);
+  const allLabel =
+    profile.from_year && profile.through_year && profile.from_year !== profile.through_year
+      ? `All years (${profile.from_year}–${profile.through_year})`
+      : 'All years';
+  function summary(label: string, entry: ContributionSummary) {
+    const count = recipientCount(entry.recipient_count);
+    const hasAmount = entry.contributions != null || entry.partial_contributions != null;
+    return (
+      <div className="lbl-summary f-num">
+        <span>{label}</span>
+        <div>
+          <strong>{contributionLabel(entry)}</strong>
+          {hasAmount && ' in itemized personal contributions'}
+          {count && ' · ' + count}
+        </div>
+      </div>
+    );
+  }
   return (
     <section id="contributions" aria-labelledby="lbl-gave" className="lbl-section">
       <h2 id="lbl-gave" tabIndex={-1} className="f-section-title lbl-gave">
         Campaign contributions
       </h2>
-      <div className="f-view-row lbp-view-row">
-        <ProfileYear
-          year={profile.year}
-          from={profile.from_year}
-          through={profile.through_year}
-          years={gifts.available_years}
-          all
-        />
+      {lifetime && lifetime.contribution_status !== 'unavailable' && summary(allLabel, lifetime)}
+      <div role="group" aria-label="Filing year" className="f-chips lbl-filing-years">
+        {[null, ...[...years].sort((a, b) => b - a)].map((year) => {
+          const selected = year === profile.year;
+          const annual = gifts.annual_summaries?.find((entry) => entry.year === year);
+          return (
+            <button
+              type="button"
+              key={year ?? 'all'}
+              aria-pressed={selected}
+              className="f-chip"
+              onClick={() => !selected && set({ year: String(year ?? 'all'), recipient: '' })}
+            >
+              {year ?? 'All years'}
+              {annual && (annual.contributions != null || annual.partial_contributions != null) && (
+                <span>{contributionLabel(annual)}</span>
+              )}
+            </button>
+          );
+        })}
       </div>
+      {profile.year != null &&
+        gifts.contribution_status !== 'unavailable' &&
+        summary(String(profile.year), gifts)}
       {profile.partial_year != null && (
         <p className="f-scope">{profile.partial_year} partial · Reporting is still in progress</p>
       )}
@@ -490,14 +536,13 @@ function RankedDonations({
           {DONATIONS_FAILED}
         </Refused>
       ) : gifts.contribution_status === 'no_matching_records' ? (
-        <div className="f-empty-box lbl-box">{COPY.noDonations}</div>
+        <div className="f-empty-box lbl-box">
+          {profile.year != null
+            ? `No matching payments for filing year ${profile.year}.`
+            : COPY.noDonations}
+        </div>
       ) : (
         <>
-          <div className="lbl-count f-num">
-            <strong>{formatMoney(gifts.contributions) ?? 'Incomplete'}</strong> in itemized personal
-            contributions
-            {count != null && ` · ${count} ${count === 1 ? 'recipient' : 'recipients'}`}
-          </div>
           {review && (
             <div className="lbl-review" role="note">
               <strong>{review.title}</strong>
@@ -510,6 +555,15 @@ function RankedDonations({
                 const id = group.registration_number;
                 const open = recipient === id;
                 const name = group.name || `Committee ${id}`;
+                const kind = registerKindLabel(
+                  group.kind ?? registerKindFromEntityType(group.recipient_type),
+                );
+                const seat = [
+                  group.registered_office,
+                  group.registered_district && `District ${group.registered_district}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ');
                 return (
                   <div key={id} className="lbl-committee">
                     <button
@@ -518,10 +572,19 @@ function RankedDonations({
                       aria-expanded={open}
                       onClick={() => set({ recipient: open ? '' : id })}
                     >
-                      <span className="lbl-committee-name">{name}</span>
-                      <span className="lbl-committee-count">{records(group.payments.length)}</span>
+                      <span className="lbl-recipient">
+                        <span className="lbl-committee-name">{name}</span>
+                        <span className="lbl-committee-count">
+                          {seat ? `Register · ${seat} · ` : kind && kind + ' · '}
+                          {records(group.payments.length)}
+                        </span>
+                      </span>
                       <span className="lbl-committee-total f-num">
-                        {formatMoney(group.amount) ?? 'Incomplete'}
+                        {contributionLabel({
+                          contributions: group.amount,
+                          partial_contributions: group.partial_amount,
+                          contribution_status: 'incomplete',
+                        })}
                       </span>
                       <span aria-hidden="true">{open ? '−' : '+'}</span>
                     </button>
@@ -578,7 +641,8 @@ function RankedDonations({
           )}
           <p className="lb-note lbl-end-note">
             Years follow the filing year. Dates show each payment as reported. Refunds reduce the
-            total once. An incomplete total means some payments could not be confirmed.
+            total once. Partial amounts include only documented payments when the full total cannot
+            be verified.
           </p>
         </>
       )}

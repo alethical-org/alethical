@@ -1,6 +1,8 @@
 """Browse the same evidence a signed-in user can save to a report."""
 
-from typing import Literal
+from typing import Annotated, Literal
+
+from pydantic import Field
 
 from alethical.api.services import lobbying_research as lobbying
 from alethical.api.finance_source_routes import FinanceSourceRoute
@@ -92,6 +94,9 @@ def _lobbying_response(request, data):
     return {"data": data}
 
 
+SpendingYear = Annotated[int, Field(ge=1900, le=2100)] | Literal["all"]
+
+
 @router.get("/lobbying/directory")
 def lobbying_directory(
     request: Request,
@@ -99,7 +104,7 @@ def lobbying_directory(
         "overview", "lobbyists", "associations", "registrations"
     ] = "overview",
     q: str = Query("", max_length=200, pattern=r"^[^\x00]*$"),
-    year: int | None = Query(None, ge=1900, le=2100),
+    year: SpendingYear | None = Query(None),
     sort: Literal["name", "contributions", "spending"] = "name",
     client_type: str = Query("", max_length=80),
     industry: str = Query("", max_length=100),
@@ -147,7 +152,7 @@ def lobbying_person(
 def lobbying_association(
     request: Request,
     entity_id: int = Path(ge=1, le=2147483647),
-    year: int | None = Query(None, ge=1900, le=2100),
+    year: SpendingYear | None = Query(None),
     history_offset: int = Query(0, ge=0, le=2147483647),
     db: Session = Depends(get_db),
 ):
