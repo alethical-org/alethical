@@ -14,7 +14,7 @@ HF 3826 is a comparison case. Public Safety Finance and Policy heard it March 11
 
 ## Refresh
 
-The API combines the shipped 94th Legislature extracts with the latest saved committee records. The refresh reads official sites and saves source pages and parsed results in the source artifact store with a hash of the page contents. Successful responses for other committees still count when a source is unavailable. Earlier evidence stays available if part of a report goes missing. A report generation timestamp alone does not justify a new copy.
+The API combines the shipped 94th Legislature extracts with the latest saved committee records. The refresh reads official sites and saves source pages and parsed results in the source artifact store with a hash of the page contents. Successful responses for other committees still count when a source is unavailable. A failed committee read keeps its last verified copy and fails the job. A verified replacement supersedes corrected or withdrawn entries while preserving the earlier source. The 94th Senate subcommittees 3136 and 3137 return no published index. The historical check names that gap and excludes those responses from verified totals. No exception applies to the 95th. A report generation timestamp alone does not justify a new copy.
 
 Check each source before an initial run against a new Legislature:
 

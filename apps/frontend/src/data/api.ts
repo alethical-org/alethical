@@ -2251,6 +2251,10 @@ export async function fetchBillVersionText(
 // reject a partial response rather than silently dropping a person if that
 // ceiling ever becomes too small.
 
+export class RosterPendingError extends Error {
+  name = 'RosterPendingError';
+}
+
 export async function listLegislatorsFromApi(
   query?: string,
   session?: string,
@@ -2269,9 +2273,10 @@ export async function listLegislatorsFromApi(
     params.set('chamber', filters.chamber.toLowerCase());
   }
 
-  const response = await publicApiRequest<PageResponse<ApiLegislatorListItemPayload>>(
-    `/legislators?${params.toString()}`,
-  );
+  const response = await publicApiRequest<
+    PageResponse<ApiLegislatorListItemPayload> & { verification_pending?: boolean }
+  >(`/legislators?${params.toString()}`);
+  if (response.verification_pending) throw new RosterPendingError();
   if (response.page?.has_more || response.page?.total !== response.data.length) {
     throw new Error('Legislator roster response is incomplete.');
   }

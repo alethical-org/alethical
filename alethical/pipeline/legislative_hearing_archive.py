@@ -54,13 +54,25 @@ def parse_recordings(
 ) -> list:
     start_year, end_year = REGULAR_YEARS[legislature]
     recordings = list(RECORDING.finditer(html))
+    if len(recordings) != html.count("Archive Video") or (
+        not recordings and "/hjvid/" in html
+    ):
+        raise ValueError("Unrecognized House recording format")
+    matched = False
     events = {}
     for index, recording in enumerate(recordings):
         heading, date_text, video = recording.groups()
         # Committee pages can embed a different conference committee's videos.
         # Never give those videos the standing committee's source identity.
         official_name = (
-            unescape(heading).removeprefix("House ").removesuffix(" Committee")
+            re.sub(
+                r" - (?:part [0-9]+|(?:Morning|Afternoon|Evening) Meeting)$",
+                "",
+                " ".join(unescape(heading).split()),
+                flags=re.I,
+            )
+            .removeprefix("House ")
+            .removesuffix(" Committee")
         )
         if official_name.casefold() != name.casefold():
             continue
@@ -71,6 +83,7 @@ def parse_recordings(
             or hearing_date > through
         ):
             continue
+        matched = True
         end = (
             recordings[index + 1].start() if index + 1 < len(recordings) else len(html)
         )
@@ -105,6 +118,8 @@ def parse_recordings(
                     timestamp,
                 ],
             )
+    if recordings and not matched:
+        raise ValueError("House archive missing the expected committee heading")
     return list(events.values())
 
 
@@ -139,7 +154,7 @@ def parse_senate_index(
             for value in SENATE_CELL.findall(row)
         ]
         if len(fields) != 7:
-            continue
+            raise ValueError("Unrecognized Senate committee row")
         number, _, _, _, date, action, _ = fields
         bill = re.fullmatch(r"(HF|SF)\s*(\d+)", number)
         if (
@@ -181,20 +196,22 @@ class Archive:
     events: list
 
 
-def merge_events(older: list, newer: list) -> list:
-    # The official source can remove chapters or publish an incomplete index.
-    # Keep earlier evidence, and use the latest detail for a repeated event.
-    merged = {
-        (event[0], event[1], *event[3:6]): list(event) for event in [*older, *newer]
-    }
-    return sorted(merged.values())
+def canonical_events(events: list) -> list:
+    return sorted({(row[0], row[1], *row[3:6]): list(row) for row in events}.values())
 
 
 def record(
-    db: Session, chamber: str, legislature: int, archives: list[Archive]
+    db: Session,
+    chamber: str,
+    legislature: int,
+    archives: list[Archive],
+    *,
+    skipped: list[str] | None = None,
 ) -> None:
     if not archives:
         raise ValueError("No verified committee responses, preserving the held index")
+    skipped = sorted(skipped or [])
+    verified = sorted(archive.code for archive in archives)
     target = f"{chamber}:{legislature}"
     db.execute(
         text("SELECT pg_advisory_xact_lock(hashtext(:source))"),
@@ -204,10 +221,14 @@ def record(
         adapter=ADAPTER,
         target_type="committee_hearings",
         target_key=target,
-        status=IngestionStatus.succeeded,
+        status=IngestionStatus.failed if skipped else IngestionStatus.succeeded,
+        error_text=f"Unverified committees: {', '.join(skipped)}" if skipped else None,
         finished_at=datetime.now(UTC),
         stats={
             "committees": len(archives),
+            "verified": verified,
+            "skipped": skipped,
+            "expected": sorted(verified + skipped),
             "events": sum(len(archive.events) for archive in archives),
         },
     )
@@ -225,17 +246,10 @@ def record(
             )
             .order_by(SourceArtifact.fetched_at, SourceArtifact.id)
         ).all()
-        prior_events = merge_events(
-            [],
-            [
-                event
-                for version in previous
-                for event in version.metadata_json["events"]
-            ],
-        )
-        merged_events = merge_events(prior_events, archive.events)
-        # Generated report timestamps change even while every hearing stays the same.
-        if len(previous) <= 1 and prior_events == merged_events:
+        # Replace only this verified committee. A correction or withdrawal must
+        # leave the reader's list while the original page stays in source history.
+        latest = canonical_events(archive.events)
+        if len(previous) == 1 and previous[0].metadata_json["events"] == latest:
             continue
         artifact = db.scalar(
             select(SourceArtifact).where(
@@ -261,14 +275,14 @@ def record(
             "conditional_body": archive.body,
             "chamber": chamber,
             "legislature": legislature,
-            "events": merged_events,
+            "events": latest,
         }
         for version in previous:
             if version.id != artifact.id:
                 version.is_current = False
 
 
-def collect(chamber: str, legislature: int) -> list[Archive]:
+def collect(chamber: str, legislature: int) -> tuple[list[Archive], list[str]]:
     through = datetime.now(MINNESOTA_TIME).date()
     with httpx.Client(timeout=10, follow_redirects=True) as client:
         if chamber == "house":
@@ -305,6 +319,18 @@ def collect(chamber: str, legislature: int) -> list[Archive]:
                 try:
                     response = client.get(url)
                     response.raise_for_status()
+                    if (
+                        chamber == "senate"
+                        and legislature == 94
+                        and code in {"3136", "3137"}
+                        and response.text.strip() == "no senate_action_view"
+                    ):
+                        # Two legacy subcommittees publish no index. Only the
+                        # historical verification run has this known exception.
+                        print(f"No published index for {name} ({code})")
+                        return None
+                    if "</html>" not in response.text.lower():
+                        raise ValueError("Incomplete archive response")
                     if chamber == "house":
                         if "House Committee Archives" not in response.text:
                             raise ValueError("House archive heading unavailable")
@@ -328,14 +354,14 @@ def collect(chamber: str, legislature: int) -> list[Archive]:
                 except (httpx.HTTPError, ValueError) as exc:
                     failure = exc
             print(f"Skipped {name} ({code}): {failure}")
-            return None
+            return code
 
         with ThreadPoolExecutor(max_workers=3) as pool:
-            return [
-                result
-                for result in pool.map(collect_committee, committees.items())
-                if result is not None
-            ]
+            results = list(pool.map(collect_committee, committees.items()))
+        return (
+            [result for result in results if isinstance(result, Archive)],
+            [result for result in results if isinstance(result, str)],
+        )
 
 
 def main() -> None:
@@ -357,7 +383,7 @@ def main() -> None:
     if args.legislature not in REGULAR_YEARS:
         parser.error("no reviewed regular session for that legislature")
     try:
-        archives = collect(args.chamber, args.legislature)
+        archives, skipped = collect(args.chamber, args.legislature)
     except (ValueError, httpx.HTTPError) as exc:
         parser.exit(1, f"{args.chamber}: {exc}\n")
     if not archives:
@@ -366,25 +392,25 @@ def main() -> None:
     print(
         f"{len(events)} bill hearings from {len(archives)} verified committee responses"
     )
-    if args.dry_run:
-        return
     if args.record:
         engine = create_engine(
             database_url_for_target(args.target), connect_args=NO_PREPARED_STATEMENTS
         )
         try:
             with Session(engine) as db, db.begin():
-                record(db, args.chamber, args.legislature, archives)
+                record(db, args.chamber, args.legislature, archives, skipped=skipped)
         finally:
             engine.dispose()
+    if skipped:
+        parser.exit(1, f"Unverified committees: {', '.join(skipped)}\n")
+    if args.record or args.dry_run:
         return
     if not events:
         raise ValueError("No bill hearings found, preserving the held index")
     output = DATA / f"{args.chamber}_hearing_archive.json.gz"
     data = json.loads(gzip.decompress(output.read_bytes())) if output.exists() else {}
     session = str(args.legislature)
-    previous = data.get(session, [])
-    data[session] = merge_events(previous, events)
+    data[session] = canonical_events(events)
     output.write_bytes(
         gzip.compress(json.dumps(data, separators=(",", ":")).encode(), mtime=0)
     )

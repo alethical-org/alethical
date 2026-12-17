@@ -109,6 +109,26 @@ def test_house_requires_expected_session_and_past_recorded_chapter():
             html, legislature=94, code="94001", name="Taxes", through=date(2026, 3, 11)
         )
     ] == [1]
+    with pytest.raises(ValueError, match="committee heading"):
+        parse_recordings(
+            html,
+            legislature=94,
+            code="94002",
+            name="Housing",
+            through=date(2026, 3, 11),
+        )
+    for label in [" House Taxes Committee ", "House Taxes Committee - part 2"]:
+        normalized = html.replace("House Taxes Committee", label)
+        assert [
+            event[4]
+            for event in parse_recordings(
+                normalized,
+                legislature=94,
+                code="94001",
+                name="Taxes",
+                through=date(2026, 3, 11),
+            )
+        ] == [1]
 
 
 def test_hearing_refresh_keeps_previous_evidence_and_ignores_report_timestamp(
@@ -118,7 +138,9 @@ def test_hearing_refresh_keeps_previous_evidence_and_ignores_report_timestamp(
     first = ["2027-01-20", "1019", "Taxes", "SF", 10, url, "Laid over"]
     second = ["2027-01-21", "1019", "Taxes", "SF", 20, url, "Recommended to pass"]
     record(finance_db, "senate", 95, [Archive("1019", url, "first source", [first])])
-    record(finance_db, "senate", 95, [Archive("1019", url, "partial source", [second])])
+    record(
+        finance_db, "senate", 95, [Archive("1019", url, "corrected source", [second])]
+    )
     record(
         finance_db,
         "senate",
@@ -130,13 +152,13 @@ def test_hearing_refresh_keeps_previous_evidence_and_ignores_report_timestamp(
         for row in activity._hearing_events(
             finance_db, date(2027, 1, 20), date(2027, 1, 21)
         )
-    ] == [10, 20]
+    ] == [20]
     versions = finance_db.scalars(
         select(m.SourceArtifact).where(m.SourceArtifact.adapter == ADAPTER)
     ).all()
     assert {row.metadata_json["conditional_body"] for row in versions} == {
         "first source",
-        "partial source",
+        "corrected source",
     }
     assert sum(row.is_current for row in versions) == 1
 
@@ -150,7 +172,39 @@ def test_hearing_refresh_keeps_previous_evidence_and_ignores_report_timestamp(
         for row in activity._hearing_events(
             finance_db, date(2027, 1, 20), date(2027, 1, 21)
         )
-    ] == [10, 20]
+    ] == [10]
+
+
+def test_skipped_committee_is_reported_and_last_good_copy_survives(finance_db):  # noqa: F811
+    url = "https://www.senate.mn/committees/cmte_bill_index.php?ls=95&cmte_id="
+    row = ["2027-01-20", "1019", "Taxes", "SF", 10, url + "1019", "Laid over"]
+    record(finance_db, "senate", 95, [Archive("1019", url + "1019", "copy", [row])])
+    record(
+        finance_db,
+        "senate",
+        95,
+        [Archive("1020", url + "1020", "empty", [])],
+        skipped=["1019"],
+    )
+    run = finance_db.scalar(
+        select(m.IngestionRun).where(
+            m.IngestionRun.adapter == ADAPTER,
+            m.IngestionRun.status == m.IngestionStatus.failed,
+        )
+    )
+    assert run.stats["skipped"] == ["1019"]
+    assert run.stats["verified"] == ["1020"]
+    assert run.stats["expected"] == ["1019", "1020"]
+    assert [
+        e["file_number"]
+        for e in activity._hearing_events(
+            finance_db, date(2027, 1, 20), date(2027, 1, 20)
+        )
+    ] == [10]
+    record(finance_db, "senate", 95, [Archive("1019", url + "1019", "postponed", [])])
+    assert not activity._hearing_events(
+        finance_db, date(2027, 1, 20), date(2027, 1, 20)
+    )
 
 
 def test_signed_in_feed_pages_real_hearings_and_bill_actions(finance_api, finance_db):  # noqa: F811
@@ -258,3 +312,17 @@ def test_signed_in_feed_pages_real_hearings_and_bill_actions(finance_api, financ
         == []
     )
     assert client.get(endpoint, params={"period": "custom"}).status_code == 422
+
+
+def test_unverified_committee_fails_the_job(monkeypatch):
+    from alethical.pipeline import legislative_hearing_archive as archive
+
+    monkeypatch.setattr(
+        archive,
+        "collect",
+        lambda *_: ([Archive("95111", "url", "body", [])], ["95222"]),
+    )
+    monkeypatch.setattr("sys.argv", ["archive", "house", "95", "--dry-run"])
+    with pytest.raises(SystemExit) as exc:
+        archive.main()
+    assert exc.value.code == 1

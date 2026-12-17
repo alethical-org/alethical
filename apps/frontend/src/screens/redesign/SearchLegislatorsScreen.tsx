@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 
+import { RosterPendingError } from '../../data/api';
 import { LinkArrowLabel } from '../../components/LinkArrow';
 import { theme as t } from '../../theme/tokens';
 import { IaItem, MenuKey } from '../../navigation/ia';
@@ -105,8 +106,6 @@ export function SearchLegislatorsScreen() {
   const rosterMode =
     params.roster === 'incoming' || params.roster === 'past' ? params.roster : undefined;
   const incoming = useIncomingLegislatorRoster();
-  const rosterPending = incoming.data?.status === 'pending';
-  const showCurrentRoster = !rosterMode && incoming.isSuccess && !rosterPending;
   const profileTab = params.tab === 'money' ? 'money' : undefined;
   const query = typeof params.q === 'string' ? params.q : '';
   const chamber: ChamberFilter =
@@ -150,7 +149,11 @@ export function SearchLegislatorsScreen() {
 
   // The complete selected-session roster is read once. Name, chamber, party, and
   // paging choices then update from the saved roster without another request.
-  const rosterQuery = useLegislators(undefined, apiSession, {}, { enabled: showCurrentRoster });
+  const rosterQuery = useLegislators(undefined, apiSession, {}, { enabled: !rosterMode });
+  const rosterPending =
+    !apiSession &&
+    (incoming.data?.status === 'pending' || rosterQuery.error instanceof RosterPendingError);
+  const showCurrentRoster = !rosterMode && !rosterPending;
   const metaQuery = useMeta();
 
   const allLegislators = rosterQuery.data ?? [];
@@ -286,7 +289,7 @@ export function SearchLegislatorsScreen() {
     });
   const rosterLinks = [
     { mode: undefined, label: 'Current Legislators' },
-    ...(incoming.data || rosterMode === 'incoming'
+    ...(incoming.data || incoming.isError || rosterMode === 'incoming'
       ? [{ mode: 'incoming' as const, label: 'Incoming Legislators' }]
       : []),
     { mode: 'past' as const, label: 'Past Legislators' },
@@ -375,21 +378,12 @@ export function SearchLegislatorsScreen() {
             onProfile={(slug) => navigation.navigate('LegislatorProfile', { legislatorId: slug })}
           />
         </View>
-      ) : !showCurrentRoster ? (
+      ) : rosterPending ? (
         <View style={oneScreenTall}>
           <View style={styles.stateBox}>
             <Text style={styles.stateText} accessibilityLiveRegion="polite">
-              {incoming.isError
-                ? 'Couldn’t check the current roster'
-                : rosterPending
-                  ? PENDING_ROSTER_MESSAGE
-                  : 'Checking the current roster…'}
+              {PENDING_ROSTER_MESSAGE}
             </Text>
-            {incoming.isError && (
-              <Pressable accessibilityRole="button" onPress={() => void incoming.refetch()}>
-                <Text style={styles.rosterLinkText}>Try again</Text>
-              </Pressable>
-            )}
           </View>
         </View>
       ) : (
