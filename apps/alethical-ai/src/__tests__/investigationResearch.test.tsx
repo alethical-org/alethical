@@ -1380,6 +1380,30 @@ async function chooseLobbyingFilter(index: number, value: string) {
   });
   await wait();
 }
+it('recovers an empty later page without losing the lobbying query or period', async () => {
+  const seen: URLSearchParams[] = [];
+  vi.stubGlobal('fetch', async (input: string) => {
+    const u = new URL(input);
+    if (u.pathname.endsWith('/directory')) seen.push(u.searchParams);
+    return Response.json({ data: { rows: [], total: 2, sources: {} } });
+  });
+  await act(async () => {
+    navigate('/research/lobbying?tab=lobbyists&q=Ward&sort=documented&year=2025&offset=25');
+    root.render(<ResearchTopic topic="lobbying" />);
+  });
+  await wait();
+  expect(host.textContent).not.toContain('26–2');
+  expect(host.textContent).toContain('No results on this page');
+  const first = [...host.querySelectorAll('button')].find((b) => b.textContent === 'First page');
+  await act(async () => first!.click());
+  await wait();
+  const params = seen.at(-1)!;
+  expect(params.get('offset')).toBe('0');
+  expect(params.get('q')).toBe('Ward');
+  expect(params.get('sort')).toBe('documented');
+  expect(params.get('year')).toBe('2025');
+});
+
 it('keeps a documented subtotal unranked on whole-card links and passes the sort and year to the directory', async () => {
   const seen: URLSearchParams[] = [];
   vi.stubGlobal('fetch', async (input: string) => {
@@ -1434,6 +1458,12 @@ it('keeps a documented subtotal unranked on whole-card links and passes the sort
   expect(seen.at(-1)?.get('year')).toBe('2025');
   expect(seen.at(-1)?.get('offset')).toBe('0');
   expect(new URL(cards()[0].href).searchParams.get('year')).toBe('2025');
+  await chooseLobbyingFilter(1, 'documented');
+  expect(seen.at(-1)?.get('sort')).toBe('documented');
+  expect(seen.at(-1)?.get('year')).toBe('2025');
+  expect(cards()[0].textContent).toContain('$100,000 · Partial');
+  expect(host.textContent).toContain('2 of 2 with amounts · 1 verified · 1 partial');
+  expect(host.textContent).not.toContain('Partial amounts are unranked');
   await chooseLobbyingFilter(1, 'name');
   expect(cards()[0].textContent).toContain('A Lobbyist');
   await chooseLobbyingFilter(0, '');

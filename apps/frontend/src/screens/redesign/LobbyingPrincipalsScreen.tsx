@@ -180,7 +180,7 @@ export function LobbyingDirectoryPage({
       pagedFrom.current = null;
       return;
     }
-    if (!lobbyists || !data || !responseMatches || result.isError) return;
+    if (!served || pending || !responseMatches || result.isError) return;
     pagedFrom.current = null;
     // A reader who moved to another control while waiting keeps their focus.
     if (
@@ -192,18 +192,35 @@ export function LobbyingDirectoryPage({
     const node = resultsRef.current as unknown as HTMLElement | null;
     node?.scrollIntoView?.({ block: 'start' });
     node?.focus?.({ preventScroll: true });
-  }, [data, lobbyists, responseMatches, result.isError, selectionKey]);
+  }, [served, pending, responseMatches, result.isError, selectionKey]);
   const goToPage = (target: number) => {
-    if (lobbyists)
-      pagedFrom.current = {
-        key: JSON.stringify([query, target, year, sort]),
-        trigger: typeof document !== 'undefined' ? document.activeElement : null,
-      };
+    pagedFrom.current = {
+      key: JSON.stringify([query, target, year, sort]),
+      trigger: typeof document !== 'undefined' ? document.activeElement : null,
+    };
     navigation.setParams({
       page: target > 1 ? String(target) : undefined,
       ...(kind === 'lobbyists' && year ? { year } : {}),
     });
   };
+  // The recovery link on an empty filtered page is the only valid navigation.
+  // Never announce a requested page beyond the number of pages actually served.
+  const hasNext = totalPages != null ? displayedPage < totalPages : (data?.has_more ?? false);
+  const pagination =
+    served && !pending && rows.length > 0 ? (
+      <Pagination
+        variant="lobbying"
+        page={displayedPage}
+        disabled={replacing}
+        totalPages={totalPages ?? undefined}
+        hasPrev={displayedPage > 1}
+        hasNext={hasNext}
+        onPrev={() => goToPage(page - 1)}
+        onNext={() => goToPage(page + 1)}
+        prevHref={page > 1 ? address(page - 1) : undefined}
+        nextHref={hasNext ? address(page + 1) : undefined}
+      />
+    ) : null;
   const introSize = lobbyists
     ? isMobile
       ? narrow
@@ -311,7 +328,7 @@ export function LobbyingDirectoryPage({
               maxWidth={lobbyists ? (isMobile ? width || 640 : isTablet ? 480 : 520) : 640}
               fieldHeight={lobbyists ? (isMobile ? 52 : isTablet ? 56 : 60) : 52}
               fieldFontSize={bodySize}
-              showClear={lobbyists}
+              showClear
             />
             <Text style={styles.filterNote}>
               {lobbyists ? copy.lobbyists.searchHelp : copy.filterNote}
@@ -336,25 +353,7 @@ export function LobbyingDirectoryPage({
               firstPageHref: address(1),
               onFirstPage: () => goToPage(1),
               onRetry: () => void result.refetch(),
-              pagination:
-                served && !pending ? (
-                  <Pagination
-                    variant="lobbying"
-                    page={displayedPage}
-                    disabled={replacing}
-                    totalPages={totalPages ?? undefined}
-                    hasPrev={displayedPage > 1}
-                    hasNext={
-                      totalPages != null ? displayedPage < totalPages : (data?.has_more ?? false)
-                    }
-                    onPrev={() => goToPage(page - 1)}
-                    onNext={() => goToPage(page + 1)}
-                    prevHref={page > 1 ? address(page - 1) : undefined}
-                    nextHref={
-                      totalPages != null && page < totalPages ? address(page + 1) : undefined
-                    }
-                  />
-                ) : null,
+              pagination,
             })
           ) : (
             <>
@@ -376,10 +375,10 @@ export function LobbyingDirectoryPage({
                   </Pressable>
                 </View>
               ) : (
-                <View>
+                <View ref={resultsRef} tabIndex={-1}>
                   <View style={styles.listHead}>
                     {total != null ? (
-                      <Text style={styles.count}>
+                      <Text style={styles.count} aria-live="polite" aria-atomic="true">
                         {lobbyingShowingLine(kind, page, rows.length, total)}
                       </Text>
                     ) : null}
@@ -459,19 +458,7 @@ export function LobbyingDirectoryPage({
                       })}
                     </View>
                   )}
-                  <Pagination
-                    variant="lobbying"
-                    page={page}
-                    totalPages={totalPages ?? undefined}
-                    hasPrev={page > 1}
-                    hasNext={totalPages != null ? page < totalPages : data.has_more}
-                    onPrev={() => goToPage(page - 1)}
-                    onNext={() => goToPage(page + 1)}
-                    prevHref={page > 1 ? address(page - 1) : undefined}
-                    nextHref={
-                      totalPages != null && page < totalPages ? address(page + 1) : undefined
-                    }
-                  />
+                  {pagination}
                 </View>
               )}
             </>
@@ -493,8 +480,17 @@ export function LobbyingPrincipalsScreen({
   const year = lobbyingSpendingYear(route.params?.year);
   const sort = lobbyingSpendingSort(route.params?.sort);
   const result = useLobbyingPrincipals({ q: query.trim() || undefined, page, year, sort });
-  const years = result.data?.years ?? [];
-  const options = [...new Set([...years, ...(year ? [year] : [])])].sort((a, b) => b - a);
+  // Keep only the menu options while a different query is in flight. A previous
+  // amount must never appear under a newly selected spending year.
+  const [knownYears, setKnownYears] = useState<number[]>();
+  const years = result.data?.years;
+  if (years && years !== knownYears) setKnownYears(years);
+  const responseMatches =
+    !result.data ||
+    ((result.data.year ?? null) === (year ?? null) && (result.data.sort ?? 'name') === sort);
+  const options = [...new Set([...(years ?? knownYears ?? []), ...(year ? [year] : [])])].sort(
+    (a, b) => b - a,
+  );
   const spendingControls = (
     <View style={[styles.spendingControls, isMobile && styles.stacked]}>
       <LobbyingDrawnSelect
@@ -526,7 +522,7 @@ export function LobbyingPrincipalsScreen({
   );
   const rows = (result.data?.principals ?? []).map((row) => ({
     id: String(row.entity_id),
-    spending: row.linkable ? spendingLabel(row, year, years.length) : null,
+    spending: row.linkable ? spendingLabel(row, year, years?.length ?? 0) : null,
     name: row.name,
     slug: committeeSlug(row.name, String(row.entity_id)),
     linkable: row.linkable && row.state === 'reported',
@@ -544,8 +540,8 @@ export function LobbyingPrincipalsScreen({
       spendingControls={spendingControls}
       query={query}
       page={page}
-      result={result}
-      rows={rows}
+      result={responseMatches ? result : { ...result, data: undefined, isError: true }}
+      rows={responseMatches ? rows : []}
     />
   );
 }

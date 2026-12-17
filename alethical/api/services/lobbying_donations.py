@@ -90,6 +90,16 @@ def donor_summaries(gifts, year=None):
     }
 
 
+def documented_order(verified, partial):
+    """Compare exact signed amounts. Missing comes last, verified wins equal amounts."""
+    value = verified if verified is not None else partial
+    return (
+        value is None,
+        -Decimal(value) if value is not None else 0,
+        verified is None,
+    )
+
+
 def same_source(raw, metadata):
     return (
         raw["state"] != "unavailable"

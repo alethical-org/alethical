@@ -228,7 +228,12 @@ export function LobbyingDonationNotes({
     matched &&
     donations?.eligible_count != null &&
     (donations.year != null || donations.available_years.length > 0)
-      ? lobbyingEligibleAmountLine(donations.eligible_count, total, donations.year)
+      ? lobbyingEligibleAmountLine(
+          donations.eligible_count,
+          total,
+          donations.year,
+          donations.partial_count,
+        )
       : null;
   const width = measure != null ? { maxWidth: measure } : null;
   return (
@@ -342,6 +347,7 @@ const styles = StyleSheet.create({
   eligible: { color: '#11150f', fontWeight: '700' },
   disclosureRow: { marginTop: 4 },
   disclosure: {
+    maxWidth: '100%',
     minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
@@ -357,6 +363,8 @@ const styles = StyleSheet.create({
   },
   actionHover: { textDecorationLine: 'underline' },
   sourceLinkText: {
+    minWidth: 0,
+    flexShrink: 1,
     fontFamily: theme.typography.body,
     color: theme.colors.text.greenOnLight,
     fontSize: 15,

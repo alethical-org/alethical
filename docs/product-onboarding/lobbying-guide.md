@@ -86,7 +86,7 @@ remain ordinary links within list items.
 
 Both directories show 50 rows per numbered page. Each one labels its field for the kind of
 name it accepts. Principals says “Search by name” in the field and “Enter all or part of a
-name”; Lobbyists says “Enter a name” and “You can enter a full or partial name.”
+name”; Lobbyists says “Name or registration number”. Enter name fragments in either order. An exact lobbyist registration number may include # or leading zeros. Minnesota and MN are interchangeable as words in organization names.
 The typed name and page number stay in
 the address as `q` and `page`, including Back and Forward. The name box filters the filed
 name; it does not offer a guessed spelling. Ordinary Previous and Next links work before
@@ -110,7 +110,7 @@ records: {year}.”
 The showing line uses the whole served count, for example
 "Showing 51–100 of 1,665 registered lobbyists". Page counts are never added across kinds.
 Changing the name keeps any previous result explicitly marked as previous until the new response arrives.
-On the lobbyist directory only, Previous and Next bring the top of the results card back
+On both directories, Previous and Next bring the top of the results card back
 into view and move keyboard focus there, so a reader is never dropped at the foot of a page
 they have not seen. Browser Back is not a page change and keeps the place the browser
 restored; changing the name, year or order returns to page 1 without scrolling, because the
@@ -127,7 +127,9 @@ Choose All years to compare the sum of documented annual totals. The coverage co
 
 ## Lobbyist contributions
 
-Search by name or registration number. Choose All years or a filing year. Order by name or recorded amount. Only verified totals enter the amount ranking. A partial subtotal shows what the available records establish. The current filing year can still be in progress.
+Search by name or registration number. Choose All years or a filing year. Order by name or recorded amount. Most contributed and Least contributed order only verified totals. Choose Most documented to compare all recorded amounts, including partial subtotals. This separate order keeps the same verification labels. Missing amounts come last. The count covers all matches. Affiliation counts are read for the displayed page only. A partial subtotal shows what the available records establish. The current filing year can still be in progress.
+
+On a profile, verified recipients appear first. Partial recipients follow in descending order of documented amount. A payment outside its filing year or dated in the future remains visible with a note explaining its exclusion.
 
 The selected period controls personal giving. The registration list has its own copy date. Search or period changes reset pagination. During an update the previous records keep their original labels and links. Retry a failed update in place. Back restores the search and place in the list.
 

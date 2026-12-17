@@ -180,6 +180,12 @@ def test_public_profile_directory_agree_and_never_rank_partial_subtotals(
     other = public.get(path + "&offset=1").json()["data"]["lobbyists"][0]
     assert other["donation_amount"] is None
     assert Decimal(other["partial_contributions"]) == 5000
+    documented = public.get(path + "&sort=documented&limit=1").json()["data"]
+    assert documented["donations"]["eligible_count"] == 1
+    assert documented["donations"]["partial_count"] == 1
+    assert documented["lobbyists"][0]["registration_number"] == "444"
+    assert documented["lobbyists"][0]["donation_amount"] is None
+    assert public.get("/lobbying/lobbyists?sort=documented").status_code == 422
     by_name = public.get(path + "&sort=name").json()["data"]["lobbyists"]
     assert by_name[0]["registration_number"] == "444"
     year = public.get(path + f"&year={current}&q=%23005013").json()["data"]

@@ -449,6 +449,11 @@ function Recipient({
                     <Text style={styles.paymentDate}>
                       {formatDay(payment.received_on) ?? 'Date not reported'}
                     </Text>
+                    {payment.excluded_date ? (
+                      <Text style={styles.paymentNote}>
+                        Excluded from subtotal · Date outside reporting period
+                      </Text>
+                    ) : null}
                     {showFiledName ? (
                       <Text style={styles.paymentNote}>Filed as {filedName}</Text>
                     ) : null}
@@ -823,11 +828,14 @@ const styles: Record<string, any> = {
   committeeBlock: { paddingVertical: 10, borderTopWidth: 1, borderTopColor: 'rgba(17,21,15,0.12)' },
   committeeLink: {
     ...linkArrowRow,
+    maxWidth: '100%',
     minHeight: 45,
     paddingVertical: 12,
     alignSelf: 'flex-start',
   },
   committeeName: {
+    minWidth: 0,
+    flexShrink: 1,
     color: '#11150f',
     fontFamily: theme.typography.body,
     fontSize: 17,

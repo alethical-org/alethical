@@ -2226,8 +2226,10 @@ are `null` when the pair is unavailable.
 
 Both accept `q` (optional, at most 200 characters), `limit` (1 to 50, default 50)
 and `offset` (0 or more). They return the whole matching `total` before paging,
-`limit`, `offset`, `has_more`, `q` and `matched_on: substring_of_the_filed_name`.
-The default order is alphabetical by filed name, with the source number breaking ties.
+`limit`, `offset`, `has_more`, `q` and `matched_on`. A typed name uses
+`words_in_the_filed_name` with literal parts in either order. Filing-scope lobbyist
+lookups use `name_or_registration_number`. The principals directory defaults to
+alphabetical order by filed name, with the source number breaking ties.
 
 The principals list counts distinct entity IDs across both files. It prefers the
 newest spending row's name; an ID found only in the active list stays plain text
@@ -2243,7 +2245,7 @@ including a blank amount (`null`); no row is `not_reported`; multiple rows remai
 Amount not given, No spending report available, and an ambiguous-report notice,
 respectively, keeping the selected year visible.
 
-The lobbyists route also accepts `year` (2015 through the last completed calendar
+Without a scope the lobbyists route also accepts `year` (2015 through the last completed calendar
 year in America/Chicago) and `sort` (`name`, `donations_desc`, `donations_asc`,
 defaulting to `donations_desc` so the route matches the directory's own opening
 order). The lobbying group of the campaign-finance name search asks for `name`.
@@ -2256,8 +2258,12 @@ adds `donation_amount` (decimal string or null) and `donation_state` (`reported`
 name and registration break ties. Ordering precedes pagination. A requested
 unsupported completed year is retained. Source absence never means no gifts.
 
-The source guard and exact aggregation rules are owned by
-[lobbying-guide.md, annual donation order](../product-onboarding/lobbying-guide.md#annual-donation-order-in-the-lobbyist-directory).
+With `scope=filing` the current filing year is selectable. Omit the year to cover
+all years. `sort=documented` compares verified totals and separately marked
+partial amounts from available records before paging. Missing amounts sort last.
+The count of partial amounts is separate from the count of verified totals.
+See [lobbyist contributions](../product-onboarding/lobbying-guide.md#lobbyist-contributions)
+for source checks and aggregation rules.
 The lobbyist detail response remains all years; its page filters those rows to
 the selected year without computing a new amount.
 

@@ -11,6 +11,7 @@ export const LOBBYING_DONATION_SORTS = [
   { value: 'name', label: 'Name A–Z' },
   { value: 'donations_desc', label: 'Most contributed' },
   { value: 'donations_asc', label: 'Least contributed' },
+  { value: 'documented', label: 'Most documented' },
 ] as const;
 
 export type LobbyingDonationAmountParts =
@@ -29,7 +30,7 @@ export function lobbyingDonationAmountParts(
   const figure = row.donation_state === 'reported' ? formatMoney(row.donation_amount) : null;
   if (figure) return { figure, tail: year == null ? '· All years' : `recorded in ${year}` };
   const partial = formatMoney(row.partial_contributions);
-  if (partial) return { figure: partial, tail: '· Partial · Unranked' };
+  if (partial) return { figure: partial, tail: '· Partial' };
   return {
     message:
       row.donation_state === 'no_records' ? 'No matching donation records' : 'Amount unavailable',
@@ -54,7 +55,12 @@ export function lobbyingEligibleAmountLine(
   count: number,
   total: number,
   year: number | null,
+  partial?: number | null,
 ): string {
+  if (partial != null) {
+    const numbers = (value: number) => value.toLocaleString('en-US');
+    return `${year ?? 'All years'} · ${numbers(count + partial)} of ${numbers(total)} with amounts · ${numbers(count)} verified · ${numbers(partial)} partial`;
+  }
   const noun = total === 1 ? 'lobbyist' : 'lobbyists';
   return `${year ?? 'All years · Verified'} campaign contribution amounts are available for ${count.toLocaleString('en-US')} of the ${total.toLocaleString('en-US')} ${noun} in these results`;
 }
@@ -62,9 +68,9 @@ export function lobbyingEligibleAmountLine(
 export const LOBBYING_DONATION_AMOUNTS_UNAVAILABLE =
   'Donation amounts are unavailable. You can still browse lobbyists by name.';
 export const LOBBYING_DONATION_AMOUNT_NOTE =
-  'Each amount adds the campaign contribution records matched to a lobbyist. Only verified totals are ranked. Partial amounts are subtotals from available records.';
+  'Most contributed and Least contributed rank verified totals. Most documented also includes partial amounts from available records.';
 export const LOBBYING_DONATION_SCOPE_NOTE =
-  'Client counts reflect the lobbyist list on the copy date. Contributions include donated goods or services. Client lobbying spending is separate. No matching records does not mean no giving.';
+  'Client counts reflect the lobbyist list on the copy date. Personal campaign contributions include gifts to candidates, parties and political funds, including donated goods or services. Client lobbying spending is separate. No matching records does not mean no giving.';
 export const LOBBYING_DONATION_METHOD_NOTE =
   'We check matching records against the receiving committees’ official reports. If some records cannot be confirmed we show a partial amount when possible. A filing year can cover only part of the year.';
 

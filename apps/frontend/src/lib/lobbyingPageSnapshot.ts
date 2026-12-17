@@ -177,7 +177,12 @@ export function lobbyingDirectorySnapshot(
               ? lobbyingCampaignFileDate(centralDateLabel(donations.copied_at))
               : null,
             total > 0 && donations?.eligible_count != null
-              ? lobbyingEligibleAmountLine(donations.eligible_count, total, donations.year)
+              ? lobbyingEligibleAmountLine(
+                  donations.eligible_count,
+                  total,
+                  donations.year,
+                  donations.partial_count,
+                )
               : null,
           ]
         : []),

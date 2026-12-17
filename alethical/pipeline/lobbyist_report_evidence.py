@@ -73,6 +73,7 @@ _MONEY = re.compile(
     r"(?:-?\$?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}|\(\$?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}\))\Z"
 )
 _DATE = re.compile(r"\d{2}/\d{2}/\d{4}\Z")
+_OPEN_SERVICE_RANGE = re.compile(r"\bfrom\s+(\d{2}/\d{2}/\d{4})\s+-\Z")
 _PERIOD = re.compile(
     r"Period Covered:\s*(\d{2}/\d{2}/\d{4})\s+through\s+(\d{2}/\d{2}/\d{4})"
 )
@@ -301,6 +302,7 @@ class _ScheduleReader:
         self.non_itemized: tuple[Decimal, Decimal, Decimal] | None = None
         self.total_seen = False
         self.description_columns: tuple[int, int] | None = None
+        self.service_start: str | None = None
 
     def finish(self) -> None:
         if self.code is None:
@@ -325,6 +327,7 @@ class _ScheduleReader:
         self.code = None
 
     def line(self, raw: str, page: int, line: int) -> None:
+        service_start, self.service_start = self.service_start, None
         value = raw.strip()
         if not value:
             return
@@ -409,6 +412,16 @@ class _ScheduleReader:
                 return
         first, _, rest = value.partition(" ")
         if _DATE.fullmatch(first):
+            # A service end date may wrap directly below an in-kind description.
+            # Never excuse a date in the receipt column or a partial money row.
+            if service_start and self.description_columns and not rest:
+                left, right = self.description_columns
+                if (
+                    len(raw) - len(raw.lstrip()) >= left
+                    and len(raw.rstrip()) <= right
+                    and _date(first) >= _date(service_start)
+                ):
+                    return
             if (
                 self.itemized is not None
                 or self.donor is None
@@ -429,6 +442,8 @@ class _ScheduleReader:
                 description_start = raw.index(description)
                 money_start = raw.index(parts[0], description_start + len(description))
                 self.description_columns = (description_start, money_start)
+                if match := _OPEN_SERVICE_RANGE.search(description):
+                    self.service_start = match[1]
             received = _date(first)
             if not self.period_start <= received <= self.period_end:
                 raise ReportEvidenceError("transaction_outside_report_period")

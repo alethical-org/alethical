@@ -409,6 +409,41 @@ def test_wrapped_in_kind_description_keeps_single_transaction():
     assert evidence.transactions[2].in_kind == Decimal("100")
 
 
+def _service_schedule(continuation, description="Website from 02/01/2025 -"):
+    return SCHEDULE.replace(
+        "02/01/2025   Donated food      0.00            100.00        100.00",
+        f"02/01/2025   {description:<40}0.00   100.00   100.00\n{continuation}",
+    )
+
+
+def test_wrapped_service_end_date_is_not_a_second_receipt():
+    # An in-kind subscription on the 19290/2025 report runs into the next year.
+    evidence = parse([HEADER, _service_schedule("             02/01/2026")])
+    assert len(evidence.transactions) == 6
+    gift = evidence.transactions[2]
+    assert gift.receipt_date == date(2025, 2, 1)
+    assert gift.in_kind == Decimal("100")
+    assert evidence.transactions[3].cash == Decimal("-25")
+
+
+@pytest.mark.parametrize(
+    ("continuation", "description"),
+    [
+        ("02/02/2025", "Website from 02/01/2025 -"),
+        ("             02/02/2025", "Website hosting"),
+        ("             02/02/2025  0.00", "Website from 02/01/2025 -"),
+        (
+            "             02/02/2025\n             02/03/2025",
+            "Website from 02/01/2025 -",
+        ),
+        ("             02/02/2025", "Website from 03/01/2025 -"),
+    ],
+)
+def test_service_wrap_does_not_hide_a_missing_amount(continuation, description):
+    with pytest.raises(ReportEvidenceError, match="^unsupported_money_columns$"):
+        parse([HEADER, _service_schedule(continuation, description)])
+
+
 def test_wrapped_description_cannot_swallow_unknown_money_row():
     schedule = SCHEDULE.replace(
         "02/01/2025   Donated food      0.00            100.00        100.00",
