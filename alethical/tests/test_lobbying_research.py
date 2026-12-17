@@ -262,7 +262,7 @@ def test_all_years_deduplicates_recipients_and_withholds_unproved_totals(
     )
     rows = research.directory(roster, view="lobbyists", sort="contributions")["rows"]
     assert rows[0]["contributions"] == "65" and rows[0]["recipient_count"] == 2
-    assert rows[1]["contributions"] is None and rows[1]["recipient_count"] is None
+    assert rows[1]["contributions"] is None and rows[1]["recipient_count"] == 1
     assert (
         research.directory(roster, view="lobbyists", year=2024, q="Brian")["rows"][0][
             "contributions"
@@ -422,7 +422,7 @@ def test_current_receipts_use_only_compared_period_without_changing_public_order
     connection = roster.connection().connection.driver_connection
     connection.create_aggregate("bool_and", 1, BoolAnd)
     connection.create_function(
-        "make_date", 3, lambda y, m, d: date(y, m, d).isoformat()
+        "make_date", 3, lambda y, m, d: date(y, m, d).isoformat() if y else None
     )
     current = lobbying_donations.last_completed_year() + 1
     cutoff = date(current, 1, 1)
@@ -491,6 +491,41 @@ def test_current_receipts_use_only_compared_period_without_changing_public_order
     assert len(recipient["payments"]) == 3
     assert "record_number=3" in recipient["payments"][0]["path"]
     assert "tab=" not in recipient["payments"][0]["transaction_api"]
+    unknown = m.CampaignFinanceContributionRow(
+        snapshot_id=snapshot,
+        row_number=5,
+        year=None,
+        receipt_type="Contribution",
+        recipient_reg_num="17868",
+        contrib_reg_num="5013",
+        contrib_type="Lobbyist",
+        amount=15,
+        receipt_date=cutoff,
+    )
+    roster.add(unknown)
+    source.row_count += 1
+    assert (
+        lobbying_donations.annual_donations(roster, pair.lobbyist_snapshot_id).amounts
+        == {}
+    )
+    for scope in [
+        research.directory(roster, view="lobbyists", q="Cook")["rows"][0],
+        research.person_profile(roster, "5013")["contributions"],
+    ]:
+        assert scope["contributions"] is None
+        assert scope["contribution_status"] == "incomplete"
+        assert scope["recipient_count"] == 1
+    assert Decimal(read()["rows"][0]["contributions"]) == 175
+    assert (
+        Decimal(
+            research.person_profile(roster, "5013", current)["contributions"][
+                "contributions"
+            ]
+        )
+        == 175
+    )
+    roster.delete(unknown)
+    source.row_count -= 1
     unresolved = {
         "id": "earlier-year",
         "checked_at": datetime.now(UTC),
@@ -525,9 +560,16 @@ def test_current_receipts_use_only_compared_period_without_changing_public_order
         ]
         == "incomplete"
     )
+    assert (
+        research.directory(roster, view="lobbyists", q="Cook")["rows"][0][
+            "recipient_count"
+        ]
+        is None
+    )
     assert research.directory(roster, view="lobbyists")["partial_year"] == current
-    payments[1].receipt_date = date(current, 1, 2)
-    assert read()["rows"][0]["contribution_status"] == "incomplete"
+    for outside in [date(current - 1, 12, 31), date(current, 1, 2), None]:
+        payments[1].receipt_date = outside
+        assert read()["rows"][0]["contribution_status"] == "incomplete"
     payments[1].receipt_date = cutoff
     check.filings_snapshot_id = uuid4()
     assert read()["rows"][0]["contributions"] is None
@@ -537,7 +579,7 @@ def test_current_receipts_use_only_compared_period_without_changing_public_order
 
 
 def test_current_profile_only_returns_safe_fields_and_matching_report_dates(roster):
-    y = lobbying_donations.last_completed_year() + 1
+    y = 2026
     key = (y, "123")
     raw = dict(
         state="reported",
@@ -554,7 +596,7 @@ def test_current_profile_only_returns_safe_fields_and_matching_report_dates(rost
                             dict(
                                 record_number=i,
                                 amount="10",
-                                received_on=date(y, 1, i),
+                                received_on=date(y, 3, 31) if i == 1 else date(y, 4, 1),
                                 contrib_zip="99999",
                                 employer="private",
                             )
@@ -567,12 +609,24 @@ def test_current_profile_only_returns_safe_fields_and_matching_report_dates(rost
     )
     metadata = dict(state="reported", release_id="same")
     result = research._ranked(
-        raw, {key: None}, metadata, {key: ("https://example.org", date(y, 1, 1))}, y
+        raw, {key: None}, metadata, {key: ("https://example.org", date(y, 3, 31))}, y
     )
     assert result["contribution_status"] == "incomplete"
     first, second = result["recipients"][0]["payments"]
     assert first["filing_status"] == "interim_report" and not second["filing_url"]
     assert "employer" not in first and "contrib_zip" not in first
+    # A regular year-end statement covers both spring receipts. An unknown
+    # reporting period cannot supply a verified link, even with a late cutoff.
+    for day, expected in [
+        (date(y, 12, 31), "https://example.org"),
+        (date(y, 12, 30), None),
+    ]:
+        checked = research._ranked(
+            raw, {key: None}, metadata, {key: ("https://example.org", day)}, y
+        )
+        assert all(
+            p["filing_url"] == expected for p in checked["recipients"][0]["payments"]
+        )
     raw["evidence_id"] = "stale"
     assert not research._ranked(raw, {key: None}, metadata, {}, y)["recipients"]
 
@@ -621,7 +675,10 @@ def test_research_routes_check_access_and_protect_nested_file_links(
     from fastapi import FastAPI, Request
     from fastapi.testclient import TestClient
     from alethical.api.routers import finance_investigation_research as routes
-    from alethical.api.services.finance_reader_sources import ReaderSources
+    from alethical.api.services.finance_reader_sources import (
+        BOARD_DIRECTORY,
+        ReaderSources,
+    )
 
     root = "/finance/research/lobbying"
     app = FastAPI()
@@ -646,6 +703,17 @@ def test_research_routes_check_access_and_protect_nested_file_links(
                 "lobbyists": restricted,
                 "expenditures": "https://example.org/open",
             },
+            activity=[dict(sources=[dict(url=direct)])],
+            past_organizations=dict(rows=[dict(source_url=restricted)]),
+            campaign=dict(
+                accounts=[research._account("123", 2024, "owned", direct)],
+                related=[
+                    research._account(
+                        "456", 2024, "related_fund", dict(citations=[dict(url=direct)])
+                    )
+                ],
+                source=dict(source_url=restricted),
+            ),
             contributions=dict(
                 recipients=[
                     dict(
@@ -668,9 +736,15 @@ def test_research_routes_check_access_and_protect_nested_file_links(
         assert data["contributions"]["recipients"][0]["payments"] == [
             dict(filing_url=None, filing_status="restricted")
         ]
+        assert data["activity"][0]["sources"][0]["url"] == BOARD_DIRECTORY
+        assert data["past_organizations"]["rows"][0]["source_url"] == BOARD_DIRECTORY
+        assert data["campaign"]["accounts"][0]["proof"]["source_url"] == BOARD_DIRECTORY
+        assert restricted not in str(data) and direct not in str(data)
         app.dependency_overrides[routes.require_finance_read] = lambda: None
         data = client.get(root + "/lobbyists/5013").json()["data"]
         assert data["sources"]["lobbyists"] == restricted
+        assert data["campaign"]["accounts"][0]["proof"]["source_url"] == direct
+        assert data["past_organizations"]["rows"][0]["source_url"] == restricted
         assert (
             data["contributions"]["recipients"][0]["payments"][0]["filing_url"]
             == direct
