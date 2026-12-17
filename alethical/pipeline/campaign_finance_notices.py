@@ -49,10 +49,11 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
+from itertools import batched
 from typing import Any, Iterable, Optional
 
 import requests
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
 
 from alethical.db import models as schema
@@ -864,6 +865,7 @@ class NoticeRunReport:
     observed_years: list[int] = field(default_factory=list)
     source_page_sha256: Optional[str] = None
     listed: int = 0
+    repeated_links: int = 0
     new: int = 0
     already_held: int = 0
     changed: int = 0
@@ -910,6 +912,52 @@ def _apply_parsed(
     row.parse_error = "; ".join(errors) or None
 
 
+def _notice_key(row):
+    return (
+        row.registration_number,
+        row.filing_year,
+        row.notice_period,
+        row.special_election,
+        row.board_notice_id,
+    )
+
+
+def _listed_rows(db, items):
+    # Reselect under the shared writer, even if an older version is in the
+    # session. The amendment collector may have committed between batches.
+    model = schema.CampaignFinanceContributionNotice
+    return db.scalars(
+        select(model)
+        .where(tuple_(*_notice_key(model)).in_([_notice_key(item) for item in items]))
+        .execution_options(populate_existing=True)
+    )
+
+
+def _mark_held(row, notice, report, now, dry_run):
+    report.already_held += 1
+    if row.parse_error:
+        report.parse_failures.append(f"{notice.pdf_url}: held fields need review")
+    if not dry_run:
+        row.last_listed_at = now
+        row.committee_name_as_listed = notice.committee_name_as_listed
+
+
+def _missing_notices(db, listed, report, now, dry_run):
+    # Keep the outer collector lease. Share the inner writer for bounded
+    # metadata updates only. Never fetch a PDF under a batch's lock.
+    missing = []
+    for batch in batched(listed, 100):
+        with hold_notice_writer(db, dry_run=dry_run):
+            held = {_notice_key(row): row for row in _listed_rows(db, batch)}
+            for notice in batch:
+                row = held.get(_notice_key(notice))
+                if row is None or row.document_hash is None:
+                    missing.append(notice)
+                else:
+                    _mark_held(row, notice, report, now, dry_run)
+    return missing
+
+
 @synchronized_notice_writer
 def collect_notices(
     db: Session,
@@ -939,43 +987,39 @@ def collect_notices(
     page = page_body.decode("utf-8", errors="replace")
     listed, errors = parse_notice_list(page)
     report.page_errors.extend(errors)
+    # The Board repeats identical links on its live page. Count and fetch the
+    # underlying notice once. Different metadata for the same key needs review.
+    unique = list(dict.fromkeys(listed))
+    report.repeated_links = len(listed) - len(unique)
+    listed = unique
     report.listed = len(listed)
     report.observed_years = sorted({notice.filing_year for notice in listed})
     report.source_page_sha256 = hashlib.sha256(page_body).hexdigest()
     if report.page_errors:
         return report
 
-    held = {
-        (
-            n.registration_number,
-            n.filing_year,
-            n.notice_period,
-            n.special_election,
-            n.board_notice_id,
-        ): n
-        for n in db.scalars(select(schema.CampaignFinanceContributionNotice))
-    }
-    for notice in listed:
+    if len({_notice_key(n) for n in listed}) != len(listed):
+        report.page_errors.append("conflicting listings for one notice")
+        return report
+    if not listed and db.scalar(
+        select(schema.CampaignFinanceContributionNotice.id).limit(1)
+    ):
+        report.page_errors.append("empty list after earlier notices")
+        return report
+    pending = (
+        listed
+        if refresh_existing
+        else _missing_notices(db, listed, report, now, dry_run)
+    )
+    for notice in pending:
         with hold_notice_writer(db, dry_run=dry_run):
-            key = (
-                notice.registration_number,
-                notice.filing_year,
-                notice.notice_period,
-                notice.special_election,
-                notice.board_notice_id,
-            )
-            row = held.get(key)
-            if row is not None and not dry_run:
-                db.refresh(row)
+            row = _listed_rows(db, [notice]).one_or_none()
             if (
                 row is not None
                 and row.document_hash is not None
                 and not refresh_existing
             ):
-                report.already_held += 1
-                if not dry_run:
-                    row.last_listed_at = now
-                    row.committee_name_as_listed = notice.committee_name_as_listed
+                _mark_held(row, notice, report, now, dry_run)
                 continue
             body, failure = fetch_pdf(
                 http,
@@ -992,10 +1036,7 @@ def collect_notices(
                 row is not None
                 and row.document_hash == hashlib.sha256(body).hexdigest()
             ):
-                report.already_held += 1
-                if not dry_run:
-                    row.last_listed_at = now
-                    row.committee_name_as_listed = notice.committee_name_as_listed
+                _mark_held(row, notice, report, now, dry_run)
                 continue
             parsed = parse_notice_text(pdf_text(body))
             if parsed.errors:
@@ -1034,6 +1075,8 @@ def collect_notices(
             row.fetched_at = now
             notice_commit(db)
 
+    if report.ok and report.already_held + report.new + report.changed != report.listed:
+        report.page_errors.append("unaccounted notice links")
     if not dry_run and report.ok:
         years = sorted(
             {n.filing_year for n in listed}

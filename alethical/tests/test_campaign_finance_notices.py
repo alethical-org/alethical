@@ -1303,3 +1303,107 @@ def test_missing_statement_recheck_distinguishes_an_older_retained_copy(
     db.refresh(missing)
     db.refresh(retained)
     assert missing.document_hash is None and retained.document_hash == "a" * 64
+
+
+def test_held_notices_share_a_fenced_write_and_keep_unread_fields_visible(
+    db, monkeypatch
+):
+    from sqlalchemy import event
+
+    _, store = _collect(db, monkeypatch, RESTORE_TEXTS)
+    notice = models.CampaignFinanceContributionNotice
+    row = db.scalar(select(notice).where(notice.registration_number == RESTORE_SANITY))
+    row.parse_error = "missing required field"
+    db.commit()
+    calls = []
+    engine = db.get_bind()
+
+    def count_writers(conn, cursor, statement, parameters, context, executemany):
+        if (
+            "INSERT INTO cf_refresh_state" in statement
+            and "notice_statement_writer" in str(parameters)
+        ):
+            calls.append(1)
+
+    event.listen(engine, "before_cursor_execute", count_writers)
+    try:
+        page = NOTICE_PAGE.replace("Restore Sanity - 41412", "New spelling")
+        monkeypatch.setattr(notices, "fetch_pdf", lambda *a: pytest.fail("unchanged"))
+        result = notices.collect_notices(
+            db, None, store, dry_run=False, page_body=page.encode()
+        )
+    finally:
+        event.remove(engine, "before_cursor_execute", count_writers)
+    assert len(calls) == 1
+    assert result.already_held == 3 and len(result.parse_failures) == 1
+    assert row.committee_name_as_listed == "New spelling"
+    assert row.parse_error == "missing required field"
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        "<h2>Candidate Committee</h2>",
+        NOTICE_PAGE.replace("260806_140546_N1", "260806_140546").replace(
+            "08/06/2026", "08/07/2026", 1
+        ),
+    ],
+)
+def test_suspicious_notice_list_cannot_replace_complete_copy(db, monkeypatch, page):
+    _, store = _collect(db, monkeypatch, RESTORE_TEXTS)
+    before = service.latest_notice_copy(db)
+    assert before is not None
+    report = notices.collect_notices(
+        db, None, store, dry_run=False, page_body=page.encode()
+    )
+    assert report.page_errors
+    assert service.latest_notice_copy(db) is before
+
+
+def test_identical_repeated_link_is_one_notice_across_retries(db, monkeypatch):
+    page = NOTICE_PAGE.replace("260806_140546_N1", "260806_140546")
+    first, store = _collect(db, monkeypatch, RESTORE_TEXTS, page=page)
+    assert first.ok and first.new == 2 and len(store.objects) == 2
+    second = notices.collect_notices(
+        db, None, store, dry_run=False, page_body=page.encode()
+    )
+    assert second.ok and second.new == 0 and second.already_held == 2
+    copy = service.latest_notice_copy(db)
+    assert second.repeated_links == 1 and copy is not None and copy.notice_count == 2
+
+
+def test_failed_new_notice_after_held_batch_retries_without_advancing_copy(
+    db, monkeypatch
+):
+    from alethical.pipeline import notice_collection_lock as lock
+
+    _, store = _collect(db, monkeypatch, RESTORE_TEXTS)
+    before = service.latest_notice_copy(db)
+    assert before is not None
+    page = NOTICE_PAGE.replace(
+        "</dl></div></div>",
+        next(
+            line for line in NOTICE_PAGE.splitlines() if "260806_140546_N1" in line
+        ).replace("260806_140546_N1", "260806_140546_N2")
+        + "</dl></div></div>",
+    )
+    calls = []
+
+    def fail(*args):
+        calls.append(args[-1])
+        return None, "missing"
+
+    monkeypatch.setattr(notices, "fetch_pdf", fail)
+    report = notices.collect_notices(
+        db, None, store, dry_run=False, page_body=page.encode()
+    )
+    assert not report.ok and len(calls) == 1 and report.already_held == 3
+    assert service.latest_notice_copy(db) is before
+    assert not db.info[lock.INFO_KEY]
+    monkeypatch.setattr(notices, "fetch_pdf", lambda *a: (b"recovered", None))
+    monkeypatch.setattr(notices, "pdf_text", lambda *a: BOARD_LAYOUT)
+    report = notices.collect_notices(
+        db, None, store, dry_run=False, page_body=page.encode()
+    )
+    assert report.ok and report.new == 1 and report.already_held == 3
+    assert service.latest_notice_copy(db) is not before

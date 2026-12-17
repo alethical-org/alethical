@@ -253,3 +253,82 @@ def test_donor_review_key_ignores_check_times_but_keeps_source_meaning():
     changes.append(changed)
     for changed in changes:
         assert preparation.finding_key(first) != preparation.finding_key(changed)
+
+
+def test_prepare_large_private_archive_below_object_limit(tmp_path):
+    import os
+    from pathlib import Path
+
+    class Limited(Store):
+        def put_and_verify(self, key, path, expected):
+            if Path(path).stat().st_size > 7 * 1024**2:
+                raise ValueError("EntityTooLarge")
+            super().put_and_verify(key, path, expected)
+
+    (tmp_path / "source.bin").write_bytes(os.urandom(8 * 1024**2))
+    store = Limited()
+    receipt = preparation.retain_candidate(
+        store,
+        tmp_path,
+        {
+            "release_id": "r",
+            "filings_snapshot_id": "f",
+            "years": [2025],
+            "recipients": [],
+        },
+    )
+    assert receipt["approved"] is False
+    assert receipt["object_key"].endswith(".json")
+    assert len(store.objects) == 3
+
+
+def test_failed_private_save_has_no_receipt_or_provider_detail(
+    tmp_path, monkeypatch, capsys
+):
+    from scripts import prepare_lobbyist_donor_evidence as command
+    from scripts.report_source_refresh_health import packet
+    from unittest.mock import MagicMock
+
+    class Broken(Store):
+        def put_and_verify(self, key, path, expected):
+            raise RuntimeError("private path and object metadata")
+
+    def prepare(*args):
+        return preparation.retain_candidate(
+            Broken(),
+            tmp_path,
+            {
+                "release_id": "r",
+                "filings_snapshot_id": "f",
+                "years": [2025],
+                "recipients": [],
+            },
+        )
+
+    monkeypatch.setattr(command.sys, "argv", ["prepare"])
+    for name in (
+        "create_engine",
+        "database_url_for_target",
+        "Session",
+        "raw_file_store_from_env",
+    ):
+        monkeypatch.setattr(command, name, MagicMock())
+    monkeypatch.setattr(command, "prepare_candidate", prepare)
+    assert command.main() == 1
+    captured = capsys.readouterr()
+    finding = json.loads(captured.out)
+    assert "object_key" not in finding
+    body = packet(
+        [
+            dict(
+                name="donor-proof-preparation",
+                status="failed",
+                overdue=False,
+                running=False,
+                source="https://cfb.mn.gov/",
+                finding=finding,
+            )
+        ]
+    )[0]
+    assert "private archive" in body and "ready for review" not in body
+    assert "private path" not in body + captured.out + captured.err

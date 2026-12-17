@@ -19,7 +19,10 @@ if str(ROOT) not in sys.path:
 from sqlalchemy import create_engine  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 from alethical.db.session import database_url_for_target, NO_PREPARED_STATEMENTS  # noqa: E402
-from alethical.pipeline.lobbyist_evidence_preparation import prepare_candidate  # noqa: E402
+from alethical.pipeline.lobbyist_evidence_preparation import (  # noqa: E402
+    ArchiveSaveError,
+    prepare_candidate,
+)
 from alethical.pipeline.raw_file_store import raw_file_store_from_env  # noqa: E402
 
 
@@ -32,7 +35,24 @@ def main() -> int:
         database_url_for_target(args.target), connect_args=NO_PREPARED_STATEMENTS
     )
     with Session(engine) as db:
-        result = prepare_candidate(db, raw_file_store_from_env(), args.years)
+        try:
+            result = prepare_candidate(db, raw_file_store_from_env(), args.years)
+        except ArchiveSaveError:
+            print(
+                json.dumps(
+                    {
+                        "status": "failed",
+                        "finding_key": "archive-save-failed",
+                        "stages": [
+                            {
+                                "stage": "private archive",
+                                "failed_checks": ["save and verification"],
+                            }
+                        ],
+                    }
+                )
+            )
+            return 1
     print(json.dumps(result, sort_keys=True))
     # Prepared evidence always waits for the separate human-review publication gate.
     return 2
