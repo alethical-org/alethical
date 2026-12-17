@@ -110,6 +110,10 @@ def test_rank_only_verified_but_show_documented_rows_and_years(roster, giving_so
     assert second["id"] == "444" and second["contributions"] is None
     assert Decimal(second["partial_contributions"]) == 100010
     assert second["recipient_count"] is None
+    recorded = dict(order, sort="documented")
+    assert research.directory(roster, **recorded)["rows"][0] == second
+    assert research.directory(roster, **recorded, offset=1)["rows"][0] == first
+    assert research.directory(roster, **recorded, year=2023)["rows"][0]["id"] == "444"
     assert research.directory(roster, view="lobbyists")["rows"][0]["id"] == "444"
     detail = research.person_profile(roster, "444", 2024)["contributions"]
     assert detail["contributions"] is None
@@ -125,6 +129,12 @@ def test_rank_only_verified_but_show_documented_rows_and_years(roster, giving_so
     assert len(recipient["payments"]) == 4
     assert all(p["year"] == 2024 for p in recipient["payments"])
 
+    cross = research.person_profile(roster, "444", 2023)["contributions"]["recipients"]
+    assert [r["registration_number"] for r in cross] == ["34", "33"]
+    excluded = [
+        p["amount"] for r in cross for p in r["payments"] if p.get("excluded_date")
+    ]
+    assert list(map(Decimal, excluded)) == [99]
     # A profile query cannot return another lobbyist's evidence or amounts.
     pair = lobbying.published_pair(roster)
     gifts = giving.annual_donations(
@@ -453,3 +463,24 @@ def test_legacy_completed_year_preserves_source_year_for_prior_dated_receipt(
     assert (
         research.directory(roster, view="lobbyists")["finance"]["eligible_count"] == 0
     )
+
+
+def test_documented_order_compares_cents_before_formatting_and_never_guesses_zero():
+    entries = [
+        (None, None),
+        (None, "-7"),
+        (None, "0"),
+        ("0.01", None),
+        (None, "0.99"),
+        ("0", None),
+        ("-2", None),
+    ]
+    assert sorted(entries, key=lambda pair: giving.documented_order(*pair)) == [
+        (None, "0.99"),
+        ("0.01", None),
+        ("0", None),
+        (None, "0"),
+        ("-2", None),
+        (None, "-7"),
+        (None, None),
+    ]

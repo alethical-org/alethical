@@ -428,6 +428,13 @@ describe('lobbyist donations', () => {
       'a[href="/money/committees/abeler-jim-senate-committee-17868?year=2025"]',
     );
     expect(abelerLink).not.toBeNull();
+    const source = [...page.querySelectorAll('a')].find((link) =>
+      link.textContent?.includes("View the Board's campaign contribution file"),
+    );
+    for (const link of [abelerLink!, source!]) {
+      expect(getComputedStyle(link).maxWidth).toBe('100%');
+      expect(link.querySelector('[data-testid="link-arrow"]')).not.toBeNull();
+    }
     const abelerBlock = abelerLink!.closest('[role="listitem"]')!;
     expect(abelerBlock.textContent).toContain('$400');
     expect(abelerBlock.textContent).not.toContain('$200');

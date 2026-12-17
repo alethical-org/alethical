@@ -1334,7 +1334,7 @@ export function Pagination({
         style={[
           styles.pageLabel,
           variant === 'lobbying' && styles.lobbyingPaginationText,
-          lobbying && isMobile && styles.lobbyingPaginationPhoneText,
+          lobbying && isMobile && styles.lobbyingPageLabelPhone,
         ]}
         accessibilityLiveRegion="polite"
       >
@@ -1368,7 +1368,8 @@ function PageButton({
   href?: string;
   variant?: 'lobbying';
 }) {
-  const { isMobile } = useResponsive();
+  const { isMobile, width } = useResponsive();
+  const compact = variant === 'lobbying' && isMobile && width < 375;
   const [hovered, hover] = useHover();
   const color = disabled
     ? variant === 'lobbying'
@@ -1390,6 +1391,7 @@ function PageButton({
       style={[
         styles.pageBtn,
         direction === 'prev' ? styles.pageBtnPrev : styles.pageBtnNext,
+        compact && (direction === 'prev' ? styles.lobbyingPrevNarrow : styles.lobbyingNextNarrow),
         disabled ? styles.pageBtnDisabled : hovered && styles.pageBtnHover,
       ]}
     >
@@ -2057,6 +2059,11 @@ const styles = StyleSheet.create({
   // Both directions keep a 44px target at 320 rather than squeezing the label.
   lobbyingPaginationPhone: { justifyContent: 'space-between', gap: 8, flexWrap: 'nowrap' },
   lobbyingPaginationPhoneText: { fontSize: 14 },
+  lobbyingPageLabelPhone: { fontSize: 14, flexShrink: 1, textAlign: 'center' },
+  // The default buttons use 82px of side padding alone. Keep the 3px optical
+  // offset around each chevron without forcing the page count off a 320px screen.
+  lobbyingPrevNarrow: { paddingLeft: 5, paddingRight: 8, gap: 4 },
+  lobbyingNextNarrow: { paddingLeft: 8, paddingRight: 5, gap: 4 },
   pageLabel: {
     fontFamily: t.typography.ui,
     fontSize: t.fontSizes.small,

@@ -165,7 +165,7 @@ export function LobbyingChoiceMenu({
       } else if (printable) {
         event.preventDefault();
         const match = matchTyped(key);
-        if (match) onChange(match);
+        if (match !== undefined) onChange(match);
       }
       return;
     }
@@ -203,7 +203,7 @@ export function LobbyingChoiceMenu({
       event.preventDefault();
       setByKeyboard(true);
       const match = matchTyped(key);
-      if (match) setActive(match);
+      if (match !== undefined) setActive(match);
     }
   };
 

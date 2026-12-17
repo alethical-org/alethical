@@ -13,7 +13,7 @@ export function lobbyingSpendingSort(value: unknown): LobbyingSpendingSort {
   return value === 'spending_desc' || value === 'spending_asc' ? value : 'name';
 }
 
-export type LobbyingDonationSort = 'name' | 'donations_desc' | 'donations_asc';
+export type LobbyingDonationSort = 'name' | 'donations_desc' | 'donations_asc' | 'documented';
 
 /**
  * The order the lobbyist directory opens in, and the one value left out of both the
@@ -23,7 +23,10 @@ export type LobbyingDonationSort = 'name' | 'donations_desc' | 'donations_asc';
 export const LOBBYING_DEFAULT_DONATION_SORT: LobbyingDonationSort = 'donations_desc';
 
 export function lobbyingDonationSort(value: unknown): LobbyingDonationSort {
-  return value === 'name' || value === 'donations_desc' || value === 'donations_asc'
+  return value === 'name' ||
+    value === 'donations_desc' ||
+    value === 'donations_asc' ||
+    value === 'documented'
     ? value
     : LOBBYING_DEFAULT_DONATION_SORT;
 }
@@ -145,6 +148,7 @@ export interface LobbyingAssociation {
 }
 
 export interface LobbyingContributionPayment {
+  excluded_date?: boolean | null;
   identity_basis?: 'official_report' | 'source_registration_number';
   record_number: number;
   contributor_name: string | null;
@@ -215,7 +219,8 @@ export interface LobbyingListPage extends LobbyingSourceStamp {
   limit: number;
   offset: number;
   q: string;
-  matched_on: 'substring_of_the_filed_name' | 'name_or_registration_number';
+  matched_on:
+    'substring_of_the_filed_name' | 'words_in_the_filed_name' | 'name_or_registration_number';
   total: number | null;
   has_more: boolean;
 }
@@ -269,4 +274,5 @@ export interface LobbyingDirectoryDonations {
   copied_at: string | null;
   source_url: string | null;
   eligible_count: number | null;
+  partial_count?: number | null;
 }

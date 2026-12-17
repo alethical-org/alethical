@@ -40,7 +40,7 @@ def sitemap(db: Session = Depends(get_db)):
 def principals(
     limit: int = Query(default=50, ge=1, le=lobbying.MAX_LIST_ROWS),
     offset: int = Query(default=0, ge=0),
-    q: str = Query(default="", max_length=200),
+    q: str = Query(default="", max_length=200, pattern=r"^[^\x00]*$"),
     year: int | None = Query(default=None, ge=2009, le=2100),
     scope: Literal["all"] | None = None,
     sort: Literal["name", "spending_desc", "spending_asc"] = "name",
@@ -66,14 +66,18 @@ def principals(
 def lobbyists(
     limit: int = Query(default=50, ge=1, le=lobbying.MAX_LIST_ROWS),
     offset: int = Query(default=0, ge=0),
-    q: str = Query(default="", max_length=200),
+    q: str = Query(default="", max_length=200, pattern=r"^[^\x00]*$"),
     year: int | None = Query(default=None, ge=2015),
     scope: Literal["filing"] | None = None,
     # The directory opens on the dollar order, so the served default matches what a
     # reader sees at the bare address and neither side has to spell it out.
-    sort: Literal["name", "donations_desc", "donations_asc"] = "donations_desc",
+    sort: Literal[
+        "name", "donations_desc", "donations_asc", "documented"
+    ] = "donations_desc",
     db: Session = Depends(get_db),
 ):
+    if sort == "documented" and not scope:
+        raise HTTPException(422, "Documented amounts require filing scope.")
     if scope and year is not None and year > last_completed_year() + 1:
         raise HTTPException(
             status_code=422, detail="Choose a current or earlier filing year."

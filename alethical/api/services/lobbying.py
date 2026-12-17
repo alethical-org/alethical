@@ -8,6 +8,7 @@ fields out.
 from __future__ import annotations
 
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -20,10 +21,7 @@ from sqlalchemy import String, and_, case, cast, func, or_, select, union_all
 from sqlalchemy.orm import Session
 
 from alethical.api.services import lobbying_donations
-from alethical.api.services.campaign_finance_register import (
-    name_contains,
-    name_words_contain,
-)
+from alethical.api.services.campaign_finance_register import name_words_contain
 from alethical.api.services.committee_finance import current_release
 from alethical.api.services.lobbying_donations import annual_donations
 from alethical.db import models as schema
@@ -294,6 +292,20 @@ def client_filters(entity_id, client_type, industry):
     return filters
 
 
+def principal_name_match(column, query):
+    """Look within one filed name. Allow the same state abbreviation as Research."""
+    match = name_words_contain(column, query)
+    expanded = re.sub(r"\bmn\b", "Minnesota", query, flags=re.I)
+    if expanded != query:
+        match = or_(match, name_words_contain(column, expanded))
+    short = re.sub(r"\bminnesota\b", "MN", query, flags=re.I)
+    if short != query:
+        # Only a standalone MN means Minnesota. Alumni contains those letters.
+        has_mn = func.lower(column).regexp_match(r"(^|[^a-z0-9_])mn([^a-z0-9_]|$)")
+        match = or_(match, and_(has_mn, name_words_contain(column, short)))
+    return match
+
+
 def principal_search_page(db, pair, *, query, name_match, limit):
     """Record lookup displays the latest year and source link, without yearly amounts."""
     if pair is None:
@@ -304,7 +316,7 @@ def principal_search_page(db, pair, *, query, name_match, limit):
             "has_more": False,
         }
     names = _principal_names(pair)
-    match = (name_match or name_contains)(names.c.name, query.strip())
+    match = (name_match or principal_name_match)(names.c.name, query.strip())
     rows = db.execute(
         select(
             names,
@@ -404,6 +416,8 @@ def principals_page(
         "q": query,
         "matched_on": "name_and_likely_spellings"
         if name_match
+        else "words_in_the_filed_name"
+        if query.strip()
         else "substring_of_the_filed_name",
         "year": year,
         "sort": sort,
@@ -450,7 +464,7 @@ def principals_page(
         else ()
     )
     where = (
-        ((name_match or name_contains)(names.c.name, query.strip()),)
+        ((name_match or principal_name_match)(names.c.name, query.strip()),)
         if query.strip()
         else ()
     )
@@ -554,12 +568,14 @@ def registration_query(value):
     )
 
 
-def _lobbyist_names(pair, query, name_match, prefer_direct, *, include_number=False):
+def _lobbyist_names(
+    pair, query, name_match, prefer_direct, *, include_number=False, include_counts=True
+):
     lobbyist = schema.LobbyistRow
     association = schema.LobbyistAssociation
     where = [lobbyist.snapshot_id == pair.lobbyist_snapshot_id]
     if query.strip():
-        match = (name_match or name_contains)(lobbyist.name, query.strip())
+        match = (name_match or name_words_contain)(lobbyist.name, query.strip())
         number = registration_query(query)
         if include_number and number:
             match = or_(match, func.ltrim(lobbyist.registration_number, "0") == number)
@@ -577,7 +593,7 @@ def _lobbyist_names(pair, query, name_match, prefer_direct, *, include_number=Fa
             lobbyist.registration_number,
             lobbyist.name,
             lobbyist.formatted_name,
-            counts.label("principal_count"),
+            *((counts.label("principal_count"),) if include_counts else ()),
         )
         .where(*where)
         .order_by(
@@ -596,7 +612,9 @@ def lobbyist_search_page(db, pair, *, query, limit, name_match=None):
     """Name search needs affiliations and the total, even when the page fills."""
     if pair is None:
         return {"state": UNAVAILABLE, "lobbyists": [], "total": None, "has_more": False}
-    names = _lobbyist_names(pair, query, name_match, bool(name_match))
+    names = _lobbyist_names(
+        pair, query, name_match, bool(name_match), include_number=True
+    )
     rows = (
         db.execute(names.add_columns(func.count().over().label("total")).limit(limit))
         .mappings()
@@ -631,6 +649,8 @@ def lobbyists_page(
         "q": query,
         "matched_on": "name_and_likely_spellings"
         if name_match
+        else "words_in_the_filed_name"
+        if query.strip()
         else "substring_of_the_filed_name",
         "sort": sort,
         "requested_year": year,
@@ -671,7 +691,12 @@ def lobbyists_page(
     # set, never just the current page. Source names and numbers break amount ties.
     rows = db.execute(
         _lobbyist_names(
-            pair, query, name_match, prefer_direct, include_number=filing_scope
+            pair,
+            query,
+            name_match,
+            prefer_direct,
+            include_number=filing_scope,
+            include_counts=False,
         )
     ).all()
     total = len(rows)
@@ -709,7 +734,13 @@ def lobbyists_page(
                 ),
             }
         )
-    if sort in {"donations_desc", "donations_asc"}:
+    if sort == "documented" and filing_scope:
+        people.sort(
+            key=lambda person: lobbying_donations.documented_order(
+                person["donation_amount"], person["partial_contributions"]
+            )
+        )
+    elif sort in {"donations_desc", "donations_asc"}:
         # Python's stable sort retains the database's name/registration ordering.
         people.sort(
             key=lambda person: (
@@ -721,6 +752,27 @@ def lobbyists_page(
         )
     eligible = sum(person["donation_state"] == REPORTED for person in people)
     page = people[offset : offset + limit]
+    # Affiliation counts do not affect ordering. Read only visible registrations
+    # in one grouped query instead of a correlated count for every roster name.
+    if page:
+        association = schema.LobbyistAssociation
+        counts = dict(
+            db.execute(
+                select(
+                    association.registration_number,
+                    func.count(func.distinct(association.entity_id)),
+                )
+                .where(
+                    association.snapshot_id == pair.lobbyist_snapshot_id,
+                    association.registration_number.in_(
+                        [p["registration_number"] for p in page]
+                    ),
+                )
+                .group_by(association.registration_number)
+            ).all()
+        )
+        for person in page:
+            person["principal_count"] = counts.get(person["registration_number"], 0)
     return {
         **base,
         "state": REPORTED if total else NOT_REPORTED,
@@ -731,7 +783,14 @@ def lobbyists_page(
             "year": selected_year,
             "eligible_count": eligible if available else None,
             **(
-                {"current_year": lobbying_donations.last_completed_year() + 1}
+                {
+                    "current_year": lobbying_donations.last_completed_year() + 1,
+                    "partial_count": sum(
+                        p["partial_contributions"] is not None for p in people
+                    )
+                    if available
+                    else None,
+                }
                 if filing_scope
                 else {}
             ),
@@ -1112,6 +1171,7 @@ def _contributions(
                 )
             register[entry.registration_number] = info
     years: dict[int | None, dict] = {}
+    today = lobbying_donations.local_date()
     for item in rows:
         year = years.setdefault(
             item.year, {"year": item.year, "payment_count": 0, "committees": {}}
@@ -1140,6 +1200,16 @@ def _contributions(
                 "employer": None if show_partial else item.contrib_employer_name,
                 "amount": str(item.amount) if item.amount is not None else None,
                 "received_on": item.receipt_date,
+                **(
+                    {"excluded_date": True}
+                    if show_partial
+                    and item.receipt_date
+                    and item.year is not None
+                    and (
+                        item.receipt_date.year != item.year or item.receipt_date > today
+                    )
+                    else {}
+                ),
                 "in_kind": item.in_kind,
                 "in_kind_description": item.in_kind_descr,
                 "identity_basis": "official_report"
@@ -1315,7 +1385,9 @@ def lobbyist_filing_profile(
         group["committees"].sort(
             key=lambda c: (
                 c["contributions"] is None,
-                -Decimal(c["contributions"] or "0"),
+                *lobbying_donations.documented_order(
+                    c["contributions"], c["partial_contributions"]
+                ),
                 c["name"] or "",
                 c["registration_number"] or "",
             )

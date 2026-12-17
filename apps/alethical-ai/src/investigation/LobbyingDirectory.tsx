@@ -123,11 +123,13 @@ export function LobbyingDirectory() {
       ? state.year
       : '';
   const sort =
-    state.sort === 'most' || state.sort === 'contributions'
-      ? 'contributions'
-      : associations && state.sort === 'spending'
-        ? 'spending'
-        : 'name';
+    people && state.sort === 'documented'
+      ? 'documented'
+      : state.sort === 'most' || state.sort === 'contributions'
+        ? 'contributions'
+        : associations && state.sort === 'spending'
+          ? 'spending'
+          : 'name';
   const status = ['reported-spending', 'spending'].includes(state.tab)
     ? 'reported'
     : state.reporting_status;
@@ -267,6 +269,7 @@ export function LobbyingDirectory() {
                 <option value="contributions">
                   {people ? 'Most contributed' : 'Campaign contributions'}
                 </option>
+                {people && <option value="documented">Most documented</option>}
               </select>
             </label>
             {associations && (
@@ -336,12 +339,21 @@ export function LobbyingDirectory() {
                   <h3 className="lb-giving-heading">
                     Personal contributions · {selectedYear || 'All years' + range}
                   </h3>
+                  {sort === 'documented' && data.finance?.state !== 'unavailable' && (
+                    <p className="lb-ranking-note">
+                      {data.finance?.eligible_count != null &&
+                        data.finance.partial_count != null &&
+                        `${(data.finance.eligible_count + data.finance.partial_count).toLocaleString('en-US')} of ${data.total.toLocaleString('en-US')} with amounts · ${data.finance.eligible_count.toLocaleString('en-US')} verified · ${data.finance.partial_count.toLocaleString('en-US')} partial. `}
+                      Partial amounts include only available records.
+                    </p>
+                  )}
                   {sort === 'contributions' && data.finance?.state !== 'unavailable' && (
                     <p className="lb-ranking-note">
                       {data.finance?.eligible_count != null
                         ? `${data.finance.eligible_count.toLocaleString('en-US')} of ${data.total.toLocaleString('en-US')} ranked by verified total.`
                         : 'Verified totals first.'}
-                      {data.finance?.partial_count !== 0 && ' Partial amounts are unranked.'}
+                      {data.finance?.partial_count !== 0 &&
+                        ' Partial amounts are unranked. Choose Most documented to include them.'}
                     </p>
                   )}
                 </>

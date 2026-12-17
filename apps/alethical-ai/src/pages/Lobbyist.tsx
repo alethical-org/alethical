@@ -453,7 +453,7 @@ type RankedProfile = Omit<LobbyingLobbyist, 'contributions' | 'principals'> & {
       payments: Array<
         Pick<
           LobbyingContributionPayment,
-          'record_number' | 'amount' | 'received_on' | 'in_kind' | 'identity_basis'
+          'record_number' | 'amount' | 'received_on' | 'in_kind' | 'identity_basis' | 'excluded_date'
         > & {
           year: number;
           filing_url: string | null;
@@ -605,6 +605,11 @@ function RankedDonations({
                               {Number(payment.amount) < 0 ? 'Refund' : paymentKind(payment)} ·
                               Filing year {payment.year}
                             </span>
+                            {payment.excluded_date && (
+                              <span className="lbl-pay-note">
+                                Excluded from subtotal · Date outside reporting period
+                              </span>
+                            )}
                             {payment.identity_basis === 'official_report' && (
                               <span className="lbl-pay-note">{COPY.reportIdentityNote}</span>
                             )}

@@ -105,7 +105,7 @@ def lobbying_directory(
     ] = "overview",
     q: str = Query("", max_length=200, pattern=r"^[^\x00]*$"),
     year: SpendingYear | None = Query(None),
-    sort: Literal["name", "contributions", "spending"] = "name",
+    sort: Literal["name", "contributions", "spending", "documented"] = "name",
     client_type: str = Query("", max_length=80),
     industry: str = Query("", max_length=100),
     reporting_status: Literal["", "reported", "missing"] = "",

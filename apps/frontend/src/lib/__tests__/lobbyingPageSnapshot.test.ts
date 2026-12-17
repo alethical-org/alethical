@@ -134,11 +134,11 @@ describe('lobbying before the app starts', () => {
     );
     const at = (text: string) => page.body.findIndex((line) => line.startsWith(text));
     expect(at('Lobbyist registration list copied')).toBeGreaterThan(-1);
-    expect(at('Each amount adds the campaign contribution records')).toBeGreaterThan(
+    expect(at('Most contributed and Least contributed rank verified totals')).toBeGreaterThan(
       at('Showing 51–100 of 1,665 registered lobbyists'),
     );
     expect(at('Campaign contribution file copied Sep 1, 2026')).toBeGreaterThan(
-      at('Each amount adds the campaign contribution records'),
+      at('Most contributed and Least contributed rank verified totals'),
     );
     expect(page.body).toContain(
       '2025 campaign contribution amounts are available for 136 of the 1,665 lobbyists in these results',

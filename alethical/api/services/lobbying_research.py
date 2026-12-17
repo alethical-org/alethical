@@ -18,6 +18,7 @@ from alethical.api.services import (
     lobbying_registration_history,
     lobbying_spending,
 )
+from alethical.api.services.campaign_finance_register import name_words_contain
 from alethical.api.services.finance_name_matching import direct_text
 from alethical.db import models as m
 from alethical.pipeline.campaign_finance_filing_calendars import (
@@ -58,19 +59,11 @@ def overview_names(pair, q):
     """Shared by saved Research queries and the live directory. IDs are namespaced."""
     p, a = m.LobbyistRow, m.LobbyistAssociation
     names = lobbying._principal_names(pair).c
-    terms = {
-        q,
-        re.sub(r"\bmn\b", "Minnesota", q, flags=re.I),
-        re.sub(r"\bminnesota\b", "MN", q, flags=re.I),
-    }
-
-    def matches(*cols):
-        return or_(
-            *(col.icontains(term, autoescape=True) for term in terms for col in cols)
-        )
-
     registration = lobbying.registration_query(q)
-    person_match = matches(p.name, p.formatted_name, p.registration_number)
+    person_match = or_(
+        name_words_contain(p.name, q),
+        name_words_contain(p.formatted_name, q),
+    )
     if registration:
         person_match = or_(
             person_match, func.ltrim(p.registration_number, "0") == registration
@@ -87,7 +80,8 @@ def overview_names(pair, q):
         person_match,
     )
     aliases = select(cast(a.entity_id, String)).where(
-        a.snapshot_id == pair.lobbyist_snapshot_id, matches(a.principal_name)
+        a.snapshot_id == pair.lobbyist_snapshot_id,
+        lobbying.principal_name_match(a.principal_name, q),
     )
     associations = select(
         literal("association-") + names.entity_id,
@@ -101,7 +95,11 @@ def overview_names(pair, q):
         ),
     ).where(
         names.entity_id.regexp_match("^[0-9]+$"),
-        or_(matches(names.name, names.entity_id), names.entity_id.in_(aliases)),
+        or_(
+            lobbying.principal_name_match(names.name, q),
+            names.entity_id.icontains(q, autoescape=True),
+            names.entity_id.in_(aliases),
+        ),
     )
     return people.union_all(associations)
 
@@ -208,7 +206,9 @@ def directory(
     offset=0,
 ):
     if (
-        sort == "spending"
+        sort == "documented"
+        and view != "lobbyists"
+        or sort == "spending"
         and view != "associations"
         or sort == "contributions"
         and view not in {"associations", "lobbyists"}
@@ -231,13 +231,19 @@ def directory(
     rows = []
     if view == "overview":
         result = overview_names(pair, q).subquery()
-        total = db.scalar(select(func.count()).select_from(result))
-        page = db.execute(
-            select(result)
-            .order_by(result.c.title, result.c.key)
-            .limit(limit)
-            .offset(offset)
-        ).mappings()
+        page = (
+            db.execute(
+                select(result, func.count().over().label("total"))
+                .order_by(result.c.title, result.c.key)
+                .limit(limit)
+                .offset(offset)
+            )
+            .mappings()
+            .all()
+        )
+        total = page[0]["total"] if page else 0
+        if offset and not page:
+            total = db.scalar(select(func.count()).select_from(result))
         return dict(
             **data,
             year=year,
@@ -305,18 +311,16 @@ def directory(
             ).where(a.snapshot_id == pair.lobbyist_snapshot_id)
         ).all()
         aliases = defaultdict(set)
+        registration = lobbying.registration_query(q)
         for r in register:
             key = str(r.entity_id)
             aliases[key].add(r.principal_name)
             if view == "registrations":
                 person = people[r.registration_number]
-                if _matches(
-                    q,
-                    person.name,
-                    person.formatted_name,
-                    r.principal_name,
-                    key,
-                    r.registration_number,
+                if (
+                    registration and r.registration_number.lstrip("0") == registration
+                ) or _matches(
+                    q, person.name, person.formatted_name, r.principal_name, key
                 ):
                     rows.append(
                         dict(
@@ -381,6 +385,14 @@ def directory(
                 rows.append(row)
 
     def order(row):
+        if sort == "documented":
+            return (
+                *lobbying_donations.documented_order(
+                    row["contributions"], row["partial_contributions"]
+                ),
+                (row["name"] or "").casefold(),
+                row["id"],
+            )
         value = row.get(sort) if sort != "name" else None
         return (
             value is None,
@@ -563,6 +575,7 @@ def _ranked(raw, groups, metadata, filings, year, documented=None):
                                 "record_number",
                                 "amount",
                                 "received_on",
+                                "excluded_date",
                                 "in_kind",
                                 "identity_basis",
                             )
@@ -619,8 +632,7 @@ def _ranked(raw, groups, metadata, filings, year, documented=None):
         recipients.values(),
         key=lambda r: (
             r["amount"] is None,
-            -Decimal(r["amount"] or "0"),
-            r["partial_amount"] is None,
+            *lobbying_donations.documented_order(r["amount"], r["partial_amount"]),
             (r["name"] or "").casefold(),
             r["registration_number"],
         ),
