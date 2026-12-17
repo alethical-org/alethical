@@ -2079,7 +2079,7 @@ Sort by filing date or committee across the whole result list. The period end
 is the last day the report covers. Filed is the date the Board received it.
 A missing date stays unknown. A scheduled report with no filing stays off the list.
 
-Open a report name to see that edition on the committee page. Some reports
+For 2015 through the current year, open a report name to see that edition on the committee page. Older entries keep their dates and sources. Some reports
 lack verified totals. If the Board list changed or the report is missing, choose
 **Show current reports** to pick again. Back returns to the search. Searching
 does not save a search or add a report.

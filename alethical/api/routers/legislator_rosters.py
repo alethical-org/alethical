@@ -26,6 +26,19 @@ def _incoming_snapshot() -> dict:
     return json.loads(_INCOMING.read_text(encoding="utf-8"))
 
 
+def incoming_status() -> str:
+    today = read_time().astimezone(ZoneInfo("America/Chicago")).date().isoformat()
+    return "scheduled" if today < _incoming_snapshot()["term_start"] else "pending"
+
+
+def verification_pending(session: LegislativeSession) -> bool:
+    return (
+        session.is_current
+        and session.year_start < int(_incoming_snapshot()["term_start"][:4])
+        and incoming_status() == "pending"
+    )
+
+
 @router.get("/incoming")
 def incoming_roster(response: Response, db: Session = Depends(get_db)) -> dict:
     snapshot = _incoming_snapshot()
@@ -42,9 +55,7 @@ def incoming_roster(response: Response, db: Session = Depends(get_db)) -> dict:
         )
     )
     response.headers["Cache-Control"] = "no-store"
-    today = read_time().astimezone(ZoneInfo("America/Chicago")).date().isoformat()
-    status = "scheduled" if today < snapshot["term_start"] else "pending"
-    return {"data": None if promoted else {**snapshot, "status": status}}
+    return {"data": None if promoted else {**snapshot, "status": incoming_status()}}
 
 
 @router.get("/past")

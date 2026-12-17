@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { publicApiRequest } from '../../data/api';
 import {
+  filterIncomingLegislators,
   PENDING_ROSTER_MESSAGE,
   rosterDate,
   rosterSeat,
@@ -44,6 +45,8 @@ export function LegislatorRosterViews({
   query,
   page,
   onPage,
+  onPageChange,
+  scrollAnchorProps,
   onCurrent,
   onProfile,
 }: {
@@ -52,6 +55,8 @@ export function LegislatorRosterViews({
   query: string;
   page: number;
   onPage: (page: number) => void;
+  onPageChange: () => void;
+  scrollAnchorProps: { nativeID: string };
   onCurrent: () => void;
   onProfile: (slug: string) => void;
 }) {
@@ -73,7 +78,6 @@ export function LegislatorRosterViews({
     enabled: mode === 'past',
   });
   const read = mode === 'past' ? past : incoming;
-  if (read.isPending) return <Text accessibilityLiveRegion="polite">Loading legislators…</Text>;
   if (read.isError) {
     return (
       <View style={styles.list}>
@@ -91,18 +95,14 @@ export function LegislatorRosterViews({
 
   const roster = incoming.data;
   const matching =
-    mode === 'incoming'
-      ? (roster?.members.filter((member) =>
-          member.name.toLocaleLowerCase('en-US').includes(query.trim().toLocaleLowerCase('en-US')),
-        ) ?? [])
-      : [];
+    mode === 'incoming' ? filterIncomingLegislators(roster?.members ?? [], query) : [];
   const first = (page - 1) * PAGE_SIZE;
   const members =
     mode === 'incoming' ? matching.slice(first, first + PAGE_SIZE) : (past.data?.members ?? []);
   const total = mode === 'incoming' ? matching.length : (past.data?.total ?? 0);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  if (mode === 'incoming' && !roster) {
+  if (mode === 'incoming' && !roster && !read.isPending) {
     return (
       <Pressable {...linkProps(routePath.legislators(), onCurrent)} style={styles.item}>
         <Text style={styles.link}>See the roster on Current Legislators</Text>
@@ -127,13 +127,18 @@ export function LegislatorRosterViews({
         </>
       )}
       <ResultsHeader
-        count={total}
+        {...scrollAnchorProps}
+        count={read.isPending ? null : total}
         noun="legislator"
         sortLabel="Sorted by name (A–Z)"
         dataAsOf={undefined}
       />
-      {members.length === 0 && (
-        <Text accessibilityLiveRegion="polite">No legislators match your search</Text>
+      {read.isPending ? (
+        <Text accessibilityLiveRegion="polite">Loading legislators…</Text>
+      ) : (
+        members.length === 0 && (
+          <Text accessibilityLiveRegion="polite">No legislators match your search</Text>
+        )
       )}
       {members.map((member) => {
         const incomingMember = 'record_url' in member;
@@ -164,6 +169,7 @@ export function LegislatorRosterViews({
           hasNext={page < totalPages}
           onPrev={() => onPage(page - 1)}
           onNext={() => onPage(page + 1)}
+          onPageChange={onPageChange}
         />
       )}
     </View>

@@ -44,7 +44,10 @@ import {
   type LegislatorPartyFilter,
 } from '../../lib/legislatorRosterHeader';
 import { Skeleton, useOneScreenTall } from '../../components/Skeleton';
-import { PENDING_ROSTER_MESSAGE } from '../../lib/legislatorRosterViews';
+import {
+  INCOMING_LEGISLATOR_SEARCH_LABEL,
+  PENDING_ROSTER_MESSAGE,
+} from '../../lib/legislatorRosterViews';
 import { linkProps, routePath } from '../../navigation/links';
 import {
   compareLegislatorNames,
@@ -331,7 +334,9 @@ export function SearchLegislatorsScreen() {
       hero={
         <SearchHero
           title={LEGISLATOR_DIRECTORY_HEADING}
-          placeholder={LEGISLATOR_SEARCH_LABEL}
+          placeholder={
+            rosterMode === 'incoming' ? INCOMING_LEGISLATOR_SEARCH_LABEL : LEGISLATOR_SEARCH_LABEL
+          }
           query={queryInput}
           onQueryChange={setQueryInput}
           onClear={clearSearch}
@@ -364,6 +369,8 @@ export function SearchLegislatorsScreen() {
             query={query}
             page={page}
             onPage={(next) => navigation.setParams({ page: next > 1 ? String(next) : undefined })}
+            scrollAnchorProps={scrollAnchorProps}
+            onPageChange={onPageChange}
             onCurrent={() => showRoster()}
             onProfile={(slug) => navigation.navigate('LegislatorProfile', { legislatorId: slug })}
           />

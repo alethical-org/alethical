@@ -70,3 +70,12 @@ def test_filed_date_order_and_exact_report_across_pages(finance_db):  # noqa: F8
         "Gamma",
     ]
     assert research.read(db, {**params, "q": "19002"})["total"] == 1
+
+    # A catalogue can reach further back than the linked committee figures.
+    earlier = db.get(m.CampaignFinanceFilingReport, (snapshot, 2))
+    earlier.filing_year = 2014
+    db.flush()
+    old = research.read(db, {**params, "year": 2014})["findings"][0]
+    assert not old.get("path")
+    assert old["fields"]["filing_year"] == 2014
+    assert old["citations"] and old["qualifications"]

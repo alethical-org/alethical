@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import {
+  filterIncomingLegislators,
+  INCOMING_LEGISLATOR_SEARCH_LABEL,
   PENDING_ROSTER_MESSAGE,
   rosterDate,
   rosterSeat,
@@ -8,10 +10,7 @@ import {
 
 export function IncomingLegislators({ roster }: { roster: IncomingLegislatorRoster }) {
   const [search, setSearch] = useState('');
-  const query = search.trim().toLocaleLowerCase('en-US');
-  const members = roster.members.filter((member) =>
-    member.name.toLocaleLowerCase('en-US').includes(query),
-  );
+  const members = filterIncomingLegislators(roster.members, search);
   return (
     <section aria-label="Incoming Legislators" className="pp-results">
       <p>
@@ -28,8 +27,8 @@ export function IncomingLegislators({ roster }: { roster: IncomingLegislatorRost
         <input
           className="f-input"
           type="search"
-          aria-label="Search incoming legislators by name"
-          placeholder="Search by name"
+          aria-label="Search incoming legislators by name or district"
+          placeholder={INCOMING_LEGISLATOR_SEARCH_LABEL}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />

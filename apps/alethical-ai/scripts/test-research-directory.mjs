@@ -1168,9 +1168,17 @@ test('Incoming and Past Legislators remain separate from Current at phone and de
     await page.getByText('Scheduled to take office January 4, 2027', { exact: false }).waitFor();
     const name = page.getByRole('link', { name: first.name, exact: true });
     assert.equal(await name.getAttribute('href'), first.record_url);
-    const search = page.getByRole('searchbox', { name: 'Search incoming legislators by name' });
+    const search = page.getByRole('searchbox', {
+      name: 'Search incoming legislators by name or district',
+    });
     await search.fill(first.name);
     assert.equal(await page.locator('.pp-roster-list li').count(), 1);
+    await search.fill('1A');
+    assert.equal(await page.locator('.pp-roster-list li').count(), 1);
+    const seat = incoming.members.find((member) => member.district_code === '01A');
+    assert.equal(await page.locator('.pp-roster-list li a').textContent(), seat.name);
+    await search.fill('House District 01A');
+    assert.equal(await page.locator('.pp-roster-list li a').textContent(), seat.name);
     await search.fill('');
     assert.equal(await page.locator('.pp-roster-list li').count(), 201);
     await page.getByRole('link', { name: 'Past Legislators' }).click();
@@ -1258,6 +1266,49 @@ test('Filings opens the selected edition and restores the campaign search', asyn
       },
     });
   });
+  await page.route('**/api/v1/**/12345/**', (route) => {
+    const url = new URL(route.request().url());
+    const common = { registration_number: '12345', year: 2025 };
+    if (url.pathname.endsWith('/finance')) {
+      return route.fulfill({
+        json: {
+          data: {
+            ...common,
+            committee_name: 'Alpha',
+            entity_type: 'PCC',
+            register: { state: 'reported', kind: 'candidate_committee', name: 'Alpha' },
+            money_in: { state: 'not_reported' },
+            money_out: { state: 'not_reported' },
+            payment_copied_at: {},
+            filings_copied_at: '2026-03-01',
+          },
+        },
+      });
+    }
+    if (url.pathname.endsWith('/report-figures')) {
+      return route.fulfill({
+        json: {
+          data: {
+            ...common,
+            state: 'reported',
+            snapshot_id: 'held',
+            reports: [
+              { record_number: 16, report_name: 'Earlier filing', figures_state: 'unavailable' },
+              {
+                record_number: 17,
+                report_name: 'Year-end report',
+                effective_amendment_index: 1,
+                cut_off_date: '2025-12-31',
+                filed_date: '2026-01-20',
+                figures_state: 'unavailable',
+              },
+            ],
+          },
+        },
+      });
+    }
+    return route.fulfill({ status: 404, json: { detail: 'No records' } });
+  });
   for (const width of [390, 820, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(origin + '/research/campaign-finance?tab=candidate-committees');
@@ -1283,6 +1334,12 @@ test('Filings opens the selected edition and restores the campaign search', asyn
     assert.equal(params.get('report'), '17');
     assert.equal(params.get('year'), '2025');
     assert.equal(params.get('from'), from.pathname + from.search);
+    const figures = page.locator('.cmt-official');
+    await figures
+      .getByText(/Year-end report/)
+      .first()
+      .waitFor();
+    assert.doesNotMatch(await figures.innerText(), /Earlier filing|list has changed/);
     await page.goBack();
     await results.locator('a[href*="12345?"]').first().waitFor();
     await page.waitForFunction(() =>

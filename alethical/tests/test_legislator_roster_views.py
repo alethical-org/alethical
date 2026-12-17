@@ -62,6 +62,12 @@ def test_preview_reports_pending_after_term_start_until_promotion(
     pending = finance_api.get(f"{BASE}/incoming")
     assert pending.json()["data"]["status"] == "pending"
     assert pending.json()["data"]["members"] == before.json()["data"]["members"]
+    current = finance_api.get("/api/v1/legislators")
+    assert current.status_code == 200
+    assert current.json()["verification_pending"] is True
+    assert current.json()["data"] == []
+    assert current.json()["page"]["total"] is None
+    assert current.headers["cache-control"] == "no-store"
     assert old.is_current and not upcoming.is_current
     old.is_current = False
     upcoming.is_current = True

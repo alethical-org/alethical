@@ -220,6 +220,17 @@ def test_signed_in_feed_pages_real_hearings_and_bill_actions(finance_api, financ
         ("committee_hearing", "2026-03-17"),
         ("committee_hearing", "2026-03-25"),
     }
+    # Two separate committees heard the same bill on March 25.
+    assert sorted(
+        (item["date"], item["committee_name"])
+        for item in events
+        if item["kind"] == "committee_hearing"
+    ) == [
+        ("2026-03-11", "Public Safety Finance and Policy"),
+        ("2026-03-17", "State Government Finance and Policy"),
+        ("2026-03-25", "Judiciary Finance and Civil Law"),
+        ("2026-03-25", "Public Safety Finance and Policy"),
+    ]
     assert "2026-03-02" not in {item["date"] for item in events}
     assert "2026-03-06" not in {item["date"] for item in events}
     assert "2026-03-18" not in {item["date"] for item in events}

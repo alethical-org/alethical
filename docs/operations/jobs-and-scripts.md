@@ -2,7 +2,7 @@
 
 <!-- describes: .github/workflows/**, scripts/**, alethical/pipeline/**, alethical/api/routers/ask.py, alethical/api/routers/me.py, alethical/api/services/ask_router.py, alethical/api/services/candidate_claim_email.py, alethical/api/main.py, api/search-measurements.ts -->
 
-Net: The repository has 44 GitHub Actions workflows. 38 can start automatically
+Net: The repository has 45 GitHub Actions workflows. 39 can start automatically
 and 6 run only when a person starts them. Scheduled checks, releases, and local
 backups do not call paid AI services. Reader questions and deliberately started
 AI work do. The review of a failed campaign-money collection has a paid AI
@@ -27,6 +27,7 @@ per turn, the existing host and the same request limits as daily collection.
 | Work | Starts when | What it does | Usage-based cost |
 | --- | --- | --- | --- |
 | Private mail analysis | API lifecycle, only when `ALETHICAL_MAIL_ANALYSIS_ENABLED=true` | Claims saved submissions with a fenced lease; reads originals locally, at most 90 seconds per side and 3 job attempts | No paid AI or outside OCR; existing server CPU and private-storage reads |
+| Minnesota bill search and hearing checks (`.github/workflows/legislative-hearings.yml`) | Public search daily at 14:27 UTC. Hearing sources every 2 hours at minute 43 during the reviewed 95th Legislature window. Manual check defaults to a dry run | Checks a published bill from each chamber in Explore Bills. Archives [documented hearings](legislative-activity.md) separately from committee reports | GitHub runner, public reads and existing database storage. No paid AI call |
 | Public reader checks (`.github/workflows/reader-completion-checks.yml`) | A commit reaches `main`, a trusted caller, or by hand | Exercises real public reader actions and proves the intended website changes reached the live address | No paid AI call; existing GitHub runner usage and public GET reads |
 | Public search response checks (`.github/workflows/public-search-health.yml`) | Daily at 17:17 UTC, after successful trusted-main reader checks, or by hand; Monday samples more records | Checks public sitemaps, indexing instructions, useful initial text and separately allowed year/tab record views with bounded reads, retaining failure evidence for 35 days | No paid AI call or new service fee; existing GitHub runner usage and public GET reads |
 | Temporary page-failure evidence (`.github/workflows/page-failure-health.yml`) | Hourly, or by hand on trusted `main` | Saves bounded public-safe failure and recovery counts and types for 35 days; the daily search check detects missed or incomplete hours | No paid AI call or new service fee; standard free GitHub runner and existing Vercel read access |
@@ -81,12 +82,12 @@ accepted-production flag is `true`, staged off until
 [deployment.md § Profile claim email activation](deployment.md#profile-claim-email-activation)
 passes. Its queue wakeup calls no paid API; only eligible queued messages reach Resend.
 
-The 26 clock-based GitHub jobs use UTC. Minnesota moves between Central Standard
+The 27 clock-based GitHub jobs use UTC. Minnesota moves between Central Standard
 Time and Central Daylight Time, so their local hour changes by 1 during the year.
 
 ## What GitHub runs only by hand
 
-These 6 workflows complete the total of 44:
+These 6 workflows complete the total of 45:
 
 | Workflow | Purpose | Usage-based cost |
 | --- | --- | --- |

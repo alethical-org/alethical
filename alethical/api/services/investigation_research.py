@@ -1796,10 +1796,16 @@ def _record(s, src, row):
     qualifications = []
     path = row.get("_path")
     if path and (s.topic, s.tab) == ("campaign-finance", "filings"):
-        # Row numbers belong to a particular Board catalogue copy.
-        path += "?" + urlencode(
-            {"year": row["filing_year"], "report": key, "report_snapshot": version}
-        )
+        # The Board catalogue extends further back than committee totals.
+        year = row["filing_year"]
+        if 2015 <= year <= datetime.now(ZoneInfo("America/Chicago")).year:
+            # Row numbers belong to a particular Board catalogue copy.
+            path += "?" + urlencode(
+                {"year": year, "report": key, "report_snapshot": version}
+            )
+        else:
+            path = None
+            qualifications.append("Committee totals unavailable for this filing year")
     if src.ranked_gifts is not None:
         period = {"year": s.year} if s.year else {}
         if row.get("person_id"):
