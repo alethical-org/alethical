@@ -15,6 +15,7 @@ from threading import Thread
 from alethical.api.services import election_analytics, election_source_io
 from alethical.api.services import election_expense_analytics as expenses
 from alethical.db import models as m
+from alethical.tests import test_lobbying_api as lobbying_fixture
 from alethical.tests.finance_fixtures import finance_api, finance_db  # noqa: F401
 from alethical.tests.test_election_expense_analytics import (
     held,  # noqa: F401
@@ -35,6 +36,22 @@ from alethical.tests.test_finance_people import service_member
 def test_name_orders_through_search_and_export(
     finance_api, finance_db, comparison, held, monkeypatch, tmp_path
 ):
+    # Put the target below the fold so a reset to the top cannot pass as Back.
+    associations = [f"({98000 + n}) Example Chamber {n:02}" for n in range(16)]
+    associations.append("(98016) Minnesota Chamber of Commerce")
+    monkeypatch.setitem(
+        lobbying_fixture.FIXTURE,
+        "active",
+        [
+            {
+                "Reg num": "98000",
+                "Name": "Example, Jordan",
+                "Formatted Name": "Jordan Example",
+                "Associations": "; ".join(associations),
+            }
+        ],
+    )
+    lobbying_fixture._pair(finance_db)
     member = service_member(finance_db, "browser-author-order")
     member.full_name = "Dulce Lawmaker"
     finance_db.add(
@@ -82,7 +99,7 @@ def test_name_orders_through_search_and_export(
             self.end_headers()
             self.wfile.write(response.content)
 
-        def log_message(self, *_):
+        def log_message(self, format, *args):
             pass
 
     # One request at a time uses the same transaction as the fixtures.

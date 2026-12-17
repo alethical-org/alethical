@@ -839,6 +839,16 @@ def _lobby(db, s):
     lobbyist = m.LobbyistRow
     a = m.LobbyistAssociation
     e = m.LobbyingExpenditureRow
+    if s.tab == "overview" and s.q.strip():
+        from alethical.api.services.lobbying_research import overview_names
+
+        return SourceList(
+            overview_names(pair, s.q.strip()),
+            str(pair.id),
+            BOARD,
+            pair.lobbyist_source_url,
+            pair.copied_at,
+        )
     if s.tab in {"reported-spending", "overview"}:
         stmt = select(
             *_columns(
@@ -891,7 +901,7 @@ def _lobby(db, s):
                 .where(e.snapshot_id == pair.expenditure_snapshot_id)
                 .group_by(e.report_year)
             )
-        stmt = _year(_search(stmt, s.q, e.principal), e.report_year, s)
+        stmt = _year(_search(stmt, s.q.strip(), e.principal), e.report_year, s)
         return SourceList(
             stmt, str(pair.id), BOARD, pair.expenditure_source_url, pair.copied_at
         )

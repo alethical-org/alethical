@@ -22,6 +22,7 @@ import { KeepFindings, SaveSearch, type FindingChoice } from '../workspace/actio
 import { People } from '../pages/People';
 import { BillSummaryUnavailable } from '../pages/BillSummaryUnavailable';
 import { LobbyingMatches } from './LobbyingMatches';
+import { LobbyingDirectory } from './LobbyingDirectory';
 import { DatedActivity } from '../pages/lobbying/DatedActivity';
 import { RecipientBreakdown } from '../pages/RecipientBreakdown';
 import { sumAmounts } from '../pages/committee/data';
@@ -433,6 +434,12 @@ export function ResearchTopic({ topic }: { topic: string }) {
   if (external) return null;
   if (topic === 'campaign-finance' && tab !== 'filings') return <CampaignFinanceResearch />;
   if (topic === 'pcr') return <PcrResearch />;
+  if (
+    topic === 'lobbying' &&
+    tab !== 'registrations' &&
+    !['version', 'subject', 'records', 'mode', 'select'].some((k) => location.searchParams.has(k))
+  )
+    return <LobbyingDirectory />;
   return <RecordTopic topic={topic} />;
 }
 
@@ -694,7 +701,12 @@ function RecordTopic({ topic }: { topic: string }) {
         {sections[topic] ? (
           <ResearchAreaHeader
             topic={topic}
-            active={active}
+            active={
+              topic === 'lobbying' &&
+              ['clients-and-organizations', 'reported-spending'].includes(active)
+                ? 'lobbying-associations'
+                : active
+            }
             query={areaSearch.query}
             onChange={() => toggleFilters(false)}
           />
@@ -881,13 +893,13 @@ function RecordTopic({ topic }: { topic: string }) {
                     >
                       <label className="inv-topic-search-field">
                         {topic === 'lobbying' && active === 'overview'
-                          ? 'Search by organization'
+                          ? 'Find a lobbyist or association'
                           : authorMode
                             ? 'Search by bill number, title or author'
                             : topic === 'lobbying' && active === 'lobbyists'
-                              ? 'Search lobbyists, firms and clients'
+                              ? 'Search lobbyists, firms and associations'
                               : topic === 'lobbying' && active === 'clients-and-organizations'
-                                ? 'Search clients by name, registration or industry'
+                                ? 'Search lobbying associations'
                                 : 'Search ' + plural}
                         <input
                           type="search"
@@ -1685,20 +1697,7 @@ function ResearchRows({
     if (k === 'races_with_votes') return electionResultsLabel(r.fields);
     if (k === 'client' && tab === 'registrations' && r.fields.client_id) {
       return (
-        <Link
-          to={withFrom(
-            hrefFor(
-              'research-topic',
-              { topic: 'lobbying' },
-              {
-                tab: 'registrations',
-                subject_kind: 'client',
-                subject: String(r.fields.client_id),
-              },
-            ),
-            position,
-          )}
-        >
+        <Link to={withFrom(hrefFor('principal', { id: String(r.fields.client_id) }), position)}>
           {String(r.fields.client)}
         </Link>
       );

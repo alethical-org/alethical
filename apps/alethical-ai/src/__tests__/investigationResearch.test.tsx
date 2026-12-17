@@ -435,16 +435,22 @@ it('switches Bills from All bills to every author and a specific documented auth
 it('uses the client filters within Research and retains the exact source on the matching row', async () => {
   vi.stubGlobal('fetch', async (input: string) => {
     const url = new URL(input);
-    const data = result('lobbying', 'clients-and-organizations');
+    if (!url.pathname.endsWith('/directory')) return Response.json({ data: { findings: [] } });
+    expect(url.searchParams.get('view')).toBe('associations');
     return Response.json({
       data: {
-        ...data,
-        client_filters: { types: ['Association'], industries: ['Trucking'] },
-        findings: [
+        year: 2024,
+        total: 1,
+        next_offset: null,
+        sources: { lobbyists: null, expenditures: null },
+        filters: { types: ['Association'], industries: ['Trucking'] },
+        rows: [
           {
-            ...data.findings[0],
-            title: 'MN Trucking Assn',
-            client_classification: {
+            id: '7',
+            kind: 'association',
+            path: '/lobbying/principals/7',
+            name: 'MN Trucking Assn',
+            classification: {
               type: 'Association',
               industry: 'Trucking',
               source: 'https://www.mntrucking.org/about-the-mta',
@@ -1252,4 +1258,116 @@ it('shows the active Bills search result before an Alethical summary exists', as
   const unavailable = row.querySelector('.f-bill-summary-unavailable')!;
   expect(unavailable.textContent).toContain('Summary unavailable');
   expect(unavailable.querySelector('a')?.getAttribute('href')).toBe(official);
+});
+
+it('keeps the spending cards separate from matching names and preserves the selected year', async () => {
+  const rootPath = '/research/lobbying';
+  vi.stubGlobal('fetch', async (input: string) => {
+    const u = new URL(input);
+    if (u.pathname.endsWith('/directory')) {
+      expect(u.searchParams.get('q')).toBe('Chamber');
+      return Response.json({
+        data: {
+          total: 1,
+          next_offset: null,
+          rows: [
+            {
+              name: 'Minnesota Chamber of Commerce',
+              kind: 'association',
+              path: '/lobbying/principals/444',
+              id: '444',
+            },
+          ],
+        },
+      });
+    }
+    expect(u.searchParams.has('q')).toBe(false);
+    return Response.json({
+      data: {
+        findings: ['2025', '2024'].map((title) => ({
+          title,
+          fields: {
+            registered_lobbyists: 5,
+            represented_organizations: 7,
+            represented_with_spending: 5,
+          },
+          citations: [],
+        })),
+      },
+    });
+  });
+  await act(async () => {
+    navigate(rootPath + '?year=2024&q=Chamber');
+    root.render(<ResearchTopic topic="lobbying" />);
+  });
+  await wait();
+  const links = [...host.querySelectorAll<HTMLAnchorElement>('a')];
+  const url = (text: string) => new URL(links.find((a) => a.textContent === text)!.href);
+  expect(url('Minnesota Chamber of Commerce').pathname).toBe('/lobbying/principals/444');
+  expect(url('Minnesota Chamber of Commerce').searchParams.get('from')).toBe(
+    rootPath + '?year=2024&q=Chamber',
+  );
+  expect(url('Registered lobbyists').searchParams.get('tab')).toBe('lobbyists');
+  expect(url('Organizations represented').searchParams.get('represented')).toBe('true');
+  const spent = url('Organizations with reported spending');
+  expect(spent.searchParams.get('reporting_status')).toBe('reported');
+  expect(spent.searchParams.get('year')).toBe('2024');
+  expect(host.querySelector('details.lb-browse')?.hasAttribute('open')).toBe(false);
+  expect(host.querySelectorAll('.lb-match-list li')).toHaveLength(1);
+});
+
+it('opens the current register for spending years before the personal gift files', async () => {
+  vi.stubGlobal('fetch', async (input: string) => {
+    if (new URL(input).pathname.endsWith('/directory'))
+      return Response.json({
+        data: {
+          total: 1,
+          rows: [
+            {
+              name: 'Example Lobbyist',
+              kind: 'lobbyist',
+              path: '/lobbying/lobbyists/101',
+              id: '101',
+            },
+          ],
+        },
+      });
+    return Response.json({
+      data: {
+        state: 'ready',
+        findings: [
+          {
+            title: '2014',
+            fields: {
+              registered_lobbyists: 1,
+              represented_organizations: 1,
+              represented_with_spending: 0,
+            },
+            citations: [],
+          },
+        ],
+      },
+    });
+  });
+  await act(async () => {
+    navigate('/research/lobbying?q=Example&year=2014');
+    root.render(<ResearchTopic topic="lobbying" />);
+  });
+  await wait();
+  for (const label of ['Registered lobbyists', 'Example Lobbyist']) {
+    const a = [...host.querySelectorAll('a')].find((a) => a.textContent === label)!;
+    expect(new URL(a.href).searchParams.has('year')).toBe(false);
+  }
+});
+it('distinguishes a source outage from no report for the selected year', async () => {
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ data: { state: 'unavailable', findings: [] } }),
+  );
+  await act(async () => {
+    navigate('/research/lobbying?year=2024');
+    root.render(<ResearchTopic topic="lobbying" />);
+  });
+  await wait();
+  expect(host.textContent).toContain('Couldn’t load reporting years');
+  expect(host.textContent).not.toContain('No spending report held');
 });

@@ -16,7 +16,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import String, and_, case, cast, func, or_, select, text, union_all
+from sqlalchemy import String, and_, case, cast, func, or_, select, union_all
 from sqlalchemy.orm import Session
 
 from alethical.api.services.campaign_finance_register import (
@@ -53,6 +53,7 @@ class PublishedPair:
     copied_at: datetime
     expenditure_source_url: str
     lobbyist_source_url: str
+    roster_observed_at: datetime | None = None
 
 
 def published_pair(db: Session) -> PublishedPair | None:
@@ -108,6 +109,7 @@ def published_pair(db: Session) -> PublishedPair | None:
         copied_at=release_row.copied_at,
         expenditure_source_url=spending_row.source_url,
         lobbyist_source_url=active_row.source_url,
+        roster_observed_at=active_row.fetch_completed_at,
     )
 
 
@@ -146,7 +148,7 @@ def _latest_years(
     are 2 aggregates of one walk rather than 2 trips to the database.
     """
     row = schema.LobbyingExpenditureRow
-    return db.execute(
+    newest, principal = db.execute(
         select(
             func.max(row.report_year),
             func.max(row.report_year).filter(row.entity_id == str(entity_id)),
@@ -155,6 +157,7 @@ def _latest_years(
             or_(*(getattr(row, name).is_not(None) for name in MONEY_COLUMNS)),
         )
     ).one()
+    return newest, principal
 
 
 def _principal_names(pair: PublishedPair):
@@ -418,7 +421,9 @@ def principals_page(
             where = (or_(*where, names.c.entity_id.in_(described)),)
     if client_type or industry:
         where += tuple(client_filters(names.c.entity_id, client_type, industry))
-    total = db.scalar(select(func.count()).select_from(names).where(*where))
+    total = db.execute(
+        select(func.count()).select_from(names).where(*where)
+    ).scalar_one()
     rows = db.execute(
         select(
             names,
@@ -834,7 +839,9 @@ def principal(db: Session, pair: PublishedPair | None, entity_id: int) -> dict:
     }
 
 
-def _contributions(db: Session, registration_number: str) -> dict:
+def _contributions(
+    db: Session, registration_number: str, donation_year: int | None = None
+) -> dict:
     try:
         release = current_release(db)
     except ReleaseNoLongerHeld:
@@ -878,6 +885,7 @@ def _contributions(db: Session, registration_number: str) -> dict:
         }
     if evidence is not None and any(
         item["donor_registration_number"] == registration_number
+        and (donation_year is None or item["year"] == donation_year)
         for item in evidence.get("unresolved_donors", [])
     ):
         # Report-only matches were previously known. An unreadable or superseded
@@ -912,12 +920,17 @@ def _contributions(db: Session, registration_number: str) -> dict:
         select(*(getattr(row, column) for column in columns))
         .where(
             row.snapshot_id == release.contributions.snapshot_id,
+            *((row.year == donation_year,) if donation_year is not None else ()),
             or_(
                 and_(
                     row.contrib_reg_num == registration_number,
                     row.contrib_type == "Lobbyist",
                 ),
-                row.row_number.in_(proof_numbers),
+                and_(
+                    row.row_number.in_(proof_numbers),
+                    or_(row.contrib_reg_num.is_(None), row.contrib_reg_num == ""),
+                    row.contrib_type.in_(("Lobbyist", "Individual")),
+                ),
             ),
             row.receipt_type == "Contribution",
         )
@@ -949,15 +962,17 @@ def _contributions(db: Session, registration_number: str) -> dict:
     # snapshot, which proves they have held committee rows. Re-reading all their
     # donations and expenditures to establish that same fact takes seconds.
     linkable = frozenset(numbers)
+    filer = schema.CampaignFinanceFiler
+    current = schema.CampaignFinanceFilingCurrentSnapshot
     kinds = (
-        dict(
-            db.execute(
-                text(
-                    "SELECT f.registration_number, f.kind FROM cf_filer f JOIN cf_filing_current c ON c.snapshot_id = f.snapshot_id WHERE c.id = true AND f.registration_number = ANY(:numbers)"
-                ),
-                {"numbers": numbers},
-            ).all()
-        )
+        {
+            number: kind.name
+            for number, kind in db.execute(
+                select(filer.registration_number, filer.kind)
+                .join(current, current.snapshot_id == filer.snapshot_id)
+                .where(current.id.is_(True), filer.registration_number.in_(numbers))
+            )
+        }
         if numbers
         else {}
     )
@@ -1016,9 +1031,15 @@ def _contributions(db: Session, registration_number: str) -> dict:
     }
 
 
-def lobbyist(db: Session, pair: PublishedPair | None, registration_number: str) -> dict:
+def lobbyist(
+    db: Session,
+    pair: PublishedPair | None,
+    registration_number: str,
+    *,
+    donation_year: int | None = None,
+) -> dict:
     base = {**_stamp(pair), "registration_number": registration_number}
-    contributions = _contributions(db, registration_number)
+    contributions = _contributions(db, registration_number, donation_year)
     if pair is None:
         return {
             **base,

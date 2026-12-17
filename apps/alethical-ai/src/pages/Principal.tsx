@@ -1,3 +1,9 @@
+import { EarlierRosters, ProfileActivity, useProfileQuery } from './lobbying/ProfileRecords';
+import {
+  AnnualSpending,
+  CampaignAccounts,
+  type AssociationReport,
+} from './lobbying/AssociationReports';
 import { RegistrationHistory } from './lobbying/RegistrationHistory';
 import { ChamberPosition, ChamberPrograms } from './roles/ChamberPrograms';
 import { UnionFundConnection } from './roles/UnionFundConnection';
@@ -237,17 +243,28 @@ export function Principal({ match }: { match: RouteMatch }) {
   // With no usable earlier page, the drawn named fallback (contextual page-return rule).
   const back = returnTarget(location.search) ?? { to: hrefFor('lobbying'), name: 'Lobbying' };
   const id = recordNumber(match.params.id);
-  const read = useRead<LobbyingPrincipal>(id ? apiPath(['lobbying', 'principals', id]) : null);
+  const query = useProfileQuery();
+  const profile = useRead<AssociationReport>(
+    id ? apiPath(['finance', 'research', 'lobbying', 'principals', id], query) : null,
+  );
+  const archived = profile.notFound || Boolean(profile.data && !profile.data.annual);
+  const history = useRead<LobbyingPrincipal>(
+    id && archived ? apiPath(['lobbying', 'principals', id]) : null,
+  );
+  const read = archived ? history : profile;
+  const report =
+    !archived && profile.data && String(profile.data.entity_id) === id ? profile.data : null;
   const record = read.data && String(read.data.entity_id) === id ? read.data : null;
-  // Only the spending file gives a principal a page: an ID with no spending rows is
-  // a record Alethical.AI does not have.
-  const missing = !id || read.notFound || record?.state === 'no_spending_rows';
+  // The research record also covers associations listed only in the register.
+  const missing = !id || read.notFound || (!report && record?.state === 'no_spending_rows');
   const unavailable =
     !missing && record !== null && (record.state === 'unavailable' || !record.name);
   const shown = !missing && !unavailable ? record : null;
   const identity = useConfirmedIdentity('principal', shown ? id : null);
 
   const copied = shown?.copied_at ? centralDateLabel(shown.copied_at) : null;
+  const observed = report?.lobbyists.rows[0]?.observed_at;
+  const rosterDate = observed ? centralDateLabel(observed) : copied;
   const lobbyists = shown ? distinctLobbyists(shown.lobbyists.rows) : [];
   const spellings = shown ? principalSpellingLines(shown.lobbyists.rows) : [];
 
@@ -289,18 +306,35 @@ export function Principal({ match }: { match: RouteMatch }) {
           <>
             <header className="lb-header">
               <div className="lb-tags">
-                <span className="lb-chip">PRINCIPAL</span>
+                <span className="lb-chip">{report ? 'LOBBYING ASSOCIATION' : 'PRINCIPAL'}</span>
                 <span className="lb-reg f-num">State entity ID {shown.entity_id}</span>
               </div>
               <h1 tabIndex={-1} className="f-page-title lb-title">
                 {shown.name}
               </h1>
-              <p className="lb-gloss">{COPY.gloss}</p>
+              {report ? (
+                <p className="lb-gloss">
+                  {[report.classification.type, report.classification.industry]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  {report.classification.source && (
+                    <>
+                      {' '}
+                      ·{' '}
+                      <a href={report.classification.source} target="_blank" rel="noreferrer">
+                        Source
+                      </a>
+                    </>
+                  )}
+                </p>
+              ) : (
+                <p className="lb-gloss">{COPY.gloss}</p>
+              )}
             </header>
             {identity && <IdentityBox identity={identity} from={here} />}
             {id === '900' && <UnionFundConnection on="council" />}
 
-            {id === '444' && (
+            {!report && id === '444' && (
               <>
                 <ChamberPrograms here={here} />
                 <ChamberPosition here={here} />
@@ -309,9 +343,13 @@ export function Principal({ match }: { match: RouteMatch }) {
             <div className="lb-main">
               <section aria-labelledby="lbp-spend" className="lbl-section">
                 <h2 id="lbp-spend" className="f-section-title">
-                  {COPY.spendingHeading}
+                  {report ? 'Annual lobbying spending' : COPY.spendingHeading}
                 </h2>
-                <p className="f-scope">{SPENDING_SCOPE}</p>
+                {report ? (
+                  <AnnualSpending record={report} />
+                ) : (
+                  <p className="f-scope">{SPENDING_SCOPE}</p>
+                )}
                 {shown.spending.state === 'unavailable' ? (
                   <div className="lbl-box">
                     <Refused onRetry={read.retry} retrying={read.pending}>
@@ -319,16 +357,23 @@ export function Principal({ match }: { match: RouteMatch }) {
                     </Refused>
                   </div>
                 ) : (
-                  <Spending principal={shown} />
+                  shown.spending.rows.length > 0 && <Spending principal={shown} />
                 )}
               </section>
 
+              {report && <CampaignAccounts record={report} here={here} />}
               <section aria-labelledby="lbp-lobbyists" className="lbl-section">
                 <h2 id="lbp-lobbyists" className="f-section-title">
-                  {COPY.lobbyistsHeading}
+                  {report ? 'Lobbyists' : COPY.lobbyistsHeading}
                 </h2>
                 <h3>Current</h3>
-                <p className="f-scope f-num">{lobbyistsScope(copied)}</p>
+                <p className="f-scope f-num">
+                  {report
+                    ? rosterDate
+                      ? `Listed on the Board roster copied ${rosterDate}`
+                      : 'As listed on the Board roster'
+                    : lobbyistsScope(copied)}
+                </p>
                 {shown.lobbyists.state === 'unavailable' ? (
                   <div className="lbl-box">
                     <Refused onRetry={read.retry} retrying={read.pending}>
@@ -336,7 +381,11 @@ export function Principal({ match }: { match: RouteMatch }) {
                     </Refused>
                   </div>
                 ) : lobbyists.length === 0 ? (
-                  <div className="f-empty-box lbl-box">{COPY.noLobbyists}</div>
+                  <div className="f-empty-box lbl-box">
+                    {report
+                      ? 'No lobbyists listed for this association on the copy date'
+                      : COPY.noLobbyists}
+                  </div>
                 ) : (
                   <>
                     <ul className="lb-list">
@@ -348,7 +397,16 @@ export function Principal({ match }: { match: RouteMatch }) {
                             href={
                               isBuilt('lobbyist')
                                 ? withFrom(
-                                    hrefFor('lobbyist', { id: row.registration_number }),
+                                    hrefFor(
+                                      'lobbyist',
+                                      { id: row.registration_number },
+                                      {
+                                        year:
+                                          report?.year && report.year >= 2015
+                                            ? String(report.year)
+                                            : null,
+                                      },
+                                    ),
                                     here,
                                   )
                                 : null
@@ -365,13 +423,26 @@ export function Principal({ match }: { match: RouteMatch }) {
                     ))}
                   </>
                 )}
-                <RegistrationHistory key={id} principal id={String(shown.entity_id)} from={here} />
+                {report ? (
+                  <EarlierRosters page={report.past_lobbyists} here={here} principal />
+                ) : (
+                  <RegistrationHistory
+                    key={id}
+                    principal
+                    id={String(shown.entity_id)}
+                    from={here}
+                  />
+                )}
               </section>
-              {id === '900' && (
-                <section className="lbl-section">
-                  <h2 className="f-section-title">Dated bill positions</h2>
-                  <p>No dated bill position is held here for this council</p>
-                </section>
+              {report ? (
+                <ProfileActivity rows={report.activity} here={here} principal />
+              ) : (
+                id === '900' && (
+                  <section className="lbl-section">
+                    <h2 className="f-section-title">Dated bill positions</h2>
+                    <p>No dated bill position is held here for this council</p>
+                  </section>
+                )
               )}
             </div>
             <div className="mb-buys-after">

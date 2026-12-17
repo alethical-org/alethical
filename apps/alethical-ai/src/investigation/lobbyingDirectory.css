@@ -1,0 +1,92 @@
+.lb-find,
+.lb-filter {
+  margin-block: 16px;
+  align-items: end;
+  flex-wrap: wrap;
+}
+.lb-filter label,
+.lb-filter select {
+  min-width: 0;
+  max-width: 100%;
+}
+.lb-count {
+  margin: 24px 0 12px;
+  color: var(--secondary);
+  font-size: 15px;
+}
+.lb-match-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lb-match-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--hairline);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.lb-match-list li > div:only-child {
+  grid-column: 1/-1;
+}
+.lb-match-list span {
+  display: block;
+  font-size: 15px;
+  color: var(--secondary);
+  margin: 0 0 4px;
+}
+.lb-match-name {
+  display: inline-block;
+  font-weight: 600;
+  padding-block: 8px;
+  margin-block: -8px 0;
+}
+.lb-browse {
+  margin-top: 24px;
+  border-block: 1px solid var(--hairline);
+}
+.lb-browse summary {
+  font-weight: 600;
+  padding: 16px 0;
+  cursor: pointer;
+}
+.lb-browse > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: center;
+  min-height: 44px;
+}
+.inv-topic-lobbying .inv-topic-overview dl > div {
+  position: relative;
+}
+.inv-topic-lobbying .inv-topic-overview dt a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+}
+.inv-topic-lobbying .inv-topic-overview dl > div:focus-within {
+  outline: 2px solid currentColor;
+}
+.inv-topic-lobbying .inv-topic-overview dl > div:has(a:hover) {
+  border-color: #0b5c72;
+}
+@media (max-width: 720px) {
+  .lb-match-list li {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+  }
+  .lb-match-list li > div:first-child {
+    grid-column: 1/-1;
+  }
+  .lb-filter label {
+    flex: 1 1 160px;
+  }
+  .lb-match-name {
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+}

@@ -180,14 +180,21 @@ export function Committee({ match }: { match: RouteMatch }) {
   const registration = registrationNumberFromSlug(match.params.id) ?? match.params.id;
   const id = encodeURIComponent(registration);
   const years = useMemo(() => campaignMoneyHistoryYears(), []);
-  const [address, setAddress] = useAddressState({
+  const [address, updateAddress] = useAddressState({
     year: String(years[0]),
     tab: 'individuals',
     name: '',
     q: '',
     sort: 'total',
     report: '',
+    release_id: '',
+    record_number: '',
   });
+  const setAddress = useCallback(
+    (changes: Partial<typeof address>, options?: { replace?: boolean }) =>
+      updateAddress({ release_id: '', record_number: '', ...changes }, options),
+    [updateAddress],
+  );
   const fundTab = registration === '30686' && address.tab === 'fund';
   const special = fundTab || ['pcr', 'advertising', 'approved', 'inkind'].includes(address.tab);
   const requestedYear = Number(address.year);
@@ -201,10 +208,10 @@ export function Committee({ match }: { match: RouteMatch }) {
   const focusIndependent = address.tab === 'independent';
   const showFilingFlow =
     registration === '41047' && (focusIndependent || address.tab === 'expenditures');
-  const tab: TabKey = isTab(address.tab) ? address.tab : 'individuals';
+  const requestedTab: TabKey = isTab(address.tab) ? address.tab : 'individuals';
   const sort: SortKey = isSort(address.sort) ? address.sort : 'total';
-  const isMade = tab === 'made';
-  const isExp = tab === 'expenditures' || isMade;
+  const isMade = requestedTab === 'made';
+  const isExp = requestedTab === 'expenditures' || isMade;
 
   // --- Reads -------------------------------------------------------------------------
   const finance = useRead<CommitteeFinance>(
@@ -292,13 +299,13 @@ export function Committee({ match }: { match: RouteMatch }) {
   // --- In-page state ------------------------------------------------------------------
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [shown, setShown] = useState(STEP);
-  const [jumped, setJumped] = useState<string | null>(null);
+  const [noticeRow, setNoticeRow] = useState<string | null>(null);
   const [evidence, setEvidence] = useState<Evidence | null>(null);
   const closeEvidence = useCallback(() => setEvidence(null), []);
   useEffect(() => {
     setOpen(new Set());
     setShown(STEP);
-    setJumped(null);
+    setNoticeRow(null);
   }, [registration, year]);
 
   const groups = useMemo(
@@ -322,6 +329,54 @@ export function Committee({ match }: { match: RouteMatch }) {
     [made.data],
   );
 
+  // The registration and filing year scope the received pages. A row number only
+  // identifies a payment inside that release. An official donor match can be filed
+  // as Individual, so open the filed tab without changing the contributor type.
+  const params = useMemo(() => new URLSearchParams(location.search), [location.search]);
+  const linked = params.has('record_number') || params.has('release_id');
+  const target = useMemo(() => {
+    if (
+      !address.release_id ||
+      address.release_id !== received.data?.releaseId ||
+      address.tab !== 'lobbyists' ||
+      params.get('year') !== String(year) ||
+      ['release_id', 'record_number', 'year', 'tab'].some(
+        (key) => params.getAll(key).length !== 1,
+      ) ||
+      !/^[1-9][0-9]*$/.test(address.record_number) ||
+      !groups ||
+      nameFilter
+    )
+      return null;
+    const number = Number(address.record_number);
+    for (const kind of ['lobbyists', 'individuals'] as const) {
+      for (const group of groups[kind]) {
+        const row = group.rows.find((item) => item.recordNumber === number);
+        if (row) return { kind, group, row };
+      }
+    }
+    return null;
+  }, [
+    address.release_id,
+    address.record_number,
+    address.tab,
+    received.data,
+    params,
+    year,
+    groups,
+    nameFilter,
+  ]);
+  const tab = target?.kind ?? requestedTab;
+  const linkedGroup = target?.group.key;
+  useEffect(() => {
+    if (linkedGroup) setOpen((previous) => new Set(previous).add(linkedGroup));
+  }, [linkedGroup, address.record_number, address.release_id, year, registration]);
+  const jumped = linked
+    ? current && target && open.has(target.group.key)
+      ? target.row.id
+      : null
+    : noticeRow;
+
   const list = isExp ? made : received;
   const tabGroups: Group[] | null = isMade
     ? gifts
@@ -330,24 +385,26 @@ export function Committee({ match }: { match: RouteMatch }) {
       : (groups?.[tab as ContributionTab] ?? null);
   const matched = tabGroups ? matchName(tabGroups, nameFilter) : [];
   const sorted = sortGroups(matched, sort);
-  const visible = sorted.slice(0, shown);
+  const visible = sorted.slice(
+    0,
+    target ? Math.max(shown, sorted.indexOf(target.group) + 1) : shown,
+  );
   const remaining = sorted.length - visible.length;
 
-  // Moving to a matched notice's payment: open its name, then bring it into view below
-  // the sticky header and give it focus.
+  // Focus the exact linked payment or matched notice below the sticky header.
   useEffect(() => {
-    if (!jumped) return;
+    if (!jumped || (linked && cameByHistory())) return;
     const frame = window.requestAnimationFrame(() => {
       const element = document.getElementById(jumped);
       if (!element) return;
       window.scrollTo({
         top: element.getBoundingClientRect().top + window.scrollY - 96,
-        behavior: 'smooth',
+        behavior: linked ? 'auto' : 'smooth',
       });
       element.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [jumped, tab, open]);
+  }, [jumped, tab, linked]);
 
   // An address with tab=independent opens the page at the Independent expenditures card.
   const independentShown = independent.data !== null;
@@ -432,7 +489,7 @@ export function Committee({ match }: { match: RouteMatch }) {
           setAddress({ tab: where, name: '', q: '' });
           setShown(Number.POSITIVE_INFINITY);
           setOpen((previous) => new Set(previous).add(group.key));
-          setJumped(row.id);
+          setNoticeRow(row.id);
         },
       };
     },
@@ -771,6 +828,11 @@ export function Committee({ match }: { match: RouteMatch }) {
 
               {current && (
                 <>
+                  {linked && received.data && received.data.state !== 'unavailable' && !target && (
+                    <p role="status" className="cmt-tab-note">
+                      The linked payment could not be matched to this report. No payment is marked.
+                    </p>
+                  )}
                   {list.failed && list.data && (
                     <div role="alert" className="f-alert cmt-gap">
                       <AlertIcon />
@@ -792,7 +854,7 @@ export function Committee({ match }: { match: RouteMatch }) {
                     read={reports}
                     year={year}
                     report={address.report}
-                    onReport={(value) => setAddress({ report: value })}
+                    onReport={(value) => updateAddress({ report: value })}
                     byKind={current.stated_by_kind}
                   />
 
@@ -828,7 +890,7 @@ export function Committee({ match }: { match: RouteMatch }) {
                         placeholder="Search names in this tab"
                         autoComplete="off"
                         onChange={(event) => {
-                          setAddress({ name: event.target.value, q: '' });
+                          setAddress({ ...(target && { tab }), name: event.target.value, q: '' });
                           setShown(STEP);
                         }}
                       />
@@ -838,7 +900,7 @@ export function Committee({ match }: { match: RouteMatch }) {
                         name="Sort names"
                         value={sort}
                         options={SORTS}
-                        onChange={(value) => setAddress({ sort: value })}
+                        onChange={(value) => updateAddress({ sort: value })}
                       />
                     </div>
                   </div>
