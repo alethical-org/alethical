@@ -650,3 +650,30 @@ def test_stale_filings_retains_existing_unresolved_origin_without_positive_rows(
     assert inherited in evidence["unresolved_donors"]
     assert len(evidence["unresolved_donors"]) == 2
     assert evidence["recipients"] == []
+
+
+def test_research_directory_reconciles_each_held_recipient_to_payments(db):
+    from alethical.api.services import lobbying_research
+
+    _pair(db)
+    published = _payments(db)
+    _support(db, published)
+    people = lobbying_research.directory(
+        db, view="lobbyists", year=2025, sort="contributions"
+    )
+    person = next(row for row in people["rows"] if row["id"] == "141")
+    profile = lobbying_research.person_profile(db, "141", 2025)
+    gifts = profile["contributions"]
+    assert gifts["contributions"] == person["contributions"] == "1200.0000"
+    assert (
+        gifts["recipient_count"]
+        == person["recipient_count"]
+        == len(gifts["recipients"])
+    )
+    for recipient in gifts["recipients"]:
+        assert Decimal(recipient["amount"]) == sum(
+            Decimal(p["amount"]) for p in recipient["payments"]
+        )
+        assert all(
+            str(published.release.id) in p["path"] for p in recipient["payments"]
+        )
