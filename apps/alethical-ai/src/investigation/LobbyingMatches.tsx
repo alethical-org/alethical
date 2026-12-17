@@ -10,21 +10,30 @@ export function LobbyingMatches({ tab, query }: { tab: string; query: string }) 
   const from = location.pathname + location.search;
   const clients = tab === 'lobbyists';
   const group = clients ? 'clients-and-organizations' : 'lobbyists';
-  const role = clients ? 'Lobbying client' : 'Registered lobbyist';
-  const read = useRead<{ total: number; findings: { id: string; title: string; path?: string }[] }>(
-    apiPath(['finance', 'research', 'lobbying'], { tab: group, q: query, limit: 5 }),
+  const role = clients ? 'Lobbying association' : 'Registered lobbyist';
+  const read = useRead<{
+    total: number;
+    findings: { id: string; title: string; path?: string }[];
+  }>(
+    apiPath(['finance', 'research', 'lobbying'], {
+      tab: group,
+      q: query,
+      limit: 5,
+    }),
     { sharePending: true },
   );
   if (read.failed)
     return (
       <Refused onRetry={read.retry} retrying={read.pending}>
-        Couldn’t load matching {clients ? 'clients' : 'lobbyists'}
+        Couldn’t load matching {clients ? 'associations' : 'lobbyists'}
       </Refused>
     );
   if (!read.data?.findings.length || read.updating) return null;
   return (
     <section className="lbl-section">
-      <h2 className="f-section-title">{clients ? 'Matching clients' : 'Matching lobbyists'}</h2>
+      <h2 className="f-section-title">
+        {clients ? 'Matching lobbying associations' : 'Matching lobbyists'}
+      </h2>
       <ul>
         {read.data.findings.map((record) => (
           <li key={record.id}>
@@ -44,7 +53,7 @@ export function LobbyingMatches({ tab, query }: { tab: string; query: string }) 
             from,
           )}
         >
-          All matching {clients ? 'clients' : 'lobbyists'}
+          All matching {clients ? 'associations' : 'lobbyists'}
         </Link>
       )}
     </section>

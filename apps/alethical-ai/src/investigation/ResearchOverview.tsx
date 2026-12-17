@@ -1,3 +1,4 @@
+import { lobbyingRecordDonationYear } from '@alethical/shared/lobbyingTypes';
 import type { CSSProperties } from 'react';
 import { Link } from '../router';
 import { withFrom } from '../returnContext';
@@ -133,14 +134,22 @@ export function researchOverview(
         metrics: [
           {
             label: 'Registered lobbyists',
+            href:
+              '/research/lobbying?tab=lobbyists' +
+              (lobbyingRecordDonationYear(latest.title) ? '&year=' + latest.title : ''),
             value: count(held.registered_lobbyists),
           },
           {
             label: 'Organizations represented',
+            href:
+              '/research/lobbying?tab=lobbying-associations&represented=true&year=' + latest.title,
             value: count(held.represented_organizations),
           },
           {
             label: 'Organizations with reported spending',
+            href:
+              '/research/lobbying?tab=lobbying-associations&represented=true&reporting_status=reported&year=' +
+              latest.title,
             value:
               count(held.represented_with_spending) +
               ' of ' +

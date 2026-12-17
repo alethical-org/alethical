@@ -28,8 +28,7 @@ export const sections: Record<string, readonly Section[]> = {
   lobbying: [
     { value: 'overview', label: 'Overview' },
     { value: 'lobbyists', label: 'Lobbyists' },
-    { value: 'clients-and-organizations', label: 'Clients' },
-    { value: 'reported-spending', label: 'Spending' },
+    { value: 'lobbying-associations', label: 'Lobbying associations' },
     { value: 'registrations', label: 'Registrations' },
   ],
   vendors: [
