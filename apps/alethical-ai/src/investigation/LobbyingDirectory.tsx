@@ -316,6 +316,13 @@ export function LobbyingDirectory() {
             </Refused>
           ) : !data ? (
             <p role="status">Loading {label}…</p>
+          ) : offset > 0 && !data.rows.length ? (
+            <>
+              <p role="status">No results on this page</p>
+              <button className="f-btn" onClick={() => set({ offset: '' })}>
+                First page
+              </button>
+            </>
           ) : (
             <>
               <p className="lb-count" role="status">
