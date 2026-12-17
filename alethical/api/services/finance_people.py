@@ -223,8 +223,13 @@ def directory(
     typed = query.strip()
     # Only a complete district expression changes interpretation. Ordinary name
     # queries retain their literal spelling, including the word "District".
+    # Only a legislators-only directory accepts a seat without “District”.
     district_query = re.fullmatch(
-        r"(?:(house|senate)\s+)?district\s*(\d{1,3}[ab]?)", typed, re.IGNORECASE
+        r"(?:(house|senate)\s+)?(?:district\s*)?([0-9]{1,3}[ab]?)"
+        if type == "legislators"
+        else r"(?:(house|senate)\s+)?district\s*(\d{1,3}[ab]?)",
+        typed,
+        re.IGNORECASE,
     )
     district_chamber = (
         district_query[1].lower() if district_query and district_query[1] else None
@@ -314,7 +319,13 @@ def directory(
     if chamber is not None:
         period_filters.append(m.Chamber.chamber_type == m.ChamberType(chamber))
     if district_query:
-        period_filters.append(func.upper(func.btrim(m.District.code)) == district_code)
+        seat = func.upper(func.btrim(m.District.code))
+        if type == "legislators":
+            period_filters.append(
+                func.ltrim(seat, "0") == district_query[2].upper().lstrip("0")
+            )
+        else:
+            period_filters.append(seat == district_code)
         if district_chamber:
             period_filters.append(
                 m.Chamber.chamber_type == m.ChamberType(district_chamber)

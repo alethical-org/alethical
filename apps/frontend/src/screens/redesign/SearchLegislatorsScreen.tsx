@@ -36,7 +36,7 @@ import {
   clearLegislatorFilterParams,
   clearLegislatorSearchParams,
   deriveLegislatorEmptyState,
-  filterLegislatorsByName,
+  filterLegislatorRoster,
   isLegislatorPortraitEager,
   paginateLegislatorResults,
 } from '../../lib/legislatorSearch';
@@ -45,10 +45,7 @@ import {
   type LegislatorPartyFilter,
 } from '../../lib/legislatorRosterHeader';
 import { Skeleton, useOneScreenTall } from '../../components/Skeleton';
-import {
-  INCOMING_LEGISLATOR_SEARCH_LABEL,
-  PENDING_ROSTER_MESSAGE,
-} from '../../lib/legislatorRosterViews';
+import { PENDING_ROSTER_MESSAGE } from '../../lib/legislatorRosterViews';
 import { linkProps, routePath } from '../../navigation/links';
 import {
   compareLegislatorNames,
@@ -79,7 +76,7 @@ function FindMyLegislatorLink({ mobile, onPress }: { mobile?: boolean; onPress: 
   );
 }
 
-// Search Legislators (docs/architecture/frontend-screen-system-design.md §7). Name search over the
+// Search Legislators (docs/architecture/frontend-screen-system-design.md §7). Name or district search over the
 // current session with chamber + party + session filters and a
 // browsable 2-column card grid. No follow/track, no sign-in modal, no toast.
 
@@ -157,7 +154,7 @@ export function SearchLegislatorsScreen() {
   const metaQuery = useMeta();
 
   const allLegislators = rosterQuery.data ?? [];
-  const matchingLegislators = filterLegislatorsByName(allLegislators, query);
+  const matchingLegislators = filterLegislatorRoster(allLegislators, query);
   const hasIndependent = matchingLegislators.some((legislator) => legislator.party === 'I');
   const partyOptions = [
     { label: 'All parties', value: 'All' },
@@ -337,9 +334,7 @@ export function SearchLegislatorsScreen() {
       hero={
         <SearchHero
           title={LEGISLATOR_DIRECTORY_HEADING}
-          placeholder={
-            rosterMode === 'incoming' ? INCOMING_LEGISLATOR_SEARCH_LABEL : LEGISLATOR_SEARCH_LABEL
-          }
+          placeholder={LEGISLATOR_SEARCH_LABEL}
           query={queryInput}
           onQueryChange={setQueryInput}
           onClear={clearSearch}
