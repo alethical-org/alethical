@@ -50,6 +50,8 @@ def retain_archive(store, archive: Path, digest: str) -> str:
             {"version": 1, "sha256": digest, "size": size, "parts": parts},
             sort_keys=True,
         ).encode()
+        if len(index) > MAX_INDEX:
+            raise ValueError("candidate_index_too_large")
         index_hash = sha256(index).hexdigest()
         key = f"{PREFIX}/{index_hash}.json"
         path.write_bytes(index)

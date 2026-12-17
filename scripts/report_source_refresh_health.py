@@ -479,7 +479,7 @@ def packet(report: list[dict]) -> tuple[str, str, bool]:
         ]
         stable.append((row["name"], row["status"], row["overdue"], keys))
         lines.append(
-            f"- **{row['name']}**: {row['status'] or 'not yet completed'}; last success or review: {row.get('last_checked_at') or 'none'}. [Official source]({row['source']})."
+            f"- **{row['name']}**: last result {row['status'] or 'not yet completed'}; last success or review: {row.get('last_checked_at') or 'none'}. [Official source]({row['source']})."
         )
         for result in finding.get("results", []):
             if detail := public_detail(result):

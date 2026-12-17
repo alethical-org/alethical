@@ -124,3 +124,24 @@ def test_no_partial_restore(source, failure):
         archive.restore_archive(store, receipt, output)
     assert not output.exists()
     assert list(source.parent.iterdir()) == [source]
+
+
+def test_maximum_index_reloads_all_512_parts(source, monkeypatch):
+    # Keep the real index bound and part count, with smaller data blocks.
+    monkeypatch.setattr(archive, "PART_BYTES", 65536)
+    source.write_bytes(b"".join(i.to_bytes(2, "big") * 32768 for i in range(512)))
+    store = Bucket()
+    receipt = retain(store, source)
+    index = store.objects[receipt["object_key"]]
+    assert len(index) <= archive.MAX_INDEX and len(json.loads(index)["parts"]) == 512
+    output = source.with_name("restored")
+    archive.restore_archive(store, receipt, output)
+    assert output.read_bytes() == source.read_bytes()
+
+
+def test_writer_refuses_an_index_the_reader_cannot_load(source, monkeypatch):
+    store = Bucket()
+    monkeypatch.setattr(archive, "MAX_INDEX", 64)
+    with pytest.raises(ValueError, match="index_too_large"):
+        retain(store, source)
+    assert not any(key.endswith(".json") for key in store.objects)

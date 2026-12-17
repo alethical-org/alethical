@@ -740,3 +740,24 @@ def test_notice_runner_preserves_ballot_failure_and_empty_busy_deferral(name):
             claim, [sys.executable, "-c", command + f"raise SystemExit({code})"], {}
         )
         assert result.code == code and result.finding == finding
+
+
+def test_health_reads_completed_review_even_if_state_copy_is_absent(
+    sessions, monkeypatch
+):
+    definition = job(review_exit=2)
+    monkeypatch.setattr(runner, "jobs", lambda *args: {"test": definition})
+    evidence = {"finding_key": "verified"}
+    with sessions() as db:
+        first = runner.claim_job(db, definition, now=NOW)
+        assert first is not None
+        runner.finish_job(db, first, code=2, now=NOW, finding=evidence)
+        state = db.get(SourceRefreshState, "test")
+        assert state is not None
+        state.finding = None
+        db.commit()
+        assert runner.claim_job(
+            db, definition, now=NOW + timedelta(seconds=1), force=True
+        )
+        report = runner.health(db, now=NOW + timedelta(seconds=2))[0]
+        assert report["running"] and report["finding"] == evidence

@@ -1259,11 +1259,12 @@ def health(db: Session, *, now: datetime | None = None) -> list[dict]:
     # The scheduler retains the previous finding across empty retries. It can
     # still be needed for recovery, but is not evidence for the latest result.
     # Match the finish, not the start (another turn may already be running).
+    definitions = jobs(now)
     attempts = SourceRefreshAttempt
     wanted = [
         (row.name, row.last_finished_at, row.last_status)
         for row in rows.values()
-        if row.finding
+        if row.name in definitions
         and row.last_finished_at
         and row.last_status
         and row.last_status != "succeeded"
@@ -1282,7 +1283,7 @@ def health(db: Session, *, now: datetime | None = None) -> list[dict]:
         ).all()
     )
     result = []
-    for name, job in jobs(now).items():
+    for name, job in definitions.items():
         row = rows.get(name)
         running = bool(row and row.lease_expires_at and row.lease_expires_at > now)
         last_success = row.last_succeeded_at if row else None
