@@ -1380,7 +1380,9 @@ test('Recent activity keeps both hearings, sources and return context', async (t
               chamber: 'house',
               bill_key: '94-2026-HF3826',
               bill_number: 'HF 3826',
-              bill_title: 'Identity theft',
+              bill_title:
+                'Identity theft crime; definitions modified and added, attorney general and county attorneys provided with additional subpoena authority, and statutes of limitation altered for fraud-related offenses',
+              bill_label: 'Identity theft',
               committee_id: id,
               committee_name: name,
               action_text: i ? 'Recording at 32:47' : 'Recording at 12:39',
@@ -1419,6 +1421,8 @@ test('Recent activity keeps both hearings, sources and return context', async (t
     await page.getByText('Recording at 32:47', { exact: true }).first().waitFor();
     const bills = page.getByRole('link', { name: /^HF 3826/ });
     assert.equal(await bills.count(), 2);
+    assert.match(await bills.first().innerText(), /definitions modified and added/);
+    assert.equal(await page.getByText('Identity theft', { exact: true }).count(), 2);
     const evidence = page.getByRole('link', { name: /View source/ });
     assert.equal(await evidence.count(), 2);
     assert.equal(

@@ -223,6 +223,9 @@ def test_signed_in_feed_pages_real_hearings_and_bill_actions(finance_api, financ
         file_type="HF",
         file_number=3826,
         title="Test bill for source-date joins",
+        description="Official description for the source-date test",
+        short_title="Obsolete title",
+        has_current_summary=False,
     )
     committee = m.Committee(
         session_id=legislature.id,
@@ -268,6 +271,16 @@ def test_signed_in_feed_pages_real_hearings_and_bill_actions(finance_api, financ
     assert response.status_code == 200, response.text
     data = response.json()["data"]
     events = [item for item in data["events"] if item["bill_key"] == bill.bill_key]
+    assert events and all(item["bill_title"] == bill.description for item in events)
+    assert all(item["bill_label"] is None for item in events)
+    bill.has_current_summary = True
+    bill.short_title = "Current short label"
+    db.flush()
+    assert all(
+        item["bill_label"] == bill.short_title
+        for item in client.get(endpoint, params=query).json()["data"]["events"]
+        if item["bill_key"] == bill.bill_key
+    )
     assert {(item["kind"], item["date"]) for item in events} >= {
         ("introduction", "2026-03-04"),
         ("committee_movement", "2026-03-16"),

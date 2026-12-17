@@ -127,6 +127,20 @@ def _hearing_key(event: dict) -> tuple:
     )
 
 
+def _bill_labels():
+    # Pair the official short description with a current plain-language label
+    # when held. An old headline cannot describe a replacement bill.
+    description = func.coalesce(
+        func.nullif(func.btrim(Bill.description), ""), Bill.title
+    )
+    label = case(
+        (Bill.has_current_summary, func.nullif(func.btrim(Bill.short_title), ""))
+    )
+    return description.label("bill_title"), func.nullif(label, description).label(
+        "bill_label"
+    )
+
+
 def _recorded_actions(start: date, end: date):
     # The importer stamps source calendar dates as UTC, so casting the UTC
     # value preserves the official date rather than shifting a midnight row back.
@@ -160,7 +174,7 @@ def _recorded_actions(start: date, end: date):
             Bill.id.label("bill_id"),
             Bill.bill_key,
             func.concat(Bill.file_type, " ", Bill.file_number).label("bill_number"),
-            func.coalesce(Bill.short_title, Bill.title).label("bill_title"),
+            *_bill_labels(),
             cast(BillAction.committee_id, String).label("committee_id"),
             func.coalesce(BillAction.committee_name, Committee.name).label(
                 "committee_name"
@@ -239,7 +253,7 @@ def _published_hearings(records: list[dict]):
             Bill.id.label("bill_id"),
             Bill.bill_key,
             func.concat(Bill.file_type, " ", Bill.file_number).label("bill_number"),
-            func.coalesce(Bill.short_title, Bill.title).label("bill_title"),
+            *_bill_labels(),
             func.coalesce(committee_codes.c.id, source_committee).label("committee_id"),
             hearing.c.committee_name,
             case(

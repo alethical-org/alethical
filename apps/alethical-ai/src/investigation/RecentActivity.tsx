@@ -27,6 +27,7 @@ type Activity = {
   bill_key: string;
   bill_number: string;
   bill_title: string;
+  bill_label: string | null;
   action_text: string;
   source_url: string;
 };
@@ -78,15 +79,17 @@ function ActivityRows({
   ];
   function cells(row: Activity): ReactNode[] {
     return [
-      <Link
-        key="bill"
-        className="recent-bill"
-        data-return-key={row.id}
-        to={withFrom(hrefFor('bill', { id: row.bill_key }), position)}
-      >
-        <span className="f-code">{row.bill_number}</span>
-        {row.bill_title}
-      </Link>,
+      <span key="bill">
+        <Link
+          className="recent-bill"
+          data-return-key={row.id}
+          to={withFrom(hrefFor('bill', { id: row.bill_key }), position)}
+        >
+          <span className="f-code">{row.bill_number}</span>
+          {row.bill_title}
+        </Link>
+        {row.bill_label && <span className="recent-label">{row.bill_label}</span>}
+      </span>,
       <span key="kind">
         {kinds[row.kind]}
         {row.committee_name && <span className="recent-committee">{row.committee_name}</span>}
