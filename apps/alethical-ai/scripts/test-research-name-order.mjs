@@ -82,6 +82,50 @@ try {
         page.locator('.ec-races').getByRole('link', { name: /Attorney General/ }),
       ).toBeVisible();
     }
+    const directory = origin + '/research/lobbying';
+    const chamber = 'Minnesota Chamber of Commerce';
+    const names = page.locator('.lb-match-name');
+    const target = page.getByRole('link', { name: chamber, exact: true });
+    for (const filtered of [false, true]) {
+      await page.goto(
+        filtered
+          ? directory +
+              '?tab=lobbying-associations&sort=spending&year=2025&reporting_status=missing'
+          : directory,
+      );
+      await search(
+        'Chamber',
+        '/lobbying/directory',
+        'q',
+        filtered ? 'Find a lobbying association' : 'Find a lobbyist or association',
+      );
+      await expect(names).toHaveCount(17);
+      const results = await names.allTextContents();
+      const before = page.url();
+      await target.scrollIntoViewIfNeeded();
+      const y = await page.evaluate(() => window.scrollY);
+      assert.ok(y > 0);
+      await target.click();
+      await expect(page.locator('h1.lb-title')).toHaveText(chamber);
+      await page.goBack();
+      await expect(page).toHaveURL(before);
+      await expect(names).toHaveText(results);
+      await expect(page.locator('.lb-find input')).toHaveValue('Chamber');
+      await expect
+        .poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - y))
+        .toBeLessThan(2);
+      if (filtered) {
+        await expect(page.getByRole('combobox', { name: 'Sort by', exact: true })).toHaveValue(
+          'spending',
+        );
+        await expect(
+          page.getByRole('combobox', { name: 'Reporting status', exact: true }),
+        ).toHaveValue('missing');
+        await expect(
+          page.getByRole('combobox', { name: 'Spending report year', exact: true }),
+        ).toHaveValue('2025');
+      }
+    }
     for (const mode of ['activity', 'firms']) {
       await page.goto(origin + '/research/lobbying?tab=lobbyists&mode=' + mode);
       for (const name of ['Jeremy Estenson', 'Estenson, Jeremy']) {
