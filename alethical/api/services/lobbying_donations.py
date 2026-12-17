@@ -149,17 +149,26 @@ def proof_associations(evidence, registration=None):
     claims = {}
     if not evidence:
         return claims
+    seen = set()
+    conflicting = set()
     for recipient in evidence["recipients"]:
         for donor, proof in recipient["donors"].items():
+            key = (donor, recipient["year"], recipient["registration_number"])
+            # Two proofs for one donor/recipient/year could otherwise replace
+            # one another in the ranking while the profile lists both sets.
+            if key in seen:
+                conflicting.add(key)
+            seen.add(key)
             if proof["status"] != "agrees":
                 continue
-            key = (donor, recipient["year"], recipient["registration_number"])
             for number in proof["row_numbers"]:
                 claims[number] = key if number not in claims else None
     return {
         n: key
         for n, key in claims.items()
-        if key and (registration is None or key[0] == registration)
+        if key
+        and key not in conflicting
+        and (registration is None or key[0] == registration)
     }
 
 

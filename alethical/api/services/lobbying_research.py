@@ -69,6 +69,12 @@ def overview_names(pair, q):
             *(col.icontains(term, autoescape=True) for term in terms for col in cols)
         )
 
+    registration = lobbying.registration_query(q)
+    person_match = matches(p.name, p.formatted_name, p.registration_number)
+    if registration:
+        person_match = or_(
+            person_match, func.ltrim(p.registration_number, "0") == registration
+        )
     people = select(
         (literal("person-") + p.registration_number).label("key"),
         p.name.label("title"),
@@ -78,7 +84,7 @@ def overview_names(pair, q):
         literal(pair.lobbyist_source_url).label("_source"),
     ).where(
         p.snapshot_id == pair.lobbyist_snapshot_id,
-        matches(p.name, p.formatted_name, p.registration_number),
+        person_match,
     )
     aliases = select(cast(a.entity_id, String)).where(
         a.snapshot_id == pair.lobbyist_snapshot_id, matches(a.principal_name)
@@ -265,8 +271,11 @@ def directory(
         summaries = lobbying_donations.donor_summaries(gifts, year)
         missing = lobbying_donations.summary({}, gifts.metadata["state"])
         data.update(_coverage(gifts, year))
+        registration = lobbying.registration_query(q)
         for number, person in people.items():
-            if _matches(q, person.name, person.formatted_name, number):
+            if (registration and number.lstrip("0") == registration) or _matches(
+                q, person.name, person.formatted_name
+            ):
                 rows.append(
                     dict(
                         kind="lobbyist",
@@ -578,7 +587,15 @@ def _ranked(raw, groups, metadata, filings, year, documented=None):
                 )
             observed[key] = paid
     if observed != groups:
-        result.update(contributions=None, contribution_status="incomplete")
+        # Reconciliation can fail after an initially verified summary. Keep
+        # independently documented signed rows visible as a subtotal only.
+        result.update(
+            contributions=None,
+            partial_contributions=str(sum(documented.values(), Decimal(0)))
+            if documented
+            else None,
+            contribution_status="incomplete",
+        )
         if observed.keys() != groups.keys():
             result["recipient_count"] = None
 
@@ -817,7 +834,6 @@ def association_profile(db, entity_id, year=None, history_offset=0):
         person["path"] = _person_path(person["registration_number"])
         person["observed_at"] = pair.roster_observed_at
     combined = year == "all"
-    record["source_years"] = lobbying_spending.source_years(db, pair)
     year = None if combined else year or record["source_latest_year"]
     record["year"] = year
     record["annual"] = (

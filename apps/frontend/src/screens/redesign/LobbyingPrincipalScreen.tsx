@@ -24,6 +24,7 @@ import {
   PRINCIPAL_SPENDING_UNAVAILABLE,
   principalSpellingLines,
 } from '../../lib/lobbyingRecordCopy';
+import { allSpendingLabel } from '../../lib/lobbyingDonationDirectory';
 import { lobbyingNoSpendingRows } from '../../lib/lobbyingDirectoryCopy';
 import { lobbyingPageMetadata } from '../../lib/lobbyingMetadata';
 import { publicPageUrl, type ShareContent } from '../../lib/share';
@@ -134,6 +135,7 @@ export function LobbyingPrincipalScreen({
   const rows = year
     ? principal.spending.rows.filter((row) => row.year === year)
     : principal.spending.rows;
+  const allSpending = allSpendingLabel(principal, year);
   const spellingLines = principalSpellingLines(principal.lobbyists.rows);
 
   return (
@@ -174,6 +176,7 @@ export function LobbyingPrincipalScreen({
               value={year}
               onChange={(value) => navigation.setParams({ year: value || undefined })}
             />
+            {allSpending && <Text style={styles.spendingTotal}>{allSpending}</Text>}
             {rows.length ? (
               <LobbyingSpendingTable rows={rows} />
             ) : (
@@ -234,6 +237,13 @@ const styles: Record<string, any> = {
     fontSize: 15,
     fontWeight: '700',
     lineHeight: 22,
+    fontVariant: ['tabular-nums'],
+  },
+  spendingTotal: {
+    marginTop: 14,
+    fontSize: 18,
+    color: '#165739',
+    fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
   cardParagraph: {

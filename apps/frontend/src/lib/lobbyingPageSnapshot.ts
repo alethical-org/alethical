@@ -12,6 +12,7 @@ import {
 import {
   givingLabel,
   spendingLabel,
+  allSpendingLabel,
   recipientCount,
   committeeOffice,
   lobbyingCampaignFileDate,
@@ -261,6 +262,7 @@ export function lobbyingPrincipalSnapshot(
   data: LobbyingPrincipal,
   selectedYear?: number,
 ): PageSnapshot {
+  const allSpending = allSpendingLabel(data, selectedYear);
   const displayed = selectedYear
     ? data.spending.rows.filter((row) => row.year === selectedYear)
     : data.spending.rows;
@@ -270,7 +272,7 @@ export function lobbyingPrincipalSnapshot(
     blocks: [
       {
         kind: 'prose',
-        lines: [principalCopy.spendingIntroduction],
+        lines: [principalCopy.spendingIntroduction, ...(allSpending ? [allSpending] : [])],
       },
       {
         kind: 'table',

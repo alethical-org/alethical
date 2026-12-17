@@ -140,25 +140,28 @@ def _latest_year_query(pair: PublishedPair, entity_id: int | None = None):
     )
 
 
-def _latest_years(
-    db: Session, pair: PublishedPair, entity_id: int
-) -> tuple[int | None, int | None]:
-    """The source's newest reported year and this principal's, from one statement.
-
-    The same question ``_latest_year`` asks, twice over the same rows, so the 2 answers
-    are 2 aggregates of one walk rather than 2 trips to the database.
-    """
+def _spending_years(db: Session, pair: PublishedPair, entity_id: int):
+    """Read the file years and both most recent nonblank years in one trip."""
     row = schema.LobbyingExpenditureRow
-    newest, principal = db.execute(
+    stated = or_(*(getattr(row, name).is_not(None) for name in MONEY_COLUMNS))
+    coverage = db.execute(
         select(
-            func.max(row.report_year),
-            func.max(row.report_year).filter(row.entity_id == str(entity_id)),
-        ).where(
-            row.snapshot_id == pair.expenditure_snapshot_id,
-            or_(*(getattr(row, name).is_not(None) for name in MONEY_COLUMNS)),
+            row.report_year,
+            func.count().filter(stated),
+            func.count().filter(stated, row.entity_id == str(entity_id)),
         )
-    ).one()
-    return newest, principal
+        .where(
+            row.snapshot_id == pair.expenditure_snapshot_id,
+            row.report_year.is_not(None),
+        )
+        .group_by(row.report_year)
+        .order_by(row.report_year.desc())
+    ).all()
+    return (
+        [y for y, _, _ in coverage],
+        next((y for y, n, _ in coverage if n), None),
+        next((y for y, _, n in coverage if n), None),
+    )
 
 
 def _principal_names(pair: PublishedPair):
@@ -394,6 +397,7 @@ def principals_page(
     options = classification_options() if include_classifications else {}
     base = {
         **({"classification_options": options} if include_classifications else {}),
+        **({"scope": "all"} if all_years else {}),
         **_stamp(pair),
         "limit": limit,
         "offset": offset,
@@ -542,15 +546,23 @@ def principals_page(
     }
 
 
+def registration_query(value):
+    """Normalize only for search. Preserve the source identifier on every record."""
+    digits = value.strip().removeprefix("#").strip()
+    return (
+        (digits.lstrip("0") or "0") if digits.isascii() and digits.isdigit() else None
+    )
+
+
 def _lobbyist_names(pair, query, name_match, prefer_direct, *, include_number=False):
     lobbyist = schema.LobbyistRow
     association = schema.LobbyistAssociation
     where = [lobbyist.snapshot_id == pair.lobbyist_snapshot_id]
     if query.strip():
         match = (name_match or name_contains)(lobbyist.name, query.strip())
-        number = query.strip().removeprefix("#").strip()
-        if include_number and number.isdigit():
-            match = or_(match, lobbyist.registration_number == number)
+        number = registration_query(query)
+        if include_number and number:
+            match = or_(match, func.ltrim(lobbyist.registration_number, "0") == number)
         where.append(match)
     counts = (
         select(func.count(func.distinct(association.entity_id)))
@@ -624,6 +636,7 @@ def lobbyists_page(
         "requested_year": year,
     }
     if filing_scope:
+        base["scope"] = "filing"
         base["matched_on"] = "name_or_registration_number"
     if pair is None:
         return {
@@ -883,13 +896,16 @@ def principal(db: Session, pair: PublishedPair | None, entity_id: int) -> dict:
         )
     ).all()
     name = spending[0].principal if spending else None
-    source_latest_year, latest_reported_year = _latest_years(db, pair, entity_id)
+    source_years, source_latest_year, latest_reported_year = _spending_years(
+        db, pair, entity_id
+    )
     return {
         **base,
         "state": REPORTED if spending else "no_spending_rows",
         "name": name,
         "latest_reported_year": latest_reported_year,
         "source_latest_year": source_latest_year,
+        "source_years": source_years,
         "spending": {
             "state": REPORTED if spending else "no_spending_rows",
             "rows": [

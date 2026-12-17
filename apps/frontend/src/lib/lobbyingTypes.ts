@@ -129,6 +129,7 @@ export interface LobbyingPrincipal extends LobbyingSourceStamp {
   source_latest_year: number | null;
   spending: {
     state: 'reported' | 'no_spending_rows' | 'unavailable';
+    all_years?: { spending: string | null; reported_years: number; available_years: number };
     rows: LobbyingSpendingRow[];
   };
   lobbyists: { state: LobbyingState; total: number | null; rows: LobbyingPrincipalLobbyist[] };
@@ -209,6 +210,7 @@ export interface LobbyingLobbyist extends LobbyingSourceStamp {
 }
 
 export interface LobbyingListPage extends LobbyingSourceStamp {
+  scope?: 'all' | 'filing';
   state: LobbyingState;
   limit: number;
   offset: number;

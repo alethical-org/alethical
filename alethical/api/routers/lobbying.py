@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy.orm import Session
 
 from alethical.api.schemas import DetailResponse
-from alethical.api.services import lobbying
+from alethical.api.services import lobbying, lobbying_spending
 from alethical.api.services.committee_finance import pin_to_one_view
 from alethical.api.services.lobbying_donations import last_completed_year
 from alethical.db.session import get_db
@@ -96,7 +96,16 @@ def lobbyists(
 
 @router.get("/principals/{entity_id}", response_model=DetailResponse)
 def principal(entity_id: int, db: Session = Depends(get_db)):
-    return DetailResponse(data=lobbying.principal(db, _pair(db), entity_id))
+    data = lobbying.principal(db, _pair(db), entity_id)
+    if data["spending"]["rows"]:
+        summary = lobbying_spending.all_years(
+            data["spending"]["rows"], len(data["source_years"])
+        )
+        data["spending"]["all_years"] = {
+            key: summary[key]
+            for key in ("spending", "available_years", "reported_years")
+        }
+    return DetailResponse(data=data)
 
 
 @router.get("/lobbyists/{registration_number}", response_model=DetailResponse)

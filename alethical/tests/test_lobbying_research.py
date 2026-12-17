@@ -260,6 +260,9 @@ def test_all_years_deduplicates_recipients_and_withholds_unproved_totals(
     monkeypatch.setattr(
         lobbying_donations, "annual_donations", lambda db, snapshot, **kw: gifts
     )
+    for view in ("lobbyists", "overview"):
+        by_number = research.directory(roster, view=view, q="#005013")["rows"]
+        assert [item["id"] for item in by_number] == ["5013"]
     rows = research.directory(roster, view="lobbyists", sort="contributions")["rows"]
     assert rows[0]["contributions"] == "65" and rows[0]["recipient_count"] == 2
     assert rows[1]["contributions"] is None and rows[1]["recipient_count"] == 1

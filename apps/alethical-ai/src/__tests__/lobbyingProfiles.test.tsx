@@ -353,6 +353,45 @@ it('keeps the all-years subtotal above annual recipients and resets the open pay
   expect(totals()).toEqual(['$200', '$1,050 · Partial']);
   expect(target.textContent).toContain('Register · House · District 12B');
 });
+it('keeps the same documented subtotals when itemized payments cannot verify a full amount', async () => {
+  const gifts = {
+    ...person.contributions,
+    contributions: null,
+    contribution_status: 'incomplete',
+    recipient_count: null,
+    all_years: {
+      contributions: null,
+      partial_contributions: '1250',
+      contribution_status: 'incomplete',
+      recipient_count: 2,
+    },
+    annual_summaries: [
+      {
+        year: 2026,
+        contributions: null,
+        partial_contributions: '1050',
+        contribution_status: 'incomplete',
+        recipient_count: null,
+      },
+    ],
+  };
+  const headers = () =>
+    [...target.querySelectorAll('.lbl-summary strong')].map((el) => el.textContent);
+  const profile = { ...person, contributions: gifts };
+  await render('/lobbying/lobbyists/123?year=all', profile);
+  expect(headers()).toEqual(['$1,250 · Partial']);
+  expect(target.querySelector('.lbl-summary')?.textContent).toContain('2 recipients');
+  selected = { ...profile, year: 2026 };
+  await act(async () =>
+    target.querySelector<HTMLButtonElement>('.lbl-filing-years button:nth-child(2)')!.click(),
+  );
+  expect(headers()).toEqual(['$1,250 · Partial', '$1,050 · Partial']);
+  expect(target.querySelector('.lbl-filing-years [aria-pressed=true] span')?.textContent).toBe(
+    '$1,050 · Partial',
+  );
+  expect(target.querySelectorAll('.lbl-summary')[1].textContent).not.toContain('recipient');
+});
+
 it('shows the requested empty year separately from all-years giving', async () => {
   await render('/lobbying/lobbyists/123?year=2021', {
     ...person,

@@ -480,8 +480,12 @@ function RankedDonations({
   const [{ recipient }, set] = useAddressState({ recipient: '', year: '' });
   const gifts = profile.contributions;
   const review = contributionRecordReview(profile.registration_number, gifts.release_id);
-  const lifetime = profile.year == null ? gifts : gifts.all_years;
-  const years = new Set(gifts.available_years);
+  // Use the same reconciled summary for each heading and year button.
+  // The selected payment detail can have a different verification status.
+  const lifetime = gifts.all_years ?? (profile.year == null ? gifts : undefined);
+  const annuals = new Map(gifts.annual_summaries?.map((entry) => [entry.year, entry]));
+  const selectedAnnual = profile.year == null ? undefined : (annuals.get(profile.year) ?? gifts);
+  const years = new Set([...gifts.available_years, ...annuals.keys()]);
   if (profile.year != null) years.add(profile.year);
   const allLabel =
     profile.from_year && profile.through_year && profile.from_year !== profile.through_year
@@ -510,7 +514,7 @@ function RankedDonations({
       <div role="group" aria-label="Filing year" className="f-chips lbl-filing-years">
         {[null, ...[...years].sort((a, b) => b - a)].map((year) => {
           const selected = year === profile.year;
-          const annual = gifts.annual_summaries?.find((entry) => entry.year === year);
+          const annual = year == null ? undefined : annuals.get(year);
           return (
             <button
               type="button"
@@ -527,9 +531,9 @@ function RankedDonations({
           );
         })}
       </div>
-      {profile.year != null &&
-        gifts.contribution_status !== 'unavailable' &&
-        summary(String(profile.year), gifts)}
+      {selectedAnnual &&
+        selectedAnnual.contribution_status !== 'unavailable' &&
+        summary(String(profile.year), selectedAnnual)}
       {profile.partial_year != null && (
         <p className="f-scope">{profile.partial_year} partial · Reporting is still in progress</p>
       )}

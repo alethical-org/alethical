@@ -82,18 +82,23 @@ export function getLobbyingLobbyist(
   );
 }
 
-export function getLobbyingPrincipals(
+export async function getLobbyingPrincipals(
   options: LobbyingListOptions = {},
   signal?: AbortSignal,
 ): Promise<LobbyingPrincipalsPage> {
-  return read<LobbyingPrincipalsPage>(listPath('principals', options), signal);
+  const page = await read<LobbyingPrincipalsPage>(listPath('principals', options), signal);
+  if (!lobbyingSpendingYear(options.year) && page.scope !== 'all')
+    throw new Error('All-years spending is unavailable.');
+  return page;
 }
 
-export function getLobbyingLobbyists(
+export async function getLobbyingLobbyists(
   options: LobbyingListOptions = {},
   signal?: AbortSignal,
 ): Promise<LobbyingLobbyistsPage> {
-  return read<LobbyingLobbyistsPage>(listPath('lobbyists', options), signal);
+  const page = await read<LobbyingLobbyistsPage>(listPath('lobbyists', options), signal);
+  if (page.scope !== 'filing') throw new Error('Filing-year giving is unavailable.');
+  return page;
 }
 
 /** Five-row previews have distinct query keys from the 50-row directories. */

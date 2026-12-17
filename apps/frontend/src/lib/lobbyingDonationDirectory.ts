@@ -4,6 +4,7 @@ import type {
   LobbyingGiving,
   LobbyingContributionCommittee,
   LobbyingPrincipalListRow,
+  LobbyingPrincipal,
 } from './lobbyingTypes';
 
 export const LOBBYING_DONATION_SORTS = [
@@ -79,6 +80,15 @@ export function givingLabel(giving: LobbyingGiving) {
   return partial ? `${partial} · Partial` : 'Amount unavailable';
 }
 
+export function allSpendingLabel(data: LobbyingPrincipal, year?: number) {
+  const summary = data.spending.all_years;
+  if (year || !summary || data.spending.state !== 'reported') return null;
+  const value = formatMoney(summary.spending);
+  return value
+    ? `All years · ${value} · ${summary.reported_years} of ${summary.available_years} years with totals`
+    : 'All years · Total unavailable';
+}
+
 export function spendingLabel(
   row: LobbyingPrincipalListRow,
   year: number | null | undefined,
@@ -87,7 +97,7 @@ export function spendingLabel(
   if (!row.spending_state) return null;
   const value = row.spending_state === 'reported' ? formatMoney(row.total_spent) : null;
   if (!value)
-    return row.spending_state === 'ambiguous'
+    return row.spending_state !== 'not_reported'
       ? 'Total unavailable'
       : `Not reported${year ? ' in ' + year : ''}`;
   const period =

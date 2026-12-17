@@ -311,3 +311,91 @@ def test_proof_and_source_count_are_reused_only_in_one_pinned_read(
     assert giving.rows_are_held(roster, source) is False
     giving.read_evidence(roster, source)
     assert calls.count("count") == calls.count("proof") == 2
+
+
+def test_october_receipt_cannot_rank_against_july_cutoff(
+    roster, giving_source, monkeypatch
+):
+    monkeypatch.setattr(giving, "local_date", lambda: date(2026, 12, 17))
+    _, add = giving_source
+    split = roster.query(m.CampaignFinanceStatedSplit).one()
+    split.filing_year = 2026
+    split.cut_off_date = date(2026, 7, 20)
+    add("444", 2026, "20", 100, day=date(2026, 6, 1))
+    add("444", 2026, "20", 400, day=date(2026, 10, 5))
+    for year in (2026, None):
+        directory = research.directory(roster, view="lobbyists", q="444", year=year)
+        assert directory["finance"]["eligible_count"] == 0
+        profile = research.person_profile(roster, "444", year)["contributions"]
+        for summary in (directory["rows"][0], profile, profile["all_years"]):
+            assert summary["contributions"] is None
+            assert Decimal(summary["partial_contributions"]) == 500
+    split.cut_off_date = date(2026, 10, 5)
+    assert (
+        Decimal(
+            research.person_profile(roster, "444", 2026)["contributions"][
+                "contributions"
+            ]
+        )
+        == 500
+    )
+
+
+def test_duplicate_proofs_never_rank_last_claim_when_itemization_would_include_both(
+    roster, giving_source, monkeypatch
+):
+    _, add = giving_source
+    add(None, 2024, "33", 125)
+    add(None, 2024, "33", 200)
+    evidence = dict(
+        id="dup",
+        checked_at=datetime.now(UTC),
+        recipients=[
+            dict(
+                registration_number="33",
+                year=2024,
+                donors={"444": dict(status="agrees", row_numbers=[i])},
+            )
+            for i in (1, 2)
+        ],
+    )
+    monkeypatch.setattr(giving, "active_evidence", lambda *args: evidence)
+    directory = research.directory(
+        roster, view="lobbyists", sort="contributions", year=2024
+    )
+    assert directory["finance"]["eligible_count"] == 0
+    profile = research.person_profile(roster, "444", 2024)["contributions"]
+    assert profile["contributions"] is None and not profile["recipients"]
+
+
+def test_late_itemization_mismatch_keeps_documented_subtotal():
+    key = (2024, "33")
+    metadata = dict(state="reported", release_id="release")
+    raw = dict(
+        **metadata,
+        years=[
+            dict(
+                year=2024,
+                committees=[
+                    dict(
+                        registration_number="33",
+                        name="Recipient",
+                        linkable=True,
+                        payments=[
+                            dict(
+                                record_number=1,
+                                amount="125",
+                                received_on=date(2024, 2, 1),
+                            ),
+                        ],
+                    ),
+                ],
+            )
+        ],
+    )
+    ranked = research._ranked(
+        raw, {key: Decimal(300)}, metadata, {}, 2024, {key: Decimal(125)}
+    )
+    assert ranked["contributions"] is None
+    assert ranked["partial_contributions"] == "125"
+    assert ranked["recipients"][0]["partial_amount"] == "125"

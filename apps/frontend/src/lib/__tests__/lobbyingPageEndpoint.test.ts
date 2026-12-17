@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import live from '../../data/__tests__/fixtures/lobbying-live.json';
+import legacy from '../../data/__tests__/fixtures/lobbying-live.json';
+const live = {
+  ...legacy,
+  lobbyists_page_2: { ...legacy.lobbyists_page_2, scope: 'filing' },
+  principals_page_2: { ...legacy.principals_page_2, scope: 'all' },
+};
 import { escapeHtml } from '../share';
 
 const shell = vi.hoisted(() => vi.fn());
@@ -104,9 +109,20 @@ const destinations: {
 ];
 
 describe('every lobbying address works before the app loads', () => {
+  it.each(['principals', 'lobbyists'] as const)(
+    'never seeds previous single-year %s results as all years',
+    async (kind) => {
+      answer(kind === 'principals' ? legacy.principals_page_2 : legacy.lobbyists_page_2);
+      const result = await serve({ path: `/money/lobbying/${kind}`, page: '2' });
+      expect(result.status).toBe(503);
+      expect(result.headers.get('Cache-Control')).toBe('no-store');
+      expect(seeds(result.body)).toEqual([]);
+    },
+  );
+
   it('keeps the spending year and order on pages and links to the selected year', async () => {
     const data = {
-      ...live.principals_page_2,
+      ...legacy.principals_page_2,
       year: 2025,
       years: [2025, 2024],
       sort: 'spending_desc',
@@ -138,6 +154,23 @@ describe('every lobbying address works before the app loads', () => {
     expect(snapshot(result.body)).toContain('?year=2025&amp;sort=spending_desc&amp;page=3');
     expect(snapshot(result.body)).toContain('actwireless-7325?year=2025');
     expect(snapshot(result.body)).toContain('$35,000 · 2025');
+  });
+
+  it('distinguishes a category-only filing from a missing report', async () => {
+    answer({
+      ...legacy.principals_page_2,
+      year: 2025,
+      principals: [
+        {
+          ...legacy.principals_page_2.principals[0],
+          total_spent: null,
+          spending_state: 'reported',
+        },
+      ],
+    });
+    const result = await serve({ path: '/money/lobbying/principals', page: '2', year: '2025' });
+    expect(snapshot(result.body)).toContain('Total unavailable');
+    expect(snapshot(result.body)).not.toContain('Not reported in 2025');
   });
 
   it('filters the spending table while preserving every year for the year buttons', async () => {

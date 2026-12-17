@@ -31,6 +31,7 @@ import type {
 } from '../../lib/lobbyingTypes';
 import { externalLinkProps, linkProps, routePath } from '../../navigation/links';
 import { theme } from '../../theme/tokens';
+import { currentWebHistoryEntry } from '../../navigation/webHistory';
 import { LobbyingCard } from './LobbyingPageFrame';
 import { givingLabel, recipientCount, committeeOffice } from '../../lib/lobbyingDonationDirectory';
 import { LobbyingYearButtons } from './LobbyingYearButtons';
@@ -268,7 +269,12 @@ export function LobbyistDonationsCard({
         <>
           {years.map((year) => (
             <DonationYear
-              key={`${contributions.release_id}-${selectedYear}-${year.year}`}
+              key={`${registrationNumber}-${contributions.release_id}-${selectedYear}-${year.year}`}
+              disclosureKey={
+                registrationNumber
+                  ? `${registrationNumber}:${contributions.release_id}:${selectedYear ?? 'all'}:${year.year}`
+                  : undefined
+              }
               year={year}
               registeredName={registeredName}
               onOpenCommittee={onOpenCommittee}
@@ -284,15 +290,51 @@ export function LobbyistDonationsCard({
   );
 }
 
+// Each history entry owns its disclosures. Never reuse a previous visit's
+// payments on a new visit to the same URL or after a source release changes.
+function disclosureStorageKey(group?: string) {
+  const entry = group && currentWebHistoryEntry();
+  return entry ? `alethical:lobbying:${entry.sessionId}:${entry.entryId}:${group}` : null;
+}
+
+function readDisclosures(group?: string): Set<string> {
+  const key = disclosureStorageKey(group);
+  try {
+    const saved = key && window.sessionStorage.getItem(key);
+    const ids = saved && JSON.parse(saved);
+    if (Array.isArray(ids)) return new Set(ids.filter((id) => typeof id === 'string'));
+  } catch {
+    /* Storage may be disabled. The local controls still work. */
+  }
+  return new Set();
+}
+
 function DonationYear({
+  disclosureKey,
   year,
   registeredName,
   onOpenCommittee,
 }: {
+  disclosureKey?: string;
   year: LobbyingContributionYear;
   registeredName: string;
   onOpenCommittee: (registrationNumber: string, name: string, year: number | null) => void;
 }) {
+  const [expanded, setExpanded] = useState(() => readDisclosures(disclosureKey));
+  const toggle = (id: string) => {
+    const next = new Set(expanded);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setExpanded(next);
+    const key = disclosureStorageKey(disclosureKey);
+    if (!key) return;
+    try {
+      if (next.size) window.sessionStorage.setItem(key, JSON.stringify([...next]));
+      else window.sessionStorage.removeItem(key);
+    } catch {
+      /* Storage is optional. */
+    }
+  };
   return (
     <View style={styles.donationYear}>
       <View style={styles.yearBand}>
@@ -307,32 +349,42 @@ function DonationYear({
         <Text style={styles.yearAmount}>{givingLabel(year)}</Text>
       </View>
       <View role="list" style={styles.committeeList}>
-        {year.committees.map((committee, index) => (
-          <Recipient
-            key={committee.registration_number ?? `unknown-${index}`}
-            committee={committee}
-            year={year.year}
-            registeredName={registeredName}
-            onOpenCommittee={onOpenCommittee}
-          />
-        ))}
+        {year.committees.map((committee, index) => {
+          const id =
+            committee.registration_number ??
+            `unknown-${committee.payments[0]?.record_number ?? index}`;
+          return (
+            <Recipient
+              key={id}
+              open={expanded.has(id)}
+              onToggle={() => toggle(id)}
+              committee={committee}
+              year={year.year}
+              registeredName={registeredName}
+              onOpenCommittee={onOpenCommittee}
+            />
+          );
+        })}
       </View>
     </View>
   );
 }
 
 function Recipient({
+  open,
+  onToggle,
   committee,
   year,
   registeredName,
   onOpenCommittee,
 }: {
+  open: boolean;
+  onToggle: () => void;
   committee: LobbyingContributionCommittee;
   year: number | null;
   registeredName: string;
   onOpenCommittee: (registrationNumber: string, name: string, year: number | null) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const panel = useId();
   const name = committee.name ?? 'Committee name not reported';
   const registration = committee.registration_number;
@@ -375,7 +427,7 @@ function Recipient({
           accessibilityLabel={`${name} · ${givingLabel(committee)} · ${label}`}
           aria-expanded={open}
           aria-controls={panel}
-          onPress={() => setOpen(!open)}
+          onPress={onToggle}
           style={styles.details}
         >
           <Text style={styles.yearAmount}>{givingLabel(committee)}</Text>

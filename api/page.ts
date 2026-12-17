@@ -1899,7 +1899,13 @@ async function lobbyingDirectoryContent(
   const payload = await getApiData<
     LobbyingPrincipalsPage | LobbyingLobbyistsPage
   >(`/lobbying/${kind}?${apiParams}`);
-  if (payload.state === "unavailable" || payload.total === null)
+  // An older API silently ignores scope and serves only the latest year.
+  const scope = apiParams.get("scope");
+  if (
+    (scope && payload.scope !== scope) ||
+    payload.state === "unavailable" ||
+    payload.total === null
+  )
     throw new DataUnavailable("lobbying directory unavailable");
   if (page > directoryTotalPages(payload.total, 50))
     throw new UnknownAddress("lobbying directory page outside range");

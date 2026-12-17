@@ -19,7 +19,12 @@ import {
   getLobbyingPrincipals,
   getLobbyingSummary,
 } from '../../data/lobbying';
-import live from '../../data/__tests__/fixtures/lobbying-live.json';
+import legacy from '../../data/__tests__/fixtures/lobbying-live.json';
+const live = {
+  ...legacy,
+  lobbyists_page_2: { ...legacy.lobbyists_page_2, scope: 'filing' },
+  principals_page_2: { ...legacy.principals_page_2, scope: 'all' },
+};
 import { lobbyingSummaryQueryKey } from '../../lib/lobbyingTypes';
 import { renderPageData, resetSeededPayloadsForTests } from '../../lib/pageData';
 import { useLobbyingLobbyist, useLobbyingLobbyists, useLobbyingSummary } from '../useLobbying';
@@ -84,6 +89,13 @@ describe('the lobbying source reads', () => {
       '/lobbying/principals/2263',
       '/lobbying/lobbyists/999999999?scope=filing',
     ]);
+  });
+
+  it('rejects stale single-year responses from a server ignoring scope', async () => {
+    request.mockResolvedValueOnce({ data: legacy.principals_page_2 });
+    await expect(getLobbyingPrincipals()).rejects.toThrow('All-years spending');
+    request.mockResolvedValueOnce({ data: legacy.lobbyists_page_2 });
+    await expect(getLobbyingLobbyists()).rejects.toThrow('Filing-year giving');
   });
 
   it('requests numbered pages of 50 and preserves the typed filter', async () => {

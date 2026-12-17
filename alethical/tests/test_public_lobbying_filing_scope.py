@@ -50,11 +50,19 @@ def test_spending_aggregates_each_distinct_annual_total_before_paging(records, p
     records.flush()
     path = "/lobbying/principals?scope=all&sort=spending_desc"
     first = public.get(path + "&limit=1").json()["data"]
+    assert first["scope"] == "all"
     assert first["year"] is None
     assert first["years"] == [2024, 2023]
     assert first["principals"][0]["entity_id"] == 777
     assert Decimal(first["principals"][0]["total_spent"]) == 3000100
     assert first["principals"][0]["reported_years"] == 2
+    for entity, value, valid in [(777, 3000100, 2), (222, 0, 1), (666, None, 1)]:
+        profile = public.get(f"/lobbying/principals/{entity}").json()["data"]
+        summary = profile["spending"]["all_years"]
+        assert summary["reported_years"] == valid
+        assert summary["available_years"] == 2
+        amount = summary["spending"]
+        assert (Decimal(amount) if amount is not None else None) == value
     rest = {
         r["entity_id"]: r
         for r in public.get(path + "&offset=1").json()["data"]["principals"]
@@ -162,6 +170,7 @@ def test_public_profile_directory_agree_and_never_rank_partial_subtotals(
     current, _ = payments
     path = "/lobbying/lobbyists?scope=filing"
     data = public.get(path + "&limit=1").json()["data"]
+    assert data["scope"] == "filing"
     assert data["donations"]["year"] is None
     assert data["donations"]["eligible_count"] == 1
     top = data["lobbyists"][0]
@@ -173,7 +182,7 @@ def test_public_profile_directory_agree_and_never_rank_partial_subtotals(
     assert Decimal(other["partial_contributions"]) == 5000
     by_name = public.get(path + "&sort=name").json()["data"]["lobbyists"]
     assert by_name[0]["registration_number"] == "444"
-    year = public.get(path + f"&year={current}&q=%235013").json()["data"]
+    year = public.get(path + f"&year={current}&q=%23005013").json()["data"]
     assert year["total"] == 1
     assert Decimal(year["lobbyists"][0]["donation_amount"]) == 375
     assert public.get(path + f"&year={current + 1}").status_code == 422

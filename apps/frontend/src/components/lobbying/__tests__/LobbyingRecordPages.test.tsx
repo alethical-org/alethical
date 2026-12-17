@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import live from '../../../data/__tests__/fixtures/lobbying-live.json';
+import { initializeWebHistory, pushWebHistory } from '../../../navigation/webHistory';
 import type {
   LobbyingAssociation,
   LobbyingContributions,
@@ -279,6 +280,40 @@ describe('lobbying record lists', () => {
 
 describe('lobbyist donations', () => {
   const contributions = live.kozak.contributions as LobbyingContributions;
+
+  it('restores open payments on Back but starts a fresh visit collapsed', async () => {
+    const path = '/money/lobbying/lobbyists/kozak-andrew-141?year=2025';
+    initializeWebHistory();
+    pushWebHistory(path);
+    const card = (
+      <LobbyistDonationsCard
+        contributions={contributions}
+        registrationNumber="141"
+        selectedYear={2025}
+        registeredName={live.kozak.name}
+        copiedDate={null}
+        onOpenCommittee={() => undefined}
+      />
+    );
+    const page = mountPage(card);
+    const button = () => page.querySelector<HTMLElement>('[role="listitem"] [aria-expanded]')!;
+    act(() => button().click());
+    expect(button().getAttribute('aria-expanded')).toBe('true');
+    const next = page.querySelector<HTMLAnchorElement>('[role="listitem"] a')!;
+    pushWebHistory(next.getAttribute('href')!);
+    act(() => root!.render(null));
+    const popped = new Promise<void>((resolve) =>
+      window.addEventListener('popstate', () => resolve(), { once: true }),
+    );
+    window.history.back();
+    await popped;
+    act(() => root!.render(card));
+    expect(button().getAttribute('aria-expanded')).toBe('true');
+    act(() => root!.render(null));
+    pushWebHistory(path);
+    act(() => root!.render(card));
+    expect(button().getAttribute('aria-expanded')).toBe('false');
+  });
 
   it('lists all recipients for the linked year and resets payment disclosures when the year changes', () => {
     const onYear = vi.fn();
