@@ -518,6 +518,8 @@ function RecordTopic({ topic }: { topic: string }) {
       ? state.tab || 'overview'
       : (data?.active_tab ?? (state.tab || (!donorOverview && held?.active_tab) || 'overview')),
     tab = held?.tabs.find((t) => t.id === active)?.label;
+  const isCampaignFilings = topic === 'campaign-finance' && active === 'filings';
+  const readFailed = read.failed || (isCampaignFilings && read.notFound);
   const rowLabel = (active === 'overview' ? overviewLabels[topic] : tabLabels[active]) ?? {
     singular: 'record',
   };
@@ -584,8 +586,8 @@ function RecordTopic({ topic }: { topic: string }) {
     else if (refocusSort.current !== path) refocusSort.current = null;
   }, [path]);
   useEffect(() => {
-    if (read.failed) refocusSort.current = null;
-  }, [read.failed]);
+    if (readFailed) refocusSort.current = null;
+  }, [readFailed]);
   useEffect(() => {
     if (!data || refocusSort.current !== path) return;
     refocusSort.current = null;
@@ -678,7 +680,7 @@ function RecordTopic({ topic }: { topic: string }) {
       {previous && (
         <section aria-live="polite">
           <p>
-            {read.failed ? 'Previous results' : 'Updating results…'}
+            {readFailed ? 'Previous results' : 'Updating results…'}
             {typeof previous.scope.q === 'string' && previous.scope.q
               ? ' · ' + previous.scope.q
               : ''}{' '}
@@ -699,7 +701,7 @@ function RecordTopic({ topic }: { topic: string }) {
           )}
         </section>
       )}
-      {read.failed && (
+      {readFailed && (
         <div role="alert">
           <p>{read.changed ? 'The source changed' : 'Couldn’t load the records'}</p>
           <button className="f-btn" onClick={() => (read.changed ? next({}) : read.retry())}>
@@ -1246,7 +1248,9 @@ function RecordTopic({ topic }: { topic: string }) {
                     {topic === 'media-buys' && <FilingMatchNote tab={active} />}
                     {topic === 'donors' && active === 'individuals' && <FollowListAccess />}
                     <ResearchRows key={scopeKey} {...rowProps} />
-                    {topic === 'bills' && data.total != null && data.total > pageSize ? (
+                    {(topic === 'bills' || isCampaignFilings) &&
+                    data.total != null &&
+                    data.total > pageSize ? (
                       <nav className="inv-controls inv-topic-pages" aria-label="Result pages">
                         <button
                           className="f-btn f-btn-secondary"

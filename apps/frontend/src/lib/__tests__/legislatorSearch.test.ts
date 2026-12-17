@@ -139,6 +139,18 @@ describe('Search Legislators presentation', () => {
     expect(filterLegislatorsByName(roster, '  ')).toBe(roster);
   });
 
+  it('matches typed accents and punctuation variants without changing the listed name', () => {
+    const member = { name: 'Amáda Márquez Simula' };
+    const hyphenated = { name: 'Amanda Hemmingsen-Jaeger' };
+    const roster = [member, hyphenated];
+    expect(filterLegislatorRoster(roster, 'Marquez Simula, Amada')).toEqual([member]);
+    expect(filterLegislatorRoster(roster, 'Márquez')).toEqual([member]);
+    expect(filterLegislatorRoster(roster, 'Hemmingsen Jaeger')).toEqual([hyphenated]);
+    expect(filterLegislatorRoster(roster, 'Hemmingsen–Jaeger')).toEqual([hyphenated]);
+    expect(filterLegislatorRoster(roster, 'Hemmingsen, Amada')).toEqual([]);
+    expect(filterLegislatorRoster(roster, '-')).toEqual([]);
+  });
+
   it('uses the approved singular and plural bill wording', () => {
     expect(billAuthorshipLabel(1)).toBe('1 bill authored or co-authored across available sessions');
     expect(billAuthorshipLabel(2)).toBe(

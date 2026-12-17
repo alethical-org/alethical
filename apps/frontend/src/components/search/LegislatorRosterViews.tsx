@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { publicApiRequest } from '../../data/api';
 import {
   filterIncomingLegislators,
   PENDING_ROSTER_MESSAGE,
+  readableIncomingRoster,
   rosterDate,
   rosterSeat,
   type IncomingLegislatorRoster,
@@ -28,15 +30,37 @@ interface PastLegislator {
 export function useIncomingLegislatorRoster() {
   return useQuery({
     queryKey: ['incoming-legislator-roster'],
-    queryFn: async ({ signal }) =>
-      (
+    queryFn: async ({ signal }) => {
+      const roster = (
         await publicApiRequest<{ data: IncomingLegislatorRoster | null }>(
           '/legislator-rosters/incoming',
           signal,
         )
-      ).data,
+      ).data;
+      if (!readableIncomingRoster(roster)) throw new Error('Unreadable incoming roster');
+      return roster;
+    },
     refetchOnWindowFocus: true,
+    staleTime: 0,
+    retry: false,
   });
+}
+
+export function RosterReadError({ offline, retry }: { offline: boolean; retry: () => void }) {
+  return (
+    <View style={styles.list}>
+      <Text accessibilityLiveRegion="polite">
+        {offline
+          ? 'You’re offline. Legislators will load when you reconnect.'
+          : 'Couldn’t load legislators'}
+      </Text>
+      {!offline && (
+        <Pressable accessibilityRole="button" onPress={() => retry()} style={styles.item}>
+          <Text style={styles.link}>Try again</Text>
+        </Pressable>
+      )}
+    </View>
+  );
 }
 
 export function LegislatorRosterViews({
@@ -47,6 +71,8 @@ export function LegislatorRosterViews({
   onPage,
   onPageChange,
   scrollAnchorProps,
+  currentHref,
+  profileTab,
   onCurrent,
   onProfile,
 }: {
@@ -57,6 +83,8 @@ export function LegislatorRosterViews({
   onPage: (page: number) => void;
   onPageChange: () => void;
   scrollAnchorProps: { nativeID: string };
+  currentHref: string;
+  profileTab?: 'money';
   onCurrent: () => void;
   onProfile: (slug: string) => void;
 }) {
@@ -68,43 +96,62 @@ export function LegislatorRosterViews({
         limit: String(PAGE_SIZE),
         offset: String((page - 1) * PAGE_SIZE),
       });
-      return (
+      const result = (
         await publicApiRequest<{ data: { members: PastLegislator[]; total: number } }>(
           `/legislator-rosters/past?${params}`,
           signal,
         )
       ).data;
+      if (
+        !Array.isArray(result?.members) ||
+        !Number.isSafeInteger(result.total) ||
+        result.total < 0 ||
+        result.members.length !==
+          Math.min(PAGE_SIZE, Math.max(0, result.total - (page - 1) * PAGE_SIZE))
+      ) {
+        throw new Error('Incomplete past roster');
+      }
+      return { ...result, query, page };
     },
+    retry: false,
     enabled: mode === 'past',
   });
+  // A copied page may have disappeared as service records changed.
+  const lastPastPage = Math.max(1, Math.ceil((past.data?.total ?? 0) / PAGE_SIZE));
+  const pastPageMissing = mode === 'past' && past.isSuccess && page > lastPastPage;
+  useEffect(() => {
+    if (pastPageMissing) onPage(lastPastPage);
+  }, [pastPageMissing, lastPastPage, onPage]);
   const read = mode === 'past' ? past : incoming;
-  if (read.isError) {
-    return (
-      <View style={styles.list}>
-        <Text accessibilityLiveRegion="polite">Couldn’t load legislators</Text>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => void read.refetch()}
-          style={styles.item}
-        >
-          <Text style={styles.link}>Try again</Text>
-        </Pressable>
-      </View>
-    );
+  // Past reads are remote. Keep the last successful page, with its own
+  // query and page number, while a new lookup loads or needs a retry.
+  const [previous, setPrevious] = useState<typeof past.data>();
+  useEffect(() => {
+    if (past.data && !pastPageMissing) setPrevious(past.data);
+  }, [past.data, pastPageMissing]);
+  const held = mode === 'past' && !past.data ? previous : undefined;
+  const shownPast = past.data ?? held;
+  const unavailable = read.isError || read.isPaused;
+  if (pastPageMissing) {
+    return <Text accessibilityLiveRegion="polite">Loading legislators…</Text>;
+  }
+  if (unavailable && !held && !read.data) {
+    return <RosterReadError offline={read.isPaused} retry={read.refetch} />;
   }
 
   const roster = incoming.data;
   const matching =
     mode === 'incoming' ? filterIncomingLegislators(roster?.members ?? [], query) : [];
-  const first = (page - 1) * PAGE_SIZE;
-  const members =
-    mode === 'incoming' ? matching.slice(first, first + PAGE_SIZE) : (past.data?.members ?? []);
-  const total = mode === 'incoming' ? matching.length : (past.data?.total ?? 0);
+  const total = mode === 'incoming' ? matching.length : (shownPast?.total ?? 0);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const shownPage = mode === 'incoming' ? Math.min(page, totalPages) : (shownPast?.page ?? page);
+  const first = (shownPage - 1) * PAGE_SIZE;
+  const members =
+    mode === 'incoming' ? matching.slice(first, first + PAGE_SIZE) : (shownPast?.members ?? []);
 
   if (mode === 'incoming' && !roster && !read.isPending) {
     return (
-      <Pressable {...linkProps(routePath.legislators(), onCurrent)} style={styles.item}>
+      <Pressable {...linkProps(currentHref, onCurrent)} style={styles.item}>
         <Text style={styles.link}>See the roster on Current Legislators</Text>
       </Pressable>
     );
@@ -126,16 +173,24 @@ export function LegislatorRosterViews({
           </Text>
         </>
       )}
+      {unavailable && <RosterReadError offline={read.isPaused} retry={read.refetch} />}
+      {held && (
+        <Text accessibilityLiveRegion="polite">
+          {unavailable ? '' : 'Updating results… '}
+          {held.query ? `Showing previous results for “${held.query}”` : 'Showing previous results'}
+        </Text>
+      )}
       <ResultsHeader
         {...scrollAnchorProps}
-        count={read.isPending ? null : total}
+        count={read.isPending && !held ? null : total}
         noun="legislator"
         sortLabel="Sorted by name (A–Z)"
         dataAsOf={undefined}
       />
-      {read.isPending ? (
+      {read.isPending && !held ? (
         <Text accessibilityLiveRegion="polite">Loading legislators…</Text>
       ) : (
+        !held &&
         members.length === 0 && (
           <Text accessibilityLiveRegion="polite">No legislators match your search</Text>
         )
@@ -147,7 +202,9 @@ export function LegislatorRosterViews({
             <Text
               {...(incomingMember
                 ? linkProps(member.record_url)
-                : linkProps(routePath.legislator(member.slug), () => onProfile(member.slug)))}
+                : linkProps(routePath.legislator(member.slug, { tab: profileTab }), () =>
+                    onProfile(member.slug),
+                  ))}
               style={styles.link}
             >
               {member.name}
@@ -165,12 +222,12 @@ export function LegislatorRosterViews({
       })}
       {totalPages > 1 && (
         <Pagination
-          page={page}
+          page={shownPage}
           totalPages={totalPages}
-          hasPrev={page > 1}
-          hasNext={page < totalPages}
-          onPrev={() => onPage(page - 1)}
-          onNext={() => onPage(page + 1)}
+          hasPrev={!held && shownPage > 1}
+          hasNext={!held && shownPage < totalPages}
+          onPrev={() => onPage(shownPage - 1)}
+          onNext={() => onPage(shownPage + 1)}
           onPageChange={onPageChange}
         />
       )}

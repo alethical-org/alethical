@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import (
     Date,
+    JSON,
     Integer,
     String,
     and_,
@@ -33,6 +34,7 @@ from alethical.db.models import (
     BillAction,
     Chamber,
     Committee,
+    IngestionRun,
     Jurisdiction,
     LegislativeSession,
     SessionType,
@@ -95,20 +97,53 @@ def held_hearings() -> tuple[dict, ...]:
 
 def _hearing_events(db: Session, start: date, end: date) -> list[dict]:
     first, last = start.isoformat(), end.isoformat()
-    artifacts = select(
-        SourceArtifact.metadata_json["chamber"].as_string(),
-        SourceArtifact.metadata_json["legislature"].as_integer(),
-        SourceArtifact.metadata_json["events"],
-    ).where(SourceArtifact.adapter == ADAPTER, SourceArtifact.is_current.is_(True))
+    artifacts = (
+        select(
+            SourceArtifact.source_key,
+            SourceArtifact.metadata_json["chamber"].as_string(),
+            SourceArtifact.metadata_json["legislature"].as_string(),
+            SourceArtifact.metadata_json["events"],
+        )
+        .where(SourceArtifact.adapter == ADAPTER, SourceArtifact.is_current.is_(True))
+        # A legacy duplicate current pointer must not republish an older correction.
+        .distinct(SourceArtifact.source_key)
+        .order_by(
+            SourceArtifact.source_key,
+            SourceArtifact.fetched_at.desc(),
+            SourceArtifact.id.desc(),
+        )
+    )
+    replaced = set()
     records = {}
-    for event in held_hearings():
-        if first <= event["event_date"] <= last:
-            records[_hearing_key(event)] = event
-    for source_chamber, legislature, events in db.execute(artifacts):
+    for key, source_chamber, session, events in db.execute(artifacts):
+        # Invalid or misfiled source rows cannot supersede a verified copy.
+        match = re.fullmatch(r"(house|senate):([0-9]{1,3}):([0-9]{1,10})", key or "")
+        if not match or match.groups()[:2] != (source_chamber, session):
+            continue
+        code = match[3]
+        if not isinstance(events, list) or any(
+            not isinstance(row, list)
+            or len(row) != 7
+            or row[1] != code
+            or not isinstance(row[0], str)
+            for row in events
+        ):
+            continue
+        # A verified replacement (even an empty one) owns the whole committee,
+        # not just the dates that survived the reader's filter.
+        legislature = int(session)
+        replaced.add((source_chamber, legislature, code))
         for row in events:
             if first <= row[0] <= last:
                 event = _hearing_event(row, source_chamber, legislature)
                 records[_hearing_key(event)] = event
+    for event in held_hearings():
+        if (
+            first <= event["event_date"] <= last
+            and (event["chamber"], event["legislature"], event["committee_code"])
+            not in replaced
+        ):
+            records[_hearing_key(event)] = event
     return list(records.values())
 
 
@@ -145,6 +180,9 @@ def _recorded_actions(start: date, end: date):
     # The importer stamps source calendar dates as UTC, so casting the UTC
     # value preserves the official date rather than shifting a midnight row back.
     recorded_date = cast(func.timezone("UTC", BillAction.action_at), Date)
+    # Prior versions stay in the history. Only the bill's accepted XML can
+    # establish current actions. Earlier imports did not save this identifier.
+    accepted_source = IngestionRun.stats["action_source_id"].as_string()
     action = func.lower(func.btrim(BillAction.action_text))
     introduction = and_(
         action.like("introduction and first reading%"),
@@ -190,6 +228,7 @@ def _recorded_actions(start: date, end: date):
         )
         .select_from(BillAction)
         .join(Bill, BillAction.bill_id == Bill.id)
+        .outerjoin(IngestionRun, Bill.ingestion_run_id == IngestionRun.id)
         .join(Chamber, BillAction.chamber_id == Chamber.id)
         .join(Jurisdiction, Chamber.jurisdiction_id == Jurisdiction.id)
         .join(SourceArtifact, BillAction.source_artifact_id == SourceArtifact.id)
@@ -197,6 +236,10 @@ def _recorded_actions(start: date, end: date):
         .where(
             Jurisdiction.slug == "minnesota",
             Chamber.slug.in_(("house", "senate")),
+            or_(
+                accepted_source.is_(None),
+                accepted_source == cast(BillAction.source_artifact_id, String),
+            ),
             BillAction.action_at >= datetime.combine(start, time.min, UTC),
             BillAction.action_at
             < datetime.combine(end + timedelta(days=1), time.min, UTC),
@@ -346,43 +389,42 @@ def read(
         filtered = filtered.where(events.c.bill_id.in_(matched_issue_bill_ids([topic])))
     if committee:
         filtered = filtered.where(events.c.committee_id == committee)
-    rows = (
-        db.execute(
-            filtered.order_by(
-                events.c.date.desc(),
-                events.c.chamber,
-                events.c.bill_key,
-                events.c.id,
-            )
-            .limit(limit + 1)
-            .offset(offset)
+    # Both views share one evaluation of the event set. Sending every archive
+    # chapter and joining the bill histories a second time used to dominate wide
+    # date searches. Keep the choices independent of filters and pagination.
+    page = (
+        filtered.order_by(
+            events.c.date.desc(),
+            events.c.chamber,
+            events.c.bill_key,
+            events.c.id,
         )
-        .mappings()
-        .all()
+        .limit(limit + 1)
+        .offset(offset)
+        .subquery()
+    )
+    committees = (
+        select(
+            events.c.committee_id.label("id"),
+            func.min(events.c.committee_name).label("name"),
+            events.c.chamber,
+        )
+        .where(events.c.committee_id.is_not(None), events.c.committee_name.is_not(None))
+        .group_by(events.c.committee_id, events.c.chamber)
+        .order_by("name", events.c.chamber, "id")
+        .subquery()
     )
 
-    # Keep filter choices stable while the reader narrows the result.
-    choices = (
-        db.execute(
-            select(
-                events.c.committee_id.label("id"),
-                func.min(events.c.committee_name).label("name"),
-                events.c.chamber,
-            )
-            .where(
-                events.c.committee_id.is_not(None), events.c.committee_name.is_not(None)
-            )
-            .group_by(events.c.committee_id, events.c.chamber)
-            .order_by("name", events.c.chamber, "id")
-        )
-        .mappings()
-        .all()
-    )
+    def as_list(query):
+        return select(func.json_agg(query.table_valued(), type_=JSON)).scalar_subquery()
+
+    rows, choices = db.execute(select(as_list(page), as_list(committees))).one()
+    rows = rows or []
     return {
         "events": [_reader_event(row) for row in rows[:limit]],
         "filters": {
             "topics": [{"id": name, "name": name} for name in sorted(CANONICAL_ISSUES)],
-            "committees": [dict(row) for row in choices],
+            "committees": choices or [],
         },
         "coverage": {
             "bill_actions": "Shows dated entries in the Minnesota bill records we hold. New entries can take time to appear, and some entries lack a date or committee link.",

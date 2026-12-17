@@ -1,3 +1,5 @@
+import { isISODate } from './shortPostCalculations';
+
 export {
   filterLegislatorRoster as filterIncomingLegislators,
   LEGISLATOR_SEARCH_LABEL as INCOMING_LEGISLATOR_SEARCH_LABEL,
@@ -20,6 +22,34 @@ export interface IncomingLegislatorRoster {
   checked_on: string;
   source_url: string;
   members: IncomingLegislator[];
+}
+
+// Only an explicit null means the new roster has been promoted. Never
+// interpret a broken preview as clearance to show the current roster.
+export function readableIncomingRoster(roster: IncomingLegislatorRoster | null): boolean {
+  if (roster === null) return true;
+  const libraryLink = (value: string) =>
+    typeof value === 'string' && value.startsWith('https://www.lrl.mn.gov/legdb/');
+  return Boolean(
+    roster &&
+    (roster.status === 'scheduled' || roster.status === 'pending') &&
+    isISODate(roster.checked_on) &&
+    isISODate(roster.term_start) &&
+    libraryLink(roster.source_url) &&
+    Array.isArray(roster.members) &&
+    roster.members.every(
+      (member) =>
+        member &&
+        typeof member.member_id === 'string' &&
+        typeof member.name === 'string' &&
+        member.name.trim() &&
+        (member.chamber === 'house' || member.chamber === 'senate') &&
+        typeof member.district_code === 'string' &&
+        member.district_code &&
+        (member.party == null || typeof member.party === 'string') &&
+        libraryLink(member.record_url),
+    ),
+  );
 }
 
 export const PENDING_ROSTER_MESSAGE =

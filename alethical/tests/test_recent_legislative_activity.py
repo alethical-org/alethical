@@ -350,3 +350,127 @@ def test_reader_history_keeps_session_and_bill_from_legacy_status_address():
     for suffix in ("&format=xml", "&type=xml", ""):
         item = {"kind": "introduction", "source_url": address + suffix}
         assert activity._reader_event(item)["source_url"] == address
+
+
+def test_current_committee_copy_supersedes_shipped_hearings(finance_db):  # noqa: F811
+    # A withdrawn chapter must disappear even if it came from the initial export.
+    db = finance_db
+    day = date(2026, 3, 25)
+
+    def records():
+        return {
+            r["committee_code"]
+            for r in activity._hearing_events(db, day, day)
+            if r["file_type"] == "HF" and r["file_number"] == 3826
+        }
+
+    assert records() == {"94015", "94018"}
+    url = "https://www.house.mn.gov/htv/archivesCOMM.asp?comm=94018&ls_year=94"
+    record(db, "house", 94, [Archive("94018", url, "withdrawn", [])])
+    assert records() == {"94015"}
+
+    # A damaged pointer cannot withdraw a different committee's records
+    # or block the rest of the archive.
+    saved = db.scalar(
+        select(m.SourceArtifact).where(m.SourceArtifact.adapter == ADAPTER)
+    )
+    for key in (None, "house:invalid:94015", "senate:94:94015"):
+        saved.source_key = key
+        db.flush()
+        assert records() == {"94015", "94018"}
+    saved.source_key = "house:94:94015"
+    saved.metadata_json = {**saved.metadata_json, "events": None}
+    db.flush()
+    assert records() == {"94015", "94018"}
+
+
+def test_page_and_filter_choices_do_not_repeat_the_event_query(finance_db):  # noqa: F811
+    from sqlalchemy import event
+
+    statements = []
+
+    def capture(connection, cursor, statement, *_):
+        if "bill_action" in statement:
+            statements.append(statement)
+
+    db = finance_db
+    connection = db.connection()
+    event.listen(connection, "before_cursor_execute", capture)
+    try:
+        data = activity.read(
+            db,
+            start=date(2025, 1, 1),
+            end=date(2026, 12, 1),
+            chamber="house",
+            topic="",
+            committee="",
+            limit=1,
+            offset=0,
+        )
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+    assert "committees" in data["filters"]
+    assert len(statements) == 1
+
+
+def test_only_accepted_bill_actions_appear_after_a_correction(finance_db):  # noqa: F811
+    db = finance_db
+    bill = db.scalar(select(m.Bill).join(m.Chamber).where(m.Chamber.slug == "house"))
+    run = m.IngestionRun(
+        adapter="minnesota_live",
+        target_type="bill",
+        target_key=bill.bill_key,
+        status=m.IngestionStatus.succeeded,
+        stats={},
+    )
+    db.add(run)
+    db.flush()
+    bill.ingestion_run_id = run.id
+    # The same source can be fetched again, changing its own run_id.
+    sources = db.scalars(
+        select(m.SourceArtifact)
+        .where(m.SourceArtifact.source_url.like("https://%"))
+        .limit(2)
+    ).all()
+    day = date(2026, 3, 25)
+    actions = []
+    for number, source in enumerate(sources, 10001):
+        action = m.BillAction(
+            bill_id=bill.id,
+            chamber_id=bill.chamber_id,
+            source_artifact_id=source.id,
+            action_number=number,
+            action_at=datetime(2026, 3, 25, tzinfo=UTC),
+            action_text="Referred to Taxes",
+        )
+        db.add(action)
+        actions.append(action)
+    db.flush()
+
+    def reported():
+        return {
+            row["id"]
+            for row in db.execute(activity._recorded_actions(day, day)).mappings()
+        }
+
+    first, withdrawn = (str(action.id) for action in actions)
+    assert {first, withdrawn} <= reported()
+    run.stats = {"action_source_id": str(sources[0].id)}
+    db.flush()
+    ids = reported()
+    assert first in ids and withdrawn not in ids
+    # An accepted history without actions supersedes all older entries.
+    empty = m.SourceArtifact(
+        run_id=run.id,
+        adapter="minnesota_live",
+        artifact_type=m.ArtifactType.xml,
+        source_url=sources[0].source_url,
+        storage_path="test-empty",
+        content_hash="0" * 64,
+        http_status=200,
+    )
+    db.add(empty)
+    db.flush()
+    run.stats = {"action_source_id": str(empty.id)}
+    db.flush()
+    assert reported().isdisjoint({first, withdrawn})

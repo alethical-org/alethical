@@ -15,6 +15,7 @@ import { useDebouncedSearchCommit } from '../../hooks/useDebouncedSearchCommit';
 import { LegislatorResultCard } from '../../components/search/LegislatorResultCard';
 import {
   LegislatorRosterViews,
+  RosterReadError,
   useIncomingLegislatorRoster,
 } from '../../components/search/LegislatorRosterViews';
 import {
@@ -111,8 +112,10 @@ export function SearchLegislatorsScreen() {
     params.party === 'DFL' || params.party === 'R' || params.party === 'I' ? params.party : 'All';
   const session = typeof params.session === 'string' ? params.session : '';
   const page = directoryPageNumber(params.page == null ? undefined : String(params.page));
+  const [queryInput, setQueryInput] = useState(query);
   const defaultDirectory =
     !rosterMode &&
+    queryInput.trim().length === 0 &&
     query.trim().length === 0 &&
     chamber === 'All' &&
     party === 'All' &&
@@ -120,12 +123,11 @@ export function SearchLegislatorsScreen() {
 
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
   const [openFilter, setOpenFilter] = useState<'party' | 'session' | null>(null);
-  const [queryInput, setQueryInput] = useState(query);
 
   // Keep the search-box draft in sync when the URL query changes externally
   // (e.g. Back/Forward, a shared link, or Clear filters).
   useEffect(() => {
-    setQueryInput(query);
+    setQueryInput((draft) => (draft.trim() === query ? draft : query));
   }, [query]);
 
   // Merge a filter change into the URL. Any filter change resets to page 1
@@ -148,14 +150,19 @@ export function SearchLegislatorsScreen() {
   // paging choices then update from the saved roster without another request.
   const rosterQuery = useLegislators(undefined, apiSession, {}, { enabled: !rosterMode });
   const rosterPending =
-    !apiSession &&
-    (incoming.data?.status === 'pending' || rosterQuery.error instanceof RosterPendingError);
+    rosterQuery.error instanceof RosterPendingError ||
+    ((!apiSession || apiSession === currentSession?.slug) && incoming.data?.status === 'pending');
   const showCurrentRoster = !rosterMode && !rosterPending;
   const metaQuery = useMeta();
 
   const allLegislators = rosterQuery.data ?? [];
-  const matchingLegislators = filterLegislatorRoster(allLegislators, query);
-  const hasIndependent = matchingLegislators.some((legislator) => legislator.party === 'I');
+  // Local rosters can filter on each keystroke. Only the address and remote
+  // Past search need to wait for the reader to finish typing.
+  const draft = queryInput.trim();
+  const localPage = draft === query ? page : 1;
+  const matchingLegislators = filterLegislatorRoster(allLegislators, draft);
+  const hasIndependent =
+    party === 'I' || allLegislators.some((legislator) => legislator.party === 'I');
   const partyOptions = [
     { label: 'All parties', value: 'All' },
     { label: 'Democratic-Farmer-Labor', value: 'DFL' },
@@ -179,13 +186,13 @@ export function SearchLegislatorsScreen() {
     query,
     context: JSON.stringify([apiSession ?? 'current', chamber, party]),
     page,
-    isSuccess: showCurrentRoster && rosterQuery.isSuccess,
+    isSuccess: showCurrentRoster && rosterQuery.isSuccess && draft === query,
     isPlaceholderData: rosterQuery.isPlaceholderData,
     isFetching: rosterQuery.isFetching,
     displayedResults: filtered.length,
   });
 
-  const pagination = paginateLegislatorResults(filtered, page);
+  const pagination = paginateLegislatorResults(filtered, localPage);
 
   // Match the real 404 in the first response. The old client-side clamp quietly
   // changed a missing page into the last roster page after the app loaded.
@@ -234,7 +241,7 @@ export function SearchLegislatorsScreen() {
   };
 
   const emptyState = deriveLegislatorEmptyState({
-    query,
+    query: draft,
     chamber,
     party,
     hasSessionData: (rosterQuery.data?.length ?? 0) > 0,
@@ -276,17 +283,22 @@ export function SearchLegislatorsScreen() {
     </>
   );
 
+  const rosterParams = (roster?: 'incoming' | 'past') =>
+    ({
+      roster,
+      q: draft || undefined,
+      tab: profileTab,
+    }) as const;
   const showRoster = (mode?: 'incoming' | 'past') =>
     updateFilters({
-      roster: mode,
-      q: undefined,
+      ...rosterParams(mode),
       chamber: undefined,
       party: undefined,
       session: undefined,
     });
   const rosterLinks = [
     { mode: undefined, label: 'Current Legislators' },
-    ...(incoming.data || incoming.isError || rosterMode === 'incoming'
+    ...(incoming.data || incoming.isPending || incoming.isError || rosterMode === 'incoming'
       ? [{ mode: 'incoming' as const, label: 'Incoming Legislators' }]
       : []),
     { mode: 'past' as const, label: 'Past Legislators' },
@@ -295,7 +307,7 @@ export function SearchLegislatorsScreen() {
     <View style={styles.filterRow}>
       <ChamberSegmented
         value={chamber}
-        counts={rosterHeader.chamberCounts}
+        counts={rosterQuery.isSuccess ? rosterHeader.chamberCounts : undefined}
         onChange={(value) => updateFilters({ chamber: value === 'All' ? undefined : value })}
       />
       <FilterDropdown
@@ -349,7 +361,7 @@ export function SearchLegislatorsScreen() {
         {rosterLinks.map(({ mode, label }) => (
           <Pressable
             key={label}
-            {...linkProps(routePath.legislators({ roster: mode }), () => showRoster(mode))}
+            {...linkProps(routePath.legislators(rosterParams(mode)), () => showRoster(mode))}
             aria-current={rosterMode === mode ? 'page' : undefined}
             style={styles.rosterLink}
           >
@@ -364,13 +376,17 @@ export function SearchLegislatorsScreen() {
           <LegislatorRosterViews
             mode={rosterMode}
             incoming={incoming}
-            query={query}
-            page={page}
+            query={rosterMode === 'incoming' ? draft : query}
+            page={rosterMode === 'incoming' ? localPage : page}
+            currentHref={routePath.legislators(rosterParams())}
             onPage={(next) => navigation.setParams({ page: next > 1 ? String(next) : undefined })}
             scrollAnchorProps={scrollAnchorProps}
             onPageChange={onPageChange}
             onCurrent={() => showRoster()}
-            onProfile={(slug) => navigation.navigate('LegislatorProfile', { legislatorId: slug })}
+            profileTab={profileTab}
+            onProfile={(slug) =>
+              navigation.navigate('LegislatorProfile', { legislatorId: slug, tab: profileTab })
+            }
           />
         </View>
       ) : rosterPending ? (
@@ -387,7 +403,7 @@ export function SearchLegislatorsScreen() {
             {...scrollAnchorProps}
             // Null until the roster answers, so the line stays blank rather than
             // saying "0 legislators" about a chamber that has 200 of them (#1996).
-            count={rosterQuery.data ? filtered.length : null}
+            count={rosterQuery.isSuccess ? filtered.length : null}
             // Singular; ResultsHeader pluralizes it, so one result reads "1 legislator".
             noun="legislator"
             sortLabel="Sorted by name (A–Z)"
@@ -404,12 +420,8 @@ export function SearchLegislatorsScreen() {
                 </View>
               ))}
             </View>
-          ) : rosterQuery.isError ? (
-            <View style={styles.stateBox}>
-              <Text style={styles.stateText}>
-                Couldn’t load legislators right now. Please try again in a moment.
-              </Text>
-            </View>
+          ) : rosterQuery.isError || (rosterQuery.isPaused && !rosterQuery.data) ? (
+            <RosterReadError offline={rosterQuery.isPaused} retry={rosterQuery.refetch} />
           ) : filtered.length === 0 && !emptyState ? (
             <View style={styles.stateBox} accessibilityLiveRegion="polite">
               <Text style={styles.stateText}>

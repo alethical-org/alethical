@@ -298,6 +298,13 @@ def read_library_roster(
             fetch_text(sess, record_url), definition, member
         )
         last_name = _last_name(member.list_name)
+        # Before the new PDF exists, the Library list and detail must
+        # still agree. A matching seat alone cannot identify a member.
+        if not name_matches(last_name, name):
+            raise LibraryRosterError(
+                f"The Library list and detail name different members for "
+                f"{member.chamber} {member.district_code}; keeping the saved roster"
+            )
         if pdf_by_seat is not None:
             pdf_member = pdf_by_seat[member.chamber, member.district_code]
             # The Library's listing and detail can use different given names.
@@ -309,7 +316,6 @@ def read_library_roster(
             if (
                 normalize_name_tokens(pdf_member.last_name)
                 != normalize_name_tokens(last_name)
-                or not name_matches(last_name, name)
                 or not pdf_given
                 or pdf_given not in (listed_given, preferred_given)
             ):

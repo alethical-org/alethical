@@ -42,6 +42,7 @@ type Feed = {
 };
 
 const filters = { chamber: '', topic: '', committee: '' };
+const REFRESH_AFTER_MS = 60_000;
 const defaults = { ...filters, when: 'today', start: '', end: '', offset: '' };
 const chambers = [
   { id: 'house', name: 'House' },
@@ -237,7 +238,7 @@ export function RecentActivity() {
   const [today, setToday] = useState(() => minnesota.format(new Date()));
   useEffect(() => {
     const update = () => setToday(minnesota.format(new Date()));
-    const timer = window.setInterval(update, 60000);
+    const timer = window.setInterval(update, REFRESH_AFTER_MS);
     window.addEventListener('focus', update);
     return () => {
       clearInterval(timer);
@@ -246,6 +247,12 @@ export function RecentActivity() {
   }, []);
   const results = useRef<HTMLDivElement>(null);
   const custom = state.when === 'custom';
+  const lastDay = useRef(today);
+  const restartDay = !custom && lastDay.current !== today && Boolean(state.offset);
+  useLayoutEffect(() => {
+    lastDay.current = today;
+    if (restartDay) set({ offset: '' });
+  }, [restartDay, set, today]);
   const path = apiPath(['finance', 'research', 'legislative-activity'], {
     period: state.when,
     start_date: custom ? state.start : '',
@@ -253,13 +260,28 @@ export function RecentActivity() {
     chamber: state.chamber,
     topic: state.topic,
     committee: state.committee,
-    offset: state.offset,
+    offset: restartDay ? '' : state.offset,
     limit: 25,
   });
   const read = useRead<Feed>(path, {
     keepPrevious: true,
     revision: custom ? '' : today,
   });
+  const { retry } = read;
+  useEffect(() => {
+    if (custom) return;
+    let lastRefresh = Date.now();
+    function refresh() {
+      const now = Date.now();
+      // The date watcher requests a new day itself. In the same day, revisit a
+      // relative feed after it has had time to pick up a newly published record.
+      if (minnesota.format(new Date(now)) !== today || now - lastRefresh < REFRESH_AFTER_MS) return;
+      lastRefresh = now;
+      retry();
+    }
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, [custom, retry, today]);
   const data = read.data;
   const failed = read.failed || read.notFound;
   const retained = read.updating || failed;
@@ -335,7 +357,12 @@ export function RecentActivity() {
                 aria-expanded={name === 'Custom' ? panel === 'custom' : undefined}
                 onClick={() => {
                   if (name !== 'Custom') {
-                    update({ when: name.toLowerCase(), start: '', end: '' });
+                    const when = name.toLowerCase();
+                    if (when === state.when && !state.offset) {
+                      if (!read.pending) retry();
+                    } else {
+                      update({ when, start: '', end: '' });
+                    }
                     return;
                   }
                   changeStart(state.start);
@@ -476,14 +503,16 @@ export function RecentActivity() {
               </div>
             </>
           )}
-          {read.updating && <LoadingLine>Updating results…</LoadingLine>}
+          {(read.updating || (read.pending && !read.loading)) && (
+            <LoadingLine>Updating results…</LoadingLine>
+          )}
           {failed && (
             <>
               <Refused onRetry={read.retry}>Couldn’t load the records</Refused>
             </>
           )}
           {data && (
-            <div aria-busy={read.updating}>
+            <div aria-busy={read.updating || read.pending}>
               {retained && data.events.length > 0 && (
                 <p>
                   <span>Previous results</span>

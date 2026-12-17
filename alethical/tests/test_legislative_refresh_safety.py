@@ -309,7 +309,7 @@ def test_discovery_splits_source_cap_and_finds_sparse_high_number(
                 file_number=n,
                 description="Bill",
                 status_xml_uri=f"https://api.revisor.mn.gov/bills/v1/{session}/{year}/0/HF/{n}/",
-                latest_text_html_uri=f"https://www.revisor.mn.gov/bills/{session}/{year}/0/HF/{n}/latest/",
+                latest_text_html_uri=f"https://www.revisor.mn.gov/bills/{session}/{year}/0/HF/{n}/versions/latest/",
                 session_code=session_code,
             )
             for n in selected
