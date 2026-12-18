@@ -216,6 +216,37 @@ def requests_timeout():
     return requests.Timeout("read timed out after 10 seconds")
 
 
+@pytest.mark.parametrize(
+    ("columns", "data"),
+    [
+        (GRID["cols"], {"11880": None}),
+        (GRID["cols"], {"11880": [None]}),
+        (GRID["cols"], {"11880": []}),
+        (GRID["cols"], {"11880": [["11880", "Name"]]}),
+        (GRID["cols"], [["11880", "Name", None, "extra"]]),
+        (GRID["cols"], {"11880": [["20008", "Name", None]]}),
+        (["id", "id"], [["1", "2"]]),
+        (["id", {}], [["1", "2"]]),
+        (["id"], ["1"]),
+        (GRID["cols"], []),
+    ],
+)
+def test_broken_register_cannot_trigger_refresh_or_block_remaining_lists(
+    monkeypatch, columns, data
+):
+    def post(http, url, form):
+        if form["data[action]"] == "all-registered-candidates":
+            return FakeResponse(200, {"cols": columns, "data": data})
+        return FakeResponse(200, GRID)
+
+    monkeypatch.setattr(refresh.filings, "post_form", post)
+    bad, *others = refresh.read_lists(object())
+    assert bad.error and bad.content_hash is None and bad.rows is None
+    assert len(others) == 5 and all(
+        r.content_hash == refresh.stable_hash(GRID) for r in others
+    )
+
+
 def test_a_renamed_column_reads_as_a_changed_list_not_as_an_unreadable_one() -> None:
     """A changed column starts a full checked refresh rather than hiding as a failure."""
     renamed = {**GRID, "cols": ["RegisteredEntityID", "FullName", "TerminationDate"]}

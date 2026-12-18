@@ -350,3 +350,281 @@ def test_reader_history_keeps_session_and_bill_from_legacy_status_address():
     for suffix in ("&format=xml", "&type=xml", ""):
         item = {"kind": "introduction", "source_url": address + suffix}
         assert activity._reader_event(item)["source_url"] == address
+
+
+def test_current_committee_copy_supersedes_shipped_hearings(finance_db):  # noqa: F811
+    # A withdrawn chapter must disappear even if it came from the initial export.
+    db = finance_db
+    day = date(2026, 3, 25)
+
+    def records():
+        return {
+            r["committee_code"]
+            for r in activity._hearing_events(db, day, day)
+            if r["file_type"] == "HF" and r["file_number"] == 3826
+        }
+
+    assert records() == {"94015", "94018"}
+    url = "https://www.house.mn.gov/htv/archivesCOMM.asp?comm=94018&ls_year=94"
+    record(db, "house", 94, [Archive("94018", url, "withdrawn", [])])
+    assert records() == {"94015"}
+
+    # A damaged pointer cannot withdraw a different committee's records
+    # or block the rest of the archive.
+    saved = db.scalar(
+        select(m.SourceArtifact).where(m.SourceArtifact.adapter == ADAPTER)
+    )
+    for key in (None, "house:invalid:94015", "senate:94:94015"):
+        saved.source_key = key
+        db.flush()
+        assert records() == {"94015", "94018"}
+    saved.source_key = "house:94:94015"
+    saved.metadata_json = {**saved.metadata_json, "events": None}
+    db.flush()
+    assert records() == {"94015", "94018"}
+
+
+def test_page_and_filter_choices_do_not_repeat_the_event_query(finance_db):  # noqa: F811
+    from sqlalchemy import event
+
+    statements = []
+
+    def capture(connection, cursor, statement, *_):
+        if "bill_action" in statement:
+            statements.append(statement)
+
+    db = finance_db
+    connection = db.connection()
+    event.listen(connection, "before_cursor_execute", capture)
+    try:
+        data = activity.read(
+            db,
+            start=date(2025, 1, 1),
+            end=date(2026, 12, 1),
+            chamber="house",
+            topic="",
+            committee="",
+            limit=1,
+            offset=0,
+        )
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+    assert "committees" in data["filters"]
+    assert len(statements) == 1
+
+
+def test_only_accepted_bill_actions_appear_after_a_correction(finance_db):  # noqa: F811
+    db = finance_db
+    bill = db.scalar(select(m.Bill).join(m.Chamber).where(m.Chamber.slug == "house"))
+    run = m.IngestionRun(
+        adapter="minnesota_live",
+        target_type="bill",
+        target_key=bill.bill_key,
+        status=m.IngestionStatus.succeeded,
+        stats={},
+    )
+    db.add(run)
+    db.flush()
+    bill.ingestion_run_id = run.id
+    # The same source can be fetched again, changing its own run_id.
+    sources = db.scalars(
+        select(m.SourceArtifact)
+        .where(m.SourceArtifact.source_url.like("https://%"))
+        .limit(2)
+    ).all()
+    day = date(2026, 3, 25)
+    actions = []
+    for number, source in enumerate(sources, 10001):
+        action = m.BillAction(
+            bill_id=bill.id,
+            chamber_id=bill.chamber_id,
+            source_artifact_id=source.id,
+            action_number=number,
+            action_at=datetime(2026, 3, 25, tzinfo=UTC),
+            action_text="Referred to Taxes",
+        )
+        db.add(action)
+        actions.append(action)
+    db.flush()
+
+    def reported():
+        return {
+            row["id"]
+            for row in db.execute(activity._recorded_actions(day, day)).mappings()
+        }
+
+    first, withdrawn = (str(action.id) for action in actions)
+    assert {first, withdrawn} <= reported()
+    run.stats = {"action_source_id": str(sources[0].id)}
+    db.flush()
+    ids = reported()
+    assert first in ids and withdrawn not in ids
+    # An accepted history without actions supersedes all older entries.
+    empty = m.SourceArtifact(
+        run_id=run.id,
+        adapter="minnesota_live",
+        artifact_type=m.ArtifactType.xml,
+        source_url=sources[0].source_url,
+        storage_path="test-empty",
+        content_hash="0" * 64,
+        http_status=200,
+    )
+    db.add(empty)
+    db.flush()
+    run.stats = {"action_source_id": str(empty.id)}
+    db.flush()
+    assert reported().isdisjoint({first, withdrawn})
+
+
+def test_bad_hearing_detail_cannot_displace_real_evidence(finance_db):  # noqa: F811
+    db = finance_db
+    day = date(2026, 3, 25)
+    url = "https://www.house.mn.gov/htv/archivesCOMM.asp?comm=94018&ls_year=94"
+    record(db, "house", 94, [Archive("94018", url, "copy", [])])
+    saved = db.scalar(
+        select(m.SourceArtifact).where(m.SourceArtifact.adapter == ADAPTER)
+    )
+    event = [
+        "2026-03-25",
+        "94018",
+        "Taxes",
+        "HF",
+        1,
+        "https://www.house.mn.gov/hjvid/94/34",
+        "01:00",
+    ]
+    for index, value in [
+        (0, "2026-02-30"),
+        (0, "2028-03-25"),
+        (2, {}),
+        (3, "XX"),
+        (4, "1"),
+        (4, 0),
+        (5, "https://example.org/"),
+        (6, []),
+    ]:
+        broken = event.copy()
+        broken[index] = value
+        saved.metadata_json = {**saved.metadata_json, "events": [broken]}
+        db.flush()
+        held = activity._hearing_events(db, day, day)
+        assert any(
+            r["committee_code"] == "94018" and r["file_number"] == 3826 for r in held
+        )
+    # A real, well-formed replacement can still correct the original.
+    saved.metadata_json = {**saved.metadata_json, "events": [event]}
+    db.flush()
+    assert [
+        r["file_number"]
+        for r in activity._hearing_events(db, day, day)
+        if r["committee_code"] == "94018"
+    ] == [1]
+
+
+def test_minutes_match_the_hearing_date_and_official_document():
+    url = "https://www.lrl.mn.gov/archive/minutes/senate/2025/vets/20250210/vets_20250210_minutes.pdf"
+    row = ["2025-02-10", "3136", "Subcommittee on Veterans", "SF", 388, url, "Motion"]
+    assert activity._valid_hearing(row, "senate", 94, "3136")
+    for wrong in (
+        url.replace("20250210", "20250211"),
+        url.replace("www.lrl.mn.gov", "other.invalid"),
+        url.replace("minutes.pdf", "agenda.pdf"),
+        url.replace("/vets/", "/../"),
+        url.replace("https:", "http:"),
+        url + "?next=other",
+    ):
+        assert not activity._valid_hearing(
+            [*row[:5], wrong, "Motion"], "senate", 94, "3136"
+        )
+
+
+def test_shipped_minutes_have_matching_sources_including_the_scanned_meeting():
+    hearings = [
+        x
+        for x in activity.held_hearings()
+        if x["committee_code"] == "3136" and x["legislature"] == 94
+    ]
+    assert len(hearings) >= 31
+    assert {x["file_number"] for x in hearings if x["event_date"] == "2025-03-19"} == {
+        488,
+        568,
+        1706,
+        1893,
+        1959,
+        2550,
+    }
+    for event in hearings:
+        assert activity._valid_hearing(list(event.values())[:7], "senate", 94, "3136")
+
+
+def test_unidentified_house_archive_cannot_erase_verified_hearings():
+    with pytest.raises(ValueError, match="committee heading"):
+        parse_recordings(
+            "<html><h2>House Committee Archives</h2></html>",
+            legislature=94,
+            code="94001",
+            name="Taxes",
+            through=date(2026, 3, 11),
+        )
+
+
+def test_late_minutes_cannot_remove_held_evidence(finance_db):  # noqa: F811
+    day = date(2027, 3, 19)
+    url = "https://www.lrl.mn.gov/minutes/comm.aspx?commid=1&year=2027&body=senate"
+    pdf = "https://www.lrl.mn.gov/archive/minutes/senate/2027/vets/20270319/vets_20270319_minutes.pdf"
+    row = [str(day), "1019", "Veterans", "SF", 10, pdf, "Motion"]
+    gap = {"date": str(day), "status": "pending", "reason": "minutes not yet due"}
+    record(finance_db, "senate", 95, [Archive("1019", url, "first", [row])])
+    missing = Archive("1019", url, "missing", [], (gap,), minutes_dates=frozenset())
+    other_url = (
+        "https://www.senate.mn/committees/cmte_bill_index.php?ls=95&cmte_id=1020"
+    )
+    other = Archive("1020", other_url, "verified", [])
+    assert record(finance_db, "senate", 95, [missing, other]) == ["1019"]
+    assert finance_db.scalar(
+        select(m.SourceArtifact).where(m.SourceArtifact.source_key == "senate:95:1020")
+    ).is_current
+    assert len(activity._hearing_events(finance_db, day, day)) == 1
+    replacement = Archive(
+        "1019", url, "revised", [], minutes_dates=frozenset([str(day)])
+    )
+    assert record(finance_db, "senate", 95, [replacement]) == []
+    assert not activity._hearing_events(finance_db, day, day)
+
+
+def test_missing_minutes_are_scoped_to_the_meeting_and_replaced_by_a_correction(
+    finance_db,  # noqa: F811
+):
+    day = date(2026, 1, 15)
+
+    def gaps(chamber="", when=day, selected=""):
+        return activity.read(
+            finance_db,
+            start=when,
+            end=when,
+            chamber=chamber,
+            topic="",
+            committee=selected,
+            limit=25,
+            offset=0,
+        )["coverage"]["missing_minutes"]
+
+    partial = gaps("senate")
+    assert len(partial) == 1 and "Federal Impact" in partial[0]["committee"]
+    assert partial[0]["dates"] == [str(day)]
+    assert gaps(selected="senate:94:3137") == partial
+    assert not gaps(selected="senate:94:3136")
+    assert not gaps("house") and not gaps(when=date(2026, 1, 16))
+    url = "https://www.senate.mn/committees/cmte_bill_index.php?ls=94&cmte_id=3137"
+    record(finance_db, "senate", 94, [Archive("3137", url, "verified index", [])])
+    assert not gaps()
+
+
+def test_old_house_check_uses_the_original_roster_only_after_handover():
+    from alethical.pipeline import legislative_hearing_archive as archive
+
+    new = '<h2><a href="/Committees/Home/95008">New committee</a></h2>'
+    prior = archive.house_committees(new, 94)
+    assert len(prior) == 25 and prior["94010"] == "Ethics"
+    assert archive.house_committees(new, 95) == {"95008": "New committee"}
+    assert not archive.house_committees("<html>error</html>", 94)

@@ -758,10 +758,49 @@ def _money(db, s):
     )
 
 
+def _filing_source(db):
+    """The current catalogue plus receipts read separately from Board documents."""
+    current = m.CampaignFinanceFilingCurrentSnapshot
+    snapshot = m.CampaignFinanceFilingSnapshot
+    r = m.CampaignFinanceFilingReport
+    f = m.CampaignFinanceFiler
+    # A receipt can move a report between pages without changing snapshot_id.
+    # Mix each date with its row number so swapping 2 dates changes the token.
+    live = select(current.snapshot_id).where(current.id.is_(True)).scalar_subquery()
+    registrations = select(f.registration_number).where(f.snapshot_id == live)
+    revision = func.bit_xor(
+        func.hashint8extended(r.row_number, r.filed_date - date(2000, 1, 1))
+    )
+    row = db.execute(
+        select(
+            snapshot.id,
+            snapshot.fetch_completed_at,
+            snapshot.report_count,
+            func.count(r.row_number)
+            .filter(r.row_number.between(1, snapshot.report_count))
+            .label("held"),
+            func.count(r.effective_amendment_index).label("filed"),
+            func.count(r.effective_amendment_index)
+            .filter(r.registration_number.not_in(registrations))
+            .label("orphaned"),
+            revision.label("revision"),
+        )
+        .select_from(snapshot)
+        .outerjoin(r, r.snapshot_id == snapshot.id)
+        .where(snapshot.id == live)
+        .group_by(snapshot.id)
+    ).one_or_none()
+    # Carried-forward committees append extra rows after the published count.
+    # They must not mask missing records from this run.
+    if row is None or row.held != (row.report_count or 0) or row.orphaned:
+        return None
+    return row
+
+
 def _register(db, s):
     f = m.CampaignFinanceFiler
     r = m.CampaignFinanceFilingReport
-    source = live_filings_snapshot(db)
+    source = _filing_source(db) if s.tab == "filings" else live_filings_snapshot(db)
     if source is None:
         return None
     if s.tab == "committees-and-pacs":
@@ -801,6 +840,7 @@ def _register(db, s):
                     period_end=r.cut_off_date,
                     filed_date=r.filed_date,
                     amendment_index=r.effective_amendment_index,
+                    _retrieved=f.captured_at,
                     _path=func.concat("/money/committees/", r.registration_number),
                 )
             )
@@ -814,11 +854,24 @@ def _register(db, s):
             )
             .where(r.snapshot_id == source.id, r.effective_amendment_index.is_not(None))
         )
-        stmt = _year(
-            _search(stmt, s.q, r.report_name, f.name, r.registration_number),
-            r.filing_year,
-            s,
-        )
+        stmt = _year(stmt, r.filing_year, s)
+        if s.q:
+            # Match each committee once instead of comparing the same name
+            # and registration number again on every one of its reports.
+            matching = _search(
+                select(f.registration_number)
+                .where(f.snapshot_id == source.id)
+                .correlate(None),
+                s.q,
+                f.name,
+                f.registration_number,
+            )
+            report_matches = (
+                r.report_name.contains(s.q, autoescape=True)
+                if s.q.isdecimal()
+                else r.report_name.icontains(s.q, autoescape=True)
+            )
+            stmt = stmt.where(or_(r.registration_number.in_(matching), report_matches))
     else:
         stmt = select(
             *_columns(f.kind, cast(f.kind, String), registrations=func.count())
@@ -839,6 +892,16 @@ def _register(db, s):
             ("committee", "-filed_date", "key")
             if s.sort == "committee"
             else ("-filed_date", "committee", "key")
+        )
+        return SourceList(
+            stmt,
+            _version([source.id, source.revision, source.filed]),
+            BOARD,
+            BOARD_SITE,
+            source.fetch_completed_at,
+            order=order,
+            source_id=str(source.id),
+            known_total=source.filed if not s.q and not s.year else None,
         )
     return SourceList(
         stmt, str(source.id), BOARD, BOARD_SITE, source.fetch_completed_at, order=order
@@ -1801,7 +1864,7 @@ def _record(s, src, row):
         if 2015 <= year <= datetime.now(ZoneInfo("America/Chicago")).year:
             # Row numbers belong to a particular Board catalogue copy.
             path += "?" + urlencode(
-                {"year": year, "report": key, "report_snapshot": version}
+                {"year": year, "report": key, "report_snapshot": src.source_id}
             )
         else:
             path = None
@@ -2264,7 +2327,11 @@ def read(
         if src is not None and src.giving_years is not None:
             page["giving_years"] = list(db.scalars(src.giving_years))
         return page
-    _pin(src.version, version)
+    filings = (s.topic, s.tab) == ("campaign-finance", "filings")
+    if filings:
+        finance_versions._check_token(version or None, src.version)
+    else:
+        _pin(src.version, version)
     rel = src.statement.subquery()
     query = select(rel)
     wanted = None if ids is None else set(ids)
@@ -2275,12 +2342,16 @@ def read(
         and wanted is not None
         and any(":candidate:" in key for key in wanted)
     )
-    # PostgreSQL already visits every group to rank it. Count those groups in
-    # that pass instead of running the aggregate twice for a page of names.
-    count_groups = wanted is None and not freeze and src.kind.endswith("_group")
+    # Count matching filings and ranked groups while sorting them. Avoid
+    # running the full search or aggregate twice to show the page count.
+    count_on_page = (
+        wanted is None
+        and not freeze
+        and (src.kind.endswith("_group") or (filings and src.known_total is None))
+    )
     total = src.known_total
     count_query = select(func.count()).select_from(rel)
-    if count_groups:
+    if count_on_page:
         query = query.add_columns(func.count().over().label("_total"))
     if wanted is None and freeze:
         if total is None:
@@ -2306,7 +2377,7 @@ def read(
     rows = db.execute(query).mappings().all()
     if src.ranked_gifts is not None:
         rows = donor_ranking.add_gift_details(db, rows, src.ranked_gifts)
-    if count_groups and rows:
+    if count_on_page and rows:
         total = rows[0]["_total"]
     if total is None:
         # A short page proves the exact end. An empty page beyond the first

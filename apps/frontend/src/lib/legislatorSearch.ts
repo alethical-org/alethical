@@ -92,20 +92,25 @@ export function filterLegislatorRoster<
   );
 }
 
+// Compare typed and official names without requiring a particular keyboard.
+// The actual record, including its accents, always supplies the displayed name.
+function searchName(value: string) {
+  return value.normalize('NFD').replace(/\p{M}/gu, '').replace(/[’']/g, '').toLowerCase();
+}
+
 export function filterLegislatorsByName<T extends { name: string }>(
   legislators: readonly T[],
   query: string,
 ) {
   const trimmed = query.trim();
   if (!trimmed) return legislators;
-  const words = trimmed
-    .toLocaleLowerCase()
-    .split(/[\s,]+/)
+  const words = searchName(trimmed)
+    .split(/[\s,\p{Pd}]+/u)
     .filter(Boolean);
   if (words.length === 0) return [];
 
   return legislators.filter((legislator) => {
-    const name = legislator.name.toLocaleLowerCase();
+    const name = searchName(legislator.name);
     return words.every((word) => name.includes(word));
   });
 }

@@ -3304,3 +3304,34 @@ def test_bill_status_names_where_a_bill_was_referred() -> None:
     assert bill_status_text(action("Third reading Passed")) == "Third reading Passed"
     assert bill_status_text(action("Referred to")) == "Referred to"
     assert bill_status_text(None) is None
+
+
+def test_action_history_keeps_the_accepted_source_after_a_confirmed_removal(
+    seed_database: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with Session(get_engine()) as session:
+        pipeline = MinnesotaIngestionPipeline(session)
+        refs = pipeline.seed_reference_data()
+        original = _refresh_payload(description="Original", authors=[])
+        bill = _store_refresh_payload(
+            pipeline, refs, *original, artifact_suffix="old-actions"
+        )
+        session.flush()
+        shorter = _refresh_payload(
+            description="Updated", authors=[], action_numbers=("1",)
+        )
+        _mock_bill_fetches(monkeypatch, [shorter, shorter])
+        pipeline.ingest_bill_target(
+            refs, BillTarget(chamber="House", bill_number="5002")
+        )
+        session.flush()
+        run = session.get(IngestionRun, bill.ingestion_run_id)
+        held = {
+            a.action_number: str(a.source_artifact_id)
+            for a in session.scalars(
+                select(BillAction).where(BillAction.bill_id == bill.id)
+            )
+        }
+        assert held[1] != held[2]
+        assert run is not None and run.stats["action_source_id"] == held[1]
+        session.rollback()

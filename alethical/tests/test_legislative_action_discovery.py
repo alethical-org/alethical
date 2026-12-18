@@ -201,3 +201,39 @@ def test_service_message_is_not_an_empty_listing():
             chamber="House",
             session_code="0952027",
         )
+
+
+@pytest.mark.parametrize(
+    "part", ["wrong year", "special", "wrong status", "wrong text"]
+)
+def test_full_inventory_never_attributes_another_bills_links(monkeypatch, part):
+    row = xml(1)
+    if part == "wrong year":
+        row = row.replace("/94/2026/0/", "/94/2027/0/")
+    elif part == "special":
+        row = row.replace("/94/2026/0/", "/94/2025/1/")
+    elif part == "wrong status":
+        row = row.replace("/HF/1/", "/HF/2/", 1)
+    else:
+        row = row.replace("/HF/1/versions/", "/SF/1/versions/")
+
+    def fetch(_, url):
+        return (
+            body(row) if parse_qs(urlsplit(url).query)["body"] == ["House"] else body()
+        )
+
+    monkeypatch.setattr(source, "fetch_text", fetch)
+    with pytest.raises(source.MinnesotaIngestionError, match="invalid or duplicate"):
+        source.discover_complete_session_bills(None, session_code="0942026")
+
+
+def test_identical_bad_text_links_from_both_views_are_still_wrong(monkeypatch):
+    row = xml(1).replace("/HF/1/versions/", "/HF/2/versions/")
+    monkeypatch.setattr(source, "fetch_text", lambda *args: body(row))
+    day = date(2026, 5, 1)
+    with pytest.raises(
+        source.MinnesotaIngestionError, match="invalid official bill identity"
+    ):
+        source.discover_recent_action_bills(
+            None, session_code="0942026", start=day, end=day
+        )

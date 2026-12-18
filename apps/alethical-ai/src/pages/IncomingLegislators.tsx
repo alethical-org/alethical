@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import {
   filterIncomingLegislators,
   INCOMING_LEGISLATOR_SEARCH_LABEL,
@@ -8,8 +7,15 @@ import {
   type IncomingLegislatorRoster,
 } from '@alethical/shared/legislatorRosterViews';
 
-export function IncomingLegislators({ roster }: { roster: IncomingLegislatorRoster }) {
-  const [search, setSearch] = useState('');
+export function IncomingLegislators({
+  roster,
+  search,
+  onSearch,
+}: {
+  roster: IncomingLegislatorRoster;
+  search: string;
+  onSearch: (query: string) => void;
+}) {
   const members = filterIncomingLegislators(roster.members, search);
   return (
     <section aria-label="Incoming Legislators" className="pp-results">
@@ -23,14 +29,22 @@ export function IncomingLegislators({ roster }: { roster: IncomingLegislatorRost
         {' · Checked on '}
         {rosterDate(roster.checked_on)}
       </p>
-      <form className="pp-search" role="search" onSubmit={(event) => event.preventDefault()}>
+      <form
+        className="pp-search"
+        role="search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSearch(search);
+        }}
+      >
         <input
-          className="f-input"
+          className="f-field pp-field"
+          maxLength={200}
           type="search"
           aria-label="Search incoming legislators by name or district"
           placeholder={INCOMING_LEGISLATOR_SEARCH_LABEL}
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          onChange={(event) => onSearch(event.target.value)}
         />
         <button className="f-btn" type="submit">
           Search

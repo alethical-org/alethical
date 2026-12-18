@@ -322,11 +322,14 @@ def test_take_office_day_rehearsal(seed_database, monkeypatch):
             }
         for legislator, chamber_type, code in staying:
             member_id = re.search(r"(\d+)\s*$", legislator.external_key).group(1)
+            surname = legislator.last_name or legislator.full_name.split()[-1]
             keep[(chamber_type.value, code)] = (
                 member_id,
-                legislator.last_name or legislator.full_name.split()[-1],
+                # Both new Library sources agree on a changed name.
+                # The stable member id must still preserve the prior identity.
+                surname,
                 legislator.first_name or "",
-                "Someone Else Entirely",
+                f"Different Given {surname}",
             )
         rows, records = full_house(keep=keep)
         serve(monkeypatch, rows, records)
@@ -605,3 +608,12 @@ def test_member_page_fallback_requires_every_seat_the_pdf_shows_held(monkeypatch
             object(), session_code="0952027", target="local", today=date(2027, 1, 4)
         )
     assert asked["members"] == held
+
+
+def test_before_pdf_a_different_surname_cannot_replace_the_listed_member(monkeypatch):
+    rows, records = full_house()
+    identifier, _, chamber, seat = rows[0]
+    records[identifier] = record("Pat Different", chamber, seat)
+    serve(monkeypatch, rows, records)
+    with pytest.raises(LibraryRosterError, match="different members"):
+        read_library_roster(object(), NEW)

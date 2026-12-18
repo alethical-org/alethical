@@ -130,7 +130,7 @@ describe('the count above a list of results', () => {
       'count={billsQuery.data ? resultCount : null}',
     );
     expect(source('screens/redesign/SearchLegislatorsScreen.tsx')).toContain(
-      'count={rosterQuery.data ? filtered.length : null}',
+      'count={rosterQuery.isSuccess ? filtered.length : null}',
     );
     // The unit noun is what the header hides while the figure is unknown, so it
     // cannot print a bare "bills" with nothing in front of it.

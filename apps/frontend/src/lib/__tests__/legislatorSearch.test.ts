@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readableIncomingRoster } from '../legislatorRosterViews';
 
 import {
   CLEAR_SEARCH_TARGET_SIZE,
@@ -139,6 +140,18 @@ describe('Search Legislators presentation', () => {
     expect(filterLegislatorsByName(roster, '  ')).toBe(roster);
   });
 
+  it('matches typed accents and punctuation variants without changing the listed name', () => {
+    const member = { name: 'Amáda Márquez Simula' };
+    const hyphenated = { name: 'Amanda Hemmingsen-Jaeger' };
+    const roster = [member, hyphenated];
+    expect(filterLegislatorRoster(roster, 'Marquez Simula, Amada')).toEqual([member]);
+    expect(filterLegislatorRoster(roster, 'Márquez')).toEqual([member]);
+    expect(filterLegislatorRoster(roster, 'Hemmingsen Jaeger')).toEqual([hyphenated]);
+    expect(filterLegislatorRoster(roster, 'Hemmingsen–Jaeger')).toEqual([hyphenated]);
+    expect(filterLegislatorRoster(roster, 'Hemmingsen, Amada')).toEqual([]);
+    expect(filterLegislatorRoster(roster, '-')).toEqual([]);
+  });
+
   it('uses the approved singular and plural bill wording', () => {
     expect(billAuthorshipLabel(1)).toBe('1 bill authored or co-authored across available sessions');
     expect(billAuthorshipLabel(2)).toBe(
@@ -192,5 +205,61 @@ describe('Search Legislators presentation', () => {
     expect(shouldShowLegislatorPortrait('https://example.com/member.jpg', false)).toBe(true);
     expect(shouldShowLegislatorPortrait('https://example.com/member.jpg', true)).toBe(false);
     expect(shouldShowLegislatorPortrait(undefined, false)).toBe(false);
+  });
+});
+
+describe('roster response validation', () => {
+  const member = {
+    member_id: '1',
+    name: 'Example Member',
+    last_name: 'Member',
+    chamber: 'house' as const,
+    district_code: '01A',
+    party: null,
+    record_url: 'https://www.lrl.mn.gov/legdb/fulldetail?id=1',
+  };
+  const snapshot = {
+    session: '95-2027-regular',
+    status: 'scheduled' as const,
+    term_start: '2027-01-04',
+    checked_on: '2026-12-17',
+    source_url: 'https://www.lrl.mn.gov/legdb/',
+    members: [member],
+  };
+  it('refuses empty or duplicate seats, unusable names and incorrect sources', () => {
+    expect(readableIncomingRoster(snapshot)).toBe(true);
+    expect(readableIncomingRoster(null)).toBe(true);
+    expect(readableIncomingRoster({ ...snapshot, members: [] })).toBe(false);
+    expect(
+      readableIncomingRoster({
+        ...snapshot,
+        members: [member, { ...member, district_code: '01B' }],
+      }),
+    ).toBe(false);
+    expect(
+      readableIncomingRoster({
+        ...snapshot,
+        members: [
+          member,
+          {
+            ...member,
+            member_id: '2',
+            district_code: '1A',
+            record_url: 'https://www.lrl.mn.gov/legdb/fulldetail?id=2',
+          },
+        ],
+      }),
+    ).toBe(false);
+    for (const patch of [
+      { name: '   ' },
+      { district_code: '  ' },
+      { district_code: '99Z' },
+      { record_url: 'https://www.lrl.mn.gov/legdb/fulldetail?id=2' },
+      { record_url: 'https://www.lrl.mn.gov/legdb/../../' },
+    ]) {
+      expect(readableIncomingRoster({ ...snapshot, members: [{ ...member, ...patch }] })).toBe(
+        false,
+      );
+    }
   });
 });

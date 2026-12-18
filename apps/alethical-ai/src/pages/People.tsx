@@ -7,6 +7,7 @@ import { currentChamber, legislatorDistrictLine } from '@alethical/shared/legisl
 import { apiPath, useRead } from '../api/read';
 import {
   PENDING_ROSTER_MESSAGE,
+  readableIncomingRoster,
   type IncomingLegislatorRoster,
 } from '@alethical/shared/legislatorRosterViews';
 import { IncomingLegislators } from './IncomingLegislators';
@@ -262,8 +263,9 @@ export function People({
         : '';
   const incomingSelected =
     directoryType === 'legislators' && location.searchParams.get('roster') === 'incoming';
-  const incoming = useRead<IncomingLegislatorRoster>(
+  const incoming = useRead<IncomingLegislatorRoster | null>(
     directoryType === 'legislators' ? apiPath(['legislator-rosters', 'incoming']) : null,
+    { acceptData: readableIncomingRoster },
   );
   const type = directoryType || (TYPES.some((t) => t.value === state.type) ? state.type : 'all');
   const page = Math.max(1, Math.trunc(Number(state.page) || 1)),
@@ -328,7 +330,13 @@ export function People({
         }),
     { page, onRestart: () => setState({ page: '1' }) },
   );
-  const data = read.data,
+  // Keep previous matches for the same roster while a search updates, never
+  // under another service heading (e.g. Serving rows under Past).
+  const shownParams = new URLSearchParams(read.dataPath?.split('?')[1]);
+  const sameRoster =
+    directoryType !== 'legislators' ||
+    (shownParams.get('type') === 'legislators' && (shownParams.get('service') ?? '') === service);
+  const data = sameRoster ? read.data : null,
     rows = data?.rows ?? [],
     pages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
   const shownPage = data ? Math.floor(data.offset / PAGE_SIZE) + 1 : page;
@@ -358,7 +366,7 @@ export function People({
     state.year !== '' ||
     sort !== 'name';
   const counts = data?.counts;
-  const shownQuery = new URLSearchParams(read.dataPath?.split('?')[1]).get('q') ?? '';
+  const shownQuery = shownParams.get('q') ?? '';
   const count =
     data && data.type === 'all' && counts
       ? `${plural(counts.person, 'person', 'people')} · ${plural(counts.candidate, 'candidacy', 'candidacies')} · ${plural(counts.legislator, 'service record', 'service records')}${shownQuery ? ` matching “${shownQuery}”` : ''}`
@@ -367,30 +375,38 @@ export function People({
         : '';
   const filterOptions = data?.type === type ? data : undefined;
   const electionYear = state.scope === 'past' ? 'past' : state.year;
+  // Take even a draft entered just before switching. Leave the old page and
+  // roster-specific filters behind so the same seat can be compared directly.
+  const rosterQuery = typed.trim().slice(0, 200).trimEnd();
+  const currentHref = hrefFor('legislators', {}, { q: rosterQuery });
   const rosterNav = (
     <nav aria-label="Legislator rosters" className="pp-roster-nav">
       <Link
-        to="/legislators"
+        to={currentHref}
         aria-current={!incomingSelected && service === 'current' ? 'page' : undefined}
       >
         Current Legislators
       </Link>
-      {(incoming.data || incomingSelected) && (
+      {(incoming.data ||
+        incomingSelected ||
+        incoming.loading ||
+        incoming.failed ||
+        incoming.notFound) && (
         <Link
-          to="/legislators?roster=incoming"
+          to={hrefFor('legislators', {}, { roster: 'incoming', q: rosterQuery })}
           aria-current={incomingSelected ? 'page' : undefined}
         >
           Incoming Legislators
         </Link>
       )}
       <Link
-        to="/legislators?service=former"
+        to={hrefFor('legislators', {}, { service: 'former', q: rosterQuery })}
         aria-current={!incomingSelected && service === 'former' ? 'page' : undefined}
       >
         Past Legislators
       </Link>
       <Link
-        to="/legislators?service=all"
+        to={hrefFor('legislators', {}, { service: 'all', q: rosterQuery })}
         aria-current={!incomingSelected && service === '' ? 'page' : undefined}
       >
         All Legislators
@@ -401,7 +417,7 @@ export function People({
     return (
       <main id="main" className="f-page f-directory-page pp-legislators">
         <div className="f-content">
-          <ResearchAreaHeader topic="bills" active="legislators" query={() => ''} />
+          <ResearchAreaHeader topic="bills" active="legislators" query={() => rosterQuery} />
           <h2 className="f-section-title">Legislators</h2>
           {rosterNav}
           {incoming.loading || incoming.pending ? (
@@ -412,13 +428,13 @@ export function People({
                 ? 'Couldn’t load incoming legislators'
                 : 'Couldn’t check the current roster'}
             </Refused>
-          ) : rosterPending && !incomingSelected ? (
+          ) : rosterPending && (!incomingSelected || !incoming.data?.members.length) ? (
             <p role="status">{PENDING_ROSTER_MESSAGE}</p>
           ) : incoming.data ? (
-            <IncomingLegislators roster={incoming.data} />
+            <IncomingLegislators roster={incoming.data} search={typed} onSearch={applySearch} />
           ) : (
             <p>
-              The incoming roster is now on <Link to="/legislators">Current Legislators</Link>
+              The incoming roster is now on <Link to={currentHref}>Current Legislators</Link>
             </p>
           )}
         </div>
@@ -710,9 +726,9 @@ export function People({
           <button className="f-btn pp-submit">Search</button>
         </form>
         <section ref={list} tabIndex={-1} className="pp-results" aria-label="Results">
-          {read.loading && <LoadingRows />}
-          {read.updating && <Updating />}
-          {read.failed && (
+          {(read.loading || (read.updating && !data)) && <LoadingRows />}
+          {read.updating && data && <Updating />}
+          {(read.failed || read.notFound) && (
             <Refused onRetry={read.retry} retrying={read.pending}>
               {read.changed
                 ? RECORDS_CHANGED

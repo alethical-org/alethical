@@ -86,3 +86,235 @@ test('the top menu returns to the ordinary Overview path after visiting Campaign
     'page',
   );
 });
+
+test('a district survives switching rosters, including a link opened before search settles', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/legislator-rosters/incoming', (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          status: 'scheduled',
+          term_start: '2027-01-04',
+          checked_on: '2026-12-17',
+          source_url: 'https://www.lrl.mn.gov/legdb/',
+          members: [
+            {
+              member_id: '1',
+              name: 'Incoming Member',
+              chamber: 'house',
+              district_code: '01A',
+              record_url: 'https://www.lrl.mn.gov/legdb/fulldetail?id=1',
+            },
+          ],
+        },
+      },
+    }),
+  );
+  await page.route('**/api/v1/legislator-rosters/past?**', (route) =>
+    route.fulfill({ json: { data: { members: [], total: 0 } } }),
+  );
+  await page.goto('/legislators?roster=incoming');
+  const input = page.getByPlaceholder('Search by name or district');
+  const past = page.getByRole('link', { name: 'Past Legislators' });
+  await input.fill('1A');
+  await expect(past).toHaveAttribute('href', /[?&]q=1A(&|$)/);
+  await past.click();
+  await expect(input).toHaveValue('1A');
+  await expect(page.getByText('No legislators match your search')).toBeVisible();
+  await input.fill('Member, Incoming ');
+  await page.getByRole('link', { name: 'Incoming Legislators' }).click();
+  await expect(input).toHaveValue(/Member, Incoming *$/);
+  await expect(page.getByRole('link', { name: 'Incoming Member' })).toBeVisible();
+  await page.reload();
+  await expect(input).toHaveValue('Member, Incoming');
+  await page.getByRole('link', { name: 'Current Legislators' }).click();
+  await expect(input).toHaveValue('Member, Incoming');
+});
+
+test('a failed roster lookup offers retry and keeps earlier Past matches clearly labelled', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 850 });
+  let fail = true;
+  await page.route('**/api/v1/legislator-rosters/past?**', (route) => {
+    const q = new URL(route.request().url()).searchParams.get('q');
+    if (q && fail) return route.fulfill({ status: 404, json: {} });
+    const members = q
+      ? []
+      : [
+          {
+            id: '1',
+            slug: 'former-member',
+            name: 'Former Member',
+            chamber: 'senate',
+            district: '06',
+            end_date: '2025-06-01',
+          },
+        ];
+    return route.fulfill({ json: { data: { members, total: members.length } } });
+  });
+  await page.goto('/legislators?roster=past');
+  const earlier = page.getByRole('link', { name: 'Former Member' });
+  await expect(earlier).toBeVisible();
+  const input = page.getByPlaceholder('Search by name or district');
+  await input.fill('Different ');
+  await expect(page.getByText('Showing previous results', { exact: true })).toBeVisible();
+  await expect(earlier).toBeVisible();
+  await expect(input).toHaveValue('Different ');
+  await expect(page.getByText('No legislators match your search')).toHaveCount(0);
+  fail = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('No legislators match your search')).toBeVisible();
+  await expect(earlier).toHaveCount(0);
+});
+
+test('pending roster verification is neither a vacancy nor a service failure', async ({ page }) => {
+  await page.route('**/api/v1/legislator-rosters/incoming', (route) =>
+    route.fulfill({ status: 404, json: {} }),
+  );
+  let pending = false;
+  await page.route('**/api/v1/legislators?**', (route) =>
+    pending
+      ? route.fulfill({
+          json: { verification_pending: true, data: [], page: { total: null, has_more: false } },
+        })
+      : route.fulfill({ status: 404, json: {} }),
+  );
+  await page.goto('/legislators?q=26A');
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'All 0' })).toHaveCount(0);
+  const zero = page.getByText('0', { exact: true });
+  await expect(zero).toHaveCount(0);
+  pending = true;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(
+    page.getByText('The new term has begun. The current roster is pending verification.'),
+  ).toBeVisible();
+  await expect(zero).toHaveCount(0);
+  await expect(page.getByText('No legislators match your search')).toHaveCount(0);
+  await expect(page.getByPlaceholder('Search by name or district')).toHaveValue('26A');
+});
+
+test('an offline roster lookup resumes on reconnect without losing the district', async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.route('**/api/v1/legislator-rosters/incoming', (route) =>
+    route.fulfill({ json: { data: null } }),
+  );
+  await page.route('**/api/v1/legislator-rosters/past?**', (route) =>
+    route.fulfill({ json: { data: { members: [], total: 0 } } }),
+  );
+  await page.goto('/legislators?roster=incoming&q=26A');
+  await expect(
+    page.getByRole('link', { name: 'See the roster on Current Legislators' }),
+  ).toHaveAttribute('href', '/legislators?q=26A');
+  await context.setOffline(true);
+  try {
+    await page.getByRole('link', { name: 'Past Legislators' }).click();
+    await expect(page.getByText(/You’re offline/)).toBeVisible();
+    await expect(page.getByText('No legislators match your search')).toHaveCount(0);
+  } finally {
+    await context.setOffline(false);
+  }
+  await expect(page.getByText('No legislators match your search')).toBeVisible();
+  await expect(page.getByPlaceholder('Search by name or district')).toHaveValue('26A');
+});
+
+test('a roster lookup from the second page resets to page one without opening Not Found', async ({
+  page,
+}) => {
+  const data = Array.from({ length: 13 }, (_, index) => ({
+    id: 'test-' + index,
+    slug: 'test-' + index,
+    full_name: 'Test ' + String(index + 1).padStart(2, '0'),
+    current_service: {
+      chamber: 'house',
+      party: 'DFL',
+      district: { id: 'district-' + index, code: index + 1 + 'A' },
+    },
+    committees: [],
+    stats: { chief_bill_count: 0, total_bill_count: 0 },
+  }));
+  await page.route('**/api/v1/legislators?**', (route) =>
+    route.fulfill({ json: { data, page: { limit: 250, offset: 0, total: 13, has_more: false } } }),
+  );
+  await page.goto('/legislators?page=2');
+  await expect(page.getByText('Test 13', { exact: true })).toBeVisible();
+  const input = page.getByPlaceholder('Search by name or district');
+  await input.fill('1A');
+  await expect(page).toHaveURL(/legislators\?q=1A$/, { timeout: 3000 });
+  await expect(page.getByText('Test 01', { exact: true })).toBeVisible();
+});
+
+test('a damaged Past roster offers retry instead of rendering invalid rows', async ({ page }) => {
+  let row: unknown = null;
+  await page.route('**/api/v1/legislator-rosters/past?**', (route) =>
+    route.fulfill({ json: { data: { total: 1, members: [row] } } }),
+  );
+  await page.goto('/legislators?roster=past');
+  const retry = page.getByRole('button', { name: 'Try again' });
+  await expect(retry).toBeVisible({ timeout: 4000 });
+  await expect(page.getByText('No legislators match your search')).toHaveCount(0);
+  row = {
+    id: '1',
+    name: 'Past Member',
+    slug: 'past-member',
+    district: '06',
+    chamber: 'senate',
+    start_date: null,
+    end_date: '2025-05-05',
+  };
+  await retry.click();
+  await expect(page.getByRole('link', { name: 'Past Member' })).toHaveAttribute(
+    'href',
+    '/legislators/past-member',
+  );
+});
+
+test('Past links preserve accented letters and combining marks while rejecting path syntax', async ({
+  page,
+}) => {
+  const slug = 'maría-isa-pérez-vega';
+  const other = 'i\u0307pek-example-2';
+  let slugs = [slug, other];
+  await page.route('**/api/v1/legislator-rosters/past?**', (route) => {
+    const members = slugs.map((value, index) => ({
+      id: String(index + 1),
+      name: index ? 'Second Member' : 'First Member',
+      slug: value,
+      district: '06',
+      chamber: 'senate',
+      start_date: null,
+      end_date: '2025-05-05',
+    }));
+    return route.fulfill({ json: { data: { members, total: members.length } } });
+  });
+  await page.route('**/api/v1/legislators/**', (route) => route.fulfill({ status: 404, json: {} }));
+  await page.goto('/legislators?roster=past');
+  const profile = page.getByRole('link', { name: 'First Member' });
+  const expected = '/legislators/' + encodeURIComponent(slug);
+  await expect(profile).toHaveAttribute('href', expected, { timeout: 3500 });
+  await expect(page.getByRole('link', { name: 'Second Member' })).toHaveAttribute(
+    'href',
+    '/legislators/' + encodeURIComponent(other),
+  );
+  await profile.click();
+  await expect(page).toHaveURL((url) => url.pathname === expected);
+  // Reload follows the copied address through the route parser and back to
+  // the API. Double-encoding the slug would point to a different record.
+  const read = page.waitForRequest(
+    (request) => new URL(request.url()).pathname === '/api/v1' + expected,
+    { timeout: 4000 },
+  );
+  await page.reload();
+  await read;
+  for (const invalid of ['bad/path', 'bad.name', 'bad?query', 'bad--segment']) {
+    slugs = [invalid];
+    await page.goto('/legislators?roster=past');
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(profile).toHaveCount(0);
+  }
+});

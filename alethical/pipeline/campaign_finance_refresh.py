@@ -194,6 +194,26 @@ def grid_shape_error(payload: Any) -> Optional[str]:
         return "not a grid: no 'cols' list"
     if not isinstance(payload.get("data"), (dict, list)):
         return "not a grid: no 'data' rows"
+    columns = payload["cols"]
+    if (
+        not columns
+        or any(not isinstance(column, str) or not column.strip() for column in columns)
+        or len(set(columns)) != len(columns)
+    ):
+        return "not a grid: blank or duplicate column"
+    data = payload["data"]
+    groups = data.items() if isinstance(data, dict) else [(None, data)]
+    id_column = (
+        columns.index("RegisteredEntityID") if "RegisteredEntityID" in columns else None
+    )
+    for key, rows in groups:
+        if not isinstance(rows, list) or (key is not None and not rows):
+            return "not a grid: invalid row group"
+        for row in rows:
+            if not isinstance(row, list) or len(row) != len(columns):
+                return "not a grid: row does not match columns"
+            if key is not None and id_column is not None and str(row[id_column]) != key:
+                return "not a grid: registration number disagrees with group"
     return None
 
 
@@ -345,6 +365,10 @@ def read_lists(
             readings.append(ListReading(action, None, None, f"not JSON: {error}"))
             continue
         shape = grid_shape_error(payload)
+        # The register covers all active filers. A new reporting period can
+        # legitimately have no reports, but cannot empty a statewide register.
+        if not shape and action.startswith("all-registered-") and not payload["data"]:
+            shape = "not a grid: empty statewide register"
         if shape is not None:
             readings.append(ListReading(action, None, None, shape))
             continue

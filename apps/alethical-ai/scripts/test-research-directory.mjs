@@ -1468,3 +1468,395 @@ test('Recent activity keeps both hearings, sources and return context', async (t
     assert.equal(await bills.count(), 0);
   }
 });
+
+test('Filings returns keyboard focus to paging after a delayed page read', async (t) => {
+  const { page, origin } = await openBrowser(t, { viewport: { width: 390, height: 820 } });
+  await installBrowserAccount(page, origin);
+  page.setDefaultTimeout(3500);
+  let unavailable = false;
+  await page.route('**/api/v1/finance/research/campaign-finance?**', async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (unavailable) return route.fulfill({ status: 404, json: { detail: 'Unavailable' } });
+    const offset = Number(query.get('offset'));
+    if (offset) await new Promise((resolve) => setTimeout(resolve, 250));
+    return route.fulfill({
+      json: {
+        data: {
+          scope: { topic: 'campaign-finance', tab: 'filings' },
+          source_version: 'held',
+          state: 'ready',
+          title: 'Campaign finance',
+          active_tab: 'filings',
+          tabs: [{ id: 'filings', label: 'Filings' }],
+          sort_options: [
+            { id: '', label: 'Newest filing first' },
+            { id: 'committee', label: 'Committee name A–Z' },
+          ],
+          findings: [
+            {
+              id: String(offset),
+              title: offset ? 'Report on the next page' : 'Report on the first page',
+              kind: 'record',
+              qualifications: [],
+              export_rows: {},
+              fields: { committee: 'Alpha', registration: '12345', filed_date: '2026-01-20' },
+              path: '/money/committees/12345?year=2025&report=17&report_snapshot=held',
+              citations: [
+                { source: 'Board', locator: 'Filing', source_url: 'https://cfb.mn.gov/' },
+              ],
+            },
+          ],
+          has_more: offset === 0,
+          total: 26,
+          gaps: [],
+        },
+      },
+    });
+  });
+  await page.goto(origin + '/research/campaign-finance?tab=filings&year=2025&sort=committee');
+  const next = page.getByRole('button', { name: 'Next', exact: true });
+  await next.press('Enter');
+  await page.getByRole('link', { name: 'Report on the next page', exact: true }).waitFor();
+  await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'Next');
+  assert.equal(await next.getAttribute('aria-disabled'), 'true');
+  const address = new URL(page.url()).searchParams;
+  assert.deepEqual(
+    ['year', 'sort', 'version'].map((key) => address.get(key)),
+    ['2025', 'committee', 'held'],
+  );
+  const previous = page.getByRole('button', { name: 'Previous', exact: true });
+  await previous.press('Enter');
+  await page.getByRole('link', { name: 'Report on the first page', exact: true }).waitFor();
+  await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'Previous');
+  unavailable = true;
+  await page.getByRole('combobox', { name: 'Sort by' }).selectOption('');
+  await page.getByText('Couldn’t load the records', { exact: true }).waitFor();
+  await page.getByText(/^Previous results/).waitFor();
+  assert.equal(
+    await page.getByRole('link', { name: 'Report on the first page', exact: true }).count(),
+    0,
+  );
+  unavailable = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await page.getByRole('link', { name: 'Report on the first page', exact: true }).waitFor();
+});
+
+test('Recent activity refreshes the selected day without changing its filters', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  await installBrowserAccount(page, origin);
+  page.setDefaultTimeout(3500);
+  await page.clock.install({ time: new Date('2026-12-17T18:00:00Z') });
+  const reads = [];
+  let sourceUpdated = false;
+  await page.route('**/api/v1/finance/research/legislative-activity**', (route) => {
+    reads.push(new URL(route.request().url()).searchParams);
+    return route.fulfill({
+      json: {
+        data: {
+          start_date: '2026-12-17',
+          end_date: '2026-12-17',
+          events: !sourceUpdated
+            ? []
+            : [
+                {
+                  id: 'new-hearing',
+                  date: '2026-12-17',
+                  kind: 'committee_hearing',
+                  chamber: 'house',
+                  bill_key: '94-2026-HF3826',
+                  bill_number: 'HF 3826',
+                  bill_title: 'New hearing',
+                  committee_name: 'Judiciary Finance and Civil Law',
+                  action_text: 'Recording available',
+                  source_url: 'https://www.house.mn.gov/hjvid/94/899955',
+                },
+              ],
+          offset: 0,
+          limit: 25,
+          has_more: false,
+          filters: { committees: [], topics: [] },
+        },
+      },
+    });
+  });
+  await page.goto(origin + '/research/bills?tab=activity&chamber=house');
+  await page.getByText('No matching activity found').waitFor();
+  const baseline = reads.length;
+  sourceUpdated = true;
+  await page.getByRole('button', { name: 'Today', exact: true }).press('Enter');
+  await page.getByRole('link', { name: /New hearing/ }).waitFor();
+  assert.equal(reads.length, baseline + 1);
+  assert.equal(reads.at(-1).get('chamber'), 'house');
+  assert.equal(reads.at(-1).get('period'), 'today');
+  sourceUpdated = false;
+  await page.clock.fastForward(60_001);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.getByText('No matching activity found').waitFor();
+  assert.equal(reads.length, baseline + 2);
+  assert.equal(reads.at(-1).get('chamber'), 'house');
+});
+
+test('Recent activity starts on page one when Minnesota rolls into a new day', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  await installBrowserAccount(page, origin);
+  page.setDefaultTimeout(3500);
+  await page.clock.install({ time: new Date('2026-12-17T05:59:30Z') });
+  let midnight = false;
+  const reads = [];
+  await page.route('**/api/v1/finance/research/legislative-activity**', (route) => {
+    const filters = new URL(route.request().url()).searchParams;
+    if (midnight) reads.push(filters);
+    const day = midnight ? '2026-12-17' : '2026-12-16';
+    return route.fulfill({
+      json: {
+        data: {
+          start_date: day,
+          end_date: day,
+          events: [],
+          offset: Number(filters.get('offset')),
+          limit: 25,
+          has_more: false,
+          filters: { committees: [], topics: [] },
+        },
+      },
+    });
+  });
+  await page.goto(origin + '/research/bills?tab=activity&chamber=house&offset=25');
+  await page.getByText('Page 2', { exact: true }).waitFor();
+  midnight = true;
+  await page.clock.fastForward(60_001);
+  await page.getByText('December 17, 2026 · Minnesota time', { exact: true }).waitFor();
+  await page.waitForURL('**tab=activity&chamber=house');
+  assert.ok(reads.length > 0);
+  assert.ok(reads.every((filters) => !filters.has('offset') && filters.get('chamber') === 'house'));
+});
+
+test('Filings restart fetches a fresh first page when the published source changes', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  await installBrowserAccount(page, origin);
+  page.setDefaultTimeout(3500);
+  let version = 'first-release';
+  let restartError = 0;
+  const reads = [];
+  await page.route('**/api/v1/finance/research/campaign-finance?**', (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const offset = Number(query.get('offset'));
+    const pinned = query.get('version');
+    reads.push({ offset, pinned, version });
+    if (pinned && pinned !== version) {
+      return route.fulfill({
+        status: 409,
+        json: { type: 'https://api.alethical.com/problems/records-changed' },
+      });
+    }
+    if (!pinned && restartError) {
+      return route.fulfill({
+        status: restartError,
+        json: { detail: 'Unavailable' },
+      });
+    }
+    return route.fulfill({
+      json: {
+        data: {
+          scope: { topic: 'campaign-finance', tab: 'filings' },
+          source_version: version,
+          state: 'ready',
+          title: 'Campaign finance',
+          active_tab: 'filings',
+          tabs: [{ id: 'filings', label: 'Filings' }],
+          findings: [
+            {
+              id: String(offset),
+              title: (offset ? 'Page 2' : 'Page 1') + ' filing from ' + version,
+              kind: 'record',
+              qualifications: [],
+              export_rows: {},
+              fields: { filing_year: 2025 },
+              path: '/money/committees/12345?year=2025&report=17&report_snapshot=' + version,
+              citations: [
+                { source: 'Board', locator: 'Filing', source_url: 'https://cfb.mn.gov/' },
+              ],
+            },
+          ],
+          has_more: offset < 50,
+          total: 51,
+          gaps: [],
+        },
+      },
+    });
+  });
+  const initial = origin + '/research/campaign-finance?tab=filings&year=2025&sort=committee';
+  await page.goto(initial);
+  await page
+    .getByRole('link', { name: '2025 · Page 1 filing from first-release', exact: true })
+    .waitFor();
+  version = 'second-release';
+  const next = page.getByRole('button', { name: 'Next', exact: true });
+  await next.click();
+  await page.getByText('The source changed', { exact: true }).waitFor();
+  const tryAgain = page.getByRole('button', { name: 'Try again', exact: true });
+  const oldReport = page.getByRole('link', {
+    name: '2025 · Page 1 filing from first-release',
+    exact: true,
+  });
+  for (const error of [404, 503]) {
+    restartError = error;
+    const failedRestart = page.waitForResponse(
+      (response) =>
+        response.url().includes('/finance/research/campaign-finance') &&
+        response.status() === error,
+    );
+    await tryAgain.click();
+    await failedRestart;
+    await page.waitForURL(initial);
+    await page.getByText('Couldn’t load the records', { exact: true }).waitFor();
+    await page.getByText(/^Previous results/).waitFor();
+    assert.equal(await oldReport.count(), 0);
+    assert.equal(await next.count(), 0);
+  }
+  restartError = 0;
+  await tryAgain.click();
+  const refreshed = page.getByRole('link', {
+    name: '2025 · Page 1 filing from second-release',
+    exact: true,
+  });
+  await refreshed.click();
+  await page.waitForURL('**/money/committees/12345?**');
+  await page.goBack();
+  await page.waitForURL(initial);
+  await refreshed.waitFor();
+  await next.click();
+  await page
+    .getByRole('link', { name: '2025 · Page 2 filing from second-release', exact: true })
+    .waitFor();
+  assert.deepEqual(reads.slice(-5), [
+    { offset: 25, pinned: 'first-release', version: 'second-release' },
+    { offset: 0, pinned: null, version: 'second-release' },
+    { offset: 0, pinned: null, version: 'second-release' },
+    { offset: 0, pinned: null, version: 'second-release' },
+    { offset: 25, pinned: 'second-release', version: 'second-release' },
+  ]);
+
+  version = 'third-release';
+  await next.click();
+  await page.getByText('The source changed', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  await page.waitForURL(initial);
+  const newest = page.getByRole('link', {
+    name: '2025 · Page 1 filing from third-release',
+    exact: true,
+  });
+  await newest.click();
+  await page.waitForURL('**/money/committees/12345?**');
+  await page.goBack();
+  await page.waitForURL(initial);
+  await newest.waitFor();
+  await next.click();
+  await page
+    .getByRole('link', { name: '2025 · Page 2 filing from third-release', exact: true })
+    .waitFor();
+  assert.deepEqual(reads.slice(-3), [
+    { offset: 50, pinned: 'second-release', version: 'third-release' },
+    { offset: 0, pinned: null, version: 'third-release' },
+    { offset: 25, pinned: 'third-release', version: 'third-release' },
+  ]);
+});
+
+test('Recent activity shows the Senate motion with its minutes on all screen sizes', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  await installBrowserAccount(page, origin);
+  page.setDefaultTimeout(4500);
+  const day = '2025-03-19';
+  const name = 'Agriculture, Veterans, Broadband, and Rural Development - Subcommittee on Veterans';
+  const id = 'senate:94:3136';
+  const motion =
+    'Senator Kupec moved that S.F. 568, be recommended to pass and re-referred to the Agriculture, Veterans, Broadband, and Rural Development Committee. - MOTION PREVAILED.';
+  const url =
+    'https://www.lrl.mn.gov/archive/minutes/senate/2025/vets/20250319/vets_20250319_Minutes.pdf';
+  await page.route('**/api/v1/finance/research/legislative-activity**', (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          events: [
+            {
+              id: 'hearing:' + id,
+              date: day,
+              kind: 'committee_hearing',
+              chamber: 'senate',
+              bill_key: '94-2025-SF568',
+              bill_number: 'SF 568',
+              bill_title: 'Veteran definition expansion and advisory task force establishment',
+              committee_id: id,
+              committee_name: name,
+              action_text: motion,
+              source_url: url,
+            },
+          ],
+          start_date: day,
+          end_date: day,
+          offset: 0,
+          limit: 25,
+          has_more: false,
+          filters: {
+            committees: [{ id, name, chamber: 'senate' }],
+            topics: [],
+          },
+        },
+      },
+    }),
+  );
+  for (const width of [390, 820, 1280]) {
+    await page.setViewportSize({ width, height: 820 });
+    await page.goto(
+      origin + '/research/bills?tab=activity&when=custom&start=' + day + '&end=' + day,
+    );
+    await page.getByText(motion, { exact: true }).waitFor();
+    await page.getByText(name, { exact: true }).waitFor();
+    const source = page.getByRole('link', { name: /^View source for SF 568/ });
+    assert.equal(await source.getAttribute('href'), url);
+    assert.equal(await source.getAttribute('referrerpolicy'), 'no-referrer');
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+      false,
+    );
+  }
+});
+
+test('Recent activity distinguishes unavailable minutes from no matching bills', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  await installBrowserAccount(page, origin);
+  page.setDefaultTimeout(4500);
+  const date = '2026-01-15';
+  const committee =
+    'Rules and Administration - Subcommittee on the Federal Impact on Minnesotans and Economic Stability';
+  await page.route('**/api/v1/finance/research/legislative-activity**', (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          events: [],
+          filters: { committees: [], topics: [] },
+          start_date: date,
+          end_date: date,
+          coverage: { missing_minutes: [{ committee, dates: [date] }] },
+          offset: 0,
+          limit: 25,
+          has_more: false,
+        },
+      },
+    }),
+  );
+  for (const width of [390, 820, 1280]) {
+    await page.setViewportSize({ width, height: 820 });
+    await page.goto(
+      origin + '/research/bills?tab=activity&when=custom&start=' + date + '&end=' + date,
+    );
+    await page.getByText('No matching activity found').waitFor();
+    await page
+      .getByText('Senate minutes unavailable for ' + committee + ' on January 15, 2026')
+      .waitFor();
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+      false,
+    );
+  }
+});

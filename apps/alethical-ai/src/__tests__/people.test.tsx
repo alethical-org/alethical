@@ -116,7 +116,9 @@ const button = (label: string) =>
 
 describe('People', () => {
   it('attributes service records to the Legislature without asking for unrelated bill counts', async () => {
-    await render('/legislators', loaded);
+    await render('/legislators', (url) =>
+      url.includes('/legislator-rosters/incoming') ? json(null) : loaded(url),
+    );
     expect(container.textContent).toContain('Service records');
     expect(requests.some((url) => url.includes('/landing/counts'))).toBe(false);
   });
@@ -163,6 +165,120 @@ describe('People', () => {
     expect(text()).not.toContain(ROWS[0].name);
   });
 
+  it('shares the latest district and name across roster links, reloads and live results', async () => {
+    const member = {
+      member_id: '1',
+      name: 'New Member',
+      chamber: 'house',
+      district_code: '01A',
+      record_url: 'https://www.lrl.mn.gov/legdb/fulldetail?id=1',
+    };
+    await render('/legislators?roster=incoming&q=12A', (url) =>
+      url.includes('/legislator-rosters/incoming')
+        ? json({
+            term_start: '2027-01-04',
+            status: 'scheduled',
+            checked_on: '2026-12-17',
+            source_url: 'https://www.lrl.mn.gov/legdb/',
+            members: [member],
+          })
+        : loaded(url),
+    );
+    const input = container.querySelector<HTMLInputElement>('input[type=search]')!;
+    expect(input.value).toBe('12A');
+    expect(text()).not.toContain(member.name);
+    async function type(value: string) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+          input,
+          value,
+        );
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    await type('1A');
+    expect(text()).toContain(member.name);
+    await type('Member, New ');
+    expect(text()).toContain(member.name);
+    expect(input.value).toBe('Member, New ');
+    const past = container.querySelector<HTMLAnchorElement>(
+      'a[href="/legislators?service=former&q=Member%2C+New"]',
+    )!;
+    expect(past).toBeTruthy();
+    await act(async () => past.click());
+    await settle();
+    expect(requests.at(-1)).toContain('q=Member%2C+New');
+    expect(container.querySelector<HTMLInputElement>('#people-name')!.value.trim()).toBe(
+      'Member, New',
+    );
+    expect(container.querySelector('a[href="/legislators?q=Member%2C+New"]')).toBeTruthy();
+  });
+
+  it('does not show current records under Past while that roster loads or fails', async () => {
+    let resolve!: (response: Response) => void;
+    const slow = new Promise<Response>((done) => {
+      resolve = done;
+    });
+    await render('/legislators', (url) =>
+      url.includes('/legislator-rosters/incoming')
+        ? json(null)
+        : url.includes('service=former')
+          ? slow
+          : loaded(url),
+    );
+    expect(text()).toContain(ROWS[0].name);
+    await act(async () =>
+      container.querySelector<HTMLAnchorElement>('a[href="/legislators?service=former"]')!.click(),
+    );
+    await settle();
+    expect(text()).not.toContain(ROWS[0].name);
+    await act(async () => resolve(json(null, 503)));
+    await settle();
+    expect(text()).not.toContain(ROWS[0].name);
+    expect(text()).toContain('Couldn’t load results');
+    expect(text()).not.toContain('Previous results are shown');
+  });
+
+  it('never treats an empty scheduled roster as a completed search', async () => {
+    await render('/legislators?roster=incoming', () =>
+      json({
+        session: '95-2027-regular',
+        term_start: '2027-01-04',
+        status: 'scheduled',
+        checked_on: '2026-12-17',
+        source_url: 'https://www.lrl.mn.gov/legdb/',
+        members: [],
+      }),
+    );
+    expect(text()).toContain('Couldn’t load incoming legislators');
+    expect(text()).not.toContain('0 legislators');
+    expect(button('Try again')).toBeTruthy();
+  });
+
+  it('treats an unreadable handover as a retryable error, never as permission to show Current', async () => {
+    await render('/legislators', (url) =>
+      url.includes('/legislator-rosters/incoming') ? json({ members: [] }) : loaded(url),
+    );
+    expect(text()).toContain('Couldn’t check the current roster');
+    expect(requests.some((url) => url.includes('/finance/people'))).toBe(false);
+  });
+
+  it('preserves a seat on a failed verification check, retry and promotion', async () => {
+    let fail = true;
+    await render('/legislators?q=26A', (url) =>
+      url.includes('/legislator-rosters/incoming') ? json(null, fail ? 503 : 200) : loaded(url),
+    );
+    expect(text()).toContain('Couldn’t check the current roster');
+    expect(requests.some((url) => url.includes('/finance/people'))).toBe(false);
+    expect(container.querySelector('a[href="/legislators?roster=incoming&q=26A"]')).toBeTruthy();
+    fail = false;
+    await act(async () => button('Try again').click());
+    await settle();
+    expect(requests.at(-1)).toContain('q=26A');
+    expect(container.querySelector<HTMLInputElement>('#people-name')!.value).toBe('26A');
+    expect(text()).not.toContain('Incoming Legislators');
+  });
+
   it('shows the pending transition on Current and Incoming until the roster is verified', async () => {
     const notice = 'The new term has begun. The current roster is pending verification.';
     await render('/legislators', (url) =>
@@ -187,6 +303,7 @@ describe('People', () => {
     await settle();
     expect(text()).toContain(notice);
     expect(text()).not.toContain('Check Current Legislators for who is serving');
+    expect(text()).not.toContain('0 legislators');
   });
 
   it('hides the incoming entry after the official roster becomes current', async () => {

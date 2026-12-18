@@ -638,6 +638,24 @@ def discover_session_bills(
     return sorted(seen.values(), key=lambda item: (item.file_type, item.file_number))
 
 
+def _bill_links_match(item: BillSearchResult, session_code: str) -> bool:
+    """Both official links must identify this file in the same mapped session.
+
+    Regular searches return both years. A special session can reuse a file
+    number from the same year, but never the same path.
+    """
+    definition = session_definition(session_code)
+    special = special_session_number(session_code)
+    for year in range(definition.year_start, definition.year_end + 1):
+        path = f"{definition.session_number}/{year}/{special}/{item.file_type}/{item.file_number}/"
+        if item.status_xml_uri == f"https://api.revisor.mn.gov/bills/v1/{path}":
+            return (
+                item.latest_text_html_uri
+                == f"https://www.revisor.mn.gov/bills/{path}versions/latest/"
+            )
+    return False
+
+
 def discover_complete_session_bills(
     sess: requests.Session, *, session_code: str = DEFAULT_SESSION_CODE
 ) -> list[BillSearchResult]:
@@ -663,10 +681,7 @@ def discover_complete_session_bills(
             if len(numbers) != len(set(numbers)) or any(
                 item.file_type != file_type
                 or not start <= item.file_number <= end
-                or not item.status_xml_uri.startswith("https://api.revisor.mn.gov/")
-                or not item.latest_text_html_uri.startswith(
-                    "https://www.revisor.mn.gov/"
-                )
+                or not _bill_links_match(item, session_code)
                 for item in rows
             ):
                 raise MinnesotaIngestionError(
@@ -751,20 +766,14 @@ def discover_recent_action_bills(
                         "Action discovery returned an invalid official bill identity"
                     )
                 mapped_code = f"{int(match[3])}{int(match[1]):02d}{match[2]}"
-                session_definition(mapped_code)
+                if not _bill_links_match(item, mapped_code):
+                    raise MinnesotaIngestionError(
+                        "Status and text links disagree: invalid official bill identity"
+                    )
                 # Both dated searches mix resolutions with bills (e.g. HR 1
                 # on June 9, 2025). Count them toward the response cap, but
                 # keep the same HF/SF scope as full bill reconciliation.
                 if item.file_type in {"HR", "SR", "HC", "SC"}:
-                    expected = (
-                        "https://www.revisor.mn.gov/bills/"
-                        + item.status_xml_uri.split("/bills/v1/")[1]
-                        + "versions/latest/"
-                    )
-                    if item.latest_text_html_uri != expected:
-                        raise MinnesotaIngestionError(
-                            "Action discovery returned an invalid official bill identity"
-                        )
                     continue
                 item = replace(
                     item,
@@ -3583,15 +3592,16 @@ class MinnesotaIngestionPipeline:
             )
             if current_version is not None:
                 current_version.bill_summary_context_baselined = True
-        self.finish_run(
-            run,
-            self._run_stats(
-                payload.canonical,
-                payload.bill_text,
-                retried=retried,
-                corroborated_drop=corroborated_drop,
-            ),
+        stats = self._run_stats(
+            payload.canonical,
+            payload.bill_text,
+            retried=retried,
+            corroborated_drop=corroborated_drop,
         )
+        # Keep withdrawn actions as history. Identify the accepted XML even
+        # after a retry, including when the new file contains no actions.
+        stats["action_source_id"] = str(payload.xml_artifact.id)
+        self.finish_run(run, stats)
         appendix_context_changed = current_appendix is not None and (
             (previous_appendix is not None and previous_appendix != current_appendix)
             or (previous_appendix is None and previous_context_baselined)
