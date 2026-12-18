@@ -138,7 +138,7 @@ def test_comparison_opens_exact_vendor_rows_across_years_without_transfers(
             ),
         ]
     )
-    finance_db.commit()
+    finance_db.flush()
     query = {"vendor": VENDOR, "all_years": "true"}
     read = finance_api.get(URL + "/vendor-payments", params=query).json()["data"]
     assert read["year"] is None
@@ -161,17 +161,19 @@ def test_comparison_opens_exact_vendor_rows_across_years_without_transfers(
                 52,
                 53,
             }
+    ranked = finance_api.get(URL + "/vendor-ranking", params={"q": VENDOR}).json()[
+        "data"
+    ]
+    assert ranked["year"] == 2026
+    assert Decimal(ranked["rows"][0]["amount"]) == Decimal("1200.5")
+    # Run refused requests last. A refusal may roll back the fixture's savepoint.
+    for route in ("vendor-payments", "vendor-ranking"):
         assert (
             finance_api.get(
                 URL + "/" + route, params={"all_years": True, "year": 2026}
             ).status_code
             == 422
         )
-    ranked = finance_api.get(URL + "/vendor-ranking", params={"q": VENDOR}).json()[
-        "data"
-    ]
-    assert ranked["year"] == 2026
-    assert Decimal(ranked["rows"][0]["amount"]) == Decimal("1200.5")
 
 
 def test_rank_uses_the_whole_year_and_exact_name_comparison(
@@ -359,7 +361,7 @@ def test_all_years_vendor_detail_preserves_payer_and_separates_mentions(
                 purpose="Consulting for Ads Vendor LLC",
             )
         )
-    finance_db.commit()
+    finance_db.flush()
     params = {"all_years": True, "payer": "25252", "category": "expenditures"}
     unnamed = finance_api.get(URL + "/unclear-payees", params=params).json()["data"]
     assert [r["number"] for r in unnamed["rows"]] == [710, 711]
