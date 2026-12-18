@@ -646,3 +646,156 @@ for (const path of ['/legislators', '/bills']) {
     expect(await search.boundingBox()).toEqual(before);
   });
 }
+
+test('legislator card labels stay inside each card at phone widths and with larger text', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/legislators');
+  const cards = page.locator('a[href^="/legislators/"]');
+  await expect(cards.first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const large of [false, true]) {
+    if (large)
+      await page.addStyleTag({
+        content: 'a[href^="/legislators/"] div { font-size: 22px !important; }',
+      });
+    for (const width of [320, 360, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect
+        .poll(
+          () =>
+            cards.evaluateAll((links) =>
+              links.flatMap((card) => {
+                // The page can fit even when an individual party or committee label crosses its card.
+                const bounds = card.getBoundingClientRect();
+                const outside = Array.from(card.querySelectorAll('div')).some((el) => {
+                  const rect = el.getBoundingClientRect();
+                  return (
+                    rect.right > bounds.right + 1 ||
+                    rect.left < bounds.left - 1 ||
+                    el.scrollWidth > el.clientWidth + 1
+                  );
+                });
+                return outside ? [card.getAttribute('href')] : [];
+              }),
+            ),
+          { message: 'Overflow at ' + width + 'px, enlarged=' + large, timeout: 2500 },
+        )
+        .toEqual([]);
+    }
+  }
+});
+
+for (const [path, filter, width] of [
+  ['/legislators', 'Filter by party', 520],
+  ['/legislators', 'Filter by session', 700],
+  ['/bills', 'Filter by status', 460],
+  ['/bills', 'Filter by session', 400],
+  ['/bills', 'Sort results', 320],
+] as const) {
+  test(`search menu fits after opening and rotation on ${path} for ${filter}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(path);
+    const trigger = page.getByRole('button', {
+      name: new RegExp(filter === 'Sort results' ? '^Sorted by' : '^' + filter + ': .'),
+    });
+    await expect(trigger).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await trigger.click();
+    const group = page.getByRole('group', { name: filter, exact: true });
+    await expect(group).toBeVisible();
+    const checkBounds = async () => {
+      await expect
+        .poll(
+          () =>
+            group.evaluate((el) => {
+              const rect = el.getBoundingClientRect();
+              return rect.left >= 0 &&
+                rect.right <= window.innerWidth &&
+                rect.top >= 0 &&
+                rect.bottom <= window.innerHeight &&
+                rect.height >= 44 &&
+                el.scrollWidth <= el.clientWidth + 1
+                ? 'fits'
+                : [rect.x, rect.y, rect.width, rect.height, el.scrollWidth, el.clientWidth];
+            }),
+          { timeout: 3000 },
+        )
+        .toEqual('fits');
+    };
+    await checkBounds();
+    await trigger.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await page.setViewportSize({ width: 640, height: 320 });
+    await trigger.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+    await checkBounds();
+    // A visible menu can still sit behind the navigation or next filter.
+    const first = group.getByRole('button').first();
+    await first.scrollIntoViewIfNeeded();
+    await expect
+      .poll(
+        () =>
+          first.evaluate((el) => {
+            const rect = el.getBoundingClientRect();
+            return el.contains(
+              document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2),
+            );
+          }),
+        { timeout: 2000 },
+      )
+      .toBe(true);
+    const choice = group.getByRole('button', { disabled: false }).last();
+    await choice.focus();
+    await expect(choice).toBeInViewport();
+    await page.keyboard.press('Escape');
+    await expect(group).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await trigger.press('Enter');
+    await checkBounds();
+    await choice.click();
+    await expect(group).toHaveCount(0);
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+}
+
+test('loading issue filters after opening bill sort keeps its choices in reach', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  // Exercise a cold read even on servers that preload filter choices in the HTML.
+  await page.route('**/bills', async (route) => {
+    if (route.request().resourceType() !== 'document') return route.fallback();
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      /<script[^>]+id="alethical-page-data"[^>]*>[\s\S]*?<\/script>/,
+      '',
+    );
+    await route.fulfill({ response, body });
+  });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/policy-areas?*', async (route) => {
+    await gate;
+    await route.fulfill({
+      json: {
+        data: Array.from({ length: 20 }, (_, i) => ({
+          name: 'Public policy example ' + i,
+          bill_count: 2,
+        })),
+      },
+    });
+  });
+  try {
+    await page.goto('/bills');
+    await page.getByRole('button', { name: /^Sorted by/ }).click();
+    const menu = page.getByRole('group', { name: 'Sort results' });
+    await expect(menu).toBeInViewport();
+    release();
+    await expect(page.getByText(/public policy example 0/i).first()).toBeVisible({ timeout: 4000 });
+    await expect(menu).toBeInViewport({ ratio: 0.99, timeout: 2500 });
+  } finally {
+    release();
+  }
+});

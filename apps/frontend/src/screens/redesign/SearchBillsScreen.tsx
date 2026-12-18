@@ -522,6 +522,7 @@ export function SearchBillsScreen() {
 
   return (
     <SearchPageShell
+      openSearchPanel={openFilter === 'sort' ? 'sort' : openFilter ? 'filters' : null}
       openMenu={openMenu}
       onOpenMenuChange={setOpenMenu}
       onNavigate={handleNavigate}

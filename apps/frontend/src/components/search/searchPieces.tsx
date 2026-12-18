@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Linking,
   Platform,
@@ -73,6 +73,7 @@ export function SearchPageShell({
   onHome,
   onPrivacy,
   onTerms,
+  openSearchPanel,
   heroEndsWithRule,
   heroBottomPadding,
   afterContent,
@@ -97,6 +98,7 @@ export function SearchPageShell({
    * white panel's 40px top padding and nothing else — left stacked, the two make
    * ~84px and the body reads as detached from the tabs it belongs to.
    */
+  openSearchPanel?: 'filters' | 'sort' | null;
   heroEndsWithRule?: boolean;
   /** Override the space below this page's heading content without changing other pages. */
   heroBottomPadding?: number;
@@ -161,7 +163,10 @@ export function SearchPageShell({
             />
 
             <View
-              style={hero == null && lastHeroHeight > 0 ? { height: lastHeroHeight } : null}
+              style={[
+                hero == null && lastHeroHeight > 0 ? { height: lastHeroHeight } : null,
+                openSearchPanel === 'filters' && styles.filtersAboveNav,
+              ]}
               onLayout={(event) => {
                 const { height } = event.nativeEvent.layout;
                 if (hero != null && height > 0 && height !== lastHeroHeight) {
@@ -182,7 +187,10 @@ export function SearchPageShell({
           </View>
 
           {/* RESULTS SECTION — white, matches the mock's results panel. */}
-          <View style={styles.resultsSection}>
+          {/* An upward-opening sort list must also receive taps over the hero. */}
+          <View
+            style={[styles.resultsSection, openSearchPanel === 'sort' && styles.resultsAboveHero]}
+          >
             <Container>{children}</Container>
           </View>
 
@@ -425,6 +433,93 @@ function SegmentButton({
   );
 }
 
+// Both search screens wrap the controls onto different lines as the width,
+// type size and selected label change. Anchor to the actual button, keeping
+// the open panel on the side with room and long lists scrollable.
+function useSearchMenu(open: boolean, close: () => void, align: 'left' | 'right') {
+  const wrapRef = useRef<View>(null);
+  const menuRef = useRef<View>(null);
+  const closeRef = useRef(close);
+  const reflow = useRef<(() => void) | null>(null);
+  // Adjacent counts and topics arrive separately. They can move the open
+  // trigger without resizing either it or the panel.
+  useLayoutEffect(() => {
+    closeRef.current = close;
+    if (open) reflow.current?.();
+  });
+
+  useLayoutEffect(() => {
+    if (!isWeb || !open) return;
+    const wrap = wrapRef.current as unknown as HTMLElement;
+    const menu = menuRef.current as unknown as HTMLElement;
+    const trigger = wrap?.querySelector<HTMLElement>('[aria-expanded]');
+    if (!trigger || !menu) return;
+    const viewport = window.visualViewport;
+    let lastTop: number | undefined;
+    const place = () => {
+      const rect = wrap.getBoundingClientRect();
+      lastTop = rect.top;
+      const inset = 8;
+      const gap = align === 'left' ? 6 : 8;
+      const left = (viewport?.offsetLeft ?? 0) + inset;
+      const top = (viewport?.offsetTop ?? 0) + inset;
+      const right = left + (viewport?.width ?? document.documentElement.clientWidth) - 2 * inset;
+      const bottom = top + (viewport?.height ?? window.innerHeight) - 2 * inset;
+      const width = Math.min(right - left, Math.max(rect.width, align === 'left' ? 240 : 250));
+      const x = align === 'left' ? rect.left : rect.right - width;
+      menu.style.width = width + 'px';
+      menu.style.left = Math.max(left, Math.min(x, right - width)) - rect.left + 'px';
+      const below = bottom - rect.bottom - gap;
+      const above = rect.top - top - gap;
+      const up = menu.scrollHeight + 2 > below && above > below;
+      menu.style.maxHeight = Math.max(0, up ? above : below) + 'px';
+      menu.style.top = up ? 'auto' : rect.height + gap + 'px';
+      menu.style.bottom = up ? rect.height + gap + 'px' : 'auto';
+    };
+    const outside = (event: Event) => {
+      if (!wrap.contains(event.target as Node)) closeRef.current();
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      closeRef.current();
+      trigger.focus({ preventScroll: true });
+    };
+    // If newly loaded content pushed the active control off the screen,
+    // bring it back. Scrolling itself only updates the panel placement.
+    reflow.current = () => {
+      const rect = wrap.getBoundingClientRect();
+      if (rect.top !== lastTop && (rect.top >= window.innerHeight || rect.bottom <= 0)) {
+        trigger.scrollIntoView({ block: 'center' });
+      }
+      place();
+    };
+    reflow.current();
+    const observer = new ResizeObserver(place);
+    observer.observe(wrap);
+    observer.observe(menu);
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    viewport?.addEventListener('resize', place);
+    viewport?.addEventListener('scroll', place);
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('focusin', outside, true);
+    document.addEventListener('keydown', escape);
+    return () => {
+      reflow.current = null;
+      observer.disconnect();
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+      viewport?.removeEventListener('resize', place);
+      viewport?.removeEventListener('scroll', place);
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('focusin', outside, true);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [align, open]);
+  return { wrapRef, menuRef };
+}
+
 // --- Filter dropdown (statuses / parties / session). Closes on outside click
 //     via a document pointerdown listener (web) — never a click-away overlay.
 //     Open state is optionally controlled so a row of dropdowns can enforce
@@ -458,24 +553,10 @@ export function FilterDropdown({
     else setInternalOpen(value);
   };
   const [hovered, hover] = useHover();
-  const wrapRef = useRef<unknown>(null);
-
-  useEffect(() => {
-    if (!isWeb || !open) return;
-    const handlePointerDown = (event: Event) => {
-      const node = wrapRef.current as HTMLElement | null;
-      const target = event.target as Node | null;
-      if (node && target && node.contains(target)) return;
-      setOpen(false);
-    };
-    document.addEventListener('pointerdown', handlePointerDown, true);
-    return () => document.removeEventListener('pointerdown', handlePointerDown, true);
-    // setOpen is stable enough for this listener; only re-bind when open flips.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  const { wrapRef, menuRef } = useSearchMenu(open, () => setOpen(false), 'left');
 
   return (
-    <View ref={wrapRef as never} style={styles.dropdownWrap}>
+    <View ref={wrapRef} style={[styles.dropdownWrap, open && styles.activeDropdown]}>
       <Pressable
         accessibilityRole="button"
         // `label` IS the current choice ("All statuses", "2025–2026"), but an
@@ -512,6 +593,7 @@ export function FilterDropdown({
         // A group of buttons, deliberately not an ARIA menu — see the note above
         // DropdownItem. Same `role="group"` the active-filter chip row uses.
         <View
+          ref={menuRef}
           role="group"
           accessibilityLabel={accessibilityLabel ?? label}
           style={styles.dropdownMenu}
@@ -870,24 +952,11 @@ export function SortControl({
   onOpenChange: (open: boolean) => void;
 }) {
   const [hovered, hover] = useHover();
-  const wrapRef = useRef<unknown>(null);
+  const { wrapRef, menuRef } = useSearchMenu(open, () => onOpenChange(false), 'right');
   const current = options.find((option) => option.key === value) ?? options[0];
 
-  useEffect(() => {
-    if (!isWeb || !open) return;
-    const handlePointerDown = (event: Event) => {
-      const node = wrapRef.current as HTMLElement | null;
-      const target = event.target as Node | null;
-      if (node && target && node.contains(target)) return;
-      onOpenChange(false);
-    };
-    document.addEventListener('pointerdown', handlePointerDown, true);
-    return () => document.removeEventListener('pointerdown', handlePointerDown, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-
   return (
-    <View ref={wrapRef as never} style={styles.sortWrap}>
+    <View ref={wrapRef} style={styles.sortWrap}>
       <Pressable
         accessibilityRole="button"
         // No accessibilityLabel on purpose. It would REPLACE the visible text, and
@@ -929,7 +998,7 @@ export function SortControl({
         />
       ) : null}
       {open ? (
-        <View role="group" accessibilityLabel="Sort results" style={styles.sortMenu}>
+        <View ref={menuRef} role="group" accessibilityLabel="Sort results" style={styles.sortMenu}>
           {options.map((option) => (
             <SortMenuItem
               key={option.key}
@@ -1458,11 +1527,15 @@ const styles = StyleSheet.create({
   // bottom instead of stopping mid-screen.
   scrollContent: { paddingBottom: 0, flexGrow: 1 },
   heroWrap: { position: 'relative', zIndex: 2 },
+  // TopNav's row is at 60. Only the open filter panel needs priority
+  // when it unfolds upward across that earlier sibling.
+  filtersAboveNav: { zIndex: 61 },
   heroBody: { paddingTop: 36, paddingBottom: 44 },
   heroBodyFlush: { paddingBottom: 0 },
   // The white results panel is what absorbs the leftover height on a short page
   // (one result, a not-found bill), so the extra space reads as more of the same
   // panel rather than a grey stripe between the panel and the footer.
+  resultsAboveHero: { zIndex: 3 },
   resultsSection: {
     backgroundColor: t.colors.surfaces.base,
     paddingTop: 40,
@@ -1615,10 +1688,9 @@ const styles = StyleSheet.create({
   },
   segmentCountActive: { color: 'rgba(255,255,255,0.55)' },
 
-  // dropdown — wrapper z-index:40 + menu (absolute) z-index:1, the shared recipe
-  // every dropdown/menu on this screen uses so it opens in front of the content
-  // below it (v2 spec, root-cause fix).
-  dropdownWrap: { position: 'relative', zIndex: 40 },
+  // Only the open wrapper sits above later filters on the same row.
+  dropdownWrap: { maxWidth: '100%', position: 'relative' },
+  activeDropdown: { zIndex: 40 },
   dropdownTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1637,6 +1709,7 @@ const styles = StyleSheet.create({
   // the chamber-active and omnibus-on controls (v2 spec §B).
   dropdownTriggerActive: { backgroundColor: t.colors.ink, borderColor: t.colors.ink },
   dropdownTriggerText: {
+    flexShrink: 1,
     fontFamily: t.typography.ui,
     fontSize: t.fontSizes.small,
     fontWeight: t.fontWeights.semibold,
@@ -1645,9 +1718,9 @@ const styles = StyleSheet.create({
   dropdownTriggerTextActive: { color: t.colors.white, fontWeight: t.fontWeights.bold },
   dropdownMenu: {
     position: 'absolute',
-    top: 50,
-    left: 0,
-    minWidth: 240,
+    ...(isWeb
+      ? ({ overflowY: 'auto', overscrollBehavior: 'contain' } as object)
+      : { top: 50, left: 0, minWidth: 240 }),
     backgroundColor: t.colors.surfaces.base,
     borderWidth: 1,
     borderColor: t.colors.alpha.ink14,
@@ -1669,6 +1742,7 @@ const styles = StyleSheet.create({
   // black/neutral, never green (green is "action" only, v2 spec §B).
   dropdownItemHighlight: { backgroundColor: '#f2f3f5' },
   dropdownItemText: {
+    flexShrink: 1,
     fontFamily: t.typography.ui,
     fontSize: t.fontSizes.small,
     fontWeight: t.fontWeights.medium,
@@ -1846,6 +1920,7 @@ const styles = StyleSheet.create({
   resultsMetaRowMobile: { alignSelf: 'flex-start' },
   sortRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   sortText: {
+    flexShrink: 1,
     fontFamily: t.typography.ui,
     fontSize: t.fontSizes.small,
     fontWeight: t.fontWeights.semibold,
@@ -1853,7 +1928,7 @@ const styles = StyleSheet.create({
   },
 
   // sort control (trigger + menu)
-  sortWrap: { position: 'relative', zIndex: 40 },
+  sortWrap: { maxWidth: '100%', position: 'relative', zIndex: 40 },
   sortTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1865,7 +1940,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 16,
     minHeight: 44,
-    ...(isWeb ? ({ whiteSpace: 'nowrap' } as object) : null),
   },
   sortTriggerOpen: { position: 'relative', zIndex: 2 },
   sortClickCatcher: {
@@ -1878,9 +1952,9 @@ const styles = StyleSheet.create({
   },
   sortMenu: {
     position: 'absolute',
-    top: 52,
-    right: 0,
-    minWidth: 250,
+    ...(isWeb
+      ? ({ overflowY: 'auto', overscrollBehavior: 'contain' } as object)
+      : { top: 52, right: 0, minWidth: 250 }),
     backgroundColor: t.colors.surfaces.base,
     borderWidth: 1,
     borderColor: t.colors.alpha.ink12,
@@ -1901,6 +1975,7 @@ const styles = StyleSheet.create({
   },
   sortItemHighlight: { backgroundColor: '#f2f3f5' },
   sortItemText: {
+    flexShrink: 1,
     fontFamily: t.typography.ui,
     fontSize: t.fontSizes.small,
     fontWeight: t.fontWeights.medium,
@@ -1908,6 +1983,7 @@ const styles = StyleSheet.create({
   },
   sortItemTextSelected: { fontWeight: t.fontWeights.bold },
   sortItemRoadmap: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1918,6 +1994,7 @@ const styles = StyleSheet.create({
     minHeight: 42,
   },
   sortItemRoadmapText: {
+    flexShrink: 1,
     fontFamily: t.typography.ui,
     fontSize: t.fontSizes.small,
     fontWeight: t.fontWeights.medium,
