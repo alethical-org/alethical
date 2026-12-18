@@ -117,10 +117,20 @@ test('a district survives switching rosters, including a link opened before sear
   await page.goto('/legislators?roster=incoming');
   const input = page.getByPlaceholder('Search by name or district');
   const past = page.getByRole('link', { name: 'Past Legislators' });
-  await input.fill('1A');
+  const before = await page.evaluate(() => history.length);
+  await input.pressSequentially('1A');
   await expect(past).toHaveAttribute('href', /[?&]q=1A(&|$)/);
+  await page.route('https://www.lrl.mn.gov/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: 'Member record' }),
+  );
+  await input.fill('01A');
+  expect(await page.evaluate(() => history.length)).toBe(before);
+  await page.getByRole('link', { name: 'Incoming Member' }).press('Enter');
+  await expect(page.getByText('Member record')).toBeVisible();
+  await page.goBack();
+  await expect(past).toHaveAttribute('href', /[?&]q=01A(&|$)/);
   await past.click();
-  await expect(input).toHaveValue('1A');
+  await expect(input).toHaveValue('01A');
   await expect(page.getByText('No legislators match your search')).toBeVisible();
   await input.fill('Member, Incoming ');
   await page.getByRole('link', { name: 'Incoming Legislators' }).click();
@@ -318,3 +328,111 @@ test('Past links preserve accented letters and combining marks while rejecting p
     await expect(profile).toHaveCount(0);
   }
 });
+
+for (const width of [390, 820, 1280]) {
+  test(`past profile keeps the recorded end and omits office-only actions at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.route('**/api/v1/**', async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      const data =
+        path === '/api/v1/legislators/former-example'
+          ? {
+              id: 'former-example',
+              slug: 'former-example',
+              full_name: 'Former Example',
+              current_service: null,
+              last_service_end: '2025-06-14',
+              last_service_source: 'https://www.lrl.mn.gov/legdb/fulldetail?id=123',
+            }
+          : [];
+      await route.fulfill({
+        json: { data, page: { total: 0, limit: 10, offset: 0, has_more: false } },
+      });
+    });
+    await page.goto('/legislators/former-example');
+    await expect(page.getByRole('heading', { name: 'Former Example', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Request a paid ad' })).toBeVisible();
+    await expect(
+      page.getByText(/office staff|claim or update|Claimed profiles|Once claimed/i),
+    ).toHaveCount(0);
+    await expect(page.getByText('Term ended June 14, 2025')).toBeVisible();
+    // The optional person lookup returned the wrong shape. Never link by guess.
+    await expect(page.getByRole('link', { name: /View person profile/ })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'View service record' })).toHaveAttribute(
+      'href',
+      'https://www.lrl.mn.gov/legdb/fulldetail?id=123',
+    );
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  });
+}
+
+for (const width of [390, 1280]) {
+  test(`returning to a stale profile rechecks the office and withholds it on failure at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const start = new Date('2026-12-17T16:00:00Z');
+    await page.clock.setFixedTime(start);
+    let reads = 0;
+    await page.route('**/api/v1/**', async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/api/v1/people/for-legislator/current-example') {
+        const id = '85c4572a-eb0e-405e-8e30-372cdbcca752';
+        return route.fulfill({
+          json: { id, name: 'Current Example', profileUrl: '/people/' + id },
+        });
+      }
+      const profile = path === '/api/v1/legislators/current-example';
+      // Both the first request and its single automatic retry fail.
+      if (profile && ++reads > 1 && reads < 4) return route.fulfill({ status: 503, json: {} });
+      const data = profile
+        ? {
+            id: 'current-example',
+            slug: 'current-example',
+            full_name: 'Current Example',
+            current_service:
+              reads === 1
+                ? {
+                    chamber: 'house',
+                    district: { code: '26A' },
+                    party: 'DFL',
+                    phone: '651-555-0123',
+                  }
+                : null,
+            last_service_end: reads === 1 ? null : '2026-12-15',
+          }
+        : [];
+      await route.fulfill({
+        json: { data, page: { total: 0, limit: 10, offset: 0, has_more: false } },
+      });
+    });
+    await page.goto('/legislators/current-example');
+    const claim = page.getByRole('link', { name: 'Request to claim or update' });
+    const ad = page.getByRole('link', { name: 'Request a paid ad' });
+    const seat = page.getByText('House District 26A', { exact: true });
+    await expect(claim).toBeVisible();
+    await expect(ad).toBeVisible();
+    await expect(seat).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'View person profile, Current Example' }),
+    ).toBeVisible();
+    await page.clock.setFixedTime(new Date(start.getTime() + 301000));
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+    );
+    await expect(page.getByText(/Couldn’t load this legislator/)).toBeVisible();
+    await expect(seat).toHaveCount(0);
+    await expect(claim).toHaveCount(0);
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+    );
+    await expect(page.getByText('Term ended December 15, 2026')).toBeVisible();
+    await expect(ad).toBeVisible();
+    await expect(claim).toHaveCount(0);
+    expect(reads).toBe(4);
+  });
+}

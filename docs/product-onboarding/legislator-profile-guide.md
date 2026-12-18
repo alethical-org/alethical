@@ -22,8 +22,11 @@ Senate record. Missing fields disappear instead of showing made-up examples.
 A member with no current service period is the case that tests all of that. Someone who
 has resigned, died or lost a seat has no record of a current chamber, district, party,
 committee, office or phone, so the page states none of them: the heading is the stored
-name with no **Sen.** or **Rep.** in front of it, and the line under it, the party badge,
-the committee section and the contact section are absent rather than empty. The browser
+name with no **Sen.** or **Rep.** in front of it, and the party badge, committee section, contact section,
+office claim invitation and planned claim features are absent. When the latest service
+periods have all ended, the profile shows **Term ended** with the last recorded date
+and **View service record** when the Library link is available. An earlier end date
+cannot stand in for a missing later one. The browser
 tab title and the share text carry the bare name for the same reason. What the person
 DID still shows, because a service history and an authored bill are records of the past
 rather than claims about the present. The first server response and the loaded page read
@@ -37,7 +40,8 @@ A verified person connection adds **Elections and service over time** and
 **View person profile**, linking to `/people/<id>`. The overview retains this
 legislator destination for its return link. The connection is omitted when the
 reviewed candidate/person/legislator identities do not agree; a matching name is
-insufficient. This link does not replace the legislator's bills, votes or service
+insufficient. An incomplete or invalid person record also leaves the link out.
+This link does not replace the legislator's bills, votes or service
 record, and a candidate's election outcome never proves current legislative service.
 The first response and all supported layout bands use the same confirmed connection.
 
@@ -111,7 +115,7 @@ Share uses the legislator's public Alethical address and the common rules in
 selected year and the contribution rows open for each committee. The shared address
 reopens that view on phones and computers.
 
-Planned vote explanations (**Why the votes?**) and **Claimed profiles** are clearly
+On current profiles, planned vote explanations (**Why the votes?**) and **Claimed profiles** are clearly
 labelled **ON THE ROADMAP**, under "Features we plan to build". Their examples are not
 interactive and **Claimed profiles** has no button. Alethical must not offer a button that
 looks usable before the feature exists. Today's way for an office to send its own words is
@@ -157,6 +161,11 @@ product records.
 On both sites, **Incoming Legislators** shows the next roster separately from
 current service. Search by name or district and open a member’s Legislative
 Reference Library record. Switching rosters keeps the name or district you typed.
+Incoming search saves the address as you type so Back works even if you open the
+state record immediately. Returning to the tab or reconnecting rechecks the profile
+and roster after 5 minutes. A failed profile read withholds office details until a
+successful read. There is no separate on-screen countdown. The verification hold
+also applies on direct profile visits during the change of Legislature.
 The list gives its source date. A scheduled start
 does not confirm someone took office. Once the new membership is verified,
 look under **Current Legislators**. **Past Legislators** keeps earlier profiles

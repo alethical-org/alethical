@@ -79,7 +79,7 @@ What would you like to research or try with Alethical.AI?
 
 4 links name records rather than carrying words:
 
-- the legislator profile's **Request to claim or update** opens
+- the current legislator profile's **Request to claim or update** opens
   `/about/contact?purpose=legislator-profile&legislator=<id>`;
 - **Request a paid ad** on a profile opens `/about/contact?purpose=profile-ad&legislator=<id>`
   (or `candidate=<id>`);

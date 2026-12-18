@@ -1,3 +1,4 @@
+import { PastTerm } from '../../components/legislator/PastTerm';
 import { isNotFoundError } from '../../data/api';
 import { useEntityReturnPageNames } from '../../hooks/useEntityReturnPageNames';
 import { LegislatorPersonLink } from '../../components/candidates/LegislatorPersonLink';
@@ -172,7 +173,7 @@ export function LegislatorProfileWebScreen() {
   // Show the first two chief-authored bills; "See more" hands off to the member's
   // full chief-author list on the Revisor (the official source).
   const billsQuery = useLegislatorBills(legislatorId, { role: 'chief_author', limit: 2 });
-  const votesQuery = useLegislatorVotes(legislatorId, 1);
+  const votesQuery = useLegislatorVotes(servesNow(legislator?.chamber) ? legislatorId : '', 1);
   const sessionsQuery = useSessions();
   const currentSession =
     sessionsQuery.data?.find((session) => session.isCurrent) ?? sessionsQuery.data?.[0];
@@ -353,7 +354,11 @@ export function LegislatorProfileWebScreen() {
         />
 
         {/* Right after Positions and video, or after Committees when there are none. */}
-        <LegislatorClaimCard legislatorId={legislatorId} titleName={displayName} />
+        <LegislatorClaimCard
+          holdsSeat={holdsSeat}
+          legislatorId={legislatorId}
+          titleName={displayName}
+        />
 
         <View>
           <View style={styles.authoredHead}>
@@ -396,7 +401,7 @@ export function LegislatorProfileWebScreen() {
 
         <ProfilePolicyAdsSection kind="legislator" id={legislator.id} />
 
-        <RoadmapZone legislatorName={displayName} vote={previewVote} />
+        {holdsSeat ? <RoadmapZone legislatorName={displayName} vote={previewVote} /> : null}
       </View>
 
       {/* RIGHT COLUMN — contact / source of record */}
@@ -559,6 +564,7 @@ function Hero({
             >
               {displayName}
             </Text>
+            <PastTerm member={legislator} style={styles.metaText} />
             {districtLine || partyLabel ? (
               <View style={styles.metaRow}>
                 {districtLine ? <Text style={styles.metaText}>{districtLine}</Text> : null}

@@ -69,6 +69,19 @@ describe('app query refresh', () => {
    * money page and a member's name could stay on screen for as long as the tab
    * stayed open.
    */
+  it('refreshes the current office on a stale legislator profile', async () => {
+    const request = vi.fn(async () => 'new');
+    const key = ['legislator', 'member'];
+    const { client, query, unsubscribe } = activeQuery(key, request);
+    client.setQueryData(key, 'old', { updatedAt: Date.now() - APP_QUERY_STALE_TIME - 1 });
+
+    query.onFocus();
+    await vi.waitFor(() => expect(client.getQueryData(key)).toBe('new'));
+
+    expect(request).toHaveBeenCalledTimes(1);
+    unsubscribe();
+  });
+
   it('refreshes a stale money read that names who currently holds office', async () => {
     const request = vi.fn(async () => 'new');
     const key = ['committee-confirmation', '17868'];

@@ -394,6 +394,8 @@ interface ApiLegislatorListItemPayload {
   id: string;
   slug: string;
   full_name: string;
+  last_service_end?: string | null;
+  last_service_source?: string | null;
   current_service?: ApiCurrentServicePayload | null;
   committees?: ApiCommitteePayload[] | null;
   stats?: ApiLegislatorStatsPayload | null;
@@ -1431,6 +1433,8 @@ export function mapLegislator(
     id: payload.id,
     slug: payload.slug ?? undefined,
     name: displayName,
+    last_service_end: servesNow ? undefined : payload.last_service_end,
+    last_service_source: servesNow ? undefined : payload.last_service_source,
     shortName: shortName(displayName),
     chamber,
     district,

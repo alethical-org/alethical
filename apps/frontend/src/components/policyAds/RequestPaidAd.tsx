@@ -2,6 +2,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { ReactNode } from 'react';
 
 import {
+  BILL_AD_REQUEST_LINE,
   LEGISLATOR_AD_REQUEST_LINE,
   LEGISLATOR_CLAIM_BODY,
   LEGISLATOR_CLAIM_LABEL,
@@ -86,15 +87,27 @@ export function AdRequestBox({
 export function LegislatorClaimCard({
   legislatorId,
   titleName,
+  holdsSeat,
   frame = (node) => node,
 }: {
   legislatorId: string;
   /** "Rep. Patty Acomb", as the profile's heading prints the name. */
   titleName: string;
+  holdsSeat: boolean;
   frame?: (node: ReactNode) => ReactNode;
 }) {
   const headingId = `claim-${legislatorId}`;
   const claim = useContactAction(legislatorClaimContactParams(legislatorId), titleName);
+  if (!holdsSeat) {
+    return frame(
+      <AdRequestBox
+        line={BILL_AD_REQUEST_LINE}
+        params={profileAdContactParams('legislator', legislatorId)}
+        returnName={titleName}
+        layout="profile"
+      />,
+    );
+  }
   return frame(
     <section aria-labelledby={headingId} className="pa-root rq-card" data-legislator-claim="1">
       <style>{POLICY_AD_CSS + REQUEST_CSS}</style>

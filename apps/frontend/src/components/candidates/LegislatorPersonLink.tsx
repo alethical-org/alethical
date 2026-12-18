@@ -4,6 +4,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Text, View } from 'react-native';
 import { getLegislatorPerson } from '../../data/personRecords';
 import type { RootStackParamList } from '../../navigation/types';
+import { validPublicPersonLink } from '../../lib/personPageSnapshot';
 import { PERSON_RECORD_COPY } from '../../lib/personRecords';
 import { CandidateLink, candidateText } from './CandidateControls';
 import type { PublicPersonLink } from './types';
@@ -17,7 +18,8 @@ export function LegislatorPersonLink({ slug }: { slug: string }) {
     const controller = new AbortController();
     void getLegislatorPerson(slug, controller.signal).then(
       (person) => {
-        if (!controller.signal.aborted) setResult({ slug, person });
+        if (!controller.signal.aborted)
+          setResult(validPublicPersonLink(person) ? { slug, person } : null);
       },
       () => {
         if (!controller.signal.aborted) setResult(null);

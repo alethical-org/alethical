@@ -561,3 +561,55 @@ def test_joined_eager_loading_cannot_multiply_a_profile_row(db) -> None:
         legislator = rows[0][0]
         assert len(legislator.service_periods) <= 1
         assert len(legislator.stats) <= 1
+
+
+def test_profile_shows_only_a_proven_last_service_end(client, db, crowded_member):
+    from datetime import date
+
+    periods = db.scalars(
+        select(LegislatorServicePeriod).where(
+            LegislatorServicePeriod.legislator_id == uuid.UUID(crowded_member)
+        )
+    ).all()
+    latest = next(p for p in periods if p.period_sequence == 2)
+
+    def profile():
+        with Statements() as sent:
+            response = client.get(
+                f"/api/v1/legislators/{crowded_member}",
+                params={"include": ",".join(INCLUDES)},
+            )
+        assert response.status_code == 200
+        assert len(sent.sent) == EXPECTED_STATEMENTS
+        return response.json()["data"]
+
+    assert "last_service_end" not in profile()
+    for period in periods:
+        period.is_current = False
+        period.end_date = None if period is latest else date(2025, 2, 1)
+    db.commit()
+    assert "last_service_end" not in profile()
+    latest.end_date = date(2025, 6, 14)
+    latest.end_date_source_url = "https://www.lrl.mn.gov/legdb/fulldetail?id=123"
+    db.commit()
+    past = profile()
+    assert past["last_service_end"] == "2025-06-14"
+    assert past["last_service_source"] == latest.end_date_source_url
+    latest.end_date = date(2099, 1, 1)
+    db.commit()
+    assert "last_service_end" not in profile()
+
+
+def test_unverified_transition_withholds_the_outgoing_office(
+    client, crowded_member, monkeypatch
+):
+    from alethical.api.routers import legislator_rosters
+
+    monkeypatch.setattr(legislator_rosters, "incoming_status", lambda: "pending")
+    data = client.get(
+        f"/api/v1/legislators/{crowded_member}",
+        params={"include": ",".join(INCLUDES)},
+    ).json()["data"]
+    assert data["id"] == crowded_member
+    assert "current_service" not in data
+    assert "last_service_end" not in data

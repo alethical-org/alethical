@@ -8,7 +8,7 @@ export const APP_QUERY_STALE_TIME = 5 * 60_000;
 /**
  * Which reads a returning reader gets rechecked.
  *
- * Two questions, not one, and they are different questions. A bill read can
+ * A roster or legislator profile names current officeholders. A bill read can
  * display facts from a saved record whose status changes daily. A money read can
  * assert that somebody currently holds an office or that a committee currently
  * belongs to a named member, and a confirmation can be taken back
@@ -24,7 +24,14 @@ export const APP_QUERY_STALE_TIME = 5 * 60_000;
  * every tab switch would spend a request to redraw the same labelled figure.
  */
 export function shouldRefreshOnReturn(queryKey: readonly unknown[]): boolean {
-  return shouldRefreshBillQuery(queryKey) || claimsSomethingCurrent(queryKey);
+  // The profile and roster make their own current-office claims, independent of money.
+  return (
+    queryKey[0] === 'legislator' ||
+    queryKey[0] === 'legislators' ||
+    queryKey[0] === 'past-legislator-roster' ||
+    shouldRefreshBillQuery(queryKey) ||
+    claimsSomethingCurrent(queryKey)
+  );
 }
 
 export function createAppQueryClient(): QueryClient {
