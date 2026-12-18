@@ -266,7 +266,7 @@ export const RACE_COVERAGE_HEADING = 'Limits of the campaign records';
 export const RACE_COVERAGE = ['Payment records before 2015 are not included'] as const;
 
 export const RACE_DONOR_EXPLANATION =
-  'Named donors include people, lobbyists, other campaigns, political committees and funds, and party organisations. ' +
+  'Named donors include people, lobbyists, other campaigns, political committees and funds, and party organizations. ' +
   'A candidate committee must name a donor whose total donations to that committee exceed $200 in a calendar year. ' +
   'It may also name donors who gave $200 or less.';
 

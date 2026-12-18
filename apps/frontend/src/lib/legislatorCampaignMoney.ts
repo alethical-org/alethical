@@ -462,9 +462,9 @@ const REGISTER_SENTENCE: Record<string, string> = {
 
 /** What the party money said, in the 4 states it can be in. */
 const PARTY_SENTENCE: Record<string, string> = {
-  agrees: 'Party organisations of their own party pay into it',
-  disagrees: 'Party organisations of the other party pay into it',
-  no_party_money: 'No party organisation has ever paid into it',
+  agrees: 'Party organizations of their own party pay into it',
+  disagrees: 'Party organizations of the other party pay into it',
+  no_party_money: 'No party organization has ever paid into it',
   no_party_on_record: 'We hold no party for this member, so the party money cannot be compared',
 };
 

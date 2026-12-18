@@ -127,7 +127,7 @@ export function whoseCommitteeText(
     }
     return (
       'A party unit is not a candidate’s committee. It raises and spends for a ' +
-      'party organisation, so there is no person to attach it to.'
+      'party organization, so there is no person to attach it to.'
     );
   }
   if (registerKind === 'political_committee_or_fund') {

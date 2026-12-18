@@ -98,7 +98,7 @@ describe('lobbying before the app starts', () => {
     expect(html).toContain('/money/lobbying/lobbyists');
     expect(html).toContain('/money/lobbying/principals');
     expect(html).toContain('1,665 LOBBYISTS LISTED');
-    expect(html).toContain('1,748 ORGANISATIONS REPORTED SPENDING FOR 2025');
+    expect(html).toContain('1,748 ORGANIZATIONS REPORTED SPENDING FOR 2025');
     expect(html).toContain('The spending records shown here begin in 2014.');
     expect(html).not.toContain('filed by 15 March');
   });

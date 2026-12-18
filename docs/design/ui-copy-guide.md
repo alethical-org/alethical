@@ -5,6 +5,8 @@
 **Core hero line:** "We hold these truths to be self-evident. Alethical makes them accessible."
 **Anchor:** TRUTH, UNCONCEALED.
 
+Use US English on both sites, including “organization” and “organizations.” Keep official names and direct quotations as published.
+
 ## Word swaps
 | Kill | Suggested examples |
 |---|---|

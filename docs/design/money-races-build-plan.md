@@ -61,7 +61,7 @@ new recurring task, navigation redesign or unrelated money-page changes are incl
 
 ## Copy decisions
 
-- Keep “party organisations”: the shared campaign-money text uses that spelling.
+- Use “party organizations” throughout the campaign money pages.
 - Use “By office, then district or court seat” for All offices and “By district or court
   seat” for a selected office. Omit the ordering line when only 1 group is shown.
 - Consolidate an unavailable official total to “No usable official total in our records

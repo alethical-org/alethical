@@ -215,11 +215,14 @@ describe('lobbying record lists', () => {
         onOpenPrincipal={() => undefined}
       />,
     );
+    expect(
+      [...page.querySelectorAll('h2, [role="heading"]')].map((node) => node.textContent),
+    ).toContain('Organizations represented');
     expect(page.textContent).toContain('86 clients · showing 5');
     const explanation = [...page.querySelectorAll<HTMLElement>('*')].find(
       (node) =>
         node.textContent ===
-        'The lobbyist list shows which organisations this lobbyist represented on the copy date. It does not show past clients.',
+        'The lobbyist list shows which organizations this lobbyist represented on the copy date. It does not show past clients.',
     )!;
     expect(getComputedStyle(explanation).maxWidth).not.toBe('820px');
     expect(
@@ -272,7 +275,7 @@ describe('lobbying record lists', () => {
     );
     expect(page.querySelector('[role="listitem"]')?.querySelector('a')).toBeNull();
     expect(page.textContent).toContain(
-      "Some organisations have no spending page because the Board's spending file has no rows for them through 2025.",
+      "Some organizations have no spending page because the Board's spending file has no rows for them through 2025.",
     );
     expect(page.textContent).toContain('No spending page available');
   });

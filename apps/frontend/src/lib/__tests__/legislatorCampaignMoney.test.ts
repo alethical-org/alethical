@@ -797,7 +797,7 @@ describe('what the card says about who checked the match', () => {
       'Checked by Alethical on Aug 31, 2026',
       'The filed name matches theirs exactly',
       "Minnesota's register of registered candidates lists this account for their own seat and party",
-      'Party organisations of their own party pay into it',
+      'Party organizations of their own party pay into it',
     ]);
   });
 
@@ -825,13 +825,13 @@ describe('what the card says about who checked the match', () => {
   // All 4 party states get their own words, and 2 of them are not disagreements.
   it('never renders a missing party comparison as a disagreement', () => {
     expect(matchCheckSentences({ ...acomb, partyAgreement: 'no_party_money' })).toContain(
-      'No party organisation has ever paid into it',
+      'No party organization has ever paid into it',
     );
     expect(
       matchCheckSentences({ ...acomb, partyAgreement: 'no_party_on_record' }).join(' '),
     ).not.toContain('other party');
     expect(matchCheckSentences({ ...acomb, partyAgreement: 'disagrees' })).toContain(
-      'Party organisations of the other party pay into it',
+      'Party organizations of the other party pay into it',
     );
   });
 
