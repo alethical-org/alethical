@@ -9,15 +9,15 @@ import type { PageMetadata } from './share';
  */
 const DESCRIPTIONS = {
   landing:
-    'Registered lobbyists, the organisations they represent, and what those organisations report spending on lobbying in Minnesota, from the Campaign Finance and Public Disclosure Board.',
+    'Registered lobbyists, the organizations they represent, and what those organizations report spending on lobbying in Minnesota, from the Campaign Finance and Public Disclosure Board.',
   principals:
-    'Find organisations listed in Minnesota registrations or spending reports. Compare reported lobbying spending by year or across all years using Campaign Finance and Public Disclosure Board records.',
+    'Find organizations listed in Minnesota registrations or spending reports. Compare reported lobbying spending by year or across all years using Campaign Finance and Public Disclosure Board records.',
   lobbyists:
     'Compare Minnesota lobbyists’ recorded campaign donations across all years or one filing year. Partial amounts are marked. Figures come from the Minnesota Campaign Finance and Public Disclosure Board.',
   principal:
-    'Lobbying spending reported by year, and the lobbyists registered to represent this organisation, from Minnesota’s Campaign Finance and Public Disclosure Board.',
+    'Lobbying spending reported by year, and the lobbyists registered to represent this organization, from Minnesota’s Campaign Finance and Public Disclosure Board.',
   lobbyist:
-    'The organisations this lobbyist is registered to represent, and any campaign contribution records matched to the same registration number, from Minnesota’s Campaign Finance and Public Disclosure Board.',
+    'The organizations this lobbyist is registered to represent, and any campaign contribution records matched to the same registration number, from Minnesota’s Campaign Finance and Public Disclosure Board.',
 } as const;
 
 export function lobbyingPageMetadata(

@@ -128,7 +128,7 @@ export function closedChipLabel(terminationDate: string | null | undefined): str
 export function itemizedContributionsNote(isBallot: boolean): string {
   const who =
     'Donations where the filing names who gave. Named donors include people, lobbyists, ' +
-    'other campaigns, political committees and funds, and party organisations. ';
+    'other campaigns, political committees and funds, and party organizations. ';
   if (isBallot) {
     return (
       who +

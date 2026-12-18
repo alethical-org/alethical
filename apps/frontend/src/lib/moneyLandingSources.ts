@@ -69,7 +69,7 @@ export const MONEY_SOURCE_GROUPS: { title: string; paragraphs: SourcePart[][] }[
           href: 'https://cfb.mn.gov/reports-and-data/self-help/data-downloads/lobbying/',
         },
         {
-          text: ' provide registered lobbyists, who they represent, and organisations’ reported lobbying spending',
+          text: ' provide registered lobbyists, who they represent, and organizations’ reported lobbying spending',
         },
       ],
     ],

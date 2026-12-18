@@ -11,14 +11,14 @@ export const LOBBYING_SEARCH_COPY = {
   noMatchHint: 'Try a shorter part of the name',
   lobbyists: {
     title: 'Lobbyists',
-    note: 'Registered lobbyists and the organisations they represent',
+    note: 'Registered lobbyists and the organizations they represent',
     empty: 'No lobbyists match this name',
     unavailable: 'Couldn’t search lobbyist records just now. Please try again.',
     more: 'View all matching lobbyists',
   },
   principals: {
     title: 'Principals',
-    note: 'Organisations named in the Board’s lobbying spending file or lobbyist list',
+    note: 'Organizations named in the Board’s lobbying spending file or lobbyist list',
     empty: 'No principals match this name',
     unavailable: 'Couldn’t search principal records just now. Please try again.',
     more: 'View all matching principals',

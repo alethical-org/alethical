@@ -13,10 +13,10 @@ export const LOBBYING_DIRECTORY_COPY = {
   directoryLabel: 'LOBBYING',
   back: 'Back to Lobbying',
   intro:
-    'Find registered lobbyists, the organisations they represent, and what those organisations report spending on lobbying in Minnesota',
+    'Find registered lobbyists, the organizations they represent, and what those organizations report spending on lobbying in Minnesota',
   search: 'Search by name',
   searchButton: 'Search',
-  searchNote: 'Find lobbyists or organisations using all or part of a name.',
+  searchNote: 'Find lobbyists or organizations using all or part of a name.',
   filter: 'Search by name',
   filterNote: 'Enter all or part of a name',
   order: 'A TO Z',
@@ -52,11 +52,11 @@ export const LOBBYING_DIRECTORY_COPY = {
   },
   principals: {
     title: 'Principals',
-    intro: 'Browse organisations named in lobbying registrations or spending reports.',
-    lane: 'People or organisations that fund lobbying and must report their spending under Minnesota law',
+    intro: 'Browse organizations named in lobbying registrations or spending reports.',
+    lane: 'People or organizations that fund lobbying and must report their spending under Minnesota law',
     definition:
-      'The Board uses “principal” for a person or organisation that funds lobbying and must report its spending under Minnesota law.',
-    searchLabel: 'Search organisations by name',
+      'The Board uses “principal” for a person or organization that funds lobbying and must report its spending under Minnesota law.',
+    searchLabel: 'Search organizations by name',
     empty: "No principal matches that spelling in the Board's files",
     loading: 'Loading principals',
     unavailable:
@@ -86,7 +86,7 @@ export function principalLaneCount(
 ) {
   return value == null || year == null
     ? null
-    : `${count(value)} ORGANISATIONS REPORTED SPENDING FOR ${year}`;
+    : `${count(value)} ORGANIZATIONS REPORTED SPENDING FOR ${year}`;
 }
 
 export function lobbyingHeldYearsNote(firstYear: number | null | undefined): string | null {
@@ -118,7 +118,7 @@ export function lobbyingPrincipalDirectoryScope(
     : ' and lobbyist registrations';
   const year =
     latestYear == null ? '' : ` The Lobbying page’s spending count covers ${latestYear} only.`;
-  return `This directory includes organisations from different reporting years${registrations}.${year}`;
+  return `This directory includes organizations from different reporting years${registrations}.${year}`;
 }
 
 export function lobbyingNoSpendingRows(year: number | null): string {

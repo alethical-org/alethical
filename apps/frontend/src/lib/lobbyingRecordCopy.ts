@@ -15,7 +15,7 @@ export const LOBBYIST_SOURCE_URL =
 
 export const lobbyingPrincipalCopy = {
   gloss:
-    'A principal is a person or organisation that funds lobbying and must report its spending under Minnesota law',
+    'A principal is a person or organization that funds lobbying and must report its spending under Minnesota law',
   spendingHeading: 'Lobbying spending reported, by year',
   spendingIntroduction:
     'Each row shows this principal’s reported lobbying spending for 1 calendar year. Reports are due the following March. Every figure, including the total, comes from the Minnesota Campaign Finance and Public Disclosure Board.',
@@ -32,10 +32,10 @@ export const lobbyingPrincipalCopy = {
 } as const;
 
 export const lobbyingLobbyistCopy = {
-  principalsHeading: 'Organisations represented',
+  principalsHeading: 'Organizations represented',
   principalsIntroduction:
-    'The lobbyist list shows which organisations this lobbyist represented on the copy date. It does not show past clients.',
-  noPrincipals: 'The lobbyist list names no organisation for this lobbyist on the copy date.',
+    'The lobbyist list shows which organizations this lobbyist represented on the copy date. It does not show past clients.',
+  noPrincipals: 'The lobbyist list names no organization for this lobbyist on the copy date.',
   donationsHeading: 'Campaign contribution records matched to this lobbyist',
   donationsIntroduction:
     'These records show campaign contributions, separate from lobbying spending. They are matched using registration numbers in the contribution file or confirmed in official reports. A name alone is not enough. ' +
@@ -56,7 +56,7 @@ export const LOBBYING_RECORD_UNAVAILABLE =
 export const PRINCIPAL_LOBBYISTS_UNAVAILABLE =
   "Couldn't load the Board's lobbyist list. This does not mean nobody was listed for this principal.";
 export const LOBBYIST_PRINCIPALS_UNAVAILABLE =
-  "Couldn't load the Board's lobbyist list. This does not mean no organisation was listed for this lobbyist.";
+  "Couldn't load the Board's lobbyist list. This does not mean no organization was listed for this lobbyist.";
 export const LOBBYIST_DONATIONS_UNAVAILABLE =
   "Couldn't load the state's campaign contribution file. This does not mean no donation was filed under this registration number.";
 export const PRINCIPAL_SPENDING_UNAVAILABLE =
@@ -71,7 +71,7 @@ export function lobbyingRevealLabel(remaining: number, one: string, many: string
 
 export function lobbyingMissingSpendingPagesNote(year: number | null): string {
   const through = year == null ? '' : ` through ${year}`;
-  return `Some organisations have no spending page because the Board's spending file has no rows for them${through}.`;
+  return `Some organizations have no spending page because the Board's spending file has no rows for them${through}.`;
 }
 
 export function lobbyingRecordNotFound(identifier?: string | null): string {
