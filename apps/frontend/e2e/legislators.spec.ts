@@ -270,3 +270,48 @@ test('a damaged Past roster offers retry instead of rendering invalid rows', asy
     '/legislators/past-member',
   );
 });
+
+test('Past links preserve accented letters and combining marks while rejecting path syntax', async ({
+  page,
+}) => {
+  const slug = 'maría-isa-pérez-vega';
+  const other = 'i\u0307pek-example-2';
+  let slugs = [slug, other];
+  await page.route('**/api/v1/legislator-rosters/past?**', (route) => {
+    const members = slugs.map((value, index) => ({
+      id: String(index + 1),
+      name: index ? 'Second Member' : 'First Member',
+      slug: value,
+      district: '06',
+      chamber: 'senate',
+      start_date: null,
+      end_date: '2025-05-05',
+    }));
+    return route.fulfill({ json: { data: { members, total: members.length } } });
+  });
+  await page.route('**/api/v1/legislators/**', (route) => route.fulfill({ status: 404, json: {} }));
+  await page.goto('/legislators?roster=past');
+  const profile = page.getByRole('link', { name: 'First Member' });
+  const expected = '/legislators/' + encodeURIComponent(slug);
+  await expect(profile).toHaveAttribute('href', expected, { timeout: 3500 });
+  await expect(page.getByRole('link', { name: 'Second Member' })).toHaveAttribute(
+    'href',
+    '/legislators/' + encodeURIComponent(other),
+  );
+  await profile.click();
+  await expect(page).toHaveURL((url) => url.pathname === expected);
+  // Reload follows the copied address through the route parser and back to
+  // the API. Double-encoding the slug would point to a different record.
+  const read = page.waitForRequest(
+    (request) => new URL(request.url()).pathname === '/api/v1' + expected,
+    { timeout: 4000 },
+  );
+  await page.reload();
+  await read;
+  for (const invalid of ['bad/path', 'bad.name', 'bad?query', 'bad--segment']) {
+    slugs = [invalid];
+    await page.goto('/legislators?roster=past');
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(profile).toHaveCount(0);
+  }
+});

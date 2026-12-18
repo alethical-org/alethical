@@ -40,7 +40,11 @@ from alethical.db.models import (
     SessionType,
     SourceArtifact,
 )
-from alethical.pipeline.legislative_hearing_archive import ADAPTER, REGULAR_YEARS
+from alethical.pipeline.legislative_hearing_archive import (
+    ADAPTER,
+    REGULAR_YEARS,
+    is_senate_minutes,
+)
 
 MINNESOTA_TIME = ZoneInfo("America/Chicago")
 HEARING_DATA = Path(__file__).parents[1] / "data"
@@ -82,17 +86,26 @@ def _hearing_event(event: list, chamber: str, legislature: int) -> dict:
 
 
 @cache
-def held_hearings() -> tuple[dict, ...]:
+def _held_archive() -> tuple[tuple[dict, ...], dict]:
     records = []
+    missing = {}
     for chamber in ("house", "senate"):
         path = HEARING_DATA / f"{chamber}_hearing_archive.json.gz"
         with gzip.open(path, "rt") as source:
-            for legislature, entries in json.load(source).items():
+            data = json.load(source)
+            for session, committees in data.pop("minutes_gaps", {}).items():
+                for code, info in committees.items():
+                    missing[(chamber, int(session), code)] = info
+            for legislature, entries in data.items():
                 records.extend(
                     _hearing_event(event, chamber, int(legislature))
                     for event in entries
                 )
-    return tuple(records)
+    return tuple(records), missing
+
+
+def held_hearings() -> tuple[dict, ...]:
+    return _held_archive()[0]
 
 
 def _valid_hearing(row, chamber: str, legislature: int, code: str) -> bool:
@@ -123,12 +136,15 @@ def _valid_hearing(row, chamber: str, legislature: int, code: str) -> bool:
             )
             is not None
         )
-    return link == (
+    return is_senate_minutes(link, parsed) or link == (
         f"https://www.senate.mn/committees/cmte_bill_index.php?ls={legislature}&cmte_id={code}"
     )
 
 
-def _hearing_events(db: Session, start: date, end: date) -> list[dict]:
+def _hearing_events(
+    db: Session, start: date, end: date, *, missing_minutes: list | None = None
+) -> list[dict]:
+    missing = _held_archive()[1].copy() if missing_minutes is not None else {}
     first, last = start.isoformat(), end.isoformat()
     artifacts = (
         select(
@@ -136,6 +152,8 @@ def _hearing_events(db: Session, start: date, end: date) -> list[dict]:
             SourceArtifact.metadata_json["chamber"].as_string(),
             SourceArtifact.metadata_json["legislature"].as_string(),
             SourceArtifact.metadata_json["events"],
+            SourceArtifact.metadata_json["gaps"],
+            SourceArtifact.metadata_json["committee_name"].as_string(),
         )
         .where(SourceArtifact.adapter == ADAPTER, SourceArtifact.is_current.is_(True))
         # A legacy duplicate current pointer must not republish an older correction.
@@ -148,7 +166,7 @@ def _hearing_events(db: Session, start: date, end: date) -> list[dict]:
     )
     replaced = set()
     records = {}
-    for key, source_chamber, session, events in db.execute(artifacts):
+    for key, source_chamber, session, events, gaps, name in db.execute(artifacts):
         # Invalid or misfiled source rows cannot supersede a verified copy.
         match = re.fullmatch(r"(house|senate):([0-9]{1,3}):([0-9]{1,10})", key or "")
         if not match or match.groups()[:2] != (source_chamber, session):
@@ -161,7 +179,15 @@ def _hearing_events(db: Session, start: date, end: date) -> list[dict]:
             not _valid_hearing(row, source_chamber, legislature, code) for row in events
         ):
             continue
-        replaced.add((source_chamber, legislature, code))
+        identity = (source_chamber, legislature, code)
+        replaced.add(identity)
+        missing.pop(identity, None)
+        if (
+            source_chamber == "senate"
+            and isinstance(gaps, list)
+            and isinstance(name, str)
+        ):
+            missing[identity] = {"name": name, "gaps": gaps}
         for row in events:
             if first <= row[0] <= last:
                 event = _hearing_event(row, source_chamber, legislature)
@@ -173,6 +199,21 @@ def _hearing_events(db: Session, start: date, end: date) -> list[dict]:
             not in replaced
         ):
             records[_hearing_key(event)] = event
+    if missing_minutes is not None:
+        for info in missing.values():
+            days = set()
+            for gap in info["gaps"]:
+                value = gap.get("date") if isinstance(gap, dict) else None
+                if not isinstance(value, str) or not first <= value <= last:
+                    continue
+                try:
+                    days.add(date.fromisoformat(value).isoformat())
+                except ValueError:
+                    continue
+            if days:
+                missing_minutes.append(
+                    {"committee": info["name"], "dates": sorted(days)}
+                )
     return list(records.values())
 
 
@@ -407,9 +448,18 @@ def read(
     limit: int,
     offset: int,
 ) -> dict:
+    missing_minutes = []
+    hearings = _hearing_events(
+        db,
+        start,
+        end,
+        missing_minutes=missing_minutes
+        if chamber != "house" and not committee
+        else None,
+    )
     events = union_all(
         _recorded_actions(start, end),
-        _published_hearings(_hearing_events(db, start, end)),
+        _published_hearings(hearings),
     ).cte("events")
     filtered = select(events)
     if chamber:
@@ -456,8 +506,9 @@ def read(
             "committees": choices or [],
         },
         "coverage": {
+            "missing_minutes": missing_minutes,
             "bill_actions": "Shows dated entries in the Minnesota bill records we hold. New entries can take time to appear, and some entries lack a date or committee link.",
-            "committee_hearings": "Shows hearings found in House recordings and Senate committee bill indexes. The hearing record is partial, including for recent dates.",
+            "committee_hearings": "Shows hearings found in House recordings, Senate committee bill indexes and Senate minutes. The hearing record is partial, including for recent dates.",
         },
         "start_date": start,
         "end_date": end,

@@ -34,7 +34,9 @@ function readablePastMember(member: PastLegislator) {
     typeof member.id === 'string' &&
     member.id.trim() &&
     typeof member.slug === 'string' &&
-    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(member.slug) &&
+    // Stored profile slugs preserve Unicode letters and numbers. Lowercasing
+    // a letter may also add a combining mark, as in İ -> i + dot.
+    /^[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:-[\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*$/u.test(member.slug) &&
     typeof member.name === 'string' &&
     member.name.trim() &&
     (member.chamber === 'house' || member.chamber === 'senate') &&

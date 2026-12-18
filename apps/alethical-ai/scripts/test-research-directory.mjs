@@ -1636,6 +1636,7 @@ test('Filings restart fetches a fresh first page when the published source chang
   await installBrowserAccount(page, origin);
   page.setDefaultTimeout(3500);
   let version = 'first-release';
+  let restartError = 0;
   const reads = [];
   await page.route('**/api/v1/finance/research/campaign-finance?**', (route) => {
     const query = new URL(route.request().url()).searchParams;
@@ -1646,6 +1647,12 @@ test('Filings restart fetches a fresh first page when the published source chang
       return route.fulfill({
         status: 409,
         json: { type: 'https://api.alethical.com/problems/records-changed' },
+      });
+    }
+    if (!pinned && restartError) {
+      return route.fulfill({
+        status: restartError,
+        json: { detail: 'Unavailable' },
       });
     }
     return route.fulfill({
@@ -1687,8 +1694,28 @@ test('Filings restart fetches a fresh first page when the published source chang
   const next = page.getByRole('button', { name: 'Next', exact: true });
   await next.click();
   await page.getByText('The source changed', { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Try again', exact: true }).click();
-  await page.waitForURL(initial);
+  const tryAgain = page.getByRole('button', { name: 'Try again', exact: true });
+  const oldReport = page.getByRole('link', {
+    name: '2025 · Page 1 filing from first-release',
+    exact: true,
+  });
+  for (const error of [404, 503]) {
+    restartError = error;
+    const failedRestart = page.waitForResponse(
+      (response) =>
+        response.url().includes('/finance/research/campaign-finance') &&
+        response.status() === error,
+    );
+    await tryAgain.click();
+    await failedRestart;
+    await page.waitForURL(initial);
+    await page.getByText('Couldn’t load the records', { exact: true }).waitFor();
+    await page.getByText(/^Previous results/).waitFor();
+    assert.equal(await oldReport.count(), 0);
+    assert.equal(await next.count(), 0);
+  }
+  restartError = 0;
+  await tryAgain.click();
   const refreshed = page.getByRole('link', {
     name: '2025 · Page 1 filing from second-release',
     exact: true,
@@ -1702,8 +1729,10 @@ test('Filings restart fetches a fresh first page when the published source chang
   await page
     .getByRole('link', { name: '2025 · Page 2 filing from second-release', exact: true })
     .waitFor();
-  assert.deepEqual(reads.slice(-3), [
+  assert.deepEqual(reads.slice(-5), [
     { offset: 25, pinned: 'first-release', version: 'second-release' },
+    { offset: 0, pinned: null, version: 'second-release' },
+    { offset: 0, pinned: null, version: 'second-release' },
     { offset: 0, pinned: null, version: 'second-release' },
     { offset: 25, pinned: 'second-release', version: 'second-release' },
   ]);
@@ -1731,4 +1760,103 @@ test('Filings restart fetches a fresh first page when the published source chang
     { offset: 0, pinned: null, version: 'third-release' },
     { offset: 25, pinned: 'third-release', version: 'third-release' },
   ]);
+});
+
+test('Recent activity shows the Senate motion with its minutes on all screen sizes', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  await installBrowserAccount(page, origin);
+  page.setDefaultTimeout(4500);
+  const day = '2025-03-19';
+  const name = 'Agriculture, Veterans, Broadband, and Rural Development - Subcommittee on Veterans';
+  const id = 'senate:94:3136';
+  const motion =
+    'Senator Kupec moved that S.F. 568, be recommended to pass and re-referred to the Agriculture, Veterans, Broadband, and Rural Development Committee. - MOTION PREVAILED.';
+  const url =
+    'https://www.lrl.mn.gov/archive/minutes/senate/2025/vets/20250319/vets_20250319_Minutes.pdf';
+  await page.route('**/api/v1/finance/research/legislative-activity**', (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          events: [
+            {
+              id: 'hearing:' + id,
+              date: day,
+              kind: 'committee_hearing',
+              chamber: 'senate',
+              bill_key: '94-2025-SF568',
+              bill_number: 'SF 568',
+              bill_title: 'Veteran definition expansion and advisory task force establishment',
+              committee_id: id,
+              committee_name: name,
+              action_text: motion,
+              source_url: url,
+            },
+          ],
+          start_date: day,
+          end_date: day,
+          offset: 0,
+          limit: 25,
+          has_more: false,
+          filters: {
+            committees: [{ id, name, chamber: 'senate' }],
+            topics: [],
+          },
+        },
+      },
+    }),
+  );
+  for (const width of [390, 820, 1280]) {
+    await page.setViewportSize({ width, height: 820 });
+    await page.goto(
+      origin + '/research/bills?tab=activity&when=custom&start=' + day + '&end=' + day,
+    );
+    await page.getByText(motion, { exact: true }).waitFor();
+    await page.getByText(name, { exact: true }).waitFor();
+    const source = page.getByRole('link', { name: /^View source for SF 568/ });
+    assert.equal(await source.getAttribute('href'), url);
+    assert.equal(await source.getAttribute('referrerpolicy'), 'no-referrer');
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+      false,
+    );
+  }
+});
+
+test('Recent activity distinguishes unavailable minutes from no matching bills', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  await installBrowserAccount(page, origin);
+  page.setDefaultTimeout(4500);
+  const date = '2026-01-15';
+  const committee =
+    'Rules and Administration - Subcommittee on the Federal Impact on Minnesotans and Economic Stability';
+  await page.route('**/api/v1/finance/research/legislative-activity**', (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          events: [],
+          filters: { committees: [], topics: [] },
+          start_date: date,
+          end_date: date,
+          coverage: { missing_minutes: [{ committee, dates: [date] }] },
+          offset: 0,
+          limit: 25,
+          has_more: false,
+        },
+      },
+    }),
+  );
+  for (const width of [390, 820, 1280]) {
+    await page.setViewportSize({ width, height: 820 });
+    await page.goto(
+      origin + '/research/bills?tab=activity&when=custom&start=' + date + '&end=' + date,
+    );
+    await page.getByText('No matching activity found').waitFor();
+    await page
+      .getByText('Senate minutes unavailable for ' + committee + ' on January 15, 2026')
+      .waitFor();
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+      false,
+    );
+  }
 });

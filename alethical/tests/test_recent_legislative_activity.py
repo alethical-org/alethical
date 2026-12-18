@@ -519,3 +519,110 @@ def test_bad_hearing_detail_cannot_displace_real_evidence(finance_db):  # noqa: 
         for r in activity._hearing_events(db, day, day)
         if r["committee_code"] == "94018"
     ] == [1]
+
+
+def test_minutes_match_the_hearing_date_and_official_document():
+    url = "https://www.lrl.mn.gov/archive/minutes/senate/2025/vets/20250210/vets_20250210_minutes.pdf"
+    row = ["2025-02-10", "3136", "Subcommittee on Veterans", "SF", 388, url, "Motion"]
+    assert activity._valid_hearing(row, "senate", 94, "3136")
+    for wrong in (
+        url.replace("20250210", "20250211"),
+        url.replace("www.lrl.mn.gov", "other.invalid"),
+        url.replace("minutes.pdf", "agenda.pdf"),
+        url.replace("/vets/", "/../"),
+        url.replace("https:", "http:"),
+        url + "?next=other",
+    ):
+        assert not activity._valid_hearing(
+            [*row[:5], wrong, "Motion"], "senate", 94, "3136"
+        )
+
+
+def test_shipped_minutes_have_matching_sources_including_the_scanned_meeting():
+    hearings = [
+        x
+        for x in activity.held_hearings()
+        if x["committee_code"] == "3136" and x["legislature"] == 94
+    ]
+    assert len(hearings) >= 31
+    assert {x["file_number"] for x in hearings if x["event_date"] == "2025-03-19"} == {
+        488,
+        568,
+        1706,
+        1893,
+        1959,
+        2550,
+    }
+    for event in hearings:
+        assert activity._valid_hearing(list(event.values())[:7], "senate", 94, "3136")
+
+
+def test_unidentified_house_archive_cannot_erase_verified_hearings():
+    with pytest.raises(ValueError, match="committee heading"):
+        parse_recordings(
+            "<html><h2>House Committee Archives</h2></html>",
+            legislature=94,
+            code="94001",
+            name="Taxes",
+            through=date(2026, 3, 11),
+        )
+
+
+def test_late_minutes_cannot_remove_held_evidence(finance_db):  # noqa: F811
+    day = date(2027, 3, 19)
+    url = "https://www.lrl.mn.gov/minutes/comm.aspx?commid=1&year=2027&body=senate"
+    pdf = "https://www.lrl.mn.gov/archive/minutes/senate/2027/vets/20270319/vets_20270319_minutes.pdf"
+    row = [str(day), "1019", "Veterans", "SF", 10, pdf, "Motion"]
+    gap = {"date": str(day), "status": "pending", "reason": "minutes not yet due"}
+    record(finance_db, "senate", 95, [Archive("1019", url, "first", [row])])
+    missing = Archive("1019", url, "missing", [], (gap,), minutes_dates=frozenset())
+    other_url = (
+        "https://www.senate.mn/committees/cmte_bill_index.php?ls=95&cmte_id=1020"
+    )
+    other = Archive("1020", other_url, "verified", [])
+    assert record(finance_db, "senate", 95, [missing, other]) == ["1019"]
+    assert finance_db.scalar(
+        select(m.SourceArtifact).where(m.SourceArtifact.source_key == "senate:95:1020")
+    ).is_current
+    assert len(activity._hearing_events(finance_db, day, day)) == 1
+    replacement = Archive(
+        "1019", url, "revised", [], minutes_dates=frozenset([str(day)])
+    )
+    assert record(finance_db, "senate", 95, [replacement]) == []
+    assert not activity._hearing_events(finance_db, day, day)
+
+
+def test_missing_minutes_are_scoped_to_the_meeting_and_replaced_by_a_correction(
+    finance_db,  # noqa: F811
+):
+    day = date(2026, 1, 15)
+
+    def gaps(chamber="", when=day):
+        return activity.read(
+            finance_db,
+            start=when,
+            end=when,
+            chamber=chamber,
+            topic="",
+            committee="",
+            limit=25,
+            offset=0,
+        )["coverage"]["missing_minutes"]
+
+    partial = gaps("senate")
+    assert len(partial) == 1 and "Federal Impact" in partial[0]["committee"]
+    assert partial[0]["dates"] == [str(day)]
+    assert not gaps("house") and not gaps(when=date(2026, 1, 16))
+    url = "https://www.senate.mn/committees/cmte_bill_index.php?ls=94&cmte_id=3137"
+    record(finance_db, "senate", 94, [Archive("3137", url, "verified index", [])])
+    assert not gaps()
+
+
+def test_old_house_check_uses_the_original_roster_only_after_handover():
+    from alethical.pipeline import legislative_hearing_archive as archive
+
+    new = '<h2><a href="/Committees/Home/95008">New committee</a></h2>'
+    prior = archive.house_committees(new, 94)
+    assert len(prior) == 25 and prior["94010"] == "Ethics"
+    assert archive.house_committees(new, 95) == {"95008": "New committee"}
+    assert not archive.house_committees("<html>error</html>", 94)

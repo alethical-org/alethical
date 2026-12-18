@@ -514,7 +514,10 @@ function RecordTopic({ topic }: { topic: string }) {
     keepPrevious: true,
     revision: readRevision,
   });
-  const actual = read.dataPath === path && !read.updating;
+  const isCampaignFilings = topic === 'campaign-finance' && state.tab === 'filings';
+  const readFailed = read.failed || (isCampaignFilings && read.notFound && !read.pending);
+  // A failed restart can retain results with the same first-page address.
+  const actual = read.dataPath === path && !read.updating && !(isCampaignFilings && readFailed);
   const held = read.data?.scope.topic === topic ? read.data : null;
   const data = actual ? held : null,
     title = held?.title ?? topicBySlug[topic]?.name ?? 'Research',
@@ -526,8 +529,6 @@ function RecordTopic({ topic }: { topic: string }) {
       ? state.tab || 'overview'
       : (data?.active_tab ?? (state.tab || (!donorOverview && held?.active_tab) || 'overview')),
     tab = held?.tabs.find((t) => t.id === active)?.label;
-  const isCampaignFilings = topic === 'campaign-finance' && active === 'filings';
-  const readFailed = read.failed || (isCampaignFilings && read.notFound);
   const rowLabel = (active === 'overview' ? overviewLabels[topic] : tabLabels[active]) ?? {
     singular: 'record',
   };

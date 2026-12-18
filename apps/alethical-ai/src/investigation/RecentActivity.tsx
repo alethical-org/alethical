@@ -35,6 +35,7 @@ type Feed = {
   start_date: string;
   end_date: string;
   events: Activity[];
+  coverage?: { missing_minutes?: { committee: string; dates: string[] }[] };
   filters: { topics: Choice[]; committees: (Choice & { chamber: string })[] };
   has_more: boolean;
   offset: number;
@@ -493,6 +494,12 @@ export function RecentActivity() {
             <div>
               New entries can take time to appear. Hearing records are partial.
               {state.topic && ' New bills may not have a topic yet.'}
+              {!retained &&
+                data?.coverage?.missing_minutes?.map(({ committee, dates }) => (
+                  <div key={committee}>
+                    Senate minutes unavailable for {committee} on {dates.map(day).join(', ')}
+                  </div>
+                ))}
             </div>
           </div>
           {read.loading && (
@@ -560,7 +567,7 @@ export function RecentActivity() {
         groups={[
           { source: 'Minnesota Legislature', items: ['Bill histories'] },
           { source: 'Minnesota House', items: ['Committee recordings'] },
-          { source: 'Minnesota Senate', items: ['Committee bill indexes'] },
+          { source: 'Minnesota Senate', items: ['Committee bill indexes', 'Committee minutes'] },
         ]}
       />
     </main>
