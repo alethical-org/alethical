@@ -775,6 +775,52 @@ def test_the_directory_literal_false_is_read_as_a_failure_not_as_no_filers() -> 
     assert any("data[params][0]=all" in error for error in errors)
 
 
+@pytest.mark.parametrize(
+    ("columns", "group"),
+    [
+        (["RegisteredEntityID", "TerminationDate"], [["20008", "2026-09-01"]]),
+        (["RegisteredEntityID", "TerminationDate"], [None]),
+        (["RegisteredEntityID", "TerminationDate"], []),
+        (
+            ["RegisteredEntityID", "RegisteredEntityID", "TerminationDate"],
+            [["11880", "20008", "2026-09-01"]],
+        ),
+        (
+            ["RegisteredEntityID", "TerminationDate"],
+            [["11880", {"date": "2026-09-01"}]],
+        ),
+    ],
+)
+def test_conflicting_or_damaged_board_group_never_identifies_a_filer_or_closure(
+    columns, group
+):
+    payload = {"cols": columns, "data": {"11880": group}}
+    for parse in (filings.parse_directory_payload, filings.parse_terminations_payload):
+        rows, errors = parse(payload, FilerKind.candidate_committee)
+        assert errors and not rows
+
+
+def test_directory_requires_a_nonempty_register_but_closures_can_be_empty():
+    empty = {"cols": ["RegisteredEntityID", "TerminationDate"], "data": {}}
+    filers, errors = filings.parse_directory_payload(
+        empty, FilerKind.candidate_committee
+    )
+    assert errors and not filers
+    assert filings.parse_terminations_payload(empty, FilerKind.candidate_committee) == (
+        {},
+        [],
+    )
+
+
+def test_grouped_termination_cannot_close_another_registration():
+    payload = {
+        "cols": ["RegisteredEntityID", "TerminationDate"],
+        "data": {"11880": [["20008", "2026-09-01 00:00:00.000"]]},
+    }
+    dates, errors = filings.parse_terminations_payload(payload, FilerKind.party_unit)
+    assert errors and not dates
+
+
 def test_the_two_narrow_lists_have_no_party_or_district_and_that_is_not_a_gap(
     board,
 ) -> None:
@@ -951,6 +997,34 @@ def test_a_partly_unreadable_amendment_list_does_not_select_an_old_report(
     reports, errors = filings.parse_catalogue_payload(payload, "11880")
     assert not reports
     assert errors and all("amendment list" in error for error in errors)
+
+
+@pytest.mark.parametrize("field", ["RegisteredEntityID", "ReportType", "ReportName"])
+def test_bad_catalogue_field_is_a_read_error_without_losing_the_other_row(board, field):
+    payload = board.catalogue_payload("11880", (2024, 2025))
+    next(iter(payload["data"]["pdfs"].values()))[field] = {"broken": True}
+    reports, errors = filings.parse_catalogue_payload(payload, "11880")
+    assert errors and len(reports) == 1
+
+
+def test_catalogue_requires_the_original_registration_text(board):
+    payload = board.catalogue_payload("11880", (2024, 2025))
+    next(iter(payload["data"]["pdfs"].values()))["RegisteredEntityID"] = 11880
+    reports, errors = filings.parse_catalogue_payload(payload, "11880")
+    assert errors and len(reports) == 1
+
+
+@pytest.mark.parametrize("flag", [None, True, "2", [], "missing"])
+def test_unreadable_election_kind_cannot_become_a_regular_filing(board, flag):
+    payload = board.catalogue_payload("11880", (2024, 2025))
+    row = next(iter(payload["data"]["pdfs"].values()))
+    if flag == "missing":
+        del row["SpecialElectionindicator"]
+    else:
+        row["SpecialElectionindicator"] = flag
+    reports, errors = filings.parse_catalogue_payload(payload, "11880")
+    assert len(reports) == 1 and errors
+    assert all(report.filing_year != int(row["FilingYear"]) for report in reports)
 
 
 def test_a_catalogue_row_for_a_different_filer_is_refused(board) -> None:

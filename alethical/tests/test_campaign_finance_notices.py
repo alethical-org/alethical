@@ -296,6 +296,60 @@ def test_a_statement_is_its_report_and_number_and_takes_that_reports_period_code
     assert marks == {(2026, "260806_140546_N1"): 0}
 
 
+@pytest.mark.parametrize("side", ["pdfs", "disclosure"])
+@pytest.mark.parametrize("flag", [None, "2", True, {}, "missing"])
+def test_statement_requires_an_explicit_election_on_both_sides(side, flag):
+    data = _catalogue()["data"]
+    report = data["pdfs"]["b"]
+    statement = data["disclosure"]["june-1"]
+    # "2" used to be guessed special. A missing value was guessed regular.
+    if flag == "2":
+        report["SpecialElectionindicator"] = statement["SpecialElectionindicator"] = "1"
+    row = report if side == "pdfs" else statement
+    if flag == "missing":
+        del row["SpecialElectionindicator"]
+    else:
+        row["SpecialElectionindicator"] = flag
+    statements, errors = notices.parse_catalogue_statements(
+        {"data": data}, RESTORE_SANITY
+    )
+    assert {s.report_period for s in statements} == {"A", "D"}
+    assert len(errors) == 2
+
+
+@pytest.mark.parametrize(
+    "side,field",
+    [
+        ("pdfs", "RegisteredEntityID"),
+        ("pdfs", "ReportType"),
+        ("pdfs", "ReportName"),
+        ("disclosure", "RegisteredEntityID"),
+        ("disclosure", "fileName"),
+        ("disclosure", "ReportName"),
+    ],
+)
+def test_unreadable_fields_leave_other_statements_available(side, field):
+    data = _catalogue()["data"]
+    data[side]["b" if side == "pdfs" else "june-1"][field] = {"bad": True}
+    statements, errors = notices.parse_catalogue_statements(
+        {"data": data}, RESTORE_SANITY
+    )
+    assert {s.report_period for s in statements} == {"A", "D"}
+    assert len(errors) == 2
+
+
+def test_unknown_election_cannot_disambiguate_a_second_report():
+    data = _catalogue()["data"]
+    data["pdfs"]["other"] = dict(
+        data["pdfs"]["b"], ReportType="S", SpecialElectionindicator="?"
+    )
+    statements, errors = notices.parse_catalogue_statements(
+        {"data": data}, RESTORE_SANITY
+    )
+    assert {s.report_period for s in statements} == {"A", "D"}
+    assert len(errors) == 2
+
+
 def test_2_reports_sharing_a_name_make_the_code_ambiguous():
     catalogue = _catalogue()
     catalogue["data"]["pdfs"]["dup"] = dict(

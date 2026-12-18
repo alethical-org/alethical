@@ -208,6 +208,7 @@ def test_donor_review_key_ignores_check_times_but_keeps_source_meaning():
                                             "FilingYear": "2025",
                                             "ReportType": "YE",
                                             "ReportName": "Year-end",
+                                            "SpecialElectionindicator": "0",
                                             "CutOffDate": "2025-12-31",
                                             "amendments": [0],
                                         }
@@ -232,6 +233,15 @@ def test_donor_review_key_ignores_check_times_but_keeps_source_meaning():
     first = evidence("2026-10-01T12:00:00Z", "old-catalogue-bytes")
     later = evidence("2026-10-02T12:00:00Z", "new-catalogue-bytes")
     assert preparation.finding_key(first) == preparation.finding_key(later)
+
+    # Without the election kind, the exact source hash must remain significant.
+    unreadable = deepcopy([first, later])
+    for item in unreadable:
+        row = item["recipients"][0]["catalogues"][0]["payload"]["data"]["pdfs"]["one"]
+        del row["SpecialElectionindicator"]
+    assert preparation.finding_key(unreadable[0]) != preparation.finding_key(
+        unreadable[1]
+    )
     changes = []
     for key in ["release_id", "filings_snapshot_id"]:
         changed = deepcopy(later)

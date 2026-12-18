@@ -526,21 +526,32 @@ def _report_periods(
     makes the period code ambiguous and the statement unaddressable."""
     periods: dict[tuple[int, str, bool], Optional[tuple[str, Optional[date]]]] = {}
     for row in _catalogue_rows(payload, "pdfs"):
-        if (row.get("RegisteredEntityID") or "").strip() != registration_number:
+        if (
+            filings._registration_id(row.get("RegisteredEntityID"))
+            != registration_number
+        ):
             continue
         try:
             year = int(row.get("FilingYear"))
         except (TypeError, ValueError):
             continue
-        name = (row.get("ReportName") or "").strip()
-        code = (row.get("ReportType") or "").strip()
-        if not name or not code:
+        raw_name = row.get("ReportName")
+        name = raw_name.strip() if isinstance(raw_name, str) else ""
+        if not name:
             continue
-        special = str(row.get("SpecialElectionindicator") or "0").strip() not in (
-            "0",
-            "",
-        )
+        special = filings._special_election(row)
+        if special is None:
+            # The damaged row could belong to either election. A second,
+            # readable row with the same name cannot settle the period.
+            periods[(year, name, False)] = None
+            periods[(year, name, True)] = None
+            continue
         key = (year, name, special)
+        raw_code = row.get("ReportType")
+        code = raw_code.strip() if isinstance(raw_code, str) else ""
+        if not code:
+            periods[key] = None
+            continue
         cut_off = filings._timestamp_date(row.get("CutOffDate"))
         if key in periods and periods[key] != (code, cut_off):
             periods[key] = None
@@ -567,13 +578,22 @@ def parse_catalogue_statements(
     found: dict[tuple[int, str, int], CatalogueStatement] = {}
     errors: list[str] = []
     for row in _catalogue_rows(payload, "disclosure"):
-        if (row.get("RegisteredEntityID") or "").strip() != registration_number:
+        if (
+            filings._registration_id(row.get("RegisteredEntityID"))
+            != registration_number
+        ):
             errors.append(
                 f"asked for {registration_number}'s catalogue and a statement row "
                 f"came back for {row.get('RegisteredEntityID')!r}"
             )
             continue
-        name = (row.get("fileName") or "").strip()
+        filename = row.get("fileName")
+        if filename is not None and not isinstance(filename, str):
+            errors.append(
+                f"a statement row for {registration_number} has an unreadable filename"
+            )
+            continue
+        name = (filename or "").strip()
         match = _STATEMENT_FILE.match(name)
         if not match or match.group(1) != registration_number:
             continue
@@ -582,18 +602,22 @@ def parse_catalogue_statements(
         except (TypeError, ValueError):
             errors.append(f"a statement row for {registration_number} has no year")
             continue
-        report_name = (row.get("ReportName") or "").strip()
-        special = str(row.get("SpecialElectionindicator") or "0").strip() not in (
-            "0",
-            "",
-        )
+        raw_name = row.get("ReportName")
+        report_name = raw_name.strip() if isinstance(raw_name, str) else ""
+        special = filings._special_election(row)
+        if special is None:
+            errors.append(
+                f"{registration_number}'s {year} statement {match.group(2)} "
+                "has an unreadable election kind"
+            )
+            continue
         period = periods.get((year, report_name, special))
         if period is None:
             errors.append(
                 f"{registration_number}'s {year} statement {match.group(2)} is listed "
                 f"under {report_name!r}, and the catalogue gives that report "
                 + (
-                    "2 period codes"
+                    "2 period codes or unreadable period details"
                     if (year, report_name, special) in periods
                     else "no period code"
                 )

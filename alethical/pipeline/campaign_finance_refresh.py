@@ -95,6 +95,7 @@ from alethical.pipeline.campaign_finance_filings import (
     BOARD_BASE_URL,
     CampaignFinanceFilingsRefusal,
     FilingsRun,
+    grid_shape_error,
     live_filings_snapshot,
 )
 from alethical.pipeline.campaign_finance_recheck import (
@@ -177,44 +178,6 @@ def list_form(action: str) -> dict[str, str]:
         "data[type]": "current-lists",
         "data[params][0]": "all",
     }
-
-
-def grid_shape_error(payload: Any) -> Optional[str]:
-    """Why ``payload`` is not the grid this route answers with, or ``None`` when it is.
-
-    The route answers ``{"cols": [...], "data": {reg: [[row], ...]}}``. Anything else
-    (``[]``, ``false``, a bare string, a dict missing either key) is a route answering
-    wrongly, and that is a failure to read the list rather than a list with new
-    content: hashing it would make a broken route read as a change and start a
-    54-minute totals fetch on nothing.
-    """
-    if not isinstance(payload, dict):
-        return f"not a grid: got {type(payload).__name__} where an object was expected"
-    if not isinstance(payload.get("cols"), list):
-        return "not a grid: no 'cols' list"
-    if not isinstance(payload.get("data"), (dict, list)):
-        return "not a grid: no 'data' rows"
-    columns = payload["cols"]
-    if (
-        not columns
-        or any(not isinstance(column, str) or not column.strip() for column in columns)
-        or len(set(columns)) != len(columns)
-    ):
-        return "not a grid: blank or duplicate column"
-    data = payload["data"]
-    groups = data.items() if isinstance(data, dict) else [(None, data)]
-    id_column = (
-        columns.index("RegisteredEntityID") if "RegisteredEntityID" in columns else None
-    )
-    for key, rows in groups:
-        if not isinstance(rows, list) or (key is not None and not rows):
-            return "not a grid: invalid row group"
-        for row in rows:
-            if not isinstance(row, list) or len(row) != len(columns):
-                return "not a grid: row does not match columns"
-            if key is not None and id_column is not None and str(row[id_column]) != key:
-                return "not a grid: registration number disagrees with group"
-    return None
 
 
 def stable_hash(payload: Any) -> str:
@@ -364,11 +327,7 @@ def read_lists(
         except ValueError as error:
             readings.append(ListReading(action, None, None, f"not JSON: {error}"))
             continue
-        shape = grid_shape_error(payload)
-        # The register covers all active filers. A new reporting period can
-        # legitimately have no reports, but cannot empty a statewide register.
-        if not shape and action.startswith("all-registered-") and not payload["data"]:
-            shape = "not a grid: empty statewide register"
+        shape = grid_shape_error(payload, register=action.startswith("all-registered-"))
         if shape is not None:
             readings.append(ListReading(action, None, None, shape))
             continue
