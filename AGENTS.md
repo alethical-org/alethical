@@ -29,6 +29,8 @@ the tie-breaker when a tactic and an intent disagree.
 - [`docs/design/design-principles.md`](docs/design/design-principles.md) governs UI work
   and every Design handoff, including the **Type** rule and its Alethical.AI exception:
   use the product's approved face with equal-width digits for numbers, without another approval.
+  Apply [Year filters](docs/design/design-principles.md#year-filters) on both platforms.
+  Include All years from the first Claude Design brief through independent review and live checks.
   Its [contextual page-return links](docs/design/design-principles.md#contextual-page-return-links)
   requirement also takes precedence over conflicting Design or peer handoffs; apply settled
   corrections during authorized builds and keep Design's record aligned.

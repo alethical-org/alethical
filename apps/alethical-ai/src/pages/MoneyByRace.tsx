@@ -256,14 +256,17 @@ export function electionLine(
  * 99A · 2026" where the office has a title, else the seat label with its year.
  * "District 99A" and its year never break apart, and a titled line breaks only
  * after the title's "·". */
-export function contestHeading(contest: { office: string; district: string | null }, year: number) {
+export function contestHeading(
+  contest: { office: string; district: string | null },
+  year: number | 'all',
+) {
   const title = OFFICE_TITLES[contest.office];
   // The title never breaks inside itself ("State" alone on a phone line); the line
   // may break only after its "·", so the seat and year start the next line.
   const label = title
     ? `${title.replace(/ /g, '\u00a0')}\u00a0· ${seatPart(contest)}`
     : contestSeatLabel(contest);
-  return `${label.replace(/District (\S)/g, 'District\u00a0$1')}\u00a0·\u00a0${year}`;
+  return `${label.replace(/District (\S)/g, 'District\u00a0$1')}\u00a0·\u00a0${year === 'all' ? 'All years' : year}`;
 }
 
 /**
@@ -350,11 +353,11 @@ export function clearOutsideSpending() {
   outsideCache.clear();
 }
 
-/** Every outside-spending row filed about 1 committee for 1 year, or null on failure. */
+/** Every outside-spending row filed about 1 committee for the chosen period, or null on failure. */
 async function rowsAbout(
   apiBaseUrl: string,
   registration: string,
-  year: number,
+  year: number | null,
   token: string | null,
   signal: AbortSignal,
 ): Promise<OutsidePage[] | null> {
@@ -392,7 +395,7 @@ async function rowsAbout(
 async function loadOutside(
   apiBaseUrl: string,
   registrations: readonly string[],
-  year: number,
+  year: number | null,
   token: string | null,
   signal: AbortSignal,
 ): Promise<OutsideAnswer | null> {
@@ -420,7 +423,7 @@ interface OutsideRead {
 /** The outside-spending rows about every committee in the contest, read whole. */
 export function useOutsideSpending(
   registrations: readonly string[] | null,
-  year: number,
+  year: number | null,
 ): OutsideRead {
   const { apiBaseUrl, accessToken } = useResearchSession();
   const list = registrations ? registrations.join(',') : null;
@@ -713,6 +716,9 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
   const anchor = (match.params.id ?? '').toLowerCase();
   const years = useMemo(() => campaignMoneyHistoryYears(), []);
   const [address, setAddress] = useAddressState({ year: String(years[0]) });
+  const allYears = address.year === 'all';
+  // The register groups committees by seat independently of year. Its first
+  // response supplies both the menus and the newest year's figures.
   const year = chosenYear(address.year, years);
 
   const guessed = officeOfAnchor(anchor, KNOWN_OFFICES);
@@ -727,8 +733,9 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
   const summary = useRead<MoneySummary>('campaign-finance/summary');
   const settled = read.data !== null && !read.updating && !read.failed;
   // The year and contest of the figures last shown from a settled answer.
-  const lastShown = useRef<{ year: number; anchor: string } | null>(null);
+  const lastShown = useRef<{ year: number; anchor: string; allYears: boolean } | null>(null);
   const kept = !settled && read.data !== null ? lastShown.current : null;
+  const viewAll = kept ? kept.allYears : allYears;
   const viewYear = kept ? kept.year : year;
   const shown = useMemo(
     () => (read.data ? getCampaignFinanceRacesFromApiPayload(read.data, viewYear) : null),
@@ -763,8 +770,8 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
       )
     : null;
   useEffect(() => {
-    if (settled) lastShown.current = contest ? { year, anchor: contest.anchor } : null;
-  }, [settled, contest, year]);
+    if (settled) lastShown.current = contest ? { year, anchor: contest.anchor, allYears } : null;
+  }, [settled, contest, year, allYears]);
 
   // An office chosen from the menu opens its first district.
   const officeOnly = office !== null && anchor === contestAnchor(office, null);
@@ -781,7 +788,7 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
     () => (contest ? contest.committees.map((item) => item.registrationNumber) : null),
     [contest],
   );
-  const outside = useOutsideSpending(registrations, viewYear);
+  const outside = useOutsideSpending(registrations, viewAll ? null : viewYear);
   const groups = useMemo(
     () => (outside.data && registrations ? outsideGroups(outside.data.rows, registrations) : []),
     [outside.data, registrations],
@@ -816,10 +823,13 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
     value: item.anchor,
     label: seatPart(item),
   }));
-  const yearOptions = years.map((item) => ({
-    value: String(item),
-    label: String(item),
-  }));
+  const yearOptions = [
+    { value: 'all', label: 'All years' },
+    ...years.map((item) => ({
+      value: String(item),
+      label: String(item),
+    })),
+  ];
 
   const committeeHref = (registration: string, query: Record<string, string>) =>
     isBuilt('committee') ? withFrom(hrefFor('committee', { id: registration }, query), here) : null;
@@ -830,7 +840,7 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
     group.linkable && group.spenderRegistration
       ? committeeHref(group.spenderRegistration, {
           tab: 'independent',
-          ...(group.recordYear ? { year: group.recordYear } : {}),
+          ...(viewAll ? { year: 'all' } : group.recordYear ? { year: group.recordYear } : {}),
         })
       : null;
 
@@ -846,8 +856,8 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
         <header className="mr-header">
           <h2 className="f-section-title">Money by race</h2>
           <p className="mr-dek">
-            One office, district and year. Candidate committees’ own filings sit apart from what
-            outside groups reported spending about the race.
+            One office and district. Candidate committees’ own filings sit apart from what outside
+            groups reported spending about the race.
           </p>
           <nav aria-label="Race research" className="inv-links">
             <a href="#mr-os-heading">Spending by outside groups</a>
@@ -857,7 +867,9 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
                   'race-watch',
                   {},
                   {
-                    race: [office, district, year].filter(Boolean).join(' · '),
+                    race: [office, district ? seatPart(district) : null, allYears ? null : year]
+                      .filter(Boolean)
+                      .join(' · '),
                   },
                 ),
                 location.pathname + location.search,
@@ -896,8 +908,8 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
             />
             <FieldMenu
               name="Year"
-              value={String(year)}
-              current={String(year)}
+              value={allYears ? 'all' : String(year)}
+              current={allYears ? 'All years' : String(year)}
               options={yearOptions}
               onChange={(next) => setAddress({ year: next })}
             />
@@ -943,85 +955,52 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
             aria-busy={updating || undefined}
           >
             <div className="mr-contest">
-              <h2 className="mr-contest-title f-num">{contestHeading(contest, viewYear)}</h2>
-              {stageLine && <span className="mr-contest-stage f-num">{stageLine}</span>}
+              <h2 className="mr-contest-title f-num">
+                {contestHeading(contest, viewAll ? 'all' : viewYear)}
+              </h2>
+              {!viewAll && stageLine && <span className="mr-contest-stage f-num">{stageLine}</span>}
             </div>
 
             <section aria-labelledby="mr-cc-heading" className="mr-section">
               <div className="mr-section-head">
                 <h3 id="mr-cc-heading">Candidate committees</h3>
               </div>
-              {contest.periodsDiffer && <p className="mr-mixed">{MIXED_PERIODS_NOTE}</p>}
-              {contest.committees.length === 0 ? (
-                <div className="mr-table-gap f-empty-box">
-                  No registered candidate committee held
+              {viewAll && (
+                <h4 className="mr-contest-stage f-num">
+                  {viewYear}
+                  {stageLine && ' · ' + stageLine}
+                </h4>
+              )}
+              <CommitteeTable
+                contest={contest}
+                viewYear={viewYear}
+                isPhone={isPhone}
+                committeeHref={committeeHref}
+              />
+              {viewAll &&
+                years
+                  .slice(1)
+                  .map((annual) => (
+                    <PriorRace
+                      key={annual}
+                      year={annual}
+                      office={contest.office}
+                      anchor={contest.anchor}
+                      isPhone={isPhone}
+                      committeeHref={committeeHref}
+                    />
+                  ))}
+              {(viewAll || contest.committees.length > 0) && (
+                <div className="mr-end-note">
+                  <p>
+                    Total contributions are what the committee reported to the state; itemized
+                    contributions are the donations with named givers in our contribution records.
+                    Totals are not added across committees. {RACE_REGISTRATION_NOTE}.
+                  </p>
+                  {/* Rule 12: why the 2 figures differ, in the shared wording. */}
+                  <p>{RACE_DONOR_EXPLANATION}</p>
+                  <p>{RACE_COMPARISON_NOTE}</p>
                 </div>
-              ) : (
-                <>
-                  <div role="table" aria-label="Candidate committees" className="mr-table">
-                    {!isPhone && (
-                      <div role="row" className="mr-cc-row mr-head">
-                        <span role="columnheader">COMMITTEE</span>
-                        <span role="columnheader" className="mr-fig">
-                          TOTAL CONTRIBUTIONS
-                        </span>
-                        <span role="columnheader" className="mr-fig">
-                          ITEMIZED CONTRIBUTIONS
-                        </span>
-                      </div>
-                    )}
-                    {contest.committees.map((committee) => {
-                      const figures = committeeFigures(committee, viewYear);
-                      const href = committeeHref(committee.registrationNumber, {
-                        year: String(viewYear),
-                      });
-                      return (
-                        <div role="row" key={committee.registrationNumber} className="mr-cc-row">
-                          <span role="cell" className="mr-cc-name">
-                            {href ? (
-                              <Link to={href} className="mr-link">
-                                {committee.name}
-                              </Link>
-                            ) : (
-                              <span className="mr-plain">{committee.name}</span>
-                            )}
-                            <span className="mr-sub f-num">
-                              Registration number {committee.registrationNumber}
-                            </span>
-                          </span>
-                          {figures.map((figure) => (
-                            <span role="cell" key={figure.label} className="mr-fig">
-                              {isPhone && <span className="mr-fig-label">{figure.label}</span>}
-                              <span
-                                className="mr-fig-value f-num"
-                                data-missing={!figure.isFigure || undefined}
-                              >
-                                {figure.text}
-                              </span>
-                              {figure.isFigure && figure.period && (
-                                <span className="mr-fig-dates f-num">
-                                  {keepDates(figure.period)}
-                                </span>
-                              )}
-                            </span>
-                          ))}
-                        </div>
-                      );
-                    })}
-                  </div>
-                  {/* The heading keeps only its scope; the caveat joins the end
-                      note, 24px under the table (Round 34). */}
-                  <div className="mr-end-note">
-                    <p>
-                      Total contributions are what the committee reported to the state; itemized
-                      contributions are the donations with named givers in our contribution records.
-                      Totals are not added across committees. {RACE_REGISTRATION_NOTE}.
-                    </p>
-                    {/* Rule 12: why the 2 figures differ, in the shared wording. */}
-                    <p>{RACE_DONOR_EXPLANATION}</p>
-                    <p>{RACE_COMPARISON_NOTE}</p>
-                  </div>
-                </>
               )}
             </section>
 
@@ -1029,7 +1008,9 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
               <div className="mr-section-head">
                 <h3 id="mr-os-heading">Spending by outside groups</h3>
                 <span className="mr-os-tools">
-                  <span className="mr-section-meta">Independent expenditures for this contest</span>
+                  <span className="mr-section-meta">
+                    Independent expenditures for this contest{viewAll && ' · All years'}
+                  </span>
                   {outside.data && !outside.failed && groups.length > 0 && (
                     <ViewSwitch value={osView} onChange={setOsView} />
                   )}
@@ -1049,8 +1030,9 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
               )}
               {outside.data && !outside.failed && groups.length === 0 && (
                 <div className="mr-table-gap f-empty-box">
-                  No independent expenditure names this contest in the file for {viewYear}. This
-                  does not mean none was made.
+                  No independent expenditure names this contest in the file{' '}
+                  {viewAll ? 'across all years' : 'for ' + viewYear}. This does not mean none was
+                  made.
                 </div>
               )}
               {outside.data && !outside.failed && groups.length > 0 && (
@@ -1164,16 +1146,155 @@ function HistoricalMoneyByRace({ match }: { match: RouteMatch }) {
               )}
             </section>
             <div className="mb-buys-after">
-              <MediaBuysCard
-                kind="race"
-                target={raceTarget(contest.office, contest.district, viewYear)}
-                name={contestHeading(contest, viewYear)}
-              />
+              {viewAll ? (
+                years.map((annual) => <AnnualMedia key={annual} contest={contest} year={annual} />)
+              ) : (
+                <MediaBuysCard
+                  kind="race"
+                  target={raceTarget(contest.office, contest.district, viewYear)}
+                  name={contestHeading(contest, viewYear)}
+                />
+              )}
             </div>
           </div>
         )}
       </div>
       <SourcesAndUpdates groups={loaded ? raceSources(summary.data, page?.asOf ?? null) : []} />
     </main>
+  );
+}
+
+type Race = ReturnType<typeof getCampaignFinanceRacesFromApiPayload>['contests'][number];
+type TableProps = {
+  isPhone: boolean;
+  committeeHref: (registration: string, query: Record<string, string>) => string | null;
+};
+
+/** Keep annual filings separate. A failed year gets its own retry. */
+function PriorRace({
+  year,
+  office,
+  anchor,
+  ...table
+}: TableProps & { year: number; office: string; anchor: string }) {
+  const read = useRead<ApiMoneyByRacePayload>(
+    apiPath(['campaign-finance', 'races'], { year, office }),
+    { acceptData: (data) => data.state === 'reported' && data.year === year },
+  );
+  const contest = useMemo(
+    () =>
+      read.data
+        ? getCampaignFinanceRacesFromApiPayload(read.data, year).contests.find(
+            (c) => c.anchor === anchor,
+          )
+        : null,
+    [read.data, year, anchor],
+  );
+  const filed = read.data?.contests?.find((c) => c.anchor === anchor) as
+    { election?: Parameters<typeof electionLine>[0] } | undefined;
+  const election = electionLine(filed?.election);
+  return (
+    <section aria-label={String(year)}>
+      <h4 className="mr-contest-stage f-num">
+        {year}
+        {election && ' · ' + election}
+      </h4>
+      {read.loading ? (
+        <LoadingLine>Loading…</LoadingLine>
+      ) : read.failed || read.notFound ? (
+        <Refused onRetry={read.retry} retrying={read.pending}>
+          Couldn’t load the {year} race
+        </Refused>
+      ) : contest ? (
+        <CommitteeTable {...table} contest={contest} viewYear={year} />
+      ) : (
+        <div className="mr-table-gap f-empty-box">No registered candidate committee held</div>
+      )}
+    </section>
+  );
+}
+
+/** Only load station files for the years a reader opens. */
+function AnnualMedia({ contest, year }: { contest: Race; year: number }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="mr-link">Media buys · {year}</summary>
+      {open && (
+        <MediaBuysCard
+          kind="race"
+          target={raceTarget(contest.office, contest.district, year)}
+          name={contestHeading(contest, year)}
+        />
+      )}
+    </details>
+  );
+}
+
+function CommitteeTable({
+  contest,
+  viewYear,
+  isPhone,
+  committeeHref,
+}: TableProps & { contest: Race; viewYear: number }) {
+  return (
+    <>
+      {contest.periodsDiffer && <p className="mr-mixed">{MIXED_PERIODS_NOTE}</p>}
+      {contest.committees.length === 0 ? (
+        <div className="mr-table-gap f-empty-box">No registered candidate committee held</div>
+      ) : (
+        <>
+          <div role="table" aria-label="Candidate committees" className="mr-table">
+            {!isPhone && (
+              <div role="row" className="mr-cc-row mr-head">
+                <span role="columnheader">COMMITTEE</span>
+                <span role="columnheader" className="mr-fig">
+                  TOTAL CONTRIBUTIONS
+                </span>
+                <span role="columnheader" className="mr-fig">
+                  ITEMIZED CONTRIBUTIONS
+                </span>
+              </div>
+            )}
+            {contest.committees.map((committee) => {
+              const figures = committeeFigures(committee, viewYear);
+              const href = committeeHref(committee.registrationNumber, {
+                year: String(viewYear),
+              });
+              return (
+                <div role="row" key={committee.registrationNumber} className="mr-cc-row">
+                  <span role="cell" className="mr-cc-name">
+                    {href ? (
+                      <Link to={href} className="mr-link">
+                        {committee.name}
+                      </Link>
+                    ) : (
+                      <span className="mr-plain">{committee.name}</span>
+                    )}
+                    <span className="mr-sub f-num">
+                      Registration number {committee.registrationNumber}
+                    </span>
+                  </span>
+                  {figures.map((figure) => (
+                    <span role="cell" key={figure.label} className="mr-fig">
+                      {isPhone && <span className="mr-fig-label">{figure.label}</span>}
+                      <span
+                        className="mr-fig-value f-num"
+                        data-missing={!figure.isFigure || undefined}
+                      >
+                        {figure.text}
+                      </span>
+                      {figure.isFigure && figure.period && (
+                        <span className="mr-fig-dates f-num">{keepDates(figure.period)}</span>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </>
   );
 }

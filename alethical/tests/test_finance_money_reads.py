@@ -486,6 +486,70 @@ def test_committee_group_outgoing_keeps_transfers_and_refunds(
     )
 
 
+def test_committee_all_years_keeps_names_and_filings_scoped(
+    finance_api, finance_db, board
+):
+    from alethical.tests.test_campaign_finance_landing_reads import (
+        _filings_snapshot,
+        _report,
+        _reported_figures,
+    )
+
+    path = "/committees/18135"
+    groups = get(finance_api, path + "/payment-groups", year="all", q=DONOR)
+    assert [
+        (row["year"], Decimal(row["amount"]), row["payment_count"])
+        for row in groups["rows"]
+    ] == [(2026, 500, 2), (2025, 100, 1)]
+    assert groups["amount"] is None
+    page = get(
+        finance_api,
+        path + "/payment-groups",
+        year="all",
+        q=DONOR,
+        sort="earliest",
+        limit=1,
+    )
+    assert page["rows"] == [groups["rows"][1]]
+    assert page["page"]["has_more"]
+    assert (
+        finance_api.get(
+            BASE + path + "/payment-groups", params={"year": "all", "record_number": 32}
+        ).status_code
+        == 422
+    )
+    for endpoint in ("/payment-groups", "/report-figures"):
+        for year in ("ALL", 2014, 2101):
+            assert (
+                finance_api.get(
+                    BASE + path + endpoint, params={"year": year}
+                ).status_code
+                == 422
+            )
+
+    snapshot = _filings_snapshot(finance_db)
+    _report(finance_db, snapshot, "18135", cut_off=date(2026, 7, 20))
+    _report(
+        finance_db,
+        snapshot,
+        "18135",
+        year=2025,
+        report_name="Prior year",
+        cut_off=date(2025, 12, 31),
+    )
+    _report(finance_db, snapshot, "999", year=2024)
+    _reported_figures(finance_db, snapshot, "18135")
+    finance_db.commit()
+    history = get(finance_api, path + "/report-figures", year="all")
+    assert [item["year"] for item in history["years"]] == [2026, 2025]
+    for entry in history["years"]:
+        assert (
+            entry["reports"]
+            == get(finance_api, path + "/report-figures", year=entry["year"])["reports"]
+        )
+    assert history["years"][1]["reports"][0]["figures_reason"] == "missing_filing"
+
+
 def test_report_figures_match_only_unique_filed_regular_report(
     finance_api, finance_db, board
 ):

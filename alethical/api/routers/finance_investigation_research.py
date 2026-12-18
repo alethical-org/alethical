@@ -30,6 +30,7 @@ def research_topic(
     tab: str = "",
     q: str = Query("", max_length=200, pattern=r"^[^\x00]*$"),
     year: int | None = Query(None, ge=1900, le=2100),
+    all_years: bool = False,
     session: str = Query(
         "", pattern=r"^(?:[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12})?$"
     ),
@@ -56,6 +57,7 @@ def research_topic(
         tab=tab,
         q=q,
         year=year,
+        all_years=all_years,
         payer=payer,
         session=session,
         chamber=chamber,

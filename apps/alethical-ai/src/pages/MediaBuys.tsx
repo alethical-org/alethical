@@ -68,7 +68,7 @@ const SORTS: ReadonlyArray<Option<string>> = [
   { value: '', label: 'Newest upload first' },
   { value: 'name', label: 'Name A–Z' },
 ];
-const MAX_PAGE = 100_000;
+const MAX_PAGE = 2_000_000;
 
 /** Older Media buys tabs, each opened as the nearest current view. */
 const LEGACY_TABS: Record<string, { tab: Tab; doctype?: 'orders' }> = {
@@ -128,7 +128,8 @@ export function mediaBuysAddress(search: string): string {
   if (params.has('doctype') && params.get('doctype') !== 'orders') params.delete('doctype');
   if (params.has('pdf') && params.get('pdf') !== 'yes') params.delete('pdf');
   if (params.has('sort') && params.get('sort') !== 'name') params.delete('sort');
-  if (params.has('year') && !/^\d{4}$/.test(params.get('year') ?? '')) params.delete('year');
+  if (params.has('year') && !/^(?:\d{4}|all)$/.test(params.get('year') ?? ''))
+    params.delete('year');
   if (params.has('q') && !params.get('q')?.trim()) params.delete('q');
   if (params.has('page')) {
     const page = Math.trunc(Number(params.get('page')));
@@ -199,6 +200,8 @@ export function MediaBuys() {
     year: view.year,
     page: view.page > 1 ? view.page : undefined,
   };
+  const matchesPeriod = (data: Filings | FilingFolders | FilingOutlets) =>
+    isList(data) && (view.year ? String(data.year) === view.year : Number.isInteger(data.year));
   const filings = useRead<Filings>(
     view.tab === 'all-filings'
       ? mediaPath(['filings'], {
@@ -210,20 +213,24 @@ export function MediaBuys() {
       : null,
     {
       keepPrevious: true,
-      acceptData: (data) => isList(data) && !!data.about,
+      acceptData: (data) => matchesPeriod(data) && !!data.about,
     },
   );
   const advertisers = useRead<FilingFolders>(
     view.tab === 'advertisers' ? mediaPath(['filing-advertisers'], list) : null,
-    { keepPrevious: true, acceptData: isList },
+    { keepPrevious: true, acceptData: matchesPeriod },
   );
   const outlets = useRead<FilingOutlets>(
     view.tab === 'stations-and-providers' ? mediaPath(['filing-outlets'], list) : null,
-    { keepPrevious: true, acceptData: isList },
+    { keepPrevious: true, acceptData: matchesPeriod },
   );
   const read: Read<Filings | FilingFolders | FilingOutlets> =
     view.tab === 'all-filings' ? filings : view.tab === 'advertisers' ? advertisers : outlets;
-  const data = read.data;
+  // A failed or pending change may retain the old list for its menu options.
+  // Never present that list's links or counts under a different file year.
+  const previousYear = new URLSearchParams(read.dataPath?.split('?')[1]).get('year') ?? '';
+  const data =
+    previousYear === view.year && read.data && matchesPeriod(read.data) ? read.data : null;
   const settled = !!data && !busy(read) && !read.failed;
 
   // A results page past the end (an old link) opens the last page instead.
@@ -288,7 +295,10 @@ export function MediaBuys() {
   const band = useBand();
   const search = SEARCH[view.tab];
   const years = [
-    ...new Set([...(data?.years ?? []), ...(view.year ? [Number(view.year)] : [])]),
+    ...new Set([
+      ...(read.data?.years ?? []),
+      ...(view.year && view.year !== 'all' ? [Number(view.year)] : []),
+    ]),
   ].sort((a, b) => b - a);
   const yearValue = view.year || (data ? String(data.year) : '');
   const chips = [
@@ -363,12 +373,15 @@ export function MediaBuys() {
               />
             </form>
             <div className="mbf-menus">
-              <ResearchFilterPanel clear={() => filter({ year: '', doctype: '', pdf: '' })}>
-                {years.length > 0 && (
+              <ResearchFilterPanel clear={() => filter({ year: 'all', doctype: '', pdf: '' })}>
+                {(years.length > 0 || view.year === 'all') && (
                   <Dropdown
                     name="File year"
                     value={yearValue}
-                    options={years.map((year) => ({ value: String(year), label: String(year) }))}
+                    options={[
+                      { value: 'all', label: 'All years' },
+                      ...years.map((year) => ({ value: String(year), label: String(year) })),
+                    ]}
                     onChange={(year) => filter({ year })}
                   />
                 )}
@@ -665,7 +678,7 @@ function AdvertiserResults({
   here,
 }: {
   rows: FilingFolder[];
-  year: number;
+  year: number | 'all';
   phone: boolean;
   here: string;
 }) {
@@ -673,11 +686,17 @@ function AdvertiserResults({
     <>
       <Link
         className="mbf-link"
-        to={withFrom(hrefFor('media-buys', {}, { year: String(year), q: row.label }), here)}
+        to={withFrom(
+          hrefFor('media-buys', {}, { year: String(row.year ?? year), q: row.label }),
+          here,
+        )}
       >
         {filingsLabel(row.filings)}
       </Link>
-      <span className="mbf-sub">{row.station}</span>
+      <span className="mbf-sub">
+        {row.station}
+        {year === 'all' && row.year ? ` · ${row.year}` : ''}
+      </span>
     </>
   );
   const basis = 'Folder name as printed · Not checked';
@@ -732,7 +751,7 @@ function OutletResults({
   here,
 }: {
   rows: FilingOutlet[];
-  year: number;
+  year: number | 'all';
   phone: boolean;
   here: string;
 }) {
@@ -747,6 +766,7 @@ function OutletResults({
     ) : (
       row.name
     );
+  const filingHeading = year === 'all' ? 'Filings across all years' : `Filings in ${year}`;
   const inYear = (row: FilingOutlet) =>
     row.filings > 0 ? (
       <span className="mbf-figure">{count(row.filings)}</span>
@@ -779,7 +799,7 @@ function OutletResults({
                     <dd>{yearsLabel(row)}</dd>
                   </>
                 )}
-                <dt>Filings in {year}</dt>
+                <dt>{filingHeading}</dt>
                 <dd>{inYear(row)}</dd>
                 {row.filings > 0 && (
                   <>
@@ -803,7 +823,7 @@ function OutletResults({
             <th scope="col">Call sign or ID</th>
             <th scope="col">Years</th>
             <th scope="col" className="mbf-num">
-              Filings in {year}
+              {filingHeading}
             </th>
             <th scope="col" className="mbf-num">
               With filing PDF

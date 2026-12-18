@@ -78,6 +78,7 @@ def pro_jobs_filing_flow():
 def vendor_ranking(
     category: vendors.Category = "expenditures",
     year: int | None = Query(None, ge=1900, le=2200),
+    all_years: bool = False,
     q: str = Query("", max_length=200, pattern=r"^[^\x00]*$"),
     sort: vendors.Sort = "amount",
     amount: vendors.AmountFilter = "any",
@@ -93,11 +94,14 @@ def vendor_ranking(
     offset: int = Query(0, ge=0, le=2147483647),
     db: Session = Depends(get_db),
 ):
+    if all_years and year is not None:
+        raise HTTPException(422, "Choose a single filing year or all years")
     return {
         "data": vendors.ranking(
             db,
             category=category,
             year=year,
+            all_years=all_years,
             q=q,
             sort=sort,
             amount=amount,
@@ -139,12 +143,29 @@ def vendor_names(
 @router.get("/investigations/unclear-payees")
 def unclear_payees(
     category: vendors.Category,
-    year: int = Query(ge=1900, le=2200),
+    year: int | None = Query(None, ge=1900, le=2200),
+    all_years: bool = False,
+    service: kinds.Service | None = None,
+    payer: str | None = Query(None, min_length=1, max_length=20, pattern=r"^[^\x00]+$"),
+    house: bool = False,
     payment_type: str | None = Query(None, max_length=200),
     offset: int = Query(0, ge=0, le=2147483647),
     db: Session = Depends(get_db),
 ):
-    return {"data": vendors.unclear(db, category, year, payment_type, offset)}
+    if all_years != (year is None):
+        raise HTTPException(422, "Choose a single filing year or all years")
+    return {
+        "data": vendors.unclear(
+            db,
+            category,
+            year,
+            payment_type,
+            offset,
+            service=service,
+            payer=payer,
+            house=house,
+        )
+    }
 
 
 @router.get("/investigations/vendor-services")
@@ -175,8 +196,8 @@ def vendor_payments(
     offset: int = Query(0, ge=0, le=2147483647),
     db: Session = Depends(get_db),
 ):
-    if all_years and (year is not None or not vendor):
-        raise HTTPException(422, "Choose one filed vendor name for all filing years")
+    if all_years and year is not None:
+        raise HTTPException(422, "Choose a single filing year or all years")
     return {
         "data": research.read(
             db,
@@ -258,6 +279,7 @@ def out_of_state_campaigns(
 
 @router.get("/investigations/approved-spending")
 def approved_spending(
+    all_years: bool = False,
     year: int | None = Query(None, ge=1990, le=2200),
     payer: str | None = Query(None, pattern=r"^\d{1,20}$"),
     candidate: str | None = Query(None, pattern=r"^\d{1,20}$"),
@@ -279,6 +301,7 @@ def approved_spending(
         "data": lookup(
             db,
             year=year,
+            all_years=all_years,
             payer=payer,
             candidate=candidate,
             vendor=vendor,

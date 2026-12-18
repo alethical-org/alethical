@@ -13,6 +13,7 @@ import { numericText, useDetailsStyles } from './detailsStyles';
 import { moneyDetailsCopy as copy } from '../../lib/campaignMoneyDetailsCopy';
 import { yearFilterButtonStyle, yearFilterLabelStyle } from '../../theme/yearFilters';
 import { MoneyDetailsReadError } from '../../data/moneyDetailsReadError';
+import type { CampaignMoneyYearFilter } from '../../lib/campaignMoneyYears';
 import { PaymentRecheckNotice } from './PaymentRecheckNotice';
 
 type Slice = ContributionChart['slices'][number];
@@ -31,7 +32,7 @@ export function CommitteeMixHistory({
   committeeName: string;
   year: number;
   releaseId?: string;
-  onSelectYear: (year: number) => void;
+  onSelectYear: (year: CampaignMoneyYearFilter) => void;
   onRefresh?: () => void;
 }) {
   const details = useCampaignMoneyDetails(registrationNumber, year);
@@ -108,7 +109,7 @@ function MixHistory({
 }: {
   charts: { year: number; chart: ContributionChart }[];
   year: number;
-  onSelectYear: (year: number) => void;
+  onSelectYear: (year: CampaignMoneyYearFilter) => void;
   recheckFailed: boolean;
   retrying: boolean;
   onRetry: () => void;
@@ -141,6 +142,17 @@ function MixHistory({
           onRetry={onRetry}
         />
       )}
+      <View style={styles.row}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="All years of campaign money"
+          aria-pressed={false}
+          onPress={() => onSelectYear('all')}
+          style={(state) => yearFilterButtonStyle(styles.year, false, state)}
+        >
+          <Text style={yearFilterLabelStyle(s.controlText, false)}>All years</Text>
+        </Pressable>
+      </View>
       {hiddenCount > 0 && (
         <Pressable
           accessibilityRole="button"

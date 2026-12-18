@@ -15,7 +15,7 @@ import { useAddressState } from '../ui/addressState';
 import { Refused } from '../ui/controls';
 import { formatDay, formatMoney } from '../ui/money';
 import { ResearchAreaHeader, useAreaSearch } from './ResearchAreaHeader';
-import { researchOverview, ResearchOverview } from './ResearchOverview';
+import { lobbyingOverview, researchOverview, ResearchOverview } from './ResearchOverview';
 import './lobbyingDirectory.css';
 
 type Year = {
@@ -118,7 +118,7 @@ export function LobbyingDirectory() {
   const [draft, update, apply] = useLiveSearch(state.q, here, (q) => set({ q, offset: '' }));
   const change = (patch: Partial<typeof state>) => set({ q: draft.trim(), offset: '', ...patch });
   const offset = /^\d{1,9}$/.test(state.offset) ? Number(state.offset) : 0;
-  const allSpending = associations && state.year === 'all';
+  const allSpending = !people && state.year === 'all';
   const selectedYear = allSpending
     ? 'all'
     : /^(?:(?:19|20)\d{2}|2100)$/.test(state.year) &&
@@ -138,13 +138,14 @@ export function LobbyingDirectory() {
     : state.reporting_status;
   const status =
     requestedStatus === 'reported' || requestedStatus === 'missing' ? requestedStatus : '';
-  const yearsRead = useRead<{ findings: Year[]; state: string }>(
-    overview ? apiPath(base, { tab: 'overview', limit: 100 }) : null,
-    {
-      sharePending: true,
-      acceptData: (value) => value.state !== 'unavailable' && Array.isArray(value.findings),
-    },
-  );
+  const yearsRead = useRead<{
+    findings: Year[];
+    state: string;
+    lobbying_all_years?: Year['fields'];
+  }>(overview ? apiPath(base, { tab: 'overview', limit: 100 }) : null, {
+    sharePending: true,
+    acceptData: (value) => value.state !== 'unavailable' && Array.isArray(value.findings),
+  });
   const years = (yearsRead.failed ? [] : (yearsRead.data?.findings ?? []))
     .filter((r) => /^\d{4}$/.test(r.title))
     .sort((a, b) => b.title.localeCompare(a.title));
@@ -181,7 +182,13 @@ export function LobbyingDirectory() {
   const choices = read.updating && sameView ? read.data : data;
   const year = selectedYear || (associations ? choices?.year?.toString() : years[0]?.title) || '';
   const chosen = years.find((y) => y.title === year);
-  const summary = overview && chosen ? researchOverview('lobbying', [chosen], true) : null;
+  const combined = !yearsRead.failed && yearsRead.data?.lobbying_all_years;
+  const summary =
+    overview && allSpending && combined
+      ? lobbyingOverview('all', combined)
+      : overview && chosen
+        ? researchOverview('lobbying', [chosen], true)
+        : null;
   const available = people ? choices?.finance?.available_years : choices?.source_years;
   const notice = !overview && data && periodNotice(people, state.year, selectedYear, available);
   const badSort = !overview && state.sort && state.sort !== 'most' && state.sort !== sort;
@@ -216,7 +223,7 @@ export function LobbyingDirectory() {
         ) : (
           !year && <option value="">Latest available</option>
         )}
-        {associations && <option value="all">All years</option>}
+        {!people && <option value="all">All years</option>}
         {[...new Set([...yearList, allSpending ? '' : year])]
           .filter(Boolean)
           .sort()
@@ -539,7 +546,13 @@ export function LobbyingDirectory() {
             ) : summary ? (
               <ResearchOverview summary={summary} from={here} />
             ) : (
-              !yearsRead.failed && <p>No spending report held for this year</p>
+              !yearsRead.failed && (
+                <p>
+                  {allSpending
+                    ? 'Combined spending counts unavailable'
+                    : 'No spending report held for this year'}
+                </p>
+              )
             )}
             <details className="lb-browse">
               <summary>Browse reporting years and sources</summary>
@@ -567,7 +580,7 @@ export function LobbyingDirectory() {
               ? 'Personal gifts follow the filing year. Refunds count once. Partial amounts include only documented payments when the full total cannot be verified.'
               : associations
                 ? 'Campaign totals include only years with verified account ownership. Affiliated PACs appear separately.'
-                : 'Registration counts reflect the published roster. Spending covers the selected year. A missing report does not mean zero spending.'}
+                : 'Registration counts reflect the published roster. All years counts each organization with reported spending once. A missing report does not mean zero spending.'}
           </p>
           {canUseWorkspace && (
             <Link to={withFrom(root + '?' + reportSearch.toString(), here)}>

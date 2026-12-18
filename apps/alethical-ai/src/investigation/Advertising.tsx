@@ -15,6 +15,7 @@ import { vendorView } from './vendorLinks';
 import './vendors.css';
 
 type Expense = {
+  year?: number | null;
   number: number;
   payer: string | null;
   registration: string | null;
@@ -61,7 +62,7 @@ function CaseSource({ finding, position }: { finding: Finding; position: string 
 
 function useAdvertisingSelection(
   registration: string,
-  year: number | undefined,
+  year: number | 'all' | undefined,
   group: string,
   sourceVersion: string | undefined,
   title: string,
@@ -116,10 +117,12 @@ const expenseLists: Record<string, string> = {
 function AdvertisingRows({
   registration,
   year,
+  allYears,
   direction,
 }: {
   registration: string;
   year?: number;
+  allYears: boolean;
   direction: string;
 }) {
   const location = useLocation(),
@@ -128,7 +131,8 @@ function AdvertisingRows({
   const d = useRead<Page>(
     apiPath(['finance', 'media-buys', 'advertising'], {
       registration,
-      year,
+      year: allYears ? undefined : year,
+      all_years: allYears ? 'true' : undefined,
       direction,
       ...page,
     }),
@@ -136,12 +140,15 @@ function AdvertisingRows({
   );
   const selection = useAdvertisingSelection(
     registration,
-    year ?? d.data?.year ?? undefined,
+    allYears ? 'all' : (year ?? d.data?.year ?? undefined),
     direction,
     d.data?.version,
     expenseLists[direction],
   );
-  if (d.failed)
+  if (
+    d.failed ||
+    (d.data && (allYears ? d.data.year !== null : year !== undefined && d.data.year !== year))
+  )
     return (
       <p role="alert">
         Couldn’t load advertising records{' '}
@@ -152,7 +159,8 @@ function AdvertisingRows({
     );
   if (!d.data) return <p role="status">Loading advertising records…</p>;
   const data = d.data;
-  if (data.state === 'unavailable') return <p>No source file held for {year ?? 'this year'}</p>;
+  if (data.state === 'unavailable')
+    return <p>No source file held{allYears ? '' : ' for ' + (year ?? 'this year')}</p>;
   if (!data.rows.length)
     return (
       <p>
@@ -163,7 +171,8 @@ function AdvertisingRows({
   return (
     <>
       <p className="vj-amount">
-        <strong>{money(data.amount)}</strong> · {data.records} advertising expenses in {data.year}
+        <strong>{money(data.amount)}</strong> · {data.records} advertising expenses{' '}
+        {allYears ? 'across all years' : 'in ' + data.year}
       </p>
       {data.file && selection.actions}
       <ul className="vj-rows">
@@ -181,7 +190,7 @@ function AdvertisingRows({
                     to={vendorView(
                       {
                         vendor: r.payee,
-                        year: data.year ?? undefined,
+                        year: r.year ?? data.year ?? undefined,
                         category: direction === 'committee' ? 'expenditures' : 'independent',
                       },
                       here,
@@ -197,6 +206,7 @@ function AdvertisingRows({
             </div>
             <p>
               {r.payer ?? 'Payer unavailable'} · {formatDay(r.date) ?? 'Date unavailable'}
+              {allYears && (r.year ? ' · Filing year ' + r.year : ' · Filing year unavailable')}
             </p>
             <p>{r.purpose ?? 'Purpose unavailable'}</p>
             {direction !== 'committee' && (
@@ -279,8 +289,10 @@ function AdvertisingRows({
 export function CommitteeAdvertising({
   registration,
   year,
+  allYears = false,
 }: {
   registration: string;
+  allYears?: boolean;
   year?: number;
 }) {
   const location = useLocation(),
@@ -317,7 +329,7 @@ export function CommitteeAdvertising({
         </details>
         <p>
           Committee #{registration}
-          {year ? ' · ' + year : ''}
+          {allYears ? ' · All years' : year ? ' · ' + year : ''}
         </p>
         <label>
           Advertising records
@@ -330,16 +342,17 @@ export function CommitteeAdvertising({
           </select>
         </label>
         <AdvertisingRows
-          key={[registration, year, direction].join('/')}
+          key={[registration, allYears ? 'all' : year, direction].join('/')}
+          allYears={allYears}
           registration={registration}
           year={year}
           direction={direction}
         />
       </section>
-      {registration === '19287' && year === 2026 && (
-        <AdvertisingDocuments registration={registration} year={year} here={here} />
+      {registration === '19287' && (allYears || year === 2026) && (
+        <AdvertisingDocuments registration={registration} year={2026} here={here} />
       )}
-      {registration === '41047' && year === 2022 && (
+      {registration === '41047' && (allYears || year === 2022) && (
         <Link to={withFrom(investigate('Pro Jobs Majority'), here)}>
           View Pro Jobs Majority’s original spending report
         </Link>

@@ -115,6 +115,7 @@ class ResearchScope(BaseModel):
     tab: str = ""
     q: str = Field("", max_length=200, pattern="^[^\\x00]*$")
     year: int | None = Field(None, ge=1900, le=2100)
+    all_years: bool = Field(False, exclude_if=lambda enabled: not enabled)
     session: str = Field(
         "", pattern=r"^(?:[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12})?$"
     )
@@ -296,6 +297,8 @@ def check(scope: ResearchScope) -> ResearchScope:
         or tab not in {"expenditures", "payments"}
     ):
         raise HTTPException(422, "This payer filter is unavailable here")
+    if scope.all_years and (scope.topic != "media-buys" or scope.year is not None):
+        raise HTTPException(422, "Choose All years or one FCC file year")
     if scope.doctype not in {"all", "orders"} or (
         (scope.pdf_only or scope.doctype != "all")
         and (scope.topic, tab) != ("media-buys", "all-filings")
@@ -964,6 +967,23 @@ def _lobby(db, s):
             represented_ids = select(cast(a.entity_id, String)).where(
                 a.snapshot_id == pair.lobbyist_snapshot_id
             )
+            with_spending = func.count(func.distinct(e.entity_id)).filter(
+                e.entity_id.in_(represented_ids),
+                or_(
+                    *(
+                        getattr(e, column).is_not(None)
+                        for column in lobbying.MONEY_COLUMNS
+                    )
+                ),
+            )
+            # A principal may appear in several report years. Count it once
+            # over the same snapshot, independently of the annual groups.
+            all_years = (
+                select(with_spending)
+                .where(e.snapshot_id == pair.expenditure_snapshot_id)
+                .correlate(None)
+                .scalar_subquery()
+            )
             stmt = (
                 select(
                     *_columns(
@@ -978,17 +998,8 @@ def _lobby(db, s):
                         )
                         .where(a.snapshot_id == pair.lobbyist_snapshot_id)
                         .scalar_subquery(),
-                        represented_with_spending=func.count(
-                            func.distinct(e.entity_id)
-                        ).filter(
-                            e.entity_id.in_(represented_ids),
-                            or_(
-                                *(
-                                    getattr(e, column).is_not(None)
-                                    for column in lobbying.MONEY_COLUMNS
-                                )
-                            ),
-                        ),
+                        represented_with_spending=with_spending,
+                        _all_years_with_spending=all_years,
                         _register_source=literal(pair.lobbyist_source_url),
                         reporting_organizations=func.count(func.distinct(e.entity_id)),
                         reported_spending=_safe_sum(e.total_spent),
@@ -2115,7 +2126,7 @@ def _fcc_finding(s, ready, row, ident):
     elif s.tab == "advertisers":
         finding["qualifications"] = ["Folder name as printed · Not checked"]
         finding["path"] = "/research/media-buys?" + urlencode(
-            {"tab": "all-filings", "q": row["label"], "year": s.year}
+            {"tab": "all-filings", "q": row["label"], "year": row.get("year", s.year)}
         )
     elif row.get("minnesota_station"):
         finding["path"] = "/media-buys/stations/" + quote(
@@ -2169,7 +2180,7 @@ def _fcc(db, s, *, limit, offset, version, ids, freeze, checking_saved=False):
             s, None, [], None, ["The FCC index is unavailable"], offset, "unavailable"
         )
     _pin(ready.release_id, version)
-    if s.year is None:
+    if s.year is None and not s.all_years:
         # Match the existing national reader's opening year and freeze it with the query.
         s = s.model_copy(update={"year": int(ready.meta["index_through"][:4])})
 
@@ -2179,7 +2190,7 @@ def _fcc(db, s, *, limit, offset, version, ids, freeze, checking_saved=False):
                 ready,
                 include_hash=True,
                 q=s.q,
-                year=s.year,
+                year="all" if s.all_years else s.year,
                 doctype=s.doctype,
                 pdf_only=s.pdf_only,
                 sort=s.sort or "date",
@@ -2188,7 +2199,7 @@ def _fcc(db, s, *, limit, offset, version, ids, freeze, checking_saved=False):
             _fcc_page_evidence(ready, page_data["rows"])
             return page_data
         reader = fcc.advertisers if s.tab == "advertisers" else fcc.outlets
-        return reader(ready, q=s.q, year=s.year, page=page)
+        return reader(ready, q=s.q, year="all" if s.all_years else s.year, page=page)
 
     prefix = f"{s.topic}:{s.tab}:"
     first_page = offset // fcc.PAGE_SIZE + 1
@@ -2486,6 +2497,14 @@ def read(
     if not freeze and wanted is None and src.donor_gifts is not None:
         page["recipients"] = _donor_recipients(db, src.donor_gifts)
         page["giving_years"] = list(db.scalars(src.giving_years))
+    if not freeze and not s.year and rows and "_all_years_with_spending" in rows[0]:
+        # Keep cross-year totals out of individual annual findings and exports.
+        first = rows[0]
+        page["lobbying_all_years"] = {
+            "registered_lobbyists": first["registered_lobbyists"],
+            "represented_organizations": first["represented_organizations"],
+            "represented_with_spending": first["_all_years_with_spending"],
+        }
     if not freeze and (s.topic, s.tab) == ("lobbying", "clients-and-organizations"):
         page["client_filters"] = lobbying.classification_options()
     if s.session:
@@ -2517,79 +2536,30 @@ def resolve_findings(db, scope, source_version, ids: Sequence[str] | None = None
 
 def _fcc_stream_rows(connection, s):
     """Walk the published, immutable SQLite indexes in exactly the native list order."""
-    year = int(s.year)
+    from itertools import batched
+
+    year = "all" if s.all_years else s.year
     if s.tab == "all-filings":
-        span = connection.execute(
-            "SELECT first_id, last_id FROM years WHERE year=?", (year,)
-        ).fetchone()
-        if span is None:
-            return
-        where = ["f.id BETWEEN ? AND ?"]
-        args = list(span)
-        words = fcc.filing_expression(s.q, year)
-        if words:
-            # The numeric year must exist in the file itself before naming its FTS table.
-            table = f"filings_fts_{year}"
-            where.append(f"f.id IN (SELECT rowid FROM {table} WHERE {table} MATCH ?)")
-            args.append(words)
-        if s.doctype == "orders":
-            where.append("f.orderish=1")
-        if s.pdf_only:
-            where.append("f.pdf=1")
-        query = f"SELECT {fcc.FILING_FIELDS}, f.manager, f.saved_on FROM {fcc.ROW_SOURCE} WHERE {' AND '.join(where)} ORDER BY f.{'name_rank' if s.sort == 'name' else 'id'}"
-        for row in connection.execute(query, args):
-            yield {
-                **fcc._filing_row(row, include_hash=True),
-                "saved_on": row["saved_on"],
-                "_publisher_url": _fcc_original_url(row["manager"]),
-            }
+        ids, _ = fcc.filing_ids(
+            connection,
+            year=year,
+            q=s.q,
+            doctype=s.doctype,
+            pdf_only=s.pdf_only,
+            sort=s.sort,
+        )
+        fields = f"{fcc.FILING_FIELDS}, f.manager, f.saved_on"
+        for batch in batched(ids, 250):
+            for row in fcc._rows_by_id(connection, list(batch), fields):
+                yield {
+                    **fcc._filing_row(row, include_hash=True),
+                    "saved_on": row["saved_on"],
+                    "_publisher_url": _fcc_original_url(row["manager"]),
+                }
         return
-    expression = fcc.match_expression(s.q)
-    args = [year]
-    if s.tab == "advertisers":
-        where = "d.year=?"
-        if expression:
-            where += (
-                " AND d.id IN (SELECT rowid FROM folders_fts WHERE folders_fts MATCH ?)"
-            )
-            args.append(expression)
-        query = (
-            "SELECT d.id,d.label,d.path,d.filings,d.with_pdf,o.name AS station,o.service FROM folders d "
-            f"JOIN outlets o ON o.id=d.outlet_id WHERE {where} ORDER BY d.label COLLATE NOCASE,d.id"
-        )
-        for row in connection.execute(query, args):
-            yield dict(
-                key=f"folder-{row['id']}",
-                label=row["label"],
-                folder=row["path"],
-                station=row["station"],
-                service=fcc.SERVICE_LABEL.get(row["service"], row["service"]),
-                filings=row["filings"],
-                with_pdf=row["with_pdf"],
-            )
-        return
-    where = ""
-    if expression:
-        where = (
-            "WHERE o.id IN (SELECT rowid FROM outlets_fts WHERE outlets_fts MATCH ?)"
-        )
-        args.append(expression)
-    query = (
-        "SELECT o.id,o.name,o.service,o.ident,o.place,o.years,o.mn_station,y.filings,y.with_pdf FROM outlets o "
-        f"LEFT JOIN outlet_years y ON y.outlet_id=o.id AND y.year=? {where} ORDER BY o.name COLLATE NOCASE,o.id"
-    )
-    for row in connection.execute(query, args):
-        yield dict(
-            key=f"outlet-{row['id']}",
-            name=row["name"],
-            service=fcc.SERVICE_LABEL.get(row["service"], row["service"]),
-            ident=row["ident"],
-            place=row["place"],
-            years=[int(y) for y in row["years"].split(",") if y],
-            filings=row["filings"] or 0,
-            with_pdf=row["with_pdf"] or 0,
-            minnesota_station=row["mn_station"],
-        )
+    reader = fcc.advertiser_rows if s.tab == "advertisers" else fcc.outlet_rows
+    rows, _ = reader(connection, q=s.q, year=year)
+    yield from rows
 
 
 def iter_snapshot_pages(db, scope, source_version, page_size=250, *, on_gaps=None):
@@ -2619,7 +2589,7 @@ def iter_snapshot_pages(db, scope, source_version, page_size=250, *, on_gaps=Non
                 409, "The named FCC search file is unavailable"
             ) from exc
         _pin(ready.release_id, source_version)
-        if s.year is None:
+        if s.year is None and not s.all_years:
             s = s.model_copy(update={"year": int(ready.meta["index_through"][:4])})
         try:
             connection = fcc._open(ready.path)

@@ -193,6 +193,18 @@ describe('results Share controls', () => {
     noShare();
   });
 
+  it('keeps all filing years in the shared committee payments address', () => {
+    draw(
+      <CommitteePaymentsScreen
+        {...props('CommitteePayments', { slug: '1234', tab: 'spent', year: 'all' })}
+      />,
+    );
+    const link = new URL(share().url);
+    expect(link.searchParams.get('year')).toBe('all');
+    expect(link.searchParams.get('tab')).toBe('spent');
+    expect(share().description).toContain('all filing years');
+  });
+
   it('shares a known committee number with its tab and resolved year', () => {
     draw(
       <CommitteePaymentsScreen

@@ -688,6 +688,22 @@ describe('one committee shares the donation browser', () => {
     expect(tab('Committees & Funds')?.getAttribute('aria-selected')).toBe('true');
   });
 
+  it('restores All years in the address without losing donor choices', async () => {
+    params = { ...params, category: 'committees', sort: 'smallest' };
+    await render();
+    click(button('All years'));
+    expect(params).toMatchObject({ year: 'all', category: 'committees', sort: 'smallest' });
+    expect(paramsFromAddress(window.location.pathname + window.location.search)).toMatchObject({
+      year: 'all',
+    });
+    expect(button('All years')?.getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelector('[aria-label="Filing year 2015"]')).not.toBeNull();
+    expect(host.querySelector('[aria-label="Filing year 2025"]')).not.toBeNull();
+    click(button('2025'));
+    await render();
+    expect(host.querySelector('[aria-label="Filing year 2015"]')).toBeNull();
+    expect(params).toMatchObject({ year: '2025', category: 'committees', sort: 'smallest' });
+  });
   it('keeps legacy Expenditures through section and year controls, while explicit choices override the legacy address', async () => {
     params.tab = 'spent';
     await render();

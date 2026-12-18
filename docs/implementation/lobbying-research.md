@@ -18,6 +18,13 @@ These signed-in reads use the existing finance access checks. All paths below st
 
 Use the selected reporting year in place of 2024. The register describes the published roster at its observation date. A year narrows financial records only. Previous observations do not establish start or termination dates.
 
+The signed-in Overview defaults to the latest spending year. The unfiltered
+`?tab=overview` response includes `lobbying_all_years` beside annual findings.
+Choosing **All years** uses the same roster and counts each represented organization
+once if it reports any spending field, including zero. The association cards open
+`year=all` with the same filters. Registered lobbyists opens all filing years.
+Annual source links retain their specific year.
+
 Directory reads accept q, limit and offset. Name is the default sort. Match name fragments in either order. Overview counts matching names in the same query as the visible rows, with a separate count for an empty later page. Use sort=contributions for people or associations and sort=spending for associations. Association filters include client_type, industry and reporting_status (reported or missing). Keep the query, filters, sort and page in the browser history entry. Restore scroll position after the directory rows render.
 
 Personal contribution rankings cover filing years from 2015. Current-year records are marked partial. Totals require a matching filing comparison or donor-specific proof. Omit year for the entire range. The existing proof checks apply before ranking and pagination. A receipt links to a committee by registration, filing year, release and record number. Use transaction_api to locate the payment group. The annual filing link identifies the effective year-end report when unambiguous. A blank total, an absent record and an explicit zero have different meanings.

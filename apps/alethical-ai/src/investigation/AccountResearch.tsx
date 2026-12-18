@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { accounts } from './researchSections';
 import { DirectorySaveSearch } from '../workspace/SaveSearch';
 import { useResearchList } from './useResearchList';
@@ -110,12 +111,20 @@ const roleLink = (name?: string, role = 'payee', year?: number) =>
       )
     : undefined;
 
-function AccountResearch({ pcr }: { pcr: boolean }) {
-  const loc = useLocation();
-  const back = returnTarget(loc.search);
+const availableYears = Array.from({ length: currentYear - 2003 }, (_, i) => currentYear - i);
+const yearsPerPage = 3;
+
+function useAccountView(pcr: boolean) {
   const [a, set] = useAddressState({
     tab: 'overview',
     year: '',
+    through: '',
+    pageYear: '',
+    apage: '',
+    aversion: '',
+    afil: '',
+    asort: '',
+    select: '',
     q: '',
     kind: '',
     view: '',
@@ -143,8 +152,7 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
   const tabs = pcr ? refunds : accounts;
   const tab = tabs.some((t) => t[0] === tabRaw) ? tabRaw : 'overview';
   const defaultYear = pcr && tab === 'party-units' ? currentYear - 1 : currentYear;
-  const year = Number(a.year) || defaultYear;
-  const offset = Math.max(0, Number(a.offset) || 0);
+
   const all = a.view === 'all-accounts' && tab === 'overview';
   const isDirectory = all || ['pacs', 'candidate-committees', 'party-units'].includes(tab);
   const kind = a.kind || (tab === 'expenditures' ? 'purchases' : '');
@@ -155,46 +163,64 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
   const approved = tab === 'expenditures' && kind === 'approved';
   const sort = a.sort || (pcr && tab !== 'reported-contributions' ? 'amount' : 'newest');
   const noFilter = pcr && ['overview', 'sources-and-coverage', 'trends'].includes(tab);
-  const path =
-    !pcr && !flows && !approved
-      ? apiPath(['finance', 'investigations', 'account-research'], {
-          tab: all ? 'all-accounts' : tab,
-          year,
-          category: all ? a.account_type : kind || (contributionRows ? 'all' : ''),
-          version: offset ? a.version : undefined,
-          subtype: a.subtype,
-          q: a.q,
-          sort,
-          offset,
-        })
-      : null;
-  const read = useResearchList<AR>(path);
-  const d = read.data;
-  const selectionTab = isDirectory ? 'committees-and-pacs' : tab;
-  const selection = useAccountSelection(
-    'campaign-finance',
-    selectionTab,
-    d?.report_version || d?.source_version,
-    year,
-    {
-      category: isDirectory ? (all ? a.account_type : tab) : kind || 'all',
-      subtype: isDirectory ? a.subtype : '',
-      query: a.q,
-      sort: !isDirectory && sort === 'amount' ? sort : undefined,
-      total: d?.total ?? null,
-    },
-  );
-  const goPage = (n: number, version?: string) =>
-    set(
-      {
-        offset: n ? String(n) : '',
-        version: n ? version || d?.source_version || '' : '',
-      },
-      { replace: false },
-    );
-  const clear = {
+  return {
+    a,
+    set,
+    pcr,
+    tab,
+    tabs,
+    defaultYear,
+    all,
+    isDirectory,
+    kind,
+    contributionRows,
+    flows,
+    approved,
+    sort,
+    noFilter,
+  };
+}
+type View = ReturnType<typeof useAccountView>;
+
+function AccountResearch({ pcr }: { pcr: boolean }) {
+  const loc = useLocation();
+  const back = returnTarget(loc.search);
+  const view = useAccountView(pcr);
+  const {
+    a,
+    set,
+    tab,
+    tabs,
+    defaultYear,
+    all,
+    isDirectory,
+    kind,
+    contributionRows,
+    flows,
+    approved,
+    sort,
+    noFilter,
+  } = view;
+  const allYears = !noFilter && a.year === 'all';
+  const year = Number(a.year) || defaultYear;
+  const start = Math.max(0, availableYears.indexOf(Number(a.through)));
+  const page = availableYears.slice(start, start + yearsPerPage);
+  const resetPage = {
     offset: '',
     version: '',
+    pageYear: '',
+    select: '',
+    apage: '',
+    aversion: '',
+    afil: '',
+    asort: a.asort === 'amount' ? 'amount' : '',
+  };
+  function changeYears(index: number) {
+    set({ ...resetPage, through: index ? String(availableYears[index]) : '' }, { replace: false });
+  }
+  const clear = {
+    ...resetPage,
+    through: '',
     q: '',
     kind: '',
     view: '',
@@ -212,7 +238,9 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
     set({ ...clear, q: areaSearch.query(), tab, kind: k }, { replace: false });
   const filters: { label: string; remove: Partial<typeof a> }[] = [];
   const yearLabel = pcr ? 'Program year' : 'Filing year';
-  if (year !== defaultYear) filters.push({ label: yearLabel + ' ' + year, remove: { year: '' } });
+  if (allYears) filters.push({ label: 'All years', remove: { year: '', through: '' } });
+  else if (!noFilter && year !== defaultYear)
+    filters.push({ label: yearLabel + ' ' + year, remove: { year: '' } });
   if (all && a.account_type) {
     const name = accounts.find(([key]) => key === a.account_type)?.[1] ?? a.account_type;
     filters.push({ label: 'Account type: ' + name, remove: { account_type: '', subtype: '' } });
@@ -240,7 +268,7 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
       });
   }
   function removeFilters(selected: typeof filters) {
-    const changes: Partial<typeof a> = { q: areaSearch.query(), offset: '', version: '' };
+    const changes: Partial<typeof a> = { q: areaSearch.query(), ...resetPage };
     for (const filter of selected) Object.assign(changes, filter.remove);
     set(changes);
   }
@@ -250,16 +278,9 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
         .filter(Boolean)
         .join(' · ')}
       eligible={!!(a.q.trim() || filters.length || a.sort || a.st || a.camp || a.filer)}
-      defaults={{ year: String(year) }}
+      defaults={{ year: allYears ? 'all' : String(year) }}
     />
   );
-  const keys = Object.keys(incoming);
-  const summaryLink = (id: string) =>
-    id === 'between'
-      ? link('contributions', year, 'between')
-      : id === 'contributions'
-        ? link('contributions', year, 'all')
-        : link('expenditures', year, id);
   return (
     <main id="main" className="f-page inv-research-topic" onInputCapture={areaSearch.capture}>
       <div className="inv-content">
@@ -281,7 +302,7 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
         />
         {!noFilter && (
           <>
-            {year === defaultYear && (
+            {!allYears && year === defaultYear && (
               <p className="acct-scope">
                 {yearLabel} {year}
               </p>
@@ -301,7 +322,7 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                           : 'Search by payee or committee'
                   }
                   q={a.q}
-                  apply={(q) => set({ q, offset: '' })}
+                  apply={(q) => set({ ...resetPage, q, through: '' })}
                 />
               )}
               <ResearchFilterPanel
@@ -309,12 +330,14 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
               >
                 <label>
                   {pcr ? 'Program year' : 'Filing year'}
-                  <select value={year} onChange={(e) => set({ year: e.target.value, offset: '' })}>
-                    {Array.from({ length: currentYear - 2003 }, (_, i) => currentYear - i).map(
-                      (y) => (
-                        <option key={y}>{y}</option>
-                      ),
-                    )}
+                  <select
+                    value={allYears ? 'all' : year}
+                    onChange={(e) => set({ ...resetPage, year: e.target.value, through: '' })}
+                  >
+                    <option value="all">All years</option>
+                    {availableYears.map((y) => (
+                      <option key={y}>{y}</option>
+                    ))}
                   </select>
                 </label>
                 {!pcr && all && (
@@ -323,7 +346,12 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                     <select
                       value={a.account_type}
                       onChange={(e) =>
-                        set({ account_type: e.target.value, subtype: '', offset: '', version: '' })
+                        set({
+                          ...resetPage,
+                          through: '',
+                          account_type: e.target.value,
+                          subtype: '',
+                        })
                       }
                     >
                       <option value="">All account types</option>
@@ -340,7 +368,7 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                     Committee or fund type
                     <select
                       value={a.subtype}
-                      onChange={(e) => set({ subtype: e.target.value, offset: '' })}
+                      onChange={(e) => set({ ...resetPage, through: '', subtype: e.target.value })}
                     >
                       <option value="">All types</option>
                       {Object.entries(subs).map(([v, l]) => (
@@ -399,7 +427,7 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
                     Sort by
                     <select
                       value={sort}
-                      onChange={(e) => set({ sort: e.target.value, offset: '' })}
+                      onChange={(e) => set({ ...resetPage, through: '', sort: e.target.value })}
                     >
                       {pcr && tab !== 'reported-contributions' ? (
                         <option value="name">Name A–Z</option>
@@ -428,368 +456,463 @@ function AccountResearch({ pcr }: { pcr: boolean }) {
             )}
           </>
         )}
-        {(pcr || approved || flows) && saveSearch}
-        {pcr ? (
-          <PcrRecords
-            version={a.version}
-            tab={tab}
-            year={year}
-            q={a.q}
-            sort={sort}
-            offset={offset}
-            onPage={goPage}
-          />
+        {(allYears || pcr || approved || flows) && saveSearch}
+        {tab === 'contributions' && kind && (
+          <button type="button" onClick={() => category('')}>
+            Back to contributions by who gave
+          </button>
+        )}
+        {approved ? (
+          <ApprovedPurchases year={allYears ? undefined : year} allYears={allYears} />
+        ) : allYears ? (
+          <>
+            <p className="acct-scope">
+              All years · {page[0]}–{page[page.length - 1]} shown. Results grouped and sorted within
+              each year.
+            </p>
+            <nav aria-label="Browse years" className="acct-nav">
+              {start > 0 && (
+                <button onClick={() => changeYears(Math.max(0, start - yearsPerPage))}>
+                  Newer years
+                </button>
+              )}
+              {start + yearsPerPage < availableYears.length && (
+                <button onClick={() => changeYears(start + yearsPerPage)}>Earlier years</button>
+              )}
+            </nav>
+            {page.map((y) => (
+              <section className="acct-section" aria-label={yearLabel + ' ' + y} key={y}>
+                <h2>
+                  {yearLabel} {y}
+                </h2>
+                <AccountYear view={view} year={y} grouped />
+              </section>
+            ))}
+            {!pcr && tab === 'overview' && !all && <SectionFollowing role="committee" />}
+          </>
         ) : (
-          <section className="acct-section">
-            {tab === 'contributions' && kind && (
-              <button type="button" onClick={() => category('')}>
-                Back to contributions by who gave
-              </button>
-            )}
-            {approved ? (
-              <ApprovedPurchases year={year} />
-            ) : flows ? (
-              <AccountFlows
-                year={year}
-                between={kind === 'between'}
-                q={a.q}
-                offset={offset}
-                onPage={goPage}
-              />
-            ) : (
-              <>
-                <ReadStatus
-                  failed={read.failed}
-                  loaded={!!d}
-                  retry={() => (offset ? goPage(0) : read.retry())}
-                />
-                <PreviousSearch query={read.retainedQuery} />
-                <div
-                  inert={read.retainedQuery !== null}
-                  aria-hidden={read.retainedQuery !== null || undefined}
-                >
-                  {d && tab === 'overview' && !all && (
-                    <>
-                      <div className="acct-overview-grid">
-                        <article className="acct-register-card">
-                          <RecordLink to={link('overview', year, '', 'all-accounts')}>
-                            <span>Registered accounts</span>
-                            <strong className="f-dest">
-                              <WithArrow>
-                                {d.accounts &&
-                                accounts.slice(1, 4).every(([key]) => d.accounts?.[key] != null)
-                                  ? accounts
-                                      .slice(1, 4)
-                                      .reduce((sum, [key]) => sum + d.accounts![key]!, 0)
-                                      .toLocaleString('en-US')
-                                  : 'Not held'}
-                              </WithArrow>
-                            </strong>
-                          </RecordLink>
-                          <ul>
-                            {accounts.slice(1, 4).map(([key, name]) => (
-                              <li key={key}>
-                                <RecordLink to={link(key, year)}>
-                                  {name}
-                                  <strong>
-                                    {d.accounts?.[key]?.toLocaleString('en-US') ?? 'Not held'}
-                                  </strong>
-                                </RecordLink>
-                              </li>
-                            ))}
-                          </ul>
-                        </article>
-                        {Object.entries({
-                          contributions: 'Itemized contributions',
-                          between: 'Contributions between committees',
-                          'all-expenses': 'Expenditure file',
-                          purchases: 'Payments for goods or services',
-                          independent: 'Independent expenditures',
-                        }).map(([key, label]) => {
-                          const m = d.metrics?.[key];
-                          const amount = m?.records
-                            ? usd(m.amount)
-                            : m
-                              ? 'No matching records'
-                              : 'Not held';
-                          return (
-                            <RecordLink key={key} to={summaryLink(key)}>
-                              <span>{label}</span>
-                              <strong className="f-dest">
-                                <WithArrow>{amount}</WithArrow>
-                              </strong>
-                              {m && (
-                                <small>
-                                  {m.records.toLocaleString('en-US')}{' '}
-                                  {key === 'between' ? 'confirmed transfers' : 'filed records'}
-                                  {m.missing ? ' · ' + m.missing + ' amounts missing' : ''}
-                                </small>
-                              )}
-                            </RecordLink>
-                          );
-                        })}
-                      </div>
-                      <SectionFollowing role="committee" />
-                      <section className="inv-topic-about" aria-label="About these records">
-                        <h2>About these records</h2>
-                        <ul>
-                          <li>
-                            Itemized records are the rows held from the Board’s files. Each
-                            committee’s official report figures open from its profile.
-                          </li>
-                          <li>
-                            Independent expenditures are reported by the spender and stay separate
-                            from a campaign’s own spending.
-                          </li>
-                        </ul>
-                      </section>
-                      {d.sources?.length ? (
-                        <SourcesAndUpdates>
-                          <ul>
-                            {d.sources.map((source) => (
-                              <li key={source.name}>
-                                <FiledSource url={source.url}>{source.name}</FiledSource>
-                              </li>
-                            ))}
-                          </ul>
-                        </SourcesAndUpdates>
-                      ) : null}
-                    </>
-                  )}
-                  {d && isDirectory && (
-                    <>
-                      <h2>
-                        {all ? 'All registered accounts' : accounts.find((t) => t[0] === tab)?.[1]}
-                      </h2>
-                      <div className="wk-search-count">
-                        <p>
-                          {d.total?.toLocaleString('en-US') ?? 'No'} registered{' '}
-                          {d.total === 1 ? 'account' : 'accounts'} · {year}
-                        </p>
-                        {saveSearch}
-                      </div>
-                      {d.rows.some((r) => r.registration) && selection.control}
-                      <DataGrid
-                        columns={[
-                          'Name',
-                          'Registration number',
-                          ...(tab === 'pacs' || all ? ['Account type'] : []),
-                          'Registration status',
-                          'Filings',
-                        ]}
-                        rows={d.rows.map((r) => ({
-                          key: r.registration!,
-                          pick: selection.box(
-                            r.registration
-                              ? 'campaign-finance:committees-and-pacs:' + r.registration
-                              : undefined,
-                            r.name || r.registration!,
-                          ),
-                          cells: [
-                            <RecordLink
-                              to={r.registration ? committeePage(r.registration, year) : undefined}
-                            >
-                              {r.name}
-                            </RecordLink>,
-                            r.registration,
-                            ...(tab === 'pacs' || all
-                              ? [
-                                  r.subtype ||
-                                    accounts.find(
-                                      (t) =>
-                                        t[0] ===
-                                        {
-                                          party_unit: 'party-units',
-                                          candidate_committee: 'candidate-committees',
-                                          political_committee_or_fund: 'pacs',
-                                        }[r.kind],
-                                    )?.[1] ||
-                                    'Type not held',
-                                ]
-                              : []),
-                            r.status,
-                            <RecordLink
-                              to={r.registration ? committeePage(r.registration, year) : undefined}
-                            >
-                              {r.filings}
-                            </RecordLink>,
-                          ],
-                        }))}
-                      />
-                    </>
-                  )}
-                  {d && tab === 'contributions' && !contributionRows && (
-                    <>
-                      <div className="wk-search-count">
-                        <h2>By who gave</h2>
-                        {saveSearch}
-                      </div>
-                      <DataGrid
-                        columns={['Contributor type', 'Filed records', 'Itemized amount']}
-                        rows={keys
-                          .map((k) => {
-                            const group = d.groups?.find((g) => g.key === k);
-                            return {
-                              key: k,
-                              cells: [
-                                <RecordLink
-                                  to={
-                                    k === 'individuals' && !a.q
-                                      ? hrefFor(
-                                          'research-topic',
-                                          { topic: 'donors' },
-                                          {
-                                            tab: 'individuals',
-                                            year: String(year),
-                                          },
-                                        )
-                                      : link(tab, year, k, '', a.q)
-                                  }
-                                >
-                                  {incoming[k]}
-                                </RecordLink>,
-                                group?.records.toLocaleString('en-US') ??
-                                  (d.groups ? '0' : 'Not held'),
-                                group ? (
-                                  <>
-                                    {usd(group.amount)}
-                                    {!!group.missing && (
-                                      <small className="inv-filing-context">
-                                        {group.amount != null && 'Known subtotal · '}
-                                        {group.missing} {group.missing === 1 ? 'amount' : 'amounts'}{' '}
-                                        missing
-                                      </small>
-                                    )}
-                                  </>
-                                ) : d.groups ? (
-                                  'No matching records'
-                                ) : (
-                                  'Not held'
-                                ),
-                              ],
-                            };
-                          })
-                          .concat([
-                            {
-                              key: 'between',
-                              cells: [
-                                <RecordLink to={link(tab, year, 'between', '', a.q)}>
-                                  Between committees
-                                </RecordLink>,
-                                '',
-                                '',
-                              ],
-                            },
-                            {
-                              key: 'out',
-                              cells: [
-                                <RecordLink to={link(tab, year, 'out-of-state', '', a.q)}>
-                                  Out-of-state campaigns
-                                </RecordLink>,
-                                '',
-                                '',
-                              ],
-                            },
-                          ])}
-                      />
-                    </>
-                  )}
-                  {d && (tab === 'expenditures' || contributionRows) && (
-                    <>
-                      <h2>
-                        {incoming[kind] ||
-                          outgoing[kind] ||
-                          (tab === 'contributions' ? 'Itemized contributions' : 'Expenditure file')}
-                      </h2>
-                      <div className="wk-search-count">
-                        <p>
-                          {d.total == null
-                            ? 'No source held'
-                            : d.total.toLocaleString('en-US') + ' filed records'}
-                          {d.measure?.amount != null ? ' · ' + usd(d.measure.amount) : ''}
-                          {d.measure?.missing ? ' · ' + d.measure.missing + ' amounts missing' : ''}
-                        </p>
-                        {saveSearch}
-                      </div>
-                      {kind !== 'independent' &&
-                        d.rows.some((r) => r.key != null) &&
-                        selection.control}
-                      <DataGrid
-                        columns={[
-                          'Date',
-                          tab === 'contributions' ? 'Contributor' : 'Paying committee',
-                          tab === 'contributions' ? 'Recipient' : 'Payee as filed',
-                          'Amount',
-                          'Filed details',
-                        ]}
-                        rows={d.rows.map((r) => ({
-                          key: String(r.key),
-                          pick:
-                            kind !== 'independent' &&
-                            selection.box(
-                              r.key != null ? 'campaign-finance:' + tab + ':' + r.key : undefined,
-                              r.payee || r.payer || 'Filed record',
-                            ),
-                          cells: [
-                            day(r.date),
-                            <RecordLink
-                              to={
-                                r.payer_id
-                                  ? committeePage(r.payer_id, year)
-                                  : roleLink(r.payer, 'contributor', year)
-                              }
-                            >
-                              {r.payer || 'Name not reported'}
-                            </RecordLink>,
-                            <RecordLink
-                              to={
-                                r.payee_id
-                                  ? committeePage(r.payee_id, year)
-                                  : roleLink(r.payee, 'payee', year)
-                              }
-                            >
-                              {r.payee || 'Payee not listed'}
-                            </RecordLink>,
-                            usd(r.amount),
-                            <details>
-                              <summary>{r.purpose || 'Purpose unclear in the filing'}</summary>
-                              <p>
-                                {r.kind} · {usd(r.amount, true)}
-                              </p>
-                              {r.beneficiary_id && (
-                                <p>
-                                  <RecordLink to={committeePage(r.beneficiary_id, year)}>
-                                    {r.beneficiary}
-                                  </RecordLink>
-                                </p>
-                              )}
-                              <FiledSource url={r.source}>Original row {r.key}</FiledSource>
-                            </details>,
-                          ],
-                        }))}
-                      />
-                      {kind === 'contributions-and-refunds' && (
-                        <RecordLink to={link('contributions', year, 'between')}>
-                          Between committees
-                        </RecordLink>
-                      )}
-                    </>
-                  )}
-                  {((isDirectory && d?.rows.some((r) => r.registration)) ||
-                    ((tab === 'expenditures' || contributionRows) &&
-                      kind !== 'independent' &&
-                      d?.rows.some((r) => r.key != null))) &&
-                    selection.bar}
-                  {d && (tab !== 'overview' || all) && (
-                    <PageButtons offset={offset} more={d.more} onPage={goPage} />
-                  )}
-                </div>
-              </>
-            )}
-          </section>
+          <AccountYear view={view} year={year} saveSearch={saveSearch} />
         )}
       </div>
     </main>
+  );
+}
+// Keep the original annual queries and source links. Only one visible year
+// owns the page cursor so a later page never skips rows in the other years.
+function AccountYear({
+  view,
+  year,
+  grouped = false,
+  saveSearch,
+}: {
+  view: View;
+  year: number;
+  grouped?: boolean;
+  saveSearch?: ReactNode;
+}) {
+  const { a, set, pcr, tab, all, isDirectory, kind, contributionRows, flows, approved, sort } =
+    view;
+  const offset = !grouped || a.pageYear === String(year) ? Math.max(0, Number(a.offset) || 0) : 0;
+  const path =
+    !pcr && !flows && !approved
+      ? apiPath(['finance', 'investigations', 'account-research'], {
+          tab: all ? 'all-accounts' : tab,
+          year,
+          category: all ? a.account_type : kind || (contributionRows ? 'all' : ''),
+          version: offset ? a.version : undefined,
+          subtype: a.subtype,
+          q: a.q,
+          sort,
+          offset,
+        })
+      : null;
+  const read = useResearchList<AR>(path);
+  const d = read.data;
+  const selectionTab = isDirectory ? 'committees-and-pacs' : tab;
+  const selection = useAccountSelection(
+    'campaign-finance',
+    selectionTab,
+    d?.report_version || d?.source_version,
+    year,
+    {
+      category: isDirectory ? (all ? a.account_type : tab) : kind || 'all',
+      subtype: isDirectory ? a.subtype : '',
+      query: a.q,
+      sort: !isDirectory && sort === 'amount' ? sort : undefined,
+      total: d?.total ?? null,
+    },
+  );
+  const goPage = (n: number, version?: string) =>
+    set(
+      {
+        pageYear: grouped && n ? String(year) : '',
+        offset: n ? String(n) : '',
+        version: n ? version || d?.source_version || '' : '',
+      },
+      { replace: false },
+    );
+  const keys = Object.keys(incoming);
+  const summaryLink = (id: string) =>
+    id === 'between'
+      ? link('contributions', year, 'between')
+      : id === 'contributions'
+        ? link('contributions', year, 'all')
+        : link('expenditures', year, id);
+  return (
+    <>
+      {pcr ? (
+        <PcrRecords
+          version={offset ? a.version : undefined}
+          tab={tab}
+          year={year}
+          q={a.q}
+          sort={sort}
+          offset={offset}
+          onPage={goPage}
+        />
+      ) : (
+        <section className="acct-section">
+          {flows ? (
+            <AccountFlows
+              year={year}
+              between={kind === 'between'}
+              q={a.q}
+              offset={offset}
+              onPage={goPage}
+            />
+          ) : (
+            <>
+              <ReadStatus
+                failed={read.failed}
+                loaded={!!d}
+                retry={() => (offset ? goPage(0) : read.retry())}
+              />
+              <PreviousSearch query={read.retainedQuery} />
+              <div
+                inert={read.retainedQuery !== null}
+                aria-hidden={read.retainedQuery !== null || undefined}
+              >
+                {d && tab === 'overview' && !all && (
+                  <>
+                    <div className="acct-overview-grid">
+                      <article className="acct-register-card">
+                        <RecordLink to={link('overview', year, '', 'all-accounts')}>
+                          <span>Registered accounts</span>
+                          <strong className="f-dest">
+                            <WithArrow>
+                              {d.accounts &&
+                              accounts.slice(1, 4).every(([key]) => d.accounts?.[key] != null)
+                                ? accounts
+                                    .slice(1, 4)
+                                    .reduce((sum, [key]) => sum + d.accounts![key]!, 0)
+                                    .toLocaleString('en-US')
+                                : 'Not held'}
+                            </WithArrow>
+                          </strong>
+                        </RecordLink>
+                        <ul>
+                          {accounts.slice(1, 4).map(([key, name]) => (
+                            <li key={key}>
+                              <RecordLink to={link(key, year)}>
+                                {name}
+                                <strong>
+                                  {d.accounts?.[key]?.toLocaleString('en-US') ?? 'Not held'}
+                                </strong>
+                              </RecordLink>
+                            </li>
+                          ))}
+                        </ul>
+                      </article>
+                      {Object.entries({
+                        contributions: 'Itemized contributions',
+                        between: 'Contributions between committees',
+                        'all-expenses': 'Expenditure file',
+                        purchases: 'Payments for goods or services',
+                        independent: 'Independent expenditures',
+                      }).map(([key, label]) => {
+                        const m = d.metrics?.[key];
+                        const amount = m?.records
+                          ? usd(m.amount)
+                          : m
+                            ? 'No matching records'
+                            : 'Not held';
+                        return (
+                          <RecordLink key={key} to={summaryLink(key)}>
+                            <span>{label}</span>
+                            <strong className="f-dest">
+                              <WithArrow>{amount}</WithArrow>
+                            </strong>
+                            {m && (
+                              <small>
+                                {m.records.toLocaleString('en-US')}{' '}
+                                {key === 'between' ? 'confirmed transfers' : 'filed records'}
+                                {m.missing ? ' · ' + m.missing + ' amounts missing' : ''}
+                              </small>
+                            )}
+                          </RecordLink>
+                        );
+                      })}
+                    </div>
+                    {!grouped && <SectionFollowing role="committee" />}
+                    <section className="inv-topic-about" aria-label="About these records">
+                      <h2>About these records</h2>
+                      <ul>
+                        <li>
+                          Itemized records are the rows held from the Board’s files. Each
+                          committee’s official report figures open from its profile.
+                        </li>
+                        <li>
+                          Independent expenditures are reported by the spender and stay separate
+                          from a campaign’s own spending.
+                        </li>
+                      </ul>
+                    </section>
+                    {d.sources?.length ? (
+                      <SourcesAndUpdates>
+                        <ul>
+                          {d.sources.map((source) => (
+                            <li key={source.name}>
+                              <FiledSource url={source.url}>{source.name}</FiledSource>
+                            </li>
+                          ))}
+                        </ul>
+                      </SourcesAndUpdates>
+                    ) : null}
+                  </>
+                )}
+                {d && isDirectory && (
+                  <>
+                    <h2>
+                      {all ? 'All registered accounts' : accounts.find((t) => t[0] === tab)?.[1]}
+                    </h2>
+                    <div className="wk-search-count">
+                      <p>
+                        {d.total?.toLocaleString('en-US') ?? 'No'} registered{' '}
+                        {d.total === 1 ? 'account' : 'accounts'} · {year}
+                      </p>
+                      {saveSearch}
+                    </div>
+                    {d.rows.some((r) => r.registration) && selection.control}
+                    <DataGrid
+                      columns={[
+                        'Name',
+                        'Registration number',
+                        ...(tab === 'pacs' || all ? ['Account type'] : []),
+                        'Registration status',
+                        'Filings',
+                      ]}
+                      rows={d.rows.map((r) => ({
+                        key: r.registration!,
+                        pick: selection.box(
+                          r.registration
+                            ? 'campaign-finance:committees-and-pacs:' + r.registration
+                            : undefined,
+                          r.name || r.registration!,
+                        ),
+                        cells: [
+                          <RecordLink
+                            to={r.registration ? committeePage(r.registration, year) : undefined}
+                          >
+                            {r.name}
+                          </RecordLink>,
+                          r.registration,
+                          ...(tab === 'pacs' || all
+                            ? [
+                                r.subtype ||
+                                  accounts.find(
+                                    (t) =>
+                                      t[0] ===
+                                      {
+                                        party_unit: 'party-units',
+                                        candidate_committee: 'candidate-committees',
+                                        political_committee_or_fund: 'pacs',
+                                      }[r.kind],
+                                  )?.[1] ||
+                                  'Type not held',
+                              ]
+                            : []),
+                          r.status,
+                          <RecordLink
+                            to={r.registration ? committeePage(r.registration, year) : undefined}
+                          >
+                            {r.filings}
+                          </RecordLink>,
+                        ],
+                      }))}
+                    />
+                  </>
+                )}
+                {d && tab === 'contributions' && !contributionRows && (
+                  <>
+                    <div className="wk-search-count">
+                      <h2>By who gave</h2>
+                      {saveSearch}
+                    </div>
+                    <DataGrid
+                      columns={['Contributor type', 'Filed records', 'Itemized amount']}
+                      rows={keys
+                        .map((k) => {
+                          const group = d.groups?.find((g) => g.key === k);
+                          return {
+                            key: k,
+                            cells: [
+                              <RecordLink
+                                to={
+                                  k === 'individuals' && !a.q
+                                    ? hrefFor(
+                                        'research-topic',
+                                        { topic: 'donors' },
+                                        {
+                                          tab: 'individuals',
+                                          year: String(year),
+                                        },
+                                      )
+                                    : link(tab, year, k, '', a.q)
+                                }
+                              >
+                                {incoming[k]}
+                              </RecordLink>,
+                              group?.records.toLocaleString('en-US') ??
+                                (d.groups ? '0' : 'Not held'),
+                              group ? (
+                                <>
+                                  {usd(group.amount)}
+                                  {!!group.missing && (
+                                    <small className="inv-filing-context">
+                                      {group.amount != null && 'Known subtotal · '}
+                                      {group.missing} {group.missing === 1 ? 'amount' : 'amounts'}{' '}
+                                      missing
+                                    </small>
+                                  )}
+                                </>
+                              ) : d.groups ? (
+                                'No matching records'
+                              ) : (
+                                'Not held'
+                              ),
+                            ],
+                          };
+                        })
+                        .concat([
+                          {
+                            key: 'between',
+                            cells: [
+                              <RecordLink to={link(tab, year, 'between', '', a.q)}>
+                                Between committees
+                              </RecordLink>,
+                              '',
+                              '',
+                            ],
+                          },
+                          {
+                            key: 'out',
+                            cells: [
+                              <RecordLink to={link(tab, year, 'out-of-state', '', a.q)}>
+                                Out-of-state campaigns
+                              </RecordLink>,
+                              '',
+                              '',
+                            ],
+                          },
+                        ])}
+                    />
+                  </>
+                )}
+                {d && (tab === 'expenditures' || contributionRows) && (
+                  <>
+                    <h2>
+                      {incoming[kind] ||
+                        outgoing[kind] ||
+                        (tab === 'contributions' ? 'Itemized contributions' : 'Expenditure file')}
+                    </h2>
+                    <div className="wk-search-count">
+                      <p>
+                        {d.total == null
+                          ? 'No source held'
+                          : d.total.toLocaleString('en-US') + ' filed records'}
+                        {d.measure?.amount != null ? ' · ' + usd(d.measure.amount) : ''}
+                        {d.measure?.missing ? ' · ' + d.measure.missing + ' amounts missing' : ''}
+                      </p>
+                      {saveSearch}
+                    </div>
+                    {kind !== 'independent' &&
+                      d.rows.some((r) => r.key != null) &&
+                      selection.control}
+                    <DataGrid
+                      columns={[
+                        'Date',
+                        tab === 'contributions' ? 'Contributor' : 'Paying committee',
+                        tab === 'contributions' ? 'Recipient' : 'Payee as filed',
+                        'Amount',
+                        'Filed details',
+                      ]}
+                      rows={d.rows.map((r) => ({
+                        key: String(r.key),
+                        pick:
+                          kind !== 'independent' &&
+                          selection.box(
+                            r.key != null ? 'campaign-finance:' + tab + ':' + r.key : undefined,
+                            r.payee || r.payer || 'Filed record',
+                          ),
+                        cells: [
+                          day(r.date),
+                          <RecordLink
+                            to={
+                              r.payer_id
+                                ? committeePage(r.payer_id, year)
+                                : roleLink(r.payer, 'contributor', year)
+                            }
+                          >
+                            {r.payer || 'Name not reported'}
+                          </RecordLink>,
+                          <RecordLink
+                            to={
+                              r.payee_id
+                                ? committeePage(r.payee_id, year)
+                                : roleLink(r.payee, 'payee', year)
+                            }
+                          >
+                            {r.payee || 'Payee not listed'}
+                          </RecordLink>,
+                          usd(r.amount),
+                          <details>
+                            <summary>{r.purpose || 'Purpose unclear in the filing'}</summary>
+                            <p>
+                              {r.kind} · {usd(r.amount, true)}
+                            </p>
+                            {r.beneficiary_id && (
+                              <p>
+                                <RecordLink to={committeePage(r.beneficiary_id, year)}>
+                                  {r.beneficiary}
+                                </RecordLink>
+                              </p>
+                            )}
+                            <FiledSource url={r.source}>Original row {r.key}</FiledSource>
+                          </details>,
+                        ],
+                      }))}
+                    />
+                    {kind === 'contributions-and-refunds' && (
+                      <RecordLink to={link('contributions', year, 'between')}>
+                        Between committees
+                      </RecordLink>
+                    )}
+                  </>
+                )}
+                {((isDirectory && d?.rows.some((r) => r.registration)) ||
+                  ((tab === 'expenditures' || contributionRows) &&
+                    kind !== 'independent' &&
+                    d?.rows.some((r) => r.key != null))) &&
+                  selection.bar}
+                {d && (tab !== 'overview' || all) && (
+                  <PageButtons offset={offset} more={d.more} onPage={goPage} />
+                )}
+              </div>
+            </>
+          )}
+        </section>
+      )}
+    </>
   );
 }
 export function CampaignFinanceResearch() {

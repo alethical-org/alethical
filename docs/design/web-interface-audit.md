@@ -9,6 +9,9 @@ Before each review, reconcile the latest user-approved Design decisions through
 For Alethical.AI, check the [Alethical.AI visual decisions](design-principles.md#alethicalai-visual-decisions)
 against the affected rendered pages and states. Record drift and verify its correction;
 neither saved rules nor Design's completion claim proves that the screen follows them.
+Exercise [Year filters](design-principles.md#year-filters) on both platforms. Record
+each applicable control and verify that switching to All years and back changes the
+rendered results as expected across supported widths.
 Check [whole-dollar display](ui-copy-guide.md#display-dollar-amounts-without-cents)
 and [short unavailable labels](ui-copy-guide.md#short-labels-for-unavailable-values)
 across every affected amount and missing state, including details, evidence panels,

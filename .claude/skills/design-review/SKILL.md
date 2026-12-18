@@ -87,6 +87,12 @@ Design's own band labels, never invented names), its place in the IA and
 (`docs/product-onboarding/product-scope.md`, `docs/product-onboarding/grounded-ask-spec.md`,
 the relevant issues/milestone). State in one line what this screen is and is for.
 
+**Check [Year filters](../../../docs/design/design-principles.md#year-filters) on every revision.**
+Codex and Claude Design each check All years independently, including open menus and
+results after switching periods. Record any missing state alongside its screen and width.
+Include the same check in Claude Code peer reviews. Apply this settled requirement even
+when the handoff missed it.
+
 **1. Ground every element.** Walk *each discrete element* — every field, chip, badge, count, filter, card, CTA, empty state, suggested question — and tag it:
 - ✅ **backed today** (cite the source: bill field, API, spec §, issue)
 - 🟡 **scoped but not built** (name the interim behavior the plan specifies)

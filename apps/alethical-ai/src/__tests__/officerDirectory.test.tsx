@@ -2,7 +2,11 @@ import wardGroup from './fixtures/officer-listing.json';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
-import { CommitteeOfficers, OfficerRecords } from '../pages/roles/OfficerRecords';
+import {
+  CommitteeOfficers,
+  CommitteeTransfers,
+  OfficerRecords,
+} from '../pages/roles/OfficerRecords';
 import { matchRoute } from '../routes';
 import { clearReadCache } from '../api/read';
 import { navigate } from '../router';
@@ -243,6 +247,98 @@ function checkWardEvidence(card: Element) {
   ]);
   expect(new Set(links.map((a) => a.textContent)).size).toBe(5);
 }
+it('allows an officer year to be cleared independently of the committee year', async () => {
+  wardAnswers();
+  await act(async () => {
+    navigate('/money/committees/17868?year=2015');
+    root.render(<CommitteeOfficers id="17868" year={2015} />);
+  });
+  await settle();
+  expect(el.textContent).not.toContain('Identity unconfirmed');
+  const year = el.querySelector('select')!;
+  expect(year.options[0].textContent).toBe('All years');
+  await act(() => {
+    year.value = 'all';
+    year.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await settle();
+  expect(el.textContent).toContain('Identity unconfirmed');
+  expect(window.location.search).toContain('year=2015');
+  expect(window.location.search).toContain('oy=all');
+});
+it('reads every page before applying the officer year filter', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string) => {
+      const u = new URL(input);
+      requests.push(u);
+      const offset = Number(u.searchParams.get('offset'));
+      return new Response(
+        JSON.stringify({
+          data: {
+            source_version: 'test',
+            total: 101,
+            findings:
+              offset === 100
+                ? [wardGroup]
+                : Array.from({ length: 100 }, (_, index) => ({
+                    ...wardGroup,
+                    id: 'officer-' + index,
+                    fields: {
+                      ...wardGroup.fields,
+                      listing_year: 2010,
+                      supported_start: '2010-01-01',
+                      supported_end: '2010-12-31',
+                    },
+                  })),
+          },
+        }),
+      );
+    }),
+  );
+  await act(async () => {
+    navigate('/money/committees/17868?year=2026');
+    root.render(<CommitteeOfficers id="17868" year={2026} />);
+  });
+  await settle();
+  expect(requests.some((u) => u.searchParams.get('offset') === '100')).toBe(true);
+  expect(el.querySelectorAll('[aria-label="Treasurer"] li > details')).toHaveLength(1);
+  const year = el.querySelector('select')!;
+  await act(() => {
+    year.value = 'all';
+    year.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(el.querySelectorAll('[aria-label="Treasurer"] > ul > li')).toHaveLength(101);
+});
+it('clears stale transfer years when the committee displays All years', async () => {
+  await act(async () => {
+    navigate('/money/committees/17868?year=all&section=transfers&recordYear=2025');
+    root.render(<CommitteeTransfers id="17868" year="all" />);
+  });
+  await settle();
+  const request = requests.find((u) => u.searchParams.get('view') === 'transfers');
+  expect(request?.searchParams.get('committee')).toBe('17868');
+  expect(request?.searchParams.has('year')).toBe(false);
+});
+it('clears a typed year when the officer search switches to All years', async () => {
+  await visit('/money/officers?query=Thomas+2022&recordYear=2021');
+  await act(() =>
+    buttons()
+      .find((b) => b.textContent?.startsWith('Filters'))!
+      .click(),
+  );
+  const year = [...el.querySelectorAll('select')].find((s) =>
+    s.textContent?.includes('All years'),
+  )!;
+  await act(() => {
+    year.value = '';
+    year.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await settle();
+  expect(requests.at(-1)?.searchParams.has('year')).toBe(false);
+  expect(requests.at(-1)?.searchParams.get('q')).toBe('Thomas');
+});
+
 it.each(['committee', 'directory', 'detail'])(
   'keeps every Tessaly citation in one %s appointment',
   async (surface) => {

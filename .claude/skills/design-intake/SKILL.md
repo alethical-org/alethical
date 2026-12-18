@@ -19,6 +19,9 @@ One gate, once: for design tasks this skill **is** the intake step — don't sta
 
 ## 1. Self-answer from the repo first (never ask what you can check)
 
+- Apply [Year filters](../../../docs/design/design-principles.md#year-filters) even when
+  no questions are needed. Inventory affected filters. Include All years in the first
+  Claude Design brief and request Design’s self-check of both states before handoff.
 - Is the accepted preview attached to the task or already downloaded? Identify the exact file and state before asking for it again. Design bundles are temporary working inputs and do not live under `docs/`.
 - Is this a **regression**? `git log` / blame the component or area; a recent change often *is* the cause.
 - Which screen / route / component owns it? (`navigation/ia.ts`, `navigation/webRoutes.ts`, the screen file, `theme/primitives.tsx`.)

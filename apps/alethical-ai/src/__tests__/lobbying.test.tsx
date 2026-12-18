@@ -12,6 +12,7 @@ import type {
 import { clearReadCache } from '../api/read';
 import {
   Lobbying,
+  LobbyingEntry,
   countPath,
   listPath,
   lobbyistContributions,
@@ -493,6 +494,67 @@ function principal(overrides: Partial<LobbyingPrincipal> = {}): LobbyingPrincipa
 // ---------- Lobbying directory ----------
 
 describe('Lobbying directory', () => {
+  it.each([
+    ['lobbyists', 'Contribution year', 'donations_desc', 'lobbyists', 'contributions'],
+    ['principals', 'Spending year', 'spending_desc', 'lobbying-associations', 'spending'],
+  ])(
+    'opens the full history from the legacy %s menu',
+    async (tab, label, sort, expectedTab, order) => {
+      const path =
+        '/lobbying?tab=' + tab + '&year=2024&sort=' + sort + '&q=energy&ctype=Union&ind=Trade';
+      await render(
+        path,
+        (match) => <LobbyingEntry match={match} />,
+        directoryAnswer(
+          () => json(lobbyistsPage()),
+          () => json({ ...principalsPage(), year: 2024, years: [2025, 2024] }),
+        ),
+      );
+      const choice = [...container.querySelectorAll('button')].find((b) =>
+        b.textContent?.startsWith(label),
+      )!;
+      await act(() => choice.click());
+      const all = button('All years');
+      expect(all).toBeTruthy();
+      await act(() => all!.click());
+      await settle();
+      const p = new URLSearchParams(window.location.search);
+      expect(window.location.pathname).toBe('/research/lobbying');
+      expect(p.get('tab')).toBe(expectedTab);
+      expect(p.get('sort')).toBe(order);
+      expect(p.get('year')).toBe('all');
+      expect(p.get('q')).toBe('energy');
+      expect(p.get('client_type')).toBe(tab === 'principals' ? 'Union' : null);
+      expect(p.get('industry')).toBe(tab === 'principals' ? 'Trade' : null);
+      expect(p.has('offset')).toBe(false);
+      expect(
+        requests.some((url) => url.includes('/finance/lobbying/') && url.includes('year=all')),
+      ).toBe(false);
+    },
+  );
+  it.each([
+    ['/lobbying?year=all&sort=donations_desc', 'lobbyists', 'contributions'],
+    ['/lobbying?tab=principals&year=all', 'lobbying-associations', 'spending'],
+    ['/lobbying?tab=reported-spending&year=all', 'spending', 'spending'],
+    [
+      '/lobbying?tab=lobbyists&q=name&view=principals&principalsSearchYear=all&principalsSearchSort=name',
+      'lobbying-associations',
+      'name',
+    ],
+  ])('routes %s directly to the all-years directory', async (path, tab, order) => {
+    await render(
+      path,
+      (match) => <LobbyingEntry match={match} />,
+      () => null,
+    );
+    expect(window.location.pathname).toBe('/research/lobbying');
+    const p = new URLSearchParams(window.location.search);
+    expect(p.get('tab')).toBe(tab);
+    expect(p.get('year')).toBe('all');
+    expect(p.get('sort')).toBe(order);
+    expect(requests).toHaveLength(0);
+  });
+
   it('lists lobbyists with the contributions recorded in the selected year', async () => {
     await render(
       '/lobbying',

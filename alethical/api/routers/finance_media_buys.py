@@ -2,11 +2,22 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
+
+from pydantic import Field
 from uuid import UUID
 
 from alethical.api.finance_source_routes import FinanceSourceRoute
-from fastapi import APIRouter, Body, Depends, Path, Query, Request, Response
+from fastapi import (
+    APIRouter,
+    Body,
+    Depends,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    Response,
+)
 from starlette.background import BackgroundTask
 from starlette.responses import StreamingResponse
 from sqlalchemy.exc import SQLAlchemyError
@@ -183,6 +194,7 @@ def browse(
 def advertising(
     registration: str = Query(min_length=1, max_length=20, pattern=r"^[^\x00]+$"),
     year: int | None = Query(None, ge=1900, le=2200),
+    all_years: bool = False,
     direction: Literal["committee", "independent", "about"] = "committee",
     offset: int = Query(0, ge=0, le=2147483647),
     limit: int = Query(25, ge=1, le=100),
@@ -190,11 +202,14 @@ def advertising(
     account: FinanceAccount = Depends(require_finance_access),
     db: Session = Depends(records),
 ):
+    if all_years and year is not None:
+        raise HTTPException(422, "Choose a single filing year or all years")
     return {
         "data": finance_advertising.advertising(
             db,
             registration=registration,
             year=year,
+            all_years=all_years,
             direction=direction,
             offset=offset,
             limit=limit,
@@ -229,14 +244,23 @@ def advertising_candidacy(candidate_id: str = Query(pattern=r"^[a-f0-9]{64}$")):
 def vendor_mentions(
     vendor: str = Query(min_length=1, max_length=200, pattern=r"^[^\x00]+$"),
     year: int | None = Query(None, ge=1900, le=2200),
+    all_years: bool = False,
     offset: int = Query(0, ge=0, le=2147483647),
     limit: int = Query(25, ge=1, le=100),
     version: str | None = Query(None, pattern=r"^[0-9a-f]{16}$"),
     db: Session = Depends(records),
 ):
+    if all_years and year is not None:
+        raise HTTPException(422, "Choose a single filing year or all years")
     return {
         "data": finance_advertising.mentions(
-            db, vendor=vendor, year=year, offset=offset, limit=limit, version=version
+            db,
+            vendor=vendor,
+            year=year,
+            all_years=all_years,
+            offset=offset,
+            limit=limit,
+            version=version,
         )
     }
 
@@ -560,11 +584,14 @@ def _ready(db: Session):
     return ready
 
 
+FileYear = Annotated[int, Field(ge=1990, le=2100)] | Literal["all"]
+
+
 @router.get("/filings", **answer(schema.FinanceFilings))
 def all_filings(
     request: Request,
     q: str = Query("", max_length=200),
-    year: int = Query(2026, ge=1990, le=2100),
+    year: FileYear = Query(2026),
     doctype: Literal["all", "orders"] = "all",
     pdf: Literal["", "yes"] = "",
     sort: Literal["date", "name"] = "date",
@@ -593,7 +620,7 @@ def all_filings(
 @router.get("/filing-advertisers", **answer(schema.FinanceFilingFolders))
 def filing_advertisers(
     q: str = Query("", max_length=200),
-    year: int = Query(2026, ge=1990, le=2100),
+    year: FileYear = Query(2026),
     page: int = Query(1, ge=1, le=search.MAX_PAGE),
     db: Session = Depends(records),
 ) -> dict:
@@ -604,7 +631,7 @@ def filing_advertisers(
 @router.get("/filing-outlets", **answer(schema.FinanceFilingOutlets))
 def filing_outlets(
     q: str = Query("", max_length=200),
-    year: int = Query(2026, ge=1990, le=2100),
+    year: FileYear = Query(2026),
     page: int = Query(1, ge=1, le=search.MAX_PAGE),
     db: Session = Depends(records),
 ) -> dict:

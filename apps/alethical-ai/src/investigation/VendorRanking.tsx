@@ -28,8 +28,14 @@ interface Ranking {
 }
 export function VendorRanking() {
   const [state, set] = useAddressState({
+    tab: '',
     rankYear: '',
     year: '',
+    all_years: '',
+    afil: '',
+    apage: '',
+    aversion: '',
+    asort: '',
     service: '',
     payer: '',
     house: '',
@@ -47,12 +53,17 @@ export function VendorRanking() {
   });
   const loc = useLocation();
   const pos = loc.pathname + loc.search;
-  const change = (next: Partial<typeof state>) => set({ ...next, rankOffset: '', rankVersion: '' });
+  // Old links may use rankYear alone to open this tab. Keep it open when that year is cleared.
+  const change = (next: Partial<typeof state>) =>
+    set({ ...next, tab: 'who-received-the-money', rankOffset: '', rankVersion: '' });
   const [typed, type, apply] = useLiveSearch(state.rankQ, pos, (q) => change({ rankQ: q }));
   const offset = Number(state.rankOffset) || 0;
+  const year = state.rankYear || state.year;
+  const allYears = !year && state.all_years === 'true';
   const r = useRead<Ranking>(
     apiPath(['finance', 'investigations', 'vendor-ranking'], {
-      year: state.rankYear || state.year,
+      year,
+      all_years: allYears || undefined,
       service: state.service,
       payer: state.payer,
       house: state.house,
@@ -69,7 +80,9 @@ export function VendorRanking() {
     }),
     { sharePending: true },
   );
-  const d = r.data;
+  const wrongYear = Boolean(allYears && r.data && r.data.year !== null);
+  const d = wrongYear ? null : r.data;
+  const resetFiling = { afil: '', apage: '', aversion: '', asort: '' };
   return (
     <section className="vj-ranking" aria-label="Vendor ranking">
       {state.legacy === 'confirmed' && state.verified === 'true' && (
@@ -107,8 +120,10 @@ export function VendorRanking() {
         <ResearchFilterPanel
           clear={() =>
             change({
+              ...resetFiling,
               rankYear: '',
               year: '',
+              all_years: '',
               category: 'expenditures',
               rankSort: 'amount',
               net: 'any',
@@ -125,9 +140,19 @@ export function VendorRanking() {
           <label>
             Filing year
             <select
-              value={state.rankYear || state.year || d?.year || ''}
-              onChange={(e) => change({ rankYear: e.target.value })}
+              value={allYears ? '' : year || d?.year || 'latest'}
+              onChange={(e) =>
+                change({
+                  ...resetFiling,
+                  rankYear: e.target.value,
+                  year: '',
+                  all_years: e.target.value ? '' : 'true',
+                })
+              }
             >
+              <option value="">All years</option>
+              {!allYears && !year && !d?.year && <option value="latest">Latest available</option>}
+              {year && !d?.years.includes(Number(year)) && <option>{year}</option>}
               {(d?.years ?? []).map((y) => (
                 <option key={y}>{y}</option>
               ))}
@@ -179,7 +204,7 @@ export function VendorRanking() {
       </form>
       <DirectorySaveSearch title="Vendors" terms={state.rankQ} />
       {r.loading && <p role="status">Loading payees…</p>}
-      {r.failed && (
+      {(r.failed || wrongYear) && (
         <p role="alert">
           Couldn’t load payees{' '}
           <button onClick={() => (r.changed ? change({}) : r.retry())}>
@@ -193,7 +218,7 @@ export function VendorRanking() {
           <p>
             {d.scope_amount === null
               ? 'The scope includes payments with missing amounts'
-              : `Shares of ${formatMoney(d.scope_amount)} in filing year ${d.year}, including unclear names`}
+              : `Shares of ${formatMoney(d.scope_amount)} ${d.year ? 'in filing year ' + d.year : 'across all years'}, including unclear names`}
           </p>
           {d.rows.length ? (
             <div
@@ -225,6 +250,7 @@ export function VendorRanking() {
                     const scope = {
                       vendor: row.name || undefined,
                       year: d.year ?? undefined,
+                      all_years: allYears ? 'true' : undefined,
                       category: state.category,
                       payer: state.payer,
                       service: state.service,
@@ -248,6 +274,9 @@ export function VendorRanking() {
                               category={state.category}
                               year={d.year}
                               paymentType={state.paymentType}
+                              payer={state.payer}
+                              service={state.service}
+                              house={state.house}
                             />
                           )}
                         </th>
@@ -320,10 +349,16 @@ function UnclearNames({
   category,
   year,
   paymentType,
+  payer,
+  service,
+  house,
 }: {
   category: string;
   year: number | null;
   paymentType: string;
+  payer: string;
+  service: string;
+  house: string;
 }) {
   const [open, setOpen] = useState(false);
   const [offset, page] = useState(0);
@@ -342,6 +377,10 @@ function UnclearNames({
       ? apiPath(['finance', 'investigations', 'unclear-payees'], {
           category,
           year,
+          all_years: year === null || undefined,
+          payer,
+          service,
+          house,
           payment_type: paymentType,
           offset,
         })

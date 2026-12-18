@@ -1,4 +1,4 @@
-"""Advertising as filed, tied to one registration and one source year."""
+"""Advertising as filed, tied to one registration and one or all source years."""
 
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ def _row(row, source, *, independent=False):
     )
     return {
         "number": row.row_number,
+        "year": row.year,
         "payer": row.spender if independent else row.committee_name,
         "registration": row.spender_reg_num if independent else row.committee_reg_num,
         "affected": row.affected_committee_name,
@@ -84,6 +85,7 @@ def advertising(
     version,
     originals,
     numbers=None,
+    all_years=False,
 ):
     independent = direction != "committee"
     _, source, _, printed = vendors.source_scope(
@@ -92,7 +94,7 @@ def advertising(
     token = finance_versions.check(db, version, "money", "invoice_links")
     model = printed.model
     years = _years(db, source, model)
-    scoped_year = year or next(iter(years), None)
+    scoped_year = None if all_years else year or next(iter(years), None)
     result = dict(
         version=token,
         year=scoped_year,
@@ -105,7 +107,7 @@ def advertising(
         rows=[],
         has_more=False,
     )
-    if not source or scoped_year not in years:
+    if not source or (not all_years and scoped_year not in years):
         return result
     target = (
         model.affected_committee_reg_num
@@ -116,11 +118,12 @@ def advertising(
     )
     conditions = [
         model.snapshot_id == source.snapshot_id,
-        model.year == scoped_year,
         target == registration,
         kinds.vendor_expense(model),
         kinds.service_group(model) == "advertising",
     ]
+    if not all_years:
+        conditions.append(model.year == scoped_year)
     if numbers is not None:
         conditions.append(model.row_number.in_(numbers))
     count, amount = db.execute(
@@ -136,13 +139,15 @@ def advertising(
             .limit(limit)
         )
     ]
-    if not independent and documents.case_scope("kstp-511377") == {
-        "year": scoped_year,
-        "payer": registration,
-    }:
-        case = documents.lookup_document_case("kstp-511377")
-        for row in rows:
-            row["payment_clue"] = _payment_clue(row["purpose"], case)
+    if not independent:
+        scope = documents.case_scope("kstp-511377")
+        eligible = [
+            row for row in rows if scope == {"year": row["year"], "payer": registration}
+        ]
+        if eligible:
+            case = documents.lookup_document_case("kstp-511377")
+            for row in eligible:
+                row["payment_clue"] = _payment_clue(row["purpose"], case)
     if originals and not independent:
         exact = matching_invoices(
             db,
@@ -167,11 +172,11 @@ def advertising(
     return result
 
 
-def mentions(db, *, vendor, year, offset, limit, version):
+def mentions(db, *, vendor, year, offset, limit, version, all_years=False):
     token, source, _, printed = vendors.source_scope(db, "expenditures", version)
     model = printed.model
     years = _years(db, source, model)
-    scoped_year = year or next(iter(years), None)
+    scoped_year = None if all_years else year or next(iter(years), None)
     result = dict(
         version=token,
         year=scoped_year,
@@ -180,7 +185,7 @@ def mentions(db, *, vendor, year, offset, limit, version):
         rows=[],
         has_more=False,
     )
-    if not source or scoped_year not in years:
+    if not source or (not all_years and scoped_year not in years):
         return result
     proofs = {
         fp: proof
@@ -192,7 +197,6 @@ def mentions(db, *, vendor, year, offset, limit, version):
     strings = set(terms) | {p.term for p in proofs.values()}
     conditions = [
         model.snapshot_id == source.snapshot_id,
-        model.year == scoped_year,
         model.vendor_name.is_distinct_from(vendor),
         or_(
             *(
@@ -202,6 +206,8 @@ def mentions(db, *, vendor, year, offset, limit, version):
             )
         ),
     ]
+    if not all_years:
+        conditions.append(model.year == scoped_year)
     pattern = re.compile(
         r"(?<!\w)(?:" + "|".join(re.escape(t) for t in terms) + r")(?!\w)", re.I
     )

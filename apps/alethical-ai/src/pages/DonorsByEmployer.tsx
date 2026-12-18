@@ -61,7 +61,7 @@ function EmployerFilterFields({
       {(
         [
           ['rcpt', 'Receiving committee', 'Any committee', options.data?.recipients ?? []],
-          ['yr', 'Filing year', 'Any year', (options.data?.years ?? []).map(String)],
+          ['yr', 'Filing year', 'All years', (options.data?.years ?? []).map(String)],
           [
             'amt',
             'Amount range',

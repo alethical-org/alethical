@@ -10,6 +10,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { MoneyYearGroups } from '../../components/campaignMoney/MoneyYearGroups';
 import { YearControl } from '../../components/campaignMoney/YearControl';
 import {
   finePointerHovered,
@@ -58,11 +59,7 @@ import {
   uncoveredPeriodLine,
   type PaymentsTab,
 } from '../../lib/committeeMoneyShared';
-import {
-  committeeMoneyYears,
-  VIEW_FILED_REPORTS,
-  stampThroughDate,
-} from '../../lib/committeeMoneyShared';
+import { VIEW_FILED_REPORTS, stampThroughDate } from '../../lib/committeeMoneyShared';
 import { paymentFileCopyLine } from '../../lib/paymentCopyDates';
 import {
   BOARD_RECORD_LINK_LABEL,
@@ -70,7 +67,11 @@ import {
   BOARD_RECORD_SENTENCE_TAIL,
   boardRecordUrl,
 } from '../../lib/boardRecordLink';
-import { campaignMoneyYear } from '../../lib/legislatorCampaignMoney';
+import {
+  campaignMoneyYear,
+  campaignMoneyYearFilter,
+  type CampaignMoneyYearFilter,
+} from '../../lib/campaignMoneyYears';
 import { centralDateLabel } from '../../lib/moneyLanding';
 import { committeePaymentsShareContent } from '../../lib/moneyResultsShare';
 import { forgetReturnPageName, useReturnPageName } from '../../navigation/returnDestination';
@@ -88,11 +89,204 @@ export function CommitteePaymentsScreen({
   route,
 }: RootScreenProps<'CommitteePayments'>) {
   const { isMobile, isTablet } = useResponsive();
-  const desktop = !isMobile && !isTablet;
   const slug = route.params?.slug ?? '';
   const registrationNumber = registrationNumberFromSlug(slug);
-  const year = campaignMoneyYear(route.params?.year);
+  const filter = campaignMoneyYearFilter(route.params?.year);
+  const year = filter === 'all' ? campaignMoneyYear(undefined) : filter;
   const tab = paymentsTabFromParam(route.params?.tab);
+  const moneyQuery = useCommitteeMoney(registrationNumber, year);
+  const money = moneyQuery.data ?? null;
+  const list = useCommitteePaymentsList(registrationNumber, paymentsDirection(tab), year);
+  const name = money
+    ? (money.register.name ?? money.committeeName ?? `Committee ${registrationNumber}`)
+    : null;
+  useDocumentTitle(
+    registrationNumber ? `/money/committees/${slug}/payments` : null,
+    name ? committeeMoneyPageMetadata(slug, 'payments', { name, canonicalSlug: slug }).title : null,
+  );
+  const firstPage = list.data?.pages[0];
+  // A register miss alone cannot erase valid records held under that number.
+  const notFound =
+    moneyQuery.data === null &&
+    !moneyQuery.isPending &&
+    !moneyQuery.isError &&
+    list.data?.pages[0] === null &&
+    !list.isPending &&
+    !list.isError;
+  // Hold only a served identity for this committee, never a slug spelling or
+  // another committee’s placeholder data. A missing record clears that identity.
+  const knownIdentity = useRef<{ registrationNumber: string; name: string } | null>(null);
+  if (knownIdentity.current?.registrationNumber !== registrationNumber || notFound) {
+    knownIdentity.current = null;
+  }
+  if (
+    registrationNumber &&
+    money?.registrationNumber === registrationNumber &&
+    name &&
+    !moneyQuery.isPlaceholderData &&
+    !notFound
+  ) {
+    knownIdentity.current = { registrationNumber, name };
+  }
+  const returnName = knownIdentity.current?.name;
+  const returnHref = returnName
+    ? routePath.moneyCommittee(slug, { tab, year: String(filter) })
+    : routePath.moneyCommittees();
+  useReturnPageName(
+    registrationNumber ? routePath.moneyCommittee(slug, { tab, year: String(filter) }) : null,
+    returnName,
+  );
+  useReturnPageName(
+    registrationNumber
+      ? routePath.moneyCommitteePayments(slug, { tab, year: String(filter) })
+      : null,
+    returnName ? paymentsTitle(tab, returnName) : null,
+  );
+  useEffect(() => {
+    if (!notFound || !registrationNumber) return;
+    forgetReturnPageName(routePath.moneyCommittee(slug));
+    forgetReturnPageName(routePath.moneyCommitteePayments(slug, { tab, year: String(filter) }));
+  }, [notFound, registrationNumber, slug, tab, filter]);
+  const selectYear = (next: CampaignMoneyYearFilter) =>
+    navigation.setParams({ year: String(next) });
+  return (
+    <PageBackground>
+      <ScrollView contentContainerStyle={styles.page}>
+        <TopNav onHome={() => navigation.navigate('Tabs', { screen: 'Home' })} />
+        <Container style={[styles.main, isMobile && styles.mainMobile]}>
+          <FocusPressable
+            {...linkProps(returnHref, () =>
+              returnName
+                ? navigation.navigate('CommitteeMoney', { slug, tab, year: String(filter) })
+                : navigation.navigate('CommitteeList'),
+            )}
+            style={styles.backLink}
+          >
+            <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" aria-hidden>
+              <Path
+                d="M15 5 L8 12 L15 19"
+                stroke={t.colors.text.secondary}
+                strokeWidth={2.2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </Svg>
+            <Text style={styles.backLabel}>
+              {returnName ? `Back to ${returnName}` : 'Back to Committees'}
+            </Text>
+          </FocusPressable>
+          {notFound && registrationNumber ? (
+            <View style={styles.notFoundWrap}>
+              <PageContextLabel style={styles.eyebrow}>Committees</PageContextLabel>
+              <Text accessibilityRole="header" aria-level={1} style={styles.h1}>
+                {notFoundTitle()}
+              </Text>
+              <Text style={styles.body}>{notFoundBody(registrationNumber)}</Text>
+              <FocusPressable
+                {...linkProps(routePath.moneyCommittees(), () =>
+                  navigation.navigate('CommitteeList'),
+                )}
+                style={styles.primaryButton}
+                hoverStyle={styles.primaryButtonHovered}
+              >
+                <Text style={styles.primaryButtonLabel}>Browse all committees</Text>
+              </FocusPressable>
+            </View>
+          ) : (
+            <>
+              <PageContextLabel style={[styles.eyebrow, styles.eyebrowSpaced]}>
+                {paymentsEyebrow(tab)}
+              </PageContextLabel>
+              <ResultsHeading
+                isMobile={isMobile}
+                content={
+                  registrationNumber &&
+                  firstPage &&
+                  firstPage.state !== 'unavailable' &&
+                  !list.isPlaceholderData &&
+                  !moneyQuery.isPlaceholderData
+                    ? committeePaymentsShareContent({ name, registrationNumber, year: filter, tab })
+                    : null
+                }
+              >
+                <Text
+                  accessibilityRole="header"
+                  aria-level={1}
+                  style={[styles.h1, isTablet && styles.h1Tablet, isMobile && styles.h1Mobile]}
+                >
+                  {paymentsTitle(tab, name)}
+                </Text>
+              </ResultsHeading>
+              <View style={styles.chipRow}>
+                {registrationNumber ? (
+                  <Text style={styles.regChip}>REG {registrationNumber}</Text>
+                ) : null}
+              </View>
+              <View style={styles.controls}>
+                <View style={styles.tabsRow} role="group" aria-label="Payment direction">
+                  {(Object.keys(PAYMENTS_TAB_LABELS) as PaymentsTab[]).map((key) => (
+                    <PaymentContentTab
+                      key={key}
+                      onPress={() => navigation.setParams({ tab: key })}
+                      selected={key === tab}
+                    >
+                      {PAYMENTS_TAB_LABELS[key]}
+                    </PaymentContentTab>
+                  ))}
+                </View>
+                <YearControl year={filter} onSelect={selectYear} surface="committee" />
+              </View>
+
+              {filter === 'all' ? (
+                <MoneyYearGroups>
+                  {(filingYear) => (
+                    <PaymentYear
+                      key={tab}
+                      year={filingYear}
+                      filter={filter}
+                      registrationNumber={registrationNumber}
+                      tab={tab}
+                      slug={slug}
+                      navigation={navigation}
+                    />
+                  )}
+                </MoneyYearGroups>
+              ) : (
+                <PaymentYear
+                  key={`${tab}-${year}`}
+                  year={year}
+                  registrationNumber={registrationNumber}
+                  tab={tab}
+                  slug={slug}
+                  navigation={navigation}
+                />
+              )}
+            </>
+          )}
+        </Container>
+        <Footer />
+      </ScrollView>
+    </PageBackground>
+  );
+}
+
+function PaymentYear({
+  year,
+  filter = year,
+  registrationNumber,
+  tab,
+  slug,
+  navigation,
+}: {
+  year: number;
+  filter?: CampaignMoneyYearFilter;
+  registrationNumber: string | null;
+  tab: PaymentsTab;
+  slug: string;
+  navigation: RootScreenProps<'CommitteePayments'>['navigation'];
+}) {
+  const { isMobile, isTablet } = useResponsive();
+  const desktop = !isMobile && !isTablet;
   const moneyQuery = useCommitteeMoney(registrationNumber, year);
   const money = moneyQuery.data ?? null;
   const list = useCommitteePaymentsList(registrationNumber, paymentsDirection(tab), year);
@@ -122,59 +316,12 @@ export function CommitteePaymentsScreen({
       setBusy((old) => ({ ...old, list: false }));
     }
   };
-  const name = money
-    ? (money.register.name ?? money.committeeName ?? `Committee ${registrationNumber}`)
-    : null;
-  useDocumentTitle(
-    registrationNumber ? `/money/committees/${slug}/payments` : null,
-    name ? committeeMoneyPageMetadata(slug, 'payments', { name, canonicalSlug: slug }).title : null,
-  );
   const pages = (list.data?.pages ?? []).filter(
     (page): page is NonNullable<typeof page> => page !== null,
   );
   const firstPage = pages[0];
   const rows = pages.flatMap((page) => page.payments);
   const linkable = new Set(pages.flatMap((page) => page.linkableRegistrationNumbers));
-  // A register miss alone cannot erase valid records held under that number.
-  const notFound =
-    moneyQuery.data === null &&
-    !moneyQuery.isPending &&
-    !moneyQuery.isError &&
-    list.data?.pages[0] === null &&
-    !list.isPending &&
-    !list.isError;
-  // Hold only a served identity for this committee, never a slug spelling or
-  // another committee’s placeholder data. A missing record clears that identity.
-  const knownIdentity = useRef<{ registrationNumber: string; name: string } | null>(null);
-  if (knownIdentity.current?.registrationNumber !== registrationNumber || notFound) {
-    knownIdentity.current = null;
-  }
-  if (
-    registrationNumber &&
-    money?.registrationNumber === registrationNumber &&
-    name &&
-    !moneyQuery.isPlaceholderData &&
-    !notFound
-  ) {
-    knownIdentity.current = { registrationNumber, name };
-  }
-  const returnName = knownIdentity.current?.name;
-  const returnHref = returnName
-    ? routePath.moneyCommittee(slug, { tab, year: String(year) })
-    : routePath.moneyCommittees();
-  useReturnPageName(
-    registrationNumber ? routePath.moneyCommittee(slug, { tab, year: String(year) }) : null,
-    returnName,
-  );
-  useReturnPageName(
-    registrationNumber ? routePath.moneyCommitteePayments(slug, { tab, year: String(year) }) : null,
-    returnName ? paymentsTitle(tab, returnName) : null,
-  );
-  useEffect(() => {
-    if (!notFound || !registrationNumber) return;
-    forgetReturnPageName(routePath.moneyCommittee(slug));
-    forgetReturnPageName(routePath.moneyCommitteePayments(slug, { tab, year: String(year) }));
-  }, [notFound, registrationNumber, slug, tab, year]);
   const registerKind = money
     ? money.register.state === 'reported'
       ? money.register.kind
@@ -191,7 +338,6 @@ export function CommitteePaymentsScreen({
   const copiedAt = firstPage?.fetchedAt ?? null;
   const reportCopied = money?.filingsCopiedAt ? centralDateLabel(money.filingsCopiedAt) : null;
   const total = firstPage?.totalPayments ?? null;
-  const selectYear = (next: number) => navigation.setParams({ year: String(next) });
   const onReport = () => void retryReport();
   const onList = () => void readList();
   const reportBusy = Boolean(busy.report || moneyQuery.isFetching);
@@ -278,180 +424,83 @@ export function CommitteePaymentsScreen({
     </View>
   );
   return (
-    <PageBackground>
-      <ScrollView contentContainerStyle={styles.page}>
-        <TopNav onHome={() => navigation.navigate('Tabs', { screen: 'Home' })} />
-        <Container style={[styles.main, isMobile && styles.mainMobile]}>
-          <FocusPressable
-            {...linkProps(returnHref, () =>
-              returnName
-                ? navigation.navigate('CommitteeMoney', { slug, tab, year: String(year) })
-                : navigation.navigate('CommitteeList'),
-            )}
-            style={styles.backLink}
-          >
-            <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" aria-hidden>
-              <Path
-                d="M15 5 L8 12 L15 19"
-                stroke={t.colors.text.secondary}
-                strokeWidth={2.2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </Svg>
-            <Text style={styles.backLabel}>
-              {returnName ? `Back to ${returnName}` : 'Back to Committees'}
+    <View style={[styles.content, desktop && styles.contentDesktop]}>
+      {reportPanel}
+      <View style={styles.paymentsColumn}>
+        <Text role="status" accessibilityLiveRegion="polite" style={styles.hidden}>
+          {list.isPending
+            ? 'Loading payments'
+            : rows.length > 0
+              ? showingLine(rows.length, total, year, Boolean(list.hasNextPage))
+              : ''}
+        </Text>
+        {list.isError && rows.length > 0 && !list.isFetchNextPageError ? (
+          <View style={styles.refreshNotice}>
+            <Text accessibilityRole="alert" style={styles.explain}>
+              {PAYMENTS_REFRESH_ERROR}
             </Text>
-          </FocusPressable>
-          {notFound && registrationNumber ? (
-            <View style={styles.notFoundWrap}>
-              <PageContextLabel style={styles.eyebrow}>Committees</PageContextLabel>
-              <Text accessibilityRole="header" aria-level={1} style={styles.h1}>
-                {notFoundTitle()}
-              </Text>
-              <Text style={styles.body}>{notFoundBody(registrationNumber)}</Text>
-              <FocusPressable
-                {...linkProps(routePath.moneyCommittees(), () =>
-                  navigation.navigate('CommitteeList'),
-                )}
-                style={styles.primaryButton}
-                hoverStyle={styles.primaryButtonHovered}
-              >
-                <Text style={styles.primaryButtonLabel}>Browse all committees</Text>
-              </FocusPressable>
-            </View>
-          ) : (
-            <>
-              <PageContextLabel style={[styles.eyebrow, styles.eyebrowSpaced]}>
-                {paymentsEyebrow(tab)}
-              </PageContextLabel>
-              <ResultsHeading
-                isMobile={isMobile}
-                content={
-                  registrationNumber &&
-                  firstPage &&
-                  firstPage.state !== 'unavailable' &&
-                  !list.isPlaceholderData &&
-                  !moneyQuery.isPlaceholderData
-                    ? committeePaymentsShareContent({ name, registrationNumber, year, tab })
-                    : null
-                }
-              >
-                <Text
-                  accessibilityRole="header"
-                  aria-level={1}
-                  style={[styles.h1, isTablet && styles.h1Tablet, isMobile && styles.h1Mobile]}
-                >
-                  {paymentsTitle(tab, name)}
-                </Text>
-              </ResultsHeading>
-              <View style={styles.chipRow}>
-                {registrationNumber ? (
-                  <Text style={styles.regChip}>REG {registrationNumber}</Text>
-                ) : null}
+            <RetryButton onPress={onList} busy={listBusy} />
+          </View>
+        ) : null}
+        {list.isPending ? (
+          <View style={styles.listLoading}>
+            <Text style={styles.explain}>Loading payments</Text>
+            {[0, 1, 2, 3, 4].map((index) => (
+              <View key={index} style={styles.loadingRow}>
+                <Skeleton width="64%" height={14} />
+                <Skeleton width="40%" height={11} />
               </View>
-              <View style={styles.controls}>
-                <View style={styles.tabsRow} role="group" aria-label="Payment direction">
-                  {(Object.keys(PAYMENTS_TAB_LABELS) as PaymentsTab[]).map((key) => (
-                    <PaymentContentTab
-                      key={key}
-                      onPress={() => navigation.setParams({ tab: key })}
-                      selected={key === tab}
-                    >
-                      {PAYMENTS_TAB_LABELS[key]}
-                    </PaymentContentTab>
-                  ))}
-                </View>
-                <YearControl
-                  year={year}
-                  onSelect={selectYear}
-                  surface="committee"
-                  years={committeeMoneyYears(year)}
-                />
-              </View>
-              <View style={[styles.content, desktop && styles.contentDesktop]}>
-                {reportPanel}
-                <View style={styles.paymentsColumn}>
-                  <Text role="status" accessibilityLiveRegion="polite" style={styles.hidden}>
-                    {list.isPending
-                      ? 'Loading payments'
-                      : rows.length > 0
-                        ? showingLine(rows.length, total, year, Boolean(list.hasNextPage))
-                        : ''}
-                  </Text>
-                  {list.isError && rows.length > 0 && !list.isFetchNextPageError ? (
-                    <View style={styles.refreshNotice}>
-                      <Text accessibilityRole="alert" style={styles.explain}>
-                        {PAYMENTS_REFRESH_ERROR}
-                      </Text>
-                      <RetryButton onPress={onList} busy={listBusy} />
-                    </View>
-                  ) : null}
-                  {list.isPending ? (
-                    <View style={styles.listLoading}>
-                      <Text style={styles.explain}>Loading payments</Text>
-                      {[0, 1, 2, 3, 4].map((index) => (
-                        <View key={index} style={styles.loadingRow}>
-                          <Skeleton width="64%" height={14} />
-                          <Skeleton width="40%" height={11} />
-                        </View>
-                      ))}
-                    </View>
-                  ) : (list.isError && rows.length === 0) ||
-                    (rows.length === 0 && paymentsUnavailable(firstPage?.state)) ? (
-                    <View style={styles.card}>
-                      <Text accessibilityRole="alert" style={styles.body}>
-                        {PAYMENTS_LOAD_ERROR}
-                      </Text>
-                      <RetryButton onPress={onList} busy={listBusy} />
-                    </View>
-                  ) : rows.length === 0 ? (
-                    <View style={styles.card}>
-                      <Text accessibilityRole="header" aria-level={2} style={styles.h3}>
-                        {emptyListTitle(tab, year)}
-                      </Text>
-                      <Text style={styles.explain}>{emptyListWhy(year)}</Text>
-                      <FocusPressable
-                        {...linkProps(
-                          routePath.moneyCommittee(slug, { tab: 'filings', year: String(year) }),
-                          () =>
-                            navigation.navigate('CommitteeMoney', {
-                              slug,
-                              tab: 'filings',
-                              year: String(year),
-                            }),
-                        )}
-                        style={styles.primaryButton}
-                        hoverStyle={styles.primaryButtonHovered}
-                      >
-                        <Text style={styles.primaryButtonLabel}>{VIEW_FILED_REPORTS}</Text>
-                      </FocusPressable>
-                    </View>
-                  ) : (
-                    <PaymentRows
-                      isMobile={isMobile}
-                      tab={tab}
-                      year={year}
-                      rows={rows}
-                      total={total}
-                      linkable={linkable}
-                      isBallot={isBallot}
-                      boardUrl={boardUrl}
-                      hasNextPage={Boolean(list.hasNextPage)}
-                      isFetchingNextPage={listBusy}
-                      loadMoreError={list.isFetchNextPageError}
-                      onMore={() => void readList(true)}
-                      navigation={navigation}
-                    />
-                  )}
-                </View>
-              </View>
-            </>
-          )}
-        </Container>
-        <Footer />
-      </ScrollView>
-    </PageBackground>
+            ))}
+          </View>
+        ) : (list.isError && rows.length === 0) ||
+          (rows.length === 0 && paymentsUnavailable(firstPage?.state)) ? (
+          <View style={styles.card}>
+            <Text accessibilityRole="alert" style={styles.body}>
+              {PAYMENTS_LOAD_ERROR}
+            </Text>
+            <RetryButton onPress={onList} busy={listBusy} />
+          </View>
+        ) : rows.length === 0 ? (
+          <View style={styles.card}>
+            <Text accessibilityRole="header" aria-level={2} style={styles.h3}>
+              {emptyListTitle(tab, year)}
+            </Text>
+            <Text style={styles.explain}>{emptyListWhy(year)}</Text>
+            <FocusPressable
+              {...linkProps(
+                routePath.moneyCommittee(slug, { tab: 'filings', year: String(filter) }),
+                () =>
+                  navigation.navigate('CommitteeMoney', {
+                    slug,
+                    tab: 'filings',
+                    year: String(filter),
+                  }),
+              )}
+              style={styles.primaryButton}
+              hoverStyle={styles.primaryButtonHovered}
+            >
+              <Text style={styles.primaryButtonLabel}>{VIEW_FILED_REPORTS}</Text>
+            </FocusPressable>
+          </View>
+        ) : (
+          <PaymentRows
+            isMobile={isMobile}
+            tab={tab}
+            year={year}
+            rows={rows}
+            total={total}
+            linkable={linkable}
+            isBallot={isBallot}
+            boardUrl={boardUrl}
+            hasNextPage={Boolean(list.hasNextPage)}
+            isFetchingNextPage={listBusy}
+            loadMoreError={list.isFetchNextPageError}
+            onMore={() => void readList(true)}
+            navigation={navigation}
+          />
+        )}
+      </View>
+    </View>
   );
 }
 

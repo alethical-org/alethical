@@ -122,7 +122,11 @@ export function PcrRecords({
     version: offset ? version : undefined,
   });
   const read = useResearchList<Data>(path, !reg);
-  const d = read.data;
+  // The history API returns the complete sequence even for an annual link.
+  const d =
+    tab === 'history' && year != null && read.data
+      ? { ...read.data, rows: read.data.rows.filter((r) => r.year === year) }
+      : read.data;
   const gifts = tab === 'reported-contributions';
   const reportTab = gifts
     ? 'contributions'
@@ -135,6 +139,8 @@ export function PcrRecords({
     reportTab,
     d?.source_version,
     gifts ? year : undefined,
+    undefined,
+    reg || ['trends', 'overview', 'sources-and-coverage'].includes(tab) ? undefined : year,
   );
   const pick = (r: Row) =>
     sel.box(
@@ -369,11 +375,13 @@ export function PcrRecords({
       );
     } else {
       const history = tab === 'history';
+
       const participation = history || tab === 'candidate-committees';
       const refundColumn = history || d.year < 2026;
       body = (
         <>
           {history && <h2>PCR history</h2>}
+
           {!history && (
             <p>
               {d.total?.toLocaleString('en-US')}{' '}

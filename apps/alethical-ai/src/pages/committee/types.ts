@@ -148,6 +148,7 @@ export interface MadePayment {
 }
 
 export interface IndependentPayment {
+  year?: number | null;
   affected_committee_name: string | null;
   affected_committee_registration_number: string | null;
   stance: string | null;
@@ -215,6 +216,7 @@ export interface ReportFigureRow {
   ending_cash_balance: string | null;
   figures_state: 'reported' | 'unavailable' | string;
   figures_reason?: string | null;
+  figures_copied_at?: string | null;
 }
 
 export interface ReportFigures {

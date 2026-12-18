@@ -38,7 +38,7 @@ export function buildLegislatorShareContent({
   /** Chamber and district as the profile shows it, e.g. `House District 62A`. */
   districtLine: string;
   /** Selected filing year when the shared link opens Campaign money. */
-  moneyYear?: number;
+  moneyYear?: number | 'all';
   url: string;
 }): ShareContent {
   const name = clean(displayName);
@@ -58,7 +58,9 @@ export function buildLegislatorShareContent({
     description:
       moneyYear === undefined
         ? 'Committee assignments, chief-authored bills, and contact information'
-        : `Campaign money for filing year ${moneyYear}, from Minnesota’s official filings`,
+        : moneyYear === 'all'
+          ? 'Campaign money for all filing years, from Minnesota’s official filings'
+          : `Campaign money for filing year ${moneyYear}, from Minnesota’s official filings`,
     url,
   };
 }

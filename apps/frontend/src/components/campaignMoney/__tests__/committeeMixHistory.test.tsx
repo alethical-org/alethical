@@ -105,6 +105,8 @@ it('collapses leading empty years but preserves gaps and lets readers restore ye
     { year: 2025, payments: [gift()] },
   ];
   const select = render();
+  act(() => buttonText('All years').click());
+  expect(select).toHaveBeenCalledWith('all');
   expect(button('Choose 2021')).toBeNull();
   expect(button('Choose 2024')).not.toBeNull();
   expect(host.textContent).toContain('No itemized contributions listed');

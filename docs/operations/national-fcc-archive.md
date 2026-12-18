@@ -194,7 +194,10 @@ An access failure never widens permissions.
   IDs that are lowercase UUIDs are stored as 16 bytes and SHA-256 digests as 32 bytes.
   Each folder path is stored once, in the folder table.
 - Each file year has its own word index, and the saved originals have one for the
-  national originals list, so a search reads only its own year's words. A word index
+  national originals list. A single-year search reads only that year's words. All years
+  merges matching rows from each yearly index in upload-date or filename order before
+  paging. A saved report follows the same order. Advertiser folders keep their own year,
+  while each outlet appears once with the count of filings across its years. A word index
   stores which filings hold each word, not where, and keeps every 1- and 2-character
   beginning, so a short word reads 1 list.
 - Every folder path starts "Political Files/" and the year. Those 3 words are left out of

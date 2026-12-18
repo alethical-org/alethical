@@ -69,3 +69,40 @@ def test_national_coverage_does_not_shrink_to_one_folder_or_year(ready, monkeypa
         result["filing_about"]["index_through"]
         != result["filing_about"]["saved_updated"]
     )
+
+
+def test_all_years_snapshot_matches_browse_on_all_media_tabs(ready, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(search.FILES, "current", lambda _: ready)
+    for filters in (
+        {"tab": "all-filings"},
+        {"tab": "all-filings", "sort": "name"},
+        {"tab": "all-filings", "q": "sen", "pdf_only": True},
+        {"tab": "advertisers"},
+        {"tab": "stations-and-providers"},
+    ):
+        scope = {"topic": "media-buys", "all_years": True, **filters}
+        result = research.read(None, scope)
+        assert result["scope"]["year"] is None
+        assert result["scope"]["all_years"] is True
+        assert result["total"] == (2 if filters.get("q") else 5)
+        if filters["tab"] == "advertisers":
+            for folder in result["findings"]:
+                year = parse_qs(urlsplit(folder["path"]).query)["year"]
+                assert year == [str(folder["fields"]["year"])]
+        pages = research.iter_snapshot_pages(
+            None, result["scope"], result["source_version"], 2
+        )
+        assert [row for page in pages for row in page] == result["findings"]
+    default = research.read(None, {"topic": "media-buys"})
+    assert default["scope"]["year"] == 2026
+    assert "all_years" not in default["scope"]
+
+
+def test_all_years_is_exclusive_to_media_without_a_single_year():
+    from fastapi import HTTPException
+    import pytest
+
+    for invalid in ({"topic": "media-buys", "year": 2024}, {"topic": "bills"}):
+        with pytest.raises(HTTPException) as caught:
+            research.check(research.ResearchScope(all_years=True, **invalid))
+        assert caught.value.status_code == 422

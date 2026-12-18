@@ -29,6 +29,11 @@ import {
 import { committeeOutsideSpending } from '../../lib/committeeOutsideSpending';
 import { BACK_TO_MONEY_SECTION, MONEY_SECTION_NAME } from '../../lib/moneySectionName';
 import { committeeCardStyles, detailsStyles } from '../../components/campaignMoney/detailsStyles';
+import { MoneyYearGroups } from '../../components/campaignMoney/MoneyYearGroups';
+import {
+  campaignMoneyYearFilter,
+  type CampaignMoneyYearFilter,
+} from '../../lib/campaignMoneyYears';
 import { YearControl } from '../../components/campaignMoney/YearControl';
 import {
   CardHeading,
@@ -129,12 +134,7 @@ import {
 } from '../../lib/committeeMoneyShared';
 import { COMMITTEE_PAYMENTS_LINK_LABEL } from '../../lib/committeeMoneyShared';
 import { paymentCopyLines } from '../../lib/paymentCopyDates';
-import {
-  campaignMoneyYear,
-  campaignMoneyHistoryYears,
-  formatDay,
-  formatMoney,
-} from '../../lib/legislatorCampaignMoney';
+import { campaignMoneyYear, formatDay, formatMoney } from '../../lib/legislatorCampaignMoney';
 import { centralDateLabel } from '../../lib/moneyLanding';
 import { publicPageUrl, type ShareContent } from '../../lib/share';
 import { committeeMoneyPageMetadata } from '../../lib/screenPageMetadata';
@@ -229,7 +229,8 @@ export function CommitteeMoneyScreen({ navigation, route }: RootScreenProps<'Com
   const oneScreenTall = useOneScreenTall();
   const slug = route.params?.slug ?? '';
   const registrationNumber = registrationNumberFromSlug(slug);
-  const year = campaignMoneyYear(route.params?.year);
+  const filter = campaignMoneyYearFilter(route.params?.year);
+  const year = filter === 'all' ? campaignMoneyYear(undefined) : filter;
   const tab = committeeTabFromParam(route.params?.tab);
   const preferences = committeeMoneyPreferences(route.params ?? {});
   const onPreferences = (next: MoneyDetailsPreferences) => {
@@ -289,7 +290,7 @@ export function CommitteeMoneyScreen({ navigation, route }: RootScreenProps<'Com
       : null,
   );
 
-  const onSelectYear = (next: number) =>
+  const onSelectYear = (next: CampaignMoneyYearFilter) =>
     navigation.setParams({
       year: String(next),
       contributionDetails: undefined,
@@ -332,6 +333,35 @@ export function CommitteeMoneyScreen({ navigation, route }: RootScreenProps<'Com
                     Couldn’t load committee’s money right now. This is a problem on our side and
                     says nothing about the committee. Please try again in a moment.
                   </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.seeAll}
+                    onPress={() => void moneyQuery.refetch()}
+                  >
+                    <Text style={styles.seeAllLabel}>Try again</Text>
+                  </Pressable>
+                  <YearControl year={filter} onSelect={onSelectYear} surface="committee" />
+                  {filter === 'all' && registrationNumber && (
+                    <CampaignMoneyCardTheme>
+                      <MoneyYearGroups>
+                        {(filingYear) =>
+                          filingYear === year ? null : (
+                            <CommitteeYear
+                              year={filingYear}
+                              filter={filter}
+                              slug={slug}
+                              registrationNumber={registrationNumber}
+                              navigation={navigation}
+                              preferences={preferences}
+                              onPreferences={onPreferences}
+                              contributionDetails={route.params?.contributionDetails}
+                              filedReportsLink={null}
+                            />
+                          )
+                        }
+                      </MoneyYearGroups>
+                    </CampaignMoneyCardTheme>
+                  )}
                 </View>
               </Container>
             ) : (
@@ -348,14 +378,13 @@ export function CommitteeMoneyScreen({ navigation, route }: RootScreenProps<'Com
               slug={slug}
               registrationNumber={registrationNumber ?? money.registrationNumber}
               isMobile={isMobile}
-              isHoldingStale={moneyQuery.isError}
+              filter={filter}
               confirmedMemberWithheld={confirmedMemberWithheld}
               confirmation={confirmation}
               confirmationPending={confirmationQuery.isPending}
               onSelectYear={onSelectYear}
               onSelectTab={onSelectTab}
               navigation={navigation}
-              onRefresh={() => void moneyQuery.refetch()}
               preferences={preferences}
               onPreferences={onPreferences}
               contributionDetails={route.params?.contributionDetails}
@@ -458,14 +487,13 @@ function CommitteeBody({
   slug,
   registrationNumber,
   isMobile,
-  isHoldingStale,
+  filter,
   confirmedMemberWithheld,
   confirmation,
   confirmationPending,
   onSelectYear,
   onSelectTab,
   navigation,
-  onRefresh,
   preferences,
   onPreferences,
   contributionDetails,
@@ -481,14 +509,13 @@ function CommitteeBody({
   slug: string;
   registrationNumber: string;
   isMobile: boolean;
-  isHoldingStale: boolean;
+  filter: CampaignMoneyYearFilter;
   confirmedMemberWithheld: boolean;
   confirmation: CommitteeConfirmation | undefined;
   confirmationPending: boolean;
-  onSelectYear: (year: number) => void;
+  onSelectYear: (year: CampaignMoneyYearFilter) => void;
   onSelectTab: (tab: CommitteeTab) => void;
   navigation: RootScreenProps<'CommitteeMoney'>['navigation'];
-  onRefresh: () => void;
   preferences: MoneyDetailsPreferences;
   onPreferences: (preferences: MoneyDetailsPreferences) => void;
 }) {
@@ -496,8 +523,6 @@ function CommitteeBody({
     money.register.state === 'reported'
       ? money.register.kind
       : registerKindFromEntityType(money.entityType);
-  const isBallot = isBallotQuestionFiler(money.entitySubType);
-  const isPartyUnit = registerKind === 'party_unit';
   // This filer's own record on the Board's site, keyed by the number the page
   // already prints. One address for all 3 kinds sent a party unit and a political
   // fund to the candidate name search, which cannot contain either (#2179).
@@ -511,7 +536,6 @@ function CommitteeBody({
   });
   const closedChip = closedChipLabel(money.register.terminationDate);
   const formerChip = formerRegisterChipLabel(money.register);
-  const state = yearDisplayState(money);
   const prefetchLegislator = usePrefetchLegislator();
   // Warm the member's profile data AND its screen file on navigation intent,
   // matching the bill and legislator lists (usePrefetchBill /
@@ -526,7 +550,7 @@ function CommitteeBody({
     if (nameableMember) {
       prefetchLegislator(nameableMember.slug);
       void screenLoaderForPath(
-        routePath.legislator(nameableMember.slug, { tab: 'money', year: String(year) }),
+        routePath.legislator(nameableMember.slug, { tab: 'money', year: String(filter) }),
       )?.();
     }
   };
@@ -546,7 +570,7 @@ function CommitteeBody({
       style={styles.seeAll}
       onHoverIn={filedReportsHover.onHoverIn}
       onHoverOut={filedReportsHover.onHoverOut}
-      {...linkProps(routePath.moneyCommittee(slug, { tab: 'filings', year: String(year) }), () =>
+      {...linkProps(routePath.moneyCommittee(slug, { tab: 'filings', year: String(filter) }), () =>
         onSelectTab('filings'),
       )}
     >
@@ -558,6 +582,19 @@ function CommitteeBody({
   );
 
   const { isTablet } = useResponsive();
+  const renderYear = (filingYear: number) => (
+    <CommitteeYear
+      year={filingYear}
+      filter={filter}
+      registrationNumber={registrationNumber}
+      slug={committeeSlug(name, registrationNumber)}
+      navigation={navigation}
+      preferences={preferences}
+      onPreferences={onPreferences}
+      contributionDetails={contributionDetails}
+      filedReportsLink={filedReportsLink}
+    />
+  );
   const shareContent: ShareContent = {
     title: name,
     subject: 'committee',
@@ -565,7 +602,7 @@ function CommitteeBody({
     url: publicPageUrl(
       routePath.moneyCommittee(committeeSlug(name, registrationNumber), {
         tab: tab === 'spent' ? 'gave' : tab,
-        year: String(year),
+        year: String(filter),
         ...committeeMoneyPreferenceParams(preferences),
         contributionDetails,
         evidence: evidenceOpen ? '1' : undefined,
@@ -630,12 +667,15 @@ function CommitteeBody({
               {nameableMember ? (
                 <Pressable
                   {...linkProps(
-                    routePath.legislator(nameableMember.slug, { tab: 'money', year: String(year) }),
+                    routePath.legislator(nameableMember.slug, {
+                      tab: 'money',
+                      year: String(filter),
+                    }),
                     () =>
                       navigation.push('LegislatorProfile', {
                         legislatorId: nameableMember.slug,
                         tab: 'money',
-                        year: String(year),
+                        year: String(filter),
                       }),
                   )}
                   onPressIn={warmConfirmedFor}
@@ -663,83 +703,27 @@ function CommitteeBody({
       <View style={styles.recordsBackground}>
         <Container style={styles.recordsContent}>
           <PaymentsSection
-            money={money}
-            year={year}
             tab={tab}
-            slug={committeeSlug(name, registrationNumber)}
             registrationNumber={registrationNumber}
             boardUrl={boardUrl}
             onSelectTab={onSelectTab}
-            onRefresh={onRefresh}
             navigation={navigation}
-            preferences={preferences}
-            onPreferences={onPreferences}
-            contributionDetails={contributionDetails}
             spendingSort={spendingSort}
-            moneyControls={(emptyPayments) => (
-              <>
-                <View style={[styles.yearRow, isMobile && styles.yearRowMobile]}>
-                  <YearControl
-                    year={year}
-                    years={campaignMoneyHistoryYears()}
-                    onSelect={onSelectYear}
-                    surface="committee"
-                  />
-                </View>
-
-                <PeriodStamp
-                  money={money}
-                  state={state}
-                  year={year}
-                  isPartyUnit={isPartyUnit}
-                  boardUrl={boardUrl}
-                  isHoldingStale={isHoldingStale}
-                  isMobile={isMobile}
-                  emptyPaymentsAction={emptyPayments ? filedReportsLink : undefined}
-                />
-              </>
-            )}
-            moneyFooter={
-              <>
-                <View
-                  style={[
-                    styles.coverageCard,
-                    isTablet && styles.panelTablet,
-                    isMobile && styles.panelMobile,
-                  ]}
-                >
-                  <Text style={styles.coverageHead}>{RECORD_COVERS_HEADING.toUpperCase()}</Text>
-                  {recordCoverageLines(isBallot, isPartyUnit).map((line) => (
-                    <Text key={line} style={styles.coverageLine}>
-                      {line}
-                    </Text>
-                  ))}
-                </View>
-
-                {paymentCopyLines(
-                  money.paymentCopiedAt,
-                  money.filingsCopiedAt ? centralDateLabel(money.filingsCopiedAt) : null,
-                ).map((line) => (
-                  <Text key={line} style={styles.freshness}>
-                    {line}
-                  </Text>
-                ))}
-              </>
-            }
           >
-            {(withDonorBreakdown) => (
-              <View style={[styles.cardsGrid, isMobile && styles.cardsGridMobile]}>
-                <MoneyInCard
-                  money={money}
-                  state={state}
-                  isBallot={isBallot}
-                  boardUrl={boardUrl}
-                  isMobile={isMobile}
-                  filedReportsLink={filedReportsLink}
-                  withDonorBreakdown={withDonorBreakdown}
-                />
-                <MoneyOutCard money={money} isMobile={isMobile} />
-              </View>
+            <View style={[styles.yearRow, isMobile && styles.yearRowMobile]}>
+              <YearControl year={filter} onSelect={onSelectYear} surface="committee" />
+            </View>
+            {filter === 'all' && (
+              <CommitteePaymentsLink
+                slug={committeeSlug(name, registrationNumber)}
+                navigation={navigation}
+                year={filter}
+              />
+            )}
+            {filter === 'all' ? (
+              <MoneyYearGroups>{renderYear}</MoneyYearGroups>
+            ) : (
+              renderYear(filter)
             )}
           </PaymentsSection>
         </Container>
@@ -945,42 +929,23 @@ function CommitteeContentTab({
 }
 
 function PaymentsSection({
-  money,
-  year,
   tab: addressedTab,
-  slug,
   registrationNumber,
   boardUrl,
   onSelectTab,
-  onRefresh,
   navigation,
   children,
-  preferences,
-  onPreferences,
-  moneyControls,
-  moneyFooter,
-  contributionDetails,
   spendingSort,
 }: {
-  contributionDetails?: string;
   spendingSort?: string;
-  money: CommitteeMoney;
-  year: number;
   tab: CommitteeTab;
-  slug: string;
   registrationNumber: string;
   boardUrl: string;
   onSelectTab: (tab: CommitteeTab) => void;
-  onRefresh: () => void;
   navigation: RootScreenProps<'CommitteeMoney'>['navigation'];
-  children: (withDonorBreakdown: boolean) => ReactNode;
-  moneyControls: (emptyPayments: boolean) => ReactNode;
-  moneyFooter: ReactNode;
-  preferences: MoneyDetailsPreferences;
-  onPreferences: (preferences: MoneyDetailsPreferences) => void;
+  children: ReactNode;
 }) {
-  const { isMobile, isTablet } = useResponsive();
-  const paymentsLinkHover = useFinePointerHover();
+  const { isMobile } = useResponsive();
   const sort: OutsideSpendingSort = spendingSort === 'largest' ? 'largest' : 'newest';
   const setSort = (next: OutsideSpendingSort) =>
     navigation.setParams({ spendingSort: next === 'largest' ? next : undefined });
@@ -991,62 +956,6 @@ function PaymentsSection({
   const section =
     addressedTab === 'filings' ? 'filings' : addressedTab === 'by' && !byAbsent ? 'by' : 'gave';
   const sections = ['gave', 'filings', ...(hasByRows || section === 'by' ? ['by'] : [])] as const;
-  const details = useCampaignMoneyDetails(registrationNumber, year, {
-    history: false,
-    enabled: section === 'gave',
-  });
-  // An absent report does not establish empty payment lists. Wait for complete,
-  // successful reads of both directions from the summary's exact data release.
-  // The reused Filed reports foot line, printed on Campaign money whenever it shows a
-  // disclosure statement, dating the catalogue copy the statements came from (#2347).
-  const unlinked = useUnlinkedStatements(registrationNumber, year, section === 'gave');
-  const linkedCopied = details.received.data?.payments.some(
-    (payment) => 'disclosureStatement' in payment && payment.disclosureStatement,
-  )
-    ? (details.received.data.statementsCopiedOn ?? null)
-    : null;
-  const unlinkedCopied = unlinked.data?.statements.length ? unlinked.data.copiedOn : null;
-  // Held payment rows can carry an older statement catalogue even when a newer
-  // received read has the same payment release. Do not borrow that newer date.
-  const statementsCopied =
-    section === 'gave' &&
-    details.selectedComplete &&
-    details.received.data?.releaseId === money.releaseId
-      ? catalogueCopiedLine(linkedCopied ?? unlinkedCopied)
-      : null;
-  // Committees and funds share one notice threshold; a candidate's depends on office,
-  // so its lead waits for the answer.
-  const kind =
-    money.register.state === 'reported'
-      ? money.register.kind
-      : registerKindFromEntityType(money.entityType);
-  const noticesThreshold =
-    kind === 'political_committee_or_fund' ? ('more_than_1000' as const) : null;
-  // A party unit files no notices, so its page never asks for them. Statements not
-  // linked to a payment follow the notices card on every filer's page.
-  const notices = (
-    <>
-      {kind === 'party_unit' ? null : (
-        <CommitteeNoticesCard
-          registrationNumber={registrationNumber}
-          year={year}
-          thresholdHint={noticesThreshold}
-        />
-      )}
-      <UnlinkedStatementsCard registrationNumber={registrationNumber} year={year} />
-    </>
-  );
-  const emptyPayments =
-    yearDisplayState(money) !== 'figures' &&
-    Number(money.split.namedTotal ?? 0) === 0 &&
-    // The reader returns data only after a whole direction finishes. A later
-    // recheck error does not erase that accepted empty answer.
-    details.received.data?.state !== 'unavailable' &&
-    details.made.data?.state !== 'unavailable' &&
-    details.received.data?.releaseId === money.releaseId &&
-    details.made.data?.releaseId === money.releaseId &&
-    details.received.data?.payments.length === 0 &&
-    details.made.data?.payments.length === 0;
   return (
     <CampaignMoneyCardTheme>
       <View style={detailsStyles.section}>
@@ -1081,110 +990,266 @@ function PaymentsSection({
             />
           </>
         ) : (
-          <>
-            {emptyPayments && (details.received.isError || details.made.isError) ? (
-              <PaymentRecheckNotice
-                retrying={details.received.isFetching || details.made.isFetching}
-                onRetry={() => {
-                  if (details.received.isFetching || details.made.isFetching) return;
-                  onRefresh();
-                  void details.received.refetch();
-                  void details.made.refetch();
-                }}
-              />
-            ) : null}
-            {moneyControls(emptyPayments)}
-            {!emptyPayments ? (
-              <>
-                <View
-                  style={[
-                    styles.card,
-                    isTablet && committeeCardStyles.tablet,
-                    isMobile && styles.cardMobile,
-                  ]}
-                >
-                  <CommitteeDonations
-                    headingLevel={2}
-                    showStatements
-                    isBallot={isBallotQuestionFiler(money.entitySubType)}
-                    committee={money}
-                    year={year}
-                    releaseId={money.releaseId}
-                    onRefresh={onRefresh}
-                    preferences={preferences}
-                    onPreferences={onPreferences}
-                  >
-                    {children(true)}
-                  </CommitteeDonations>
-                  <View style={detailsStyles.horizontal}>
-                    <Pressable
-                      style={styles.seeAll}
-                      onHoverIn={paymentsLinkHover.onHoverIn}
-                      onHoverOut={paymentsLinkHover.onHoverOut}
-                      {...linkProps(
-                        routePath.moneyCommitteePayments(slug, { tab: 'gave', year: String(year) }),
-                        () =>
-                          navigation.navigate('CommitteePayments', {
-                            slug,
-                            tab: 'gave',
-                            year: String(year),
-                          }),
-                      )}
-                    >
-                      <LinkArrowLabel
-                        label={COMMITTEE_PAYMENTS_LINK_LABEL}
-                        style={[
-                          styles.seeAllLabel,
-                          paymentsLinkHover.hovered && styles.destinationLinkHover,
-                        ]}
-                      />
-                    </Pressable>
-                  </View>
-                </View>
-                {notices}
-                <CommitteeDonationCards
-                  expandedRows={contributionDetailRows(
-                    contributionDetails,
-                    registrationNumber,
-                    year,
-                  )}
-                  onExpandedRowsChange={(rows) =>
-                    navigation.setParams({
-                      contributionDetails: withContributionDetailRows(
-                        contributionDetails,
-                        registrationNumber,
-                        year,
-                        rows,
-                      ),
-                    })
-                  }
-                  committee={money}
-                  year={year}
-                  registerKind={
-                    money.register.state === 'reported'
-                      ? money.register.kind
-                      : registerKindFromEntityType(money.entityType)
-                  }
-                  releaseId={money.releaseId}
-                />
-              </>
-            ) : (
-              notices
-            )}
-            <GroupedOutsideSpending
-              surface="committee"
-              year={committeeOutsideSpending(money)}
-              releaseId={money.releaseId}
-              onOpenSource={(url) => void Linking.openURL(url)}
-            />
-            {moneyFooter}
-            {statementsCopied ? (
-              <Text style={styles.catalogueCopied}>{statementsCopied}</Text>
-            ) : null}
-          </>
+          children
         )}
       </View>
     </CampaignMoneyCardTheme>
+  );
+}
+
+function CommitteePaymentsLink({
+  slug,
+  navigation,
+  year,
+}: {
+  slug: string;
+  navigation: RootScreenProps<'CommitteeMoney'>['navigation'];
+  year: CampaignMoneyYearFilter;
+}) {
+  const paymentsLinkHover = useFinePointerHover();
+  return (
+    <View style={detailsStyles.horizontal}>
+      <Pressable
+        style={styles.seeAll}
+        onHoverIn={paymentsLinkHover.onHoverIn}
+        onHoverOut={paymentsLinkHover.onHoverOut}
+        {...linkProps(
+          routePath.moneyCommitteePayments(slug, { tab: 'gave', year: String(year) }),
+          () =>
+            navigation.navigate('CommitteePayments', {
+              slug,
+              tab: 'gave',
+              year: String(year),
+            }),
+        )}
+      >
+        <LinkArrowLabel
+          label={COMMITTEE_PAYMENTS_LINK_LABEL}
+          style={[styles.seeAllLabel, paymentsLinkHover.hovered && styles.destinationLinkHover]}
+        />
+      </Pressable>
+    </View>
+  );
+}
+
+function CommitteeYear({
+  year,
+  filter,
+  registrationNumber,
+  slug,
+  navigation,
+  preferences,
+  onPreferences,
+  contributionDetails,
+  filedReportsLink,
+}: {
+  year: number;
+  filter: CampaignMoneyYearFilter;
+  registrationNumber: string;
+  slug: string;
+  navigation: RootScreenProps<'CommitteeMoney'>['navigation'];
+  preferences: MoneyDetailsPreferences;
+  onPreferences: (preferences: MoneyDetailsPreferences) => void;
+  contributionDetails?: string;
+  filedReportsLink: ReactNode;
+}) {
+  const { isMobile, isTablet } = useResponsive();
+  const moneyQuery = useCommitteeMoney(registrationNumber, year);
+  const money = moneyQuery.data;
+  const isHoldingStale = moneyQuery.isError;
+  const onRefresh = () => void moneyQuery.refetch();
+  const details = useCampaignMoneyDetails(registrationNumber, year, {
+    history: false,
+    enabled: Boolean(money),
+  });
+  // An absent report does not establish empty payment lists. Wait for complete,
+  // successful reads of both directions from the summary's exact data release.
+  // The reused Filed reports foot line, printed on Campaign money whenever it shows a
+  // disclosure statement, dating the catalogue copy the statements came from (#2347).
+  const unlinked = useUnlinkedStatements(registrationNumber, year, Boolean(money));
+  if (moneyQuery.isPending) return <LoadingState isMobile={isMobile} />;
+  if (!money) {
+    return (
+      <View style={styles.card}>
+        <Text accessibilityRole="alert" style={styles.body}>
+          Couldn’t load the committee’s records for {year}.
+        </Text>
+        <Pressable accessibilityRole="button" onPress={onRefresh}>
+          <Text style={styles.seeAllLabel}>Try again</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  const state = yearDisplayState(money);
+  const isBallot = isBallotQuestionFiler(money.entitySubType);
+  const linkedCopied = details.received.data?.payments.some(
+    (payment) => 'disclosureStatement' in payment && payment.disclosureStatement,
+  )
+    ? (details.received.data.statementsCopiedOn ?? null)
+    : null;
+  const unlinkedCopied = unlinked.data?.statements.length ? unlinked.data.copiedOn : null;
+  // Held payment rows can carry an older statement catalogue even when a newer
+  // received read has the same payment release. Do not borrow that newer date.
+  const statementsCopied =
+    details.selectedComplete && details.received.data?.releaseId === money.releaseId
+      ? catalogueCopiedLine(linkedCopied ?? unlinkedCopied)
+      : null;
+  // Committees and funds share one notice threshold; a candidate's depends on office,
+  // so its lead waits for the answer.
+  const kind =
+    money.register.state === 'reported'
+      ? money.register.kind
+      : registerKindFromEntityType(money.entityType);
+  const isPartyUnit = kind === 'party_unit';
+  const boardUrl = boardRecordUrl(kind, registrationNumber, year);
+  const noticesThreshold =
+    kind === 'political_committee_or_fund' ? ('more_than_1000' as const) : null;
+  // A party unit files no notices, so its page never asks for them. Statements not
+  // linked to a payment follow the notices card on every filer's page.
+  const notices = (
+    <>
+      {kind === 'party_unit' ? null : (
+        <CommitteeNoticesCard
+          registrationNumber={registrationNumber}
+          year={year}
+          thresholdHint={noticesThreshold}
+        />
+      )}
+      <UnlinkedStatementsCard registrationNumber={registrationNumber} year={year} />
+    </>
+  );
+  const emptyPayments =
+    yearDisplayState(money) !== 'figures' &&
+    Number(money.split.namedTotal ?? 0) === 0 &&
+    // The reader returns data only after a whole direction finishes. A later
+    // recheck error does not erase that accepted empty answer.
+    details.received.data?.state !== 'unavailable' &&
+    details.made.data?.state !== 'unavailable' &&
+    details.received.data?.releaseId === money.releaseId &&
+    details.made.data?.releaseId === money.releaseId &&
+    details.received.data?.payments.length === 0 &&
+    details.made.data?.payments.length === 0;
+  return (
+    <>
+      {emptyPayments && (details.received.isError || details.made.isError) ? (
+        <PaymentRecheckNotice
+          retrying={details.received.isFetching || details.made.isFetching}
+          onRetry={() => {
+            if (details.received.isFetching || details.made.isFetching) return;
+            onRefresh();
+            void details.received.refetch();
+            void details.made.refetch();
+          }}
+        />
+      ) : null}
+      <PeriodStamp
+        money={money}
+        state={state}
+        year={year}
+        isPartyUnit={isPartyUnit}
+        boardUrl={boardUrl}
+        isHoldingStale={isHoldingStale}
+        isMobile={isMobile}
+        emptyPaymentsAction={emptyPayments ? filedReportsLink : undefined}
+      />
+
+      {!emptyPayments ? (
+        <>
+          <View
+            style={[
+              styles.card,
+              isTablet && committeeCardStyles.tablet,
+              isMobile && styles.cardMobile,
+            ]}
+          >
+            <CommitteeDonations
+              headingLevel={2}
+              showStatements
+              isBallot={isBallotQuestionFiler(money.entitySubType)}
+              committee={money}
+              year={year}
+              releaseId={money.releaseId}
+              onRefresh={onRefresh}
+              preferences={preferences}
+              onPreferences={onPreferences}
+            >
+              <View style={[styles.cardsGrid, isMobile && styles.cardsGridMobile]}>
+                <MoneyInCard
+                  money={money}
+                  state={state}
+                  isBallot={isBallot}
+                  boardUrl={boardUrl}
+                  isMobile={isMobile}
+                  filedReportsLink={filedReportsLink}
+                  withDonorBreakdown
+                />
+                <MoneyOutCard money={money} isMobile={isMobile} />
+              </View>
+            </CommitteeDonations>
+            {filter !== 'all' && (
+              <CommitteePaymentsLink slug={slug} navigation={navigation} year={year} />
+            )}
+          </View>
+          {notices}
+          <CommitteeDonationCards
+            expandedRows={contributionDetailRows(contributionDetails, registrationNumber, year)}
+            onExpandedRowsChange={(rows) =>
+              navigation.setParams({
+                contributionDetails: withContributionDetailRows(
+                  contributionDetails,
+                  registrationNumber,
+                  year,
+                  rows,
+                ),
+              })
+            }
+            committee={money}
+            year={year}
+            registerKind={
+              money.register.state === 'reported'
+                ? money.register.kind
+                : registerKindFromEntityType(money.entityType)
+            }
+            releaseId={money.releaseId}
+          />
+        </>
+      ) : (
+        notices
+      )}
+      <GroupedOutsideSpending
+        surface="committee"
+        year={committeeOutsideSpending(money)}
+        releaseId={money.releaseId}
+        onOpenSource={(url) => void Linking.openURL(url)}
+      />
+      <>
+        <View
+          style={[
+            styles.coverageCard,
+            isTablet && styles.panelTablet,
+            isMobile && styles.panelMobile,
+          ]}
+        >
+          <Text style={styles.coverageHead}>{RECORD_COVERS_HEADING.toUpperCase()}</Text>
+          {recordCoverageLines(isBallot, isPartyUnit).map((line) => (
+            <Text key={line} style={styles.coverageLine}>
+              {line}
+            </Text>
+          ))}
+        </View>
+
+        {paymentCopyLines(
+          money.paymentCopiedAt,
+          money.filingsCopiedAt ? centralDateLabel(money.filingsCopiedAt) : null,
+        ).map((line) => (
+          <Text key={line} style={styles.freshness}>
+            {line}
+          </Text>
+        ))}
+      </>
+
+      {statementsCopied ? <Text style={styles.catalogueCopied}>{statementsCopied}</Text> : null}
+    </>
   );
 }
 

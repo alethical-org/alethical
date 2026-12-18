@@ -275,7 +275,7 @@ export interface FilingRow {
 interface FilingList<Tab extends string, Row> {
   tab: Tab;
   q: string;
-  year: number;
+  year: number | 'all';
   years: number[];
   page: number;
   page_size: number;
@@ -286,6 +286,7 @@ export interface Filings extends FilingList<'all-filings', FilingRow> {
   about: FilingAbout;
 }
 export interface FilingFolder {
+  year?: number;
   key: string;
   label: string;
   folder: string;

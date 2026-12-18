@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { boardRecordUrl } from '@alethical/shared/boardRecordLink';
+import { BOARD_VIEWER_INDEX, boardRecordUrl } from '@alethical/shared/boardRecordLink';
 import { campaignMoneyHistoryYears } from '@alethical/shared/campaignMoneyYears';
 import {
   committeeEyebrow,
@@ -31,6 +31,7 @@ import { hrefFor, isBuilt, type RouteMatch } from '../routes';
 import { useAddressState } from '../ui/addressState';
 import { Dropdown, Empty, EvidencePanel, Refused, Tabs, type Evidence } from '../ui/controls';
 import { BackLink, SourcesAndUpdates, WithArrow } from '../ui/parts';
+import { ReportHistory, PaymentHistory, yearReset } from './committee/AllYears';
 import { DocumentedCommittee } from './committee/DocumentedCommittee';
 import { ProJobsFilingLink } from './roles/ChamberPrograms';
 import { filingEndpoint, OriginalFilingRows } from './committee/OriginalFilingRows';
@@ -190,6 +191,8 @@ export function Committee({ match }: { match: RouteMatch }) {
     report_snapshot: '',
     release_id: '',
     record_number: '',
+    ieOffset: '',
+    ieRelease: '',
   });
   const setAddress = useCallback(
     (changes: Partial<typeof address>, options?: { replace?: boolean }) =>
@@ -198,6 +201,8 @@ export function Committee({ match }: { match: RouteMatch }) {
   );
   const fundTab = registration === '30686' && address.tab === 'fund';
   const special = fundTab || ['pcr', 'advertising', 'approved', 'inkind'].includes(address.tab);
+  const allYears = address.year === 'all';
+  const singleMoneyYear = !special && !allYears;
   const requestedYear = Number(address.year);
   const year =
     special && Number.isInteger(requestedYear) && requestedYear >= 2004 && requestedYear <= years[0]
@@ -208,7 +213,9 @@ export function Committee({ match }: { match: RouteMatch }) {
   const nameFilter = address.name || address.q;
   const focusIndependent = address.tab === 'independent';
   const showFilingFlow =
-    registration === '41047' && (focusIndependent || address.tab === 'expenditures');
+    singleMoneyYear &&
+    registration === '41047' &&
+    (focusIndependent || address.tab === 'expenditures');
   const requestedTab: TabKey = isTab(address.tab) ? address.tab : 'individuals';
   const sort: SortKey = isSort(address.sort) ? address.sort : 'total';
   const isMade = requestedTab === 'made';
@@ -225,32 +232,33 @@ export function Committee({ match }: { match: RouteMatch }) {
   // Start the requested filing alongside the profile, before background tab counts
   // occupy all the read slots. Both views share this account’s pending request.
   useRead(
-    showFilingFlow || (registration === '41047' && address.tab === 'receipts')
+    showFilingFlow || (singleMoneyYear && registration === '41047' && address.tab === 'receipts')
       ? filingEndpoint
       : null,
     { sharePending: true },
   );
   const record =
     finance.data && finance.data.registration_number === registration ? finance.data : null;
-  const current = record && record.year === year && !finance.updating ? record : null;
+  const current =
+    singleMoneyYear && record && record.year === year && !finance.updating ? record : null;
   const reports = useRead<ReportFigures>(
-    special ? null : apiPath(['finance', 'committees', id, 'report-figures'], { year }),
+    !singleMoneyYear ? null : apiPath(['finance', 'committees', id, 'report-figures'], { year }),
     { acceptData: (data) => data.state !== 'unavailable' },
   );
   const confirmation = useRead<CommitteeConfirmationAnswer>(
     special ? null : apiPath(['committees', id, 'confirmation']),
   );
   const notices = useRead<unknown>(
-    special ? null : apiPath(['committees', id, 'notices'], { year }),
+    !singleMoneyYear ? null : apiPath(['committees', id, 'notices'], { year }),
   );
   const unlinked = useRead<unknown>(
-    special ? null : apiPath(['committees', id, 'disclosure-statements'], { year }),
+    !singleMoneyYear ? null : apiPath(['committees', id, 'disclosure-statements'], { year }),
     {
       keepPrevious: true,
     },
   );
   const received = useYearPayments<ReceivedPayment>(
-    special
+    !singleMoneyYear
       ? null
       : apiPath(['committees', id, 'payments'], {
           direction: 'received',
@@ -259,7 +267,7 @@ export function Committee({ match }: { match: RouteMatch }) {
         }),
   );
   const made = useYearPayments<MadePayment>(
-    isExp
+    singleMoneyYear && isExp
       ? apiPath(['finance', 'committees', id, 'payments'], {
           direction: 'made',
           year,
@@ -267,18 +275,51 @@ export function Committee({ match }: { match: RouteMatch }) {
         })
       : null,
   );
+  const iePageSize = 250;
+  const requestedOffset = Number(address.ieOffset);
+  const ieOffset =
+    address.ieRelease &&
+    Number.isSafeInteger(requestedOffset) &&
+    requestedOffset > 0 &&
+    requestedOffset % iePageSize === 0
+      ? requestedOffset
+      : 0;
   const independent = useRead<PaymentPage<IndependentPayment>>(
     special
       ? null
       : apiPath(['committees', id, 'payments'], {
           direction: 'independent_by',
-          year,
+          year: allYears ? undefined : year,
           sort: 'date',
-          limit: 250,
+          limit: iePageSize,
+          offset: ieOffset || undefined,
         }),
   );
+  const iePage = independent.data;
+  // This public read follows the latest copy. Never continue a page sequence
+  // into a different release, where the ordering may have changed.
+  const ieRestart =
+    ieOffset > 0 &&
+    (independent.failed ||
+      independent.notFound ||
+      (iePage &&
+        (iePage.release_id !== address.ieRelease ||
+          iePage.page.offset !== ieOffset ||
+          iePage.state !== 'reported' ||
+          !iePage.payments.length)));
+  const pagingIndependent = useRef(false);
+  const changeIndependentPage = (offset: number) => {
+    pagingIndependent.current = true;
+    updateAddress(
+      {
+        ieOffset: offset ? String(offset) : '',
+        ieRelease: offset ? iePage?.release_id : '',
+      },
+      { replace: false },
+    );
+  };
   const independentEver = useRead<PaymentPage<IndependentPayment>>(
-    special
+    !singleMoneyYear
       ? null
       : apiPath(['committees', id, 'payments'], {
           direction: 'independent_by',
@@ -288,7 +329,7 @@ export function Committee({ match }: { match: RouteMatch }) {
   // The summary counts every held row without downloading every outgoing payment
   // on a visit to an incoming tab. One group is the smallest allowed page.
   const outgoing = useRead<OutgoingCounts>(
-    special
+    !singleMoneyYear
       ? null
       : apiPath(['finance', 'committees', id, 'payment-groups'], {
           direction: 'made',
@@ -408,22 +449,23 @@ export function Committee({ match }: { match: RouteMatch }) {
   }, [jumped, tab, linked]);
 
   // An address with tab=independent opens the page at the Independent expenditures card.
-  const independentShown = independent.data !== null;
+  const independentShown = !!iePage || !!ieRestart;
   const focusedFilingAddress = useRef<string | null>(null);
   const committeeLoaded = !!record;
   useEffect(() => {
     if (
-      !focusIndependent ||
+      (!focusIndependent && !pagingIndependent.current) ||
       !committeeLoaded ||
       cameByHistory() ||
       focusedFilingAddress.current === here ||
-      (!showFilingFlow && !independentShown)
+      ((!showFilingFlow || pagingIndependent.current) && !independentShown)
     )
       return;
     const element = document.getElementById(
-      showFilingFlow ? 'pro-jobs-filing-flow' : 'committee-ie',
+      showFilingFlow && !pagingIndependent.current ? 'pro-jobs-filing-flow' : 'committee-ie',
     );
     if (!element) return;
+    pagingIndependent.current = false;
     focusedFilingAddress.current = here;
     window.scrollTo({
       top: element.getBoundingClientRect().top + window.scrollY - 80,
@@ -433,7 +475,9 @@ export function Committee({ match }: { match: RouteMatch }) {
 
   const registerKind =
     record?.register.kind ?? registerKindFromEntityType(record?.entity_type ?? null);
-  const sourceHref = boardRecordUrl(registerKind, registration, year);
+  const sourceHref = allYears
+    ? BOARD_VIEWER_INDEX
+    : boardRecordUrl(registerKind, registration, year);
 
   const toggle = useCallback((key: string) => {
     setOpen((previous) => {
@@ -499,7 +543,9 @@ export function Committee({ match }: { match: RouteMatch }) {
 
   const listed = unlinked.data ? unlinkedStatementsFromPayload(unlinked.data) : null;
   const listedHere =
-    listed && listed.registrationNumber === registration && listed.year === year ? listed : null;
+    singleMoneyYear && listed && listed.registrationNumber === registration && listed.year === year
+      ? listed
+      : null;
 
   // --- Whole-page states ------------------------------------------------------------
   if (finance.notFound) {
@@ -694,7 +740,7 @@ export function Committee({ match }: { match: RouteMatch }) {
         value={special ? address.tab : 'money'}
         onChange={(t) =>
           setAddress(
-            { tab: t === 'money' ? 'individuals' : t, name: '', q: '' },
+            { ...yearReset, tab: t === 'money' ? 'individuals' : t, name: '', q: '' },
             { replace: false },
           )
         }
@@ -730,9 +776,12 @@ export function Committee({ match }: { match: RouteMatch }) {
               <label>
                 Year
                 <select
-                  value={year}
-                  onChange={(e) => setAddress({ year: e.target.value }, { replace: false })}
+                  value={allYears ? 'all' : year}
+                  onChange={(e) =>
+                    setAddress({ ...yearReset, year: e.target.value }, { replace: false })
+                  }
                 >
+                  <option value="all">All years</option>
                   {Array.from({ length: years[0] - 2003 }, (_, i) => years[0] - i).map((y) => (
                     <option key={y}>{y}</option>
                   ))}
@@ -741,11 +790,29 @@ export function Committee({ match }: { match: RouteMatch }) {
             </div>
           )}
           {fundTab && <UnionFundConnection on="fund" />}
-          {address.tab === 'pcr' && <PcrRecords tab="history" reg={registration} year={year} />}
-          {address.tab === 'approved' && <ApprovedPurchases payer={registration} year={year} />}
-          {address.tab === 'inkind' && <ApprovedPurchases candidate={registration} year={year} />}
+          {address.tab === 'pcr' && (
+            <PcrRecords tab="history" reg={registration} year={allYears ? undefined : year} />
+          )}
+          {address.tab === 'approved' && (
+            <ApprovedPurchases
+              payer={registration}
+              year={allYears ? undefined : year}
+              allYears={allYears}
+            />
+          )}
+          {address.tab === 'inkind' && (
+            <ApprovedPurchases
+              candidate={registration}
+              year={allYears ? undefined : year}
+              allYears={allYears}
+            />
+          )}
           {address.tab === 'advertising' && (
-            <CommitteeAdvertising registration={registration} year={year} />
+            <CommitteeAdvertising
+              registration={registration}
+              year={allYears ? undefined : year}
+              allYears={allYears}
+            />
           )}
         </div>
       </main>
@@ -783,7 +850,7 @@ export function Committee({ match }: { match: RouteMatch }) {
           <OriginalFilingRows view="receipts" here={here} />
         )}
         {showFilingFlow && <FilingMoneyFlow here={here} showExpenditure />}
-        <CommitteeOfficers id={registration} year={year} />
+        <CommitteeOfficers id={registration} year={allYears ? 'all' : year} />
         <div className="cmt-layout">
           <div className="cmt-main">
             <section aria-labelledby="cmt-money-h">
@@ -796,36 +863,38 @@ export function Committee({ match }: { match: RouteMatch }) {
                     Year
                   </span>
                   <div className="f-chips">
-                    {years.map((value) => (
+                    {(['all', ...years] as const).map((value) => (
                       <button
                         key={value}
                         type="button"
-                        aria-pressed={value === year}
+                        aria-pressed={value === (allYears ? 'all' : year)}
                         className="f-chip"
                         onClick={() =>
-                          value !== year &&
-                          setAddress({
-                            year: String(value),
-                            report: '',
-                            report_snapshot: '',
-                          })
+                          value !== (allYears ? 'all' : year) &&
+                          setAddress({ ...yearReset, year: String(value) }, { replace: false })
                         }
                       >
-                        {value}
+                        {value === 'all' ? 'All years' : value}
                       </button>
                     ))}
                   </div>
                 </div>
               </div>
 
-              {!current && finance.failed && (
+              {allYears && (
+                <>
+                  <ReportHistory registration={registration} />
+                  <PaymentHistory registration={registration} tab={requestedTab} />
+                </>
+              )}
+              {singleMoneyYear && !current && finance.failed && (
                 <div className="cmt-gap">
                   <Refused onRetry={finance.retry} retrying={finance.pending}>
                     {REPORT_LOAD_ERROR}
                   </Refused>
                 </div>
               )}
-              {!current && !finance.failed && (
+              {singleMoneyYear && !current && !finance.failed && (
                 <div role="status" aria-busy="true" className="cmt-loading">
                   <Spinner />
                   Loading…
@@ -1021,7 +1090,7 @@ export function Committee({ match }: { match: RouteMatch }) {
               />
             )}
 
-            {showNotices && (
+            {singleMoneyYear && showNotices && (
               <Notices
                 notices={parsedNotices}
                 loading={notices.loading}
@@ -1032,7 +1101,7 @@ export function Committee({ match }: { match: RouteMatch }) {
               />
             )}
 
-            {showUnlinked && (
+            {singleMoneyYear && showUnlinked && (
               <Unlinked
                 listed={listedHere}
                 loading={false}
@@ -1044,10 +1113,29 @@ export function Committee({ match }: { match: RouteMatch }) {
           </div>
 
           <aside className="cmt-aside">
-            {independent.data && independent.data.state !== 'unavailable' && (
+            {ieOffset > 0 && independent.loading && (
+              <p className="cmt-small" role="status">
+                Loading independent expenditures…
+              </p>
+            )}
+            {ieRestart && (
+              <section id="committee-ie" tabIndex={-1} className="f-card cmt-side">
+                <h2 className="f-card-title">Independent expenditures</h2>
+                <p role="status">This page is unavailable. Start again with the latest records.</p>
+                <button
+                  type="button"
+                  className="f-btn f-btn-secondary"
+                  onClick={() => changeIndependentPage(0)}
+                >
+                  First page
+                </button>
+              </section>
+            )}
+            {!ieRestart && iePage && iePage.state !== 'unavailable' && (
               <IndependentCard
-                year={year}
-                page={independent.data}
+                year={allYears ? 'all' : year}
+                page={iePage}
+                onPage={changeIndependentPage}
                 everFiled={(independentEver.data?.page.total_payments ?? 0) > 0}
                 onView={(payment) =>
                   setEvidence(
@@ -1056,8 +1144,10 @@ export function Committee({ match }: { match: RouteMatch }) {
                       // amount stays in the row it opened from.
                       payment.vendor_name ? `${name} to ${payment.vendor_name}` : name,
                       PAYMENT_FILE_LABELS.independentExpenditures,
-                      independent.data?.fetched_at ?? null,
-                      sourceHref,
+                      iePage.fetched_at,
+                      allYears && payment.year
+                        ? boardRecordUrl(registerKind, registration, payment.year)
+                        : sourceHref,
                     ),
                   )
                 }
@@ -1072,7 +1162,7 @@ export function Committee({ match }: { match: RouteMatch }) {
             <RelatedCard confirmation={confirmation} here={here} />
           </aside>
         </div>
-        <CommitteeTransfers id={registration} year={year} />
+        <CommitteeTransfers id={registration} year={allYears ? 'all' : year} />
         <section aria-labelledby="cmt-about-h" className="cmt-about">
           <h2 id="cmt-about-h">About these records</h2>
           <ul>

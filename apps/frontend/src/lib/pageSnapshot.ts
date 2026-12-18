@@ -2415,6 +2415,7 @@ export function committeePageSnapshot(
   fallbackRegistrationNumber: string,
   view: {
     tab?: string;
+    groupByYear?: boolean;
     category?: string;
     sort?: string;
     confirmedFor?: CommitteeConfirmation['confirmedFor'];
@@ -2431,8 +2432,9 @@ export function committeePageSnapshot(
   const moneyIn = money.money_in ?? {};
   const moneyOut = money.money_out ?? {};
   const year = money.year ?? new Date().getFullYear();
+  const selected = view.groupByYear ? 'all' : year;
   const donorParams = committeeMoneyPreferenceParams(committeeMoneyPreferences(view));
-  const committeeViewPath = (nextYear: number, tab?: string) => {
+  const committeeViewPath = (nextYear: number | 'all', tab?: string) => {
     const query = new URLSearchParams({ year: String(nextYear) });
     if (tab) query.set('tab', tab);
     if (donorParams.category) query.set('category', donorParams.category);
@@ -2572,6 +2574,7 @@ export function committeePageSnapshot(
     chips: identity.chips,
     bodyHeading: '',
     body: [
+      ...(view.groupByYear && !allYears ? [`All years · Filing year ${year} shown first`] : []),
       view.confirmedFor === undefined
         ? CONFIRMATION_UNAVAILABLE_LINE
         : whoseCommitteeText(identity.registerKind, money.entity_sub_type, confirmedMember),
@@ -2631,31 +2634,31 @@ export function committeePageSnapshot(
         ? [
             {
               label: confirmedMemberLinkLabel(confirmedMember.fullName),
-              href: confirmedMemberMoneyPath(confirmedMember.slug, year),
+              href: confirmedMemberMoneyPath(confirmedMember.slug, selected),
             },
           ]
         : []),
       {
         label: COMMITTEE_MONEY_SECTION_LABEL,
-        href: committeeViewPath(year),
+        href: committeeViewPath(selected),
       },
-      ...(allYears ? [] : campaignMoneyHistoryYears()).map((option) => ({
-        label: `Year ${option}`,
+      ...(allYears ? [] : ['all' as const, ...campaignMoneyHistoryYears()]).map((option) => ({
+        label: option === 'all' ? 'All years' : `Year ${option}`,
         href: committeeViewPath(option, view.tab === 'spent' ? 'gave' : view.tab),
       })),
       {
         label: COMMITTEE_TAB_LABELS.filings,
-        href: committeeViewPath(year, 'filings'),
+        href: committeeViewPath(selected, 'filings'),
       },
       ...(view.tab === 'by'
-        ? [{ label: COMMITTEE_TAB_LABELS.by, href: committeeViewPath(year, 'by') }]
+        ? [{ label: COMMITTEE_TAB_LABELS.by, href: committeeViewPath(selected, 'by') }]
         : []),
       ...(allYears
         ? []
         : [
             {
               label: COMMITTEE_PAYMENTS_LINK_LABEL,
-              href: `/money/committees/${encodeURIComponent(identity.slug)}/payments?tab=gave&year=${year}`,
+              href: `/money/committees/${encodeURIComponent(identity.slug)}/payments?tab=gave&year=${selected}`,
             },
           ]),
       // This first response does not render the outside-spending source card, so
@@ -2696,9 +2699,11 @@ export function committeePaymentsPageSnapshot(
   // defect this parameter exists to stop.
   tab: PaymentsTab,
   reportUnavailable = false,
+  groupByYear = false,
 ): PageSnapshot {
   const identity = committeeIdentity(money, fallbackRegistrationNumber);
   const year = money.year ?? new Date().getFullYear();
+  const selected = groupByYear ? 'all' : year;
   const served = payments.state === 'reported';
   const showing =
     served && payments.rows.length > 0
@@ -2719,7 +2724,7 @@ export function committeePaymentsPageSnapshot(
   return {
     backLink: {
       label: `Back to ${identity.name}`,
-      href: `/money/committees/${encodeURIComponent(identity.slug)}?tab=${tab}&year=${year}`,
+      href: `/money/committees/${encodeURIComponent(identity.slug)}?tab=${tab}&year=${selected}`,
     },
     eyebrow: (identity.eyebrow ?? 'Committee').toUpperCase(),
     heading: paymentsTitle(tab, identity.name),
@@ -2729,6 +2734,7 @@ export function committeePaymentsPageSnapshot(
     chips: [`REG ${identity.registrationNumber}`],
     bodyHeading: '',
     body: [
+      ...(groupByYear ? [`All years · Filing year ${year} shown first`] : []),
       ...(showing ? [showing] : []),
       ...(served && payments.rows.length > 0
         ? []
@@ -2796,8 +2802,12 @@ export function committeePaymentsPageSnapshot(
     links: [
       {
         label: identity.name,
-        href: `/money/committees/${encodeURIComponent(identity.slug)}?tab=${tab}&year=${year}`,
+        href: `/money/committees/${encodeURIComponent(identity.slug)}?tab=${tab}&year=${selected}`,
       },
+      ...['all' as const, ...campaignMoneyHistoryYears()].map((option) => ({
+        label: option === 'all' ? 'All years' : `Year ${option}`,
+        href: `/money/committees/${encodeURIComponent(identity.slug)}/payments?tab=${tab}&year=${option}`,
+      })),
       { label: COMMITTEE_LIST_TITLE, href: '/money/committees' },
     ],
   };

@@ -52,13 +52,13 @@ export function committeePaymentsShareContent({
 }: {
   name: string | null;
   registrationNumber: string;
-  year: number;
+  year: number | 'all';
   tab: PaymentsTab;
 }): ShareContent {
   return results(
     'payments',
     name || `Committee ${registrationNumber}`,
-    `${tab === 'gave' ? 'Incoming payment records' : 'Spending records'} in filing year ${year}, largest first`,
+    `${tab === 'gave' ? 'Incoming payment records' : 'Spending records'} in ${year === 'all' ? 'all filing years, grouped by year' : `filing year ${year}`}, largest first`,
     routePath.moneyCommitteePayments(committeeSlug(name, registrationNumber), {
       year: String(year),
       tab,

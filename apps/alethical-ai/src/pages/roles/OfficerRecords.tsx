@@ -257,7 +257,7 @@ export function RecordResults({
     jurisdiction: minnesotaDirectory && a.jurisdiction !== 'Federal' ? 'Minnesota' : a.jurisdiction,
     relation: a.relation,
     during: a.during,
-    year: recordYear || a.recordYear,
+    year: recordYear === 'all' ? '' : recordYear || a.recordYear,
     cutoff: a.asof,
     direction: a.direction,
     offset: (page - 1) * 25,
@@ -761,7 +761,12 @@ function OfficerDirectory() {
     ['former', year ? 'Serving in ' + year + ' · former' : 'Former'],
     ['listed', 'Service dates not confirmed'],
   ];
-  const filter = (key: keyof typeof keys, value: string) => set({ [key]: value, rowpage: '1' });
+  const filter = (key: keyof typeof keys, value: string) =>
+    set({
+      [key]: value,
+      rowpage: '1',
+      ...(key === 'recordYear' && !value && typedYear ? { query } : {}),
+    });
   const filters = [
     {
       key: 'officerRole',
@@ -841,7 +846,7 @@ function OfficerDirectory() {
                 <RoleChoice
                   key={f.key}
                   label={f.label}
-                  value={state[f.key]}
+                  value={f.key === 'recordYear' ? year : state[f.key]}
                   onChange={(v) => filter(f.key, v)}
                   options={[['', f.all], ...f.values.map((v) => [v, v] as [string, string])]}
                   scoped
@@ -855,6 +860,7 @@ function OfficerDirectory() {
                     set({
                       officerRole: '',
                       recordYear: '',
+                      query,
                       jurisdiction: '',
                       rowpage: '1',
                     })
@@ -1104,7 +1110,33 @@ export function OfficerRecords({ match }: { match: RouteMatch }) {
     </main>
   );
 }
-export function CommitteeOfficers({ id, year }: { id: string; year: number }) {
+export function CommitteeOfficers({ id, year }: { id: string; year: number | 'all' }) {
+  const [revision, reload] = useState(0);
+  return (
+    <CommitteeOfficerPage
+      id={id}
+      year={year}
+      revision={revision}
+      onReload={() => reload((value) => value + 1)}
+    />
+  );
+}
+
+// The role API caps a page at 100. Resolve all pages from the same source
+// before listing years so older appointments cannot silently disappear.
+function CommitteeOfficerPage({
+  id,
+  year,
+  previous,
+  revision,
+  onReload,
+}: {
+  id: string;
+  year: number | 'all';
+  previous?: Result;
+  revision: number;
+  onReload: () => void;
+}) {
   const here = useLocation();
   const [address, setAddress] = useAddressState({ oy: '' });
   const path = apiPath(['finance', 'role-records'], {
@@ -1112,9 +1144,30 @@ export function CommitteeOfficers({ id, year }: { id: string; year: number }) {
     grouped: true,
     committee: id,
     limit: 100,
+    offset: previous?.findings.length,
   });
-  const read = useRead<Result>(path);
-  const data = read.dataPath === path ? read.data : null;
+  const read = useRead<Result>(path, { revision });
+  const page = read.dataPath === path ? read.data : null;
+  const data =
+    previous && page ? { ...page, findings: [...previous.findings, ...page.findings] } : page;
+  const changed =
+    page &&
+    previous &&
+    (page.source_version !== previous.source_version ||
+      page.total !== previous.total ||
+      !page.findings.length ||
+      new Set(data?.findings.map((f) => f.id)).size !== data?.findings.length);
+  if (data && !changed && data.findings.length && data.findings.length < data.total) {
+    return (
+      <CommitteeOfficerPage
+        id={id}
+        year={year}
+        previous={data}
+        revision={revision}
+        onReload={onReload}
+      />
+    );
+  }
   const held = (data?.findings ?? []).map((f) => {
     const start = Number(String(f.fields.supported_start || '').slice(0, 4));
     const end = Number(String(f.fields.supported_end || '').slice(0, 4)) || start;
@@ -1130,19 +1183,21 @@ export function CommitteeOfficers({ id, year }: { id: string; year: number }) {
         : [];
     return { f, years, dated: !!start };
   });
-  const years = [...new Set(held.flatMap((o) => o.years).concat(year))].sort((a, b) => b - a);
+  const years = [
+    ...new Set(held.flatMap((o) => o.years).concat(year === 'all' ? [] : [year])),
+  ].sort((a, b) => b - a);
   const requested = Number(address.oy);
   // The committee page's year stays selected even when no officer is held for it,
   // so its Chair and Treasurer read "Unavailable for this period" rather than
   // silently showing another year.
-  const active = years.includes(requested) ? requested : year;
-  const scoped = held.filter((o) => o.years.includes(active));
+  const active = address.oy === 'all' ? 'all' : years.includes(requested) ? requested : year;
+  const scoped = active === 'all' ? held : held.filter((o) => o.years.includes(active));
   return (
     <section className="committee-officers">
       <h2 className="f-section-title">Officers</h2>
-      {read.failed ? (
+      {read.failed || read.notFound || changed || (data && data.findings.length !== data.total) ? (
         <p role="alert">
-          Couldn’t load officers <button onClick={read.retry}>Try again</button>
+          Couldn’t load officers <button onClick={onReload}>Try again</button>
         </p>
       ) : !data ? (
         <p role="status">Loading officers…</p>
@@ -1155,6 +1210,7 @@ export function CommitteeOfficers({ id, year }: { id: string; year: number }) {
                 value={active}
                 onChange={(e) => setAddress({ oy: e.target.value }, { replace: false })}
               >
+                <option value="all">All years</option>
                 {years.map((y) => (
                   <option key={y}>{y}</option>
                 ))}
@@ -1176,7 +1232,7 @@ export function CommitteeOfficers({ id, year }: { id: string; year: number }) {
               <section key={role} aria-label={role}>
                 <h3>{role}</h3>
                 {!records.length && <p>Unavailable for this period</p>}
-                {new Set(dated.map((o) => o.f.fields.person_id)).size > 1 && (
+                {active !== 'all' && new Set(dated.map((o) => o.f.fields.person_id)).size > 1 && (
                   <p>
                     {role} changed during {active}
                   </p>
@@ -1214,7 +1270,7 @@ export function CommitteeOfficers({ id, year }: { id: string; year: number }) {
     </section>
   );
 }
-export function CommitteeTransfers({ id, year }: { id: string; year: number }) {
+export function CommitteeTransfers({ id, year }: { id: string; year: number | 'all' }) {
   const [a, set] = useAddressState({ section: '' });
   const eligible = id in funds;
   return (

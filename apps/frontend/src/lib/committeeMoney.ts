@@ -150,7 +150,7 @@ export function confirmedMemberLinkLabel(fullName: string): string {
  * app carry the same address, and pinned against the router's own builder by a test
  * (`navigation/__tests__/links.test.ts`) so the 2 spellings cannot drift.
  */
-export function confirmedMemberMoneyPath(slug: string, year?: number): string {
+export function confirmedMemberMoneyPath(slug: string, year?: number | 'all'): string {
   return `/legislators/${encodeURIComponent(slug)}?tab=money${year === undefined ? '' : `&year=${year}`}`;
 }
 

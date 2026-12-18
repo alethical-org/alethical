@@ -260,7 +260,10 @@ describe('Media buys', () => {
     return json({
       tab,
       q: url.searchParams.get('q') ?? '',
-      year: Number(url.searchParams.get('year') ?? 2026),
+      year:
+        url.searchParams.get('year') === 'all'
+          ? 'all'
+          : Number(url.searchParams.get('year') ?? 2026),
       years: [2026, 2024],
       page: Number(url.searchParams.get('page') ?? 1),
       page_size: 25,
@@ -272,6 +275,7 @@ describe('Media buys', () => {
   const FOLDERS = [
     {
       key: 'folder-1',
+      year: 2026,
       label: 'Example Committee',
       folder: 'Political File / 2026 / Local / Example Committee',
       station: 'KARE',
@@ -510,6 +514,34 @@ describe('Media buys', () => {
     expect(address().has('q')).toBe(false);
     expect(container.querySelector<HTMLInputElement>('#mbf-q')?.value).toBe('');
     expect(text()).toContain('4 results');
+  });
+
+  it('keeps All years through all FCC tabs and drills down to each folder’s own year', async () => {
+    const fetcher = serve(answer);
+    await render('/media-buys?year=2024&q=example', () => <MediaBuys />);
+    await act(async () => container.querySelector<HTMLButtonElement>('button.rf-trigger')!.click());
+    await choose('File year', 'All years');
+    expect(address().get('year')).toBe('all');
+    expect(reads(fetcher, '/filings').at(-1)?.searchParams.get('year')).toBe('all');
+    expect(text()).toContain('File year: All years');
+    await click('Advertisers');
+    expect(reads(fetcher, '/filing-advertisers').at(-1)?.searchParams.get('year')).toBe('all');
+    const folder = row('Example Committee');
+    expect(folder.textContent).toContain('KARE · 2026');
+    expect(new URL(folder.querySelector('a')!.href).searchParams.get('year')).toBe('2026');
+    await click('Stations and providers');
+    expect(reads(fetcher, '/filing-outlets').at(-1)?.searchParams.get('year')).toBe('all');
+    expect(headers()).toContain('Filings across all years');
+    expect(address().get('q')).toBe('example');
+    expect(text()).not.toContain('NaN');
+    if (!container.querySelector('[role="dialog"][aria-label="Filters"]')) {
+      await act(async () =>
+        container.querySelector<HTMLButtonElement>('button.rf-trigger')!.click(),
+      );
+    }
+    await choose('File year', '2024');
+    expect(address().get('year')).toBe('2024');
+    expect(headers()).toContain('Filings in 2024');
   });
 
   it('puts year, document type, the filing PDF filter, sort and page in the address', async () => {
@@ -765,6 +797,38 @@ describe('Media buys', () => {
     expect(row('Example Satellite TV').querySelector('a')).toBeNull();
     expect(text()).not.toContain('About these records');
   });
+
+  it.each(['all-filings', 'advertisers', 'stations-and-providers'])(
+    'hides stale rows for %s after a failed All years change or mismatched reply',
+    async (tab) => {
+      let failure = true;
+      serve((url) => {
+        if (url.searchParams.get('year') === 'all') {
+          if (failure) return json(null, 500);
+          url.searchParams.set('year', '2024');
+        }
+        return answer(url);
+      });
+      await render('/media-buys?tab=' + tab + '&year=2024', () => <MediaBuys />);
+      expect(container.querySelector('.mbf-rows')).not.toBeNull();
+      await act(async () =>
+        container.querySelector<HTMLButtonElement>('button.rf-trigger')!.click(),
+      );
+      await choose('File year', 'All years');
+      for (const retry of [false, true]) {
+        if (retry) {
+          failure = false;
+          await click('Try again');
+        }
+        expect(text()).toContain('Couldn’t load results');
+        expect(text()).toContain('File year: All years');
+        expect(container.querySelector('.mbf-rows')).toBeNull();
+        expect(text()).not.toMatch(/\d+ results/);
+      }
+      await choose('File year', '2024');
+      expect(container.querySelector('.mbf-rows')).not.toBeNull();
+    },
+  );
 
   it('says results could not load, with Try again, while the search is starting', async () => {
     let ready = false;

@@ -4120,7 +4120,9 @@ describe('a committee payments address naming a direction is answered in that di
     expect(body).toContain(
       `<link rel="canonical" href="https://www.alethical.com/money/committees/${SLUG}/payments" />`,
     );
-    expect(body).not.toContain('/payments?tab');
+    // Filter links carry the direction. Only the canonical URL omits it.
+    expect(body.match(/<link rel="canonical"[^>]*>/g)).toHaveLength(1);
+    expect(body).toContain(`href="/money/committees/${SLUG}/payments?tab=spent&amp;year=all"`);
     expect(headers.get('X-Robots-Tag')).toBeUndefined();
   });
 

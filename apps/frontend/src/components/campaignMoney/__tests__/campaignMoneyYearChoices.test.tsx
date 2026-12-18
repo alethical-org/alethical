@@ -31,6 +31,11 @@ const groupRead = vi.hoisted(() => ({
 }));
 vi.mock('../../../hooks/useAppQueries', () => ({
   useLegislatorOutsideSpending: () => outsideQuery,
+  useLegislatorCampaignMoney: (_id: string, year: number) => ({
+    data: data(year, year === 2015 ? ['18430'] : []),
+    dataUpdatedAt: Date.now(),
+    refetch: vi.fn(),
+  }),
 }));
 vi.mock('@tanstack/react-query', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-query')>()),
@@ -211,7 +216,12 @@ function data(year: number, registrations = ['17868']): LegislatorCampaignMoney 
 }
 let root: Root | undefined;
 let container: HTMLDivElement;
-function render(year: number, money: LegislatorCampaignMoney | undefined, isError = false) {
+function render(
+  year: number,
+  money: LegislatorCampaignMoney | undefined,
+  isError = false,
+  allYears = false,
+) {
   if (!root) {
     (
       globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -223,6 +233,7 @@ function render(year: number, money: LegislatorCampaignMoney | undefined, isErro
   act(() =>
     root!.render(
       <CampaignMoneyTab
+        allYears={allYears}
         legislatorName="Sample member"
         legislatorId="sample"
         year={year}
@@ -280,6 +291,23 @@ function selectedSort(scope: HTMLElement) {
 }
 
 describe('reader choices across a campaign-money year change', () => {
+  it('shows the first and oldest years with their own confirmed committees', () => {
+    const newest = new Date().getFullYear();
+    render(newest, data(newest), false, true);
+    click(container.querySelector('[aria-label="Filing year 2015"] [role="button"]'));
+
+    expect(container.querySelector('[aria-label="All years"]')?.getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    const group = (year: number) =>
+      container.querySelector(`[aria-label="Filing year ${year}"]`)?.textContent;
+    expect(group(newest)).toContain('Committee 17868');
+    expect(group(2015)).toContain('Committee 18430');
+    expect(group(2015)).not.toContain('Committee 17868');
+    render(newest, data(newest));
+    expect(group(2015)).toBeUndefined();
+  });
+
   it.each([false, true])(
     'withholds expired ownership statements for an empty year and other races (failed recheck: %s)',
     (failedRecheck) => {
@@ -367,6 +395,18 @@ describe('reader choices across a campaign-money year change', () => {
     expect(list().querySelector('[aria-label^="Hide the "]')).toBeNull();
     expect(list().querySelectorAll('[aria-label^="Show the "]')).toHaveLength(10);
     expect(list().textContent).toContain('Show the other 2 names');
+  });
+
+  it('keeps donor category and order when switching between annual and grouped records', () => {
+    const newest = new Date().getFullYear();
+    render(2025, data(2025));
+    chooseTab(list(), 'Committees & Funds');
+    chooseSort(list(), 'Newest first');
+    render(newest, data(newest), false, true);
+    expect(selectedTab(list())).toBe('Committees & Funds 12');
+    expect(selectedSort(list())).toContain('Newest first');
+    render(2024, data(2024));
+    expect(selectedSort(list())).toContain('Newest first');
   });
 
   it('stores choices per committee rather than giving every card the most recent choice', () => {

@@ -1316,6 +1316,65 @@ it('keeps the spending cards separate from matching names and preserves the sele
   expect(host.querySelectorAll('.lb-match-list li')).toHaveLength(1);
 });
 
+it('switches the lobbying overview to distinct reporters across years and back', async () => {
+  const fetcher = vi.fn(async () =>
+    Response.json({
+      data: {
+        state: 'ready',
+        lobbying_all_years: {
+          registered_lobbyists: 2,
+          represented_organizations: 5,
+          represented_with_spending: 4,
+        },
+        findings: ['2024', '2023'].map((title, i) => ({
+          title,
+          fields: {
+            registered_lobbyists: 2,
+            represented_organizations: 5,
+            represented_with_spending: 3 - i,
+          },
+          citations: [],
+        })),
+      },
+    }),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  await act(async () => {
+    navigate('/research/lobbying');
+    root.render(<ResearchTopic topic="lobbying" />);
+  });
+  await wait();
+  const filter = host.querySelector<HTMLSelectElement>('.lb-filter select')!;
+  expect([...filter.options].map((o) => o.text)).toEqual(['All years', '2024', '2023']);
+  expect(filter.value).toBe('2024');
+  const counts = () =>
+    [...host.querySelectorAll('.inv-topic-overview dd')].map((el) => el.textContent);
+  expect(counts()).toEqual(['2', '5', '3 of 5']);
+  await chooseLobbyingFilter(0, 'all');
+  expect(new URL(location.href).searchParams.get('year')).toBe('all');
+  expect(counts()).toEqual(['2', '5', '4 of 5']);
+  expect(host.querySelector('.inv-topic-overview h2')?.textContent).toContain('All years');
+  const cards = [...host.querySelectorAll<HTMLAnchorElement>('.inv-topic-overview a')].map(
+    (a) => new URL(a.href).searchParams,
+  );
+  expect(cards[0].get('tab')).toBe('lobbyists');
+  expect(cards[0].has('year')).toBe(false);
+  for (const card of cards.slice(1)) {
+    expect(card.get('represented')).toBe('true');
+    expect(card.get('year')).toBe('all');
+    expect(card.get('from')).toContain('year=all');
+  }
+  expect(cards[1].has('reporting_status')).toBe(false);
+  expect(cards[2].get('reporting_status')).toBe('reported');
+  expect([...host.querySelectorAll('.lb-browse a')].map((a) => a.textContent)).toEqual([
+    '2024',
+    '2023',
+  ]);
+  await chooseLobbyingFilter(0, '2023');
+  expect(counts()).toEqual(['2', '5', '2 of 5']);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
 it('opens the current register for spending years before the personal gift files', async () => {
   vi.stubGlobal('fetch', async (input: string) => {
     if (new URL(input).pathname.endsWith('/directory'))
@@ -1724,3 +1783,57 @@ it('recovers invalid reporting status without silently changing the selected yea
   expect(host.textContent).toContain('That reporting status is unavailable');
   expect(host.textContent).toContain('no spending reports for 2100');
 });
+
+it.each(['campaign-finance', 'pcr'])(
+  'pages All years in %s without dropping query or leaking annual cursors',
+  async (topic) => {
+    const seen: URL[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        const u = new URL(input);
+        if (u.pathname.endsWith('/account-research') || u.pathname.endsWith('/pcr-accounts'))
+          seen.push(u);
+        const year = Number(u.searchParams.get('year'));
+        return Response.json({
+          data: {
+            ...accountResult(Number(u.searchParams.get('offset')) || 0),
+            year,
+            years: [year],
+            rows: topic === 'pcr' ? [] : accountResult().rows,
+          },
+        });
+      }),
+    );
+    const tab = topic === 'pcr' ? 'party-units' : 'expenditures';
+    await act(async () => {
+      navigate('/research/' + topic + '?tab=' + tab + '&q=Alex&year=2018&version=old&offset=25');
+      root.render(<ResearchTopic topic={topic} />);
+    });
+    await wait();
+    const select = host.querySelector<HTMLSelectElement>('.rf-fields select')!;
+    const choose = async (value: string) => {
+      await act(async () => {
+        select.value = value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await wait();
+    };
+    await choose('all');
+    const now = new Date().getFullYear();
+    expect(location.search).toContain('year=all');
+    expect(location.search).not.toMatch(/offset|version/);
+    expect(seen.slice(-3).map((u) => u.searchParams.get('year'))).toEqual(
+      [now, now - 1, now - 2].map(String),
+    );
+    expect(seen.slice(-3).every((u) => u.searchParams.get('q') === 'Alex')).toBe(true);
+    await act(async () =>
+      [...host.querySelectorAll('button')].find((b) => b.textContent === 'Earlier years')!.click(),
+    );
+    await wait();
+    expect(seen.at(-1)?.searchParams.get('year')).toBe(String(now - 5));
+    await choose('2020');
+    expect(seen.at(-1)?.searchParams.get('year')).toBe('2020');
+    expect(location.search).not.toMatch(/through|year=all/);
+  },
+);

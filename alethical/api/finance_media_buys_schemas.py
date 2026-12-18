@@ -412,7 +412,7 @@ class FinanceFilingRow(Model):
 class FinanceFilings(Model):
     tab: Literal["all-filings"]
     q: str
-    year: int
+    year: int | Literal["all"]
     years: list[int]
     page: int
     page_size: int
@@ -423,6 +423,7 @@ class FinanceFilings(Model):
 
 class FinanceFilingFolder(Model):
     key: str
+    year: int | None = None
     label: str
     folder: str
     station: str
@@ -434,7 +435,7 @@ class FinanceFilingFolder(Model):
 class FinanceFilingFolders(Model):
     tab: Literal["advertisers"]
     q: str
-    year: int
+    year: int | Literal["all"]
     years: list[int]
     page: int
     page_size: int
@@ -457,7 +458,7 @@ class FinanceFilingOutlet(Model):
 class FinanceFilingOutlets(Model):
     tab: Literal["stations-and-providers"]
     q: str
-    year: int
+    year: int | Literal["all"]
     years: list[int]
     page: int
     page_size: int

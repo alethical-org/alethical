@@ -16,6 +16,7 @@ import { billSession } from '../search/suggestions';
 import { useAddressState } from '../ui/addressState';
 import { Chips, Refused } from '../ui/controls';
 import { BackLink, LoadingLine, SourcesAndUpdates, type SourceGroup } from '../ui/parts';
+import { useReportHistory } from './committee/AllYears';
 import { reportFigureLabel } from './committee/Figures';
 import type { ReportFigures } from './committee/types';
 import './committeeMembers.css';
@@ -138,7 +139,9 @@ export type AccountFigures =
  * us reads "Report total unavailable", never $0 (grounded-answers rule 12); an
  * account with no such report has no report for the year.
  */
-export function accountFigures(answer: ReportFigures | null | undefined): AccountFigures {
+export function accountFigures(
+  answer: Pick<ReportFigures, 'reports'> | null | undefined,
+): AccountFigures {
   const row = answer?.reports.find((item) => item.figures_state === 'reported');
   if (!row) return { state: 'none' };
   const box = (label: string, amount: string | null): Figure => {
@@ -156,7 +159,10 @@ export function accountFigures(answer: ReportFigures | null | undefined): Accoun
       box('Total expenditures', row.total_expenditures),
       box('Ending balance', row.ending_cash_balance),
     ],
-    report: report || null,
+    report:
+      [report, row.figures_copied_at && 'Figures copied ' + centralDateLabel(row.figures_copied_at)]
+        .filter(Boolean)
+        .join(' · ') || null,
   };
 }
 
@@ -169,7 +175,7 @@ export function CommitteeMembers({ match }: { match: RouteMatch }) {
   };
   const years = campaignMoneyHistoryYears().slice(0, YEAR_CHOICES).map(String);
   const [choice, setChoice] = useAddressState({ year: years[0] });
-  const year = years.includes(choice.year) ? choice.year : years[0];
+  const year = choice.year === 'all' || years.includes(choice.year) ? choice.year : years[0];
   const read = useRead<MembersAnswer>(
     apiPath(['finance', 'legislative-committees', match.params.id, 'members']),
   );
@@ -246,14 +252,18 @@ export function CommitteeMembers({ match }: { match: RouteMatch }) {
               <Chips
                 label="Year"
                 value={year}
-                options={years.map((value) => ({ value, label: value }))}
+                options={[
+                  { value: 'all', label: 'All years' },
+                  ...years.map((value) => ({ value, label: value })),
+                ]}
                 onChange={(value) => setChoice({ year: value })}
               />
             </div>
           </div>
           <p className="cmm-lead">
-            Each member’s own confirmed campaign account, with figures from its latest report in the
-            chosen year. Figures are never combined across members.
+            Each member’s confirmed campaign accounts with figures from{' '}
+            {year === 'all' ? 'each year’s matched report' : 'the selected year’s matched report'}.
+            Figures are never combined across members.
           </p>
           {read.loading && (
             <div className="cmm-box">
@@ -310,7 +320,9 @@ function MemberCard({
   const otherOffice = confirmed.length - accounts.length;
   // 1 member's own read, never a request for the whole committee.
   const figures = useRead<FiguresAnswer>(
-    accounts.length > 0 ? apiPath(['legislators', member.id, 'campaign-finance'], { year }) : null,
+    accounts.length > 0 && year !== 'all'
+      ? apiPath(['legislators', member.id, 'campaign-finance'], { year })
+      : null,
   );
   const date = figures.data?.year === Number(year) ? figures.data.filings_copied_at : null;
   useEffect(() => {
@@ -351,7 +363,7 @@ function MemberCard({
               members.
             </Refused>
           )}
-          {figures.data &&
+          {(year === 'all' || figures.data) &&
             accounts.map((account) => (
               <Account
                 key={account.registration_number}
@@ -390,11 +402,12 @@ function Account({
   // The account's own report figures, the read Committee's Official report
   // figures uses; an unavailable answer is a failed read with Try again.
   const read = useRead<ReportFigures>(
-    apiPath(['finance', 'committees', reg, 'report-figures'], { year }),
+    year === 'all' ? null : apiPath(['finance', 'committees', reg, 'report-figures'], { year }),
     { acceptData: (data) => data.state !== 'unavailable' },
   );
   const data = read.data && String(read.data.year) === year ? read.data : null;
-  const result = data ? accountFigures(data) : null;
+  const history = useReportHistory(year === 'all' ? reg : null);
+  const entries = history.data?.years ?? [];
   return (
     <div className="cmm-account">
       <div className="cmm-who">
@@ -416,8 +429,42 @@ function Account({
           {REPORT_LOAD_ERROR}
         </Refused>
       )}
-      {result?.state === 'none' && <p className="cmm-line">No {year} report held</p>}
-      {result?.state === 'figures' && (
+      {year === 'all' && (
+        <>
+          {history.loading && <LoadingLine>Loading reports…</LoadingLine>}
+          {(history.failed || history.notFound) && (
+            <Refused onRetry={history.retry} retrying={history.pending}>
+              {REPORT_LOAD_ERROR}
+            </Refused>
+          )}
+          {history.data && !entries.length && <p className="cmm-line">No reports held</p>}
+          {entries.map((entry) => (
+            <div key={entry.year}>
+              <strong>{entry.year}</strong>
+              {entry.reports.some((report) => report.figures_state === 'reported') ? (
+                <AccountFiguresView year={String(entry.year)} result={accountFigures(entry)} />
+              ) : (
+                <p className="cmm-line">No matched figures held for {entry.year}</p>
+              )}
+            </div>
+          ))}
+          {history.data?.copied_at && (
+            <span className="cmm-report">
+              Report list copied {centralDateLabel(history.data.copied_at)}
+            </span>
+          )}
+        </>
+      )}
+      {data && <AccountFiguresView year={year} result={accountFigures(data)} />}
+    </div>
+  );
+}
+
+function AccountFiguresView({ year, result }: { year: string; result: AccountFigures }) {
+  return (
+    <>
+      {result.state === 'none' && <p className="cmm-line">No {year} report held</p>}
+      {result.state === 'figures' && (
         <>
           <dl className="cmm-figures">
             {result.figures.map((figure) => (
@@ -432,7 +479,7 @@ function Account({
           {result.report && <span className="cmm-report">{result.report}</span>}
         </>
       )}
-    </div>
+    </>
   );
 }
 

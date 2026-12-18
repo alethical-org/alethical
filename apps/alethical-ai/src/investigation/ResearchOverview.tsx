@@ -128,35 +128,7 @@ export function researchOverview(
       .sort((a, b) => b.title.localeCompare(a.title))[0];
     if (!latest) return null;
     if ('registered_lobbyists' in latest.fields) {
-      const held = latest.fields;
-      return {
-        title: `Lobbyist register · spending in ${latest.title}`,
-        metrics: [
-          {
-            label: 'Registered lobbyists',
-            href:
-              '/research/lobbying?tab=lobbyists' +
-              (lobbyingRecordDonationYear(latest.title) ? '&year=' + latest.title : ''),
-            value: count(held.registered_lobbyists),
-          },
-          {
-            label: 'Organizations represented',
-            href:
-              '/research/lobbying?tab=lobbying-associations&represented=true&year=' + latest.title,
-            value: count(held.represented_organizations),
-          },
-          {
-            label: 'Organizations with reported spending',
-            href:
-              '/research/lobbying?tab=lobbying-associations&represented=true&reporting_status=reported&year=' +
-              latest.title,
-            value:
-              count(held.represented_with_spending) +
-              ' of ' +
-              count(held.represented_organizations),
-          },
-        ],
-      };
+      return lobbyingOverview(latest.title, latest.fields);
     }
     return {
       title: `Reporting year ${latest.title}`,
@@ -221,6 +193,36 @@ export function researchOverview(
     };
   }
   return null;
+}
+export function lobbyingOverview(year: string, held: SummaryRow['fields']): Summary {
+  return {
+    title:
+      year === 'all'
+        ? 'Lobbyist register · spending · All years'
+        : `Lobbyist register · spending in ${year}`,
+    metrics: [
+      {
+        label: 'Registered lobbyists',
+        href:
+          '/research/lobbying?tab=lobbyists' +
+          (lobbyingRecordDonationYear(year) ? '&year=' + year : ''),
+        value: count(held.registered_lobbyists),
+      },
+      {
+        label: 'Organizations represented',
+        href: '/research/lobbying?tab=lobbying-associations&represented=true&year=' + year,
+        value: count(held.represented_organizations),
+      },
+      {
+        label: 'Organizations with reported spending',
+        href:
+          '/research/lobbying?tab=lobbying-associations&represented=true&reporting_status=reported&year=' +
+          year,
+        value:
+          count(held.represented_with_spending) + ' of ' + count(held.represented_organizations),
+      },
+    ],
+  };
 }
 export function ResearchOverview({ summary, from }: { summary: Summary; from: string }) {
   return (

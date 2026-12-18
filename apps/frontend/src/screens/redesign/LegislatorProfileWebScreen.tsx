@@ -41,7 +41,11 @@ import {
   LegislatorProfileTabs,
   type ProfileTab,
 } from '../../components/campaignMoney/LegislatorProfileTabs';
-import { campaignMoneyYear, type CampaignMoneyYear } from '../../lib/legislatorCampaignMoney';
+import {
+  campaignMoneyYearFilter,
+  campaignMoneyYear,
+  type CampaignMoneyYearFilter,
+} from '../../lib/campaignMoneyYears';
 import {
   billStage,
   coAuthorCount,
@@ -121,7 +125,7 @@ export function LegislatorProfileWebScreen() {
   // The money lives on its own address so it can carry its own freshness date and
   // its own year, neither of which the rest of the profile shares (#1329).
   const activeTab: ProfileTab = route.params?.tab === 'money' ? 'money' : 'overview';
-  const moneyYear = campaignMoneyYear(route.params?.year);
+  const moneyYear = campaignMoneyYearFilter(route.params?.year);
 
   const legislatorQuery = useLegislator(legislatorId);
   const legislator = legislatorQuery.data;
@@ -139,7 +143,8 @@ export function LegislatorProfileWebScreen() {
     legislator ? legislatorDisplayName(legislator.name, legislator.chamber) : null,
     isNotFoundError(legislatorQuery.error),
   );
-  const moneyQuery = useLegislatorCampaignMoney(legislatorId, moneyYear, {
+  const firstYear = moneyYear === 'all' ? campaignMoneyYear(undefined) : moneyYear;
+  const moneyQuery = useLegislatorCampaignMoney(legislatorId, firstYear, {
     enabled: activeTab === 'money',
   });
   // The tab's pieces start downloading while the profile itself is still on its way,
@@ -152,7 +157,7 @@ export function LegislatorProfileWebScreen() {
   const selectTab = (tab: ProfileTab) => {
     navigation.setParams({ tab: tab === 'overview' ? undefined : tab });
   };
-  const selectMoneyYear = (year: CampaignMoneyYear) => {
+  const selectMoneyYear = (year: CampaignMoneyYearFilter) => {
     navigation.setParams({ tab: 'money', year: String(year), contributionDetails: undefined });
   };
   // A person's name cannot be guessed from the address, so the tab keeps what
@@ -482,7 +487,8 @@ export function LegislatorProfileWebScreen() {
       {activeTab === 'money' ? (
         <CampaignMoneyTab
           legislatorName={displayName}
-          year={moneyYear}
+          year={firstYear}
+          allYears={moneyYear === 'all'}
           onSelectYear={selectMoneyYear}
           contributionDetails={route.params?.contributionDetails}
           onContributionDetailsChange={(value) =>

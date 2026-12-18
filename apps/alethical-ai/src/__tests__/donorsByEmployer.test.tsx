@@ -221,6 +221,28 @@ function setWidth(width: number) {
 }
 
 describe('Donors by employer', () => {
+  it('clears the filing year without dropping an employer search', async () => {
+    await render('/money/employers?q=Farms&yr=2025', answer(), true);
+    await act(() => container.querySelector<HTMLButtonElement>('.de-form .rf-trigger')!.click());
+    const year = [...container.querySelectorAll('select')].find((s) =>
+      s.textContent?.includes('2025'),
+    )!;
+    expect(year.options[0].textContent).toBe('All years');
+    await act(() => {
+      year.value = '';
+      year.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await settle();
+    expect(
+      requests.some(
+        (u) =>
+          u.pathname.endsWith('/finance/employers') &&
+          u.searchParams.get('q') === 'Farms' &&
+          !u.searchParams.has('yr'),
+      ),
+    ).toBe(true);
+  });
+
   it('lists employer spellings at the start', async () => {
     await render('/money/employers', answer());
     expect(container.querySelector('h1')?.textContent).toBe('Donors');

@@ -100,6 +100,7 @@ def related(db, reports, candidate):
             output.append(
                 {
                     "filing": f.id,
+                    "year": f.year,
                     "payer": f.payer,
                     "candidate": candidate,
                     "direct_contributions_state": f.support_state,

@@ -51,6 +51,25 @@ def test_name_orders_through_search_and_export(
             }
         ],
     )
+    # This represented organization filed in two earlier years and not in 2025.
+    # All years must show it once, with both filings in the directory total.
+    monkeypatch.setitem(
+        lobbying_fixture.FIXTURE,
+        "spending",
+        [
+            *lobbying_fixture.FIXTURE["spending"],
+            *(
+                {
+                    "row_number": number,
+                    "entity_id": "98000",
+                    "principal": "Example Chamber 00",
+                    "report_year": year,
+                    "total_spent": "50.0000",
+                }
+                for number, year in enumerate((2023, 2024), 98000)
+            ),
+        ],
+    )
     lobbying_fixture._pair(finance_db)
     member = service_member(finance_db, "browser-author-order")
     member.full_name = "Dulce Lawmaker"
