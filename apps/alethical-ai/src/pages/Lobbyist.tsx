@@ -11,6 +11,7 @@ import {
   recipientCount,
   type ContributionSummary,
 } from './lobbying/ContributionSummary';
+import { matchesPeriod, periodNotice } from './lobbying/period';
 import { useAddressState } from '../ui/addressState';
 import { RegistrationHistory } from './lobbying/RegistrationHistory';
 import { DatedActivity } from './lobbying/DatedActivity';
@@ -696,6 +697,9 @@ export function Lobbyist({ match }: { match: RouteMatch }) {
   const profile = useRead<RankedProfile>(requested, {
     keepPrevious: true,
     sharePending: true,
+    acceptData: (value) =>
+      value.registration_number === reg &&
+      (!value.contributions?.recipients || matchesPeriod(true, query.year, value.year)),
   });
   const current = profile.dataPath === requested;
   // Keep the same registration and roster page during a year change. The read
@@ -715,6 +719,7 @@ export function Lobbyist({ match }: { match: RouteMatch }) {
       ? profile.data
       : null;
   const legacy = archived && history.data?.registration_number === reg ? history.data : null;
+  const notice = ranked && current && periodNotice(true, askedYear, query.year);
   const record = ranked ?? legacy;
   // A number on no copied list and in no contribution record is a record we do not have.
   const missing =
@@ -825,6 +830,7 @@ export function Lobbyist({ match }: { match: RouteMatch }) {
             {identity && <IdentityBox identity={identity} from={here} />}
 
             <div className="lb-main">
+              {notice && <p role="status">{notice}</p>}
               {ranked && (
                 <RankedDonations
                   profile={ranked}
@@ -913,7 +919,11 @@ export function Lobbyist({ match }: { match: RouteMatch }) {
                 )}
               </section>
               {ranked ? (
-                <ProfileActivity rows={ranked.activity} here={here} />
+                <ProfileActivity
+                  id={ranked.registration_number}
+                  rows={ranked.activity}
+                  here={here}
+                />
               ) : (
                 legacy && (
                   <Donations

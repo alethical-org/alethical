@@ -1385,7 +1385,7 @@ it('recovers an empty later page without losing the lobbying query or period', a
   vi.stubGlobal('fetch', async (input: string) => {
     const u = new URL(input);
     if (u.pathname.endsWith('/directory')) seen.push(u.searchParams);
-    return Response.json({ data: { rows: [], total: 2, sources: {} } });
+    return Response.json({ data: { rows: [], total: 2, year: 2025, sources: {} } });
   });
   await act(async () => {
     navigate('/research/lobbying?tab=lobbyists&q=Ward&sort=documented&year=2025&offset=25');
@@ -1433,6 +1433,7 @@ it('keeps a documented subtotal unranked on whole-card links and passes the sort
     return Response.json({
       data: {
         sources: {},
+        year: Number(u.searchParams.get('year')) || null,
         finance: {
           available_years: [2026, 2025],
           eligible_count: 1,
@@ -1482,6 +1483,7 @@ it('keeps a documented subtotal unranked on whole-card links and passes the sort
 
 it('keeps year options usable without retaining stale lobbyist cards during a directory reload', async () => {
   const data = {
+    year: null,
     finance: { available_years: [2026, 2025] },
     sources: {},
     rows: [
@@ -1523,7 +1525,7 @@ it('keeps year options usable without retaining stale lobbyist cards during a di
   await act(async () =>
     finish(
       Response.json({
-        data: { ...data, rows: [{ ...data.rows[0], contributions: '200' }] },
+        data: { ...data, year: 2025, rows: [{ ...data.rows[0], contributions: '200' }] },
       }),
     ),
   );
@@ -1630,4 +1632,95 @@ it('keeps the same campaign tabs and opens a specific filed report with the sear
   expect(new URL(link.href).searchParams.get('from')).toBe(path);
   expect(host.textContent).toContain('Amendment 1');
   expect(host.textContent).toContain('Dec 16, 2026');
+});
+
+it.each([
+  ['lobbyists&year=2025', null],
+  ['lobbyists', 2025],
+  ['lobbying-associations&year=all', 2025],
+  ['lobbying-associations', 2023],
+])('rejects a different reporting period for %s and offers retry', async (tab, year) => {
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      data: {
+        year,
+        source_latest_year: 2025,
+        source_years: [2025, 2024],
+        total: 1,
+        sources: {},
+        rows: [
+          {
+            kind: 'association',
+            id: '1',
+            name: 'Wrong reporting period',
+            path: '/lobbying/principals/1',
+          },
+        ],
+      },
+    }),
+  );
+  await act(async () => {
+    navigate('/research/lobbying?tab=' + tab);
+    root.render(<ResearchTopic topic="lobbying" />);
+  });
+  await wait();
+  expect(host.textContent).not.toContain('Wrong reporting period');
+  expect(host.querySelector('[role=alert] button')).not.toBeNull();
+});
+
+it('explains obsolete people filters while rendering only the recognized defaults', async () => {
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ data: { year: null, total: 0, sources: {}, rows: [] } }),
+  );
+  await act(async () => {
+    navigate('/research/lobbying?tab=lobbyists&year=1999&sort=foo');
+    root.render(<ResearchTopic topic="lobbying" />);
+  });
+  await wait();
+  expect(host.textContent).toContain('1999 is unavailable. Showing All years.');
+  expect(host.textContent).toContain('That order is unavailable. Using Name.');
+});
+
+it.each([2024, null])(
+  'accepts the published spending default %s despite newer blank filings',
+  async (year) => {
+    vi.stubGlobal('fetch', async () =>
+      Response.json({
+        data: {
+          year,
+          source_years: [2025, 2024],
+          source_latest_year: year,
+          total: 0,
+          sources: {},
+          rows: [],
+        },
+      }),
+    );
+    await act(async () => {
+      navigate('/research/lobbying?tab=lobbying-associations');
+      root.render(<ResearchTopic topic="lobbying" />);
+    });
+    await wait();
+    expect(host.textContent).toContain('No matches');
+    expect(host.querySelector('[role=alert]')).toBeNull();
+  },
+);
+
+it('recovers invalid reporting status without silently changing the selected year', async () => {
+  const seen: URL[] = [];
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('/directory')) seen.push(url);
+    return Response.json({
+      data: { year: 2100, source_years: [2024], total: 0, sources: {}, rows: [] },
+    });
+  });
+  await act(async () => {
+    navigate('/research/lobbying?tab=lobbying-associations&year=2100&reporting_status=unknown');
+    root.render(<ResearchTopic topic="lobbying" />);
+  });
+  await wait();
+  expect(seen.at(-1)?.searchParams.has('reporting_status')).toBe(false);
+  expect(host.textContent).toContain('That reporting status is unavailable');
+  expect(host.textContent).toContain('no spending reports for 2100');
 });

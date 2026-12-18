@@ -1,3 +1,4 @@
+import { matchesPeriod, periodNotice } from '../pages/lobbying/period';
 import { lobbyingRecordDonationYear } from '@alethical/shared/lobbyingTypes';
 import { apiPath, useRead } from '../api/read';
 import { useResearchSession } from '../auth/session';
@@ -49,6 +50,7 @@ type Directory = {
   next_offset: number | null;
   year: number | null;
   source_years?: number[];
+  source_latest_year?: number | null;
   filters?: { types: string[]; industries: string[] };
   finance?: {
     available_years?: number[];
@@ -119,7 +121,8 @@ export function LobbyingDirectory() {
   const allSpending = associations && state.year === 'all';
   const selectedYear = allSpending
     ? 'all'
-    : /^(19|20)\d{2}$/.test(state.year) && (!people || lobbyingRecordDonationYear(state.year))
+    : /^(?:(?:19|20)\d{2}|2100)$/.test(state.year) &&
+        (!people || lobbyingRecordDonationYear(state.year))
       ? state.year
       : '';
   const sort =
@@ -130,9 +133,11 @@ export function LobbyingDirectory() {
         : associations && state.sort === 'spending'
           ? 'spending'
           : 'name';
-  const status = ['reported-spending', 'spending'].includes(state.tab)
+  const requestedStatus = ['reported-spending', 'spending'].includes(state.tab)
     ? 'reported'
     : state.reporting_status;
+  const status =
+    requestedStatus === 'reported' || requestedStatus === 'missing' ? requestedStatus : '';
   const yearsRead = useRead<{ findings: Year[]; state: string }>(
     overview ? apiPath(base, { tab: 'overview', limit: 100 }) : null,
     {
@@ -165,9 +170,11 @@ export function LobbyingDirectory() {
   const read = useRead<Directory>(searchPath, {
     sharePending: true,
     keepPrevious: true,
+    acceptData: (page) =>
+      Array.isArray(page.rows) &&
+      (overview || matchesPeriod(people, selectedYear, page.year, page.source_latest_year)),
   });
-  const malformed = read.dataPath === searchPath && read.data && !Array.isArray(read.data.rows);
-  const data = read.dataPath === searchPath && !read.failed && !malformed ? read.data : null;
+  const data = read.dataPath === searchPath && !read.failed ? read.data : null;
   // The options remain usable during a search. Cards and totals always come
   // from the exact requested page, never the prior selection.
   const sameView = new URLSearchParams(read.dataPath?.split('?')[1]).get('view') === view;
@@ -176,6 +183,8 @@ export function LobbyingDirectory() {
   const chosen = years.find((y) => y.title === year);
   const summary = overview && chosen ? researchOverview('lobbying', [chosen], true) : null;
   const available = people ? choices?.finance?.available_years : choices?.source_years;
+  const notice = !overview && data && periodNotice(people, state.year, selectedYear, available);
+  const badSort = !overview && state.sort && state.sort !== 'most' && state.sort !== sort;
   const label = people ? 'lobbyists' : overview ? 'matches' : 'associations';
   const range =
     choices?.from_year && choices.through_year
@@ -317,8 +326,13 @@ export function LobbyingDirectory() {
             </button>
           </p>
         )}
+        {associations && status !== requestedStatus && (
+          <p role="status">That reporting status is unavailable. Showing all statuses.</p>
+        )}
+        {notice && <p role="status">{notice}</p>}
+        {badSort && <p role="status">That order is unavailable. Using Name.</p>}
         {ready &&
-          (read.failed || malformed ? (
+          (read.failed ? (
             <Refused onRetry={read.retry} retrying={read.pending}>
               Couldn’t load {label}
             </Refused>

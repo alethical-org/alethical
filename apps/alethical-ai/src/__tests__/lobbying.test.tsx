@@ -2071,3 +2071,54 @@ it('opens a dated lobbying firm without treating the agenda as proof of testimon
   expect(new URL(person.href).searchParams.get('from')).toBe(entry);
   expect(container.querySelector('a[href="https://www.house.mn.gov/#page=1"]')).toBeTruthy();
 });
+
+it('keeps a malformed activity response from breaking the rest of the lobbying page', async () => {
+  await render(
+    '/lobbying?role=firms',
+    (match) => <Lobbying match={match} />,
+    (input) => {
+      if (new URL(input).pathname.endsWith('/lobbying/activity'))
+        return json({ rows: [{ activity: 'No source or registration' }] });
+      return directoryAnswer(
+        () => json(lobbyistsPage()),
+        () => json(principalsPage()),
+      )(input);
+    },
+  );
+  expect(text()).toContain('Couldn’t load dated lobbying records');
+  expect(text()).not.toContain('No source or registration');
+  expect(container.querySelector('[role=alert] button')).not.toBeNull();
+});
+
+it('rejects invalid firm metadata before rendering a firm link', async () => {
+  await render(
+    '/lobbying?role=firms',
+    (match) => <Lobbying match={match} />,
+    (input) => {
+      if (new URL(input).pathname.endsWith('/lobbying/activity'))
+        return json({
+          rows: [
+            {
+              activity: 'Unusable firm',
+              registration: '123',
+              entity_id: '456',
+              firm: {},
+              client: 'Example',
+              lobbyist: 'Example',
+              date: '2025-05-15',
+              note: 'Agenda',
+              sources: [
+                { url: 'https://www.house.mn.gov/', page: 1, label: 'Agenda', locator: 'Page 1' },
+              ],
+            },
+          ],
+        });
+      return directoryAnswer(
+        () => json(lobbyistsPage()),
+        () => json(principalsPage()),
+      )(input);
+    },
+  );
+  expect(text()).toContain('Couldn’t load dated lobbying records');
+  expect(text()).not.toContain('Unusable firm');
+});

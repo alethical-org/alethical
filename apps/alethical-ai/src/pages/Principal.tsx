@@ -1,3 +1,4 @@
+import { matchesPeriod, periodNotice } from './lobbying/period';
 import { EarlierRosters, ProfileActivity, useProfileQuery } from './lobbying/ProfileRecords';
 import {
   AnnualSpending,
@@ -250,6 +251,11 @@ export function Principal({ match }: { match: RouteMatch }) {
   const query = useProfileQuery();
   const profile = useRead<AssociationReport>(
     id ? apiPath(['finance', 'research', 'lobbying', 'principals', id], query) : null,
+    {
+      acceptData: (value) =>
+        String(value.entity_id) === id &&
+        (!value.annual || matchesPeriod(false, query.year, value.year, value.source_latest_year)),
+    },
   );
   const archived = profile.notFound || Boolean(profile.data && !profile.data.annual);
   const history = useRead<LobbyingPrincipal>(
@@ -258,6 +264,9 @@ export function Principal({ match }: { match: RouteMatch }) {
   const read = archived ? history : profile;
   const report =
     !archived && profile.data && String(profile.data.entity_id) === id ? profile.data : null;
+  const notice =
+    report &&
+    periodNotice(false, location.searchParams.get('year') ?? '', query.year, report.source_years);
   const record = read.data && String(read.data.entity_id) === id ? read.data : null;
   // The research record also covers associations listed only in the register.
   const missing = !id || read.notFound || (!report && record?.state === 'no_spending_rows');
@@ -353,6 +362,7 @@ export function Principal({ match }: { match: RouteMatch }) {
                       : 'Annual lobbying spending'
                     : COPY.spendingHeading}
                 </h2>
+                {notice && <p role="status">{notice}</p>}
                 {report ? (
                   <AnnualSpending record={report} />
                 ) : (
@@ -445,7 +455,12 @@ export function Principal({ match }: { match: RouteMatch }) {
                 )}
               </section>
               {report ? (
-                <ProfileActivity rows={report.activity} here={here} principal />
+                <ProfileActivity
+                  id={String(report.entity_id)}
+                  rows={report.activity}
+                  here={here}
+                  principal
+                />
               ) : (
                 id === '900' && (
                   <section className="lbl-section">
