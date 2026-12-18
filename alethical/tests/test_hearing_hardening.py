@@ -24,7 +24,7 @@ PDF = "https://www.lrl.mn.gov/archive/minutes/senate/{y}/vets/{d}/vets_{d}_minut
 
 
 def minutes(day: str, body: str) -> str:
-    return f"{HEADER}{day}\n3:00 PM, 1150 Minnesota Senate Bldg.\nMinutes\n{body}"
+    return f"{HEADER}{day}\n3:00 PM, 1150 Minnesota Senate Bldg.\nMinutes\nPresent: Senator First\n{body}\nThe meeting was adjourned at 4:00 PM"
 
 
 def test_minutes_need_a_recorded_motion_for_each_bill():
@@ -220,7 +220,7 @@ def test_subcommittee_without_an_index_reads_official_minutes(monkeypatch):
         {
             "date": "2025-03-19",
             "reason": "minutes are unreadable",
-            "status": "reviewed",
+            "status": "unreviewed",
         },
         {
             "date": "2025-04-02",
@@ -425,3 +425,22 @@ def test_archive_redirect_is_checked_before_requesting_its_target():
         with pytest.raises(ValueError, match="unexpected host"):
             fetch(client, "https://www.senate.mn/committees/", SENATE_HOSTS)
     assert seen == ["www.senate.mn"]
+
+
+def test_minutes_never_attach_the_next_motion_or_lose_a_different_bill():
+    meeting = date(2025, 2, 10)
+    day = "Monday, February 10, 2025"
+    with pytest.raises(ValueError, match="incomplete"):
+        archive.parse_minutes(HEADER + day, name=NAME, meeting=meeting)
+    body = (
+        "S.F. 388: A bill.\n"
+        "Senator First moved that S.F. 388 be reported.\n"
+        "Senator Second moved that this committee adjourn. - MOTION PREVAILED.\n"
+        "Senator Third moved that H.F. 10 be reported. - MOTION PREVAILED.\n"
+    )
+    hearings, gaps = archive.parse_minutes(
+        minutes(day, body), name=NAME, meeting=meeting
+    )
+    assert not hearings
+    assert any("SF 388" in gap for gap in gaps)
+    assert "HF 10 motion outside a bill heading" in gaps

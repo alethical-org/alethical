@@ -142,7 +142,12 @@ def _valid_hearing(row, chamber: str, legislature: int, code: str) -> bool:
 
 
 def _hearing_events(
-    db: Session, start: date, end: date, *, missing_minutes: list | None = None
+    db: Session,
+    start: date,
+    end: date,
+    *,
+    missing_minutes: list | None = None,
+    committee: str = "",
 ) -> list[dict]:
     missing = _held_archive()[1].copy() if missing_minutes is not None else {}
     first, last = start.isoformat(), end.isoformat()
@@ -200,6 +205,38 @@ def _hearing_events(
         ):
             records[_hearing_key(event)] = event
     if missing_minutes is not None:
+        if missing and committee:
+            selected = committee
+            if not committee.startswith("senate:"):
+                selected = db.scalar(
+                    select(
+                        func.concat(
+                            "senate:",
+                            LegislativeSession.session_number,
+                            ":",
+                            Committee.code,
+                        )
+                    )
+                    .select_from(Committee)
+                    .join(
+                        LegislativeSession,
+                        Committee.session_id == LegislativeSession.id,
+                    )
+                    .join(
+                        Jurisdiction,
+                        LegislativeSession.jurisdiction_id == Jurisdiction.id,
+                    )
+                    .join(Chamber, Committee.chamber_id == Chamber.id)
+                    .where(
+                        cast(Committee.id, String) == committee,
+                        Jurisdiction.slug == "minnesota",
+                        Chamber.slug == "senate",
+                        LegislativeSession.session_type == SessionType.regular,
+                    )
+                )
+            missing = {
+                k: v for k, v in missing.items() if f"{k[0]}:{k[1]}:{k[2]}" == selected
+            }
         for info in missing.values():
             days = set()
             for gap in info["gaps"]:
@@ -453,9 +490,8 @@ def read(
         db,
         start,
         end,
-        missing_minutes=missing_minutes
-        if chamber != "house" and not committee
-        else None,
+        missing_minutes=missing_minutes if chamber != "house" else None,
+        committee=committee,
     )
     events = union_all(
         _recorded_actions(start, end),

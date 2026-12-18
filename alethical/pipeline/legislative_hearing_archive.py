@@ -260,10 +260,10 @@ LIBRARY_DOCUMENT = re.compile(r"data-url='([^']+)'")
 MINUTES_FOOTER = re.compile(
     r"\d{1,2}/\d{1,2}/\d{2}, \d{1,2}:\d{2} [AP]M Minnesota Senate|https?://\S+ \d+/\d+"
 )
-MINUTES_BILL = re.compile(r"^([SH])\.\s?F\.\s?(\d+):", re.M)
+MINUTES_BILL = re.compile(r"^([SH])\.?\s?F\.?\s?(\d+):", re.M)
 MINUTES_MOTION = re.compile(
     # Never runs past another motion's result, so 2 motions stay 2 quotations.
-    r"^(\S[^\n]*?\bmoved that ([SH])\.\s?F\.\s?(\d+)\b(?:(?!\bMOTION\b).)*?"
+    r"^(\S[^\n]*?\bmoved that ([SH])\.?\s?F\.?\s?(\d+)\b(?:(?!\bMOTION\b|\bmoved (?:that|to)\b).)*?"
     r"-\s*MOTION (?:PREVAILED|ADOPTED|FAILED|DID NOT PREVAIL)\b\.?)",
     re.M | re.S,
 )
@@ -308,6 +308,12 @@ def parse_minutes(
     if letters(lines[1]) != letters(name) or lines[2] != heading:
         raise ValueError("minutes name a different committee or date")
     body = "\n".join(lines)
+    if not (
+        "Minutes" in lines
+        and any(line.startswith("Present:") for line in lines)
+        and any(line.startswith("The meeting was adjourned") for line in lines)
+    ):
+        raise ValueError("minutes are incomplete")
     starts = list(MINUTES_BILL.finditer(body))
     unmatched = [
         f"{prefix}F {number} motion outside a bill heading"
@@ -319,11 +325,14 @@ def parse_minutes(
     for index, start in enumerate(starts):
         bill = (f"{start[1]}F", int(start[2]))
         end = starts[index + 1].start() if index + 1 < len(starts) else len(body)
-        motions = [
-            motion
-            for motion in MINUTES_MOTION.findall(body[start.start() : end])
-            if (f"{motion[1]}F", int(motion[2])) == bill
-        ]
+        motions = []
+        for motion in MINUTES_MOTION.findall(body[start.start() : end]):
+            if (f"{motion[1]}F", int(motion[2])) == bill:
+                motions.append(motion)
+            else:
+                unmatched.append(
+                    f"{motion[1]}F {motion[2]} motion outside a bill heading"
+                )
         if motions:
             # The last motion on a bill is its recorded outcome at this meeting.
             hearings[bill] = (*bill, " ".join(motions[-1][0].split()))
@@ -467,6 +476,7 @@ def collect_minutes(
                 if reason == "minutes not yet due at the library"
                 else "reviewed"
                 if meeting.isoformat() in reviewed
+                and reason == "no minutes filed at the library"
                 else "unreviewed",
             }
             for meeting, reason in sorted(gaps)

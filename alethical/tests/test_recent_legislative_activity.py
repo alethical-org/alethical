@@ -597,14 +597,14 @@ def test_missing_minutes_are_scoped_to_the_meeting_and_replaced_by_a_correction(
 ):
     day = date(2026, 1, 15)
 
-    def gaps(chamber="", when=day):
+    def gaps(chamber="", when=day, selected=""):
         return activity.read(
             finance_db,
             start=when,
             end=when,
             chamber=chamber,
             topic="",
-            committee="",
+            committee=selected,
             limit=25,
             offset=0,
         )["coverage"]["missing_minutes"]
@@ -612,6 +612,8 @@ def test_missing_minutes_are_scoped_to_the_meeting_and_replaced_by_a_correction(
     partial = gaps("senate")
     assert len(partial) == 1 and "Federal Impact" in partial[0]["committee"]
     assert partial[0]["dates"] == [str(day)]
+    assert gaps(selected="senate:94:3137") == partial
+    assert not gaps(selected="senate:94:3136")
     assert not gaps("house") and not gaps(when=date(2026, 1, 16))
     url = "https://www.senate.mn/committees/cmte_bill_index.php?ls=94&cmte_id=3137"
     record(finance_db, "senate", 94, [Archive("3137", url, "verified index", [])])
