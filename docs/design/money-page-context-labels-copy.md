@@ -28,7 +28,7 @@ that already names both sides of a money relationship.
 | `/money/outside-spending`                  | CAMPAIGN MONEY                   | Removed; the title says Spending by groups that are not the campaign                                     |
 | Every `/legislators/<name>` page           | LEGISLATOR PROFILE               | Retained; it identifies the whole page while Overview and Campaign money identify the selected tab       |
 | `/money/lobbying/lobbyists`                | LOBBYING                         | Removed; the title says Lobbyists                                                                        |
-| `/money/lobbying/principals`               | LOBBYING                         | Retained because Principals alone does not explain that these are organisations represented by lobbyists |
+| `/money/lobbying/principals`               | LOBBYING                         | Retained because Principals alone does not explain that these are organizations represented by lobbyists |
 | A lobbying principal record                | PRINCIPAL · ENTITY ID `<number>` | LOBBYING PRINCIPAL PROFILE · ENTITY ID `<number>`                                                                |
 
 ## Other retained labels
