@@ -302,11 +302,19 @@ export function SearchBillsScreen() {
     if (!holdFirstTopics || typeof window === 'undefined') return;
     // A drag can end outside the button. A canceled touch must also release the list.
     const release = () => setHoldFirstTopics(false);
-    window.addEventListener('pointerup', release, true);
+    // Pointerup precedes click. Keep the target in place until the click
+    // reaches Sort. If the gesture ends without a click (e.g. a drag),
+    // release at the next paint instead.
+    let frame: number | undefined;
+    const endPress = () => {
+      frame = window.requestAnimationFrame(release);
+    };
+    window.addEventListener('pointerup', endPress, { capture: true, once: true });
     window.addEventListener('pointercancel', release, true);
     window.addEventListener('blur', release);
     return () => {
-      window.removeEventListener('pointerup', release, true);
+      if (frame !== undefined) window.cancelAnimationFrame(frame);
+      window.removeEventListener('pointerup', endPress, true);
       window.removeEventListener('pointercancel', release, true);
       window.removeEventListener('blur', release);
     };
@@ -534,7 +542,10 @@ export function SearchBillsScreen() {
       value={sortKey}
       onSelect={(key) => updateFilters({ sort: key })}
       open={openFilter === 'sort'}
-      onOpenChange={(next) => setOpenFilter(next ? 'sort' : null)}
+      onOpenChange={(next) => {
+        setHoldFirstTopics(false);
+        setOpenFilter(next ? 'sort' : null);
+      }}
     />
   );
 

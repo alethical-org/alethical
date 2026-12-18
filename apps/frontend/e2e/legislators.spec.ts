@@ -798,6 +798,17 @@ for (const stage of ['while pressing', 'after opening', 'on cancellation', 'on d
           await button.dispatchEvent('pointerdown', { pointerType: 'touch' });
         } else {
           await page.mouse.down();
+          if (stage === 'while pressing') {
+            await button.evaluate((el) => {
+              el.addEventListener(
+                'click',
+                () => {
+                  el.setAttribute('data-click-top', String(el.getBoundingClientRect().top));
+                },
+                { capture: true, once: true },
+              );
+            });
+          }
         }
         const before = await button.boundingBox();
         const response = page.waitForResponse((r) => r.url().includes('/policy-areas?'));
@@ -812,6 +823,9 @@ for (const stage of ['while pressing', 'after opening', 'on cancellation', 'on d
         } else {
           if (stage === 'on drag away') await page.mouse.move(5, 5);
           await page.mouse.up();
+          if (stage === 'while pressing') {
+            expect(await button.getAttribute('data-click-top')).toBe(String(before?.y));
+          }
         }
       } else {
         await button.click();
