@@ -191,6 +191,8 @@ export function Committee({ match }: { match: RouteMatch }) {
     report_snapshot: '',
     release_id: '',
     record_number: '',
+    ieOffset: '',
+    ieRelease: '',
   });
   const setAddress = useCallback(
     (changes: Partial<typeof address>, options?: { replace?: boolean }) =>
@@ -273,6 +275,15 @@ export function Committee({ match }: { match: RouteMatch }) {
         })
       : null,
   );
+  const iePageSize = 250;
+  const requestedOffset = Number(address.ieOffset);
+  const ieOffset =
+    address.ieRelease &&
+    Number.isSafeInteger(requestedOffset) &&
+    requestedOffset > 0 &&
+    requestedOffset % iePageSize === 0
+      ? requestedOffset
+      : 0;
   const independent = useRead<PaymentPage<IndependentPayment>>(
     special
       ? null
@@ -280,9 +291,33 @@ export function Committee({ match }: { match: RouteMatch }) {
           direction: 'independent_by',
           year: allYears ? undefined : year,
           sort: 'date',
-          limit: 250,
+          limit: iePageSize,
+          offset: ieOffset || undefined,
         }),
   );
+  const iePage = independent.data;
+  // This public read follows the latest copy. Never continue a page sequence
+  // into a different release, where the ordering may have changed.
+  const ieRestart =
+    ieOffset > 0 &&
+    (independent.failed ||
+      independent.notFound ||
+      (iePage &&
+        (iePage.release_id !== address.ieRelease ||
+          iePage.page.offset !== ieOffset ||
+          iePage.state !== 'reported' ||
+          !iePage.payments.length)));
+  const pagingIndependent = useRef(false);
+  const changeIndependentPage = (offset: number) => {
+    pagingIndependent.current = true;
+    updateAddress(
+      {
+        ieOffset: offset ? String(offset) : '',
+        ieRelease: offset ? iePage?.release_id : '',
+      },
+      { replace: false },
+    );
+  };
   const independentEver = useRead<PaymentPage<IndependentPayment>>(
     !singleMoneyYear
       ? null
@@ -414,22 +449,23 @@ export function Committee({ match }: { match: RouteMatch }) {
   }, [jumped, tab, linked]);
 
   // An address with tab=independent opens the page at the Independent expenditures card.
-  const independentShown = independent.data !== null;
+  const independentShown = !!iePage || !!ieRestart;
   const focusedFilingAddress = useRef<string | null>(null);
   const committeeLoaded = !!record;
   useEffect(() => {
     if (
-      !focusIndependent ||
+      (!focusIndependent && !pagingIndependent.current) ||
       !committeeLoaded ||
       cameByHistory() ||
       focusedFilingAddress.current === here ||
-      (!showFilingFlow && !independentShown)
+      ((!showFilingFlow || pagingIndependent.current) && !independentShown)
     )
       return;
     const element = document.getElementById(
-      showFilingFlow ? 'pro-jobs-filing-flow' : 'committee-ie',
+      showFilingFlow && !pagingIndependent.current ? 'pro-jobs-filing-flow' : 'committee-ie',
     );
     if (!element) return;
+    pagingIndependent.current = false;
     focusedFilingAddress.current = here;
     window.scrollTo({
       top: element.getBoundingClientRect().top + window.scrollY - 80,
@@ -1077,10 +1113,29 @@ export function Committee({ match }: { match: RouteMatch }) {
           </div>
 
           <aside className="cmt-aside">
-            {independent.data && independent.data.state !== 'unavailable' && (
+            {ieOffset > 0 && independent.loading && (
+              <p className="cmt-small" role="status">
+                Loading independent expenditures…
+              </p>
+            )}
+            {ieRestart && (
+              <section id="committee-ie" tabIndex={-1} className="f-card cmt-side">
+                <h2 className="f-card-title">Independent expenditures</h2>
+                <p role="status">This page is unavailable. Start again with the latest records.</p>
+                <button
+                  type="button"
+                  className="f-btn f-btn-secondary"
+                  onClick={() => changeIndependentPage(0)}
+                >
+                  First page
+                </button>
+              </section>
+            )}
+            {!ieRestart && iePage && iePage.state !== 'unavailable' && (
               <IndependentCard
                 year={allYears ? 'all' : year}
-                page={independent.data}
+                page={iePage}
+                onPage={changeIndependentPage}
                 everFiled={(independentEver.data?.page.total_payments ?? 0) > 0}
                 onView={(payment) =>
                   setEvidence(
@@ -1089,7 +1144,7 @@ export function Committee({ match }: { match: RouteMatch }) {
                       // amount stays in the row it opened from.
                       payment.vendor_name ? `${name} to ${payment.vendor_name}` : name,
                       PAYMENT_FILE_LABELS.independentExpenditures,
-                      independent.data?.fetched_at ?? null,
+                      iePage.fetched_at,
                       allYears && payment.year
                         ? boardRecordUrl(registerKind, registration, payment.year)
                         : sourceHref,

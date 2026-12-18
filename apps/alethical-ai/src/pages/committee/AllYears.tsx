@@ -45,6 +45,8 @@ const paymentReset = {
 };
 export const yearReset = {
   ...paymentReset,
+  ieOffset: '',
+  ieRelease: '',
   report: '',
   report_snapshot: '',
   oy: '',

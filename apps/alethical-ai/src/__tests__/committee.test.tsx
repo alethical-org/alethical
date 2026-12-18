@@ -1978,6 +1978,61 @@ describe('All years committee filters', () => {
     expect(container.querySelectorAll('.cmt-history-year')).toHaveLength(0);
   });
 
+  it.each(['r1', 'r2'])(
+    'pages independent expenditures across years without crossing releases (%s)',
+    async (release) => {
+      const endpoint = '/committees/90001/payments?direction=independent_by&sort=date&limit=250';
+      const first = Array.from({ length: 250 }, (_, n) => ({
+        ...made('Recent Printer', '15', '2026-05-02', n + 1),
+        year: 2026,
+      }));
+      await render('/money/committees/90001?year=all', {
+        [endpoint + '&offset=250']: {
+          status: 200,
+          body: page(
+            'reported',
+            [{ ...made('Older Printer', '75', '2017-03-02', 251), year: 2017 }],
+            {
+              release_id: release,
+              page: { limit: 250, offset: 250, total_payments: 251, has_more: false },
+            },
+          ),
+        },
+        [endpoint]: {
+          status: 200,
+          body: page('reported', first, {
+            page: { limit: 250, offset: 0, total_payments: 251, has_more: true },
+          }),
+        },
+        ...loadedAnswers(),
+      });
+      const ie = () => container.querySelector('#committee-ie');
+      const navigate = async (label: string) => {
+        const control = [...ie()!.querySelectorAll('button')].find((b) => b.textContent === label);
+        expect(control).toBeDefined();
+        await act(async () => control!.click());
+      };
+      expect(ie()?.querySelectorAll('li')).toHaveLength(250);
+      await navigate('Next');
+      expect(window.location.search).toContain('ieOffset=250');
+      if (release === 'r2') {
+        expect(text()).not.toContain('Older Printer');
+        await navigate('First page');
+        expect(ie()?.querySelectorAll('li')).toHaveLength(250);
+      } else {
+        expect(ie()?.textContent).toContain('Older Printer');
+        expect(ie()?.textContent).toContain('Filing year 2017');
+        expect(ie()?.textContent).not.toContain('Recent Printer');
+        await navigate('Previous');
+        expect(ie()?.querySelectorAll('li')).toHaveLength(250);
+        await navigate('Next');
+      }
+      await act(async () => button('2026')!.click());
+      expect(window.location.search).toBe('');
+      expect(text()).not.toContain('Older Printer');
+    },
+  );
+
   it('offers all years for the committee advertising tab and requests the unfiltered scope', async () => {
     await render('/money/committees/90001?year=2025&tab=advertising', loadedAnswers());
     const select = container.querySelector<HTMLSelectElement>('.acct-controls select')!;

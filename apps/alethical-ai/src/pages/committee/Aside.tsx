@@ -1,6 +1,5 @@
 import { CONFIRMATION_UNAVAILABLE_LINE } from '@alethical/shared/committeeConfirmation';
 import { UNNAMED_PAYMENT_PARTY } from '@alethical/shared/committeeMoneyShared';
-import { showingLine } from '@alethical/shared/committeePaymentsPage';
 import { currentClaimIsWithheld } from '@alethical/shared/currentClaimFreshness';
 import { centralDateLabel } from '@alethical/shared/moneyLanding';
 import { formatMoney } from '../../ui/money';
@@ -22,17 +21,19 @@ export function IndependentCard({
   year,
   page,
   everFiled,
+  onPage,
   onView,
 }: {
   year: number | 'all';
   page: PaymentPage<IndependentPayment>;
   everFiled: boolean;
+  onPage: (offset: number) => void;
   onView: (payment: IndependentPayment) => void;
 }) {
   const rows = page.state === 'reported' ? page.payments : [];
   const copied = page.fetched_at ? centralDateLabel(page.fetched_at) : null;
   if (!everFiled && rows.length === 0) return null;
-  const total = page.page.total_payments;
+  const { total_payments: total, offset, limit, has_more } = page.page;
   return (
     <section id="committee-ie" tabIndex={-1} aria-labelledby="cmt-ie-h" className="f-card cmt-side">
       <h2 id="cmt-ie-h" className="f-card-title">
@@ -79,12 +80,34 @@ export function IndependentCard({
           })}
         </ul>
       )}
-      {page.page.has_more && total !== null && (
-        <p className="cmt-small">
-          {year === 'all'
-            ? `Showing ${rows.length} of ${total.toLocaleString('en-US')} payments across all years`
-            : showingLine(rows.length, total, year)}
-        </p>
+      {(offset > 0 || has_more) && (
+        <nav aria-label="Independent expenditure pages">
+          <p className="cmt-small">
+            Payments {(offset + 1).toLocaleString('en-US')}–
+            {(offset + rows.length).toLocaleString('en-US')}
+            {total !== null && ' of ' + total.toLocaleString('en-US')}
+          </p>
+          <div className="f-chips">
+            {offset > 0 && (
+              <button
+                type="button"
+                className="f-btn f-btn-secondary"
+                onClick={() => onPage(Math.max(0, offset - limit))}
+              >
+                Previous
+              </button>
+            )}
+            {has_more && (
+              <button
+                type="button"
+                className="f-btn f-btn-secondary"
+                onClick={() => onPage(offset + limit)}
+              >
+                Next
+              </button>
+            )}
+          </div>
+        </nav>
       )}
     </section>
   );
