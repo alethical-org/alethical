@@ -563,3 +563,53 @@ for (const width of [390, 1280]) {
     expect(reads).toBe(4);
   });
 }
+
+for (const path of [
+  '/legislators',
+  '/legislators?roster=incoming',
+  '/legislators?roster=past',
+  '/bills',
+]) {
+  test(`narrow search keeps the whole hint and chamber totals visible on ${path}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto(path);
+    const search = page.getByRole('textbox', { name: /^Search by/ });
+    await expect(search).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    // A clipped ancestor can hide a digit without increasing page width.
+    const senate = page.getByRole('button', { name: /^Senate \d+$/ });
+    if (path === '/legislators') await expect(senate).toBeVisible();
+    for (const width of [320, 360, 375, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect
+        .poll(() =>
+          search.evaluate((input: HTMLInputElement) => {
+            const style = getComputedStyle(input);
+            const ctx = document.createElement('canvas').getContext('2d')!;
+            ctx.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+            return (
+              input.clientWidth -
+              parseFloat(style.paddingLeft) -
+              parseFloat(style.paddingRight) -
+              ctx.measureText(input.placeholder).width
+            );
+          }),
+        )
+        .toBeGreaterThanOrEqual(0);
+      if (path === '/legislators') {
+        await expect
+          .poll(() =>
+            senate.evaluate((button) => button.parentElement!.getBoundingClientRect().right),
+          )
+          .toBeLessThanOrEqual(width);
+      }
+    }
+    if (path === '/legislators') {
+      await page.setViewportSize({ width: 320, height: 800 });
+      await senate.click();
+      await expect(senate).toHaveAttribute('aria-pressed', 'true');
+    }
+  });
+}

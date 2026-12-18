@@ -220,7 +220,10 @@ export function SearchHero({
   helper?: ReactNode;
   filters: ReactNode;
 }) {
-  const { isMobile } = useResponsive();
+  const { isMobile, width } = useResponsive();
+  // The bill hint needs the space used by the decorative icon on small phones.
+  const compact = width < 390;
+  const showSearchIcon = variant !== 'bills' || width >= 360;
   const { focused, focusProps } = useFieldFocus();
 
   return (
@@ -241,11 +244,12 @@ export function SearchHero({
           style={[
             styles.searchBar,
             isMobile && styles.searchBarMobile,
+            compact && styles.searchBarCompact,
             isWeb ? (styles.searchBarShadowWeb as object) : null,
             ...fieldFocusRing(focused),
           ]}
         >
-          <Search size={22} color={t.colors.text.faint} strokeWidth={2} />
+          {showSearchIcon && <Search size={22} color={t.colors.text.faint} strokeWidth={2} />}
           <TextInput
             // The descriptive placeholder is the field's accessible name.
             value={query}
@@ -321,6 +325,7 @@ export function ChamberSegmented({
   /** Officeholder totals for a roster. Omit on pages whose chamber control has no counts. */
   counts?: Record<ChamberFilter, number>;
 }) {
+  const { width } = useResponsive();
   return (
     <View style={styles.segmented}>
       {(['All', 'House', 'Senate'] as ChamberFilter[]).map((option) => {
@@ -330,6 +335,7 @@ export function ChamberSegmented({
             key={option}
             label={option}
             count={counts?.[option]}
+            compact={width < 390 && counts !== undefined}
             active={active}
             onPress={() => onChange(option)}
             onHoverIn={onHoverOption ? () => onHoverOption(option) : undefined}
@@ -341,12 +347,14 @@ export function ChamberSegmented({
 }
 
 function SegmentButton({
+  compact,
   label,
   count,
   active,
   onPress,
   onHoverIn,
 }: {
+  compact: boolean;
   label: string;
   count?: number;
   active: boolean;
@@ -370,7 +378,11 @@ function SegmentButton({
       // too (#517). prefetchQuery honors staleTime, so a preceding hover on
       // desktop makes this a no-op, not a duplicate request.
       onPressIn={onHoverIn}
-      style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+      style={[
+        styles.segmentBtn,
+        compact && styles.segmentBtnCompact,
+        active && styles.segmentBtnActive,
+      ]}
     >
       <Text
         style={[
@@ -1465,6 +1477,7 @@ const styles = StyleSheet.create({
     paddingLeft: 24,
   },
   searchBarMobile: { paddingRight: 16 },
+  searchBarCompact: { paddingLeft: 8, paddingRight: 8, gap: 8 },
   searchBarShadowWeb: { boxShadow: '0 12px 34px rgba(17,21,15,0.07)' },
   searchInput: {
     flex: 1,
@@ -1552,6 +1565,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  segmentBtnCompact: { paddingHorizontal: 8, gap: 6, minHeight: 44 },
   segmentBtnActive: { backgroundColor: t.colors.ink },
   segmentText: {
     fontFamily: t.typography.ui,
