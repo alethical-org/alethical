@@ -790,7 +790,7 @@ describe('the sentence under the Itemized contributions figure', () => {
   // yearly total, and a floor on who a committee MUST name rather than a ban (#1755).
   const who =
     'Donations where the filing names who gave. Named donors include people, lobbyists, ' +
-    'other campaigns, political committees and funds, and party organisations. ';
+    'other campaigns, political committees and funds, and party organizations. ';
 
   it('prints the ruled words for a candidate committee, party unit or ordinary fund', () => {
     expect(itemizedContributionsNote(false)).toBe(

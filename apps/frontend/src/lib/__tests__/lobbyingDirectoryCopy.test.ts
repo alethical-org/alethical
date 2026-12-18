@@ -22,8 +22,8 @@ import {
 describe('lobbying directory wording', () => {
   it('uses filed counts and years, not illustrative drawing figures', () => {
     expect(lobbyistLaneCount(1665)).toBe('1,665 LOBBYISTS LISTED');
-    expect(principalLaneCount(1748, 2025)).toBe('1,748 ORGANISATIONS REPORTED SPENDING FOR 2025');
-    expect(principalLaneCount(0, 2025)).toBe('0 ORGANISATIONS REPORTED SPENDING FOR 2025');
+    expect(principalLaneCount(1748, 2025)).toBe('1,748 ORGANIZATIONS REPORTED SPENDING FOR 2025');
+    expect(principalLaneCount(0, 2025)).toBe('0 ORGANIZATIONS REPORTED SPENDING FOR 2025');
     expect(lobbyistLaneCount(null)).toBeNull();
     expect(principalLaneCount(1748, null)).toBeNull();
     expect(lobbyingHeldYearsNote(2014)).toBe('The spending records shown here begin in 2014.');
@@ -53,13 +53,13 @@ describe('lobbying directory wording', () => {
       'Lobbyist registration list copied Sep 13, 2026',
     );
     expect(lobbyingPrincipalDirectoryScope(2025, '2026-09-13T00:00:00Z', dateLabel)).toBe(
-      'This directory includes organisations from different reporting years and the lobbyist list copied Sep 13, 2026. The Lobbying page’s spending count covers 2025 only.',
+      'This directory includes organizations from different reporting years and the lobbyist list copied Sep 13, 2026. The Lobbying page’s spending count covers 2025 only.',
     );
   });
   it('does not turn a deadline into a claim about an actual filing date', () => {
     expect(copy.annual).toBe('Spending is reported by calendar year.');
     expect(copy.principals.intro).toBe(
-      'Browse organisations named in lobbying registrations or spending reports.',
+      'Browse organizations named in lobbying registrations or spending reports.',
     );
     expect(copy.principals.empty).toBe("No principal matches that spelling in the Board's files");
   });
