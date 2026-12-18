@@ -184,11 +184,14 @@ test('pending roster verification is neither a vacancy nor a service failure', a
   await page.goto('/legislators?q=26A');
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'All 0' })).toHaveCount(0);
+  const zero = page.getByText('0', { exact: true });
+  await expect(zero).toHaveCount(0);
   pending = true;
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(
     page.getByText('The new term has begun. The current roster is pending verification.'),
   ).toBeVisible();
+  await expect(zero).toHaveCount(0);
   await expect(page.getByText('No legislators match your search')).toHaveCount(0);
   await expect(page.getByPlaceholder('Search by name or district')).toHaveValue('26A');
 });
