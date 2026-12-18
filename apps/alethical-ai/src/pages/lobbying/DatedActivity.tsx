@@ -5,22 +5,7 @@ import { hrefFor } from '../../routes';
 import { formatDay } from '../../ui/money';
 import { Refused } from '../../ui/controls';
 
-type Activity = {
-  date: string;
-  firm: string | null;
-  lobbyist: string;
-  registration: string;
-  activity: string;
-  note: string;
-  client: string;
-  entity_id: string;
-  sources: {
-    url: string;
-    page: number | null;
-    label: string;
-    locator: string;
-  }[];
-};
+import { type Activity, validActivity } from './activity';
 export function DatedActivity({
   firms = false,
   firm = '',
@@ -43,16 +28,26 @@ export function DatedActivity({
       q: query,
       registration,
     }),
-    { keepPrevious: Boolean(query) },
+    {
+      sharePending: true,
+      acceptData: (data) =>
+        Array.isArray(data.rows) &&
+        data.rows.every(
+          (row) =>
+            validActivity(row) &&
+            (!registration || row.registration === registration) &&
+            (!firm || row.firm === firm) &&
+            (!firms || !!row.firm),
+        ),
+    },
   );
-  if (compact && (!read.data?.rows?.length || read.failed || read.updating)) return null;
+  if (compact && (!read.data?.rows?.length || read.failed)) return null;
   return (
     <section className="lbl-section">
       <h2 className="f-section-title">
         {firm || (firms ? 'Lobbying firms' : 'Lobbyist activity')}
       </h2>
       {firms && <p>Firms named in dated lobbying records</p>}
-      {read.updating && <p role="status">Updating activity results…</p>}
       {read.failed ? (
         <Refused onRetry={read.retry} retrying={read.pending}>
           Couldn’t load dated lobbying records

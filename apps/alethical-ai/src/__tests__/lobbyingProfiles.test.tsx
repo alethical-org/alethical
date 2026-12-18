@@ -533,3 +533,66 @@ it('uses the all-years spending summary, source years and individual filings', a
   expect(annualAmounts()).toEqual([['2024', '$0']]);
   expect(target.textContent).not.toContain('$90');
 });
+
+it.each([
+  ['/lobbying/lobbyists/123?year=2025', person],
+  ['/lobbying/lobbyists/321', person],
+  ['/lobbying/principals/43?year=all', association],
+  ['/lobbying/principals/44?year=2024', association],
+] as const)('rejects a mismatched research response for %s', async (url, record) => {
+  await render(url, record);
+  expect(target.querySelector('[role=alert] button')).not.toBeNull();
+  expect(target.textContent).not.toContain(record.name);
+});
+
+it('shows which period replaced an unsupported year without repeating arbitrary text', async () => {
+  await render('/lobbying/lobbyists/123?year=1999', person);
+  expect(target.textContent).toContain('1999 is unavailable. Showing All years.');
+  await render('/lobbying/principals/43?year=untrusted', {
+    ...association,
+    year: 2025,
+    source_years: [2024, 2025],
+  });
+  expect(target.textContent).not.toContain('untrusted');
+  expect(target.textContent).toContain(
+    'The requested year is unavailable. Showing the latest available year.',
+  );
+});
+
+const linkedActivity = {
+  registration: '123',
+  entity_id: '43',
+  date: '2025-01-01',
+  firm: null,
+  activity: 'Listed on an agenda',
+  note: 'Agenda only',
+  client: 'Example',
+  lobbyist: 'Example',
+  sources: [{ url: 'https://www.house.mn.gov/', label: 'Agenda', page: 1, locator: 'Page 1' }],
+};
+
+it.each([
+  { activity: null },
+  { activity: [{ registration: '123' }] },
+  { activity: [{ ...linkedActivity, registration: '321' }] },
+  { activity: [{ ...linkedActivity, sources: [{ ...linkedActivity.sources[0], url: 'no URL' }] }] },
+  { activity: [{ ...linkedActivity, sources: [{ ...linkedActivity.sources[0], page: {} }] }] },
+])('isolates malformed or unrelated profile activity %j', async ({ activity }) => {
+  await render('/lobbying/lobbyists/123', { ...person, activity });
+  expect(target.textContent).toContain('Couldn’t verify the activity records');
+  expect(target.textContent).not.toContain(linkedActivity.activity);
+  expect(target.textContent).toContain('$150');
+});
+
+it('keeps the cited activity on both linked profiles with a later blank report', async () => {
+  await render('/lobbying/lobbyists/123', { ...person, activity: [linkedActivity] });
+  expect(target.textContent).toContain(linkedActivity.activity);
+  await render('/lobbying/principals/43', {
+    ...association,
+    source_latest_year: 2024,
+    source_years: [2025, 2024],
+    activity: [linkedActivity],
+  });
+  expect(target.textContent).toContain(linkedActivity.activity);
+  expect(target.querySelector('a[href="https://www.house.mn.gov/#page=1"]')).not.toBeNull();
+});

@@ -49,6 +49,11 @@ def test_summary_covers_blank_years_without_separate_lookups(roster):
     assert data["registered_lobbyists"] == 2
     assert data["principals_reporting"] == 4
     assert len(statements) == 1
+    page = research.directory(roster, view="associations")
+    assert page["source_years"] == [2025, 2024]
+    assert page["year"] == page["source_latest_year"] == 2024
+    combined = research.directory(roster, view="associations", year="all")
+    assert combined["year"] is None and combined["source_latest_year"] == 2024
 
 
 def test_directory_counts_distinct_clients_during_roster_read(roster, giving_source):

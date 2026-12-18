@@ -351,6 +351,7 @@ def directory(
                 )
     if view == "associations":
         data["source_years"], latest, _ = lobbying.spending_coverage(db, pair)
+        data["source_latest_year"] = latest
         if combined:
             year = None
             available = len(data["source_years"])

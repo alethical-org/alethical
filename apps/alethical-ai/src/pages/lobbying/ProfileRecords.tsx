@@ -1,3 +1,4 @@
+import { type Activity, validActivity } from './activity';
 import { centralDateLabel } from '@alethical/shared/moneyLanding';
 import { lobbyingRecordDonationYear } from '@alethical/shared/lobbyingTypes';
 import { BOARD_DIRECTORY } from '../../sourceLinks';
@@ -22,21 +23,6 @@ type Observation = {
   registration_number: string;
   principal_name: string;
   lobbyist_name: string;
-};
-type Activity = {
-  date: string;
-  registration: string;
-  entity_id: number | string;
-  activity: string;
-  note: string;
-  client: string;
-  lobbyist: string;
-  sources: Array<{
-    url: string;
-    page: number | null;
-    label: string;
-    locator: string;
-  }>;
 };
 export type HistoryPage = { rows: Observation[]; next_offset: number | null };
 
@@ -154,14 +140,28 @@ export function EarlierRosters({
 }
 
 export function ProfileActivity({
+  id,
   rows,
   here,
   principal = false,
 }: {
+  id: string;
   rows: Activity[];
   here: string;
   principal?: boolean;
 }) {
+  if (
+    !Array.isArray(rows) ||
+    !rows.every(
+      (row) => validActivity(row) && (principal ? row.entity_id : row.registration) === id,
+    )
+  )
+    return (
+      <section className="lbl-section">
+        <h2 className="f-section-title">{principal ? 'Bills and positions' : 'Activity'}</h2>
+        <p role="alert">Couldn’t verify the activity records for this profile.</p>
+      </section>
+    );
   // Use the existing page-level citations and the exact provisions of HF 5.
   const isChamber = (row: Activity) =>
     String(row.entity_id) === '444' && row.registration === '5013';
