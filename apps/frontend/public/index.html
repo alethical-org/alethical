@@ -415,6 +415,62 @@
         margin: 0;
         overflow: hidden;
       }
+      #release-retry {
+        box-sizing: border-box;
+        margin: 0 auto 24px;
+        width: 100%;
+        max-width: 480px;
+        padding: 32px;
+        border: 1px solid #cfd6d2;
+        border-radius: 12px;
+        background: #fff;
+        color: #11150f;
+        font: 17px/25px 'Libre Franklin', 'Libre Franklin Fallback', Helvetica, Arial, sans-serif;
+        overflow-wrap: anywhere;
+      }
+      #root > #release-retry {
+        margin: auto;
+        width: calc(100% - 48px);
+        max-height: calc(100% - 48px);
+        overflow-y: auto;
+      }
+      #release-retry :is(h1, strong) {
+        display: block;
+        margin: 0;
+        color: inherit;
+        font: 700 28px/1.25 'Libre Franklin', 'Libre Franklin Fallback', Helvetica, Arial, sans-serif;
+      }
+      #release-retry p {
+        margin: 16px 0;
+        color: #4f5651;
+        font: inherit;
+      }
+      #release-retry button {
+        padding: 12px 18px;
+        min-height: 44px;
+        background: #2ed47e;
+        color: inherit;
+        font: inherit;
+        font-size: 16px;
+        font-weight: 700;
+        cursor: pointer;
+        border: 0;
+        border-radius: 8px;
+        max-width: 100%;
+      }
+      @media (hover: hover) and (pointer: fine) {
+        #release-retry button:enabled:hover {
+          background: #28bf71;
+        }
+      }
+      #release-retry button:focus-visible {
+        outline: 2px solid #11150f;
+        outline-offset: 3px;
+      }
+      #release-retry button:disabled {
+        opacity: 0.65;
+        cursor: wait;
+      }
       /* These styles make the root element full-height */
       #root {
         display: flex;
@@ -1934,12 +1990,43 @@
               return;
             }
 
+            // Keep the server's readable list. A filtered list may have
+            // no snapshot at all, so the app cannot draw AppFailureView.
+            function showRetry() {
+              if (!window.document || window.__alethicalScreenDrawn ||
+                  !/^\/(bills|legislators)$/.test(window.location.pathname) ||
+                  !source.pathname.startsWith('/_expo/static/js/web/index-')) return;
+              var root = document.getElementById('root');
+              if (!root || document.getElementById('release-retry')) return;
+              var list = root.querySelector('.page-snapshot main');
+              if (!list && root.firstElementChild) return;
+
+              var card = document.createElement('section');
+              card.id = 'release-retry';
+              card.setAttribute('role', 'alert');
+              var heading = document.createElement(list ? 'strong' : 'h1');
+              heading.textContent = 'This page hit a problem';
+              var detail = document.createElement('p');
+              detail.textContent = 'Reload the page to try again';
+              var button = document.createElement('button');
+              button.type = 'button';
+              button.textContent = 'Reload page';
+              button.addEventListener('click', function () {
+                button.disabled = true;
+                refresh();
+              });
+              card.append(heading, detail, button);
+              (list || root).prepend(card);
+            }
+
             try {
               if (window.sessionStorage.getItem(reloadKey)) {
+                showRetry();
                 return;
               }
               window.sessionStorage.setItem(reloadKey, '1');
             } catch (_error) {
+              showRetry();
               return;
             }
 
@@ -1949,12 +2036,14 @@
 
             // A release switch can briefly return a cacheable 404 for the
             // entry or first screen file. An immediate page reload can reuse that same 404.
-            if (!window.fetch || !window.AbortController) {
+            if (window.fetch && window.AbortController) {
+              window.setTimeout(refresh, 500);
+            } else {
               reload();
-              return;
             }
 
-            window.setTimeout(function () {
+            function refresh() {
+              if (!window.fetch || !window.AbortController) return reload();
               if (window.__alethicalScreenDrawn) return;
               var controller = new window.AbortController();
               var deadline = window.setTimeout(function () { controller.abort(); }, 3000);
@@ -1972,7 +2061,7 @@
                 window.clearTimeout(deadline);
                 reload();
               });
-            }, 500);
+            }
           },
           true,
         );

@@ -525,7 +525,11 @@ the release page does no recovery work unless its main program file fails to loa
   fetch that file once from the same origin, bypassing the cached response.
   Allow up to 3 seconds for this attempt. Never execute the fetched text.
   Reload even if the file is gone so the new HTML can name its replacement.
-  Skip recovery once a working screen has drawn. Test with
+  Skip recovery once a working screen has drawn.
+- On the public Bills and Legislators lists, a failed entry script after the
+  one retry (or with session storage blocked) offers the existing Reload page
+  action. Keep any list already in the HTML and preserve the address. A manual
+  retry does not reset the automatic limit. Test with
   `pnpm exec playwright test e2e/release-startup.spec.ts` in `apps/frontend`.
 - The app also handles a failed first screen download in
   `apps/frontend/src/lib/releaseReload.ts`. A script error can reach both handlers.
