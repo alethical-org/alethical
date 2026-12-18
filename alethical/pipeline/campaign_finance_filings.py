@@ -533,6 +533,12 @@ def _registration_id(value: Any) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
+def _special_election(row: dict) -> Optional[bool]:
+    """A missing or damaged flag cannot identify either election kind."""
+    flag = row.get("SpecialElectionindicator")
+    return flag == "1" if flag in ("0", "1") else None
+
+
 def parse_catalogue_payload(
     payload: Any, registration_number: str
 ) -> tuple[list[CatalogueReport], list[str]]:
@@ -631,8 +637,8 @@ def parse_catalogue_payload(
                 f"a report for {registration_number} has unreadable type or name"
             )
             continue
-        election = raw.get("SpecialElectionindicator")
-        if election not in ("0", "1"):
+        election = _special_election(raw)
+        if election is None:
             errors.append(
                 f"a report for {registration_number} has unreadable election kind"
             )
@@ -660,7 +666,7 @@ def parse_catalogue_payload(
                 report_type=(raw.get("ReportType") or "").strip(),
                 report_name=(raw.get("ReportName") or "").strip(),
                 cut_off_date=_timestamp_date(raw.get("CutOffDate")),
-                special_election=election == "1",
+                special_election=election,
                 effective_amendment_index=max(amendments) if amendments else None,
                 amendment_count=len(amendments) if amendments else None,
                 termination_date=_timestamp_date(raw.get("TerminationDate")),

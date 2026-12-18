@@ -194,6 +194,8 @@ does not mean zero spending, no votes or no filings.
   reports or closures can be empty.
 - **Filing editions.** An unreadable amendment can hide the latest edition.
   Hold that update. Require an explicit regular or special election flag.
+  Match disclosure statements only when both rows identify the same election
+  and the report period is unambiguous.
   Reuse a receipt date only for the same report and
   amendment, including the election kind. Conflicting dates require a new
   document check. See the [session checks](../implementation/session-records.md).
