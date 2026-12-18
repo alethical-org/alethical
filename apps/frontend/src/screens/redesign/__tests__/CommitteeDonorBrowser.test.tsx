@@ -1140,7 +1140,7 @@ describe('committee refinement preserves the record', () => {
     };
     await render();
     expect(host.textContent).toContain('Checked Aug 31, 2026');
-    expect(host.textContent).not.toContain('Party organisations of their own party pay into it');
+    expect(host.textContent).not.toContain('Party organizations of their own party pay into it');
     state.expired = true;
     await render();
     expect(host.textContent).not.toContain('Checked Aug 31, 2026');

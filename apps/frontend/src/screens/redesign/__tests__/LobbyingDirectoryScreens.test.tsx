@@ -147,7 +147,7 @@ describe('lobbying landing', () => {
       <LobbyingLandingScreen navigation={navigation as never} route={route('LobbyingLanding')} />,
     );
     expect(words()).toContain('1,665 LOBBYISTS LISTED');
-    expect(words()).toContain('1,748 ORGANISATIONS REPORTED SPENDING FOR 2025');
+    expect(words()).toContain('1,748 ORGANIZATIONS REPORTED SPENDING FOR 2025');
     expect(words()).toContain('Sep 13, 2026');
     expect(words()).toContain(copy.annual);
     expect(words()).toContain('The spending records shown here begin in 2014');
@@ -157,7 +157,7 @@ describe('lobbying landing', () => {
       'People registered to influence government decisions on behalf of others',
     );
     expect(words()).toContain(
-      'People or organisations that fund lobbying and must report their spending under Minnesota law',
+      'People or organizations that fund lobbying and must report their spending under Minnesota law',
     );
     const source = host.querySelector(
       'a[href="https://cfb.mn.gov/reports-and-data/self-help/data-downloads/lobbying/"]',
@@ -196,7 +196,7 @@ describe('lobbying landing', () => {
     const input = host.querySelector('input')!;
     const button = host.querySelector('[role="button"]')!;
     expect(input.getAttribute('placeholder')).toBe('Search by name');
-    expect(words()).toContain('Find lobbyists or organisations using all or part of a name.');
+    expect(words()).toContain('Find lobbyists or organizations using all or part of a name.');
     expect(getComputedStyle(input.parentElement!).height).toBe('52px');
     expect(getComputedStyle(input).height).toBe('100%');
     expect(getComputedStyle(input.parentElement!.parentElement!).flexDirection).toBe('column');
@@ -430,7 +430,7 @@ describe('lobbying directories', () => {
     expect(words()).toContain(copy.principals.intro);
     expect(words()).toContain(copy.principals.definition);
     expect(words()).toContain(copy.directoryLabel);
-    expect(words()).toContain('Search organisations by name');
+    expect(words()).toContain('Search organizations by name');
     expect(words()).toContain('The Lobbying page’s spending count covers 2025 only.');
     expect(listRows()).toHaveLength(50);
     const plain = fixture.principals_page_2.principals.find((row) => !row.linkable)!;
