@@ -19,7 +19,7 @@ articles. The newest article, “3 Realtor PACs. 12 shared campaigns.”, is at
 payments from national dues-funded election spending and brokerage membership rules.
 
 Lobbying is available at `/money/lobbying`, with the copied lobbyist list, represented
-organisations and yearly spending. The earlier lobbying-under-development strip is removed
+organizations and yearly spending. The earlier lobbying-under-development strip is removed
 from every money surface in this release. The separate campaign and lobbying files keep
 their own copy dates. Challengers remain at `/money/races`, and outside spending remains
 at `/money/outside-spending`. See [lobbying-guide.md](lobbying-guide.md).
@@ -222,7 +222,7 @@ The expanded groups follow the navigation order:
    provide the individual donation and payment records.
 4. **Lobbying.**
    [Lobbying downloads](https://cfb.mn.gov/reports-and-data/self-help/data-downloads/lobbying/)
-   provide registered lobbyists, who they represent, and organisations’ reported
+   provide registered lobbyists, who they represent, and organizations’ reported
    lobbying spending.
 
 The generic campaign-finance viewer is not the source-list destination.
@@ -287,9 +287,9 @@ somebody can send, and the browser's Back button returns to it.
 Matching accepts all or part of a filed name, preserving the typed spelling rather than
 guessing a correction. There is no did-you-mean anywhere.
 That is not caution: 178 registered filer names sit a single character apart from another
-registered name, and every one of those pairs is a different organisation — the Green Party
+registered name, and every one of those pairs is a different organization — the Green Party
 and the Republican Party of the same district among them. A correction on this data does
-not fix a typo, it hands a reader one organisation's money under another's name with
+not fix a typo, it hands a reader one organization's money under another's name with
 nothing on screen to reveal it.
 
 **What the record does not cover sits above the results, not under them.** Somebody who
@@ -370,7 +370,7 @@ Every payment Minnesota's filings record under **one printed name, exactly as it
 spelled**. Reached by opening a name from one of the 3 payment groups on the search results
 page. Built by [#1780](https://github.com/alethical-org/alethical/issues/1780).
 
-**This page is a spelling, not an organisation, and everything about it follows from that.**
+**This page is a spelling, not an organization, and everything about it follows from that.**
 A donor, an employer and a business that got paid carry no identifier anywhere in
 Minnesota's data, so the printed string is the whole of the key. The records hold
 "Messinger, Alida", "Messinger, Alida R" and "Messinger, Alida Rockefelle" as 3 separate
@@ -514,7 +514,7 @@ Top to bottom:
 4. **The rows.** Each shows the filed name, the register's own kind, and the registration
    number. A candidate committee also shows the seat it registered for. A party unit shows
    its kind and no geography: Minnesota publishes no layer for 289 of the 299 party units,
-   and reading one out of the printed name is already wrong about 3 named organisations —
+   and reading one out of the printed name is already wrong about 3 named organizations —
    21 filers are named exactly "Nth Congressional District <party>" and 3 of those are
    political committees or funds, not party units. Where the Board publishes a finer word
    itself, the row uses it: a legislative caucus, a state party committee, a ballot question
@@ -601,7 +601,7 @@ usable totals are excluded from the mixed-period comparison.
 
 The candidate donor explanation remains with Itemized contributions, printed once:
 “Named donors include people, lobbyists, other campaigns, political committees and funds,
-and party organisations. A candidate committee must name a donor whose total donations
+and party organizations. A candidate committee must name a donor whose total donations
 to that committee exceed $200 in a calendar year. It may also name donors who gave $200
 or less.” It is not moved entirely to the footer or hidden in a tooltip.
 
@@ -904,7 +904,7 @@ Campaign money, top to bottom:
    the naming rule. On most pages it reads exactly:
 
    > Donations where the filing names who gave. Named donors include people, lobbyists,
-   > other campaigns, political committees and funds, and party organisations. Minnesota
+   > other campaigns, political committees and funds, and party organizations. Minnesota
    > requires a committee to name a donor once that donor has given more than $200 in
    > total for the year; a committee may name a smaller donor but does not have to.
 
@@ -1250,7 +1250,7 @@ Campaign money, top to bottom:
     card measures as fitting the room it has at the text size the browser is really
     drawing; nothing is shortened, clipped or put behind a sideways scroll, and the card's
     own pieces grow with enlarged text. The card is absent for a
-    political fund or a party organisation, which this display does not cover; that
+    political fund or a party organization, which this display does not cover; that
     absence is never a statement that they took no individual contributions.
 
 11. **More on this year’s contributions**, 18px below the location card. This shared
@@ -1971,7 +1971,7 @@ The full row descriptions and qualifications are in the
 
 [Issue 2164](https://github.com/alethical-org/alethical/issues/2164) adds the Lobbyists and
 Principals groups after the original campaign search groups. [Issue 2241](https://github.com/alethical-org/alethical/issues/2241)
-replaces current-day claims with the displayed copy date and calls the organisations listed
+replaces current-day claims with the displayed copy date and calls the organizations listed
 under a lobbyist clients. Each group has its own served count;
 no count is added across groups. A successfully searched empty lobbying group is omitted.
 An unavailable lobbying group remains visible with the existing could-not-search sentence.
@@ -1981,7 +1981,7 @@ list with the same typed name.
 
 In the Lobbyists donation tab, the employer and payment count stay under the printed name.
 Expanding the row reveals each distinct held registration and, when it appears in the copied
-list, a link to the organisations that lobbyist represents. A different registered spelling
+list, a link to the organizations that lobbyist represents. A different registered spelling
 is stated. A completed lookup absent from the copied list says "not listed on the copy date"
 without a link;
 a missing number or failed lookup never makes that claim. Committees & Funds use the same

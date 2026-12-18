@@ -204,7 +204,7 @@ register confirming the member's seat, 22 have no register row at all, and 12 sh
 last name.
 
 **Party money keeps its 4 answers here too**, because 2 of them are not disagreements: the
-money agrees, it names the other party, no party organisation has ever paid in, or we hold no
+money agrees, it names the other party, no party organization has ever paid in, or we hold no
 party for this member to compare. A missing comparison never renders as a conflict.
 
 **A decision with no stored basis shows nothing.** The 4 columns holding that basis landed
@@ -391,7 +391,7 @@ both labels is the chart's own opening paragraph, a few lines above
 The itemized explanation reads exactly:
 
 > Donations where the filing names who gave. Named donors include people, lobbyists,
-> other campaigns, political committees and funds, and party organisations. Minnesota
+> other campaigns, political committees and funds, and party organizations. Minnesota
 > requires a committee to name a donor once that donor has given more than $200 in
 > total for the year; a committee may name a smaller donor but does not have to.
 
@@ -799,7 +799,7 @@ means that no donation exists. A year whose contributions have not passed the ch
 against a filed report shows the heading and one held sentence, which says what Alethical
 can show rather than that the committee failed to file. A read that fails says so and
 never becomes $0 or an empty list. The entire card is absent for
-funds and party organisations, with no heading or reserved gap; that absence is a limit
+funds and party organizations, with no heading or reserved gap; that absence is a limit
 of what this display covers, never a claim that they took no individual contributions.
 For 17868 in 2025:
 Minnesota 71 names / $38,700 / 96.9%; other states 0 / $0 / 0%; unknown 3 / $1,250 /

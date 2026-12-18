@@ -3,10 +3,10 @@
 # How the lobbying pages work
 
 Net: `/money/lobbying` shows who was registered to lobby Minnesota when the displayed
-files were copied, which organisations they represented, and what those organisations
+files were copied, which organizations they represented, and what those organizations
 report spending in each year.
 
-The Board calls a person or organisation that funds lobbying and must report its spending
+The Board calls a person or organization that funds lobbying and must report its spending
 under Minnesota law a **principal**. The lobbyist list and the yearly spending file are
 different records, copied together with
 1 displayed date. Campaign donations come from a separate file with its own copy date.
@@ -19,9 +19,9 @@ The source and recovery process is described in
 | ------------------------------------------------- | ----------------------------------------------------------------------- |
 | `/money/lobbying`                                 | Search, 2 directory links, source date, source link and coverage limits |
 | `/money/lobbying/lobbyists`                       | Registered lobbyists, with name search and annual donation order                     |
-| `/money/lobbying/principals`                      | Distinct organisation IDs from either lobbying file                     |
+| `/money/lobbying/principals`                      | Distinct organization IDs from either lobbying file                     |
 | `/money/lobbying/lobbyists/<name>-<registration>` | Listed clients and campaign contribution records matched by source or report registration   |
-| `/money/lobbying/principals/<name>-<entity ID>`   | Official yearly spending and lobbyists listed for that organisation     |
+| `/money/lobbying/principals/<name>-<entity ID>`   | Official yearly spending and lobbyists listed for that organization     |
 
 Only the final number identifies a record. The readable name in an address does not
 choose or join identities. Each address opens directly, without first visiting another
@@ -65,15 +65,15 @@ Distinct alternate registered spellings appear beneath the spending-file name, m
 by official entity ID within the same pair of source files, never by similar names.
 The registered spellings do not broaden the directory’s existing filed-name filter.
 
-The opening says “Find registered lobbyists, the organisations they represent, and what
-those organisations report spending on lobbying in Minnesota.” The field label says
+The opening says “Find registered lobbyists, the organizations they represent, and what
+those organizations report spending on lobbying in Minnesota.” The field label says
 “Search lobbying records,” its placeholder says “Search by name,” and the helper says
-“Find lobbyists or organisations using all or part of a name.” A spelling reminder appears
+“Find lobbyists or organizations using all or part of a name.” A spelling reminder appears
 only after a search has no matches. The Lobbyists card defines lobbyists as “People
 registered to influence government decisions on behalf of others.” The Principals card
-defines principals as “People or organisations that fund lobbying and must report their
+defines principals as “People or organizations that fund lobbying and must report their
 spending under Minnesota law.” The Lobbyists card says “LOBBYISTS LISTED”; the Principals
-card says “ORGANISATIONS REPORTED SPENDING FOR {year},” so its count cannot be mistaken for
+card says “ORGANIZATIONS REPORTED SPENDING FOR {year},” so its count cannot be mistaken for
 the larger directory population. The source card says “RECORDS LAST COPIED” and “These
 records come from the Minnesota Campaign Finance and Public Disclosure Board.” It links to
 the official downloads using the shared horizontal arrow. The page leaves 56 pixels between
@@ -177,7 +177,7 @@ rank influence, combine donors or join client spending to donations.
 
 Loaded lobbyist records show **Lobbyist profile · Registration {number}** above the
 name. Principal records show **Lobbying principal profile · Entity ID {id}**;
-this does not guess whether the principal is a person or an organisation. Source
+this does not guess whether the principal is a person or an organization. Source
 text uses sentence case, with capitals applied visually. Both labels follow the
 shared profile treatment in [design-principles.md](../design/design-principles.md).
 The label wraps between words, keeping the middle dot with the preceding text and
@@ -185,14 +185,14 @@ the identifier phrase together. Loading and unavailable states omit the label.
 
 ## The principal address
 
-The page defines a principal as a person or organisation that funds lobbying and must
+The page defines a principal as a person or organization that funds lobbying and must
 report its spending under Minnesota law. The heading names the Board entity ID and the
 date the lobbying records were copied.
 
 The first card prints each official yearly row, newest first. Its explanation says each
 row is 1 calendar year, reports are due the following March and every figure comes from
 the Minnesota Campaign Finance and Public Disclosure Board. The official
-organisations-search source link sits in this card with the standard horizontal arrow.
+organizations-search source link sits in this card with the standard horizontal arrow.
 The notes first explain the 5 categories, then explain rounding and filed `$0` values,
 then explain why older spending was commonly reported under General. The “Not reported”
 definition appears only when at least 1 amount is blank.
@@ -225,7 +225,7 @@ heading block.
 
 ## The lobbyist address
 
-“Organisations represented” lists distinct principal IDs from the copied list, retaining the
+“Organizations represented” lists distinct principal IDs from the copied list, retaining the
 source order. Its explanation uses the full card width. It starts with the whole count,
 reveals 5 rows, then offers “Show 5 more clients” until all rows are visible. The list holds
 no past clients. A registration missing from the copied list says “not listed on the copy
@@ -233,7 +233,7 @@ date”; it can still have older donations.
 
 The personal contributions section shows an all-years amount plus a breakdown by filing year. Choose a year to see each recipient with its amount and payment count inline. Open a recipient row to inspect dates and individual records. A committee link requires supporting evidence. A documented partial amount remains labelled. No matching records does not establish zero giving.
 
-A lobbyist's own payments are separate from spending by represented organisations. A contribution or appearance on a hearing agenda does not establish who requested a bill.
+A lobbyist's own payments are separate from spending by represented organizations. A contribution or appearance on a hearing agenda does not establish who requested a bill.
 
 ## Expanded donation rows elsewhere
 
