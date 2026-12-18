@@ -186,3 +186,52 @@ def test_missing_committee_does_not_hide_a_filing(finance_db):  # noqa: F811
     page = research.read(db, {"topic": "campaign-finance", "tab": "filings"})
     assert page["state"] == "unavailable"
     assert page["total"] is None
+
+
+def test_filing_changes_with_same_count_invalidate_pages(finance_db, finance_api):  # noqa: F811
+    db = finance_db
+    snapshot = publish_filings_snapshot(db, filings=[])
+    db.add(
+        m.CampaignFinanceFiler(
+            snapshot_id=snapshot,
+            registration_number="19001",
+            name="Candidate Committee",
+            kind=m.CampaignFinanceFilerKind.candidate_committee,
+        )
+    )
+    reports = [
+        m.CampaignFinanceFilingReport(
+            snapshot_id=snapshot,
+            row_number=number,
+            registration_number="19001",
+            filing_year=2026,
+            report_type="C",
+            report_name=f"Report {number}",
+            special_election=False,
+            effective_amendment_index=0 if number != 3 else None,
+        )
+        for number in (1, 2, 3)
+    ]
+    db.add_all(reports)
+    db.flush()
+
+    endpoint = "/api/v1/finance/research/campaign-finance"
+    params = {"tab": "filings", "limit": 1}
+    first = finance_api.get(endpoint, params=params).json()["data"]
+    assert first["total"] == 2
+    assert first["findings"][0]["title"] == "Report 1"
+
+    # A corrected publication marker removes one report and makes another
+    # available. Neither report has a readable receipt and the total is unchanged.
+    reports[0].effective_amendment_index = None
+    reports[2].effective_amendment_index = 0
+    db.flush()
+
+    stale = finance_api.get(
+        endpoint, params={**params, "version": first["source_version"], "offset": 1}
+    )
+    assert stale.status_code == 409
+    assert stale.json()["type"].endswith("/records-changed")
+    latest = finance_api.get(endpoint, params=params).json()["data"]
+    assert latest["total"] == 2
+    assert latest["findings"][0]["title"] == "Report 2"

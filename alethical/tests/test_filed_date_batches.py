@@ -9,6 +9,8 @@ from alethical.db import models as schema
 from alethical.db.session import get_engine
 from alethical.pipeline import record_refresh as runner
 from alethical.pipeline.campaign_finance_report_documents import DocumentOutcome
+from alethical.tests.filed_figures import publish_filings_snapshot
+from alethical.tests.finance_fixtures import finance_db  # noqa: F401
 from scripts import backfill_campaign_finance_filed_dates as dates
 
 JOB = runner.RefreshJob(
@@ -370,3 +372,47 @@ def test_the_reviewed_receipts_have_one_exact_file_and_identity_each():
         assert isinstance(kind, schema.CampaignFinanceFilerKind)
         assert re.fullmatch(r"[0-9a-f]{64}", digest)
     assert len({digest for digest, _ in reviews.values()}) == len(reviews)
+
+
+def test_receipt_carry_forward_uses_agreed_dates(finance_db, capsys):  # noqa: F811
+    db = finance_db
+
+    def report(
+        snapshot, number, registration, name="Year-End", cutoff=None, receipt=None
+    ):
+        row = schema.CampaignFinanceFilingReport(
+            snapshot_id=snapshot,
+            row_number=number,
+            registration_number=registration,
+            filing_year=2025,
+            report_type="YE",
+            report_name=name,
+            cut_off_date=cutoff,
+            special_election=False,
+            effective_amendment_index=0,
+            filed_date=receipt,
+        )
+        db.add(row)
+        return row
+
+    receipt = date(2026, 1, 31)
+    cutoff = date(2025, 12, 31)
+    old = publish_filings_snapshot(db, filings=[])
+    report(old, 1, "10001", cutoff=cutoff, receipt=receipt)
+    report(old, 2, "10002", name="Different Report", cutoff=cutoff, receipt=receipt)
+    report(old, 3, "10003", cutoff=date(2025, 12, 30), receipt=receipt)
+    report(old, 4, "10004", cutoff=cutoff, receipt=receipt)
+    another = publish_filings_snapshot(db, filings=[])
+    report(another, 1, "10004", cutoff=cutoff, receipt=date(2026, 2, 1))
+    current = publish_filings_snapshot(db, filings=[])
+    targets = [report(current, i, str(10000 + i), cutoff=cutoff) for i in range(1, 5)]
+    db.flush()
+
+    dates.describe(db, year_from=2025, limit=None)
+    assert (
+        "free, carried forward from an earlier snapshot: 1" in capsys.readouterr().out
+    )
+
+    db.execute(text(dates._CARRY_FORWARD_SQL), {"snapshot_id": current})
+    db.expire_all()
+    assert [row.filed_date for row in targets] == [receipt, None, None, None]

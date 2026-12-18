@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { publicApiRequest } from '../../data/api';
+import { ApiError, publicApiRequest } from '../../data/api';
 import {
   filterIncomingLegislators,
   PENDING_ROSTER_MESSAGE,
@@ -111,22 +111,33 @@ export function LegislatorRosterViews({
   onCurrent: () => void;
   onProfile: (slug: string) => void;
 }) {
+  const [pastPin, setPastPin] = useState<{ query: string; page: number; version: string }>();
+  const [restart, setRestart] = useState<{ revision: number; query?: string }>({ revision: 0 });
+  const restarting = mode === 'past' && restart.query === query;
+  const returningToFirstPage = restarting && page !== 1;
+  const [invalidatedVersions, setInvalidatedVersions] = useState(() => new Set<string>());
+  const version = pastPin?.query === query && pastPin.page !== page ? pastPin.version : undefined;
+  // A copied address starts its own list. Pages reached from it use the version
+  // of that first read, so a change between reads cannot shift members across pages.
   const past = useQuery({
-    queryKey: ['past-legislator-roster', query, page],
+    queryKey: ['past-legislator-roster', query, page, version, restart.revision],
     queryFn: async ({ signal }) => {
       const params = new URLSearchParams({
         q: query.trim(),
         limit: String(PAGE_SIZE),
         offset: String((page - 1) * PAGE_SIZE),
       });
+      if (version) params.set('version', version);
       const result = (
-        await publicApiRequest<{ data: { members: PastLegislator[]; total: number } }>(
-          `/legislator-rosters/past?${params}`,
-          signal,
-        )
+        await publicApiRequest<{
+          data: { members: PastLegislator[]; total: number; version: string };
+        }>(`/legislator-rosters/past?${params}`, signal)
       ).data;
       if (
         !Array.isArray(result?.members) ||
+        typeof result.version !== 'string' ||
+        !/^[0-9a-f]{16}$/.test(result.version) ||
+        (version !== undefined && result.version !== version) ||
         !result.members.every(readablePastMember) ||
         new Set(result.members.map((member) => member.id)).size !== result.members.length ||
         !Number.isSafeInteger(result.total) ||
@@ -139,11 +150,31 @@ export function LegislatorRosterViews({
       return { ...result, query, page };
     },
     retry: false,
-    enabled: mode === 'past',
+    enabled: mode === 'past' && !returningToFirstPage,
   });
+  const conflict =
+    mode === 'past' &&
+    past.error instanceof ApiError &&
+    past.error.status === 409 &&
+    past.error.problem === 'records-changed';
+  useEffect(() => {
+    if (!conflict || !version) return;
+    setInvalidatedVersions((held) => (held.has(version) ? held : new Set(held).add(version)));
+  }, [conflict, version]);
+  const cachedVersionInvalidated = past.data && invalidatedVersions.has(past.data.version);
+  const pastChanged = mode === 'past' && (conflict || cachedVersionInvalidated);
+  const pastData = pastChanged ? undefined : past.data;
+  useEffect(() => {
+    if (restart.query !== undefined && restart.query !== query) {
+      setRestart({ revision: restart.revision });
+    }
+    if (mode !== 'past' || !pastData || version || returningToFirstPage) return;
+    setPastPin({ query, page, version: pastData.version });
+    if (restart.query === query) setRestart({ revision: restart.revision });
+  }, [mode, pastData, version, returningToFirstPage, query, page, restart]);
   // A copied page may have disappeared as service records changed.
-  const lastPastPage = Math.max(1, Math.ceil((past.data?.total ?? 0) / PAGE_SIZE));
-  const pastPageMissing = mode === 'past' && past.isSuccess && page > lastPastPage;
+  const lastPastPage = Math.max(1, Math.ceil((pastData?.total ?? 0) / PAGE_SIZE));
+  const pastPageMissing = mode === 'past' && past.isSuccess && !pastChanged && page > lastPastPage;
   useEffect(() => {
     if (pastPageMissing) onPage(lastPastPage);
   }, [pastPageMissing, lastPastPage, onPage]);
@@ -152,13 +183,38 @@ export function LegislatorRosterViews({
   // query and page number, while a new lookup loads or needs a retry.
   const [previous, setPrevious] = useState<typeof past.data>();
   useEffect(() => {
-    if (past.data && !pastPageMissing) setPrevious(past.data);
-  }, [past.data, pastPageMissing]);
-  const held = mode === 'past' && !past.data ? previous : undefined;
-  const shownPast = past.data ?? held;
+    if (pastData && !pastPageMissing) setPrevious(pastData);
+  }, [pastData, pastPageMissing]);
+  const held =
+    mode === 'past' &&
+    !pastData &&
+    !restarting &&
+    previous &&
+    !invalidatedVersions.has(previous.version)
+      ? previous
+      : undefined;
+  const shownPast = pastData ?? held;
   const unavailable = read.isError || read.isPaused;
-  if (pastPageMissing) {
+  if (pastPageMissing || returningToFirstPage) {
     return <Text accessibilityLiveRegion="polite">Loading legislators…</Text>;
+  }
+  if (pastChanged) {
+    return (
+      <View style={styles.list}>
+        <Text accessibilityLiveRegion="polite">These records changed. Reload the list.</Text>
+        <Pressable
+          accessibilityRole="button"
+          style={styles.item}
+          onPress={() => {
+            setPastPin(undefined);
+            setRestart(({ revision }) => ({ revision: revision + 1, query }));
+            onPage(1);
+          }}
+        >
+          <Text style={styles.link}>Reload list</Text>
+        </Pressable>
+      </View>
+    );
   }
   if (unavailable && !held && !read.data) {
     return <RosterReadError offline={read.isPaused} retry={read.refetch} />;
@@ -210,7 +266,7 @@ export function LegislatorRosterViews({
       )}
       <ResultsHeader
         {...scrollAnchorProps}
-        count={read.isPending && !held ? null : total}
+        count={(read.isPending || unavailable) && read.data == null && !held ? null : total}
         noun="legislator"
         sortLabel="Sorted by name (A–Z)"
         dataAsOf={undefined}
@@ -219,6 +275,7 @@ export function LegislatorRosterViews({
         <Text accessibilityLiveRegion="polite">Loading legislators…</Text>
       ) : (
         !held &&
+        !unavailable &&
         members.length === 0 && (
           <Text accessibilityLiveRegion="polite">No legislators match your search</Text>
         )
@@ -254,6 +311,7 @@ export function LegislatorRosterViews({
           totalPages={totalPages}
           hasPrev={!held && shownPage > 1}
           hasNext={!held && shownPage < totalPages}
+          disabled={mode === 'past' && (unavailable || past.isFetching || !pastPin)}
           onPrev={() => onPage(shownPage - 1)}
           onNext={() => onPage(shownPage + 1)}
           onPageChange={onPageChange}

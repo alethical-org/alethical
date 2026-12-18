@@ -148,4 +148,10 @@ From the scheduled term start until promotion, both websites say the current
 roster is pending verification. Expired roster flags cannot establish either
 current service or a departure during this gap. Past Legislators uses held
 service end dates and existing profile IDs, leaving unknown term endings out
-of the Past list.
+of the Past list. The public site's Past pages use the version of the first
+page read for that search. When the server confirms the records changed, the
+site hides the outdated rows until a new read succeeds. Readers can reload from
+page 1 with the same search. An ordinary connection failure keeps earlier
+results visible with a notice. The research site's legislator directory rechecks on reconnect and
+when the reader returns to the tab after 5 minutes, including the check that
+tells it whether Incoming or Current should show the latest roster.

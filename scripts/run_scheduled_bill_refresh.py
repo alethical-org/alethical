@@ -54,6 +54,7 @@ CONTINUE = 75
 REVIEW = 2
 STAGE = "bill sweep"
 KNOWN_BILL_SESSION = "0942025"
+CHAMBER_FILES = {"House": "HF", "Senate": "SF"}
 
 
 def saved_review_items(disputed: dict):
@@ -105,13 +106,16 @@ def stored_bill_keys(engine, session_code: str) -> set[str]:
         )
 
 
-def check_empty_preopening_inventory(source, report: dict) -> int:
-    """Prove both chamber searches can still return an exact known bill."""
+def preopening_chambers_readable(
+    source, report: dict, empty_chambers: set[str]
+) -> bool:
+    """Check that each chamber returning no early files can still find a known bill."""
     known_bills: list[str] = []
     failed_checks: list[str] = []
-    for chamber, file_type in (("House", "HF"), ("Senate", "SF")):
+    for chamber in sorted(empty_chambers):
+        file_type = CHAMBER_FILES[chamber]
         key = f"94-2025-{file_type}1"
-        uri = f"https://api.revisor.mn.gov/bills/v1/94/2025/0/{file_type}/1/"
+        path = f"94/2025/0/{file_type}/1/"
         try:
             rows = discover_bill_range(
                 source,
@@ -128,13 +132,21 @@ def check_empty_preopening_inventory(source, report: dict) -> int:
             rows[0].file_number,
             rows[0].session_code,
             rows[0].status_xml_uri,
-        ) != (chamber, file_type, 1, KNOWN_BILL_SESSION, uri):
+            rows[0].latest_text_html_uri,
+        ) != (
+            chamber,
+            file_type,
+            1,
+            KNOWN_BILL_SESSION,
+            f"https://api.revisor.mn.gov/bills/v1/{path}",
+            f"https://www.revisor.mn.gov/bills/{path}versions/latest/",
+        ):
             failed_checks.append(
                 f"{key} known bill search did not return the exact bill"
             )
         else:
             known_bills.append(key)
-    report.update(step="first bill inventory", known_bill_checks=known_bills)
+    report["known_bill_checks"] = known_bills
     if failed_checks:
         report.update(
             status="failed",
@@ -143,9 +155,8 @@ def check_empty_preopening_inventory(source, report: dict) -> int:
             ],
         )
         record_stage(STAGE, "failed", failed_checks=failed_checks)
-        return 1
-    report.update(status="complete", bills=0)
-    return 0
+        return False
+    return True
 
 
 def check_pending_votes(
@@ -252,34 +263,47 @@ def run_chunk(
                 source, session_code=session_code
             )
             stored = stored_bill_keys(engine, session_code)
-            # A bare API header can mean the list is truly empty or that the
-            # search is broken. Keep every prior claim and check both chambers
-            # against known bills before accepting a first empty inventory.
-            if early and not inventory and len(progress) == 1 and not stored:
-                return check_empty_preopening_inventory(source, report)
+            previous = set(progress.get("previous_inventory_keys", [])) | {
+                BillSearchResult(**item).bill_key
+                for item in progress.get("inventory", [])
+            }
+            keys = sorted(item.bill_key for item in inventory)
+            missing = (previous | stored) - set(keys)
+            if missing:
+                raise RuntimeError(
+                    f"The {session_code} bill inventory omitted {len(missing)} previously listed bills"
+                    f" ({len(missing & stored)} stored in that session)"
+                )
+            if early and (inventory or len(progress) == 1):
+                definition = session_definition(session_code)
+                for item in inventory:
+                    expected = (
+                        f"https://api.revisor.mn.gov/bills/v1/{definition.session_number}/"
+                        f"{definition.year_start}/0/{item.file_type}/{item.file_number}/"
+                    )
+                    if (
+                        item.session_code != session_code
+                        or item.status_xml_uri != expected
+                    ):
+                        raise RuntimeError(
+                            "Early bill identity differs from the reviewed session"
+                        )
+                # A bare API header can mean the chamber has no bills yet or
+                # its search is broken, even when the other chamber has bills.
+                empty_chambers = CHAMBER_FILES.keys() - {
+                    item.chamber for item in inventory
+                }
+                if empty_chambers and not preopening_chambers_readable(
+                    source, report, empty_chambers
+                ):
+                    return 1
+                if not inventory:
+                    report.update(
+                        status="complete", step="first bill inventory", bills=0
+                    )
+                    return 0
         finally:
             source.close()
-        keys = sorted(item.bill_key for item in inventory)
-        if early:
-            definition = session_definition(session_code)
-            for item in inventory:
-                expected = (
-                    f"https://api.revisor.mn.gov/bills/v1/{definition.session_number}/"
-                    f"{definition.year_start}/0/{item.file_type}/{item.file_number}/"
-                )
-                if item.session_code != session_code or item.status_xml_uri != expected:
-                    raise RuntimeError(
-                        "Early bill identity differs from the reviewed session"
-                    )
-        previous = set(progress.get("previous_inventory_keys", [])) | {
-            BillSearchResult(**item).bill_key for item in progress.get("inventory", [])
-        }
-        missing = (previous | stored) - set(keys)
-        if missing:
-            raise RuntimeError(
-                f"The {session_code} bill inventory omitted {len(missing)} previously listed bills"
-                f" ({len(missing & stored)} stored in that session)"
-            )
         if not keys or len(keys) != len(set(keys)):
             raise RuntimeError("The bill source inventory is empty or duplicated")
         progress.update(

@@ -15,6 +15,7 @@ const WEBSITE = 'https://www.alethical.com';
 const REVISOR = 'https://www.revisor.mn.gov';
 const YEARS = { 94: '2025–26', 95: '2027–28' };
 const SESSIONS = { 94: '94-2025-regular', 95: '95-2027-regular' };
+const TAKE_OFFICE_DAY = '2027-01-04';
 const OPENING_DAY = '2027-01-12';
 const CHECKED_TITLES = {
   '94-2026-HF5162': 'Ten Percent Cap On Credit Card Interest Rates',
@@ -185,6 +186,10 @@ try {
   const currentLegislature = rolledOver ? 95 : 94;
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Chicago' }).format(
     new Date(),
+  );
+  assert(
+    !rolledOver || today >= TAKE_OFFICE_DAY,
+    `The public bill list defaults to the 95th Legislature before January 4, 2027 (${today} Central)`,
   );
   assert(
     rolledOver || today <= OPENING_DAY,

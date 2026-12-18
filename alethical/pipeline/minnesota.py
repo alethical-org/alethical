@@ -667,6 +667,7 @@ def discover_complete_session_bills(
     """
     cap, ceiling = 500, 99_999
     found: dict[str, BillSearchResult] = {}
+    seen_in_capped_ranges: set[str] = set()
     for chamber, file_type in (("House", "HF"), ("Senate", "SF")):
         pending = [(1, ceiling)]
         while pending:
@@ -696,10 +697,18 @@ def discover_complete_session_bills(
                     raise MinnesotaIngestionError(
                         "Bill discovery exceeded its range size"
                     )
+                seen_in_capped_ranges.update(item.bill_key for item in rows)
                 middle = (start + end) // 2
                 pending.extend(((middle + 1, end), (start, middle)))
             else:
                 found.update((item.bill_key, item) for item in rows)
+    # A capped result still proves these bills were listed. If a narrower
+    # read loses one, the source changed or returned a partial inventory.
+    if omitted := seen_in_capped_ranges - found.keys():
+        raise MinnesotaIngestionError(
+            f"Bill discovery omitted {len(omitted)} bills seen in wider ranges"
+            f" (first: {min(omitted)})"
+        )
     return sorted(found.values(), key=lambda item: (item.file_type, item.file_number))
 
 

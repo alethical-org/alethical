@@ -14,6 +14,10 @@ Bill histories supply formal introductions, referrals and committee reports. Vie
 
 HF 3826 is a comparison case. Public Safety Finance and Policy heard it March 11, State Government Finance and Policy heard it March 17 and 2 committees heard it on March 25, 2026. See [Judiciary Finance and Civil Law at 12:39](https://www.house.mn.gov/hjvid/94/899955) and [Public Safety Finance and Policy at 32:47](https://www.house.mn.gov/hjvid/94/899962). These dates come from the House’s record of each hearing. The bill history includes separate entries for reports and subsequent referral. [House bill status and hearing links](https://www.house.mn.gov/bills/unofficialstatus/HF3826/94/2026/0)
 
+## Changes while paging
+
+Each page includes a version of the matching events, date range, filters and known gaps in Senate minutes. Next and Previous send it back. A correction, addition, removal or lost page returns a conflict. Try again reads a fresh first page with the chosen filters. A failed retry must not bring back entries known to have changed. A simple outage can still show labelled previous results. Test both paths in the [session checks](../implementation/session-records.md).
+
 ## Refresh
 
 The API combines the shipped 94th Legislature extracts with the latest saved committee records. The refresh reads official sites and saves source pages and parsed results in the source artifact store with a hash of the page contents. Successful responses for other committees still count when a source is unavailable. A failed committee read keeps its last verified copy and fails the job. A verified replacement supersedes corrected or withdrawn entries while preserving the earlier source. Every page must come from an official House, Senate or library host; senate.mn redirects to mnsenate.gov and both are accepted. A report generation timestamp alone does not justify a new copy.

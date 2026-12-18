@@ -1398,6 +1398,7 @@ test('Recent activity keeps both hearings, sources and return context', async (t
           end_date: p.get('end_date') || day,
           offset: Number(p.get('offset')),
           limit: 25,
+          source_version: 'a'.repeat(64),
           has_more: day === '2026-03-25' && !p.has('offset') && !p.has('committee'),
           filters: { committees, topics: [{ id: 'Health', name: 'Health' }] },
         },
@@ -1596,6 +1597,91 @@ test('Recent activity refreshes the selected day without changing its filters', 
   assert.equal(reads.at(-1).get('chamber'), 'house');
 });
 
+test('Recent activity restarts with fresh records if a source changes between pages', async (t) => {
+  const { page, origin } = await openBrowser(t);
+  await installBrowserAccount(page, origin);
+  page.setDefaultTimeout(3500);
+  let version = 'a'.repeat(64);
+  let offline = false;
+  const reads = [];
+  await page.route('**/api/v1/finance/research/legislative-activity**', (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const offset = Number(query.get('offset'));
+    const pinned = query.get('version');
+    reads.push([offset, pinned, query.get('chamber')]);
+    if (offline) return route.fulfill({ status: 503, json: { detail: 'Unavailable' } });
+    if (pinned && pinned !== version) {
+      return route.fulfill({
+        status: 409,
+        json: { type: 'https://api.alethical.com/problems/records-changed' },
+      });
+    }
+    return route.fulfill({
+      json: {
+        data: {
+          source_version: version,
+          start_date: '2026-03-25',
+          end_date: '2026-03-25',
+          events: [
+            {
+              id: 'event-' + offset,
+              date: '2026-03-25',
+              kind: 'introduction',
+              chamber: 'house',
+              bill_key: '94-2026-HF3826',
+              bill_number: 'HF 3826',
+              bill_title: 'Bill edition ' + version[0],
+              action_text: 'Introduction and first reading',
+              source_url: 'https://www.revisor.mn.gov/bills/94/2026/0/HF/3826/',
+            },
+          ],
+          offset,
+          limit: 25,
+          has_more: !offset,
+          filters: { committees: [], topics: [] },
+        },
+      },
+    });
+  });
+  await page.goto(
+    origin +
+      '/research/bills?tab=activity&chamber=house&when=custom&start=2026-03-25&end=2026-03-25',
+  );
+  await page
+    .getByRole('link', { name: /Bill edition a/ })
+    .first()
+    .waitFor();
+  const next = page.getByRole('button', { name: 'Next', exact: true });
+  version = 'b'.repeat(64);
+  await next.click();
+  await page.getByText('The source changed', { exact: true }).waitFor();
+  assert.deepEqual(reads.at(-1), [25, 'a'.repeat(64), 'house']);
+  assert.equal(await page.getByRole('link', { name: /Bill edition a/ }).count(), 0);
+  offline = true;
+  await page.getByRole('button', { name: 'Try again' }).press('Enter');
+  await page.getByText('Couldn’t load the records').waitFor();
+  assert.equal(await page.getByRole('link', { name: /Bill edition a/ }).count(), 0);
+  offline = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await page
+    .getByRole('link', { name: /Bill edition b/ })
+    .first()
+    .waitFor();
+  assert.deepEqual(reads.at(-1), [0, null, 'house']);
+  await next.click();
+  await page.getByText('Page 2', { exact: true }).waitFor();
+  assert.deepEqual(reads.at(-1), [25, version, 'house']);
+  version = 'c'.repeat(64);
+  await page.getByRole('button', { name: 'Previous', exact: true }).click();
+  await page.getByText('The source changed', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await page
+    .getByRole('link', { name: /Bill edition c/ })
+    .first()
+    .waitFor();
+  assert.deepEqual(reads.at(-1), [0, null, 'house']);
+});
+
 test('Recent activity starts on page one when Minnesota rolls into a new day', async (t) => {
   const { page, origin } = await openBrowser(t);
   await installBrowserAccount(page, origin);
@@ -1621,14 +1707,21 @@ test('Recent activity starts on page one when Minnesota rolls into a new day', a
       },
     });
   });
-  await page.goto(origin + '/research/bills?tab=activity&chamber=house&offset=25');
+  await page.goto(
+    origin + '/research/bills?tab=activity&chamber=house&offset=25&version=' + 'a'.repeat(64),
+  );
   await page.getByText('Page 2', { exact: true }).waitFor();
   midnight = true;
   await page.clock.fastForward(60_001);
   await page.getByText('December 17, 2026 · Minnesota time', { exact: true }).waitFor();
   await page.waitForURL('**tab=activity&chamber=house');
   assert.ok(reads.length > 0);
-  assert.ok(reads.every((filters) => !filters.has('offset') && filters.get('chamber') === 'house'));
+  assert.ok(
+    reads.every(
+      (filters) =>
+        !filters.has('offset') && !filters.has('version') && filters.get('chamber') === 'house',
+    ),
+  );
 });
 
 test('Filings restart fetches a fresh first page when the published source changes', async (t) => {

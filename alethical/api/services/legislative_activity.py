@@ -1,6 +1,7 @@
 """Read Minnesota legislative actions and separately sourced hearing dates."""
 
 import gzip
+import hashlib
 import json
 import re
 from datetime import UTC, date, datetime, time, timedelta
@@ -24,7 +25,7 @@ from sqlalchemy import (
     select,
     union_all,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
 from sqlalchemy.orm import Session
 
 from alethical.api.issue_taxonomy import CANONICAL_ISSUES
@@ -504,20 +505,27 @@ def read(
         filtered = filtered.where(events.c.bill_id.in_(matched_issue_bill_ids([topic])))
     if committee:
         filtered = filtered.where(events.c.committee_id == committee)
-    # Both views share one evaluation of the event set. Sending every archive
+    # All views share one evaluation of the event set. Sending every archive
     # chapter and joining the bill histories a second time used to dominate wide
     # date searches. Keep the choices independent of filters and pagination.
-    page = (
-        filtered.order_by(
-            events.c.date.desc(),
-            events.c.chamber,
-            events.c.bill_key,
-            events.c.id,
-        )
-        .limit(limit + 1)
-        .offset(offset)
-        .subquery()
+    matching = filtered.cte("matching")
+    order = (
+        matching.c.date.desc(),
+        matching.c.chamber,
+        matching.c.bill_key,
+        matching.c.id,
     )
+    # Track corrections as well as additions and removals. Hash rows in the
+    # database so a large range still sends only one page to the server.
+    row_hash = func.md5(cast(matching.table_valued(), String))
+    fingerprint = (
+        select(
+            func.md5(func.string_agg(row_hash, aggregate_order_by(literal(""), *order)))
+        )
+        .select_from(matching)
+        .scalar_subquery()
+    )
+    page = select(matching).order_by(*order).limit(limit + 1).offset(offset).subquery()
     committees = (
         select(
             events.c.committee_id.label("id"),
@@ -533,9 +541,22 @@ def read(
     def as_list(query):
         return select(func.json_agg(query.table_valued(), type_=JSON)).scalar_subquery()
 
-    rows, choices = db.execute(select(as_list(page), as_list(committees))).one()
+    rows, choices, digest = db.execute(
+        select(as_list(page), as_list(committees), fingerprint)
+    ).one()
+    scope = (
+        start.isoformat(),
+        end.isoformat(),
+        chamber,
+        topic,
+        committee,
+        missing_minutes,
+        digest,
+    )
+    version = hashlib.sha256(json.dumps(scope, sort_keys=True).encode()).hexdigest()
     rows = rows or []
     return {
+        "source_version": version,
         "events": [_reader_event(row) for row in rows[:limit]],
         "filters": {
             "topics": [{"id": name, "name": name} for name in sorted(CANONICAL_ISSUES)],

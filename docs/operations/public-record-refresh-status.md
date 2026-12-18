@@ -184,6 +184,14 @@ does not mean zero spending, no votes or no filings.
 - **New records and corrections.** Fast checks look for new items. A slower
   pass rereads older records. Checks sharing a source take turns. Priority
   rises with the time a job has waited.
+- **Bill coverage.** A narrower search must account for every bill already seen
+  in a capped result. Before opening and on opening day, check each empty
+  chamber against its known bill, even when the other chamber has records.
+  A working search alone cannot prove the first new bill has yet to appear.
+- **Filing editions.** An unreadable amendment can hide the latest edition.
+  Hold that update. Reuse a receipt date only for the same report and
+  amendment, including the election kind. Conflicting dates require a new
+  document check. See the [session checks](../implementation/session-records.md).
 - **Read the outcome.** A request can be queued or skipped without a check.
   A continuing run saved progress and has more work due. A failed, deferred,
   interrupted or review result needs the finding for that step. Earlier

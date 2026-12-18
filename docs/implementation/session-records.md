@@ -10,6 +10,16 @@
 
 ## Regression checks
 
+For [changes between reads](https://github.com/alethical-org/alethical/issues/3264), test all 5 paths with records added, removed or corrected. Never apply a live source change to run a test.
+
+1. Return to a roster tab after the term changes. Simulate a reconnect while confirmation is pending. Try a correction between Past Legislators pages and reload with the search intact.
+2. Split a capped result and drop a previously seen file from a smaller range. Refuse the incomplete list. Check each empty chamber independently against the matching status and text links of a known bill, including when the other chamber has published bills.
+3. Supply both a valid and an unreadable amendment. Hold the update. Reuse a receipt date only for the same registration, year, type, report name, cutoff, election kind and amendment when earlier dates agree.
+4. Replace a filed report without changing either the count or the dates. The next page must ask for a fresh list. Confirm the newly selected edition opens and the filters survive.
+5. Correct an activity entry after the first page. Try Next and Previous separately, then lose the connection during reload. Check that the old entries stay hidden until a fresh read succeeds.
+
+### Additional checks
+
 - Switch rosters while typing 26A. Check both sites keep the query, restart at page 1 and show only the selected roster. Disconnect during the switch. A missing response cannot confirm a handover or an empty roster. Before the PDF changes, compare the Library surname and seat with the member page.
 - Check a carried bill, a new bill and a special session reusing a number. The status and text addresses must point to the same file, year and sitting. After a confirmed removal, keep the original action for history and use the accepted XML for Recent activity. Older imports without that pointer keep their existing evidence.
 - A malformed Board row, conflicting registration or empty statewide register makes that list unreadable. Continue checking the other lists. Keep direct report checks running independently. A correctly shaped empty report list can be valid.

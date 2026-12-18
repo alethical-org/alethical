@@ -286,8 +286,9 @@ def test_embedding_failure_rolls_back_canonical_bill_too(monkeypatch):
 @pytest.mark.parametrize(
     ("code", "session", "year"), [("0942026", 94, 2025), ("0952027", 95, 2027)]
 )
+@pytest.mark.parametrize("changed_mid_scan", [False, True])
 def test_discovery_splits_source_cap_and_finds_sparse_high_number(
-    monkeypatch, code, session, year
+    monkeypatch, code, session, year, changed_mid_scan
 ):
     from alethical.pipeline import minnesota
 
@@ -302,6 +303,8 @@ def test_discovery_splits_source_cap_and_finds_sparse_high_number(
             if chamber == "House"
             else []
         )
+        if changed_mid_scan and (start, end) != (1, 99_999):
+            selected = [number for number in selected if number != 8001]
         return [
             minnesota.BillSearchResult(
                 chamber=chamber,
@@ -316,9 +319,13 @@ def test_discovery_splits_source_cap_and_finds_sparse_high_number(
         ]
 
     monkeypatch.setattr(minnesota, "discover_bill_range", discover)
-    rows = minnesota.discover_complete_session_bills(Mock(), session_code=code)
-    assert [row.file_number for row in rows] == numbers
-    assert len(calls) < 30
+    if changed_mid_scan:
+        with pytest.raises(minnesota.MinnesotaIngestionError, match="omitted.*8001"):
+            minnesota.discover_complete_session_bills(Mock(), session_code=code)
+    else:
+        rows = minnesota.discover_complete_session_bills(Mock(), session_code=code)
+        assert [row.file_number for row in rows] == numbers
+        assert len(calls) < 30
 
 
 def test_discovery_rejects_malformed_empty_source(monkeypatch):
