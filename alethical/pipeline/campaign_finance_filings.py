@@ -528,6 +528,11 @@ def _is_empty_php_array(value: Any) -> bool:
     return isinstance(value, list) and not value
 
 
+def _registration_id(value: Any) -> str:
+    # Keep leading zeros in text. Never coerce flags or structures into IDs.
+    return value.strip() if isinstance(value, str) else ""
+
+
 def parse_catalogue_payload(
     payload: Any, registration_number: str
 ) -> tuple[list[CatalogueReport], list[str]]:
@@ -611,11 +616,25 @@ def parse_catalogue_payload(
                 f"a catalogue entry for {registration_number} is not an object"
             )
             continue
-        served_id = (raw.get("RegisteredEntityID") or "").strip()
+        served_id = _registration_id(raw.get("RegisteredEntityID"))
         if served_id != registration_number:
             errors.append(
                 f"asked the catalogue for {registration_number} and a row came back "
                 f"for {served_id!r}"
+            )
+            continue
+        if any(
+            raw.get(key) is not None and not isinstance(raw[key], str)
+            for key in ("ReportType", "ReportName")
+        ):
+            errors.append(
+                f"a report for {registration_number} has unreadable type or name"
+            )
+            continue
+        election = raw.get("SpecialElectionindicator")
+        if election not in ("0", "1"):
+            errors.append(
+                f"a report for {registration_number} has unreadable election kind"
             )
             continue
         year = _int_or_none(raw.get("FilingYear"))
@@ -641,7 +660,7 @@ def parse_catalogue_payload(
                 report_type=(raw.get("ReportType") or "").strip(),
                 report_name=(raw.get("ReportName") or "").strip(),
                 cut_off_date=_timestamp_date(raw.get("CutOffDate")),
-                special_election=str(raw.get("SpecialElectionindicator") or "") == "1",
+                special_election=election == "1",
                 effective_amendment_index=max(amendments) if amendments else None,
                 amendment_count=len(amendments) if amendments else None,
                 termination_date=_timestamp_date(raw.get("TerminationDate")),
@@ -697,6 +716,69 @@ class DirectoryFiler:
     is_incumbent: bool = False
 
 
+def grid_shape_error(payload: Any, *, register: bool = False) -> Optional[str]:
+    """Validate the same rows at discovery, direct collection and archive replay.
+
+    A report or closure list can be empty. A statewide register must identify
+    each filer, and a grouped row cannot claim a different registration.
+    """
+    if not isinstance(payload, dict):
+        return f"not a grid: got {type(payload).__name__} where an object was expected"
+    if not isinstance(payload.get("cols"), list):
+        return "not a grid: no 'cols' list"
+    if not isinstance(payload.get("data"), (dict, list)):
+        return "not a grid: no 'data' rows"
+    columns = payload["cols"]
+    if (
+        not columns
+        or any(not isinstance(column, str) or not column.strip() for column in columns)
+        or len(set(columns)) != len(columns)
+    ):
+        return "not a grid: blank or duplicate column"
+    data = payload["data"]
+    groups = data.items() if isinstance(data, dict) else [(None, data)]
+    id_column = (
+        columns.index("RegisteredEntityID") if "RegisteredEntityID" in columns else None
+    )
+    if register and (not isinstance(data, dict) or not data or id_column is None):
+        return "not a grid: empty or unidentified statewide register"
+    text_columns = (
+        [
+            index
+            for index, column in enumerate(columns)
+            if column
+            in {
+                "RegisteredEntityFullName",
+                "CandidateFullName",
+                "Party",
+                "OfficeSoughtFullName",
+                "District",
+            }
+        ]
+        if register
+        else []
+    )
+    for key, rows in groups:
+        if not isinstance(rows, list) or (key is not None and not rows):
+            return "not a grid: invalid row group"
+        for row in rows:
+            if not isinstance(row, list) or len(row) != len(columns):
+                return f"not a grid: invalid row against {len(columns)} columns"
+            if register and any(
+                row[i] is not None and not isinstance(row[i], str) for i in text_columns
+            ):
+                return "not a grid: invalid directory text"
+            if register and any(isinstance(cell, (dict, list)) for cell in row):
+                return "not a grid: nested row value"
+            if id_column is not None:
+                registration = _registration_id(row[id_column])
+                if not registration:
+                    return "not a grid: missing registration number"
+                if key is not None and registration != key:
+                    return "not a grid: registration number disagrees with group"
+    return None
+
+
 def parse_directory_payload(
     payload: Any, kind: FilerKind
 ) -> tuple[list[DirectoryFiler], list[str]]:
@@ -717,43 +799,15 @@ def parse_directory_payload(
             "data[params][0]=all returns the literal false, which lands here"
         )
         return [], errors
+    problem = grid_shape_error(payload, register=True)
+    if problem:
+        return [], [f"the {DIRECTORY_ACTION_BY_KIND[kind]} list is {problem}"]
     columns = payload["cols"]
-    if not isinstance(columns, list) or "RegisteredEntityID" not in columns:
-        errors.append(
-            f"the {DIRECTORY_ACTION_BY_KIND[kind]} list names no RegisteredEntityID "
-            f"column (got {columns!r})"
-        )
-        return [], errors
-    if not isinstance(payload["data"], dict):
-        errors.append(
-            f"the {DIRECTORY_ACTION_BY_KIND[kind]} list's data is "
-            f"{type(payload['data']).__name__}, not an object keyed by registration"
-        )
-        return [], errors
-
     filers: list[DirectoryFiler] = []
     for group in payload["data"].values():
-        if not isinstance(group, list):
-            errors.append(
-                f"a {DIRECTORY_ACTION_BY_KIND[kind]} group is "
-                f"{type(group).__name__}, not a list of rows"
-            )
-            continue
         for raw in group:
-            if not isinstance(raw, list) or len(raw) != len(columns):
-                errors.append(
-                    f"a {DIRECTORY_ACTION_BY_KIND[kind]} row has {len(raw)} values "
-                    f"against {len(columns)} columns"
-                )
-                continue
             row = dict(zip(columns, raw))
-            registration = (row.get("RegisteredEntityID") or "").strip()
-            if not registration:
-                errors.append(
-                    f"a {DIRECTORY_ACTION_BY_KIND[kind]} row carries no registration "
-                    "number"
-                )
-                continue
+            registration = _registration_id(row["RegisteredEntityID"])
             filers.append(
                 DirectoryFiler(
                     registration_number=registration,
@@ -1008,21 +1062,18 @@ def parse_terminations_payload(
     malformed = [
         f"malformed closure evidence on the {TERMINATIONS_ACTION_BY_KIND[kind]} list"
     ]
-    groups = payload["data"]
-    if isinstance(groups, dict):
-        if not all(isinstance(group, list) for group in groups.values()):
-            return {}, malformed
-        rows = [row for group in groups.values() for row in group]
-    elif isinstance(groups, list):
-        rows = groups
-    else:
+    if grid_shape_error(payload):
         return {}, malformed
+    groups = payload["data"]
+    rows = (
+        [row for group in groups.values() for row in group]
+        if isinstance(groups, dict)
+        else groups
+    )
     dated: dict[str, date] = {}
     for row in rows:
-        if not isinstance(row, list) or len(row) != len(columns):
-            return {}, malformed
         record = dict(zip(columns, row))
-        registration = str(record.get("RegisteredEntityID") or "").strip()
+        registration = _registration_id(record.get("RegisteredEntityID"))
         ended = _timestamp_date(record.get("TerminationDate"))
         if not registration or ended is None:
             return {}, malformed

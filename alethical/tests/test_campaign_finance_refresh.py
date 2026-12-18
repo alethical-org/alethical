@@ -219,6 +219,9 @@ def requests_timeout():
 @pytest.mark.parametrize(
     ("columns", "data"),
     [
+        (["Name"], {"11880": [["Name"]]}),
+        (GRID["cols"], {"11880": [["11880", {}, None]]}),
+        (GRID["cols"], {"11880": [["11880", True, None]]}),
         (GRID["cols"], {"11880": None}),
         (GRID["cols"], {"11880": [None]}),
         (GRID["cols"], {"11880": []}),
