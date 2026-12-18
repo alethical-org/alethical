@@ -515,7 +515,13 @@ the release page does no recovery work unless its main program file fails to loa
   `/_expo/static/js/web/*.js`. It reloads at most once per browser session. If
   browser-session storage cannot prove that guard, it does not reload. Missing API
   records, other assets, cross-origin scripts, and ordinary program errors never trigger
-  this rule.
+  this rule. For a missing startup `index-*.js`, the browser can reuse a cached
+  404 even after reloading. Before the single reload, wait half a second and
+  fetch that file once from the same origin, bypassing the cached response.
+  Allow up to 3 seconds for this attempt. Never execute the fetched text.
+  Reload even if the file is gone so the new HTML can name its replacement.
+  Skip recovery once a working screen has drawn. Test with
+  `pnpm exec playwright test e2e/release-startup.spec.ts` in `apps/frontend`.
 - Each screen and both sign-in surfaces arrive in their own file, fetched by the app rather
   than named in the HTML, so a failed one reaches `apps/frontend/src/lib/releaseReload.ts`
   instead. It

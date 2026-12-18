@@ -1943,7 +1943,37 @@
               return;
             }
 
-            window.location.reload();
+            function reload() {
+              if (!window.__alethicalScreenDrawn) window.location.reload();
+            }
+
+            // A release switch can briefly return a cacheable 404 for the
+            // entry file. An immediate page reload can reuse that same 404.
+            if (!source.pathname.startsWith('/_expo/static/js/web/index-') ||
+                !window.fetch || !window.AbortController) {
+              reload();
+              return;
+            }
+
+            window.setTimeout(function () {
+              if (window.__alethicalScreenDrawn) return;
+              var controller = new window.AbortController();
+              var deadline = window.setTimeout(function () { controller.abort(); }, 3000);
+              window.fetch(source.href, {
+                cache: 'reload',
+                mode: 'same-origin',
+                redirect: 'error',
+                signal: controller.signal,
+              }).then(function (response) {
+                // Finish the cache write before navigating. Never run fetched text.
+                return response.arrayBuffer();
+              }).catch(function () {
+                // The old filename might be gone. Reload for the new release.
+              }).finally(function () {
+                window.clearTimeout(deadline);
+                reload();
+              });
+            }, 500);
           },
           true,
         );
