@@ -4,8 +4,10 @@ import type { Legislator } from '../../data/types';
 import { pastTerm } from '../../lib/legislatorRosterViews';
 import { externalLinkProps } from '../../navigation/links';
 import { theme as t } from '../../theme/tokens';
+import { useFinePointerHover } from '../campaignMoney/finePointerHover';
 
 export function PastTerm({ member, style }: { member: Legislator; style: TextStyle }) {
+  const hover = useFinePointerHover();
   const term = pastTerm(member);
   if (!term) return null;
   return (
@@ -14,7 +16,11 @@ export function PastTerm({ member, style }: { member: Legislator; style: TextSty
       {term.url ? (
         <Text
           {...externalLinkProps(term.url)}
-          style={{ color: t.colors.brand.base, textDecorationLine: 'underline' }}
+          {...{ onMouseEnter: hover.onHoverIn, onMouseLeave: hover.onHoverOut }}
+          style={{
+            color: hover.hovered ? t.colors.text.primary : t.colors.text.greenOnLight,
+            textDecorationLine: 'underline',
+          }}
         >
           {' View service record'}
         </Text>

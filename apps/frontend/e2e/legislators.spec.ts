@@ -360,10 +360,22 @@ for (const width of [390, 820, 1280]) {
     await expect(page.getByText('Term ended June 14, 2025')).toBeVisible();
     // The optional person lookup returned the wrong shape. Never link by guess.
     await expect(page.getByRole('link', { name: /View person profile/ })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'View service record' })).toHaveAttribute(
-      'href',
-      'https://www.lrl.mn.gov/legdb/fulldetail?id=123',
-    );
+    const service = page.getByRole('link', { name: 'View service record' });
+    await expect(service).toHaveAttribute('href', 'https://www.lrl.mn.gov/legdb/fulldetail?id=123');
+    // The bright green button fill is unreadable as text on the profile background.
+    await expect(service).toHaveCSS('color', 'rgb(15, 122, 69)');
+    await expect(service).toHaveCSS('text-decoration-line', 'underline');
+    if (
+      width >= 768 &&
+      (await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches))
+    ) {
+      await service.hover();
+      await expect(service).toHaveCSS('color', 'rgb(17, 21, 15)');
+      await page.mouse.move(0, 0);
+      await expect(service).toHaveCSS('color', 'rgb(15, 122, 69)');
+    }
+    await service.focus();
+    await expect(service).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     );
