@@ -308,7 +308,7 @@ export function SearchLegislatorsScreen() {
     <View style={styles.filterRow}>
       <ChamberSegmented
         value={chamber}
-        counts={rosterQuery.isSuccess ? rosterHeader.chamberCounts : undefined}
+        counts={rosterQuery.isSuccess ? rosterHeader.chamberCounts : null}
         onChange={(value) => updateFilters({ chamber: value === 'All' ? undefined : value })}
       />
       <FilterDropdown

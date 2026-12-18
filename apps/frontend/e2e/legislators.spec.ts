@@ -758,45 +758,106 @@ for (const [path, filter, width] of [
   });
 }
 
-test('loading issue filters after opening bill sort keeps its choices in reach', async ({
+for (const stage of ['while pressing', 'after opening', 'on cancellation', 'on drag away']) {
+  test('loading issue filters ' + stage + ' handles a bill sort press', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    // Exercise a cold read even on servers that preload filter choices in the HTML.
+    await page.addInitScript(() => {
+      const observer = new MutationObserver(() => {
+        const seed = document.getElementById('alethical-page-data');
+        if (seed) {
+          seed.remove();
+          observer.disconnect();
+        }
+      });
+      observer.observe(document, { childList: true, subtree: true });
+      document.addEventListener('DOMContentLoaded', () => observer.disconnect(), { once: true });
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/policy-areas?*', async (route) => {
+      await gate;
+      await route.fulfill({
+        json: {
+          data: Array.from({ length: 20 }, (_, i) => ({
+            name: 'Public policy example ' + i,
+            bill_count: 2,
+          })),
+        },
+      });
+    });
+    try {
+      await page.goto('/bills');
+      const button = page.getByRole('button', { name: /^Sorted by/ });
+      const menu = page.getByRole('group', { name: 'Sort results' });
+      if (stage !== 'after opening') {
+        await button.hover();
+        if (stage === 'on cancellation') {
+          await button.dispatchEvent('pointerdown', { pointerType: 'touch' });
+        } else {
+          await page.mouse.down();
+        }
+        const before = await button.boundingBox();
+        const response = page.waitForResponse((r) => r.url().includes('/policy-areas?'));
+        release();
+        await (await response).finished();
+        await page.evaluate(
+          () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+        );
+        expect(await button.boundingBox()).toEqual(before);
+        if (stage === 'on cancellation') {
+          await button.dispatchEvent('pointercancel', { pointerType: 'touch' });
+        } else {
+          if (stage === 'on drag away') await page.mouse.move(5, 5);
+          await page.mouse.up();
+        }
+      } else {
+        await button.click();
+        await expect(menu).toBeInViewport();
+        release();
+      }
+      await expect(page.getByText(/public policy example 0/i).first()).toBeVisible({
+        timeout: 4000,
+      });
+      if (stage === 'on drag away' || stage === 'on cancellation') {
+        await expect(menu).toHaveCount(0);
+      } else {
+        await expect(menu).toBeInViewport({ ratio: 0.99, timeout: 2500 });
+      }
+    } finally {
+      release();
+    }
+  });
+}
+
+test('the legislative session button stays under the pointer as chamber counts arrive', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 320, height: 800 });
-  // Exercise a cold read even on servers that preload filter choices in the HTML.
-  await page.addInitScript(() => {
-    const observer = new MutationObserver(() => {
-      const seed = document.getElementById('alethical-page-data');
-      if (seed) {
-        seed.remove();
-        observer.disconnect();
-      }
-    });
-    observer.observe(document, { childList: true, subtree: true });
-    document.addEventListener('DOMContentLoaded', () => observer.disconnect(), { once: true });
-  });
+  await page.setViewportSize({ width: 700, height: 800 });
   let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
+  const gate = new Promise<void>((r) => {
+    release = r;
   });
-  await page.route('**/policy-areas?*', async (route) => {
+  await page.route('**/api/v1/legislators?**', async (route) => {
     await gate;
-    await route.fulfill({
-      json: {
-        data: Array.from({ length: 20 }, (_, i) => ({
-          name: 'Public policy example ' + i,
-          bill_count: 2,
-        })),
-      },
-    });
+    await route.fallback();
   });
   try {
-    await page.goto('/bills');
-    await page.getByRole('button', { name: /^Sorted by/ }).click();
-    const menu = page.getByRole('group', { name: 'Sort results' });
-    await expect(menu).toBeInViewport();
+    await page.goto('/legislators');
+    const session = page.getByRole('button', { name: /^Filter by session: [0-9]/ });
+    await expect(session).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.getByRole('button', { name: 'Senate', exact: true })).toBeVisible();
+    const before = await session.boundingBox();
+    await session.hover();
+    await page.mouse.down();
     release();
-    await expect(page.getByText(/public policy example 0/i).first()).toBeVisible({ timeout: 4000 });
-    await expect(menu).toBeInViewport({ ratio: 0.99, timeout: 2500 });
+    await expect(page.getByRole('button', { name: /^Senate \d+$/ })).toBeVisible();
+    await page.mouse.up();
+    expect(await session.boundingBox()).toEqual(before);
+    await expect(page.getByRole('group', { name: 'Filter by session' })).toBeVisible();
   } finally {
     release();
   }

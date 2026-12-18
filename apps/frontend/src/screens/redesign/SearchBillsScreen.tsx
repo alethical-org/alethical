@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 
@@ -295,8 +295,24 @@ export function SearchBillsScreen() {
     }
   }, [billsQuery.isSuccess, defaultDirectory, navigation, page, total]);
 
+  // The topic rows sit above Sort. Inserting them between pointer down and
+  // release would move the button out from under the reader's finger.
+  const [holdFirstTopics, setHoldFirstTopics] = useState(false);
+  useLayoutEffect(() => {
+    if (!holdFirstTopics || typeof window === 'undefined') return;
+    // A drag can end outside the button. A canceled touch must also release the list.
+    const release = () => setHoldFirstTopics(false);
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+    window.addEventListener('blur', release);
+    return () => {
+      window.removeEventListener('pointerup', release, true);
+      window.removeEventListener('pointercancel', release, true);
+      window.removeEventListener('blur', release);
+    };
+  }, [holdFirstTopics]);
   const policyOptions: Array<{ value: string; label: string; count?: number }> = (
-    policyAreasQuery.data ?? []
+    holdFirstTopics ? [] : (policyAreasQuery.data ?? [])
   )
     .slice(0, MAX_ISSUE_CHIPS)
     .map((area) => ({
@@ -513,6 +529,7 @@ export function SearchBillsScreen() {
   const sortControl = (
     <SortControl
       fitViewport
+      onTriggerPointerDown={() => setHoldFirstTopics(!policyAreasQuery.data)}
       options={sortOptions}
       value={sortKey}
       onSelect={(key) => updateFilters({ sort: key })}
