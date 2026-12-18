@@ -563,3 +563,86 @@ for (const width of [390, 1280]) {
     expect(reads).toBe(4);
   });
 }
+
+for (const path of [
+  '/legislators',
+  '/legislators?roster=incoming',
+  '/legislators?roster=past',
+  '/bills',
+]) {
+  test(`narrow search keeps the whole hint and chamber totals visible on ${path}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto(path);
+    const search = page.getByRole('textbox', { name: /^Search by/ });
+    await expect(search).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    // A clipped ancestor can hide a digit without increasing page width.
+    const senate = page.getByRole('button', { name: /^Senate \d+$/ });
+    if (path === '/legislators') await expect(senate).toBeVisible();
+    for (const width of [320, 360, 375, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect
+        .poll(() =>
+          search.evaluate((input: HTMLInputElement) => {
+            const style = getComputedStyle(input);
+            const ctx = document.createElement('canvas').getContext('2d')!;
+            ctx.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+            return (
+              input.clientWidth -
+              parseFloat(style.paddingLeft) -
+              parseFloat(style.paddingRight) -
+              ctx.measureText(input.placeholder).width
+            );
+          }),
+        )
+        .toBeGreaterThanOrEqual(0);
+      if (path === '/legislators') {
+        await expect
+          .poll(() =>
+            senate.evaluate((button) => button.parentElement!.getBoundingClientRect().right),
+          )
+          .toBeLessThanOrEqual(width);
+      }
+    }
+    if (path === '/legislators') {
+      await page.setViewportSize({ width: 320, height: 800 });
+      await senate.click();
+      await expect(senate).toHaveAttribute('aria-pressed', 'true');
+    }
+  });
+}
+
+for (const path of ['/legislators', '/bills']) {
+  test(`enlarged mobile text wraps without moving the search on ${path}`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto(path);
+    const search = page.getByRole('textbox', { name: /^Search by/ });
+    await expect(search).toBeVisible();
+    await page.addStyleTag({
+      content: 'input, [aria-hidden="true"], [role="button"] div { font-size: 22px !important; }',
+    });
+    await page.evaluate(() => document.fonts.ready);
+    const hint = page.getByText((await search.getAttribute('placeholder'))!, { exact: true });
+    await expect(hint).toBeVisible({ timeout: 3000 });
+    const before = await search.boundingBox();
+    expect(
+      await hint.evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientHeight > 60),
+    ).toBe(true);
+    if (path === '/legislators') {
+      const senate = page.getByRole('button', { name: /^Senate \d+$/ });
+      await expect(senate).toBeVisible();
+      expect(await senate.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(
+        320,
+      );
+    }
+    await search.fill('test');
+    await expect(hint).toHaveCSS('opacity', '0');
+    expect((await search.boundingBox())?.height).toEqual(before?.height);
+    await page.getByLabel('Clear search', { exact: true }).click();
+    await expect(search).toHaveValue('');
+    await expect(hint).toHaveCSS('opacity', '1');
+    expect(await search.boundingBox()).toEqual(before);
+  });
+}
