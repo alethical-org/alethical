@@ -281,7 +281,7 @@ export function SearchHero({
               style={[
                 styles.searchInput,
                 isMobile && styles.searchInputMobile,
-                wrapHint && StyleSheet.absoluteFillObject,
+                wrapHint && StyleSheet.absoluteFill,
                 wrapHint && query.length > 0 && styles.inputWithClear,
                 fieldOutlineReset,
               ]}
