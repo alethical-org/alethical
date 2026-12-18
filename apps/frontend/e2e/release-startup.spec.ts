@@ -9,8 +9,15 @@ const guard = readFileSync('public/index.html', 'utf8').match(
   /<script id="alethical-release-recovery">[\s\S]*?<\/script>/,
 )?.[0];
 
-for (const outage of ['brief', 'persistent', 'stalled retry', 'replaced file'] as const) {
-  test(`incoming roster startup with a ${outage} cached release failure`, async ({ page }) => {
+for (const outage of [
+  'brief',
+  'persistent',
+  'stalled retry',
+  'replaced file',
+  'screen file',
+  'already working',
+] as const) {
+  test(`incoming roster recovery from a cached release failure (${outage})`, async ({ page }) => {
     expect(guard).toBeTruthy();
     let documents = 0;
     let files = 0;
@@ -21,17 +28,23 @@ for (const outage of ['brief', 'persistent', 'stalled retry', 'replaced file'] a
           documents > 1 && (outage === 'replaced file' || outage === 'stalled retry')
             ? 'next'
             : 'test';
+        const file = outage === 'screen file' ? 'SearchLegislatorsScreen-test' : 'index-' + entry;
+        const working =
+          outage === 'already working'
+            ? '<script>window.addEventListener("error", () => {window.__alethicalScreenDrawn = true}, true)</script>'
+            : '';
         res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' });
         res.end(
-          `<!doctype html><body>${guard}<script defer src="/_expo/static/js/web/index-${entry}.js"></script><span>Document ${documents}</span></body>`,
+          `<!doctype html><body>${guard}<script defer src="/_expo/static/js/web/${file}.js"></script><span>Document ${documents}</span>${working}</body>`,
         );
       } else if (
+        req.url === '/_expo/static/js/web/SearchLegislatorsScreen-test.js' ||
         req.url === '/_expo/static/js/web/index-test.js' ||
         req.url === '/_expo/static/js/web/index-next.js'
       ) {
         files++;
         if (files === 2 && outage === 'stalled retry') return;
-        const missing = req.url.endsWith('index-test.js') && (files === 1 || outage !== 'brief');
+        const missing = files === 1 || (req.url.endsWith('index-test.js') && outage !== 'brief');
         res.writeHead(missing ? 404 : 200, {
           'Content-Type': missing ? 'text/plain' : 'application/javascript',
           'Cache-Control': 'public, max-age=31536000, immutable',
@@ -48,6 +61,13 @@ for (const outage of ['brief', 'persistent', 'stalled retry', 'replaced file'] a
       if (!address || typeof address === 'string') throw new Error('Test server unavailable');
       const url = `http://127.0.0.1:${address.port}/legislators?roster=incoming`;
       await page.goto(url, { waitUntil: 'commit' });
+      if (outage === 'already working') {
+        await page.waitForLoadState('load');
+        await page.waitForTimeout(900);
+        expect(files).toBe(1);
+        expect(documents).toBe(1);
+        return;
+      }
       if (outage !== 'persistent') {
         await expect(page.getByText('Program started')).toBeVisible({ timeout: 9000 });
       } else {

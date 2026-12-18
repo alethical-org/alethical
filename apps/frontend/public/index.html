@@ -1948,9 +1948,8 @@
             }
 
             // A release switch can briefly return a cacheable 404 for the
-            // entry file. An immediate page reload can reuse that same 404.
-            if (!source.pathname.startsWith('/_expo/static/js/web/index-') ||
-                !window.fetch || !window.AbortController) {
+            // entry or first screen file. An immediate page reload can reuse that same 404.
+            if (!window.fetch || !window.AbortController) {
               reload();
               return;
             }
