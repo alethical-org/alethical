@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import legacy from '../../data/__tests__/fixtures/lobbying-live.json';
 const live = {
   ...legacy,
-  lobbyists_page_2: { ...legacy.lobbyists_page_2, scope: 'filing' },
-  principals_page_2: { ...legacy.principals_page_2, scope: 'all' },
+  lobbyists_page_2: { ...legacy.lobbyists_page_2, scope: 'filing', sort: 'documented' },
+  principals_page_2: { ...legacy.principals_page_2, scope: 'all', sort: 'name' },
 };
 import { escapeHtml } from '../share';
 
@@ -84,9 +84,9 @@ const destinations: {
   },
   {
     path: '/money/lobbying/lobbyists',
-    api: '/lobbying/lobbyists?limit=50&offset=50&sort=donations_desc&scope=filing',
+    api: '/lobbying/lobbyists?limit=50&offset=50&sort=documented&scope=filing',
     data: live.lobbyists_page_2,
-    key: ['lobbying-lobbyists', '', 2, null, 'donations_desc'],
+    key: ['lobbying-lobbyists', '', 2, null, 'documented'],
     title: 'Lobbyists — page 2 — Minnesota lobbying | Alethical',
     query: { page: '2' },
   },
@@ -119,6 +119,50 @@ describe('every lobbying address works before the app loads', () => {
       expect(seeds(result.body)).toEqual([]);
     },
   );
+
+  it.each([
+    ['/money/lobbying/lobbyists', live.lobbyists_page_2],
+    ['/money/lobbying/principals', live.principals_page_2],
+    ['/money/lobbying/lobbyists/kozak-andrew-141', live.kozak],
+    ['/money/lobbying/principals/american-express-2263', live.principal],
+  ] as const)(
+    'explains unsupported filing periods before hydration at %s',
+    async (path, payload) => {
+      const fetcher = answer('offset' in payload ? { ...payload, offset: 0 } : payload);
+      const result = await serve({ path, year: '1999' });
+      expect(result.status).toBe(200);
+      expect(snapshot(result.body)).toContain('1999 is unavailable. Showing All years.');
+      expect(fetcher.mock.calls[0][0]).not.toContain('year=1999');
+    },
+  );
+
+  it('never prints arbitrary unsupported query text or invents its chosen sort', async () => {
+    answer({ ...live.lobbyists_page_2, offset: 0 });
+    const result = await serve({
+      path: '/money/lobbying/lobbyists',
+      year: 'not-a-real-year',
+      sort: 'made-up-sort',
+    });
+    expect(snapshot(result.body)).not.toContain('made-up-sort');
+    expect(snapshot(result.body)).not.toContain('not-a-real-year');
+    expect(snapshot(result.body)).toContain('Largest recorded');
+    expect(seeds(result.body)[0].key).toEqual(['lobbying-lobbyists', '', 1, null, 'documented']);
+  });
+
+  it.each([
+    { sort: 'name' },
+    { q: 'stale' },
+    { offset: 0 },
+    { limit: 25 },
+    { requested_year: 2025 },
+    { donations: { year: 2025 } },
+  ])('refuses mismatched directory data %o', async (wrong) => {
+    answer({ ...live.lobbyists_page_2, ...wrong });
+    const result = await serve({ path: '/money/lobbying/lobbyists', page: '2' });
+    expect(result.status).toBe(503);
+    expect(seeds(result.body)).toEqual([]);
+    expect(result.headers.get('Cache-Control')).toBe('no-store');
+  });
 
   it('keeps the spending year and order on pages and links to the selected year', async () => {
     const data = {
@@ -156,10 +200,32 @@ describe('every lobbying address works before the app loads', () => {
     expect(snapshot(result.body)).toContain('$35,000 · 2025');
   });
 
+  it('keeps annual spending filters on the recovery link before hydration', async () => {
+    answer({
+      ...legacy.principals_page_2,
+      year: 2025,
+      sort: 'spending_desc',
+      offset: 49950,
+      principals: [],
+    });
+    const result = await serve({
+      path: '/money/lobbying/principals',
+      page: '1000',
+      year: '2025',
+      sort: 'spending_desc',
+    });
+    expect(result.status).toBe(404);
+    expect(snapshot(result.body)).toContain(
+      '/money/lobbying/principals?year=2025&amp;sort=spending_desc',
+    );
+    expect(snapshot(result.body)).not.toContain('Page 1000 of');
+  });
+
   it('distinguishes a category-only filing from a missing report', async () => {
     answer({
       ...legacy.principals_page_2,
       year: 2025,
+      sort: 'name',
       principals: [
         {
           ...legacy.principals_page_2.principals[0],
@@ -224,7 +290,7 @@ describe('every lobbying address works before the app loads', () => {
     });
   });
 
-  it('states the order in the request and leaves the opening one out of the links', async () => {
+  it('preserves explicit verified-only order on every page', async () => {
     const data = {
       ...live.lobbyists_page_2,
       requested_year: 2025,
@@ -255,8 +321,7 @@ describe('every lobbying address works before the app loads', () => {
     ]);
     expect(snapshot(result.body)).toContain('$1,200 recorded in 2025');
     expect(snapshot(result.body)).toContain('?year=2025');
-    expect(snapshot(result.body)).toContain('year=2025&amp;page=3');
-    expect(snapshot(result.body)).not.toContain('sort=donations_desc');
+    expect(snapshot(result.body)).toContain('year=2025&amp;sort=donations_desc&amp;page=3');
     expect(result.body).toContain('noindex');
   });
 
@@ -446,6 +511,10 @@ describe('every lobbying address works before the app loads', () => {
       });
       const result = await serve({ path: `/money/lobbying/${kind}`, page: '1000' });
       expect(result.status).toBe(404);
+      expect(result.headers.get('X-Robots-Tag')).toBe('noindex');
+      expect(result.headers.get('Cache-Control')).toBe('no-store');
+      expect(snapshot(result.body)).toContain('Go to the first page');
+      expect(snapshot(result.body)).toContain(`href="/money/lobbying/${kind}"`);
       expect(snapshot(result.body)).not.toContain('No principal matches');
       expect(snapshot(result.body)).not.toContain('No lobbyist matches');
     },

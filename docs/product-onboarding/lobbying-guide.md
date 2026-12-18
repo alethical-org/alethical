@@ -1,4 +1,4 @@
-<!-- describes: apps/frontend/src/screens/redesign/LobbyingLandingScreen.tsx, apps/frontend/src/screens/redesign/LobbyingPrincipalsScreen.tsx, apps/frontend/src/screens/redesign/LobbyingLobbyistsScreen.tsx, apps/frontend/src/screens/redesign/LobbyingPrincipalScreen.tsx, apps/frontend/src/screens/redesign/LobbyingLobbyistScreen.tsx, apps/frontend/src/lib/lobbyingDirectoryCopy.ts, apps/frontend/src/lib/lobbyingRecordCopy.ts, apps/frontend/src/lib/lobbyingTypes.ts, apps/frontend/src/data/lobbying.ts, apps/frontend/src/data/moneyNameSearch.ts, apps/frontend/src/hooks/useLobbying.ts, apps/frontend/src/hooks/useLobbyingNameSearch.ts, apps/frontend/src/components/lobbying/LobbyingPageFrame.tsx, apps/frontend/src/components/lobbying/LobbyingSearchResults.tsx, apps/frontend/src/lib/lobbyingSearch.ts, apps/frontend/src/lib/lobbyingPageSnapshot.ts, apps/frontend/src/lib/lobbyingMetadata.ts, apps/frontend/src/components/lobbying/LobbyingDonationContext.tsx, apps/frontend/src/components/lobbying/LobbyingDonationControls.tsx, apps/frontend/src/components/lobbying/LobbyingChoiceMenu.tsx, apps/frontend/src/components/lobbying/LobbyistDirectoryCard.tsx, apps/frontend/src/theme/directoryRows.ts, apps/frontend/src/lib/lobbyingDonationDirectory.ts, apps/frontend/src/lib/lobbyingPanelCopy.ts, apps/frontend/src/navigation/webRoutes.ts, api/page.ts, api/sitemap.ts -->
+<!-- describes: apps/frontend/src/screens/redesign/LobbyingLandingScreen.tsx, apps/frontend/src/screens/redesign/LobbyingPrincipalsScreen.tsx, apps/frontend/src/screens/redesign/LobbyingLobbyistsScreen.tsx, apps/frontend/src/screens/redesign/LobbyingPrincipalScreen.tsx, apps/frontend/src/screens/redesign/LobbyingLobbyistScreen.tsx, apps/frontend/src/lib/lobbyingDirectoryCopy.ts, apps/frontend/src/lib/lobbyingRecordCopy.ts, apps/frontend/src/lib/lobbyingTypes.ts, apps/frontend/src/lib/lobbyingPageMatch.ts, apps/frontend/src/data/lobbying.ts, apps/frontend/src/data/moneyNameSearch.ts, apps/frontend/src/hooks/useLobbying.ts, apps/frontend/src/hooks/useLobbyingNameSearch.ts, apps/frontend/src/components/lobbying/LobbyingPageFrame.tsx, apps/frontend/src/components/lobbying/LobbyingSearchResults.tsx, apps/frontend/src/lib/lobbyingSearch.ts, apps/frontend/src/lib/lobbyingPageSnapshot.ts, apps/frontend/src/lib/lobbyingMetadata.ts, apps/frontend/src/components/lobbying/LobbyingDonationContext.tsx, apps/frontend/src/components/lobbying/LobbyingDonationControls.tsx, apps/frontend/src/components/lobbying/LobbyingChoiceMenu.tsx, apps/frontend/src/components/lobbying/LobbyistDirectoryCard.tsx, apps/frontend/src/theme/directoryRows.ts, apps/frontend/src/lib/lobbyingDonationDirectory.ts, apps/frontend/src/lib/lobbyingPanelCopy.ts, apps/frontend/src/navigation/webRoutes.ts, api/page.ts, api/sitemap.ts -->
 
 # How the lobbying pages work
 
@@ -91,7 +91,13 @@ The typed name and page number stay in
 the address as `q` and `page`, including Back and Forward. The name box filters the filed
 name; it does not offer a guessed spelling. Ordinary Previous and Next links work before
 the app starts, and `/sitemap.xml` names every numbered page, so each one is reachable
-without walking there. An unfiltered page beyond the served whole count is not found.
+without walking there. A numbered page beyond the whole count keeps the HTTP 404 status for direct requests and
+offers a first-page link with the selected year and order. The response is not cached or indexed.
+Unsupported years or sort values show which selection was used. A valid year outside a file’s
+coverage stays selected with a coverage notice. The public directory checks page size, offset,
+search text, year, scope and sort before displaying or caching results. The search box reserves
+space for the source date above it. It uses the shared search-field border and glow for keyboard
+focus. Navigation links and menu buttons use the shared outline.
 Every principal with spending rows and every currently registered lobbyist has its own
 sitemap row too (`/sitemaps/lobbying-principals.xml`, `/sitemaps/lobbying-lobbyists.xml`);
 a record reached under a mistyped name forwards to the source spelling's address. Each
@@ -127,9 +133,9 @@ Choose All years to compare the sum of documented annual totals. The coverage co
 
 ## Lobbyist contributions
 
-Search by name or registration number. Choose All years or a filing year. Order by name or recorded amount. Most contributed and Least contributed order only verified totals. Choose Most documented to compare all recorded amounts, including partial subtotals. This separate order keeps the same verification labels. Missing amounts come last. The count covers all matches. Affiliation counts are read for the displayed page only. A partial subtotal shows what the available records establish. The current filing year can still be in progress.
+Search by name or registration number. The public directory opens on All years and Largest recorded. This compares documented amounts including clearly marked partial subtotals. Choose a filing year to limit the period. Most contributed and Least contributed order only verified totals. Name A–Z remains available. Missing amounts come last. The count covers all matches. Each registration counts distinct client IDs on the copied list. Repeated spellings for one ID count once. A partial subtotal shows what the available records establish. The current filing year can still be in progress.
 
-On a profile, verified recipients appear first. Partial recipients follow in descending order of documented amount. A payment outside its filing year or dated in the future remains visible with a note explaining its exclusion.
+On a profile recipients appear in descending order of documented amount. Verified totals precede partial subtotals on ties. Unknown amounts come last. A payment outside its filing year or dated in the future remains visible with a note explaining its exclusion.
 
 The selected period controls personal giving. The registration list has its own copy date. Search or period changes reset pagination. During an update the previous records keep their original labels and links. Retry a failed update in place. Back restores the search and place in the list.
 

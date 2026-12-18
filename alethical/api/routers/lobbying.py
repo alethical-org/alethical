@@ -69,8 +69,8 @@ def lobbyists(
     q: str = Query(default="", max_length=200, pattern=r"^[^\x00]*$"),
     year: int | None = Query(default=None, ge=2015),
     scope: Literal["filing"] | None = None,
-    # The directory opens on the dollar order, so the served default matches what a
-    # reader sees at the bare address and neither side has to spell it out.
+    # Preserve verified ordering for existing API callers. The public directory
+    # explicitly requests documented amounts with filing scope.
     sort: Literal[
         "name", "donations_desc", "donations_asc", "documented"
     ] = "donations_desc",

@@ -2247,8 +2247,7 @@ respectively, keeping the selected year visible.
 
 Without a scope the lobbyists route also accepts `year` (2015 through the last completed calendar
 year in America/Chicago) and `sort` (`name`, `donations_desc`, `donations_asc`,
-defaulting to `donations_desc` so the route matches the directory's own opening
-order). The lobbying group of the campaign-finance name search asks for `name`.
+defaulting to `donations_desc` for existing API consumers). The lobbying group of the campaign-finance name search asks for `name`.
 It echoes `requested_year` and `sort`. `donations` carries `state`, selected `year`,
 `available_years`, campaign `release_id`, `copied_at`, `source_url` and
 `eligible_count` for the whole current name search. Years offered have at least
@@ -2262,6 +2261,9 @@ With `scope=filing` the current filing year is selectable. Omit the year to cove
 all years. `sort=documented` compares verified totals and separately marked
 partial amounts from available records before paging. Missing amounts sort last.
 The count of partial amounts is separate from the count of verified totals.
+The public directory explicitly requests this sort by default. It validates the
+response against the requested filters and page before caching. Both sites show
+the largest recorded recipient amounts first on profiles with partial amounts marked.
 See [lobbyist contributions](../product-onboarding/lobbying-guide.md#lobbyist-contributions)
 for source checks and aggregation rules.
 The lobbyist detail response remains all years; its page filters those rows to

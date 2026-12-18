@@ -361,26 +361,25 @@ def annual_donations(
             in_scope,
         )
         .group_by(gifts.contrib_reg_num, gifts.year, gifts.recipient_reg_num)
-    ).all()
-    groups = {
-        (row.contrib_reg_num, row.year, row.recipient_reg_num): row.amount
-        if row.supported
-        else None
-        for row in rows
-    }
-    documented = {
-        (row.contrib_reg_num, row.year, row.recipient_reg_num): row.documented
-        for row in rows
-        if row.documented is not None
-        and row.recipient_reg_num not in (None, "", "0")
-        and row.year is not None
-    }
+    )
+    # Read each grouped row once. A directory can contain thousands of donor,
+    # year and recipient tuples. Row counts are only needed for active proofs.
+    groups = {}
+    documented = {}
+    held_counts = {}
+    for donor, year, recipient, amount, count, subtotal, verified in rows:
+        key = (donor, year, recipient)
+        groups[key] = amount if verified else None
+        if (
+            subtotal is not None
+            and year is not None
+            and recipient not in (None, "", "0")
+        ):
+            documented[key] = subtotal
+        if evidence is not None:
+            held_counts[key] = count
     unproved = set()
     if evidence is not None:
-        held_counts = {
-            (row.contrib_reg_num, row.year, row.recipient_reg_num): row.row_count
-            for row in rows
-        }
         people_numbers = set(
             db.scalars(
                 select(people.registration_number).where(

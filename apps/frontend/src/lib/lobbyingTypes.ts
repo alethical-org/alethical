@@ -15,12 +15,9 @@ export function lobbyingSpendingSort(value: unknown): LobbyingSpendingSort {
 
 export type LobbyingDonationSort = 'name' | 'donations_desc' | 'donations_asc' | 'documented';
 
-/**
- * The order the lobbyist directory opens in, and the one value left out of both the
- * address and the API request. One constant so the address, the first response and
- * the served default cannot drift apart.
- */
-export const LOBBYING_DEFAULT_DONATION_SORT: LobbyingDonationSort = 'donations_desc';
+// Omit only this sort from public links. The API always receives the exact
+// choice so existing bookmarks for verified totals retain their meaning.
+export const LOBBYING_DEFAULT_DONATION_SORT: LobbyingDonationSort = 'documented';
 
 export function lobbyingDonationSort(value: unknown): LobbyingDonationSort {
   return value === 'name' ||
@@ -31,29 +28,59 @@ export function lobbyingDonationSort(value: unknown): LobbyingDonationSort {
     : LOBBYING_DEFAULT_DONATION_SORT;
 }
 
-function lobbyingCalendarYear(): number {
-  return Number(
-    new Intl.DateTimeFormat('en-US', {
-      timeZone: 'America/Chicago',
-      year: 'numeric',
-    }).format(new Date()),
-  );
+const calendar = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/Chicago',
+  year: 'numeric',
+});
+
+function reportingYear(value: unknown, first: number): number | undefined {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d{4}$/.test(value)))
+    return undefined;
+  const year = Number(value);
+  return Number.isInteger(year) && year >= first && year <= Number(calendar.format(new Date()))
+    ? year
+    : undefined;
 }
 
 export function lobbyingRecordDonationYear(value: unknown): number | undefined {
-  const year = Number(value);
-  return Number.isInteger(year) && year >= 2015 && year <= lobbyingCalendarYear()
-    ? year
-    : undefined;
+  return reportingYear(value, 2015);
 }
 
 export const lobbyingDonationYear = lobbyingRecordDonationYear;
 
 export function lobbyingSpendingYear(value: unknown): number | undefined {
-  const year = Number(value);
-  return Number.isInteger(year) && year >= 2009 && year <= lobbyingCalendarYear()
-    ? year
-    : undefined;
+  return reportingYear(value, 2009);
+}
+
+/** A shared address can outlive a control option. Never echo arbitrary URL text. */
+export function lobbyingFilterNotice(
+  kind: 'principals' | 'lobbyists',
+  params: { year?: string; sort?: string },
+): string | null {
+  const people = kind === 'lobbyists';
+  const year = people ? lobbyingDonationYear(params.year) : lobbyingSpendingYear(params.year);
+  const sort = people ? lobbyingDonationSort(params.sort) : lobbyingSpendingSort(params.sort);
+  const notes: string[] = [];
+  if (params.year && params.year !== 'all' && !year) {
+    const requested = /^\d{4}$/.test(params.year) ? params.year : 'The requested year';
+    notes.push(`${requested} is unavailable. Showing All years.`);
+  }
+  if (params.sort && params.sort !== sort) {
+    notes.push(`That order is unavailable. Using ${people ? 'Largest recorded' : 'Name A–Z'}.`);
+  }
+  return notes.join(' ') || null;
+}
+
+// A recognized year can still be outside the published reports. Retain it
+// rather than silently putting other years' amounts under the requested label.
+export function lobbyingCoverageNotice(
+  kind: 'principals' | 'lobbyists',
+  year?: number | null,
+  years?: readonly number[],
+): string | null {
+  if (!year || !years?.length || years.includes(year)) return null;
+  const records = kind === 'principals' ? 'spending reports' : 'contribution records';
+  return `The published file has no ${records} for ${year}.`;
 }
 
 export const LOBBYING_PAGE_SIZE = 50;

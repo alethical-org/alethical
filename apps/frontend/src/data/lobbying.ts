@@ -1,3 +1,4 @@
+import { matchesLobbyingPage } from '../lib/lobbyingPageMatch';
 import { publicApiRequest } from './api';
 import { LOBBYING_SEARCH_LIMIT } from '../lib/lobbyingSearch';
 import {
@@ -87,8 +88,8 @@ export async function getLobbyingPrincipals(
   signal?: AbortSignal,
 ): Promise<LobbyingPrincipalsPage> {
   const page = await read<LobbyingPrincipalsPage>(listPath('principals', options), signal);
-  if (!lobbyingSpendingYear(options.year) && page.scope !== 'all')
-    throw new Error('All-years spending is unavailable.');
+  if (!matchesLobbyingPage('principals', page, options))
+    throw new Error('Spending results do not match this request.');
   return page;
 }
 
@@ -97,7 +98,8 @@ export async function getLobbyingLobbyists(
   signal?: AbortSignal,
 ): Promise<LobbyingLobbyistsPage> {
   const page = await read<LobbyingLobbyistsPage>(listPath('lobbyists', options), signal);
-  if (page.scope !== 'filing') throw new Error('Filing-year giving is unavailable.');
+  if (!matchesLobbyingPage('lobbyists', page, options))
+    throw new Error('Filing-year giving results do not match this request.');
   return page;
 }
 

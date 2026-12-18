@@ -32,7 +32,7 @@ describe('shared lobbying page titles', () => {
       // The 2 directories show different things, so they say different things.
       expect(second.description).toContain(
         name === 'Lobbyists'
-          ? 'recorded campaign donations for a completed year'
+          ? 'recorded campaign donations across all years or one filing year'
           : 'reported lobbying spending',
       );
     },

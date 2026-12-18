@@ -39,7 +39,7 @@ export const LOBBYING_DIRECTORY_COPY = {
     title: 'Lobbyists',
     lane: 'People registered to influence government decisions on behalf of others',
     intro:
-      'Lobbyists try to influence government decisions on behalf of others. Open a profile to see personal campaign contributions and clients listed on the copy date.',
+      'Lobbyists try to influence government decisions for others. Personal campaign contributions are separate from client lobbying spending. Open a profile to see clients listed on the copy date.',
     searchLabel: 'Search lobbyists by name or registration number',
     // The lobbyist directory carries its own field wording; the principals
     // directory keeps the shared `filter` and `filterNote` strings.

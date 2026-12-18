@@ -29,7 +29,11 @@ import { lobbyingNoSpendingRows } from '../../lib/lobbyingDirectoryCopy';
 import { lobbyingPageMetadata } from '../../lib/lobbyingMetadata';
 import { publicPageUrl, type ShareContent } from '../../lib/share';
 import { LobbyingYearButtons } from '../../components/lobbying/LobbyingYearButtons';
-import { lobbyingSpendingYear, type LobbyingPrincipalLobbyist } from '../../lib/lobbyingTypes';
+import {
+  lobbyingFilterNotice,
+  lobbyingSpendingYear,
+  type LobbyingPrincipalLobbyist,
+} from '../../lib/lobbyingTypes';
 import { forgetReturnPageName, useReturnPageName } from '../../navigation/returnDestination';
 import { useDocumentTitle } from '../../navigation/documentTitle';
 import { routePath } from '../../navigation/links';
@@ -44,6 +48,7 @@ export function LobbyingPrincipalScreen({
   navigation,
 }: RootScreenProps<'LobbyingPrincipal'>) {
   const year = lobbyingSpendingYear(route.params?.year);
+  const notice = lobbyingFilterNotice('principals', { year: route.params?.year });
   const slug = route.params?.slug ?? '';
   const entityId = lobbyingRecordNumberFromSlug(slug);
   const query = useLobbyingPrincipal(entityId);
@@ -158,6 +163,11 @@ export function LobbyingPrincipalScreen({
       onBack={() => navigation.navigate('LobbyingLanding')}
       onHome={() => navigation.navigate('Tabs', { screen: 'Home' })}
     >
+      {notice ? (
+        <Text role="status" style={styles.copyDate}>
+          {notice}
+        </Text>
+      ) : null}
       <LobbyingCard scan label="Spending by year" title={lobbyingPrincipalCopy.spendingHeading}>
         <CardParagraph>{lobbyingPrincipalCopy.spendingIntroduction}</CardParagraph>
         <LobbyingSourceLink url={PRINCIPAL_SOURCE_URL} label={lobbyingPrincipalCopy.sourceLabel} />

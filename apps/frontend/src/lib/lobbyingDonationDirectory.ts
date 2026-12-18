@@ -11,7 +11,7 @@ export const LOBBYING_DONATION_SORTS = [
   { value: 'name', label: 'Name A–Z' },
   { value: 'donations_desc', label: 'Most contributed' },
   { value: 'donations_asc', label: 'Least contributed' },
-  { value: 'documented', label: 'Most documented' },
+  { value: 'documented', label: 'Largest recorded' },
 ] as const;
 
 export type LobbyingDonationAmountParts =
@@ -57,18 +57,19 @@ export function lobbyingEligibleAmountLine(
   year: number | null,
   partial?: number | null,
 ): string {
+  const numbers = (value: number) => value.toLocaleString('en-US');
+  const period = year ?? 'All years';
+  const noun = total === 1 ? 'match' : 'matches';
   if (partial != null) {
-    const numbers = (value: number) => value.toLocaleString('en-US');
-    return `${year ?? 'All years'} · ${numbers(count + partial)} of ${numbers(total)} with amounts · ${numbers(count)} verified · ${numbers(partial)} partial`;
+    return `${period} · ${numbers(count + partial)} of ${numbers(total)} ${noun} with amounts · ${numbers(count)} verified · ${numbers(partial)} partial`;
   }
-  const noun = total === 1 ? 'lobbyist' : 'lobbyists';
-  return `${year ?? 'All years · Verified'} campaign contribution amounts are available for ${count.toLocaleString('en-US')} of the ${total.toLocaleString('en-US')} ${noun} in these results`;
+  return `${period} · Verified totals for ${numbers(count)} of ${numbers(total)} ${noun}`;
 }
 
 export const LOBBYING_DONATION_AMOUNTS_UNAVAILABLE =
   'Donation amounts are unavailable. You can still browse lobbyists by name.';
 export const LOBBYING_DONATION_AMOUNT_NOTE =
-  'Most contributed and Least contributed rank verified totals. Most documented also includes partial amounts from available records.';
+  'Largest recorded includes partial subtotals. Most contributed and Least contributed rank verified totals only. Missing records do not mean zero.';
 export const LOBBYING_DONATION_SCOPE_NOTE =
   'Client counts reflect the lobbyist list on the copy date. Personal campaign contributions include gifts to candidates, parties and political funds, including donated goods or services. Client lobbying spending is separate. No matching records does not mean no giving.';
 export const LOBBYING_DONATION_METHOD_NOTE =

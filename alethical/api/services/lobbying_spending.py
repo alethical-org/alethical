@@ -51,23 +51,6 @@ def summary(records, years, available, reported, total, filings):
     )
 
 
-def source_years(db, pair):
-    from sqlalchemy import select
-    from alethical.db.models import LobbyingExpenditureRow as e
-
-    return list(
-        db.scalars(
-            select(e.report_year)
-            .where(
-                e.snapshot_id == pair.expenditure_snapshot_id,
-                e.report_year.is_not(None),
-            )
-            .distinct()
-            .order_by(e.report_year.desc())
-        )
-    )
-
-
 def summaries(db, pair, available):
     """Group in SQL. Load individual filings only for the visible page."""
     from sqlalchemy import func, or_, select

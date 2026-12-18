@@ -138,7 +138,7 @@ def _latest_year_query(pair: PublishedPair, entity_id: int | None = None):
     )
 
 
-def _spending_years(db: Session, pair: PublishedPair, entity_id: int):
+def spending_coverage(db: Session, pair: PublishedPair, entity_id: int | None = None):
     """Read the file years and both most recent nonblank years in one trip."""
     row = schema.LobbyingExpenditureRow
     stated = or_(*(getattr(row, name).is_not(None) for name in MONEY_COLUMNS))
@@ -146,7 +146,9 @@ def _spending_years(db: Session, pair: PublishedPair, entity_id: int):
         select(
             row.report_year,
             func.count().filter(stated),
-            func.count().filter(stated, row.entity_id == str(entity_id)),
+            func.count().filter(stated, row.entity_id == str(entity_id))
+            if entity_id is not None
+            else cast(None, row.report_year.type),
         )
         .where(
             row.snapshot_id == pair.expenditure_snapshot_id,
@@ -162,7 +164,7 @@ def _spending_years(db: Session, pair: PublishedPair, entity_id: int):
     )
 
 
-def _principal_names(pair: PublishedPair):
+def _principal_names(pair: PublishedPair, *, include_representation=False):
     """One ID, the newest spending name, or an as-filed list name if unresolved."""
     spending = schema.LobbyingExpenditureRow
     association = schema.LobbyistAssociation
@@ -198,7 +200,16 @@ def _principal_names(pair: PublishedPair):
             ),
         )
         .label("choice"),
-    ).subquery()
+    )
+    if include_representation:
+        # One source in this partition can be a registration even if the
+        # spending-file name wins. No second pass through the register.
+        ranked = ranked.add_columns(
+            (
+                func.max(choices.c.source).over(partition_by=choices.c.entity_id) == "1"
+            ).label("represented")
+        )
+    ranked = ranked.subquery()
     latest = (
         select(func.max(spending.report_year))
         .where(
@@ -214,6 +225,7 @@ def _principal_names(pair: PublishedPair):
             ranked.c.name,
             ranked.c.source,
             latest.label("latest_reported_year"),
+            *((ranked.c.represented,) if include_representation else ()),
         )
         .where(ranked.c.choice == 1)
         .subquery()
@@ -431,25 +443,7 @@ def principals_page(
             "latest_reported_year": None,
         }
     names = _principal_names(pair)
-    spending = schema.LobbyingExpenditureRow
-    # Read the menu and most recent nonblank report in one pass. Keep all-blank
-    # years available for inspection without defaulting to a blank report.
-    coverage = db.execute(
-        select(
-            spending.report_year,
-            func.count().filter(
-                or_(*(getattr(spending, col).is_not(None) for col in MONEY_COLUMNS))
-            ),
-        )
-        .where(
-            spending.snapshot_id == pair.expenditure_snapshot_id,
-            spending.report_year.is_not(None),
-        )
-        .group_by(spending.report_year)
-        .order_by(spending.report_year.desc())
-    ).all()
-    years = [y for y, _ in coverage]
-    latest = next((y for y, count in coverage if count), None)
+    years, latest, _ = spending_coverage(db, pair)
     selected_year = None if all_years else (year if year is not None else latest)
     base.update(year=selected_year, years=years)
     figures = _spending_figures(pair, selected_year, all_years)
@@ -566,9 +560,7 @@ def registration_query(value):
     )
 
 
-def _lobbyist_names(
-    pair, query, name_match, prefer_direct, *, include_number=False, include_counts=True
-):
+def _lobbyist_names(pair, query, name_match, prefer_direct, *, include_number=False):
     lobbyist = schema.LobbyistRow
     association = schema.LobbyistAssociation
     where = [lobbyist.snapshot_id == pair.lobbyist_snapshot_id]
@@ -578,22 +570,24 @@ def _lobbyist_names(
         if include_number and number:
             match = or_(match, func.ltrim(lobbyist.registration_number, "0") == number)
         where.append(match)
-    counts = (
-        select(func.count(func.distinct(association.entity_id)))
-        .where(
-            association.snapshot_id == pair.lobbyist_snapshot_id,
-            association.registration_number == lobbyist.registration_number,
-        )
-        .scalar_subquery()
-    )
+    # One set-based join keeps people with no current client and counts a
+    # repeated client only once, without another query for the selected page.
     return (
         select(
             lobbyist.registration_number,
             lobbyist.name,
             lobbyist.formatted_name,
-            *((counts.label("principal_count"),) if include_counts else ()),
+            func.count(func.distinct(association.entity_id)).label("principal_count"),
+        )
+        .outerjoin(
+            association,
+            and_(
+                association.snapshot_id == pair.lobbyist_snapshot_id,
+                association.registration_number == lobbyist.registration_number,
+            ),
         )
         .where(*where)
+        .group_by(lobbyist.registration_number, lobbyist.name, lobbyist.formatted_name)
         .order_by(
             *(
                 (name_words_contain(lobbyist.name, query).desc(),)
@@ -694,7 +688,6 @@ def lobbyists_page(
             name_match,
             prefer_direct,
             include_number=filing_scope,
-            include_counts=False,
         )
     ).all()
     total = len(rows)
@@ -750,27 +743,6 @@ def lobbyists_page(
         )
     eligible = sum(person["donation_state"] == REPORTED for person in people)
     page = people[offset : offset + limit]
-    # Affiliation counts do not affect ordering. Read only visible registrations
-    # in one grouped query instead of a correlated count for every roster name.
-    if page:
-        association = schema.LobbyistAssociation
-        counts = dict(
-            db.execute(
-                select(
-                    association.registration_number,
-                    func.count(func.distinct(association.entity_id)),
-                )
-                .where(
-                    association.snapshot_id == pair.lobbyist_snapshot_id,
-                    association.registration_number.in_(
-                        [p["registration_number"] for p in page]
-                    ),
-                )
-                .group_by(association.registration_number)
-            ).all()
-        )
-        for person in page:
-            person["principal_count"] = counts.get(person["registration_number"], 0)
     return {
         **base,
         "state": REPORTED if total else NOT_REPORTED,
@@ -869,28 +841,28 @@ def summary(db: Session, pair: PublishedPair | None) -> dict:
             "first_year": None,
             "last_year": None,
         }
-    latest = _latest_year(db, pair)
     row = schema.LobbyingExpenditureRow
-    principals = (
-        db.scalar(
-            select(func.count(func.distinct(row.entity_id))).where(
-                row.snapshot_id == pair.expenditure_snapshot_id,
-                row.report_year == latest,
-                or_(*(getattr(row, name).is_not(None) for name in MONEY_COLUMNS)),
-            )
-        )
-        if latest is not None
-        else 0
+    # Keep blank years in the date range, but count organizations only for the
+    # latest year with a stated figure. The roster count is independent of spending.
+    stated = or_(*(getattr(row, name).is_not(None) for name in MONEY_COLUMNS))
+    latest_year = _latest_year_query(pair).correlate(None).scalar_subquery()
+    people = schema.LobbyistRow
+    roster_size = (
+        select(func.count())
+        .select_from(people)
+        .where(people.snapshot_id == pair.lobbyist_snapshot_id)
+        .scalar_subquery()
     )
-    lobbyists = db.scalar(
-        select(func.count(func.distinct(schema.LobbyistRow.registration_number))).where(
-            schema.LobbyistRow.snapshot_id == pair.lobbyist_snapshot_id
-        )
-    )
-    first_year, last_year = db.execute(
-        select(func.min(row.report_year), func.max(row.report_year)).where(
-            row.snapshot_id == pair.expenditure_snapshot_id
-        )
+    first_year, last_year, latest, principals, lobbyists = db.execute(
+        select(
+            func.min(row.report_year),
+            func.max(row.report_year),
+            func.max(row.report_year).filter(stated),
+            func.count(func.distinct(row.entity_id)).filter(
+                stated, row.report_year == latest_year
+            ),
+            roster_size,
+        ).where(row.snapshot_id == pair.expenditure_snapshot_id)
     ).one()
     return {
         **base,
@@ -953,7 +925,7 @@ def principal(db: Session, pair: PublishedPair | None, entity_id: int) -> dict:
         )
     ).all()
     name = spending[0].principal if spending else None
-    source_years, source_latest_year, latest_reported_year = _spending_years(
+    source_years, source_latest_year, latest_reported_year = spending_coverage(
         db, pair, entity_id
     )
     return {
@@ -1261,7 +1233,11 @@ def lobbyist(
         }
     row = schema.LobbyistRow
     person = db.execute(
-        select(row.name, row.formatted_name).where(
+        select(
+            row.name,
+            row.formatted_name,
+            _latest_year_query(pair).scalar_subquery().label("latest_year"),
+        ).where(
             row.snapshot_id == pair.lobbyist_snapshot_id,
             row.registration_number == registration_number,
         )
@@ -1305,7 +1281,9 @@ def lobbyist(
         "state": REPORTED if person else "not_registered_today",
         "name": person.name if person else None,
         "formatted_name": person.formatted_name if person else None,
-        "latest_reported_year": _latest_year(db, pair),
+        "latest_reported_year": person.latest_year
+        if person
+        else _latest_year(db, pair),
         "principals": {
             "state": REPORTED if associations else "not_registered_today",
             "total": len({item.entity_id for item in associations}),
@@ -1379,10 +1357,9 @@ def lobbyist_filing_profile(
                 if partial is not None and not verified
                 else None,
             )
-        # Incomplete subtotals are visible but never compete with a verified amount.
+        # Profile rows follow the displayed amount, keeping each subtotal labeled.
         group["committees"].sort(
             key=lambda c: (
-                c["contributions"] is None,
                 *lobbying_donations.documented_order(
                     c["contributions"], c["partial_contributions"]
                 ),

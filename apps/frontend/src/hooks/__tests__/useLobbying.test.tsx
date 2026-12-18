@@ -22,8 +22,8 @@ import {
 import legacy from '../../data/__tests__/fixtures/lobbying-live.json';
 const live = {
   ...legacy,
-  lobbyists_page_2: { ...legacy.lobbyists_page_2, scope: 'filing' },
-  principals_page_2: { ...legacy.principals_page_2, scope: 'all' },
+  lobbyists_page_2: { ...legacy.lobbyists_page_2, scope: 'filing', sort: 'documented' },
+  principals_page_2: { ...legacy.principals_page_2, scope: 'all', sort: 'name' },
 };
 import { lobbyingSummaryQueryKey } from '../../lib/lobbyingTypes';
 import { renderPageData, resetSeededPayloadsForTests } from '../../lib/pageData';
@@ -93,18 +93,29 @@ describe('the lobbying source reads', () => {
 
   it('rejects stale single-year responses from a server ignoring scope', async () => {
     request.mockResolvedValueOnce({ data: legacy.principals_page_2 });
-    await expect(getLobbyingPrincipals()).rejects.toThrow('All-years spending');
+    await expect(getLobbyingPrincipals()).rejects.toThrow('Spending results');
     request.mockResolvedValueOnce({ data: legacy.lobbyists_page_2 });
     await expect(getLobbyingLobbyists()).rejects.toThrow('Filing-year giving');
+  });
+
+  it('rejects an unrelated annual response before caching it', async () => {
+    request.mockResolvedValueOnce({
+      data: { ...live.principals_page_2, scope: undefined, year: 2024 },
+    });
+    await expect(getLobbyingPrincipals({ page: 2, year: 2025 })).rejects.toThrow('do not match');
+    request.mockResolvedValueOnce({
+      data: { ...live.lobbyists_page_2, donations: { year: 2025 } },
+    });
+    await expect(getLobbyingLobbyists({ page: 2 })).rejects.toThrow('do not match');
   });
 
   it('requests numbered pages of 50 and preserves the typed filter', async () => {
     request.mockResolvedValueOnce({ data: live.lobbyists_page_2 });
     expect(await getLobbyingLobbyists({ page: 2 })).toEqual(live.lobbyists_page_2);
     expect(request.mock.calls[0][0]).toBe(
-      '/lobbying/lobbyists?limit=50&offset=50&sort=donations_desc&scope=filing',
+      '/lobbying/lobbyists?limit=50&offset=50&sort=documented&scope=filing',
     );
-    request.mockResolvedValueOnce({ data: live.principals_page_2 });
+    request.mockResolvedValueOnce({ data: { ...live.principals_page_2, q: 'A & B' } });
     await getLobbyingPrincipals({ page: 2, q: ' A & B ' });
     expect(request.mock.calls[1][0]).toBe(
       '/lobbying/principals?limit=50&offset=50&q=A+%26+B&scope=all&sort=name',
@@ -115,7 +126,9 @@ describe('the lobbying source reads', () => {
     let year = 2025;
     let sort: 'donations_desc' | 'donations_asc' = 'donations_desc';
     let current: unknown;
-    request.mockResolvedValueOnce({ data: live.lobbyists_page_2 });
+    request.mockResolvedValueOnce({
+      data: { ...live.lobbyists_page_2, requested_year: year, sort, q: 'Ann' },
+    });
     const rerender = mount(() => {
       current = useLobbyingLobbyists({ year, sort, q: 'Ann', page: 2 }).data;
       return null;
@@ -176,13 +189,14 @@ describe('the lobbying source reads', () => {
   it('clears the former list when its page changes and cancels an abandoned read', async () => {
     let page = 1;
     let current: unknown;
-    request.mockResolvedValueOnce({ data: live.lobbyists_page_2 });
+    const first = { ...live.lobbyists_page_2, offset: 0 };
+    request.mockResolvedValueOnce({ data: first });
     const rerender = mount(() => {
       current = useLobbyingLobbyists({ page }).data;
       return null;
     });
     await settle();
-    expect(current).toEqual(live.lobbyists_page_2);
+    expect(current).toEqual(first);
     request.mockImplementation(() => new Promise(() => {}));
     page = 2;
     rerender();
@@ -223,17 +237,18 @@ describe('next lobbyist page preparation', () => {
     expect(request).toHaveBeenCalledTimes(2);
   });
 
-  it('prepares the explicit year used by Next from the bare address', async () => {
+  it('prepares only the selected year for Next', async () => {
     saving.value = false;
     const first = {
       ...live.lobbyists_page_2,
       offset: 0,
       has_more: true,
+      requested_year: 2025,
       donations: { year: 2025 },
     };
     const second = { ...first, offset: 50, has_more: false, requested_year: 2025 };
     request.mockResolvedValueOnce({ data: first }).mockResolvedValueOnce({ data: second });
-    let options: { page?: number; year?: number } = {};
+    let options: { page?: number; year?: number } = { year: 2025 };
     let current: unknown;
     const rerender = mount(() => {
       current = useLobbyingLobbyists(options).data;
@@ -249,7 +264,7 @@ describe('next lobbyist page preparation', () => {
   });
 
   it('does not prepare more pages for a reader saving data', async () => {
-    request.mockResolvedValue({ data: { ...live.lobbyists_page_2, has_more: true } });
+    request.mockResolvedValue({ data: { ...live.lobbyists_page_2, offset: 0, has_more: true } });
     mount(() => {
       useLobbyingLobbyists();
       return null;

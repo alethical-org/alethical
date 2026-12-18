@@ -319,11 +319,12 @@ describe('lobbying directories', () => {
       host.querySelector('a[aria-label="Next page"]')!.getAttribute('href')!,
       'https://test',
     );
-    // The opening dollar order is left out of the address; every other value stays.
+    // A verified-only bookmark keeps its explicit order on the next page.
     expect(Object.fromEntries(next.searchParams)).toEqual({
       q: 'Ann',
       page: '3',
       year: '2025',
+      sort: 'donations_desc',
     });
     pick(0, '2024');
     expect(navigation.setParams).toHaveBeenCalledWith({ year: '2024', page: undefined });
@@ -335,7 +336,7 @@ describe('lobbying directories', () => {
     });
     pick(1, 'Most contributed');
     expect(navigation.setParams).toHaveBeenCalledWith({
-      sort: undefined,
+      sort: 'donations_desc',
       page: undefined,
       year: '2025',
     });
@@ -604,17 +605,86 @@ describe('lobbying directories', () => {
     const first = [...host.querySelectorAll('a')].find((a) => a.textContent === copy.firstPage)!;
     expect(new URL(first.href).searchParams.get('q')).toBe('Assn');
   });
-  it('sends a completed out-of-range directory to the not-found screen', () => {
-    state.lobbyists = success({ ...fixture.lobbyists_page_2, offset: 49950, lobbyists: [] });
+  it('offers a way back from a numbered page past the end without dropping valid filters', () => {
+    state.lobbyists = success({
+      ...fixture.lobbyists_page_2,
+      requested_year: 2025,
+      sort: 'donations_desc',
+      offset: 49950,
+      lobbyists: [],
+    });
     render(
       <LobbyingLobbyistsScreen
         navigation={navigation as never}
-        route={route('LobbyingLobbyists', { page: '1000' })}
+        route={route('LobbyingLobbyists', { page: '1000', year: '2025', sort: 'donations_desc' })}
       />,
     );
-    expect(navigation.replace).toHaveBeenCalledWith('NotFound', {
-      path: '/money/lobbying/lobbyists?page=1000',
+    expect(navigation.replace).not.toHaveBeenCalled();
+    const first = [...host.querySelectorAll('a')].find((a) => a.textContent === copy.firstPage)!;
+    expect(Object.fromEntries(new URL(first.href).searchParams)).toEqual({
+      year: '2025',
+      sort: 'donations_desc',
     });
+    act(() => first.click());
+    expect(navigation.setParams).toHaveBeenCalledWith({ page: undefined, year: '2025' });
+  });
+
+  it('uses documented totals on a fresh visit and leaves only that order out of the next link', () => {
+    state.lobbyists = success({ ...fixture.lobbyists_page_2, offset: 0, sort: 'documented' });
+    render(
+      <LobbyingLobbyistsScreen
+        navigation={navigation as never}
+        route={route('LobbyingLobbyists')}
+      />,
+    );
+    expect(menus()[1].textContent).toBe('Largest recorded');
+    expect(host.querySelector('a[aria-label="Next page"]')?.getAttribute('href')).toBe(
+      '/money/lobbying/lobbyists?page=2',
+    );
+    expect(words()).not.toContain('Open corrected link');
+  });
+
+  it('opens on documented totals and explains an unsupported year or order without losing a search', () => {
+    state.lobbyists = success({
+      ...fixture.lobbyists_page_2,
+      q: 'Einess',
+      sort: 'documented',
+      offset: 0,
+      donations: { state: 'reported', year: null, available_years: [2025], eligible_count: 1 },
+    });
+    render(
+      <LobbyingLobbyistsScreen
+        navigation={navigation as never}
+        route={route('LobbyingLobbyists', { q: 'Einess', year: '1999', sort: 'bogus' })}
+      />,
+    );
+    expect(menus().map((menu) => menu.textContent)).toEqual(['All years', 'Largest recorded']);
+    expect(words()).toContain('1999 is unavailable. Showing All years.');
+    expect(words()).toContain('That order is unavailable. Using Largest recorded.');
+    const corrected = [...host.querySelectorAll('a')].find(
+      (a) => a.textContent === 'Open corrected link',
+    )!;
+    expect(corrected.getAttribute('href')).toBe('/money/lobbying/lobbyists?q=Einess');
+    act(() => corrected.click());
+    expect(navigation.setParams).toHaveBeenCalledWith({ year: undefined, sort: undefined });
+  });
+
+  it('names a valid but absent report year without replacing it with newer spending', () => {
+    state.principals = success({
+      ...fixture.principals_page_2,
+      year: 2026,
+      years: [2025, 2024],
+      offset: 0,
+    });
+    render(
+      <LobbyingPrincipalsScreen
+        navigation={navigation as never}
+        route={route('LobbyingPrincipals', { year: '2026' })}
+      />,
+    );
+    expect(menus()[0].textContent).toBe('2026');
+    expect(words()).toContain('The published file has no spending reports for 2026.');
+    expect(words()).not.toContain('Showing All years.');
   });
 });
 
@@ -622,7 +692,7 @@ it('explains when no completed year supports an amount without printing a blank 
   state.lobbyists = success({
     ...fixture.lobbyists_page_2,
     requested_year: null,
-    sort: 'donations_desc',
+    sort: 'documented',
     donations: { state: 'reported', year: null, available_years: [], eligible_count: 0 },
   });
   render(
@@ -639,7 +709,7 @@ it('counts supported amounts against every match, not the visible page', () => {
   state.lobbyists = success({
     ...fixture.lobbyists_page_2,
     requested_year: null,
-    sort: 'donations_desc',
+    sort: 'documented',
     donations: { state: 'reported', year: 2025, available_years: [2025], eligible_count: 1 },
   });
   render(
@@ -649,9 +719,7 @@ it('counts supported amounts against every match, not the visible page', () => {
     />,
   );
   // 50 rows are on screen and the line still speaks for all 1,665 matches.
-  expect(words()).toContain(
-    '2025 campaign contribution amounts are available for 1 of the 1,665 lobbyists in these results',
-  );
+  expect(words()).toContain('2025 · Verified totals for 1 of 1,665 matches');
 });
 
 describe('the lobbyist results card', () => {
@@ -773,12 +841,14 @@ describe('the lobbyist results card', () => {
       },
     });
     render(screen({ sort: 'documented' }));
-    expect(menus()[1].textContent).toBe('Most documented');
-    expect(host.textContent).toContain('200 of 1,665 with amounts · 1 verified · 199 partial');
+    expect(menus()[1].textContent).toBe('Largest recorded');
+    expect(host.textContent).toContain(
+      '200 of 1,665 matches with amounts · 1 verified · 199 partial',
+    );
     pick(1, 'Most contributed');
     expect(navigation.setParams).toHaveBeenCalledWith({
       year: '2025',
-      sort: undefined,
+      sort: 'donations_desc',
       page: undefined,
     });
   });
@@ -876,7 +946,7 @@ describe('the lobbyist card’s drawn controls', () => {
   const screen = () => (
     <LobbyingLobbyistsScreen
       navigation={navigation as never}
-      route={route('LobbyingLobbyists', { year: '2025' })}
+      route={route('LobbyingLobbyists', { year: '2025', sort: 'donations_desc' })}
     />
   );
   it('draws its own closed box, and its own open list rather than the browser’s', () => {
@@ -908,7 +978,7 @@ describe('the lobbyist card’s drawn controls', () => {
       'Name A–Z',
       'Most contributed',
       'Least contributed',
-      'Most documented',
+      'Largest recorded',
     ]);
     // The chosen option carries 3 marks, so its state never rests on colour alone.
     const chosen = options[1];
@@ -949,7 +1019,7 @@ describe('the lobbyist card’s drawn controls', () => {
     press(1, 'ArrowDown');
     expect(
       document.getElementById(menus()[1].getAttribute('aria-activedescendant')!)?.textContent,
-    ).toBe('Most documented');
+    ).toBe('Largest recorded');
     press(1, 'Home');
     expect(
       document.getElementById(menus()[1].getAttribute('aria-activedescendant')!)?.textContent,
@@ -1087,9 +1157,9 @@ describe('the lobbyist card’s two record dates and its page jump', () => {
     expect(page.indexOf('Lobbyist registration list copied Sep 13, 2026')).toBeLessThan(
       page.indexOf('Search lobbyists by name'),
     );
-    const paragraph = page.indexOf('Most documented also includes partial amounts');
+    const paragraph = page.indexOf('Largest recorded includes partial subtotals');
     const contributionDate = page.indexOf('Campaign contribution file copied Sep 1, 2026');
-    const available = page.indexOf('campaign contribution amounts are available for');
+    const available = page.indexOf('Verified totals for');
     const control = page.indexOf('How these amounts are counted');
     expect(paragraph).toBeLessThan(contributionDate);
     expect(contributionDate).toBeLessThan(available);
@@ -1129,9 +1199,7 @@ describe('the lobbyist card’s two record dates and its page jump', () => {
       },
     });
     render(screen({ q: 'bakk' }));
-    expect(words()).toContain(
-      '2025 campaign contribution amounts are available for 0 of the 1 lobbyist in these results',
-    );
+    expect(words()).toContain('2025 · Verified totals for 0 of 1 match');
   });
 
   it('states no ratio when the name matched nothing, and keeps the explanation', () => {
@@ -1149,7 +1217,7 @@ describe('the lobbyist card’s two record dates and its page jump', () => {
       },
     });
     render(screen({ q: 'zzzzqq' }));
-    expect(words()).not.toContain('are available for 0 of the 0');
+    expect(words()).not.toContain('Verified totals for 0 of 0');
     expect(words()).not.toContain('Donation amounts are unavailable');
     expect(words()).toContain('Most contributed and Least contributed rank verified totals');
     expect(words()).toContain('No lobbyist is listed under that spelling in these records');
@@ -1257,7 +1325,7 @@ describe('stable lobbyist result replacement', () => {
     const screen = (year: string) => (
       <LobbyingLobbyistsScreen
         navigation={navigation as never}
-        route={route('LobbyingLobbyists', { year })}
+        route={route('LobbyingLobbyists', { year, sort: 'donations_desc' })}
       />
     );
     state.lobbyists = success(data);

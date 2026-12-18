@@ -101,14 +101,12 @@ describe('lobbyist directory donation wording', () => {
   });
 
   it('counts supported amounts against the whole match, singular and plural', () => {
-    expect(lobbyingEligibleAmountLine(1, 1, 2025)).toBe(
-      '2025 campaign contribution amounts are available for 1 of the 1 lobbyist in these results',
-    );
+    expect(lobbyingEligibleAmountLine(1, 1, 2025)).toBe('2025 · Verified totals for 1 of 1 match');
     expect(lobbyingEligibleAmountLine(136, 1665, 2024)).toBe(
-      '2024 campaign contribution amounts are available for 136 of the 1,665 lobbyists in these results',
+      '2024 · Verified totals for 136 of 1,665 matches',
     );
     expect(lobbyingEligibleAmountLine(0, 3, 2025)).toBe(
-      '2025 campaign contribution amounts are available for 0 of the 3 lobbyists in these results',
+      '2025 · Verified totals for 0 of 3 matches',
     );
   });
 

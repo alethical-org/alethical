@@ -11,9 +11,9 @@ const DESCRIPTIONS = {
   landing:
     'Registered lobbyists, the organisations they represent, and what those organisations report spending on lobbying in Minnesota, from the Campaign Finance and Public Disclosure Board.',
   principals:
-    'Every organisation registered as a lobbying principal in Minnesota, A to Z, each with the latest year it reported lobbying spending, from the Campaign Finance and Public Disclosure Board.',
+    'Find organisations listed in Minnesota registrations or spending reports. Compare reported lobbying spending by year or across all years using Campaign Finance and Public Disclosure Board records.',
   lobbyists:
-    'Browse Minnesota’s copied lobbyist registration list by name or recorded campaign donations for a completed year, from the Campaign Finance and Public Disclosure Board.',
+    'Compare Minnesota lobbyists’ recorded campaign donations across all years or one filing year. Partial amounts are marked. Figures come from the Minnesota Campaign Finance and Public Disclosure Board.',
   principal:
     'Lobbying spending reported by year, and the lobbyists registered to represent this organisation, from Minnesota’s Campaign Finance and Public Disclosure Board.',
   lobbyist:

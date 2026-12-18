@@ -152,6 +152,25 @@ const principal: LobbyingPrincipal = {
 };
 
 describe('LobbyingPrincipalScreen', () => {
+  it('explains an invalid spending year before presenting all years', () => {
+    reads.principal.mockReturnValue({
+      data: principal,
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    const page = render(
+      <LobbyingPrincipalScreen
+        route={{ params: { slug: 'american-express-company-2263', year: '1999' } } as never}
+        navigation={navigation() as never}
+      />,
+    );
+    expect(page.textContent).toContain('1999 is unavailable. Showing All years.');
+    expect(page.querySelector('[data-testid="spending-table"]')?.textContent).toBe(
+      '1 spending rows',
+    );
+  });
+
   it('resolves by trailing number, prints the record, and replaces an old name in the address', () => {
     reads.principal.mockReturnValue({
       data: principal,

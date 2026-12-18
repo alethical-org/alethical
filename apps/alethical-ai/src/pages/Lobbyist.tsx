@@ -473,11 +473,15 @@ type RankedProfile = Omit<LobbyingLobbyist, 'contributions' | 'principals'> & {
 
 function RankedDonations({
   profile,
+  activeYear,
+  updating,
   here,
   retry,
   pending,
 }: {
   profile: RankedProfile;
+  activeYear: number | null;
+  updating: boolean;
   here: string;
   retry: () => void;
   pending: boolean;
@@ -489,9 +493,11 @@ function RankedDonations({
   // The selected payment detail can have a different verification status.
   const lifetime = gifts.all_years ?? (profile.year == null ? gifts : undefined);
   const annuals = new Map(gifts.annual_summaries?.map((entry) => [entry.year, entry]));
-  const selectedAnnual = profile.year == null ? undefined : (annuals.get(profile.year) ?? gifts);
+  const waitingForYear = profile.year !== activeYear;
+  const selectedAnnual =
+    activeYear == null || waitingForYear ? undefined : (annuals.get(activeYear) ?? gifts);
   const years = new Set([...gifts.available_years, ...annuals.keys()]);
-  if (profile.year != null) years.add(profile.year);
+  if (activeYear != null) years.add(activeYear);
   const allLabel =
     profile.from_year && profile.through_year && profile.from_year !== profile.through_year
       ? `All years (${profile.from_year}–${profile.through_year})`
@@ -518,7 +524,7 @@ function RankedDonations({
       {lifetime && lifetime.contribution_status !== 'unavailable' && summary(allLabel, lifetime)}
       <div role="group" aria-label="Filing year" className="f-chips lbl-filing-years">
         {[null, ...[...years].sort((a, b) => b - a)].map((year) => {
-          const selected = year === profile.year;
+          const selected = year === activeYear;
           const annual = year == null ? undefined : annuals.get(year);
           return (
             <button
@@ -539,10 +545,12 @@ function RankedDonations({
       {selectedAnnual &&
         selectedAnnual.contribution_status !== 'unavailable' &&
         summary(String(profile.year), selectedAnnual)}
-      {profile.partial_year != null && (
+      {!waitingForYear && profile.partial_year != null && (
         <p className="f-scope">{profile.partial_year} partial · Reporting is still in progress</p>
       )}
-      {gifts.contribution_status === 'unavailable' ? (
+      {waitingForYear && updating ? (
+        <LoadingLine>{`Loading contributions for ${activeYear ?? 'all years'}…`}</LoadingLine>
+      ) : waitingForYear || gifts.contribution_status === 'unavailable' ? (
         <Refused onRetry={retry} retrying={pending}>
           {DONATIONS_FAILED}
         </Refused>
@@ -677,17 +685,35 @@ export function Lobbyist({ match }: { match: RouteMatch }) {
   const reg = recordNumber(match.params.id);
   const askedYear = location.searchParams.get('year') ?? '';
   const query = useProfileQuery(true);
-  const profile = useRead<RankedProfile>(
-    reg ? apiPath(['finance', 'research', 'lobbying', 'lobbyists', reg], query) : null,
-  );
+  const path = (year: string | number | null | undefined) =>
+    reg
+      ? apiPath(['finance', 'research', 'lobbying', 'lobbyists', reg], {
+          ...query,
+          year,
+        })
+      : null;
+  const requested = path(query.year);
+  const profile = useRead<RankedProfile>(requested, {
+    keepPrevious: true,
+    sharePending: true,
+  });
+  const current = profile.dataPath === requested;
+  // Keep the same registration and roster page during a year change. The read
+  // hook limits prior data to this account. Never reuse a different profile.
+  const samePage = profile.data && profile.dataPath === path(profile.data.year);
   // An earlier registration can have payments even when missing from the current roster.
   const archived =
-    profile.notFound || Boolean(profile.data && !profile.data.contributions?.recipients);
+    profile.notFound || Boolean(current && profile.data && !profile.data.contributions?.recipients);
   const history = useRead<LobbyingLobbyist>(
     reg && archived ? apiPath(['lobbying', 'lobbyists', reg]) : null,
   );
   const read = archived ? history : profile;
-  const ranked = !archived && profile.data?.registration_number === reg ? profile.data : null;
+  const ranked =
+    !archived &&
+    profile.data?.registration_number === reg &&
+    (current || (samePage && profile.data.contributions?.recipients))
+      ? profile.data
+      : null;
   const legacy = archived && history.data?.registration_number === reg ? history.data : null;
   const record = ranked ?? legacy;
   // A number on no copied list and in no contribution record is a record we do not have.
@@ -740,7 +766,9 @@ export function Lobbyist({ match }: { match: RouteMatch }) {
     <main id="main" className="f-page f-record-page">
       <div className="f-content">
         {back && <BackLink to={back.to} name={back.name} />}
-        {read.loading && !missing && <LoadingLine>{LOBBYING_RECORD_LOADING}</LoadingLine>}
+        {(read.loading || (read.updating && !ranked)) && !missing && (
+          <LoadingLine>{LOBBYING_RECORD_LOADING}</LoadingLine>
+        )}
         {missing && reg && location.searchParams.get('earlier') === '1' ? (
           <RegistrationHistory
             key={reg}
@@ -800,6 +828,8 @@ export function Lobbyist({ match }: { match: RouteMatch }) {
               {ranked && (
                 <RankedDonations
                   profile={ranked}
+                  activeYear={query.year ? Number(query.year) : null}
+                  updating={profile.updating}
                   here={here}
                   retry={profile.retry}
                   pending={profile.pending}

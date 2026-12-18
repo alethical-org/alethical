@@ -26,6 +26,7 @@ import {
 import type { PageSnapshot, SnapshotSection } from './pageSnapshot';
 import {
   LOBBYING_DEFAULT_DONATION_SORT,
+  lobbyingCoverageNotice,
   type LobbyingSummary,
   type LobbyingPrincipalsPage,
   type LobbyingLobbyistsPage,
@@ -137,6 +138,7 @@ export function lobbyingDirectorySnapshot(
   data: LobbyingPrincipalsPage | LobbyingLobbyistsPage,
   kind: 'principals' | 'lobbyists',
   page: number,
+  notice?: string | null,
 ): PageSnapshot {
   const rows = 'principals' in data ? data.principals : data.lobbyists;
   const total = data.total ?? 0;
@@ -144,6 +146,7 @@ export function lobbyingDirectorySnapshot(
   const period = 'principals' in data ? data.year : donations?.year;
   const defaultSort = kind === 'principals' ? 'name' : LOBBYING_DEFAULT_DONATION_SORT;
   const pages = directoryTotalPages(total, 50);
+  const beyondLastPage = page > pages && !rows.length;
   const path = `/money/lobbying/${kind}` as const;
   const pagePath = (target: number) => {
     const params = new URLSearchParams();
@@ -157,6 +160,12 @@ export function lobbyingDirectorySnapshot(
     ...base(directory[kind].title, directory.directoryLabel),
     body: [
       directory[kind].intro,
+      notice,
+      lobbyingCoverageNotice(
+        kind,
+        period,
+        'principals' in data ? data.years : donations?.available_years,
+      ),
       ...(kind === 'principals' ? [directory.principals.definition] : []),
       ...(kind === 'lobbyists'
         ? [lobbyingLobbyistDirectoryDate(data.copied_at, centralDateLabel)]
@@ -186,7 +195,11 @@ export function lobbyingDirectorySnapshot(
               : null,
           ]
         : []),
-      ...(rows.length ? [] : [directory[kind].empty, directory.noMatchWhy]),
+      ...(rows.length
+        ? []
+        : beyondLastPage
+          ? [directory.emptyPage]
+          : [directory[kind].empty, directory.noMatchWhy]),
     ].filter((line): line is string => Boolean(line)),
     sections: [
       {
@@ -256,7 +269,11 @@ export function lobbyingDirectorySnapshot(
             },
           ]
         : []),
-      ...(page > 1 ? [{ label: 'Previous', href: pagePath(page - 1) }] : []),
+      ...(beyondLastPage
+        ? [{ label: directory.firstPage, href: pagePath(1) }]
+        : page > 1
+          ? [{ label: 'Previous', href: pagePath(page - 1) }]
+          : []),
       ...(page < pages ? [{ label: 'Next', href: pagePath(page + 1) }] : []),
       lobbyingReturnLink,
     ],
