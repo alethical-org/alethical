@@ -516,11 +516,21 @@ the release page does no recovery work unless its main program file fails to loa
   browser-session storage cannot prove that guard, it does not reload. Missing API
   records, other assets, cross-origin scripts, and ordinary program errors never trigger
   this rule.
-- Each screen and both sign-in surfaces arrive in their own file, fetched by the app rather
-  than named in the HTML, so a failed one reaches `apps/frontend/src/lib/releaseReload.ts`
-  instead. It
-  reloads once on the same browser-session key, so the 2 rules together can never reload
-  a tab twice.
+- Vercel serves existing scripts before [rewrites](https://vercel.com/docs/project-configuration/vercel-json#rewrites).
+  Only a missing release script goes to `api/missing-release.ts` for a 404 with
+  `Cache-Control: no-store`. Check a missing filename and a real release file after
+  deployment. The real file must still allow a year of browser caching.
+- For a missing opening or first screen file, a browser can reuse a previously cached
+  404 even after reloading. Before the single reload, wait half a second and
+  fetch that file once from the same origin, bypassing the cached response.
+  Allow up to 3 seconds for this attempt. Never execute the fetched text.
+  Reload even if the file is gone so the new HTML can name its replacement.
+  Skip recovery once a working screen has drawn. Test with
+  `pnpm exec playwright test e2e/release-startup.spec.ts` in `apps/frontend`.
+- The app also handles a failed first screen download in
+  `apps/frontend/src/lib/releaseReload.ts`. A script error can reach both handlers.
+  They share the same browser-session key so a tab cannot reload twice. Once
+  a screen works, a failed later download never reloads it or discards input.
 
 The missing-file rule belongs in the static HTML because the app cannot recover from a
 file that failed before the app started, and in `releaseReload.ts` for the files the app
