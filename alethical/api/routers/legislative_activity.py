@@ -32,6 +32,7 @@ def recent_legislative_activity(
     ),
     limit: int = Query(25, ge=1, le=100),
     offset: int = Query(0, ge=0, le=2147483647),
+    version: str | None = Query(None, pattern=r"^[0-9a-f]{64}$"),
     db: Session = Depends(get_db),
 ):
     try:
@@ -39,15 +40,23 @@ def recent_legislative_activity(
     except ValueError as exc:
         raise problem_exception(422, "Invalid dates", str(exc)) from exc
     committee_finance.pin_to_one_view(db)
-    return {
-        "data": legislative_activity.read(
-            db,
-            start=start,
-            end=end,
-            chamber=chamber,
-            topic=topic,
-            committee=committee,
-            limit=limit,
-            offset=offset,
+    data = legislative_activity.read(
+        db,
+        start=start,
+        end=end,
+        chamber=chamber,
+        topic=topic,
+        committee=committee,
+        limit=limit,
+        offset=offset,
+    )
+    if (version is not None and version != data["source_version"]) or (
+        offset and not data["events"]
+    ):
+        raise problem_exception(
+            409,
+            "Conflict",
+            "These records changed. Reload the list.",
+            type_slug="records-changed",
         )
-    }
+    return {"data": data}

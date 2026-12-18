@@ -306,6 +306,69 @@ describe('People', () => {
     expect(text()).not.toContain('0 legislators');
   });
 
+  it('checks a returning tab before showing the current roster through promotion', async () => {
+    let status: 'scheduled' | 'pending' | 'promoted' = 'scheduled';
+    const clock = vi.spyOn(Date, 'now');
+    const now = Date.now();
+    try {
+      await render('/legislators', async (url) => {
+        if (url.includes('/legislator-rosters/incoming')) {
+          return json(
+            status === 'promoted'
+              ? null
+              : {
+                  session: '95-2027-regular',
+                  term_start: '2027-01-04',
+                  status,
+                  checked_on: '2026-12-17',
+                  source_url: 'https://www.lrl.mn.gov/legdb/',
+                  members: [
+                    {
+                      member_id: '1',
+                      name: 'Incoming Member',
+                      chamber: 'house',
+                      district_code: '01A',
+                      record_url: 'https://www.lrl.mn.gov/legdb/fulldetail?id=1',
+                    },
+                  ],
+                },
+          );
+        }
+        const { data } = await loaded(url).json();
+        return json(
+          status === 'promoted'
+            ? {
+                ...data,
+                version: 'bbbbbbbbbbbbbbbb',
+                rows: [{ ...ROWS[0], name: 'Promoted Member' }],
+                total: 1,
+                has_more: false,
+              }
+            : data,
+        );
+      });
+      expect(text()).toContain(ROWS[0].name);
+
+      status = 'pending';
+      clock.mockReturnValue(now + 6 * 60_000);
+      await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+      await settle();
+      expect(text()).toContain(
+        'The new term has begun. The current roster is pending verification.',
+      );
+      expect(text()).not.toContain(ROWS[0].name);
+
+      status = 'promoted';
+      await act(async () => window.dispatchEvent(new Event('online')));
+      await settle();
+      expect(text()).toContain('Promoted Member');
+      expect(text()).not.toContain(ROWS[0].name);
+      expect(text()).not.toContain('Incoming Legislators');
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('hides the incoming entry after the official roster becomes current', async () => {
     await render('/legislators', (url) =>
       url.includes('/legislator-rosters/incoming') ? json(null) : loaded(url),

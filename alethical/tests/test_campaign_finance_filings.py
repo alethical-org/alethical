@@ -940,6 +940,19 @@ def test_an_amendment_list_that_is_there_and_unreadable_is_an_error(board) -> No
     assert any("cannot read" in error for error in errors)
 
 
+@pytest.mark.parametrize("amendments", [["0", "unreadable"], ["0", "-1"], ["0", True]])
+def test_a_partly_unreadable_amendment_list_does_not_select_an_old_report(
+    board, amendments
+) -> None:
+    payload = board.catalogue_payload("11880", (2024, 2025))
+    for row in payload["data"]["pdfs"].values():
+        row["amendments"] = amendments
+
+    reports, errors = filings.parse_catalogue_payload(payload, "11880")
+    assert not reports
+    assert errors and all("amendment list" in error for error in errors)
+
+
 def test_a_catalogue_row_for_a_different_filer_is_refused(board) -> None:
     payload = board.catalogue_payload("11880", (2024, 2025))
     next(iter(payload["data"]["pdfs"].values()))["RegisteredEntityID"] = "99999"
@@ -2403,8 +2416,11 @@ def test_publishing_a_stored_hash_needs_a_decision_and_waives_only_named_checks(
     assert named.published
 
 
+@pytest.mark.parametrize(
+    "changed_field", ["effective_amendment_index", "special_election"]
+)
 def test_a_report_documents_filed_date_survives_the_next_refresh_unless_its_version_changed(
-    db, board, store
+    db, board, store, changed_field
 ) -> None:
     """The filing date is read off the report document by a separate pass and is a
     fact about that document, so the next snapshot keeps it for the same document
@@ -2438,10 +2454,12 @@ def test_a_report_documents_filed_date_survives_the_next_refresh_unless_its_vers
     }
     assert after[kept_key].filed_date == date(2026, 7, 24)
     assert after[changed_key].filed_date == date(2026, 4, 14)
-    # A different effective version of the same report is a different document.
-    after[changed_key].effective_amendment_index = (
-        after[changed_key].effective_amendment_index or 0
-    ) + 1
+    # Different versions and special-election editions are different documents.
+    row = after[changed_key]
+    if changed_field == "special_election":
+        row.special_election = not row.special_election
+    else:
+        row.effective_amendment_index = (row.effective_amendment_index or 0) + 1
     db.commit()
     board.amount_overrides[("11880", 2025)] = {"Individuals contributions": "$2.00"}
     third = refresh(db, board, store)

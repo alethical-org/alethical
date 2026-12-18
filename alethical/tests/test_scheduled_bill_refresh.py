@@ -583,6 +583,9 @@ def test_preopening_inventory_cannot_lose_bills_or_accept_a_different_session(
                 status_xml_uri=(
                     f"https://api.revisor.mn.gov/bills/v1/94/2025/0/{file_type}/1/"
                 ),
+                latest_text_html_uri=(
+                    f"https://www.revisor.mn.gov/bills/94/2025/0/{file_type}/1/versions/latest/"
+                ),
             )
         ]
 
@@ -645,11 +648,11 @@ def test_preopening_inventory_cannot_lose_bills_or_accept_a_different_session(
     assert check(early) == scheduled.CONTINUE
     assert received == [record]
     assert state["pending_votes"] == [record.bill_key]
-    assert controls_called == ["House", "Senate", "House", "Senate"]
+    assert controls_called == ["House", "Senate", "House", "Senate", "Senate"]
 
 
 @pytest.mark.parametrize(
-    "failure", ["empty", "wrong session", "duplicate", "unreadable"]
+    "failure", ["empty", "wrong session", "wrong text", "duplicate", "unreadable"]
 )
 def test_empty_preopening_inventory_needs_both_known_bill_checks(monkeypatch, failure):
     from dataclasses import replace
@@ -666,6 +669,7 @@ def test_empty_preopening_inventory_needs_both_known_bill_checks(monkeypatch, fa
             chamber=chamber,
             file_type=file_type,
             status_xml_uri=f"https://api.revisor.mn.gov/bills/v1/94/2025/0/{file_type}/1/",
+            latest_text_html_uri=f"https://www.revisor.mn.gov/bills/94/2025/0/{file_type}/1/versions/latest/",
         )
         if chamber == "House":
             return [record]
@@ -676,6 +680,15 @@ def test_empty_preopening_inventory_needs_both_known_bill_checks(monkeypatch, fa
                 replace(
                     record,
                     status_xml_uri="https://api.revisor.mn.gov/bills/v1/94/2025/1/SF/1/",
+                )
+            ]
+        if failure == "wrong text":
+            return [
+                replace(
+                    record,
+                    latest_text_html_uri=record.latest_text_html_uri.replace(
+                        "/SF/1/", "/SF/2/"
+                    ),
                 )
             ]
         return [] if failure == "empty" else [record, record]
@@ -699,3 +712,51 @@ def test_empty_preopening_inventory_needs_both_known_bill_checks(monkeypatch, fa
     assert "94-2025-SF1" in report["stages"][0]["failed_checks"][0]
     assert checks == [("House", "1-1", "0942025"), ("Senate", "1-1", "0942025")]
     assert not writes
+
+
+@pytest.mark.parametrize("empty_chamber", ["House", "Senate"])
+def test_preopening_inventory_checks_an_empty_chamber_before_saving(
+    monkeypatch, empty_chamber
+):
+    from dataclasses import replace
+
+    _, writes = setup(monkeypatch, 0)
+    present = "Senate" if empty_chamber == "House" else "House"
+    file_type = "SF" if present == "Senate" else "HF"
+    record = replace(
+        item(1),
+        chamber=present,
+        file_type=file_type,
+        session_code="0952027",
+        status_xml_uri=f"https://api.revisor.mn.gov/bills/v1/95/2027/0/{file_type}/1/",
+        latest_text_html_uri=f"https://www.revisor.mn.gov/bills/95/2027/0/{file_type}/1/versions/latest/",
+    )
+    monkeypatch.setattr(
+        scheduled, "discover_complete_session_bills", lambda *_a, **_kw: [record]
+    )
+    refresh = Mock(return_value={"failed": []})
+    monkeypatch.setattr(scheduled, "refresh_bills", refresh)
+    control = Mock(return_value=[])
+    monkeypatch.setattr(scheduled, "discover_bill_range", control)
+    report = {}
+
+    def check():
+        return scheduled.run_chunk(
+            Mock(),
+            name="bills-0952027",
+            token="owned",
+            target="local",
+            session_code="0952027",
+            now=datetime(2027, 1, 11, tzinfo=UTC),
+            report=report,
+        )
+
+    assert check() == 1
+    assert control.call_args.kwargs == {
+        "chamber": empty_chamber,
+        "bill_range": "1-1",
+        "session_code": "0942025",
+    }
+    assert report["status"] == "failed"
+    assert not writes
+    refresh.assert_not_called()

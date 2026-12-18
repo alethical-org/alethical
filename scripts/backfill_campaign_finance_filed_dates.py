@@ -116,24 +116,39 @@ SELECT r.registration_number,
  ORDER BY r.filing_year DESC, r.registration_number, r.row_number
 """
 
-# The free pass. Same report version in another snapshot, already dated. Keyed on every
-# field that identifies the version, so a date can never move between 2 different
-# reports; ``special_election`` is in the key because a candidate in a special election
-# files a whole second series under the same year and report type (§9.5).
-_CARRY_FORWARD_SQL = """
-UPDATE cf_filing_report AS target
-   SET filed_date = source.filed_date
-  FROM cf_filing_report AS source
- WHERE target.snapshot_id = :snapshot_id
-   AND target.filed_date IS NULL
-   AND source.snapshot_id <> target.snapshot_id
-   AND source.filed_date IS NOT NULL
-   AND source.registration_number = target.registration_number
-   AND source.filing_year = target.filing_year
-   AND source.report_type = target.report_type
-   AND source.special_election = target.special_election
-   AND source.effective_amendment_index = target.effective_amendment_index
+# Reuse a receipt only for the same report edition. Conflicting dates in earlier
+# copies leave the report eligible for a fresh read of the Board's document.
+_AGREED_DATES_SQL = """
+WITH agreed_dates AS (
+    SELECT target.row_number, min(source.filed_date) AS filed_date
+      FROM cf_filing_report AS target
+      JOIN cf_filing_report AS source
+        ON source.snapshot_id <> target.snapshot_id
+       AND source.registration_number = target.registration_number
+       AND source.filing_year = target.filing_year
+       AND source.report_type = target.report_type
+       AND source.report_name IS NOT DISTINCT FROM target.report_name
+       AND source.cut_off_date IS NOT DISTINCT FROM target.cut_off_date
+       AND source.special_election = target.special_election
+       AND source.effective_amendment_index = target.effective_amendment_index
+     WHERE target.snapshot_id = :snapshot_id
+       AND target.filed_date IS NULL
+       AND source.filed_date IS NOT NULL
+     GROUP BY target.row_number
+    HAVING count(DISTINCT source.filed_date) = 1
+)
 """
+_CARRY_FORWARD_SQL = (
+    _AGREED_DATES_SQL
+    + """
+UPDATE cf_filing_report AS target
+   SET filed_date = agreed_dates.filed_date
+  FROM agreed_dates
+ WHERE target.snapshot_id = :snapshot_id
+   AND target.row_number = agreed_dates.row_number
+   AND target.filed_date IS NULL
+"""
+)
 
 
 @dataclass
@@ -313,19 +328,7 @@ def describe(db: Session, *, year_from: int, limit: int | None) -> None:
         print("refused: no filings snapshot is loaded, so there is nothing to date.")
         return
     would_carry = db.execute(
-        text(
-            "SELECT count(*) FROM cf_filing_report target "
-            "WHERE target.snapshot_id = :snapshot_id AND target.filed_date IS NULL "
-            "AND EXISTS (SELECT 1 FROM cf_filing_report source "
-            "  WHERE source.snapshot_id <> target.snapshot_id "
-            "    AND source.filed_date IS NOT NULL "
-            "    AND source.registration_number = target.registration_number "
-            "    AND source.filing_year = target.filing_year "
-            "    AND source.report_type = target.report_type "
-            "    AND source.special_election = target.special_election "
-            "    AND source.effective_amendment_index = "
-            "        target.effective_amendment_index)"
-        ),
+        text(_AGREED_DATES_SQL + "SELECT count(*) FROM agreed_dates"),
         {"snapshot_id": snapshot.id},
     ).scalar()
     already = db.execute(

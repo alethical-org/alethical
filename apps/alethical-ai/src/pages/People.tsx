@@ -2,7 +2,7 @@ import { DirectorySaveSearch } from '../workspace/SaveSearch';
 import { ResearchFilterPanel } from '../investigation/ResearchFilterPanel';
 import { ResearchAreaHeader } from '../investigation/ResearchAreaHeader';
 import { RECORDS_CHANGED, useVersionedRead } from '../api/versionedRead';
-import { useEffect, useRef, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { currentChamber, legislatorDistrictLine } from '@alethical/shared/legislatorProfile';
 import { apiPath, useRead } from '../api/read';
 import {
@@ -263,9 +263,30 @@ export function People({
         : '';
   const incomingSelected =
     directoryType === 'legislators' && location.searchParams.get('roster') === 'incoming';
+  const isLegislatorDirectory = directoryType === 'legislators';
+  const [rosterRefresh, setRosterRefresh] = useState(0);
+  useEffect(() => {
+    if (!isLegislatorDirectory) return;
+    let checkedAt = Date.now();
+    const refresh = () => {
+      checkedAt = Date.now();
+      setRosterRefresh((revision) => revision + 1);
+    };
+    const onReturn = () => {
+      if (document.visibilityState === 'visible' && Date.now() - checkedAt >= 5 * 60_000) {
+        refresh();
+      }
+    };
+    document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('online', refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', onReturn);
+      window.removeEventListener('online', refresh);
+    };
+  }, [isLegislatorDirectory]);
   const incoming = useRead<IncomingLegislatorRoster | null>(
-    directoryType === 'legislators' ? apiPath(['legislator-rosters', 'incoming']) : null,
-    { acceptData: readableIncomingRoster },
+    isLegislatorDirectory ? apiPath(['legislator-rosters', 'incoming']) : null,
+    { acceptData: readableIncomingRoster, revision: rosterRefresh },
   );
   const type = directoryType || (TYPES.some((t) => t.value === state.type) ? state.type : 'all');
   const page = Math.max(1, Math.trunc(Number(state.page) || 1)),
@@ -328,7 +349,7 @@ export function People({
           limit: PAGE_SIZE,
           offset: (page - 1) * PAGE_SIZE,
         }),
-    { page, onRestart: () => setState({ page: '1' }) },
+    { page, onRestart: () => setState({ page: '1' }), refresh: rosterRefresh },
   );
   // Keep previous matches for the same roster while a search updates, never
   // under another service heading (e.g. Serving rows under Past).

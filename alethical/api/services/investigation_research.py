@@ -764,13 +764,26 @@ def _filing_source(db):
     snapshot = m.CampaignFinanceFilingSnapshot
     r = m.CampaignFinanceFilingReport
     f = m.CampaignFinanceFiler
-    # A receipt can move a report between pages without changing snapshot_id.
-    # Mix each date with its row number so swapping 2 dates changes the token.
     live = select(current.snapshot_id).where(current.id.is_(True)).scalar_subquery()
-    registrations = select(f.registration_number).where(f.snapshot_id == live)
+    filed = r.effective_amendment_index.is_not(None)
+    # Bind paging to the rows and fields that are actually visible. The count
+    # alone cannot detect one report replacing another or a receipt changing.
     revision = func.bit_xor(
-        func.hashint8extended(r.row_number, r.filed_date - date(2000, 1, 1))
-    )
+        func.hash_record_extended(
+            func.ROW(
+                r.row_number,
+                r.registration_number,
+                r.report_name,
+                r.filing_year,
+                r.cut_off_date,
+                r.filed_date,
+                r.effective_amendment_index,
+                f.name,
+                f.captured_at,
+            ),
+            0,
+        )
+    ).filter(filed)
     row = db.execute(
         select(
             snapshot.id,
@@ -781,12 +794,19 @@ def _filing_source(db):
             .label("held"),
             func.count(r.effective_amendment_index).label("filed"),
             func.count(r.effective_amendment_index)
-            .filter(r.registration_number.not_in(registrations))
+            .filter(f.registration_number.is_(None))
             .label("orphaned"),
             revision.label("revision"),
         )
         .select_from(snapshot)
         .outerjoin(r, r.snapshot_id == snapshot.id)
+        .outerjoin(
+            f,
+            and_(
+                f.snapshot_id == r.snapshot_id,
+                f.registration_number == r.registration_number,
+            ),
+        )
         .where(snapshot.id == live)
         .group_by(snapshot.id)
     ).one_or_none()

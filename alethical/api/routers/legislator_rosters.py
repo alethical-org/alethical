@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from alethical.api.services import finance_versions
 from alethical.api.services.finance_people import directory, read_time
 from alethical.db.models import Jurisdiction, LegislativeSession, SessionType
 from alethical.db.session import get_db
@@ -67,10 +68,19 @@ def past_roster(
     q: str = Query("", max_length=200, pattern=r"^[^\x00]*$"),
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    version: str | None = Query(None, pattern=r"^[0-9a-f]{16}$"),
     db: Session = Depends(get_db),
 ) -> dict:
+    now = read_time()
+    token = finance_versions.check(
+        db,
+        version,
+        "roster",
+        on_date=now.astimezone(ZoneInfo("America/Chicago")).date(),
+    )
     members = directory(
         db,
+        now=now,
         type="legislators",
         service="former",
         query=q,
@@ -81,6 +91,7 @@ def past_roster(
     response.headers["Cache-Control"] = "no-store"
     return {
         "data": {
+            "version": token,
             "members": [
                 {
                     "id": row["id"],

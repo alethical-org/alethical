@@ -112,7 +112,7 @@ test('a district survives switching rosters, including a link opened before sear
     }),
   );
   await page.route('**/api/v1/legislator-rosters/past?**', (route) =>
-    route.fulfill({ json: { data: { members: [], total: 0 } } }),
+    route.fulfill({ json: { data: { version: 'aaaaaaaaaaaaaaaa', members: [], total: 0 } } }),
   );
   await page.goto('/legislators?roster=incoming');
   const input = page.getByPlaceholder('Search by name or district');
@@ -142,6 +142,88 @@ test('a district survives switching rosters, including a link opened before sear
   await expect(input).toHaveValue('Member, Incoming');
 });
 
+test('Past paging restarts after a corrected service record changes the result list', async ({
+  page,
+}) => {
+  const former = Array.from({ length: 21 }, (_, index) => ({
+    id: String(index),
+    slug: `former-member-${index}`,
+    name: `Former Member ${String(index).padStart(2, '0')}`,
+    chamber: 'senate',
+    district: '06',
+    end_date: '2025-06-01',
+  }));
+  let revised = false;
+  let rejectedVersion: string | null = null;
+  let failRestart = true;
+  let finishRestart!: () => void;
+  const restartReady = new Promise<void>((resolve) => {
+    finishRestart = resolve;
+  });
+  // All roster responses in this scenario come from the controlled fixture.
+  await page.route('**/api/v1/legislator-rosters/incoming', (route) =>
+    route.fulfill({ json: { data: null } }),
+  );
+  await page.route('**/api/v1/legislator-rosters/past?**', async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const offset = Number(params.get('offset'));
+    const version = revised ? 'bbbbbbbbbbbbbbbb' : 'aaaaaaaaaaaaaaaa';
+    const pin = params.get('version');
+    if (pin && pin !== version) {
+      rejectedVersion = pin;
+      return route.fulfill({
+        status: 409,
+        headers: { 'access-control-allow-origin': '*' },
+        json: { type: 'https://alethical.com/problems/records-changed', detail: 'Records changed' },
+      });
+    }
+    if (revised && failRestart && offset === 0) {
+      await restartReady;
+      return route.fulfill({ status: 503, json: {} });
+    }
+    const members = revised
+      ? [
+          { ...former[0], id: 'extra', slug: 'new-former-member', name: 'New Former Member' },
+          ...former.slice(1),
+        ]
+      : former;
+    return route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: {
+        data: { version, total: members.length, members: members.slice(offset, offset + 20) },
+      },
+    });
+  });
+  await page.goto('/legislators?roster=past&q=06');
+  const earlier = page.getByRole('link', { name: 'Former Member 00', exact: true });
+  await expect(earlier).toBeVisible();
+  revised = true;
+  const next = page.getByRole('button', { name: 'Next page' });
+  await next.focus();
+  await next.press('Enter');
+  await expect(page.getByText('These records changed. Reload the list.')).toBeVisible();
+  expect(rejectedVersion).toBe('aaaaaaaaaaaaaaaa');
+  await expect(earlier).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Former Member 20', exact: true })).toHaveCount(0);
+  const reload = page.getByRole('button', { name: 'Reload list' });
+  await reload.focus();
+  await reload.press('Enter');
+  await expect(page.getByText('Loading legislators…')).toBeVisible();
+  await expect(earlier).toHaveCount(0);
+  finishRestart();
+  await expect(page.getByText('Couldn’t load legislators')).toBeVisible();
+  await expect(earlier).toHaveCount(0);
+  await expect(page.getByText('No legislators match your search')).toHaveCount(0);
+  failRestart = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('link', { name: 'New Former Member', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/roster=past/);
+  await expect(page).toHaveURL(/[?&]q=06(?:&|$)/);
+  await expect(page).not.toHaveURL(/[?&]page=2/);
+  await page.getByRole('button', { name: /Next page/ }).click();
+  await expect(page.getByRole('link', { name: 'Former Member 20', exact: true })).toBeVisible();
+});
+
 test('a failed roster lookup offers retry and keeps earlier Past matches clearly labelled', async ({
   page,
 }) => {
@@ -162,7 +244,9 @@ test('a failed roster lookup offers retry and keeps earlier Past matches clearly
             end_date: '2025-06-01',
           },
         ];
-    return route.fulfill({ json: { data: { members, total: members.length } } });
+    return route.fulfill({
+      json: { data: { version: 'aaaaaaaaaaaaaaaa', members, total: members.length } },
+    });
   });
   await page.goto('/legislators?roster=past');
   const earlier = page.getByRole('link', { name: 'Former Member' });
@@ -215,7 +299,7 @@ test('an offline roster lookup resumes on reconnect without losing the district'
     route.fulfill({ json: { data: null } }),
   );
   await page.route('**/api/v1/legislator-rosters/past?**', (route) =>
-    route.fulfill({ json: { data: { members: [], total: 0 } } }),
+    route.fulfill({ json: { data: { version: 'aaaaaaaaaaaaaaaa', members: [], total: 0 } } }),
   );
   await page.goto('/legislators?roster=incoming&q=26A');
   await expect(
@@ -262,7 +346,7 @@ test('a roster lookup from the second page resets to page one without opening No
 test('a damaged Past roster offers retry instead of rendering invalid rows', async ({ page }) => {
   let row: unknown = null;
   await page.route('**/api/v1/legislator-rosters/past?**', (route) =>
-    route.fulfill({ json: { data: { total: 1, members: [row] } } }),
+    route.fulfill({ json: { data: { version: 'aaaaaaaaaaaaaaaa', total: 1, members: [row] } } }),
   );
   await page.goto('/legislators?roster=past');
   const retry = page.getByRole('button', { name: 'Try again' });
@@ -300,7 +384,9 @@ test('Past links preserve accented letters and combining marks while rejecting p
       start_date: null,
       end_date: '2025-05-05',
     }));
-    return route.fulfill({ json: { data: { members, total: members.length } } });
+    return route.fulfill({
+      json: { data: { version: 'aaaaaaaaaaaaaaaa', members, total: members.length } },
+    });
   });
   await page.route('**/api/v1/legislators/**', (route) => route.fulfill({ status: 404, json: {} }));
   await page.goto('/legislators?roster=past');

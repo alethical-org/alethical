@@ -46,6 +46,16 @@ def _digest(table: str, order: str) -> str:
     )
 
 
+# The public Past roster reads only legislative records. Keep unrelated
+# candidate and identity changes out of its version and its query cost.
+_ROSTER_TABLES = (
+    "legislator",
+    "legislator_service_period",
+    "legislative_session",
+    "chamber",
+    "district",
+)
+
 MARKS = {
     # Summary writers share PUBLISH_LOCK_KEY and replace rows, never update them
     # in place. A same-release metadata rebuild therefore gets newer row IDs.
@@ -104,15 +114,14 @@ MARKS = {
         ]
     )
     + ")",
+    "roster": "jsonb_build_array("
+    + ", ".join(_digest(table, "r.id") for table in _ROSTER_TABLES)
+    + ")",
     "people": "jsonb_build_array("
     + ", ".join(
         _digest(table, "r.id")
         for table in [
-            "legislator",
-            "legislator_service_period",
-            "legislative_session",
-            "chamber",
-            "district",
+            *_ROSTER_TABLES,
             "candidate_record",
             "public_person",
             "person_service_record",

@@ -102,6 +102,43 @@ def test_past_roster_returns_only_public_fields_for_dated_departures(
     }
 
 
+def test_past_pages_refuse_a_version_from_before_a_departure(finance_api, finance_db):
+    finance_api.headers.pop("Authorization")
+    for slug in ("02-paging-member", "03-paging-member"):
+        member = service_member(finance_db, slug)
+        member.service_periods[0].end_date = date(2025, 6, 1)
+    finance_db.flush()
+    params = {"q": "paging-member", "limit": 1}
+    first = finance_api.get(f"{BASE}/past", params=params).json()["data"]
+    assert first["members"][0]["slug"] == "02-paging-member"
+    # A public roster must not disclose or react to unrelated person updates.
+    finance_db.add(m.PublicPerson(name="Unrelated Person", identity_evidence={}))
+    finance_db.flush()
+    assert (
+        finance_api.get(f"{BASE}/past", params=params).json()["data"]["version"]
+        == first["version"]
+    )
+    assert (
+        finance_api.get(
+            f"{BASE}/past", params={**params, "offset": 1, "version": first["version"]}
+        ).json()["data"]["members"][0]["slug"]
+        == "03-paging-member"
+    )
+
+    member = service_member(finance_db, "01-paging-member")
+    member.service_periods[0].end_date = date(2025, 6, 1)
+    finance_db.flush()
+
+    stale = finance_api.get(
+        f"{BASE}/past", params={**params, "offset": 1, "version": first["version"]}
+    )
+    assert stale.status_code == 409
+    assert stale.json()["type"].endswith("/records-changed")
+    fresh = finance_api.get(f"{BASE}/past", params=params).json()["data"]
+    assert fresh["version"] != first["version"]
+    assert fresh["members"][0]["slug"] == "01-paging-member"
+
+
 def test_past_search_matches_exact_seat_before_paging(finance_api, finance_db):
     finance_api.headers.pop("Authorization")
     chamber = finance_db.scalar(

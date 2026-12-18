@@ -313,7 +313,9 @@ def test_signed_in_feed_pages_real_hearings_and_bill_actions(finance_api, financ
         "limit": 1,
     }
     first = client.get(endpoint, params=picked).json()["data"]
-    second = client.get(endpoint, params={**picked, "offset": 1}).json()["data"]
+    next_page = {**picked, "offset": 1, "version": first["source_version"]}
+    second = client.get(endpoint, params=next_page).json()["data"]
+    assert second["source_version"] == first["source_version"]
     assert first["has_more"] is True
     assert first["events"][0]["kind"] == "committee_hearing"
     assert "hjvid/94/" in first["events"][0]["source_url"]
@@ -322,6 +324,13 @@ def test_signed_in_feed_pages_real_hearings_and_bill_actions(finance_api, financ
         "https://www.revisor.mn.gov/bills/94/2026/0/HF/3826/"
     )
     assert second["has_more"] is False
+    bill.short_title = "Corrected short label"
+    db.flush()
+    assert client.get(endpoint, params=next_page).status_code == 409
+    fresh = client.get(endpoint, params=picked).json()["data"]
+    assert fresh["source_version"] != first["source_version"]
+    assert fresh["events"][0]["bill_label"] == bill.short_title
+    assert client.get(endpoint, params={**picked, "offset": 25}).status_code == 409
     assert (
         client.get(endpoint, params={**picked, "topic": "Education"}).json()["data"][
             "events"

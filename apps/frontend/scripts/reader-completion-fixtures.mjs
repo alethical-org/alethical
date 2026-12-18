@@ -28,7 +28,10 @@ export async function readerFixtures(options = {}) {
     [`/api/v1/bills/${bill.id}`, { data: billRow }],
     [`/api/v1/bills/${bill.id}/votes`, page([])],
     ['/api/v1/legislator-rosters/incoming', { data: { ...incoming, status: 'scheduled' } }],
-    ['/api/v1/legislator-rosters/past', { data: { members: [], total: 0 } }],
+    [
+      '/api/v1/legislator-rosters/past',
+      { data: { version: 'aaaaaaaaaaaaaaaa', members: [], total: 0 } },
+    ],
     ['/api/v1/legislators', page([legislator])],
     [`/api/v1/legislators/${legislator.slug}`, { data: legislator }],
     [`/api/v1/legislators/${legislator.id}`, { data: legislator }],

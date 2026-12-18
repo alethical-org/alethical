@@ -32,6 +32,7 @@ type Activity = {
   source_url: string;
 };
 type Feed = {
+  source_version?: string;
   start_date: string;
   end_date: string;
   events: Activity[];
@@ -44,7 +45,16 @@ type Feed = {
 
 const filters = { chamber: '', topic: '', committee: '' };
 const REFRESH_AFTER_MS = 60_000;
-const defaults = { ...filters, when: 'today', start: '', end: '', offset: '' };
+const defaults = {
+  ...filters,
+  when: 'today',
+  start: '',
+  end: '',
+  offset: '',
+  version: '',
+};
+// A restart also retires cached pages when returning from a bill.
+let activityRevision = 0;
 const chambers = [
   { id: 'house', name: 'House' },
   { id: 'senate', name: 'Senate' },
@@ -232,6 +242,7 @@ function Panel({
 export function RecentActivity() {
   const location = useLocation();
   const [state, set] = useAddressState(defaults);
+  const [revision, setRevision] = useState(activityRevision);
   const [panel, open] = useState('');
   const [start, changeStart] = useState('');
   const [end, changeEnd] = useState('');
@@ -249,10 +260,10 @@ export function RecentActivity() {
   const results = useRef<HTMLDivElement>(null);
   const custom = state.when === 'custom';
   const lastDay = useRef(today);
-  const restartDay = !custom && lastDay.current !== today && Boolean(state.offset);
+  const restartDay = !custom && lastDay.current !== today && Boolean(state.offset || state.version);
   useLayoutEffect(() => {
     lastDay.current = today;
-    if (restartDay) set({ offset: '' });
+    if (restartDay) set({ offset: '', version: '' });
   }, [restartDay, set, today]);
   const path = apiPath(['finance', 'research', 'legislative-activity'], {
     period: state.when,
@@ -262,11 +273,12 @@ export function RecentActivity() {
     topic: state.topic,
     committee: state.committee,
     offset: restartDay ? '' : state.offset,
+    version: restartDay ? '' : state.version,
     limit: 25,
   });
   const read = useRead<Feed>(path, {
     keepPrevious: true,
-    revision: custom ? '' : today,
+    revision: (custom ? '' : today) + ':' + revision,
   });
   const { retry } = read;
   useEffect(() => {
@@ -285,7 +297,14 @@ export function RecentActivity() {
   }, [custom, retry, today]);
   const data = read.data;
   const failed = read.failed || read.notFound;
-  const retained = read.updating || failed;
+  const retained = read.updating || read.pending || failed;
+  // A network failure may retain labelled rows. A known source change
+  // invalidates those rows even if the restart itself fails.
+  const invalidated = useRef<Feed | null>(null);
+  useLayoutEffect(() => {
+    if (read.changed) invalidated.current = data;
+    else if (!retained && data) invalidated.current = null;
+  }, [data, read.changed, retained]);
   const position = location.pathname + location.search;
   const lastPosition = useRef(position);
   useLayoutEffect(() => {
@@ -329,12 +348,20 @@ export function RecentActivity() {
       return { key, text: name ? label + ' · ' + name : label };
     });
   function update(values: Partial<typeof defaults>) {
-    set({ ...values, offset: '' });
+    set({ ...values, offset: '', version: '' });
+  }
+  function restart() {
+    setRevision(++activityRevision);
+    update({});
+    results.current?.focus();
   }
   function pageBy(delta: number) {
     if (!data || retained) return;
     const offset = Math.max(0, data.offset + delta * data.limit);
-    set({ offset: offset ? String(offset) : '' });
+    set({
+      offset: offset ? String(offset) : '',
+      version: data.source_version ?? '',
+    });
     results.current?.focus();
     results.current?.scrollIntoView({ block: 'start' });
   }
@@ -359,7 +386,7 @@ export function RecentActivity() {
                 onClick={() => {
                   if (name !== 'Custom') {
                     const when = name.toLowerCase();
-                    if (when === state.when && !state.offset) {
+                    if (when === state.when && !state.offset && !state.version) {
                       if (!read.pending) retry();
                     } else {
                       update({ when, start: '', end: '' });
@@ -514,11 +541,11 @@ export function RecentActivity() {
             <LoadingLine>Updating results…</LoadingLine>
           )}
           {failed && (
-            <>
-              <Refused onRetry={read.retry}>Couldn’t load the records</Refused>
-            </>
+            <Refused onRetry={read.changed ? restart : read.retry}>
+              <span>{read.changed ? 'The source changed' : 'Couldn’t load the records'}</span>
+            </Refused>
           )}
-          {data && (
+          {data && !read.changed && (!retained || data !== invalidated.current) && (
             <div aria-busy={read.updating || read.pending}>
               {retained && data.events.length > 0 && (
                 <p>

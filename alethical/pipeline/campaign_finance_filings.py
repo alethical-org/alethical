@@ -627,9 +627,8 @@ def parse_catalogue_payload(
         served_amendments = raw.get("amendments")
         amendments = _amendment_indexes(served_amendments)
         if served_amendments is not None and not amendments:
-            # A null list is ordinary on an old report; a list that is there and holds
-            # nothing readable is a change in what the Board serves, and reading it as
-            # "no amendments" would silently pick the wrong version of a report.
+            # A null list is ordinary on an old report. A supplied list must be
+            # readable in full or a discarded entry could be the latest version.
             errors.append(
                 f"{registration_number}'s {year} {raw.get('ReportType')} report serves "
                 f"an amendment list this design cannot read: {served_amendments!r}"
@@ -658,8 +657,9 @@ def _amendment_indexes(value: Any) -> list[int]:
     found: set[int] = set()
     for entry in value:
         index = _int_or_none(entry)
-        if index is not None:
-            found.add(index)
+        if index is None or index < 0:
+            return []
+        found.add(index)
     return sorted(found)
 
 
@@ -2571,20 +2571,28 @@ def published_filers(db: Session, snapshot_id: uuid.UUID) -> dict[str, Optional[
 
 
 def carried_filed_dates(db: Session, snapshot_id: uuid.UUID) -> dict[tuple, date]:
-    """Every report document date a snapshot holds, keyed by the document's identity."""
+    """Unambiguous receipt dates in the old snapshot, keyed by report edition."""
     report = schema.CampaignFinanceFilingReport
+    identity = (
+        report.registration_number,
+        report.filing_year,
+        report.report_type,
+        report.report_name,
+        report.cut_off_date,
+        report.special_election,
+        report.effective_amendment_index,
+    )
     rows = db.execute(
-        select(
-            report.registration_number,
-            report.filing_year,
-            report.report_type,
-            report.report_name,
-            report.cut_off_date,
-            report.effective_amendment_index,
-            report.filed_date,
-        ).where(report.snapshot_id == snapshot_id, report.filed_date.is_not(None))
+        select(*identity, func.min(report.filed_date))
+        .where(
+            report.snapshot_id == snapshot_id,
+            report.filed_date.is_not(None),
+            report.effective_amendment_index.is_not(None),
+        )
+        .group_by(*identity)
+        .having(func.count(func.distinct(report.filed_date)) == 1)
     ).all()
-    return {tuple(row[:6]): row[6] for row in rows}
+    return {tuple(row[:-1]): row[-1] for row in rows}
 
 
 def published_retained_filer_years(
@@ -3103,7 +3111,7 @@ def publish_filings(
     # and used to be lost on every replacement: 3,735 of 36,655 report rows carried one
     # on 12 Aug 2026 and 37 of 37,214 after the 23 Sep refresh (#2344). It is a fact
     # about the document, keyed by the document's own identity (filer, year, type, name,
-    # period end and effective version), so it is carried forward whenever the new
+    # period end, election type and effective version), so it is carried forward when the new
     # catalogue lists that same version. A changed effective version is a different
     # document and starts blank, as it should. Never filled from ``cut_off_date``: a
     # period end relabelled as a filing date is a fabricated fact about a committee.
@@ -3132,6 +3140,7 @@ def publish_filings(
                         report.report_type,
                         report.report_name,
                         report.cut_off_date,
+                        report.special_election,
                         report.effective_amendment_index,
                     )
                 ),
