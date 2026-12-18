@@ -434,7 +434,8 @@
         max-height: calc(100% - 48px);
         overflow-y: auto;
       }
-      #release-retry :is(h1, h2) {
+      #release-retry :is(h1, strong) {
+        display: block;
         margin: 0;
         color: inherit;
         font: 700 28px/1.25 'Libre Franklin', 'Libre Franklin Fallback', Helvetica, Arial, sans-serif;
@@ -2003,7 +2004,7 @@
               var card = document.createElement('section');
               card.id = 'release-retry';
               card.setAttribute('role', 'alert');
-              var heading = document.createElement(list ? 'h2' : 'h1');
+              var heading = document.createElement(list ? 'strong' : 'h1');
               heading.textContent = 'This page hit a problem';
               var detail = document.createElement('p');
               detail.textContent = 'Reload the page to try again';

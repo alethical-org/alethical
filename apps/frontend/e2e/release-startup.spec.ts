@@ -122,7 +122,7 @@ test('a missing entry keeps existing bill links and allows manual reload without
       contentType: 'text/html',
       body:
         ++opens === 1
-          ? `<!doctype html><body><div id="root"><div class="page-snapshot"><main><a href="/bills/1">Bill record</a></main></div></div>${guard}<script defer src="/_expo/static/js/web/index-test.js"></script></body>`
+          ? `<!doctype html><body><div id="root"><div class="page-snapshot"><main><h1>Search bills</h1><a href="/bills/1">Bill record</a></main></div></div>${guard}<script defer src="/_expo/static/js/web/index-test.js"></script></body>`
           : 'Back online',
     }),
   );
@@ -130,6 +130,7 @@ test('a missing entry keeps existing bill links and allows manual reload without
   await page.goto(url);
   const link = page.getByRole('link', { name: 'Bill record' });
   await expect(link).toBeVisible();
+  await expect(page.getByRole('heading').first()).toHaveText('Search bills', { timeout: 1000 });
   await expect(link).toHaveAttribute('href', '/bills/1');
   expect(opens).toBe(1);
   await page.getByRole('button', { name: 'Reload page' }).click();
