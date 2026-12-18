@@ -48,6 +48,7 @@ import {
 import { Skeleton, useOneScreenTall } from '../../components/Skeleton';
 import { PENDING_ROSTER_MESSAGE } from '../../lib/legislatorRosterViews';
 import { linkProps, routePath } from '../../navigation/links';
+import { markNextWebHistoryChangeAsReplace } from '../../navigation/webHistory';
 import {
   compareLegislatorNames,
   directoryPageNumber,
@@ -352,7 +353,10 @@ export function SearchLegislatorsScreen() {
             setQueryInput(value);
             // Incoming names link out to the Library. A reader can leave before
             // the normal search delay and must return to the same results.
-            if (rosterMode === 'incoming') updateFilters({ q: value.trim() || undefined });
+            if (rosterMode === 'incoming' && value.trim() !== query) {
+              markNextWebHistoryChangeAsReplace();
+              updateFilters({ q: value.trim() || undefined });
+            }
           }}
           onClear={clearSearch}
           onSubmit={submitSearch}

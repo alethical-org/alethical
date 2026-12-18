@@ -40,7 +40,8 @@ A verified person connection adds **Elections and service over time** and
 **View person profile**, linking to `/people/<id>`. The overview retains this
 legislator destination for its return link. The connection is omitted when the
 reviewed candidate/person/legislator identities do not agree; a matching name is
-insufficient. This link does not replace the legislator's bills, votes or service
+insufficient. An incomplete or invalid person record also leaves the link out.
+This link does not replace the legislator's bills, votes or service
 record, and a candidate's election outcome never proves current legislative service.
 The first response and all supported layout bands use the same confirmed connection.
 
