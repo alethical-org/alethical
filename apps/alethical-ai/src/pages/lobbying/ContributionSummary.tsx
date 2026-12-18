@@ -8,7 +8,7 @@ export type ContributionSummary = {
 };
 
 // Only the server can decide which payments reconcile. A subtotal never
-// enters the verified ranking. Most documented compares the displayed amounts.
+// enters the verified ranking. Largest recorded compares the displayed amounts.
 export function contributionLabel(summary: ContributionSummary) {
   const total = formatMoney(summary.contributions);
   if (total != null) return total;

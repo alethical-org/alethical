@@ -484,3 +484,31 @@ def test_documented_order_compares_cents_before_formatting_and_never_guesses_zer
         (None, "-7"),
         (None, None),
     ]
+
+
+def test_profiles_order_by_displayed_amount_with_verified_tie_break(
+    roster, giving_source
+):
+    _, add = giving_source
+    add("5013", 2024, "20", 500)
+    add("5013", 2024, "10", 500)
+    add("5013", 2024, "33", 6000)
+    add("5013", 2024, "40", None)
+    add("5013", 2024, "50", -100)
+    pair = lobbying.published_pair(roster)
+    public = lobbying.lobbyist_filing_profile(roster, pair, "5013")["contributions"]
+    signed = research.person_profile(roster, "5013", 2024)["contributions"]
+    for rows, verified, partial in (
+        (public["years"][0]["committees"], "contributions", "partial_contributions"),
+        (signed["recipients"], "amount", "partial_amount"),
+    ):
+        assert [r["registration_number"] for r in rows] == [
+            "33",
+            "20",
+            "10",
+            "50",
+            "40",
+        ]
+        assert rows[0][verified] is None and Decimal(rows[0][partial]) == 6000
+        assert Decimal(rows[1][verified]) == 500 and rows[1][partial] is None
+        assert rows[-1][verified] is rows[-1][partial] is None

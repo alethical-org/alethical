@@ -188,42 +188,25 @@ first-name-first finds nobody), [issue 2303](https://github.com/alethical-org/al
 (Back and keyboard paging) and [issue 2304](https://github.com/alethical-org/alethical/issues/2304)
 (4 wordings that can be misread).
 
-## The directory opens on the dollar order
+## How the public directory opens
 
-The 18 September 2026 decision makes `Sort by` open on the largest recorded
-amount at `/money/lobbying/lobbyists`, replacing `Name A–Z`.
+The December 17 revision opens the public directory on All years and Largest recorded.
+This compares all documented amounts including partial subtotals. Most contributed
+and Least contributed only rank verified totals. Other rows follow with coverage labels.
+Profile recipients use descending documented amounts within each displayed period.
+On ties verified amounts come first. Unknown amounts follow recorded refunds.
 
-One constant carries it (`LOBBYING_DEFAULT_DONATION_SORT` in
-[lobbyingTypes.ts](../../apps/frontend/src/lib/lobbyingTypes.ts)), read by the
-address, the query cache key and the route's own default. The opening order is
-left out of the **address** only, so the bare path stays canonical; `sort=name`
-and `sort=donations_asc` are spelled out there.
+The public app and server-rendered page both use `LOBBYING_DEFAULT_DONATION_SORT`
+from [lobbyingTypes.ts](../../apps/frontend/src/lib/lobbyingTypes.ts).
+They omit the default from the page URL but explicitly send `sort=documented` and
+`scope=filing` to the API. Existing `sort=donations_desc` links preserve verified
+ordering through pagination. The API still defaults to verified order for older callers.
+Campaign-finance name search continues to request name order explicitly.
 
-**Every request to the API states the order, including the default.** The app,
-the first-response function and the API deploy separately, so a window where any
-2 of them disagree about the default would leave the directory loading forever
-against its own request-matching guard: the response would echo `name` while the
-page asked for `donations_desc`, and no response would ever match. Measured on
-18 September 2026 against the live API, which still echoed `sort: "name"` for a
-bare request while the rebuilt page expected `donations_desc`. Stating the order
-removes the cross-service coupling, and the route's matching default then only
-serves a caller who asks for nothing.
-
-The campaign-finance name search asks for `name` explicitly. It lists people by
-name, so the directory's opening order must never reach it, and stating the
-argument at the call keeps a later change to the service default from silently
-reordering that surface. A test fails if it does.
-
-What this changes for a reader: the first 50 rows of the bare address are the 50
-largest recorded donations for the latest supported year, rather than the first 50
-surnames. 1,529 of the 1,665 registered lobbyists hold no supported amount for
-2025, so they now sit behind the dollar order rather than on page 1. `Name A–Z`
-remains 1 choice away and its address is `?sort=name`.
-
-Search engines see no new address: the bare path is still the canonical one and is
-still the only indexed form, because the opening order is omitted from it. An old
-`?sort=donations_desc` bookmark still works and stays unindexed, as every address
-carrying a parameter other than `page` does.
+A response for another search, year, sort or page cannot populate a new directory key.
+Unsupported year and order values get an explanation. Out-of-range pages offer a
+first-page link with the valid filters preserved. The public directory retains its
+canonical bare address and indexed numbered pages. Filtered addresses stay unindexed.
 
 ## Copy, the 2 record dates, and the jump back to the results
 

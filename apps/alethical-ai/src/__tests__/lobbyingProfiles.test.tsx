@@ -392,6 +392,78 @@ it('keeps the same documented subtotals when itemized payments cannot verify a f
   expect(target.querySelectorAll('.lbl-summary')[1].textContent).not.toContain('recipient');
 });
 
+it('keeps the same lobbyist visible during year changes without old payments or totals under the new year', async () => {
+  await render('/lobbying/lobbyists/123?year=all', person);
+  const header = target.querySelector('h1');
+  const button = [...target.querySelectorAll<HTMLButtonElement>('.lbl-filing-years button')].find(
+    (el) => el.textContent === '2025',
+  )!;
+  let finish!: (response: Response) => void;
+  vi.mocked(fetch).mockImplementationOnce(
+    () =>
+      new Promise<Response>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  button.focus();
+  await act(async () => button.click());
+  expect(target.querySelector('h1')).toBe(header);
+  expect(document.activeElement).toBe(button);
+  expect(button.getAttribute('aria-pressed')).toBe('true');
+  expect(target.textContent).toContain('Example Association');
+  expect(target.textContent).toContain('Loading contributions for 2025');
+  expect(target.textContent).not.toContain('2026 partial');
+  expect(target.querySelector('.lb-donation-toggle')).toBeNull();
+  expect(target.querySelectorAll('.lbl-summary')).toHaveLength(1);
+  expect(target.querySelector('.lbl-summary')?.textContent).toContain('All years');
+  await act(async () => finish(new Response('', { status: 500 })));
+  expect(target.querySelector('h1')).toBe(header);
+  expect(target.querySelector('.lb-donation-toggle')).toBeNull();
+  expect(target.querySelector('#contributions [role=alert]')).not.toBeNull();
+  selected = {
+    ...person,
+    year: 2025,
+    partial_year: null,
+    contributions: {
+      ...person.contributions,
+      contributions: '200',
+      all_years: person.contributions,
+      recipients: [
+        {
+          ...person.contributions.recipients[0],
+          amount: '200',
+          payments: [payment],
+        },
+      ],
+    },
+  };
+  await act(async () =>
+    target.querySelector<HTMLButtonElement>('#contributions [role=alert] button')!.click(),
+  );
+  expect(target.querySelector('h1')).toBe(header);
+  expect(target.querySelector('.lb-donation-toggle')?.textContent).toContain('$200');
+  expect(target.querySelectorAll('.lbl-summary')[1].textContent).toContain('2025$200');
+});
+
+it('does not reuse the previous lobbyist while another registration loads', async () => {
+  await render('/lobbying/lobbyists/123', person);
+  let finish!: (response: Response) => void;
+  vi.mocked(fetch).mockImplementationOnce(
+    () =>
+      new Promise<Response>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  await render('/lobbying/lobbyists/234', null);
+  expect(target.textContent).not.toContain('Example, Jordan');
+  expect(target.querySelector('.lb-donation-toggle')).toBeNull();
+  expect(target.querySelector('[role=status]')).not.toBeNull();
+  await act(async () =>
+    finish(json({ ...person, registration_number: '234', name: 'New Lobbyist' })),
+  );
+  expect(target.querySelector('h1')?.textContent).toBe('New Lobbyist');
+});
+
 it('shows the requested empty year separately from all-years giving', async () => {
   await render('/lobbying/lobbyists/123?year=2021', {
     ...person,

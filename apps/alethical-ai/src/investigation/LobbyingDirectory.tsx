@@ -144,9 +144,10 @@ export function LobbyingDirectory() {
     .filter((r) => /^\d{4}$/.test(r.title))
     .sort((a, b) => b.title.localeCompare(a.title));
   const ready = !overview || Boolean(state.q.trim());
+  const view = overview ? 'overview' : people ? 'lobbyists' : 'associations';
   const searchPath = ready
     ? apiPath([...base, 'directory'], {
-        view: overview ? 'overview' : people ? 'lobbyists' : 'associations',
+        view,
         q: state.q.trim(),
         limit: size,
         offset,
@@ -161,19 +162,26 @@ export function LobbyingDirectory() {
           : {}),
       })
     : null;
-  const read = useRead<Directory>(searchPath, { sharePending: true });
-  const malformed = read.data && !Array.isArray(read.data.rows);
+  const read = useRead<Directory>(searchPath, {
+    sharePending: true,
+    keepPrevious: true,
+  });
+  const malformed = read.dataPath === searchPath && read.data && !Array.isArray(read.data.rows);
   const data = read.dataPath === searchPath && !read.failed && !malformed ? read.data : null;
-  const year = selectedYear || (associations ? data?.year?.toString() : years[0]?.title) || '';
+  // The options remain usable during a search. Cards and totals always come
+  // from the exact requested page, never the prior selection.
+  const sameView = new URLSearchParams(read.dataPath?.split('?')[1]).get('view') === view;
+  const choices = read.updating && sameView ? read.data : data;
+  const year = selectedYear || (associations ? choices?.year?.toString() : years[0]?.title) || '';
   const chosen = years.find((y) => y.title === year);
   const summary = overview && chosen ? researchOverview('lobbying', [chosen], true) : null;
-  const available = people ? data?.finance?.available_years : data?.source_years;
+  const available = people ? choices?.finance?.available_years : choices?.source_years;
   const label = people ? 'lobbyists' : overview ? 'matches' : 'associations';
   const range =
-    data?.from_year && data.through_year
+    choices?.from_year && choices.through_year
       ? ' (' +
-        data.from_year +
-        (data.from_year === data.through_year ? '' : '–' + data.through_year) +
+        choices.from_year +
+        (choices.from_year === choices.through_year ? '' : '–' + choices.through_year) +
         ')'
       : '';
   const yearList = overview ? years.map((y) => y.title) : (available ?? []).map(String);
@@ -267,9 +275,9 @@ export function LobbyingDirectory() {
                   </option>
                 )}
                 <option value="contributions">
-                  {people ? 'Most contributed' : 'Campaign contributions'}
+                  {people ? 'Most contributed (verified)' : 'Campaign contributions'}
                 </option>
-                {people && <option value="documented">Most documented</option>}
+                {people && <option value="documented">Largest recorded</option>}
               </select>
             </label>
             {associations && (
@@ -277,13 +285,13 @@ export function LobbyingDirectory() {
                 <Choices
                   label="Organization type"
                   selected={state.client_type}
-                  values={data?.filters?.types ?? []}
+                  values={choices?.filters?.types ?? []}
                   onPick={(client_type) => change({ client_type })}
                 />
                 <Choices
                   label="Industry"
                   selected={state.industry}
-                  values={data?.filters?.industries ?? []}
+                  values={choices?.filters?.industries ?? []}
                   onPick={(industry) => change({ industry })}
                 />
                 <label>
@@ -351,7 +359,8 @@ export function LobbyingDirectory() {
                       {data.finance?.eligible_count != null &&
                         data.finance.partial_count != null &&
                         `${(data.finance.eligible_count + data.finance.partial_count).toLocaleString('en-US')} of ${data.total.toLocaleString('en-US')} with amounts · ${data.finance.eligible_count.toLocaleString('en-US')} verified · ${data.finance.partial_count.toLocaleString('en-US')} partial. `}
-                      Partial amounts include only available records.
+                      Ranks verified totals and partial amounts together from highest to lowest.
+                      Partial amounts include only documented payments.
                     </p>
                   )}
                   {sort === 'contributions' && data.finance?.state !== 'unavailable' && (
@@ -360,7 +369,7 @@ export function LobbyingDirectory() {
                         ? `${data.finance.eligible_count.toLocaleString('en-US')} of ${data.total.toLocaleString('en-US')} ranked by verified total.`
                         : 'Verified totals first.'}
                       {data.finance?.partial_count !== 0 &&
-                        ' Partial amounts are unranked. Choose Most documented to include them.'}
+                        ' Partial amounts are unranked. Choose Largest recorded to include them.'}
                     </p>
                   )}
                 </>

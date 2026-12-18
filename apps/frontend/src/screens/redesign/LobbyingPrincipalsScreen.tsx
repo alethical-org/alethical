@@ -12,11 +12,7 @@ import { useHistoryScrollRestoration } from '../../hooks/useHistoryScrollRestora
 import { useLobbyingPrincipals } from '../../hooks/useLobbying';
 import { useResponsive } from '../../hooks/useResponsive';
 import { committeeSlug } from '../../lib/committeeMoneyShared';
-import {
-  directoryPageNumber,
-  directoryTotalPages,
-  loadedDirectoryPageIsOutOfRange,
-} from '../../lib/directoryPagination';
+import { directoryPageNumber, directoryTotalPages } from '../../lib/directoryPagination';
 import {
   LOBBYING_DIRECTORY_COPY as copy,
   LOBBYING_DIRECTORY_PAGE_SIZE,
@@ -28,7 +24,8 @@ import {
   type LobbyingDirectoryKind,
 } from '../../lib/lobbyingDirectoryCopy';
 import {
-  LOBBYING_DEFAULT_DONATION_SORT,
+  lobbyingFilterNotice,
+  lobbyingCoverageNotice,
   lobbyingSpendingYear,
   lobbyingSpendingSort,
   type LobbyingListPage,
@@ -65,6 +62,8 @@ export function LobbyingDirectoryPage({
   rows,
   year,
   sort,
+  notice,
+  availableYears,
   spendingControls,
   responseMatches = true,
   retainResults = false,
@@ -84,6 +83,8 @@ export function LobbyingDirectoryPage({
   rows: LobbyingDirectoryRow[];
   year?: string;
   sort?: string;
+  notice?: string | null;
+  availableYears?: number[];
   spendingControls?: ReactNode;
   responseMatches?: boolean;
   /** Opt-in only for the lobbyist screen, which retains a whole successful response. */
@@ -113,7 +114,7 @@ export function LobbyingDirectoryPage({
     navigation.setParams({
       q: q || undefined,
       page: undefined,
-      ...(kind === 'lobbyists' && year ? { year } : {}),
+      ...(notice ? { year, sort } : lobbyists && year ? { year } : {}),
     });
   useDebouncedSearchCommit(draft, query, applyQuery);
   const address = (target: number) =>
@@ -135,7 +136,7 @@ export function LobbyingDirectoryPage({
     lobbyingPageMetadata(address(page), words.title, {
       kind: 'directory',
       page,
-      noindex: Boolean(query.trim() || year || (sort && sort !== LOBBYING_DEFAULT_DONATION_SORT)),
+      noindex: Boolean(query.trim() || year || sort || notice),
     }).title,
   );
   // A previous name/page's absence must never appear under the current name field.
@@ -153,16 +154,11 @@ export function LobbyingDirectoryPage({
   const total = served ? data.total : null;
   const totalPages =
     total == null ? null : directoryTotalPages(total, LOBBYING_DIRECTORY_PAGE_SIZE);
-  const outOfRange = loadedDirectoryPageIsOutOfRange({
-    isSuccess: result.isSuccess && served && responseMatches,
-    isDefaultDirectory: !query.trim(),
-    page,
-    total,
-    pageSize: LOBBYING_DIRECTORY_PAGE_SIZE,
-  });
-  useEffect(() => {
-    if (outOfRange) navigation.replace('NotFound', { path: address(page) });
-  }, [outOfRange, navigation, kind, page, query]);
+  const emptyPage = totalPages != null && displayedPage > totalPages;
+  const coverage =
+    served && responseMatches
+      ? lobbyingCoverageNotice(kind, year ? Number(year) : undefined, availableYears)
+      : null;
   // Previous and Next sit below the last row, so the reader lands at the foot of a
   // page they have not seen. Bringing the card back means the count, the controls
   // and the first row are all on screen again, and focus follows the view so a
@@ -200,7 +196,7 @@ export function LobbyingDirectoryPage({
     };
     navigation.setParams({
       page: target > 1 ? String(target) : undefined,
-      ...(kind === 'lobbyists' && year ? { year } : {}),
+      ...(notice ? { year, sort } : lobbyists && year ? { year } : {}),
     });
   };
   // The recovery link on an empty filtered page is the only valid navigation.
@@ -312,9 +308,32 @@ export function LobbyingDirectoryPage({
           {kind === 'principals' ? (
             <Text style={[styles.education, body]}>{copy.principals.definition}</Text>
           ) : null}
-          {directoryContext ? (
-            <Text style={lobbyists ? styles.registrationDate : [styles.directoryContext, body]}>
+          {lobbyists ? (
+            <Text
+              aria-hidden={!directoryContext}
+              style={[styles.registrationDate, { minHeight: width > 0 && width < 410 ? 44 : 22 }]}
+            >
               {directoryContext}
+            </Text>
+          ) : (
+            <Text style={[styles.directoryContext, body]}>{directoryContext}</Text>
+          )}
+          {notice ? (
+            <View>
+              <Text role="status" style={styles.filterNote}>
+                {notice}
+              </Text>
+              <Pressable
+                {...linkProps(address(page), () => navigation.setParams({ year, sort }))}
+                style={styles.retry}
+              >
+                <Text style={styles.retryText}>Open corrected link</Text>
+              </Pressable>
+            </View>
+          ) : null}
+          {coverage ? (
+            <Text role="status" style={styles.filterNote}>
+              {coverage}
             </Text>
           ) : null}
           <View style={styles.filter}>
@@ -349,7 +368,7 @@ export function LobbyingDirectoryPage({
               failed:
                 !pending && (!served || (!retainResults && result.isError && rows.length === 0)),
               resultsRef,
-              emptyPage: total != null && total > 0,
+              emptyPage,
               firstPageHref: address(1),
               onFirstPage: () => goToPage(1),
               onRetry: () => void result.refetch(),
@@ -394,9 +413,9 @@ export function LobbyingDirectoryPage({
                           { fontSize: isMobile ? 20 : isTablet ? 22 : 24 },
                         ]}
                       >
-                        {total != null && total > 0 ? copy.emptyPage : words.empty}
+                        {emptyPage ? copy.emptyPage : words.empty}
                       </Text>
-                      {total != null && total > 0 ? (
+                      {emptyPage ? (
                         <Pressable
                           {...linkProps(address(1), () => goToPage(1))}
                           style={styles.retry}
@@ -535,6 +554,8 @@ export function LobbyingPrincipalsScreen({
     <LobbyingDirectoryPage
       navigation={navigation}
       kind="principals"
+      availableYears={years}
+      notice={lobbyingFilterNotice('principals', route.params ?? {})}
       year={year ? String(year) : undefined}
       sort={sort === 'name' ? undefined : sort}
       spendingControls={spendingControls}

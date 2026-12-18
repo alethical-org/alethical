@@ -1449,6 +1449,9 @@ it('keeps a documented subtotal unranked on whole-card links and passes the sort
   });
   await wait();
   const cards = () => [...host.querySelectorAll<HTMLAnchorElement>('.lb-person-card')];
+  expect(host.querySelector('.lb-filter option[value=contributions]')?.textContent).toBe(
+    'Most contributed (verified)',
+  );
   expect(cards()[0].textContent).toContain('1 recipient');
   expect(cards()[1].textContent).toContain('$100,000 · Partial');
   expect(host.textContent).toContain(
@@ -1463,6 +1466,9 @@ it('keeps a documented subtotal unranked on whole-card links and passes the sort
   expect(seen.at(-1)?.get('year')).toBe('2025');
   expect(cards()[0].textContent).toContain('$100,000 · Partial');
   expect(host.textContent).toContain('2 of 2 with amounts · 1 verified · 1 partial');
+  expect(host.textContent).toContain(
+    'Ranks verified totals and partial amounts together from highest to lowest',
+  );
   expect(host.textContent).not.toContain('Partial amounts are unranked');
   await chooseLobbyingFilter(1, 'name');
   expect(cards()[0].textContent).toContain('A Lobbyist');
@@ -1472,6 +1478,56 @@ it('keeps a documented subtotal unranked on whole-card links and passes the sort
   expect(new URL(cards()[0].href).searchParams.get('from')).toBe(
     location.pathname + location.search,
   );
+});
+
+it('keeps year options usable without retaining stale lobbyist cards during a directory reload', async () => {
+  const data = {
+    finance: { available_years: [2026, 2025] },
+    sources: {},
+    rows: [
+      {
+        id: '123',
+        name: 'Example Lobbyist',
+        kind: 'lobbyist',
+        path: '/lobbying/lobbyists/123',
+        contributions: '1250',
+      },
+    ],
+    total: 1,
+  };
+  let finish!: (response: Response) => void;
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input);
+    if (!url.pathname.endsWith('/directory')) return Response.json({ data: { rows: [] } });
+    return url.searchParams.get('year') === '2025'
+      ? new Promise<Response>((resolve) => {
+          finish = resolve;
+        })
+      : Response.json({ data });
+  });
+  await act(async () => {
+    navigate('/research/lobbying?tab=lobbyists');
+    root.render(<ResearchTopic topic="lobbying" />);
+  });
+  await wait();
+  expect(host.querySelectorAll('select')[1].value).toBe('name');
+  expect(host.textContent).toContain('$1,250');
+  await chooseLobbyingFilter(0, '2025');
+  expect([...host.querySelectorAll('select')[0].options].map((option) => option.value)).toEqual([
+    '',
+    '2026',
+    '2025',
+  ]);
+  expect(host.textContent).not.toContain('$1,250');
+  expect(host.textContent).toContain('Loading lobbyists');
+  await act(async () =>
+    finish(
+      Response.json({
+        data: { ...data, rows: [{ ...data.rows[0], contributions: '200' }] },
+      }),
+    ),
+  );
+  expect(host.textContent).toContain('$200');
 });
 
 it('requests all association years without a second overview request or dropping filters', async () => {

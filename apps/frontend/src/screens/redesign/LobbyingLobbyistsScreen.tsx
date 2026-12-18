@@ -3,6 +3,7 @@ import { LobbyistDirectoryCard } from '../../components/lobbying/LobbyistDirecto
 import {
   LOBBYING_DEFAULT_DONATION_SORT,
   lobbyingDonationYear,
+  lobbyingFilterNotice,
   lobbyingDonationSort,
 } from '../../lib/lobbyingTypes';
 import { useLobbyingLobbyists } from '../../hooks/useLobbying';
@@ -57,6 +58,8 @@ export function LobbyingLobbyistsScreen({
     <LobbyingDirectoryPage
       navigation={navigation}
       kind="lobbyists"
+      availableYears={donations?.available_years}
+      notice={lobbyingFilterNotice('lobbyists', route.params ?? {})}
       query={query}
       page={page}
       result={{ ...result, data }}

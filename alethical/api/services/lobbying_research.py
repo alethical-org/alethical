@@ -190,6 +190,26 @@ def _reports(db, pair, year, entity_ids=None):
     return reports
 
 
+def _association_names(db, pair, q, represented):
+    """Only read distinct alternate spellings for a typed name."""
+    aliases = defaultdict(set)
+    if q:
+        a = m.LobbyistAssociation
+        for key, name in db.execute(
+            select(a.entity_id, a.principal_name)
+            .where(a.snapshot_id == pair.lobbyist_snapshot_id)
+            .distinct()
+        ):
+            aliases[str(key)].add(name)
+    names = lobbying._principal_names(pair, include_representation=True).c
+    query = select(names.entity_id, names.name, names.represented)
+    if represented:
+        query = query.where(names.represented)
+    for key, name, current in db.execute(query):
+        if key and key.isdigit() and _matches(q, name, key, *aliases.get(key, ())):
+            yield key, name, current
+
+
 def directory(
     db,
     *,
@@ -302,86 +322,74 @@ def directory(
             if available
             else None,
         )
-    if view != "lobbyists":
+    if view == "registrations":
         a = m.LobbyistAssociation
         register = db.execute(
             select(
                 a.registration_number, a.entity_id, a.principal_name, a.position
             ).where(a.snapshot_id == pair.lobbyist_snapshot_id)
         ).all()
-        aliases = defaultdict(set)
         registration = lobbying.registration_query(q)
         for r in register:
             key = str(r.entity_id)
-            aliases[key].add(r.principal_name)
-            if view == "registrations":
-                person = people[r.registration_number]
-                if (
-                    registration and r.registration_number.lstrip("0") == registration
-                ) or _matches(
-                    q, person.name, person.formatted_name, r.principal_name, key
-                ):
-                    rows.append(
-                        dict(
-                            kind="registration",
-                            id=f"{r.registration_number}:{r.position}",
-                            registration_number=r.registration_number,
-                            name=person.name,
-                            path=_person_path(r.registration_number),
-                            association=r.principal_name,
-                            entity_id=key,
-                            association_path=_association_path(key),
-                            observed_at=pair.roster_observed_at,
-                        )
+            person = people[r.registration_number]
+            if (
+                registration and r.registration_number.lstrip("0") == registration
+            ) or _matches(q, person.name, person.formatted_name, r.principal_name, key):
+                rows.append(
+                    dict(
+                        kind="registration",
+                        id=f"{r.registration_number}:{r.position}",
+                        registration_number=r.registration_number,
+                        name=person.name,
+                        path=_person_path(r.registration_number),
+                        association=r.principal_name,
+                        entity_id=key,
+                        association_path=_association_path(key),
+                        observed_at=pair.roster_observed_at,
                     )
-        if view == "associations":
-            data["source_years"] = lobbying_spending.source_years(db, pair)
-            if combined:
-                year = None
-                available = len(data["source_years"])
-                summaries = lobbying_spending.summaries(db, pair, available)
-            else:
-                year = year or lobbying._latest_year(db, pair)
-                reports = _reports(db, pair, year)
-            classes = lobbying.client_classifications()
-            data["filters"] = lobbying.classification_options()
-            amounts, data["finance"] = _account_amounts(db, year)
-            names = lobbying._principal_names(pair)
-            for key, name in db.execute(select(names.c.entity_id, names.c.name)):
-                if not key or not key.isdigit() or (represented and key not in aliases):
-                    continue
-                if not _matches(q, name, key, *aliases.get(key, ())):
-                    continue
-                row = dict(
-                    kind="association",
-                    id=key,
-                    name=name,
-                    path=_association_path(key),
-                    represented=key in aliases,
                 )
-                item = classes.get(
-                    key, {"type": "Other or unclassified", "industry": None}
-                )
-                if (client_type and item["type"] != client_type) or (
-                    industry and item["industry"] != industry
-                ):
-                    continue
-                row.update(
-                    (summaries.get(key) or lobbying_spending.all_years([], available))
-                    if combined
-                    else _spending(reports[key]),
-                    classification=item,
-                    **amounts.get(
-                        key,
-                        dict(
-                            contributions=None,
-                            contribution_status="no_verified_account",
-                        ),
+    if view == "associations":
+        data["source_years"], latest, _ = lobbying.spending_coverage(db, pair)
+        if combined:
+            year = None
+            available = len(data["source_years"])
+            summaries = lobbying_spending.summaries(db, pair, available)
+        else:
+            year = year or latest
+            reports = _reports(db, pair, year)
+        classes = lobbying.client_classifications()
+        data["filters"] = lobbying.classification_options()
+        amounts, data["finance"] = _account_amounts(db, year)
+        for key, name, listed in _association_names(db, pair, q, represented):
+            row = dict(
+                kind="association",
+                id=key,
+                name=name,
+                path=_association_path(key),
+                represented=listed,
+            )
+            item = classes.get(key, {"type": "Other or unclassified", "industry": None})
+            if (client_type and item["type"] != client_type) or (
+                industry and item["industry"] != industry
+            ):
+                continue
+            row.update(
+                (summaries.get(key) or lobbying_spending.all_years([], available))
+                if combined
+                else _spending(reports[key]),
+                classification=item,
+                **amounts.get(
+                    key,
+                    dict(
+                        contributions=None,
+                        contribution_status="no_verified_account",
                     ),
-                )
-                if reporting_status and reporting_status != row["reporting_status"]:
-                    continue
-                rows.append(row)
+                ),
+            )
+            if reporting_status and reporting_status != row["reporting_status"]:
+                continue
+            rows.append(row)
 
     def order(row):
         if sort == "documented":
@@ -630,7 +638,6 @@ def _ranked(raw, groups, metadata, filings, year, documented=None):
     result["recipients"] = sorted(
         recipients.values(),
         key=lambda r: (
-            r["amount"] is None,
             *lobbying_donations.documented_order(r["amount"], r["partial_amount"]),
             (r["name"] or "").casefold(),
             r["registration_number"],

@@ -29,6 +29,7 @@ import {
 import { PERSON_RECORD_COPY } from "../apps/frontend/src/lib/personRecords";
 import type { PersonRecord } from "../apps/frontend/src/data/personRecords";
 import type { CandidateProfileRecord } from "../apps/frontend/src/components/candidates/types";
+import { matchesLobbyingPage } from "../apps/frontend/src/lib/lobbyingPageMatch";
 import { lobbyingPageMetadata } from "../apps/frontend/src/lib/lobbyingMetadata";
 import {
   lobbyingLandingSnapshot,
@@ -37,6 +38,7 @@ import {
   lobbyingLobbyistSnapshot,
 } from "../apps/frontend/src/lib/lobbyingPageSnapshot";
 import {
+  lobbyingFilterNotice,
   lobbyingSummaryQueryKey,
   lobbyingDonationYear,
   lobbyingDonationSort,
@@ -745,6 +747,8 @@ type PageContent = {
   data?: PageDataEntry[];
   /** A partial read failure must be retried, not held as a successful page. */
   noStore?: boolean;
+  /** Keep a directory-specific recovery view on stale numbered links. */
+  status?: 404;
   /**
    * The one address this record answers on, for the addresses that also resolve
    * under another spelling: a committee or lobbying slug whose name part is old
@@ -1908,24 +1912,27 @@ async function lobbyingDirectoryContent(
   const payload = await getApiData<
     LobbyingPrincipalsPage | LobbyingLobbyistsPage
   >(`/lobbying/${kind}?${apiParams}`);
-  // An older API silently ignores scope and serves only the latest year.
-  const scope = apiParams.get("scope");
   if (
-    (scope && payload.scope !== scope) ||
+    !matchesLobbyingPage(kind, payload, { page, year, sort }) ||
     payload.state === "unavailable" ||
     payload.total === null
   )
     throw new DataUnavailable("lobbying directory unavailable");
-  if (page > directoryTotalPages(payload.total, 50))
-    throw new UnknownAddress("lobbying directory page outside range");
+  const pastEnd = page > directoryTotalPages(payload.total, 50);
   return {
+    ...(pastEnd ? { status: 404 as const, noStore: true } : {}),
     metadata: lobbyingPageMetadata(
       page > 1 ? `${path}?page=${page}` : path,
       name,
-      { kind: "directory", page, noindex },
+      { kind: "directory", page, noindex: noindex || pastEnd },
     ),
     snapshot: renderPageSnapshot(
-      lobbyingDirectorySnapshot(payload, kind, page),
+      lobbyingDirectorySnapshot(
+        payload,
+        kind,
+        page,
+        lobbyingFilterNotice(kind, params),
+      ),
     ),
     data: [
       {
@@ -1942,7 +1949,7 @@ async function lobbyingDirectoryContent(
 async function lobbyingRecordContent(
   kind: "principals" | "lobbyists",
   slug: string,
-  selectedYear?: number,
+  rawYear?: string,
 ): Promise<PageContent> {
   const id = registrationNumberFromSlug(slug);
   if (!id || Number(id) <= 0 || !Number.isSafeInteger(Number(id)))
@@ -1956,6 +1963,12 @@ async function lobbyingRecordContent(
     throw new UnknownAddress("no principal spending record");
   const name = payload.name ?? `Registration ${id}`;
   const path = `/money/lobbying/${kind}/${encodeURIComponent(committeeSlug(name, id))}`;
+  const notice = lobbyingFilterNotice(kind, { year: rawYear });
+  const snapshot =
+    "entity_id" in payload
+      ? lobbyingPrincipalSnapshot(payload, lobbyingSpendingYear(rawYear))
+      : lobbyingLobbyistSnapshot(payload, lobbyingRecordDonationYear(rawYear));
+  if (notice) snapshot.body.unshift(notice);
   return {
     // A record absent from the copied list carries no canonical address, so it
     // forwards nowhere either (its own body says what it is).
@@ -1966,11 +1979,7 @@ async function lobbyingRecordContent(
       kind: "entity_id" in payload ? "principal" : "lobbyist",
       noindex: payload.state === "not_registered_today",
     }),
-    snapshot: renderPageSnapshot(
-      "entity_id" in payload
-        ? lobbyingPrincipalSnapshot(payload, selectedYear)
-        : lobbyingLobbyistSnapshot(payload, selectedYear),
-    ),
+    snapshot: renderPageSnapshot(snapshot),
     data: [
       {
         key:
@@ -2054,17 +2063,9 @@ async function contentFor(
     case "lobbyingLobbyists":
       return lobbyingDirectoryContent("lobbyists", target.params);
     case "lobbyingPrincipal":
-      return lobbyingRecordContent(
-        "principals",
-        target.slug,
-        lobbyingSpendingYear(target.year),
-      );
+      return lobbyingRecordContent("principals", target.slug, target.year);
     case "lobbyingLobbyist":
-      return lobbyingRecordContent(
-        "lobbyists",
-        target.slug,
-        lobbyingRecordDonationYear(target.year),
-      );
+      return lobbyingRecordContent("lobbyists", target.slug, target.year);
     case "read":
       // The /blog page's own list, so the route to every posted piece exists before
       // any program runs (#1760). The registry is on the server already, so
@@ -2433,6 +2434,7 @@ export default async function handler(
     content = isForgotPasswordBridge
       ? headOnly(STATIC_PAGE_METADATA["/reset"])
       : await contentFor(query);
+    status = content.status ?? 200;
   } catch (error) {
     if (error instanceof RecordNotFound) {
       content = {

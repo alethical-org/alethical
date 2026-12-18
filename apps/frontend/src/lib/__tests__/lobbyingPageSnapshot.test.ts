@@ -115,6 +115,37 @@ describe('lobbying before the app starts', () => {
     expect(page.sections?.[0].items).toHaveLength(50);
   });
 
+  it('offers the first filtered page instead of a backward link to another missing page', () => {
+    const page = lobbyingDirectorySnapshot(
+      {
+        ...(live.lobbyists_page_2 as LobbyingLobbyistsPage),
+        sort: 'donations_desc',
+        q: 'Ward',
+        total: 1,
+        lobbyists: [],
+      },
+      'lobbyists',
+      4,
+      '1999 is unavailable. Showing All years.',
+    );
+    expect(page.body).toContain('1999 is unavailable. Showing All years.');
+    expect(page.body).toContain('No names on this page');
+    expect(page.links).toContainEqual({
+      label: 'Go to the first page',
+      href: '/money/lobbying/lobbyists?q=Ward&sort=donations_desc',
+    });
+    expect(page.links.some(({ label }) => label === 'Previous' || label === 'Next')).toBe(false);
+  });
+
+  it('identifies a spending year missing from the entire published file', () => {
+    const page = lobbyingDirectorySnapshot(
+      { ...(live.principals_page_2 as LobbyingPrincipalsPage), year: 2026, years: [2025, 2024] },
+      'principals',
+      2,
+    );
+    expect(page.body).toContain('The published file has no spending reports for 2026.');
+  });
+
   it('gives the first response the card’s own reading order for the amounts', () => {
     const page = lobbyingDirectorySnapshot(
       {
@@ -134,15 +165,13 @@ describe('lobbying before the app starts', () => {
     );
     const at = (text: string) => page.body.findIndex((line) => line.startsWith(text));
     expect(at('Lobbyist registration list copied')).toBeGreaterThan(-1);
-    expect(at('Most contributed and Least contributed rank verified totals')).toBeGreaterThan(
+    expect(at('Largest recorded includes partial subtotals')).toBeGreaterThan(
       at('Showing 51–100 of 1,665 registered lobbyists'),
     );
     expect(at('Campaign contribution file copied Sep 1, 2026')).toBeGreaterThan(
-      at('Most contributed and Least contributed rank verified totals'),
+      at('Largest recorded includes partial subtotals'),
     );
-    expect(page.body).toContain(
-      '2025 campaign contribution amounts are available for 136 of the 1,665 lobbyists in these results',
-    );
+    expect(page.body).toContain('2025 · Verified totals for 136 of 1,665 matches');
   });
 
   it('keeps a real active-list-only principal plain, with no invented destination', () => {

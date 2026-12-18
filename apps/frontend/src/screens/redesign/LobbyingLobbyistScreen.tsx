@@ -22,7 +22,11 @@ import {
   lobbyingRecordSlug,
 } from '../../lib/lobbyingRecordCopy';
 import { publicPageUrl, type ShareContent } from '../../lib/share';
-import { lobbyingRecordDonationYear, type LobbyingAssociation } from '../../lib/lobbyingTypes';
+import {
+  lobbyingFilterNotice,
+  lobbyingRecordDonationYear,
+  type LobbyingAssociation,
+} from '../../lib/lobbyingTypes';
 import { forgetReturnPageName, useReturnPageName } from '../../navigation/returnDestination';
 import { useDocumentTitle } from '../../navigation/documentTitle';
 import { routePath } from '../../navigation/links';
@@ -33,6 +37,7 @@ import { theme } from '../../theme/tokens';
 const isWeb = Platform.OS === 'web';
 
 export function LobbyingLobbyistScreen({ route, navigation }: RootScreenProps<'LobbyingLobbyist'>) {
+  const notice = lobbyingFilterNotice('lobbyists', { year: route.params?.year });
   const slug = route.params?.slug ?? '';
   const selectedYear = lobbyingRecordDonationYear(route.params?.year);
   const registrationNumber = lobbyingRecordNumberFromSlug(slug);
@@ -140,6 +145,11 @@ export function LobbyingLobbyistScreen({ route, navigation }: RootScreenProps<'L
       onBack={() => navigation.navigate('LobbyingLanding')}
       onHome={() => navigation.navigate('Tabs', { screen: 'Home' })}
     >
+      {notice ? (
+        <Text role="status" style={styles.copyDate}>
+          {notice}
+        </Text>
+      ) : null}
       <LobbyistDonationsCard
         contributions={lobbyist.contributions}
         registrationNumber={lobbyist.registration_number}
