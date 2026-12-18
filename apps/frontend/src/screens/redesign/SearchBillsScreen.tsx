@@ -173,6 +173,13 @@ export function SearchBillsScreen() {
     navigation.setParams({ page: undefined, ...patch });
   };
 
+  // Three independent reads can add rows above Sort. Keep only the elements
+  // that were still loading out of the layout until the press completes.
+  const [pendingAtPress, setPendingAtPress] = useState<{
+    topics: boolean;
+    session: boolean;
+    date: boolean;
+  } | null>(null);
   const sessionsQuery = useSessions();
   const currentSession =
     sessionsQuery.data?.find((item) => item.isCurrent) ?? sessionsQuery.data?.[0];
@@ -180,12 +187,14 @@ export function SearchBillsScreen() {
   const apiSession = legislatureScope ? undefined : sessionFilterForApi(session);
   const selectedSession = sessionsQuery.data?.find((item) => item.slug === sessionSlug);
   const previousSession = previousLegislatureSession(sessionsQuery.data ?? []);
-  const sessionLabel = selectedSession
-    ? formatSessionLabel(selectedSession)
-    : SESSION_LABEL_FALLBACK;
-  const legislatureLabel = currentSession
-    ? formatSessionLabel(currentSession).replace('Legislative Session', 'Legislature')
-    : 'Current Legislature';
+  const sessionLabel =
+    !pendingAtPress?.session && selectedSession
+      ? formatSessionLabel(selectedSession)
+      : SESSION_LABEL_FALLBACK;
+  const legislatureLabel =
+    !pendingAtPress?.session && currentSession
+      ? formatSessionLabel(currentSession).replace('Legislative Session', 'Legislature')
+      : 'Current Legislature';
 
   // Session dropdown options. Only the loaded (current-biennium) session is
   // selectable; the two prior bienniums are shown as greyed-out, unclickable rows
@@ -295,13 +304,10 @@ export function SearchBillsScreen() {
     }
   }, [billsQuery.isSuccess, defaultDirectory, navigation, page, total]);
 
-  // The topic rows sit above Sort. Inserting them between pointer down and
-  // release would move the button out from under the reader's finger.
-  const [holdFirstTopics, setHoldFirstTopics] = useState(false);
   useLayoutEffect(() => {
-    if (!holdFirstTopics || typeof window === 'undefined') return;
+    if (!pendingAtPress || typeof window === 'undefined') return;
     // A drag can end outside the button. A canceled touch must also release the list.
-    const release = () => setHoldFirstTopics(false);
+    const release = () => setPendingAtPress(null);
     // Pointerup precedes click. Keep the target in place until the click
     // reaches Sort. If the gesture ends without a click (e.g. a drag),
     // release at the next paint instead.
@@ -318,9 +324,9 @@ export function SearchBillsScreen() {
       window.removeEventListener('pointercancel', release, true);
       window.removeEventListener('blur', release);
     };
-  }, [holdFirstTopics]);
+  }, [pendingAtPress]);
   const policyOptions: Array<{ value: string; label: string; count?: number }> = (
-    holdFirstTopics ? [] : (policyAreasQuery.data ?? [])
+    pendingAtPress?.topics ? [] : (policyAreasQuery.data ?? [])
   )
     .slice(0, MAX_ISSUE_CHIPS)
     .map((area) => ({
@@ -537,13 +543,21 @@ export function SearchBillsScreen() {
   const sortControl = (
     <SortControl
       fitViewport
-      onTriggerPointerDown={() => setHoldFirstTopics(!policyAreasQuery.data)}
+      onTriggerPointerDown={() => {
+        if (!policyAreasQuery.data || !sessionsQuery.data || !metaQuery.data) {
+          setPendingAtPress({
+            topics: !policyAreasQuery.data,
+            session: !sessionsQuery.data,
+            date: !metaQuery.data,
+          });
+        }
+      }}
       options={sortOptions}
       value={sortKey}
       onSelect={(key) => updateFilters({ sort: key })}
       open={openFilter === 'sort'}
       onOpenChange={(next) => {
-        setHoldFirstTopics(false);
+        setPendingAtPress(null);
         setOpenFilter(next ? 'sort' : null);
       }}
     />
@@ -580,7 +594,7 @@ export function SearchBillsScreen() {
           count={billsQuery.data ? resultCount : null}
           // Singular; ResultsHeader pluralizes it, so one result reads "1 bill".
           noun="bill"
-          dataAsOf={metaQuery.data?.dataAsOf}
+          dataAsOf={pendingAtPress?.date ? undefined : metaQuery.data?.dataAsOf}
           sortControl={bills.length > 0 ? sortControl : undefined}
         />
 

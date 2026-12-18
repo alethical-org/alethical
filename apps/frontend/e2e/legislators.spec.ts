@@ -777,6 +777,15 @@ for (const stage of ['while pressing', 'after opening', 'on cancellation', 'on d
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
+    // Other details above the control can move onto a second line independently.
+    await page.route('**/api/v1/meta', async (route) => {
+      await gate;
+      await route.fulfill({ json: { data: { api_version: '1', data_as_of: '2026-12-14' } } });
+    });
+    await page.route('**/api/v1/sessions', async (route) => {
+      await gate;
+      await route.fallback();
+    });
     await page.route('**/policy-areas?*', async (route) => {
       await gate;
       await route.fulfill({
@@ -811,9 +820,12 @@ for (const stage of ['while pressing', 'after opening', 'on cancellation', 'on d
           }
         }
         const before = await button.boundingBox();
-        const response = page.waitForResponse((r) => r.url().includes('/policy-areas?'));
+        const responses = ['/policy-areas?', '/api/v1/meta', '/api/v1/sessions'].map((part) =>
+          page.waitForResponse((r) => r.url().includes(part)),
+        );
+
         release();
-        await (await response).finished();
+        await Promise.all(responses.map(async (response) => (await response).finished()));
         await page.evaluate(
           () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
         );
@@ -835,6 +847,8 @@ for (const stage of ['while pressing', 'after opening', 'on cancellation', 'on d
       await expect(page.getByText(/public policy example 0/i).first()).toBeVisible({
         timeout: 4000,
       });
+      await expect(page.getByText(/as of Dec 14, 2026/).first()).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Filter by session: [0-9]/ })).toBeVisible();
       if (stage === 'on drag away' || stage === 'on cancellation') {
         await expect(menu).toHaveCount(0);
       } else {
