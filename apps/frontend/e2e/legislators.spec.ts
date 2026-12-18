@@ -758,45 +758,134 @@ for (const [path, filter, width] of [
   });
 }
 
-test('loading issue filters after opening bill sort keeps its choices in reach', async ({
+for (const stage of ['while pressing', 'after opening', 'on cancellation', 'on drag away']) {
+  test('loading issue filters ' + stage + ' handles a bill sort press', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    // Exercise a cold read even on servers that preload filter choices in the HTML.
+    await page.addInitScript(() => {
+      const observer = new MutationObserver(() => {
+        const seed = document.getElementById('alethical-page-data');
+        if (seed) {
+          seed.remove();
+          observer.disconnect();
+        }
+      });
+      observer.observe(document, { childList: true, subtree: true });
+      document.addEventListener('DOMContentLoaded', () => observer.disconnect(), { once: true });
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // Other details above the control can move onto a second line independently.
+    await page.route('**/api/v1/meta', async (route) => {
+      await gate;
+      await route.fulfill({ json: { data: { api_version: '1', data_as_of: '2026-12-14' } } });
+    });
+    await page.route('**/api/v1/sessions', async (route) => {
+      await gate;
+      await route.fallback();
+    });
+    await page.route('**/policy-areas?*', async (route) => {
+      await gate;
+      await route.fulfill({
+        json: {
+          data: Array.from({ length: 20 }, (_, i) => ({
+            name: 'Public policy example ' + i,
+            bill_count: 2,
+          })),
+        },
+      });
+    });
+    try {
+      await page.goto('/bills');
+      const button = page.getByRole('button', { name: /^Sorted by/ });
+      const menu = page.getByRole('group', { name: 'Sort results' });
+      if (stage !== 'after opening') {
+        await button.hover();
+        if (stage === 'on cancellation') {
+          await button.dispatchEvent('pointerdown', { pointerType: 'touch' });
+        } else {
+          await page.mouse.down();
+          if (stage === 'while pressing') {
+            await button.evaluate((el) => {
+              el.addEventListener(
+                'click',
+                () => {
+                  el.setAttribute('data-click-top', String(el.getBoundingClientRect().top));
+                },
+                { capture: true, once: true },
+              );
+            });
+          }
+        }
+        const before = await button.boundingBox();
+        const responses = ['/policy-areas?', '/api/v1/meta', '/api/v1/sessions'].map((part) =>
+          page.waitForResponse((r) => r.url().includes(part)),
+        );
+
+        release();
+        await Promise.all(responses.map(async (response) => (await response).finished()));
+        await page.evaluate(
+          () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+        );
+        expect(await button.boundingBox()).toEqual(before);
+        if (stage === 'on cancellation') {
+          await button.dispatchEvent('pointercancel', { pointerType: 'touch' });
+        } else {
+          if (stage === 'on drag away') await page.mouse.move(5, 5);
+          await page.mouse.up();
+          if (stage === 'while pressing') {
+            expect(await button.getAttribute('data-click-top')).toBe(String(before?.y));
+          }
+        }
+      } else {
+        await button.click();
+        await expect(menu).toBeInViewport();
+        release();
+      }
+      await expect(page.getByText(/public policy example 0/i).first()).toBeVisible({
+        timeout: 4000,
+      });
+      await expect(page.getByText(/as of Dec 14, 2026/).first()).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Filter by session: [0-9]/ })).toBeVisible();
+      if (stage === 'on drag away' || stage === 'on cancellation') {
+        await expect(menu).toHaveCount(0);
+      } else {
+        await expect(menu).toBeInViewport({ ratio: 0.99, timeout: 2500 });
+      }
+    } finally {
+      release();
+    }
+  });
+}
+
+test('the legislative session button stays under the pointer as chamber counts arrive', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 320, height: 800 });
-  // Exercise a cold read even on servers that preload filter choices in the HTML.
-  await page.addInitScript(() => {
-    const observer = new MutationObserver(() => {
-      const seed = document.getElementById('alethical-page-data');
-      if (seed) {
-        seed.remove();
-        observer.disconnect();
-      }
-    });
-    observer.observe(document, { childList: true, subtree: true });
-    document.addEventListener('DOMContentLoaded', () => observer.disconnect(), { once: true });
-  });
+  await page.setViewportSize({ width: 700, height: 800 });
   let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
+  const gate = new Promise<void>((r) => {
+    release = r;
   });
-  await page.route('**/policy-areas?*', async (route) => {
+  await page.route('**/api/v1/legislators?**', async (route) => {
     await gate;
-    await route.fulfill({
-      json: {
-        data: Array.from({ length: 20 }, (_, i) => ({
-          name: 'Public policy example ' + i,
-          bill_count: 2,
-        })),
-      },
-    });
+    await route.fallback();
   });
   try {
-    await page.goto('/bills');
-    await page.getByRole('button', { name: /^Sorted by/ }).click();
-    const menu = page.getByRole('group', { name: 'Sort results' });
-    await expect(menu).toBeInViewport();
+    await page.goto('/legislators');
+    const session = page.getByRole('button', { name: /^Filter by session: [0-9]/ });
+    await expect(session).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.getByRole('button', { name: 'Senate', exact: true })).toBeVisible();
+    const before = await session.boundingBox();
+    await session.hover();
+    await page.mouse.down();
     release();
-    await expect(page.getByText(/public policy example 0/i).first()).toBeVisible({ timeout: 4000 });
-    await expect(menu).toBeInViewport({ ratio: 0.99, timeout: 2500 });
+    await expect(page.getByRole('button', { name: /^Senate \d+$/ })).toBeVisible();
+    await page.mouse.up();
+    expect(await session.boundingBox()).toEqual(before);
+    await expect(page.getByRole('group', { name: 'Filter by session' })).toBeVisible();
   } finally {
     release();
   }

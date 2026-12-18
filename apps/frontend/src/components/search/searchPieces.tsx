@@ -356,8 +356,8 @@ export function ChamberSegmented({
   onChange: (value: ChamberFilter) => void;
   /** Fires on hover of a chamber option — used to prefetch its filtered list. */
   onHoverOption?: (value: ChamberFilter) => void;
-  /** Officeholder totals for a roster. Omit on pages whose chamber control has no counts. */
-  counts?: Record<ChamberFilter, number>;
+  /** Omit on Bills. Null reserves space while waiting for roster totals. */
+  counts?: Record<ChamberFilter, number> | null;
 }) {
   const { width } = useResponsive();
   return (
@@ -368,7 +368,7 @@ export function ChamberSegmented({
           <SegmentButton
             key={option}
             label={option}
-            count={counts?.[option]}
+            count={counts === null ? null : counts?.[option]}
             compact={width < 390 && counts !== undefined}
             active={active}
             onPress={() => onChange(option)}
@@ -390,7 +390,7 @@ function SegmentButton({
 }: {
   compact: boolean;
   label: string;
-  count?: number;
+  count?: number | null;
   active: boolean;
   onPress: () => void;
   /** Fires the prefetch on hover (web) and touch-down (mobile — see onPressIn). */
@@ -426,8 +426,19 @@ function SegmentButton({
       >
         {label}
       </Text>
-      {typeof count === 'number' ? (
-        <Text style={[styles.segmentCount, active && styles.segmentCountActive]}>{count}</Text>
+      {count !== undefined ? (
+        <Text
+          aria-hidden={count === null}
+          style={[
+            styles.segmentCount,
+            // The Senate count needs two digits, House and All need three.
+            // Keep the neighboring session button on the same row while loading.
+            isWeb && ({ minWidth: label === 'Senate' ? '2ch' : '3ch' } as object),
+            active && styles.segmentCountActive,
+          ]}
+        >
+          {count}
+        </Text>
       ) : null}
     </Pressable>
   );
@@ -942,6 +953,7 @@ export type SortOption = {
 };
 
 export function SortControl({
+  onTriggerPointerDown,
   fitViewport = false,
   options,
   value,
@@ -949,6 +961,7 @@ export function SortControl({
   open,
   onOpenChange,
 }: {
+  onTriggerPointerDown?: () => void;
   fitViewport?: boolean;
   options: SortOption[];
   value: string;
@@ -977,6 +990,7 @@ export function SortControl({
         // See FilterDropdown: accessibilityState renders nothing on RN-Web, so the
         // open/closed state has to be the plain aria prop (#1025).
         aria-expanded={open}
+        onPointerDown={onTriggerPointerDown}
         onPress={() => onOpenChange(!open)}
         {...hover}
         style={[
