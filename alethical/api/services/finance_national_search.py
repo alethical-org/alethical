@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import heapq
 import json
 import logging
 import os
@@ -22,7 +23,9 @@ import threading
 import time
 import unicodedata
 from dataclasses import dataclass, field
+from itertools import islice
 from pathlib import Path
+from typing import Literal
 from weakref import ReferenceType, ref
 
 from sqlalchemy import select
@@ -35,7 +38,7 @@ log = logging.getLogger(__name__)
 FORMAT = 2
 PAGE_SIZE = 25
 PREVIEW_SIZE = 5
-MAX_PAGE = 100_000
+MAX_PAGE = 2_000_000  # All years exceeds the former 2.5 million filing limit.
 RELEASE_TTL_SECONDS = 30.0
 LOAD_RETRY_SECONDS = 30.0
 SERVICE_LABEL = {
@@ -477,45 +480,95 @@ def _rows_by_id(db, ids: list[int], fields: str) -> list:
 SORT_IN_MEMORY = 20_000
 
 
-def _filtered(db, words, order, filters, expression, first, last, size, offset):
-    """A filtered page and its total. Word matches of a Name A-Z page are sorted in
-    memory when few, else found by walking the year's name order."""
-    where = [f"f.{order} BETWEEN ? AND ?", *filters]
-    args: list = [first, last]
-    hint = ""
-    if expression:
-        fts = f"(SELECT rowid FROM {words} WHERE {words} MATCH ?)"
-        count_clause = " AND ".join([*where, f"f.id IN {fts}"])
-        count_args = [*args, expression]
-        total = db.execute(
-            f"SELECT count(*) FROM filings f WHERE {count_clause}", count_args
-        ).fetchone()[0]
-        if order == "name_rank" and total > SORT_IN_MEMORY:
-            hint, where = " INDEXED BY filings_name", [*where, f"+f.id IN {fts}"]
-        else:
-            where = [*where, f"f.id IN {fts}"]
-        args = count_args
-    clause = " AND ".join(where)
-    if not expression:
-        total = db.execute(
-            f"SELECT count(*) FROM filings f WHERE {clause}", args
-        ).fetchone()[0]
-    ids = [
-        r[0]
-        for r in db.execute(
-            f"SELECT f.id FROM filings f{hint} WHERE {clause}"
-            f" ORDER BY f.{order} LIMIT ? OFFSET ?",
-            (*args, size, offset),
+FileYear = int | Literal["all"]
+
+
+def _annual_matches(db, year, first, last, order, filters, expression, offset):
+    """One ordered cursor over the index, plus its exact size before pagination."""
+    words = f"filings_fts_{int(year)}"
+    value = "f.name" if order == "name_rank" else "f.uploaded"
+    if not filters and not expression:
+        # Both indexes are contiguous inside one year. Seek directly, even on deep pages.
+        return db.execute(
+            f"SELECT f.id, {value} FROM filings f WHERE f.{order} BETWEEN ? AND ? ORDER BY f.{order}",
+            (first + offset, last),
+        ), last - first + 1
+    if not filters and order == "id":
+        # Walk the FTS row ids directly instead of materializing every hit.
+        match = f"FROM {words} WHERE {words} MATCH ?"
+        total = db.execute(f"SELECT count(*) {match}", (expression,)).fetchone()[0]
+        cursor = db.execute(
+            f"SELECT rowid, (SELECT uploaded FROM filings WHERE id={words}.rowid)"
+            f" {match} ORDER BY rowid LIMIT -1 OFFSET ?",
+            (expression, offset),
         )
-    ]
-    return ids, total
+        return cursor, total
+    where = [f"f.{order} BETWEEN ? AND ?", *filters]
+    args = [first, last]
+    if expression:
+        where.append(f"f.id IN (SELECT rowid FROM {words} WHERE {words} MATCH ?)")
+        args.append(expression)
+    total = db.execute(
+        f"SELECT count(*) FROM filings f WHERE {' AND '.join(where)}", args
+    ).fetchone()[0]
+    # Sort small name searches in memory. Walk the name index for broad searches.
+    hint = ""
+    if expression and order == "name_rank" and total > SORT_IN_MEMORY:
+        hint = " INDEXED BY filings_name"
+        where[-1] = "+" + where[-1]
+    cursor = db.execute(
+        f"SELECT f.id, {value} FROM filings f{hint} WHERE {' AND '.join(where)}"
+        f" ORDER BY f.{order} LIMIT -1 OFFSET ?",
+        (*args, offset),
+    )
+    return cursor, total
+
+
+def filing_ids(db, *, q, year: FileYear, doctype, pdf_only, sort, offset=0):
+    """Merge per-year indexes before paging. Upload dates can cross folder years."""
+    order = "name_rank" if sort == "name" else "id"
+    filters = []
+    if doctype == "orders":
+        filters.append("f.orderish = 1")
+    if pdf_only:
+        filters.append("f.pdf = 1")
+    streams = []
+    total = 0
+    for y, first, last in db.execute(
+        "SELECT year, first_id, last_id FROM years ORDER BY year DESC"
+    ):
+        if year != "all" and year != y:
+            continue
+        cursor, count = _annual_matches(
+            db,
+            y,
+            first,
+            last,
+            order,
+            filters,
+            filing_expression(q, y),
+            0 if year == "all" else offset,
+        )
+        total += count
+        streams.append(cursor)
+    if offset >= total:
+        return iter(()), total
+    if year != "all":
+        return (row[0] for row in streams[0]), total
+    # One head per year in memory. Equal keys keep newest folder year first,
+    # then source order. Undated filings sort after dated ones.
+    rows = heapq.merge(
+        *streams,
+        key=(lambda row: row[1]) if sort == "name" else (lambda row: -(row[1] or 0)),
+    )
+    return (row[0] for row in islice(rows, offset, None)), total
 
 
 def filings(
     ready: Ready,
     *,
     q: str,
-    year: int,
+    year: FileYear,
     doctype: str,
     pdf_only: bool,
     sort: str,
@@ -526,54 +579,18 @@ def filings(
     page = _page(page)
     size = PREVIEW_SIZE if preview else PAGE_SIZE
     offset = (page - 1) * PAGE_SIZE
-    # Within a year, id follows upload date (newest first) and name_rank follows
-    # name; both break ties by source order.
-    order = "name_rank" if sort == "name" else "id"
-    filters = []
-    if doctype == "orders":
-        filters.append("f.orderish = 1")
-    if pdf_only:
-        filters.append("f.pdf = 1")
-    expression = filing_expression(q, year)
     with _open(ready.path) as db:
         years = _years(db)
-        span = db.execute(
-            "SELECT first_id, last_id FROM years WHERE year = ?", (year,)
-        ).fetchone()
-        ids: list[int] = []
-        total = 0
-        if span is not None:
-            first, last = span
-            # The year's own word index (the year comes from the years table).
-            words = f"filings_fts_{int(year)}"
-            if not filters and not expression:
-                total = last - first + 1
-                low = first + offset
-                ids = [
-                    r[0]
-                    for r in db.execute(
-                        f"SELECT id FROM filings WHERE {order} BETWEEN ? AND ?"
-                        f" ORDER BY {order}",
-                        (low, min(last, low + size - 1)),
-                    )
-                ]
-            elif not filters and order == "id":
-                # FTS returns ids in order, so the words alone answer the page.
-                match = f"FROM {words} WHERE {words} MATCH ?"
-                args = (expression,)
-                ids = [
-                    r[0]
-                    for r in db.execute(
-                        f"SELECT rowid {match} ORDER BY rowid LIMIT ? OFFSET ?",
-                        (*args, size, offset),
-                    )
-                ]
-                total = db.execute(f"SELECT count(*) {match}", args).fetchone()[0]
-            else:
-                ids, total = _filtered(
-                    db, words, order, filters, expression, first, last, size, offset
-                )
-        rows = _rows_by_id(db, ids, FILING_FIELDS)
+        ids, total = filing_ids(
+            db,
+            q=q,
+            year=year,
+            doctype=doctype,
+            pdf_only=pdf_only,
+            sort=sort,
+            offset=offset,
+        )
+        rows = _rows_by_id(db, list(islice(ids, size)), FILING_FIELDS)
     return {
         "tab": "all-filings",
         "q": q,
@@ -587,52 +604,55 @@ def filings(
     }
 
 
-def advertisers(ready: Ready, *, q: str, year: int, page: int) -> dict:
-    page = _page(page)
-    where, args = ["d.year = ?"], [year]
+def _directory_query(db, *, table, fields, joins, where, args, sort, page):
+    """A normal directory page, or the matching ordered stream for saved reports."""
+    clause = " WHERE " + " AND ".join(where) if where else ""
+    query = f"SELECT {fields} FROM {table} {joins}{clause} ORDER BY {sort}"
+    if page is None:
+        return db.execute(query, args), None
+    total = db.execute(f"SELECT count(*) FROM {table}{clause}", args).fetchone()[0]
+    return db.execute(
+        query + " LIMIT ? OFFSET ?", (*args, PAGE_SIZE, (page - 1) * PAGE_SIZE)
+    ), total
+
+
+def advertiser_rows(db, *, q, year: FileYear, page=None):
+    where, args = [], []
+    if year != "all":
+        where.append("d.year = ?")
+        args.append(year)
     expression = match_expression(q)
     if expression:
         where.append(
             "d.id IN (SELECT rowid FROM folders_fts WHERE folders_fts MATCH ?)"
         )
         args.append(expression)
-    clause = " AND ".join(where)
-    with _open(ready.path) as db:
-        rows = db.execute(
-            "SELECT d.id, d.label, d.path, d.filings, d.with_pdf, o.name AS station,"
-            f" o.service FROM folders d JOIN outlets o ON o.id = d.outlet_id WHERE {clause}"
-            " ORDER BY d.label COLLATE NOCASE, d.id LIMIT ? OFFSET ?",
-            (*args, PAGE_SIZE, (page - 1) * PAGE_SIZE),
-        ).fetchall()
-        total = db.execute(
-            f"SELECT count(*) FROM folders d WHERE {clause}", args
-        ).fetchone()[0]
-        years = _years(db)
-    return {
-        "tab": "advertisers",
-        "q": q,
-        "year": year,
-        "years": years,
-        "page": page,
-        "page_size": PAGE_SIZE,
-        "total": total,
-        "rows": [
-            {
-                "key": f"folder-{r['id']}",
-                "label": r["label"],
-                "folder": r["path"],
-                "station": r["station"],
-                "service": SERVICE_LABEL.get(r["service"], r["service"]),
-                "filings": r["filings"],
-                "with_pdf": r["with_pdf"],
-            }
-            for r in rows
-        ],
-    }
+    rows, total = _directory_query(
+        db,
+        table="folders d",
+        fields="d.id, d.year, d.label, d.path, d.filings, d.with_pdf, o.name AS station, o.service",
+        joins="JOIN outlets o ON o.id = d.outlet_id",
+        where=where,
+        args=args,
+        sort="d.label COLLATE NOCASE, d.id",
+        page=page,
+    )
+    return (
+        {
+            "key": f"folder-{r['id']}",
+            **({"year": r["year"]} if year == "all" else {}),
+            "label": r["label"],
+            "folder": r["path"],
+            "station": r["station"],
+            "service": SERVICE_LABEL.get(r["service"], r["service"]),
+            "filings": r["filings"],
+            "with_pdf": r["with_pdf"],
+        }
+        for r in rows
+    ), total
 
 
-def outlets(ready: Ready, *, q: str, year: int, page: int) -> dict:
-    page = _page(page)
+def outlet_rows(db, *, q, year: FileYear, page=None):
     where, args = [], []
     expression = match_expression(q)
     if expression:
@@ -640,42 +660,59 @@ def outlets(ready: Ready, *, q: str, year: int, page: int) -> dict:
             "o.id IN (SELECT rowid FROM outlets_fts WHERE outlets_fts MATCH ?)"
         )
         args.append(expression)
-    clause = ("WHERE " + " AND ".join(where)) if where else ""
+    # The search builder places each filing in exactly one outlet/year. Sum
+    # filings, never unique PDF contents, and retain one row per outlet.
+    period = "" if year == "all" else f" AND y.year = {int(year)}"
+    rows, total = _directory_query(
+        db,
+        table="outlets o",
+        fields="o.id, o.name, o.service, o.ident, o.place, o.years, o.mn_station,"
+        f" (SELECT sum(y.filings) FROM outlet_years y WHERE y.outlet_id=o.id{period}) AS filings,"
+        f" (SELECT sum(y.with_pdf) FROM outlet_years y WHERE y.outlet_id=o.id{period}) AS with_pdf",
+        joins="",
+        where=where,
+        args=args,
+        sort="o.name COLLATE NOCASE, o.id",
+        page=page,
+    )
+    return (
+        {
+            "key": f"outlet-{r['id']}",
+            "name": r["name"],
+            "service": SERVICE_LABEL.get(r["service"], r["service"]),
+            "ident": r["ident"],
+            "place": r["place"],
+            "years": [int(y) for y in r["years"].split(",") if y],
+            "filings": r["filings"] or 0,
+            "with_pdf": r["with_pdf"] or 0,
+            "minnesota_station": r["mn_station"],
+        }
+        for r in rows
+    ), total
+
+
+def _directory(ready, tab, reader, q, year, page):
+    page = _page(page)
     with _open(ready.path) as db:
-        rows = db.execute(
-            "SELECT o.id, o.name, o.service, o.ident, o.place, o.years, o.mn_station,"
-            " y.filings, y.with_pdf FROM outlets o"
-            f" LEFT JOIN outlet_years y ON y.outlet_id = o.id AND y.year = ? {clause}"
-            " ORDER BY o.name COLLATE NOCASE, o.id LIMIT ? OFFSET ?",
-            (year, *args, PAGE_SIZE, (page - 1) * PAGE_SIZE),
-        ).fetchall()
-        total = db.execute(f"SELECT count(*) FROM outlets o {clause}", args).fetchone()[
-            0
-        ]
-        years = _years(db)
-    return {
-        "tab": "stations-and-providers",
-        "q": q,
-        "year": year,
-        "years": years,
-        "page": page,
-        "page_size": PAGE_SIZE,
-        "total": total,
-        "rows": [
-            {
-                "key": f"outlet-{r['id']}",
-                "name": r["name"],
-                "service": SERVICE_LABEL.get(r["service"], r["service"]),
-                "ident": r["ident"],
-                "place": r["place"],
-                "years": [int(y) for y in r["years"].split(",") if y],
-                "filings": r["filings"] or 0,
-                "with_pdf": r["with_pdf"] or 0,
-                "minnesota_station": r["mn_station"],
-            }
-            for r in rows
-        ],
-    }
+        rows, total = reader(db, q=q, year=year, page=page)
+        return {
+            "tab": tab,
+            "q": q,
+            "year": year,
+            "years": _years(db),
+            "page": page,
+            "page_size": PAGE_SIZE,
+            "total": total,
+            "rows": list(rows),
+        }
+
+
+def advertisers(ready: Ready, *, q: str, year: FileYear, page: int) -> dict:
+    return _directory(ready, "advertisers", advertiser_rows, q, year, page)
+
+
+def outlets(ready: Ready, *, q: str, year: FileYear, page: int) -> dict:
+    return _directory(ready, "stations-and-providers", outlet_rows, q, year, page)
 
 
 def _by_key(db, key: str, extra: str = ""):

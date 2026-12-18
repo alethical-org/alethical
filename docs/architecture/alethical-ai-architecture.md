@@ -290,6 +290,13 @@ held produce an unavailable state, never a zero. A requested release that change
   year. Each group includes its first 50 rows; `/group-payments` reads the remaining rows
   by its opaque key and release pin. Matching filer links use the existing own-money
   availability check. Statement evidence stays attached to the contribution rows.
+  With `year=all`, the result instead pages compact group summaries separated by
+  filing year. Sorting and name filtering apply before paging. Open the year for
+  source rows and attachments. A payment locator requires a numeric year.
+- `/committees/{number}/report-figures?year=all` returns the held reports by year,
+  newest first. Each year uses the same unique cutoff match as its numeric read.
+  The committee profile and member account cards keep these figures separate.
+  Missing records and unmatched reports never supply a zero or a cumulative total.
 - `/employers?q=...` searches exact printed employer spellings with at least 3 characters,
   with donor-name and record counts, plus current organization-confirmed record coverage.
   `/employers/donors?name=...&include_spellings=true` pages donor groups across the chosen

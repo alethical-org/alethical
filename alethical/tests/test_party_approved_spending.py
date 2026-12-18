@@ -593,3 +593,42 @@ Total of itemized 1,000.00 0.00 1,000.00"""
     ):
         with pytest.raises(UnreadableSchedule):
             parse([COVER, damaged])
+
+
+def test_approved_all_years_retains_each_year_for_the_same_party(
+    finance_db, finance_api
+):
+    for year in (2025, 2026):
+        batch = uuid4()
+        edition = replace(ORIGINAL, year=year, cutoff=DAY.replace(year=year))
+        pages = [page.replace("2026", str(year)) for page in [COVER, HEAD, TAIL]]
+        doc = parse_pages(
+            pages,
+            digest=sha256("\n".join(pages).encode()).hexdigest(),
+            payer=edition.payer,
+            year=year,
+        )
+        publish(finance_db, edition, doc, batch)
+        record_catalogue(
+            finance_db,
+            payer=edition.payer,
+            year=year,
+            checked_at=datetime.now(UTC),
+            editions=[edition],
+            batch=batch,
+        )
+    finance_db.flush()
+    opts = dict(all_years=True, vendor="Four Lions Media")
+    combined = get(finance_api, **opts)
+    assert combined["year"] is None and combined["all_years"]
+    assert [row["year"] for row in combined["rows"]] == [2026, 2026, 2025, 2025]
+    assert [group["year"] for group in combined["groups"]] == [2026, 2025]
+    assert combined["paid"] == "50.00"
+    assert get(finance_api, year=2025, vendor=opts["vendor"])["paid"] == "25.00"
+    assert finance_api.get(URL, params={**opts, "year": 2026}).status_code == 422
+    assert (
+        finance_api.get(
+            URL, params={**opts, "filing": combined["rows"][0]["filing"]}
+        ).status_code
+        == 422
+    )

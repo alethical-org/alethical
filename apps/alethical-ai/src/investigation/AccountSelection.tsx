@@ -18,6 +18,7 @@ export function useAccountSelection(
   version: string | undefined,
   year?: number,
   list?: { category: string; subtype: string; query: string; sort?: string; total: number | null },
+  displayYear = year,
 ) {
   const { email } = useResearchSession();
   const loc = useLocation();
@@ -25,6 +26,12 @@ export function useAccountSelection(
   params.delete('offset');
   params.delete('version');
   params.delete('select');
+  const groupedYear = params.get('year') === 'all' && displayYear;
+  if (groupedYear) {
+    params.set('year', String(groupedYear));
+    params.delete('through');
+    params.delete('pageYear');
+  }
   const position = loc.pathname + (params.size ? '?' + params : '');
   const scope = {
     kind: 'research',
@@ -42,10 +49,14 @@ export function useAccountSelection(
   const key = JSON.stringify(['account-selection', email, position, version]);
   const [draft, setDraft] = useState<{ key: string; rows: FindingChoice[] }>({ key: '', rows: [] });
   const rows = draft.key === key ? draft.rows : readDraft<FindingChoice[]>(key) || [];
-  const mode = useReportSelection(key, () => {
-    saveDraft(key, []);
-    setDraft({ key, rows: [] });
-  });
+  const mode = useReportSelection(
+    key,
+    () => {
+      saveDraft(key, []);
+      setDraft({ key, rows: [] });
+    },
+    groupedYear ? String(groupedYear) : '1',
+  );
   function apply(choices: FindingChoice[], checked: boolean) {
     const ids = new Set(choices.map((choice) => choice.id));
     const picked = rows.filter((row) => !ids.has(row.id));

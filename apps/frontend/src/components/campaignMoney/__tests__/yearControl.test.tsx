@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CAMPAIGN_MONEY_COLORS as c } from '../../../lib/campaignMoneyColors';
 import { theme as t } from '../../../theme/tokens';
+import { MoneyYearGroups } from '../MoneyYearGroups';
+import { campaignMoneyHistoryYears } from '../../../lib/campaignMoneyYears';
 import { YearControl } from '../YearControl';
 
 let mount: HTMLDivElement;
@@ -40,7 +42,7 @@ describe('shared campaign money year buttons', () => {
     'keeps selection and named-only information on %s',
     (surface) => {
       const onSelect = vi.fn();
-      const draw = (year: number) =>
+      const draw = (year: number | 'all') =>
         act(() =>
           root.render(
             <YearControl
@@ -55,17 +57,19 @@ describe('shared campaign money year buttons', () => {
       draw(2026);
       const buttons = [...mount.querySelectorAll<HTMLElement>('[role="button"]')];
       expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
+        'All years',
         '2026',
         '2025',
         '2024, itemized contributions only',
       ]);
       expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual([
+        'false',
         'true',
         'false',
         'false',
       ]);
-      expect(getComputedStyle(buttons[0]).backgroundColor).toBe(color(c.text));
-      expect(getComputedStyle(buttons[2]).borderStyle).toBe('dashed');
+      expect(getComputedStyle(buttons[1]).backgroundColor).toBe(color(c.text));
+      expect(getComputedStyle(buttons[3]).borderStyle).toBe('dashed');
       const label = [...mount.querySelectorAll('div')].find(
         (element) => element.textContent === 'Year',
       )!;
@@ -76,16 +80,53 @@ describe('shared campaign money year buttons', () => {
         expect(getComputedStyle(button).minHeight).toBe('44px');
         expect(getComputedStyle(button.firstElementChild!).fontWeight).toBe('400');
       }
-      act(() => buttons[1].click());
+      act(() => buttons[0].click());
+      expect(onSelect).toHaveBeenLastCalledWith('all');
+      draw('all');
+      expect(buttons.filter((button) => button.getAttribute('aria-pressed') === 'true')).toEqual([
+        buttons[0],
+      ]);
+      act(() => buttons[2].click());
       expect(onSelect).toHaveBeenLastCalledWith(2025);
       draw(2025);
       expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual([
+        'false',
         'false',
         'true',
         'false',
       ]);
     },
   );
+
+  it('loads annual records on approach without reading a decade of payments on first paint', () => {
+    const observers: Array<(entries: { isIntersecting: boolean }[]) => void> = [];
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+          observers.push(callback);
+        }
+        observe() {}
+        disconnect = disconnect;
+      },
+    );
+    const years = campaignMoneyHistoryYears();
+    act(() =>
+      root.render(<MoneyYearGroups>{(year) => <span>Report {year}</span>}</MoneyYearGroups>),
+    );
+    expect(mount.textContent).toContain(`Report ${years[0]}`);
+    expect(mount.textContent).not.toContain(`Report ${years[1]}`);
+    act(() => observers[0]([{ isIntersecting: true }]));
+    expect(mount.textContent).toContain(`Report ${years[1]}`);
+    expect(mount.textContent).not.toContain('Report 2015');
+    const oldest = mount.querySelector<HTMLElement>(
+      '[aria-label="Filing year 2015"] [role="button"]',
+    )!;
+    act(() => oldest.click());
+    expect(mount.textContent).toContain('Report 2015');
+    expect(disconnect).toHaveBeenCalledTimes(2);
+  });
 
   it('lets a long year history wrap without shrinking the digits', () => {
     act(() =>
@@ -100,7 +141,7 @@ describe('shared campaign money year buttons', () => {
     );
     expect(getComputedStyle(mount.querySelector('[role="group"]')!).flexWrap).toBe('wrap');
     const buttons = [...mount.querySelectorAll('[role="button"]')];
-    expect(buttons).toHaveLength(12);
+    expect(buttons).toHaveLength(13);
     for (const button of buttons) {
       const style = getComputedStyle(button);
       expect(style.flexShrink).toBe('0');
@@ -111,7 +152,7 @@ describe('shared campaign money year buttons', () => {
 
   it('uses a green boundary on hover without replacing the black selected block', () => {
     act(() => root.render(<YearControl year={2026} years={[2026, 2025]} onSelect={vi.fn()} />));
-    const [selected, unselected] = [...mount.querySelectorAll<HTMLElement>('[role="button"]')];
+    const [, selected, unselected] = [...mount.querySelectorAll<HTMLElement>('[role="button"]')];
 
     act(() => {
       pointerEnter(unselected);

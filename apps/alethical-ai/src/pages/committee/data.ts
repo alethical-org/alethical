@@ -41,7 +41,8 @@ export function tabOfKind(kind: string | null | undefined): ContributionTab {
   const text = kind ?? '';
   if (/^individual/i.test(text)) return 'individuals';
   if (/lobbyist/i.test(text)) return 'lobbyists';
-  if (/political committee|political fund|committee\/fund/i.test(text)) return 'committees';
+  if (/candidate committee|political committee|political fund|committee\/fund/i.test(text))
+    return 'committees';
   if (/party unit/i.test(text)) return 'party';
   return 'other';
 }

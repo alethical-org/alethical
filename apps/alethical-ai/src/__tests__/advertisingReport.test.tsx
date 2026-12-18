@@ -147,3 +147,49 @@ it('opens the same advertising findings for a candidate and hides selection for 
   expect(host.textContent).not.toContain('Select for Report');
   expect(host.querySelector('input[type="checkbox"]')).toBeNull();
 });
+
+it('loads all advertising years and links each vendor to its own filing year', async () => {
+  const calls: URL[] = [];
+  vi.stubGlobal('fetch', async (url: string) => {
+    calls.push(new URL(url));
+    const data = {
+      state: 'reported',
+      version: 'abcd',
+      year: null,
+      amount: '10.00',
+      records: 2,
+      file: { dataset: 'expenditures', snapshot: 'source-v1' },
+      has_more: false,
+      rows: [2024, 2026].map((year) => ({
+        number: year,
+        year,
+        amount: '5',
+        payee: 'Vendor ' + year,
+        locator: 'Record ' + year,
+        citation: source,
+      })),
+    };
+    return new Response(JSON.stringify({ data }));
+  });
+  await act(async () => root.render(<CommitteeAdvertising registration="12345" allYears />));
+  await wait();
+  const call = calls.find((url) => url.pathname.endsWith('/advertising'))!;
+  expect(call.searchParams.get('all_years')).toBe('true');
+  expect(call.searchParams.has('year')).toBe(false);
+  expect(host.textContent).toContain('2 advertising expenses across all years');
+  expect(
+    [...host.querySelectorAll('section.vj-panel a')]
+      .filter((a) => a.textContent?.startsWith('Vendor'))
+      .map((a) => new URL((a as HTMLAnchorElement).href).searchParams.get('year')),
+  ).toEqual(['2024', '2026']);
+});
+
+it('rejects a latest-year response for all years of advertising', async () => {
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ data: { year: 2026, rows: [], state: 'reported', version: 'v1' } }),
+  );
+  await act(async () => root.render(<CommitteeAdvertising registration="12345" allYears />));
+  await wait();
+  expect(host.textContent).toContain('Couldn’t load advertising records');
+  expect(host.textContent).not.toContain('No advertising expenses');
+});

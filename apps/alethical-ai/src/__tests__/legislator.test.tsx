@@ -314,6 +314,138 @@ describe('Legislator profile', () => {
     );
   });
 
+  it('can read all held account years without adding reports or retaining one year in the header', async () => {
+    await render('/legislators/patty-acomb', answering(CURRENT));
+    const chip = (name: string) =>
+      [...container.querySelectorAll<HTMLButtonElement>('.cf-year')].find(
+        (b) => b.textContent === name,
+      );
+    expect(chip('All years')).toBeTruthy();
+    await act(() => chip('All years')!.click());
+    await settle();
+    expect(window.location.search).toContain('year=all');
+    expect(container.querySelector('.cf-key')).toBeNull();
+    const account = container.querySelector('.cf-account')!;
+    expect(account.querySelectorAll('.cf-figs')).toHaveLength(2);
+    expect(account.textContent).toContain('$30,655');
+    expect(account.textContent).toContain('Report total unavailable');
+    expect(requests.some((url) => url.includes('campaign-finance?year=all'))).toBe(false);
+    expect(
+      requests.some(
+        (url) =>
+          url.includes('/outside-spending') && new URL(url).searchParams.get('year') === '2024',
+      ),
+    ).toBe(true);
+    expect(
+      requests.some(
+        (url) => url.includes('group_by=spender') && !new URL(url).searchParams.has('year'),
+      ),
+    ).toBe(false);
+    await act(() => chip('2024')!.click());
+    await settle();
+    expect(account.querySelectorAll('.cf-figs')).toHaveLength(1);
+    expect(account.textContent).not.toContain('$30,655');
+  });
+
+  it('opens one geography report per account year in All years', async () => {
+    await render(
+      '/legislators/patty-acomb?year=all',
+      answering(CURRENT, {
+        '/campaign-finance?year=2024': json({
+          year: 2024,
+          committees: [{ ...Y2024, donor_states: { year: 2024, state: 'reported' } }],
+        }),
+        '/campaign-finance?year=2025': json({
+          year: 2025,
+          committees: [{ ...Y2025, donor_states: { year: 2025, state: 'reported' } }],
+        }),
+        '/contribution-geography': json({}, 404),
+      }),
+    );
+    const geography = () =>
+      [...container.querySelectorAll<HTMLButtonElement>('button')].filter((b) =>
+        b.textContent?.startsWith('Contribution geography'),
+      );
+    expect(geography()).toHaveLength(2);
+    await act(() => geography()[1].click());
+    await settle();
+    expect(requests.filter((u) => u.includes('/contribution-geography'))).toHaveLength(1);
+    expect(requests.find((u) => u.includes('/contribution-geography'))).toContain('year=2024');
+  });
+
+  it.each([
+    ['', 'All years'],
+    ['&fy_9999=2026', '2026'],
+  ])('shares All years except for explicit local choices %s', async (query, expected) => {
+    await render(
+      '/legislators/patty-acomb?tab=finance' + query,
+      answering(CURRENT, {
+        '/campaign-finance/years': json({
+          ...YEARS,
+          years: YEARS.years.map((item) => ({
+            ...item,
+            committees: item.year === 2026 ? [{ registration_number: '9999' }] : item.committees,
+          })),
+        }),
+        '/campaign-finance?year=2026': json({
+          year: 2026,
+          committees: [{ registration_number: '9999', committee_name: 'Second account' }],
+        }),
+      }),
+    );
+    const [first, second] = container.querySelectorAll('.cf-account');
+    const chip = [...first.querySelectorAll<HTMLButtonElement>('.cf-year')].find(
+      (b) => b.textContent === 'All years',
+    )!;
+    await act(() => chip.click());
+    await settle();
+    expect(second.querySelector('.cf-year[aria-pressed=true]')?.textContent).toBe(expected);
+    expect(new URLSearchParams(window.location.search).get('year')).toBe('all');
+    expect(first.querySelectorAll('.cf-figs')).toHaveLength(2);
+    expect(window.location.search).toContain('fy_18272=all');
+  });
+  it('keeps a mismatched annual report out of All years', async () => {
+    await render(
+      '/legislators/patty-acomb?year=all',
+      answering(CURRENT, {
+        '/campaign-finance?year=2024': json({ year: 2025, committees: [Y2025] }),
+      }),
+    );
+    expect(container.querySelectorAll('.cf-account .cf-figs')).toHaveLength(1);
+    expect(container.querySelector('.cf-account')?.textContent).toContain('Couldn’t load accounts');
+  });
+
+  it.each(['finance', 'outside', 'donors', 'pacs'])(
+    'keeps All years available on the %s tab',
+    async (tab) => {
+      await render('/legislators/patty-acomb?tab=' + tab + '&year=2024', answering(CURRENT));
+      const chips = () =>
+        Array.from(container.querySelectorAll<HTMLButtonElement>('.cf-years button'));
+      expect(chips().map((button) => button.textContent)).toEqual(['All years', '2025', '2024']);
+      await act(() => chips()[0].click());
+      await settle();
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get('tab')).toBe(tab);
+      expect(params.get('year')).toBe('all');
+      expect(chips()[0].getAttribute('aria-pressed')).toBe('true');
+      if (tab === 'donors' || tab === 'pacs') {
+        const link = container.querySelector<HTMLAnchorElement>(
+          '.cf a[href*="/money/committees/18272"]',
+        )!;
+        const target = new URL(link.href);
+        expect(target.searchParams.get('year')).toBe('all');
+        expect(target.searchParams.get('tab')).toBe(
+          tab === 'donors' ? 'individuals' : 'committees',
+        );
+        expect(target.searchParams.get('from')).toBe(
+          window.location.pathname + window.location.search,
+        );
+      }
+      if (tab === 'outside')
+        expect(container.querySelector('.cf-contest')?.textContent).toContain('2025');
+    },
+  );
+
   it('lists outside spending by contest as filed, and an unknown amount as incomplete', async () => {
     await render('/legislators/patty-acomb', answering(CURRENT));
     const contest = container.querySelector('.cf-contest')!;

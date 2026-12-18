@@ -620,6 +620,34 @@ describe('Money by race page', () => {
     ],
   });
 
+  it('shows each year separately with its own committee links and unfiltered outside records', async () => {
+    await render('/money/races/house-1a?year=2024', (url) => {
+      const year = new URL(url).searchParams.get('year');
+      return answers({}, year === '2024' ? RACES_2024 : races({ year: Number(year) }))(url);
+    });
+    await chooseYear('All years');
+    expect(window.location.search).toContain('year=all');
+    expect(
+      container.querySelector('.mr-results a[href*="year=2024"]')?.closest('[role="row"]')
+        ?.textContent,
+    ).toContain('$5,000');
+    expect(
+      container.querySelector('.mr-results a[href*="year=2026"]')?.closest('[role="row"]')
+        ?.textContent,
+    ).toContain('$10,700');
+    expect(
+      requests.some(
+        (url) => url.includes('/outside-spending') && !new URL(url).searchParams.has('year'),
+      ),
+    ).toBe(true);
+    expect(requests.some((url) => url.includes('year=all'))).toBe(false);
+    await chooseYear('2024');
+    expect(
+      container.querySelectorAll('.mr-results [aria-label="Candidate committees"]'),
+    ).toHaveLength(1);
+    expect(container.querySelector('.mr-results')?.textContent).not.toContain('$10,700');
+  });
+
   it('keeps the last figures, dimmed and under their own year, while another year loads', async () => {
     await render('/money/races/house-1a', (url) =>
       url.includes('year=2024') && url.includes('/races')

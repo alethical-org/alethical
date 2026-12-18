@@ -177,7 +177,8 @@ Character summary. **Exact values live in `tokens.ts`** — read it for hex, sca
   state repeats the chip row's "Clear all" verbatim, as a black pill, because both are on screen at
   once and two names for one action make the user wonder whether one of them spares their search text
   ([#720](https://github.com/alethical-org/alethical/pull/720)).
-- **Year filters share 1 state treatment everywhere.** An unselected year keeps its surface's
+- **[Year filters](#year-filters) share 1 state treatment everywhere.** Apply it to
+  **All years** too. An unselected year keeps its surface's
   accepted white background, neutral boundary, shape, spacing, and type. Pointer hover changes
   that boundary to `brand.base` green. The selected year keeps the black active-control block
   with white text, including while hovered, and a pointer click adds no purple outline. Keyboard
@@ -623,6 +624,33 @@ names wrap inside their available width instead of creating a horizontal scrollb
   and [`SignInDialog.tsx`, `SignInDialog`, pinned at `67db903a`](https://github.com/alethical-org/alethical/blob/67db903a9300340c8b8a35cc53a8db55b4435a05/apps/frontend/src/components/auth/SignInDialog.tsx#L486-L493)
   ([#1533](https://github.com/alethical-org/alethical/issues/1533)).
 
+### Year filters
+
+**Every year filter on Alethical.com and Alethical.ai must offer a working All years option.**
+
+- Include **All years** beside individual years in every menu, chip row and other year
+  filter at every width. Keep the screen’s intended default. A field that enters a date
+  or opens one specific document is distinct from a filter on a collection.
+- Selecting **All years** removes only the year restriction. Keep the search, other
+  filters and applicable sort. Start at the first result. Apply the period to the full
+  result set before ranking or paging. Keep labels, counts, totals, links and exports
+  consistent with the selection. Preserve the period on reload and return.
+- Show separate years where figures cannot be combined. Count distinct entities once
+  across years. Keep missing and partial records visible without treating them as zero.
+  Never substitute the latest year’s data under **All years**.
+- **First design.** Include this section in the initial Claude Design brief and the
+  product’s saved Design rules. Claude Design checks every affected filter in both
+  states before handoff, showing the open choices and resulting views at phone,
+  tablet and desktop widths. Include reused controls and menus hidden on small screens.
+- **Review.** Codex and Claude Design each inventory the affected filters independently
+  on every revision. Each records where both states were checked and any gaps. Include
+  this check in Claude Code peer reviews. Correct omissions even when the drawing or
+  brief missed them. Verify the correction before acceptance.
+- **Build and release.** Test a single year → All years → single year in the rendered
+  product using records from at least 2 years where available. Verify changed results,
+  direct links and Back. Add regression coverage and repeat on the live page. A visible
+  option alone cannot establish that the query or totals changed.
+
 ### Contextual page-return links
 
 This requirement governs every page-return control at every page depth, including
@@ -752,6 +780,9 @@ The generic "make it striking" instinct pulls the wrong way for a civic-records 
 - **At preview time (generation):** paste §1–§4 into the design tool prompt as the standing brief,
   then describe the specific page. This gives the design tool the editorial direction it otherwise
   averages away. Keep prompts definitive (state the design, don't ask it to decide scope).
+- **Year filters:** include [Year filters](#year-filters) in the first Claude Design brief
+  even when using a shortened prompt. Include it again for Design’s self-check,
+  independent review, build and live comparison.
 - **Amounts and missing values:** apply [whole-dollar display](ui-copy-guide.md#display-dollar-amounts-without-cents)
   and [short unavailable labels](ui-copy-guide.md#short-labels-for-unavailable-values)
   in the brief, saved Design rules, all drawings and build notes. These are product-wide
@@ -1048,6 +1079,9 @@ styling and identifying content on other shared-panel uses.
 
 
 ### Build acceptance for controls
+
+Record [Year filters](#year-filters) checks for each affected control in the comparison
+record. Include the selected period and evidence from both single-year and All years views.
 
 **Compare changed elements with the rest of the screen before handoff.** Design
 and the coding agent proactively compare every new or changed element with

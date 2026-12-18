@@ -126,12 +126,34 @@ try {
         ).toHaveValue('2025');
       }
     }
-    // The isolated spending snapshot has 12 annual American Express filings.
-    await page.goto(directory + '?tab=lobbying-associations&sort=spending&year=2025');
+    await page.goto(directory);
     const spendYear = page.getByRole('combobox', {
       name: 'Spending report year',
       exact: true,
     });
+    const cardCounts = page.locator('.inv-topic-overview dd');
+    await expect(spendYear).toHaveValue('2025');
+    await expect(cardCounts).toHaveText(['1', '17', '0 of 17']);
+    await spendYear.selectOption({ label: 'All years' });
+    await expect(cardCounts).toHaveText(['1', '17', '1 of 17']);
+    const allYearsOverview = page.url();
+    await page.reload();
+    await expect(spendYear).toHaveValue('all');
+    await page
+      .getByRole('link', { name: 'Organizations with reported spending', exact: true })
+      .click();
+    await expect(spendYear).toHaveValue('all');
+    await expect(names).toHaveText(['Example Chamber 00']);
+    await expect(page.locator('.lb-match-list li')).toContainText('$100');
+    await page.goBack();
+    await expect(page).toHaveURL(allYearsOverview);
+    await expect(spendYear).toHaveValue('all');
+    await expect(cardCounts).toHaveText(['1', '17', '1 of 17']);
+    await spendYear.selectOption('2025');
+    await expect(cardCounts).toHaveText(['1', '17', '0 of 17']);
+
+    // The isolated spending snapshot has 12 annual American Express filings.
+    await page.goto(directory + '?tab=lobbying-associations&sort=spending&year=2025');
     const express = page.locator('.lb-match-list li').filter({ hasText: 'American Express' });
     await expect(express).toContainText('$35,000');
     await spendYear.selectOption('all');

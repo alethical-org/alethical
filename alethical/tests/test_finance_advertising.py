@@ -274,3 +274,61 @@ def test_station_buys_and_gifts_keep_their_sources_together(finance_api, finance
             finance_api, "advertising/documents", registration="18334", year=2026
         ).values()
     )
+
+
+def test_all_years_advertising_reports_original_filing_year(
+    finance_api, finance_db, board, expenses
+):
+    from alethical.api.services.finance_investigations import resolve_findings
+
+    finance_db.add(
+        m.CampaignFinanceExpenditureRow(
+            snapshot_id=board.expenditures_snapshot_id,
+            row_number=887,
+            committee_reg_num="19287",
+            committee_name="Demuth governor",
+            vendor_name="Earlier Vendor",
+            type="Campaign Expenditure",
+            purpose="Advertising - general: TV",
+            in_kind="No",
+            year=2024,
+            transaction_date=date(2024, 10, 2),
+            amount=Decimal(200),
+            unpaid_amount=Decimal(0),
+        )
+    )
+    finance_db.commit()
+    combined = read(finance_api, "advertising", registration="19287", all_years=True)
+    assert combined["year"] is None
+    assert {2024, 2026} <= {row["year"] for row in combined["rows"]}
+    assert Decimal(combined["amount"]) == sum(
+        Decimal(row["amount"]) for row in combined["rows"]
+    )
+    assert all(
+        row["number"] != 887
+        for row in read(finance_api, "advertising", registration="19287", year=2026)[
+            "rows"
+        ]
+    )
+    key = f"{combined['file']['snapshot']}:887"
+    result = resolve_findings(
+        finance_db,
+        {
+            "kind": "advertising",
+            "registration": "19287",
+            "year": "all",
+            "group": "committee",
+        },
+        combined["version"],
+        [key],
+    )
+    assert (
+        result["findings"][0]["export_rows"]["payment"][0]["scope_and_period"] == "2024"
+    )
+    assert (
+        finance_api.get(
+            BASE + "advertising",
+            params={"registration": "19287", "year": 2026, "all_years": True},
+        ).status_code
+        == 422
+    )

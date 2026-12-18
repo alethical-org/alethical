@@ -1,7 +1,8 @@
 """Read-only money routes, mounted inside the Alethical.AI access boundary."""
 
 from uuid import UUID
-from typing import Literal
+from typing import Annotated, Literal
+from pydantic import Field
 from alethical.api.finance_source_routes import FinanceSourceRoute
 from fastapi import APIRouter, Depends, Path, Query, Request
 from sqlalchemy.orm import Session
@@ -95,10 +96,13 @@ def employer_donor_payments(
     )
 
 
+CommitteeYear = Annotated[int, Field(ge=2015, le=2100)] | Literal["all"]
+
+
 @router.get("/committees/{registration}/payment-groups", response_model=DetailResponse)
 def committee_groups(
     registration: str = Path(min_length=1, max_length=20, pattern=TEXT),
-    year: int = Query(ge=2015, le=2100),
+    year: CommitteeYear = Query(),
     direction: Literal["received", "made"] = "received",
     tab: Literal[
         "individuals",
@@ -111,7 +115,9 @@ def committee_groups(
     ]
     | None = None,
     q: str = Query("", max_length=200, pattern=TEXT),
-    sort: Literal["total", "name", "records"] = "total",
+    sort: Literal[
+        "total", "name", "records", "smallest", "latest", "earliest"
+    ] = "total",
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0, le=2147483647),
     release_id: UUID | None = None,
@@ -165,7 +171,7 @@ def committee_group_payments(
 @router.get("/committees/{registration}/report-figures", response_model=DetailResponse)
 def report_figures(
     registration: str = Path(min_length=1, max_length=20, pattern=TEXT),
-    year: int = Query(ge=2015, le=2100),
+    year: CommitteeYear = Query(),
     db: Session = Depends(get_db),
 ):
     return DetailResponse(

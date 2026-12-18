@@ -7,10 +7,11 @@ from decimal import Decimal
 import re
 from collections import defaultdict
 from uuid import UUID
+from typing import Literal
 
 from fastapi import HTTPException
 from sqlalchemy import String, case, cast, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from alethical.api.services import (
     campaign_finance_payments as payments,
@@ -560,7 +561,7 @@ def _committee_rows(release, registration, year, direction):
         getattr(model, download.date_column).label("group_date"),
     ).where(
         model.snapshot_id == release.file_for(download.dataset).snapshot_id,
-        model.year == year,
+        model.year.between(2015, 2100) if year == "all" else model.year == year,
         *where,
     )
     return model, download, statement.subquery()
@@ -768,7 +769,7 @@ def committee_groups(
     db: Session,
     *,
     registration: str,
-    year: int,
+    year: int | Literal["all"],
     direction: str,
     tab: str | None,
     q: str,
@@ -779,6 +780,9 @@ def committee_groups(
     record_number: int | None = None,
     version: str | None = None,
 ):
+    all_years = year == "all"
+    if all_years and record_number is not None:
+        raise HTTPException(422, "Choose a filing year to locate a payment")
     token = finance_versions.check(db, version, "money", "filing_register")
     scope = {
         "version": token,
@@ -810,6 +814,7 @@ def committee_groups(
         grouped = (
             select(
                 base.c.group_key.label("key"),
+                base.c.year.label("filing_year"),
                 base.c.group_name.label("name"),
                 base.c.group_registration.label("registration_number"),
                 base.c.tab,
@@ -827,6 +832,7 @@ def committee_groups(
             )
             .group_by(
                 base.c.group_key,
+                base.c.year,
                 base.c.group_name,
                 base.c.group_registration,
                 base.c.tab,
@@ -906,16 +912,57 @@ def committee_groups(
             }
         order = {
             "name": (),
+            "latest": (grouped.c.last_date.desc().nulls_last(),),
+            "earliest": (grouped.c.first_date.asc().nulls_last(),),
+            "smallest": (grouped.c.amount.asc().nulls_last(),),
             "total": (grouped.c.amount.desc().nulls_last(),),
             "records": (grouped.c.payment_count.desc(),),
         }[sort]
         selected = db.execute(
             select(grouped)
             .where(*where)
-            .order_by(*order, grouped.c.name.nulls_last(), grouped.c.key)
+            .order_by(
+                *order,
+                grouped.c.name.nulls_last(),
+                grouped.c.key,
+                grouped.c.filing_year.desc(),
+            )
             .limit(limit)
             .offset(offset)
         ).all()
+        if all_years:
+            from alethical.api.services.source_notices import source_notices
+
+            # A group belongs to ONE filing year. Keep identifiers, coverage and
+            # subtotals separate, and open the numeric year for the source rows.
+            # No payment previews: identical group keys can recur in other years.
+            return {
+                **scope,
+                "state": "reported"
+                if total
+                else payments._empty_state(db, release, download.dataset, None),
+                "total": total,
+                "source_notices": [
+                    notice
+                    for y in sorted({row.filing_year for row in selected})
+                    for notice in source_notices(db, release, registration, y)
+                    if direction == "made" and notice["dataset"] == "expenditures"
+                ],
+                "total_payments": int(count),
+                "tab_counts": {key: int(value) for key, value in tab_counts.items()},
+                "rows": [
+                    {
+                        "year": row.filing_year,
+                        "key": row.key,
+                        "name": row.name,
+                        "amount": str(row.amount) if row.amount is not None else None,
+                        "payment_count": row.payment_count,
+                    }
+                    for row in selected
+                ],
+                "page": _page(limit, offset, total),
+                **_committee_source(release, direction),
+            }
         preview = _group_previews(db, base, download, [row.key for row in selected])
         found = [payment for values in preview.values() for payment in values]
         linkable = payments.linkable_committees(
@@ -954,7 +1001,11 @@ def committee_groups(
             "tab_counts": {key: int(value) for key, value in tab_counts.items()},
             "rows": [
                 {
-                    **dict(row._mapping),
+                    **{
+                        key: value
+                        for key, value in row._mapping.items()
+                        if key != "filing_year"
+                    },
                     **_recipient_fields(
                         recipient_types,
                         row.registration_number if row.tab == "made" else None,
@@ -1052,17 +1103,15 @@ def committee_group_payments(
         return {**_unavailable(limit=limit, offset=offset, **scope), "payments": []}
 
 
-def report_figures(db: Session, *, registration: str, year: int):
+def report_figures(db: Session, *, registration: str, year: int | Literal["all"]):
     """Held report names and figures, never a latest total relabelled as an older report."""
     from alethical.pipeline import campaign_finance_filings as filings
-    from alethical.pipeline.campaign_finance_filing_calendars import (
-        printed_period_start_for_end,
-    )
 
     committee_finance.pin_to_one_view(db)
     snapshot = filings.live_filings_snapshot(db)
     scope = {"registration_number": registration, "year": year}
     missing = {
+        **({"years": []} if year == "all" else {}),
         **scope,
         "state": "unavailable",
         "reports": [],
@@ -1081,23 +1130,67 @@ def report_figures(db: Session, *, registration: str, year: int):
         is None
     ):
         return missing
-    catalogued = db.scalars(
+
+    def in_scope(column):
+        return column.between(2015, 2100) if year == "all" else column == year
+
+    reports = defaultdict(list)
+    for item in db.scalars(
         select(report)
         .where(
             report.snapshot_id == snapshot.id,
             report.registration_number == registration,
-            report.filing_year == year,
+            in_scope(report.filing_year),
             report.effective_amendment_index.is_not(None),
         )
-        .order_by(report.cut_off_date.desc().nulls_last(), report.row_number)
-    ).all()
-    filing = db.scalar(
-        select(m.CampaignFinanceFiling).where(
-            m.CampaignFinanceFiling.snapshot_id == snapshot.id,
-            m.CampaignFinanceFiling.registration_number == registration,
-            m.CampaignFinanceFiling.filing_year == year,
+        .order_by(
+            report.filing_year.desc(),
+            report.cut_off_date.desc().nulls_last(),
+            report.row_number,
         )
+    ):
+        reports[item.filing_year].append(item)
+    filing = m.CampaignFinanceFiling
+    by_year = {
+        item.filing_year: item
+        for item in db.scalars(
+            select(filing)
+            .options(selectinload(filing.figures))
+            .where(
+                filing.snapshot_id == snapshot.id,
+                filing.registration_number == registration,
+                in_scope(filing.filing_year),
+            )
+        )
+    }
+    result = {
+        **scope,
+        "state": "reported" if reports else "not_reported",
+        "snapshot_id": str(snapshot.id),
+        "copied_at": snapshot.fetch_completed_at,
+        "source_url": filings.directory_url(),
+    }
+    if year == "all":
+        return {
+            **result,
+            "years": [
+                {"year": y, "reports": _report_rows(items, by_year.get(y), snapshot)}
+                for y, items in reports.items()
+            ],
+        }
+    return {
+        **result,
+        "reports": _report_rows(reports[year], by_year.get(year), snapshot),
+    }
+
+
+def _report_rows(catalogued, filing, snapshot):
+    """Match the report cutoff independently inside each filing year."""
+    from alethical.pipeline import campaign_finance_filings as filings
+    from alethical.pipeline.campaign_finance_filing_calendars import (
+        printed_period_start_for_end,
     )
+
     matches = [
         item
         for item in catalogued
@@ -1187,14 +1280,7 @@ def report_figures(db: Session, *, registration: str, year: int):
                 else None,
             }
         )
-    return {
-        **scope,
-        "state": "reported" if rows else "not_reported",
-        "reports": rows,
-        "snapshot_id": str(snapshot.id),
-        "copied_at": snapshot.fetch_completed_at,
-        "source_url": filings.directory_url(),
-    }
+    return rows
 
 
 def _candidate_accounts(db: Session, candidate_id: str):

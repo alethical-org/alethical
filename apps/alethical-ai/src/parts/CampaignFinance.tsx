@@ -184,7 +184,7 @@ export function accountsFrom(
       name:
         names.find((item) => item.registration_number === registrationNumber)?.committee_name ??
         registrationNumber,
-      years: [...list].sort((a, b) => b - a),
+      years: [...new Set(list)].sort((a, b) => b - a),
     }))
     .sort((a, b) => {
       const ia = order.indexOf(a.registrationNumber);
@@ -298,7 +298,10 @@ export function useAccountYear(
           { year },
         )
       : null,
-    { sharePending: true },
+    {
+      sharePending: true,
+      acceptData: (data) => data.year === year && Array.isArray(data.committees),
+    },
   );
   const committee =
     read.data?.committees.find((item) => item.registration_number === registrationNumber) ?? null;
@@ -321,6 +324,53 @@ function FigureList({ figures, className }: { figures: Figure[]; className: stri
   );
 }
 
+type FinancePeriod = number | 'all';
+
+function chosenPeriod(address: Record<string, string>, account: Account): FinancePeriod {
+  const choice = address['fy_' + account.registrationNumber] || address.year;
+  return choice === 'all' ? 'all' : Number(choice) || account.years[0];
+}
+
+function PeriodChoices({
+  account,
+  selection,
+  label,
+  name,
+  onChange,
+}: {
+  account: Account;
+  selection: FinancePeriod;
+  label: string;
+  name: string;
+  onChange: (value: FinancePeriod) => void;
+}) {
+  const years =
+    selection === 'all' || account.years.includes(selection)
+      ? account.years
+      : [...account.years, selection].sort((a, b) => b - a);
+  const choices: FinancePeriod[] = ['all', ...years];
+  return (
+    <div role="group" aria-label={label + ' for ' + name} className="f-labeled-chips cf-years">
+      <span className="f-labeled-chips-label" aria-hidden="true">
+        {label}
+      </span>
+      <div className="f-chips">
+        {choices.map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={option === selection}
+            className="f-chip cf-year"
+            onClick={() => option !== selection && onChange(option)}
+          >
+            {option === 'all' ? 'All years' : option}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** The header and its first confirmed account use the same selected filing year. */
 export function KeyFigures({
   legislatorId,
@@ -333,9 +383,9 @@ export function KeyFigures({
 }) {
   const accountKey = 'fy_' + (account?.registrationNumber ?? '');
   const [period] = useAddressState<Record<string, string>>({ year: '', [accountKey]: '' });
-  const selectedYear =
-    Number(period[accountKey]) || Number(period.year) || account?.years[0] || null;
-  const year = selectedYear && account?.years.includes(selectedYear) ? selectedYear : null;
+  const selectedYear = account ? chosenPeriod(period, account) : null;
+  const year =
+    typeof selectedYear === 'number' && account?.years.includes(selectedYear) ? selectedYear : null;
   const { committee, read } = useAccountYear(
     legislatorId,
     account?.registrationNumber ?? null,
@@ -365,23 +415,21 @@ function AccountCard({
   legislatorId: string | null;
   candidateId?: string | null;
   account: Account;
-  year: number;
-  onYear: (year: number) => void;
+  year: FinancePeriod;
+  onYear: (year: FinancePeriod) => void;
   showGeography?: boolean;
   from: string;
 }) {
-  const held = account.years.includes(year);
+  const held = year !== 'all' && account.years.includes(year);
   const { committee, read } = useAccountYear(
     legislatorId,
     account.registrationNumber,
     held ? year : null,
     candidateId,
   );
-  const chips = held ? account.years : [...account.years, year].sort((a, b) => b - a);
   const name = committee?.committee_name ?? account.name;
   const kind = registerKindLabel(committee?.register_kind);
   const checkedOn = formatDay(committee?.checked?.checked_on);
-  const split = committee?.split?.state ? splitExplanation(committee.split.state) : null;
   // The link carries the exact report whose figures the card shows (Round 37
   // item 4): Committee reads `report` as that report's period end.
   const href = isBuilt('committee')
@@ -416,24 +464,113 @@ function AccountCard({
           </Link>
         )}
       </div>
-      <div role="group" aria-label={`Year for ${name}`} className="f-labeled-chips cf-years">
-        <span className="f-labeled-chips-label" aria-hidden="true">
-          Year
-        </span>
-        <div className="f-chips">
-          {chips.map((option) => (
-            <button
-              key={option}
-              type="button"
-              aria-pressed={option === year}
-              className="f-chip cf-year"
-              onClick={() => option !== year && onYear(option)}
-            >
-              {option}
-            </button>
-          ))}
-        </div>
+      <PeriodChoices
+        label="Year"
+        name={name}
+        account={account}
+        selection={year}
+        onChange={onYear}
+      />
+      {year === 'all' ? (
+        account.years.map((annual) => (
+          <AnnualAccount
+            key={annual}
+            year={annual}
+            account={account}
+            legislatorId={legislatorId}
+            candidateId={candidateId}
+            from={from}
+          />
+        ))
+      ) : (
+        <AccountDetails {...{ held, read, committee, account, year, name, from, showGeography }} />
+      )}
+    </article>
+  );
+}
+
+/** Official reports cover different periods. Keep each year, report and registration separate. */
+function AnnualAccount({
+  year,
+  account,
+  legislatorId,
+  candidateId,
+  from,
+}: {
+  year: number;
+  account: Account;
+  legislatorId: string | null;
+  candidateId?: string | null;
+  from: string;
+}) {
+  const { committee, read } = useAccountYear(
+    legislatorId,
+    account.registrationNumber,
+    year,
+    candidateId,
+  );
+  const name = committee?.committee_name ?? account.name;
+  return (
+    <section className="cf-block" aria-label={name + ' · ' + year}>
+      <div className="cf-account-head">
+        <h4 className="cf-sub f-num">
+          {year} · {name}
+        </h4>
+        {committee && isBuilt('committee') && (
+          <Link
+            className="f-dest"
+            to={withFrom(
+              hrefFor(
+                'committee',
+                { id: account.registrationNumber },
+                {
+                  year: String(year),
+                  report: committee.split?.reported_total
+                    ? (committee.split.reported_through ?? '')
+                    : '',
+                },
+              ),
+              from,
+            )}
+          >
+            Open {year} account
+          </Link>
+        )}
       </div>
+      <AccountDetails
+        {...{ read, committee, account, year, name, from }}
+        held
+        showGeography={false}
+        annual
+      />
+    </section>
+  );
+}
+
+function AccountDetails({
+  held,
+  read,
+  committee,
+  account,
+  year,
+  name,
+  from,
+  showGeography,
+  annual = false,
+}: {
+  held: boolean;
+  read: Read<FinanceYear>;
+  committee: CommitteeYear | null;
+  account: Account;
+  year: number;
+  name: string;
+  from: string;
+  showGeography: boolean;
+  annual?: boolean;
+}) {
+  const split = committee?.split?.state ? splitExplanation(committee.split.state) : null;
+  return (
+    <>
       {held && read.loading && <LoadingRows />}
       {held && (read.failed || read.notFound) && (
         <Refused onRetry={read.retry} retrying={read.pending}>
@@ -446,6 +583,7 @@ function AccountCard({
           {held && committee?.donor_states && (
             <ProfileGeography
               defaultOpen={showGeography}
+              annual={annual}
               registration={account.registrationNumber}
               year={year}
               name={name}
@@ -467,7 +605,7 @@ function AccountCard({
           )}
         </>
       )}
-    </article>
+    </>
   );
 }
 
@@ -489,7 +627,7 @@ function OutsideContest({
     `campaign-finance/outside-spending?about=${encodeURIComponent(registrationNumber)}&year=${year}&group_by=spender`,
   );
   const answer = read.data;
-  const failed = read.failed || answer?.state === 'unavailable';
+  const failed = read.failed || read.notFound || answer?.state === 'unavailable';
   const groups = answer?.state === 'reported' ? (answer.groups ?? []) : [];
   const key = `${registrationNumber}-${year}`;
   const settled = read.loading || failed ? null : groups.length > 0;
@@ -498,7 +636,7 @@ function OutsideContest({
   if (failed) {
     return (
       <Refused onRetry={read.retry} retrying={read.pending}>
-        Couldn’t load results
+        Couldn’t load results for {year} · Registration number {registrationNumber}
       </Refused>
     );
   }
@@ -599,15 +737,19 @@ function OutsideSpending({
 }: {
   registerContest?: RegisterContest | null;
   accounts: Account[];
-  years: Record<string, number>;
+  years: Record<string, FinancePeriod>;
   from: string;
 }) {
-  const asked = accounts.filter((account) =>
-    account.years.includes(years[account.registrationNumber]),
-  );
-  const keys = asked.map(
-    (account) => `${account.registrationNumber}-${years[account.registrationNumber]}`,
-  );
+  // The grouped endpoint requires a committee and a numeric filing year.
+  const asked = accounts.flatMap(({ registrationNumber, years: held }) => {
+    const period = years[registrationNumber];
+    const selected = period === 'all' ? held : held.filter((year) => year === period);
+    return selected.map((year) => ({
+      registrationNumber,
+      year,
+      key: registrationNumber + '-' + year,
+    }));
+  });
   const [settled, setSettled] = useState<Record<string, boolean | null>>({});
   const onSettled = useCallback(
     (key: string, hasRows: boolean | null) =>
@@ -618,15 +760,15 @@ function OutsideSpending({
   );
   // Empty only once every asked contest answered with no rows, never while one
   // is loading or failed (a failure is never shown as empty).
-  const none = keys.every((key) => settled[key] === false);
+  const none = asked.every(({ key }) => settled[key] === false);
   return (
     <div className="cf-block">
       <h3 className="cf-sub">Spending by outside groups</h3>
-      {asked.map((account) => (
+      {asked.map(({ registrationNumber, year, key }) => (
         <OutsideContest
-          key={`${account.registrationNumber}-${years[account.registrationNumber]}`}
-          registrationNumber={account.registrationNumber}
-          year={years[account.registrationNumber]}
+          key={key}
+          registrationNumber={registrationNumber}
+          year={year}
           from={from}
           onSettled={onSettled}
           registerContest={registerContest}
@@ -672,12 +814,22 @@ export function CampaignFinance({
     { value: 'pacs', label: 'Committees and PACs' },
   ];
   const tab = profile && sections.some((item) => item.value === address.tab) ? address.tab : '';
-  const wanted = Number(address.year) || null;
-
-  const selected: Record<string, number> = {};
+  const selected: Record<string, FinancePeriod> = {};
   for (const account of accounts) {
-    selected[account.registrationNumber] =
-      Number(address['fy_' + account.registrationNumber]) || wanted || account.years[0];
+    selected[account.registrationNumber] = chosenPeriod(address, account);
+  }
+  function selectPeriod(account: Account, period: FinancePeriod) {
+    // The headline and unpinned accounts follow the global period. An
+    // explicit choice for another account continues to override it.
+    setAddress(
+      {
+        ['fy_' + account.registrationNumber]: accounts.length > 1 ? String(period) : '',
+        year: String(period),
+        area: '',
+        donorPage: '',
+      },
+      { replace: false },
+    );
   }
   const profileId = candidateId ?? legislatorId;
   const loading = Boolean(profileId && years?.loading);
@@ -717,17 +869,7 @@ export function CampaignFinance({
               year={selected[account.registrationNumber]}
               showGeography={tab === 'finance' && accounts.length === 1}
               from={from}
-              onYear={(year) => {
-                setAddress(
-                  {
-                    ['fy_' + account.registrationNumber]: accounts.length > 1 ? String(year) : '',
-                    year: String(year),
-                    area: '',
-                    donorPage: '',
-                  },
-                  { replace: false },
-                );
-              }}
+              onYear={(period) => selectPeriod(account, period)}
             />
           ))}
       </div>
@@ -736,30 +878,13 @@ export function CampaignFinance({
         accounts.map((account) => (
           <div className="cf-block" key={account.registrationNumber}>
             <strong>{account.name}</strong>
-            <div
-              className="f-labeled-chips cf-years"
-              role="group"
-              aria-label={'Finance period for ' + account.name}
-            >
-              <span className="f-labeled-chips-label">Finance period</span>
-              <div className="f-chips">
-                {account.years.map((y) => (
-                  <button
-                    key={y}
-                    className="f-chip cf-year"
-                    aria-pressed={selected[account.registrationNumber] === y}
-                    onClick={() =>
-                      setAddress(
-                        { ['fy_' + account.registrationNumber]: String(y) },
-                        { replace: false },
-                      )
-                    }
-                  >
-                    {y}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <PeriodChoices
+              label="Finance period"
+              name={account.name}
+              account={account}
+              selection={selected[account.registrationNumber]}
+              onChange={(period) => selectPeriod(account, period)}
+            />
             {(tab === 'donors' || tab === 'pacs') && (
               <Link
                 className="f-dest"

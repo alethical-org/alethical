@@ -15,6 +15,12 @@
 export const EARLIEST_CAMPAIGN_MONEY_YEAR = 2015;
 
 export type CampaignMoneyYear = number;
+export type CampaignMoneyYearFilter = CampaignMoneyYear | 'all';
+
+/** Omitted means the latest year. Only an explicit all requests the full history. */
+export function campaignMoneyYearFilter(raw?: string): CampaignMoneyYearFilter {
+  return raw === 'all' ? raw : campaignMoneyYear(raw);
+}
 
 /**
  * The React Query key for one member's money in one year. Defined here, in a

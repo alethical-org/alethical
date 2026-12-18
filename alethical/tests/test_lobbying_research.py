@@ -150,6 +150,47 @@ def test_browse_and_matched_card_have_same_population(roster):
     )
 
 
+def test_overview_all_years_counts_each_represented_reporter_once(roster):
+    pair = lobbying.published_pair(roster)
+    for number, key in enumerate(("444", "555"), 20):
+        roster.add(
+            m.LobbyingExpenditureRow(
+                snapshot_id=pair.expenditure_snapshot_id,
+                row_number=number,
+                report_year=2023,
+                entity_id=key,
+                principal="Earlier name",
+                legislative_lobbying_amount=50,
+            )
+        )
+    roster.flush()
+    scope = {"topic": "lobbying", "tab": "overview"}
+    page = investigation_research.read(roster, scope)
+    assert {
+        row["title"]: row["fields"]["represented_with_spending"]
+        for row in page["findings"]
+    } == {"2023": 2, "2024": 3}
+    assert page["lobbying_all_years"] == {
+        "registered_lobbyists": 2,
+        "represented_organizations": 5,
+        "represented_with_spending": 4,
+    }
+    # Includes category-only reports, an explicit zero and a repeated filing.
+    # Blank rows and organizations outside the register are excluded.
+    matches = research.directory(
+        roster,
+        view="associations",
+        year="all",
+        represented=True,
+        reporting_status="reported",
+    )
+    assert {row["id"] for row in matches["rows"]} == {"222", "444", "555", "666"}
+    assert page["lobbying_all_years"]["represented_with_spending"] == matches["total"]
+    assert "lobbying_all_years" not in investigation_research.read(
+        roster, {**scope, "year": 2024}
+    )
+
+
 def test_registration_and_search_paths(roster):
     row = research.directory(roster, view="registrations", q="Chamber")["rows"][0]
     assert row["association_path"] == "/lobbying/principals/444"

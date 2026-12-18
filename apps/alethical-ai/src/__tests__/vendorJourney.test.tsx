@@ -97,6 +97,7 @@ it('shows the filing period, payments and sources behind each confirmed vendor t
   const table = host.querySelector('table')!;
   expect(table?.textContent).toContain('Committee A');
   expect(table.querySelector('a')?.getAttribute('href')).toContain('40201');
+  expect(new URL(table.querySelector('a')!.href).searchParams.get('year')).toBe('all');
   expect(table.textContent).toContain('42');
   expect(table.textContent).toContain('2026');
   expect(host.querySelector('a[href*="all_years=true"]')?.textContent).toBe('View payment rows');
@@ -304,4 +305,241 @@ it('labels earlier vendor matches with their own name and disables them after a 
   expect(host.textContent).not.toContain('Vendors matching “Next”');
   expect(host.textContent).toContain('Showing previous results for “Earlier”');
   expect(host.querySelector('[inert]')?.textContent).toContain('Earlier printing');
+});
+
+it.each(['overview', 'who-received-the-money', 'payments', 'paying-committees'])(
+  'selects all filing years on %s and restores a single year without stale paging',
+  async (tab) => {
+    const ranking = tab === 'who-received-the-money';
+    const endpoint = ranking ? 'vendor-ranking' : 'vendor-payments';
+    const urls = watch((url) => {
+      if (url.pathname.endsWith('/vendor-services')) return controls;
+      const all = url.searchParams.has('all_years');
+      return {
+        state: 'reported',
+        year: all ? null : 2026,
+        years: [2026],
+        scope_amount: '200',
+        rows: ranking ? [{ name: 'Printer', amount: '200', records: 2, payers: 1 }] : [],
+      };
+    });
+    await act(async () => {
+      navigate(
+        '/research/vendors?tab=' +
+          tab +
+          '&year=2026&service=printing&afil=old&aversion=v1&apage=1&asort=filing&' +
+          (ranking ? 'rankOffset=25&rankVersion=v1' : 'vp=25&pg=25&vversion=v1&pversion=v1'),
+      );
+      root.render(<VendorJourney tab={tab} />);
+    });
+    await flush();
+    await act(async () => host.querySelector<HTMLButtonElement>('.rf-trigger')!.click());
+    const select = () => host.querySelector<HTMLSelectElement>('.rf-panel select')!;
+    const all = [...select().options].find((o) => /^All (filing )?years$/i.test(o.text));
+    expect(all).toBeDefined();
+    async function choose(value: string) {
+      await act(async () => {
+        select().value = value;
+        select().dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await flush();
+    }
+    await choose(all!.value);
+    const params = new URLSearchParams(location.search);
+    expect(params.get('all_years')).toBe('true');
+    expect(params.has('year')).toBe(false);
+    expect(params.get('service')).toBe('printing');
+    expect(location.search).not.toMatch(
+      /rankOffset|rankVersion|vp=|pg=|vversion|pversion|afil=|apage=|aversion=|asort=/,
+    );
+    if (tab !== 'overview') {
+      const api = new URL(
+        urls.filter((u) => u.includes('/' + endpoint + '?')).at(-1)!,
+        location.href,
+      );
+      expect(api.searchParams.get('all_years')).toBe('true');
+      expect(api.searchParams.has('year')).toBe(false);
+    }
+    if (ranking || tab === 'overview') {
+      const links = [...host.querySelectorAll<HTMLAnchorElement>('a[href*="/research/vendors?"]')];
+      expect(links.length).toBeGreaterThan(0);
+      for (const a of links) expect(new URL(a.href).searchParams.get('all_years')).toBe('true');
+      expect(host.textContent).not.toContain('year null');
+    }
+    await choose('2026');
+    expect(location.search).not.toContain('all_years');
+    expect(select().value).toBe('2026');
+  },
+);
+
+it.each([
+  ['media-buys', 'all-filings'],
+  ['bills', 'bills'],
+  ['campaign-finance', 'filings'],
+  ['elections', 'results'],
+  ['donors', 'individuals'],
+])('applies All years in %s records without clearing the search', async (topic, tab) => {
+  const urls = watch((u) =>
+    u.pathname.endsWith('/documented-authors')
+      ? { authors: [] }
+      : {
+          state: 'ready',
+          title: topic,
+          scope: {
+            kind: 'research',
+            topic,
+            tab,
+            year: u.searchParams.get('year'),
+            all_years: u.searchParams.has('all_years'),
+          },
+          active_tab: tab,
+          findings: [],
+          total: 0,
+          has_more: false,
+          gaps: [],
+          tabs: [{ id: tab, label: tab }],
+          source_version: 'v1',
+        },
+  );
+  await act(async () => {
+    navigate('/research/' + topic + '?tab=' + tab + '&q=Printer&year=2025&offset=25&version=v1');
+    root.render(<ResearchTopic topic={topic} />);
+  });
+  await flush();
+  async function click(label: string) {
+    const button = [...host.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === label,
+    );
+    expect(button).toBeTruthy();
+    await act(async () => button!.click());
+  }
+  await click('Filters');
+  await click('All years');
+  await click('Apply filters');
+  await flush();
+  const api = new URL(
+    urls.filter((u) => u.includes('/research/' + topic + '?')).at(-1)!,
+    location.href,
+  );
+  expect(api.searchParams.get('q')).toBe('Printer');
+  expect(api.searchParams.has('year')).toBe(false);
+  expect(api.searchParams.has('version')).toBe(false);
+  expect(api.searchParams.has('offset')).toBe(false);
+  expect(api.searchParams.has('all_years')).toBe(topic === 'media-buys');
+  if (topic === 'media-buys') expect(api.searchParams.get('all_years')).toBe('true');
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  const field = host.querySelector<HTMLInputElement>('.inv-year-field')!;
+  expect(field.value).toBe('');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '2024');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await click('Apply filters');
+  await flush();
+  const single = new URL(
+    urls.filter((u) => u.includes('/research/' + topic + '?')).at(-1)!,
+    location.href,
+  );
+  expect(single.searchParams.get('year')).toBe('2024');
+  expect(single.searchParams.has('all_years')).toBe(false);
+});
+
+it('refuses a single-year vendor result from an older API under an All years selection', async () => {
+  watch((url) =>
+    url.pathname.endsWith('/vendor-services')
+      ? controls
+      : {
+          state: 'reported',
+          year: 2026,
+          years: [2026],
+          scope_amount: '500',
+          rows: [{ name: 'Wrong year printer', amount: '500', records: 1, payers: 1 }],
+        },
+  );
+  await act(async () => {
+    navigate('/research/vendors?tab=who-received-the-money&all_years=true');
+    root.render(<VendorJourney tab="who-received-the-money" />);
+  });
+  await flush();
+  expect(host.textContent).not.toContain('Wrong year printer');
+  expect(host.querySelector('[role=alert]')?.textContent).toContain('Couldn’t load payees');
+});
+
+it('opens a vendor ranking from a saved all-years link and carries all years into both payment views', async () => {
+  const data = {
+    state: 'reported',
+    year: null,
+    years: [2026, 2025],
+    scope_amount: '500',
+    rows: [{ name: 'Example printer', amount: '500', records: 2, payers: 1 }],
+  };
+  const urls = watch((url) => {
+    if (url.pathname.endsWith('/vendor-services')) return controls;
+    if (url.pathname.endsWith('/vendor-ranking')) return data;
+    if (url.pathname.endsWith('/vendor-payments'))
+      return {
+        state: 'reported',
+        year: null,
+        records: 2,
+        amount: '500',
+        rows: [
+          { number: 1, year: 2026, payee: 'Example printer', amount: '300' },
+          { number: 2, year: 2025, payee: 'Example printer', amount: '200' },
+        ],
+      };
+    return {};
+  });
+  await act(async () => {
+    navigate('/research/vendors?tab=who-received-the-money&all_years=true&service=printing');
+    root.render(<VendorJourney tab="who-received-the-money" />);
+  });
+  await flush();
+  expect(host.textContent).toContain('$500 across all years');
+  const paid = host.querySelector<HTMLAnchorElement>('.vj-payment-total')!;
+  const destination = new URL(paid.href);
+  expect(destination.searchParams.get('all_years')).toBe('true');
+  await act(async () => {
+    navigate(destination.pathname + destination.search);
+    root.render(<VendorJourney tab="payments" />);
+  });
+  await flush();
+  expect(host.textContent).toContain('Filing year 2026');
+  expect(host.textContent).toContain('Filing year 2025');
+  const payment = new URL(
+    urls.find((u) => u.includes('/vendor-payments?'))!,
+    location.href,
+  );
+  expect(payment.searchParams.get('all_years')).toBe('true');
+  expect(payment.searchParams.get('vendor')).toBe('Example printer');
+  expect(payment.searchParams.get('service')).toBe('printing');
+  expect(payment.searchParams.has('year')).toBe(false);
+});
+
+it('keeps the ranking open when All years replaces the only filter on a legacy URL', async () => {
+  watch((u) =>
+    u.pathname.endsWith('/vendor-services')
+      ? controls
+      : {
+          state: 'reported',
+          year: u.searchParams.has('all_years') ? null : 2026,
+          years: [2026],
+          scope_amount: '35',
+          rows: [],
+        },
+  );
+  await act(async () => {
+    navigate('/research/vendors?rankYear=2026');
+    root.render(<VendorJourney tab="overview" />);
+  });
+  await flush();
+  const menu = host.querySelector<HTMLSelectElement>('.vj-ranking .rf-panel select')!;
+  await act(async () => {
+    menu.value = '';
+    menu.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await flush();
+  const query = new URLSearchParams(location.search);
+  expect(query.get('tab')).toBe('who-received-the-money');
+  expect(query.get('all_years')).toBe('true');
+  expect(query.has('rankYear')).toBe(false);
 });

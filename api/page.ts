@@ -1569,6 +1569,7 @@ async function committeeContent(
   }
   const snapshot = committeePageSnapshot(money, registrationNumber, {
     ...view,
+    groupByYear: requestedYear === "all",
     confirmedFor: confirmationRead?.confirmation.confirmedFor,
     ...(notices !== null ? { notices } : {}),
     ...(unlinkedStatements !== null ? { unlinkedStatements } : {}),
@@ -1726,6 +1727,7 @@ async function committeePaymentsContent(
         },
         tab,
         reportUnavailable,
+        requestedYear === "all",
       ),
     ),
   };

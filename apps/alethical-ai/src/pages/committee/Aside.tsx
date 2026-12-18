@@ -24,7 +24,7 @@ export function IndependentCard({
   everFiled,
   onView,
 }: {
-  year: number;
+  year: number | 'all';
   page: PaymentPage<IndependentPayment>;
   everFiled: boolean;
   onView: (payment: IndependentPayment) => void;
@@ -39,7 +39,7 @@ export function IndependentCard({
         Independent expenditures
       </h2>
       <p className="cmt-small">
-        Payment year {year}
+        {year === 'all' ? 'All years' : 'Payment year ' + year}
         {copied && ` · Independent expenditure file copied ${copied}`}
       </p>
       {rows.length === 0 && <p className="cmt-none">None held for {year}</p>}
@@ -59,6 +59,7 @@ export function IndependentCard({
                   </span>
                 </span>
                 <span className="cmt-small">
+                  {year === 'all' && row.year && 'Filing year ' + row.year + ' · '}
                   {dayOrMissing(row.paid_on)}
                   {(row.purpose ?? row.expenditure_type) &&
                     ` · ${row.purpose ?? row.expenditure_type}`}
@@ -79,7 +80,11 @@ export function IndependentCard({
         </ul>
       )}
       {page.page.has_more && total !== null && (
-        <p className="cmt-small">{showingLine(rows.length, total, year)}</p>
+        <p className="cmt-small">
+          {year === 'all'
+            ? `Showing ${rows.length} of ${total.toLocaleString('en-US')} payments across all years`
+            : showingLine(rows.length, total, year)}
+        </p>
       )}
     </section>
   );

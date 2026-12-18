@@ -22,6 +22,7 @@ import './vendors.css';
 type Controls = { years: number[]; services: { key: string; label: string }[] };
 type Payment = {
   number: number;
+  year?: number;
   payer: string | null;
   registration: string | null;
   payee: string | null;
@@ -125,7 +126,8 @@ function VendorRows({
     }),
     { sharePending: true },
   );
-  const d = read.data;
+  const wrongYear = Boolean(settings.all_years && read.data && read.data.year !== null);
+  const d = wrongYear ? null : read.data;
   const key = JSON.stringify([group, settings, d?.research_version]);
   const picks = useReportPicks(key);
   const selected = picks.rows;
@@ -143,7 +145,7 @@ function VendorRows({
     <section className="inv-card vj-panel" aria-label={heading}>
       <h2>{heading}</h2>
       {read.loading && <p role="status">Loading filed payments…</p>}
-      {read.failed && (
+      {(read.failed || wrongYear) && (
         <p role="alert">
           Couldn’t load filed payments{' '}
           <button onClick={() => (read.changed ? go({ offset: 0, version: '' }) : read.retry())}>
@@ -190,6 +192,7 @@ function VendorRows({
                                 {
                                   vendor: r.payee,
                                   year: d.year ?? undefined,
+                                  all_years: settings.all_years,
                                   category: settings.category,
                                 },
                                 here,
@@ -204,6 +207,7 @@ function VendorRows({
                         <strong>{shownMoney(r.amount)}</strong>
                       </div>
                       <p>
+                        {settings.all_years && r.year && 'Filing year ' + r.year + ' · '}
                         {r.payer || 'Payer unavailable'} · {formatDay(r.date) ?? 'Date unavailable'}
                       </p>
                       {r.purpose && <p>{r.purpose}</p>}
@@ -304,7 +308,7 @@ function VendorRows({
   );
 }
 
-function Names({ name, year }: { name: string; year?: number }) {
+function Names({ name, year, all_years }: { name: string; year?: number; all_years?: string }) {
   const loc = useLocation(),
     here = loc.pathname + loc.search;
   const r = useRead<Comparison>(
@@ -319,9 +323,15 @@ function Names({ name, year }: { name: string; year?: number }) {
       : null,
     { sharePending: true },
   );
-  const parties = useRead<{ rows: { vendor: string }[]; state: string; has_more: boolean }>(
+  const parties = useRead<{
+    all_years?: boolean;
+    rows: { vendor: string }[];
+    state: string;
+    has_more: boolean;
+  }>(
     apiPath(['finance', 'investigations', 'approved-spending'], {
       year,
+      all_years,
       q: stem || name,
       limit: 25,
     }),
@@ -332,9 +342,10 @@ function Names({ name, year }: { name: string; year?: number }) {
       .filter((x) => x.name !== name)
       .map((x) => [x.name, x]),
   );
-  const approvedNames = [
-    ...new Set(parties.data?.rows.map((x) => x.vendor).filter((x) => x !== name) ?? []),
-  ];
+  const wrongPartyYear = all_years && parties.data && !parties.data.all_years;
+  const approvedNames = wrongPartyYear
+    ? []
+    : [...new Set(parties.data?.rows.map((x) => x.vendor).filter((x) => x !== name) ?? [])];
   return (
     <section className="inv-card vj-panel">
       <h2>Approved aliases</h2>
@@ -370,7 +381,7 @@ function Names({ name, year }: { name: string; year?: number }) {
             <ul>
               {[...alternatives.values()].map((v) => (
                 <li key={v.name}>
-                  <Link to={vendorView({ vendor: v.name, year }, here)}>{v.name}</Link> ·{' '}
+                  <Link to={vendorView({ vendor: v.name, year, all_years }, here)}>{v.name}</Link> ·{' '}
                   {v.records} expenditure records
                 </li>
               ))}
@@ -382,13 +393,15 @@ function Names({ name, year }: { name: string; year?: number }) {
             <ul>
               {approvedNames.map((otherName) => (
                 <li key={otherName}>
-                  <Link to={vendorView({ vendor: otherName, year }, here)}>{otherName}</Link> ·
-                  Approved spending for candidates
+                  <Link to={vendorView({ vendor: otherName, year, all_years }, here)}>
+                    {otherName}
+                  </Link>{' '}
+                  · Approved spending for candidates
                 </li>
               ))}
             </ul>
           )}
-          {parties.failed && (
+          {(parties.failed || wrongPartyYear) && (
             <p role="alert">
               Couldn’t load names from party filings{' '}
               <button onClick={parties.retry}>Try again</button>
@@ -478,7 +491,10 @@ function VendorProfile({ settings }: { settings: Settings & { vendor: string } }
     <div className="vj">
       <header>
         <h2>{settings.vendor}</h2>
-        <p>Payee name as filed{settings.year ? ' · ' + settings.year : ''}</p>
+        <p>
+          Payee name as filed
+          {settings.all_years ? ' · All years' : settings.year ? ' · ' + settings.year : ''}
+        </p>
         <FollowControl
           role="vendor"
           subjectKind="spelling"
@@ -487,9 +503,14 @@ function VendorProfile({ settings }: { settings: Settings & { vendor: string } }
         />
       </header>
       <VendorRows settings={settings} group="records" heading="Expenditure file" />
-      <ApprovedPurchases year={settings.year} vendor={settings.vendor} payer={settings.payer} />
+      <ApprovedPurchases
+        year={settings.year}
+        allYears={Boolean(settings.all_years)}
+        vendor={settings.vendor}
+        payer={settings.payer}
+      />
       <VendorRows settings={settings} group="payers" heading="Committees that paid this vendor" />
-      <Names name={settings.vendor} year={settings.year} />
+      <Names name={settings.vendor} year={settings.year} all_years={settings.all_years} />
       <section className="inv-card vj-panel">
         <h2>Mentions in payment descriptions</h2>
         <label>
@@ -501,7 +522,11 @@ function VendorProfile({ settings }: { settings: Settings & { vendor: string } }
           Show mentions in payment descriptions
         </label>
         {mentions.mentions === 'yes' && (
-          <VendorMentions name={settings.vendor} year={settings.year} />
+          <VendorMentions
+            name={settings.vendor}
+            year={settings.year}
+            all_years={settings.all_years}
+          />
         )}
       </section>
       <VendorRelationships name={settings.vendor} year={settings.year} />
@@ -526,31 +551,43 @@ function VendorProfile({ settings }: { settings: Settings & { vendor: string } }
   );
 }
 
-function VendorMentions({ name, year }: { name: string; year?: number }) {
+function VendorMentions({
+  name,
+  year,
+  all_years,
+}: {
+  name: string;
+  year?: number;
+  all_years?: string;
+}) {
   const [page, go] = useState({ offset: 0, version: '' });
   const r = useRead<RecordPage<Payment>>(
     apiPath(['finance', 'media-buys', 'vendor-mentions'], {
       vendor: name,
       year,
+      all_years,
       ...page,
     }),
     { sharePending: true },
   );
+  const wrongYear = all_years && r.data && r.data.year !== null;
   return (
     <>
       {r.loading && <p role="status">Loading mentions…</p>}
-      {r.failed && (
+      {(r.failed || wrongYear) && (
         <p role="alert">
           Couldn’t load mentions <button onClick={r.retry}>Try again</button>
         </p>
       )}
-      {r.data &&
+      {!wrongYear &&
+        r.data &&
         (r.data.state === 'unavailable' ? (
           <p>No file held for this year</p>
         ) : (
           <>
             <p>
-              {r.data.records} mentions in {r.data.year}. These payments name another payee.
+              {r.data.records} mentions in {r.data.year ?? 'all years'}. These payments name another
+              payee.
             </p>
             <ul>
               {r.data.rows.map((row) => (
@@ -600,6 +637,10 @@ export function VendorJourney({ tab }: { tab: string }) {
     legacy: '',
     view: '',
     all_years: '',
+    afil: '',
+    apage: '',
+    aversion: '',
+    asort: '',
     paymentType: '',
   });
   const set = (patch: Partial<typeof s>) =>
@@ -612,7 +653,7 @@ export function VendorJourney({ tab }: { tab: string }) {
     { sharePending: true },
   );
   const exactRows = tab === 'payments' && s.view === 'rows' && Boolean(s.vendor);
-  const allYears = exactRows && s.all_years === 'true' && !s.year && !s.rankYear;
+  const allYears = s.all_years === 'true' && !s.year && !s.rankYear;
   const year = allYears ? undefined : Number(s.rankYear || s.year) || controls.data?.years[0],
     settings = {
       year,
@@ -623,6 +664,13 @@ export function VendorJourney({ tab }: { tab: string }) {
       payment_type: s.paymentType || undefined,
       all_years: allYears ? 'true' : undefined,
     };
+  const period = { year, all_years: settings.all_years };
+  const questionPeriod = allYears
+    ? 'across all years'
+    : year
+      ? 'in ' + year
+      : 'in the latest filing year';
+  const resetFiling = { afil: '', apage: '', aversion: '', asort: '' };
   if (s.verify) return <VerifyMediaBuy caseKey={s.verify} vendor={s.vendor} year={year} />;
   if (s.vendor && !exactRows && !(tab === 'payments' && s.payer))
     return (
@@ -670,21 +718,28 @@ export function VendorJourney({ tab }: { tab: string }) {
             onChange={(e) => type(e.target.value)}
           />
         </label>
-        <ResearchFilterPanel clear={() => set({ year: '', rankYear: '', service: '', house: '' })}>
+        <ResearchFilterPanel
+          clear={() =>
+            set({ ...resetFiling, year: '', rankYear: '', service: '', house: '', all_years: '' })
+          }
+        >
           <div>
             <label>
               Filing year
               <select
-                value={year ?? ''}
+                value={allYears ? '' : (year ?? 'latest')}
                 onChange={(e) =>
                   set({
+                    ...resetFiling,
                     year: e.target.value,
                     rankYear: '',
-                    all_years: exactRows && !e.target.value ? 'true' : '',
+                    all_years: !e.target.value ? 'true' : '',
                   })
                 }
               >
-                {exactRows && <option value="">All filing years</option>}
+                <option value="">All years</option>
+                {!allYears && !year && <option value="latest">Latest available</option>}
+                {year && !controls.data?.years.includes(year) && <option>{year}</option>}
                 {controls.data?.years.map((y) => (
                   <option key={y}>{y}</option>
                 ))}
@@ -754,22 +809,19 @@ export function VendorJourney({ tab }: { tab: string }) {
                         {
                           tab: 'who-received-the-money',
                           service: 'advertising',
-                          year: year ?? 2026,
+                          ...period,
                         },
                         here,
                       )}
                     >
-                      Which advertising vendors received the most money in {year ?? 2026}?
+                      Which advertising vendors received the most money {questionPeriod}?
                     </Link>
                   </li>
                   <li>
                     <Link
-                      to={vendorView(
-                        { vendor: 'Strategic Media Services Inc', year: year ?? 2026 },
-                        here,
-                      )}
+                      to={vendorView({ vendor: 'Strategic Media Services Inc', ...period }, here)}
                     >
-                      Which committees paid Strategic Media Services in {year ?? 2026}?
+                      Which committees paid Strategic Media Services {questionPeriod}?
                     </Link>
                   </li>
                 </>
@@ -782,12 +834,12 @@ export function VendorJourney({ tab }: { tab: string }) {
                         tab: 'who-received-the-money',
                         service: 'printing',
                         house: 'true',
-                        year: year ?? 2026,
+                        ...period,
                       },
                       here,
                     )}
                   >
-                    Which printers did Minnesota House campaigns pay in {year ?? 2026}?
+                    Which printers did Minnesota House campaigns pay {questionPeriod}?
                   </Link>
                 </li>
               )}
@@ -795,7 +847,7 @@ export function VendorJourney({ tab }: { tab: string }) {
                 <li>
                   <Link
                     to={vendorView(
-                      { tab: 'who-received-the-money', service: s.service, year },
+                      { tab: 'who-received-the-money', service: s.service, ...period },
                       here,
                     )}
                   >
@@ -804,7 +856,7 @@ export function VendorJourney({ tab }: { tab: string }) {
                 </li>
               )}
               <li>
-                <Link to={vendorView({ tab: 'paying-committees', year }, here)}>
+                <Link to={vendorView({ tab: 'paying-committees', ...period }, here)}>
                   Which vendors did one committee pay, and for what?
                 </Link>
               </li>
@@ -820,6 +872,7 @@ function VendorSearchNames({ q, settings }: { q: string; settings: Settings }) {
   const loc = useLocation(),
     here = loc.pathname + loc.search;
   const r = useResearchList<{
+    year: number | null;
     rows: { name: string | null; amount: string | null; records: number }[];
     has_more: boolean;
   }>(
@@ -830,7 +883,8 @@ function VendorSearchNames({ q, settings }: { q: string; settings: Settings }) {
     }),
   );
   const approved = useResearchList<{
-    year: number;
+    year: number | null;
+    all_years?: boolean;
     rows: { vendor: string; page: number; source: string }[];
     has_more: boolean;
     state: string;
@@ -839,12 +893,17 @@ function VendorSearchNames({ q, settings }: { q: string; settings: Settings }) {
       ? apiPath(['finance', 'investigations', 'approved-spending'], {
           q,
           year: settings.year,
+          all_years: settings.all_years,
           payer: settings.payer,
           limit: 25,
         })
       : null,
   );
-  const names = [...new Set(approved.data?.rows.map((x) => x.vendor) ?? [])];
+  const wrongYear = settings.all_years && r.data && r.data.year !== null;
+  const wrongApprovedYear = settings.all_years && approved.data && !approved.data.all_years;
+  const names = wrongApprovedYear
+    ? []
+    : [...new Set(approved.data?.rows.map((x) => x.vendor) ?? [])];
   const samePrevious = r.retainedQuery !== null && r.retainedQuery === approved.retainedQuery;
   const updating = r.retainedQuery !== null || approved.retainedQuery !== null;
   return (
@@ -852,13 +911,13 @@ function VendorSearchNames({ q, settings }: { q: string; settings: Settings }) {
       <h2>{updating ? 'Vendor search results' : 'Vendors matching “' + q + '”'}</h2>
       {samePrevious && <PreviousSearch query={r.retainedQuery} />}
       {r.loading && <p role="status">Loading payees…</p>}
-      {r.failed && (
+      {(r.failed || wrongYear) && (
         <p role="alert">
           Couldn’t load payees <button onClick={r.retry}>Try again</button>
         </p>
       )}
       {!samePrevious && <PreviousSearch query={r.retainedQuery} />}
-      {r.data && (
+      {!wrongYear && r.data && (
         <div inert={r.retainedQuery !== null} aria-hidden={r.retainedQuery !== null || undefined}>
           {updating && r.retainedQuery === null && <p>Vendors matching “{q}”</p>}
           <ul className="vj-rows">
@@ -881,7 +940,7 @@ function VendorSearchNames({ q, settings }: { q: string; settings: Settings }) {
           )}
         </div>
       )}
-      {approved.failed && (
+      {(approved.failed || wrongApprovedYear) && (
         <p role="alert">
           Couldn’t load approved spending <button onClick={approved.retry}>Try again</button>
         </p>
@@ -897,7 +956,14 @@ function VendorSearchNames({ q, settings }: { q: string; settings: Settings }) {
           <ul className="vj-rows">
             {names.map((name) => (
               <li key={name}>
-                <Link to={vendorView({ vendor: name, year: settings.year }, here)}>{name}</Link>
+                <Link
+                  to={vendorView(
+                    { vendor: name, year: settings.year, all_years: settings.all_years },
+                    here,
+                  )}
+                >
+                  {name}
+                </Link>
               </li>
             ))}
           </ul>

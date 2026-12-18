@@ -311,10 +311,13 @@ function DirectoryGroup({
             <Dropdown
               name={tab === 'lobbyists' ? 'Contribution year' : 'Spending year'}
               value={shownYear}
-              options={yearOptions.map((value) => ({
-                value: String(value),
-                label: String(value),
-              }))}
+              options={[
+                { value: 'all', label: 'All years' },
+                ...yearOptions.map((value) => ({
+                  value: String(value),
+                  label: String(value),
+                })),
+              ]}
               onChange={(next) => onChange({ year: next === defaultYear ? '' : next, page: 1 })}
             />
           )}
@@ -702,6 +705,10 @@ export function Lobbying(_props: { match: RouteMatch }) {
     );
   }
   function changeGroup(kind: DirectoryTab, next: Partial<Choices>) {
+    if (next.year === 'all') {
+      navigate(allYearsHref(location.searchParams, kind, choices(kind).sort, here));
+      return;
+    }
     if (search)
       setAddress({
         ...(next.year !== undefined ? { [`${kind}SearchYear`]: next.year || 'default' } : {}),
@@ -1029,6 +1036,40 @@ export function Lobbying(_props: { match: RouteMatch }) {
   );
 }
 
+/** The old list API requires a single year. Open the history in the research
+ * directory, which owns cross-year ranking, missing amounts and report coverage. */
+function allYearsHref(
+  params: URLSearchParams,
+  kind: DirectoryTab,
+  order: string,
+  from: string | null,
+) {
+  const associations = kind === 'principals';
+  const spending =
+    associations && ['spending', 'reported-spending'].includes(params.get('tab') ?? '');
+  // An unsupported legacy order stays explicit so the directory explains
+  // the fallback rather than silently reversing a lowest-first ranking.
+  const sort =
+    order === 'donations_desc' ? 'contributions' : order === 'spending_desc' ? 'spending' : order;
+  return withFrom(
+    hrefFor(
+      'research-topic',
+      { topic: 'lobbying' },
+      {
+        tab: associations ? (spending ? 'spending' : 'lobbying-associations') : 'lobbyists',
+        year: 'all',
+        q: params.get('q'),
+        sort,
+        client_type: associations ? params.get('ctype') || params.get('client_type') : null,
+        industry: associations ? params.get('ind') || params.get('industry') : null,
+        reporting_status: associations ? params.get('reporting_status') : null,
+        represented: associations ? params.get('represented') : null,
+      },
+    ),
+    from,
+  );
+}
+
 /** The original directory also supports spending-year and paging combinations that
  * have their own reading model. Keep those addresses intact. Its simple links now
  * open the same roles and source filters in the research area's selected tab. */
@@ -1047,29 +1088,40 @@ export function LobbyingEntry({ match }: { match: RouteMatch }) {
     'reported-spending',
   ].includes(p.get('tab') ?? '');
   const role = p.get('role');
-  const target = simple
-    ? withFrom(
-        hrefFor(
-          'research-topic',
-          { topic: 'lobbying' },
-          {
-            tab: client
-              ? p.get('tab')?.includes('spending')
-                ? 'spending'
-                : 'lobbying-associations'
-              : p.get('tab') || (role ? 'lobbyists' : 'overview'),
-            q: p.get('q'),
-            mode: !client && (role === 'activity' || role === 'firms') ? role : null,
-            firm: !client && role === 'firms' ? p.get('firm') : null,
-            client_type: client ? p.get('ctype') : null,
-            industry: client ? p.get('ind') : null,
-          },
-        ),
-        p.get('from'),
-      )
-    : null;
+  const directory = client ? 'principals' : 'lobbyists';
+  const kind = p.get('q') && p.get('view') ? tabFromParam(p.get('view')!) : directory;
+  const prefix = p.get('q') ? kind + 'Search' : '';
+  const year =
+    (prefix && p.get(prefix + 'Year')) || p.get(kind === directory ? 'year' : kind + 'Year');
+  const sort =
+    (prefix && p.get(prefix + 'Sort')) || p.get(kind === directory ? 'sort' : kind + 'Sort') || '';
+  const target =
+    year === 'all' && !role
+      ? allYearsHref(p, kind, sortFromParam(kind, sort), p.get('from'))
+      : simple
+        ? withFrom(
+            hrefFor(
+              'research-topic',
+              { topic: 'lobbying' },
+              {
+                tab: client
+                  ? p.get('tab')?.includes('spending')
+                    ? 'spending'
+                    : 'lobbying-associations'
+                  : p.get('tab') || (role ? 'lobbyists' : 'overview'),
+                q: p.get('q'),
+                mode: !client && (role === 'activity' || role === 'firms') ? role : null,
+                firm: !client && role === 'firms' ? p.get('firm') : null,
+                client_type: client ? p.get('ctype') : null,
+                industry: client ? p.get('ind') : null,
+              },
+            ),
+            p.get('from'),
+          )
+        : null;
   useEffect(() => {
-    if (target) navigate(target, { replace: true });
-  }, [target]);
+    if (target && location.pathname.replace(/\/+$/, '') === '/lobbying')
+      navigate(target, { replace: true });
+  }, [target, location.pathname]);
   return target ? null : <Lobbying match={match} />;
 }

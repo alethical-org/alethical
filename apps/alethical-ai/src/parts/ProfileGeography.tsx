@@ -42,15 +42,18 @@ export function ProfileGeography({
   name,
   from,
   defaultOpen = false,
+  annual = false,
 }: {
   registration: string;
   year: number;
   name: string;
   from: string;
   defaultOpen?: boolean;
+  annual?: boolean;
 }) {
   const [view, set] = useAddressState({ geography: '', area: '', donorPage: '1' });
-  const open = view.geography === registration || (!view.geography && defaultOpen);
+  const section = annual ? registration + '-' + year : registration;
+  const open = view.geography === section || (!view.geography && defaultOpen);
   const group = ['minnesota', 'other_states', 'unknown'].includes(view.area) ? view.area : '';
   const page = Math.max(1, Math.trunc(Number(view.donorPage) || 1));
   const pinned = useRef<{ key: string; version: string } | null>(null);
@@ -83,7 +86,7 @@ export function ProfileGeography({
         onClick={() => {
           pinned.current = null;
           set(
-            { geography: open ? 'closed' : registration, area: '', donorPage: '1' },
+            { geography: open ? 'closed' : section, area: '', donorPage: '1' },
             { replace: false },
           );
         }}

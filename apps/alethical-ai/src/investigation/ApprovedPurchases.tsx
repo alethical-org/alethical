@@ -16,6 +16,7 @@ import {
 } from './accountControls';
 
 type Row = {
+  year: number;
   filing: string;
   ordinal: number;
   payer: string;
@@ -36,10 +37,12 @@ type Row = {
 };
 type A = {
   state: string;
-  year: number;
+  year: number | null;
+  all_years?: boolean;
   version: string;
   rows: Row[];
   groups?: {
+    year?: number;
     payer: string;
     payer_name: string;
     candidate: string;
@@ -68,6 +71,7 @@ type A = {
   has_more: boolean;
   coverage: { missing: number; overlapping: number };
   related_support: {
+    year: number;
     filing: string;
     payer: string;
     direct_contributions: {
@@ -90,11 +94,13 @@ type A = {
 };
 export function ApprovedPurchases({
   year,
+  allYears = false,
   payer,
   candidate,
   vendor,
 }: {
   year?: number;
+  allYears?: boolean;
   payer?: string;
   candidate?: string;
   vendor?: string;
@@ -106,20 +112,23 @@ export function ApprovedPurchases({
     asort: 'newest',
     afil: '',
   });
+  const sort = !a.afil && a.asort === 'filing' ? 'newest' : a.asort;
   const offset = Number(a.apage) || 0;
   const path = apiPath(['finance', 'investigations', 'approved-spending'], {
-    year,
+    year: allYears ? undefined : year,
+    all_years: allYears && !a.afil ? true : undefined,
     payer,
     candidate,
     vendor,
     q: a.aq,
     offset,
-    sort: a.asort,
+    sort,
     version: offset ? a.aversion : undefined,
     filing: a.afil,
   });
   const read = useResearchList<A>(path);
-  const data = read.data;
+  const wrongScope = !!(allYears && !a.afil && read.data && !read.data.all_years);
+  const data = wrongScope ? null : read.data;
   return (
     <section className="acct-section">
       <h2>{candidate ? 'In-kind support received' : 'Approved spending for candidates'}</h2>
@@ -135,7 +144,7 @@ export function ApprovedPurchases({
         <label>
           Sort by
           <select
-            value={a.asort}
+            value={sort}
             onChange={(e) => set({ asort: e.target.value, apage: '', aversion: '' })}
           >
             <option value="newest">Newest first</option>
@@ -150,7 +159,7 @@ export function ApprovedPurchases({
         )}
       </div>
       <ReadStatus
-        failed={read.failed}
+        failed={read.failed || wrongScope}
         retry={() => (offset ? set({ apage: '', aversion: '' }) : read.retry())}
         loaded={!!data}
       />
@@ -167,7 +176,7 @@ export function ApprovedPurchases({
                 : `${data.records?.toLocaleString('en-US')} itemized rows · ${usd(data.paid)} reported paid · ${usd(data.unpaid)} reported unpaid`}
             </p>
             {(data.state === 'partial' || data.coverage.overlapping > 0) && (
-              <p>Coverage is partial for the selected year. Figures cover the filings checked</p>
+              <p>Coverage is partial for this selection. Figures cover the filings checked</p>
             )}
             {!!data.groups?.length && (
               <details>
@@ -181,12 +190,17 @@ export function ApprovedPurchases({
                     'Reported amount',
                   ]}
                   rows={data.groups.map((g) => ({
-                    key: [g.payer, g.candidate, g.vendor].join(':'),
+                    key: [g.year, g.payer, g.candidate, g.vendor].join(':'),
                     cells: [
-                      <RecordLink to={committeePage(g.payer, data.year, 'approved')}>
+                      <RecordLink
+                        to={committeePage(g.payer, g.year ?? data.year ?? year, 'approved')}
+                      >
                         {g.payer_name}
+                        {g.year ? ' · ' + g.year : ''}
                       </RecordLink>,
-                      <RecordLink to={committeePage(g.candidate, data.year, 'inkind')}>
+                      <RecordLink
+                        to={committeePage(g.candidate, g.year ?? data.year ?? year, 'inkind')}
+                      >
                         {g.candidate_name}
                       </RecordLink>,
                       <RecordLink
@@ -196,7 +210,7 @@ export function ApprovedPurchases({
                           {
                             tab: 'payments',
                             vendor: g.vendor,
-                            year: String(data.year),
+                            year: String(g.year ?? data.year),
                           },
                         )}
                       >
@@ -259,10 +273,14 @@ export function ApprovedPurchases({
                   key: r.filing + ':' + r.ordinal,
                   cells: [
                     day(r.date),
-                    <RecordLink to={committeePage(r.payer, data.year, 'approved')}>
+                    <RecordLink
+                      to={committeePage(r.payer, r.year ?? data.year ?? year, 'approved')}
+                    >
                       {r.payer_name}
                     </RecordLink>,
-                    <RecordLink to={committeePage(r.candidate, data.year, 'inkind')}>
+                    <RecordLink
+                      to={committeePage(r.candidate, r.year ?? data.year ?? year, 'inkind')}
+                    >
                       {r.candidate_name}
                     </RecordLink>,
                     <>
@@ -273,7 +291,7 @@ export function ApprovedPurchases({
                           {
                             tab: 'payments',
                             vendor: r.vendor,
-                            year: String(data.year),
+                            year: String(r.year ?? data.year),
                           },
                         )}
                       >
@@ -346,7 +364,7 @@ export function ApprovedPurchases({
                   {s.candidate_receipts.map((r) => (
                     <p key={r.source + r.received_from}>
                       The campaign reported receiving {usd(r.total, true)} from{' '}
-                      <RecordLink to={committeePage(r.received_from, data.year)}>
+                      <RecordLink to={committeePage(r.received_from, s.year ?? data.year ?? year)}>
                         party #{r.received_from}
                       </RecordLink>{' '}
                       · <FiledSource url={r.source}>Campaign receipt, page {r.page}</FiledSource>

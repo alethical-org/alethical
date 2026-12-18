@@ -106,7 +106,22 @@ def vendor_filters(model, filer, *, year, service, payer, house):
                     registered.termination_date >= date(year, 1, 1),
                 ),
             )
-        conditions.append(filer.in_(in_office))
+            conditions.append(filer.in_(in_office))
+        else:
+            # Correlate by registration first, then check eligibility in the row's year.
+            in_office = in_office.where(
+                registered.registration_number == filer,
+                model.year.is_not(None),
+                or_(
+                    registered.registration_date.is_(None),
+                    func.extract("year", registered.registration_date) <= model.year,
+                ),
+                or_(
+                    registered.termination_date.is_(None),
+                    func.extract("year", registered.termination_date) >= model.year,
+                ),
+            )
+            conditions.append(in_office.exists())
     return conditions
 
 
@@ -122,6 +137,7 @@ def ranking(
     version,
     limit,
     offset,
+    all_years=False,
     payment_type=None,
     min_amount=None,
     max_amount=None,
@@ -162,16 +178,19 @@ def ranking(
         )
     else:
         years = sorted((int(y) for y, count in measured.items() if count), reverse=True)
-    year = year if year is not None else next(iter(years), None)
-    if year is None or year not in years:
-        return {**base, "years": years}
+    if not all_years:
+        year = year if year is not None else next(iter(years), None)
+        if year is None or year not in years:
+            return {**base, "years": years}
     filer = (
         model.spender_reg_num if category == "independent" else model.committee_reg_num
     )
     filters = vendor_filters(
         model, filer, year=year, service=service, payer=payer, house=house
     )
-    clause = [model.snapshot_id == snapshot, model.year == year, *filters]
+    clause = [model.snapshot_id == snapshot, *filters]
+    if not all_years:
+        clause.append(model.year == year)
     if payment_type:
         clause.append(model.type == payment_type)
     # Source row numbers belong to the one current physical file. A replacement
@@ -452,18 +471,26 @@ def compare(db, *, name, year, version, payment_entity=None, payment_offset=0):
     return result
 
 
-def unclear(db, category, year, payment_type, offset):
-    _, source, _, printed = source_scope(db, category, None)
+def unclear(
+    db, category, year, payment_type, offset, *, service=None, payer=None, house=False
+):
+    _, source, _, printed = source_scope(db, category, None, house=house)
     if not source:
         return {"rows": [], "source": None, "has_more": False}
     m = printed.model
     filer = m.spender if category == "independent" else m.committee_name
+    registration = (
+        m.spender_reg_num if category == "independent" else m.committee_reg_num
+    )
     stmt = select(m.row_number, m.vendor_name, filer, m.amount, m.type).where(
         m.snapshot_id == source.snapshot_id,
-        m.year == year,
-        kinds.vendor_expense(m),
+        *vendor_filters(
+            m, registration, year=year, service=service, payer=payer, house=house
+        ),
         or_(m.vendor_name.is_(None), ~m.vendor_name.op("~")("[[:alnum:]]")),
     )
+    if year is not None:
+        stmt = stmt.where(m.year == year)
     if payment_type:
         stmt = stmt.where(m.type == payment_type)
     results = db.execute(stmt.order_by(m.row_number).offset(offset).limit(26)).all()

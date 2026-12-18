@@ -2032,6 +2032,28 @@ describe('a committee’s record in the first response', () => {
     expect(year.href).toContain('tab=gave');
   });
 
+  it('names the first year in the initial All years response and retains the selected scope', () => {
+    const committee = committeePageSnapshot(committeeFixture, '41326', { groupByYear: true });
+    expect(committee.body).toContain('All years · Filing year 2026 shown first');
+    expect(committee.links.find((link) => link.label === 'All years')?.href).toContain('year=all');
+    expect(committee.links.find((link) => link.href.includes('/payments?'))?.href).toContain(
+      'year=all',
+    );
+    const payments = committeePaymentsPageSnapshot(
+      committeeFixture,
+      '41326',
+      { rows: [], totalPayments: 0, state: 'reported' },
+      'spent',
+      false,
+      true,
+    );
+    expect(payments.body).toContain('All years · Filing year 2026 shown first');
+    expect(payments.backLink?.href).toContain('tab=spent&year=all');
+    expect(payments.links.find((link) => link.label === 'Year 2015')?.href).toContain(
+      '/payments?tab=spent&year=2015',
+    );
+  });
+
   it('serves every campaign history year together and keeps the chosen year on the other links', () => {
     const older = committeePageSnapshot({ ...committeeFixture, year: 2025 }, '41326');
     expect(

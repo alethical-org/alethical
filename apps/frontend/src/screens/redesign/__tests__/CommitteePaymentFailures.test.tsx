@@ -9,6 +9,7 @@ vi.hoisted(() => {
 });
 const state = vi.hoisted(() => ({
   query: {} as Record<string, unknown>,
+  byYear: new Map<number, unknown>(),
   money: {} as unknown,
   report: {} as Record<string, unknown>,
   mobile: false,
@@ -27,7 +28,8 @@ vi.mock('../../../hooks/useAppQueries', () => ({
     isError: false,
     ...state.report,
   }),
-  useCommitteePaymentsList: () => state.query,
+  useCommitteePaymentsList: (_id: string, _direction: string, year: number) =>
+    state.byYear.get(year) ?? state.query,
   useOutsideSpending: () => ({ data: { pages: [] }, isPending: false, isError: false }),
   usePrefetchCommitteeMoney: () => () => {},
   usePrefetchLegislator: () => () => {},
@@ -66,6 +68,7 @@ afterEach(() => {
   host?.remove();
   client?.clear();
   state.report = {};
+  state.byYear.clear();
   state.mobile = false;
   state.tablet = false;
   vi.clearAllMocks();
@@ -157,13 +160,13 @@ const retryReport = vi.fn();
 const retryRows = vi.fn();
 const fetchMore = vi.fn();
 const setParams = vi.fn();
-function drawFull() {
+function drawFull(year = '2026') {
   act(() =>
     root.render(
       <CommitteePaymentsScreen
         {...({
           navigation: { navigate: vi.fn(), push: vi.fn(), setParams },
-          route: { params: { slug: 'example-20003', year: '2026', tab: 'gave' } },
+          route: { params: { slug: 'example-20003', year, tab: 'gave' } },
         } as unknown as RootScreenProps<'CommitteePayments'>)}
       />,
     ),
@@ -203,6 +206,42 @@ function openFull(report = {}, query = {}) {
   drawFull();
 }
 describe('independent report and payments states', () => {
+  it('keeps payments, year controls and the return link in the requested scope', () => {
+    openFull();
+    const control = (year: string) =>
+      host.querySelector<HTMLElement>(`[role="button"][aria-label="${year}"]`)!;
+    act(() => control('All years').click());
+    expect(setParams).toHaveBeenLastCalledWith({ year: 'all' });
+    state.byYear.set(2015, {
+      ...state.query,
+      data: {
+        pages: [
+          {
+            ...successfulPage,
+            payments: [{ ...received, contributor: 'Earlier donor', receivedOn: '2015-01-01' }],
+          },
+        ],
+      },
+    });
+    drawFull('all');
+    act(() =>
+      host.querySelector<HTMLElement>('[aria-label="Filing year 2015"] [role="button"]')!.click(),
+    );
+    expect(control('All years').getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelector('[aria-label="Filing year 2015"]')?.textContent).toContain(
+      'Earlier donor',
+    );
+    expect(host.querySelector('[aria-label="Filing year 2025"]')?.textContent).not.toContain(
+      'Earlier donor',
+    );
+    expect(
+      host.querySelector('a[href="/money/committees/example-20003?tab=gave&year=all"]'),
+    ).not.toBeNull();
+    act(() => control('2025').click());
+    expect(setParams).toHaveBeenLastCalledWith({ year: '2025' });
+    drawFull('2025');
+    expect(host.textContent).not.toContain('Earlier donor');
+  });
   it('names the committee and preserves its year and payment tab in the return address', () => {
     openFull();
     const link = [...host.querySelectorAll<HTMLAnchorElement>('a')].find(

@@ -51,6 +51,8 @@ export function DonorLookup({
   const rows = result.dataPath === path ? result.data?.findings : undefined;
   function setYear(value: string) {
     const p = new URLSearchParams(window.location.search);
+    p.delete('offset');
+    p.delete('version');
     if (value) {
       p.set('year', value);
       p.delete('all_years');

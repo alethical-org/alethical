@@ -124,6 +124,7 @@ const defaults = {
   q: '',
   tab: '',
   year: '',
+  all_years: '',
   session: '',
   chamber: '',
   payer: '',
@@ -502,8 +503,10 @@ function RecordTopic({ topic }: { topic: string }) {
       ? String(new Date().getFullYear())
       : '');
   const donorOverviewQuery = location.searchParams.get('name') ?? state.q;
+  const allMediaYears = topic === 'media-buys' && !state.year && state.all_years === 'true';
   const path = apiPath(['finance', 'research', topic], {
     ...state,
+    all_years: allMediaYears || undefined,
     ...(donorOverview ? { q: donorOverviewQuery, year: donorYear } : {}),
     limit: donorHistory ? pageSize : undefined,
     ...(delegated ? { tab: 'who-received-the-money', q: '', payer: '', year: '', sort: '' } : {}),
@@ -515,10 +518,14 @@ function RecordTopic({ topic }: { topic: string }) {
     revision: readRevision,
   });
   const isCampaignFilings = topic === 'campaign-finance' && state.tab === 'filings';
-  const readFailed = read.failed || (isCampaignFilings && read.notFound && !read.pending);
+  const wrongPeriod = Boolean(
+    allMediaYears && read.dataPath === path && read.data && !read.data.scope.all_years,
+  );
+  const readFailed =
+    wrongPeriod || read.failed || (isCampaignFilings && read.notFound && !read.pending);
   // A failed restart can retain results with the same first-page address.
   const actual = read.dataPath === path && !read.updating && !(isCampaignFilings && readFailed);
-  const held = read.data?.scope.topic === topic ? read.data : null;
+  const held = !wrongPeriod && read.data?.scope.topic === topic ? read.data : null;
   const data = actual ? held : null,
     title = held?.title ?? topicBySlug[topic]?.name ?? 'Research',
     back = returnTarget(location.search) ?? {
@@ -568,7 +575,10 @@ function RecordTopic({ topic }: { topic: string }) {
     ...r,
     total: r.amount,
     href: r.registration
-      ? withFrom(hrefFor('committee', { id: r.registration }), position)
+      ? withFrom(
+          hrefFor('committee', { id: r.registration }, { year: state.year || 'all' }),
+          position,
+        )
       : undefined,
   }));
   const selectedRecipient = recipients.find((r) => r.key === state.recipient);
@@ -865,8 +875,7 @@ function RecordTopic({ topic }: { topic: string }) {
             </div>
             <Link
               to={withFrom(
-                '/research/campaign-finance?tab=contributions' +
-                  (donorYear ? '&year=' + donorYear : ''),
+                '/research/campaign-finance?tab=contributions&year=' + (donorYear || 'all'),
                 position,
               )}
             >
@@ -1063,6 +1072,7 @@ function RecordTopic({ topic }: { topic: string }) {
                           topic,
                           active,
                           state.year,
+                          state.all_years,
                           state.account_type,
                           state.payer,
                           state.doctype,
@@ -1080,6 +1090,7 @@ function RecordTopic({ topic }: { topic: string }) {
                       state.session ||
                       state.chamber ||
                       state.year ||
+                      allMediaYears ||
                       state.payer ||
                       state.recipient ||
                       state.account_type ||
@@ -1088,7 +1099,7 @@ function RecordTopic({ topic }: { topic: string }) {
                       <div className="inv-controls">
                         <span>
                           {[
-                            state.year,
+                            state.year || (allMediaYears && 'All years'),
                             state.session && (data?.session_name || 'Selected session'),
                             state.chamber && label(state.chamber),
                             state.subject &&
@@ -1112,6 +1123,7 @@ function RecordTopic({ topic }: { topic: string }) {
                           onClick={() =>
                             next({
                               year: '',
+                              all_years: '',
                               session: '',
                               chamber: '',
                               payer: '',
@@ -2113,7 +2125,11 @@ function ResearchFilters({
   update: (v: Partial<typeof defaults>) => void;
   defaultYear: unknown;
 }) {
-  const [year, setYear] = useState(state.year);
+  const media = topic === 'media-buys';
+  // A missing FCC year means latest. Only the explicit All years choice removes that limit.
+  const [year, setYear] = useState<string | null>(
+    state.year || (media && state.all_years !== 'true' ? null : ''),
+  );
   const [payer, setPayer] = useState(state.payer);
   const [kind, setKind] = useState(state.account_type);
   const [doc, setDoc] = useState(state.doctype);
@@ -2126,7 +2142,8 @@ function ResearchFilters({
       onSubmit={(e) => {
         e.preventDefault();
         update({
-          year,
+          year: year ?? '',
+          all_years: media && year === '' ? 'true' : '',
           payer,
           account_type: kind,
           doctype: doc,
@@ -2141,14 +2158,20 @@ function ResearchFilters({
           type="number"
           min={1900}
           max={2100}
-          placeholder={
-            topic === 'media-buys' && defaultYear ? String(defaultYear) : 'All held years'
-          }
+          placeholder={year === null ? String(defaultYear ?? 'Latest year') : 'All years'}
           className="inv-year-field"
-          value={year}
+          value={year ?? ''}
           onChange={(e) => setYear(e.target.value)}
         />
       </label>
+      <button
+        type="button"
+        className="f-btn f-btn-secondary"
+        aria-pressed={year === ''}
+        onClick={() => setYear('')}
+      >
+        All years
+      </button>
       {chamberFilter && (
         <label>
           Chamber

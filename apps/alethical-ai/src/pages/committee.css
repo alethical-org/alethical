@@ -1171,3 +1171,21 @@ dd[data-missing] {
     min-height: 44px;
   }
 }
+
+.cmt-history-year,
+.cmt-history-payment {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--hairline);
+  overflow-wrap: anywhere;
+}
+.cmt-history-payment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-decoration: none;
+}
+.cmt-history-payment:hover strong {
+  text-decoration: underline;
+}

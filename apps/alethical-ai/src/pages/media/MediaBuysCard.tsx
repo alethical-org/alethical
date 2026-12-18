@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
 import { useResearchSession } from '../../auth/session';
 import { useRead } from '../../api/read';
@@ -300,6 +300,7 @@ export function MediaBuysCard({
   personIsCandidate?: boolean;
 }) {
   const location = useLocation();
+  const heading = useId();
   const searchNames = [
     ...new Set(
       (typeof searchName === 'string' ? [searchName] : (searchName ?? []))
@@ -317,8 +318,8 @@ export function MediaBuysCard({
   const data = read.data;
   const groups = data ? cardGroups(kind, data, personIsCandidate) : [];
   return (
-    <section aria-labelledby="media-buys-h" className="mb-card mb-buys-card">
-      <h2 id="media-buys-h">Media buys</h2>
+    <section aria-labelledby={heading} className="mb-card mb-buys-card">
+      <h2 id={heading}>Media buys</h2>
       <p className="mb-card-line">KSTP-TV, KARE and KMSP-TV station files, not in money totals</p>
       {read.loading && !data && (
         <div className="mb-buys-group">

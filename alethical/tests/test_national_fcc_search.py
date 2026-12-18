@@ -1115,3 +1115,46 @@ def test_national_publication_follows_successful_inventory_on_main():
         assert condition in guard
     assert search_job["jobs"]["release"]["environment"] == "production-keys"
     assert search_job["concurrency"]["cancel-in-progress"] == "false"
+
+
+def test_all_years_globally_sorts_and_filters_before_paging(tmp_path, monkeypatch):
+    # An older folder can hold the most recent upload, including for an outlet
+    # present in both years. Keep all filings but return that outlet only once.
+    rows = list(ROWS)
+    rows[3] = (
+        "TV",
+        "64611",
+        ROWS[3][2],
+        ROWS[3][3],
+        "2026-11-17T00:00:00Z",
+        ROWS[0][-1],
+    )
+    index = build_ready(inventory(tmp_path / "source", rows), tmp_path / "result")
+    monkeypatch.setattr(search, "PAGE_SIZE", 2)
+
+    def read(**kw):
+        args = dict(
+            q="", year="all", doctype="all", pdf_only=False, sort="date", page=1
+        )
+        return search.filings(index, **(args | kw))
+
+    assert read()["total"] == 5
+    assert read()["rows"][0]["name"] == "Bucki for Supreme Court"
+    names = [
+        row["name"]
+        for page in (1, 2, 3)
+        for row in read(page=page, sort="name")["rows"]
+    ]
+    assert names == sorted(row[3] for row in rows)
+    assert read(page=4)["rows"] == []
+    assert read(q="2024")["total"] == 1
+    assert read(q="sen", sort="name", pdf_only=True)["total"] == 2
+    assert read(doctype="orders")["total"] == 2
+    outlets = search.outlets(index, q="WRAZ", year="all", page=1)
+    assert outlets["total"] == 1
+    outlet = outlets["rows"][0]
+    assert (outlet["years"], outlet["filings"], outlet["with_pdf"]) == (
+        [2026, 2024],
+        2,
+        1,
+    )

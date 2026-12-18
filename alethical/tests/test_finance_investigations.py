@@ -138,7 +138,7 @@ def test_comparison_opens_exact_vendor_rows_across_years_without_transfers(
             ),
         ]
     )
-    finance_db.flush()
+    finance_db.commit()
     query = {"vendor": VENDOR, "all_years": "true"}
     read = finance_api.get(URL + "/vendor-payments", params=query).json()["data"]
     assert read["year"] is None
@@ -147,18 +147,31 @@ def test_comparison_opens_exact_vendor_rows_across_years_without_transfers(
         "data"
     ]["amount"]
     assert Decimal(read["amount"]) == Decimal(amount) == Decimal("1240.5")
-    assert (
-        finance_api.get(
-            URL + "/vendor-payments", params={**query, "year": 2024}
-        ).status_code
-        == 422
-    )
-    assert (
-        finance_api.get(
-            URL + "/vendor-payments", params={"all_years": "true"}
-        ).status_code
-        == 422
-    )
+    for route in ("vendor-payments", "vendor-ranking"):
+        result = finance_api.get(URL + "/" + route, params={"all_years": True})
+        assert result.status_code == 200, result.text
+        page = result.json()["data"]
+        assert page["year"] is None
+        if route == "vendor-ranking":
+            ranked = next(r for r in page["rows"] if r["name"] == VENDOR)
+            assert ranked["records"] == ranked["payers"] == 2
+            assert Decimal(ranked["amount"]) == Decimal("1240.5")
+        else:
+            assert {r["number"] for r in page["rows"] if r["payee"] == VENDOR} == {
+                52,
+                53,
+            }
+        assert (
+            finance_api.get(
+                URL + "/" + route, params={"all_years": True, "year": 2026}
+            ).status_code
+            == 422
+        )
+    ranked = finance_api.get(URL + "/vendor-ranking", params={"q": VENDOR}).json()[
+        "data"
+    ]
+    assert ranked["year"] == 2026
+    assert Decimal(ranked["rows"][0]["amount"]) == Decimal("1200.5")
 
 
 def test_rank_uses_the_whole_year_and_exact_name_comparison(
@@ -306,3 +319,57 @@ def test_verified_vendor_payments_keep_the_exact_payer_and_source_row(
             finance_db, scope, response["version"], ["foreign-row"]
         )
     assert refused.value.status_code == 422
+
+
+def test_vendor_year_conflicts_rejected_before_querying_any_data():
+    from alethical.api.routers import finance_investigations, finance_media_buys
+
+    for read in (
+        finance_investigations.vendor_payments,
+        finance_investigations.vendor_ranking,
+        finance_investigations.unclear_payees,
+        finance_media_buys.vendor_mentions,
+    ):
+        options = (
+            {"category": "expenditures"}
+            if read is finance_investigations.unclear_payees
+            else {}
+        )
+        with pytest.raises(HTTPException) as failure:
+            read(year=2026, all_years=True, **options)
+        assert failure.value.status_code == 422
+
+
+def test_all_years_vendor_detail_preserves_payer_and_separates_mentions(
+    finance_api, finance_db, board
+):
+    from alethical.db import models as m
+
+    for idx, (year, payer) in enumerate(
+        [(2024, "25252"), (2026, "25252"), (2026, "12121")]
+    ):
+        finance_db.add(
+            m.CampaignFinanceExpenditureRow(
+                snapshot_id=board.expenditures_snapshot_id,
+                row_number=710 + idx,
+                year=year,
+                committee_reg_num=payer,
+                amount=Decimal("25"),
+                vendor_name="---",
+                purpose="Consulting for Ads Vendor LLC",
+            )
+        )
+    finance_db.commit()
+    params = {"all_years": True, "payer": "25252", "category": "expenditures"}
+    unnamed = finance_api.get(URL + "/unclear-payees", params=params).json()["data"]
+    assert [r["number"] for r in unnamed["rows"]] == [710, 711]
+    ranked = finance_api.get(URL + "/vendor-ranking", params=params).json()["data"]
+    (payee,) = ranked["rows"]
+    assert payee["name"] is None and payee["payers"] == 1
+    assert Decimal(payee["amount"]) == Decimal("50")
+    mentions = finance_api.get(
+        "/api/v1/finance/media-buys/vendor-mentions",
+        params={"all_years": True, "vendor": "Ads Vendor LLC"},
+    ).json()["data"]
+    assert mentions["year"] is None
+    assert {r["number"] for r in mentions["rows"]} == {710, 711, 712}

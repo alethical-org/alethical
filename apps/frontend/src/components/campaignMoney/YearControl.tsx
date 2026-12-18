@@ -1,5 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { campaignMoneyYears, type CampaignMoneyYear } from '../../lib/legislatorCampaignMoney';
+import {
+  campaignMoneyHistoryYears,
+  type CampaignMoneyYearFilter,
+} from '../../lib/campaignMoneyYears';
 import { CAMPAIGN_MONEY_COLORS as c } from '../../lib/campaignMoneyColors';
 import { theme as t } from '../../theme/tokens';
 import { yearFilterButtonStyle, yearFilterLabelStyle } from '../../theme/yearFilters';
@@ -18,11 +21,11 @@ export function YearControl({
   onSelect,
   fullWidth = false,
   namesOnlyYears = new Set<number>(),
-  years = campaignMoneyYears(),
+  years = campaignMoneyHistoryYears(),
 }: {
-  year: CampaignMoneyYear;
+  year: CampaignMoneyYearFilter;
   surface?: 'committee' | 'profile';
-  onSelect: (year: CampaignMoneyYear) => void;
+  onSelect: (year: CampaignMoneyYearFilter) => void;
   /** Let year buttons share available space while wrapping at their natural width. */
   fullWidth?: boolean;
   namesOnlyYears?: ReadonlySet<number>;
@@ -37,7 +40,9 @@ export function YearControl({
       <Text aria-hidden style={styles.yearWord}>
         Year
       </Text>
-      {years.map((option) => {
+      {['all' as const, ...years].map((option) => {
+        const label = option === 'all' ? 'All years' : String(option);
+        const namesOnly = option !== 'all' && namesOnlyYears.has(option);
         const active = option === year;
         return (
           <Pressable
@@ -48,14 +53,14 @@ export function YearControl({
             // the way to the browser, so a screen reader would hear no difference
             // between the year in view and the one beside it.
             aria-pressed={active}
-            accessibilityLabel={`${option}${namesOnlyYears.has(option) ? ', itemized contributions only' : ''}`}
+            accessibilityLabel={`${label}${namesOnly ? ', itemized contributions only' : ''}`}
             style={(state) => [
               yearFilterButtonStyle(styles.yearButton, active, state),
-              namesOnlyYears.has(option) && { borderStyle: 'dashed' },
+              namesOnly && { borderStyle: 'dashed' },
               fullWidth && styles.yearButtonFull,
             ]}
           >
-            <Text style={yearFilterLabelStyle(styles.yearLabel, active)}>{option}</Text>
+            <Text style={yearFilterLabelStyle(styles.yearLabel, active)}>{label}</Text>
           </Pressable>
         );
       })}

@@ -434,3 +434,35 @@ describe('derived figures and labels', () => {
     expect(copiedLine([])).toBeNull();
   });
 });
+
+it('opens all years per confirmed account without reading each member-year or adding their totals', async () => {
+  await render(PATH + '?year=all', (url) => {
+    const reg = /\/finance\/committees\/(\d+)\/report-figures\?year=all/.exec(url)?.[1];
+    if (!reg) return loaded(url);
+    return json({
+      registration_number: reg,
+      year: 'all',
+      state: 'reported',
+      years:
+        reg === '18822'
+          ? [
+              { year: 2026, reports: [reportRow()] },
+              {
+                year: 2025,
+                reports: [reportRow({ report_name: '2025 report', total_receipts: '341.00' })],
+              },
+            ]
+          : [],
+    });
+  });
+  expect(container.querySelector('.cmm-years [aria-pressed="true"]')?.textContent).toBe(
+    'All years',
+  );
+  expect(requests.filter((url) => url.includes('/report-figures?year=all'))).toHaveLength(3);
+  expect(requests.some((url) => url.includes('/campaign-finance?year='))).toBe(false);
+  const ben = card('Ben Davis');
+  expect(ben.textContent).toContain('Total receipts$4,200');
+  expect(ben.textContent).toContain('Total receipts$341');
+  expect(ben.textContent).not.toContain('$4,541');
+  expect(ben.querySelector('.cmm-account a')?.getAttribute('href')).toContain('year=all');
+});

@@ -115,6 +115,7 @@ def lookup(
     db,
     *,
     year=None,
+    all_years=False,
     payer=None,
     candidate=None,
     vendor=None,
@@ -128,6 +129,8 @@ def lookup(
     rows_only=False,
 ):
     committee_finance.pin_to_one_view(db)
+    if all_years and (year is not None or filing):
+        raise HTTPException(422, "Choose all years or a specific year or filing")
     if sort == "filing" and not filing:
         raise HTTPException(422, "Choose a single filing to use its printed order")
     stmt = select(Report).order_by(Report.indexed_at.desc(), Report.id.desc())
@@ -158,7 +161,7 @@ def lookup(
         series = "special" if requested.special else "regular"
     else:
         series = series or "regular"
-        if year is None:
+        if year is None and not all_years:
             available = catalogue(db, payer=payer).subquery()
             checks = select(func.max(ApprovedCatalogue.year))
             if payer:
@@ -171,7 +174,9 @@ def lookup(
         editions = effective_catalogue(db, year=year, payer=payer)
         if payer:
             stmt = stmt.where(Report.payer == payer)
-        reports = db.scalars(stmt.where(Report.year == year)).all()
+        if not all_years:
+            stmt = stmt.where(Report.year == year)
+        reports = db.scalars(stmt).all()
         special = series == "special"
         ids, coverage = current_reports(
             [e for e in editions if e.special == special], reports
@@ -190,7 +195,8 @@ def lookup(
         scope.append(Row.vendor == vendor)
     if q.strip():
         scope.append(Row.vendor.icontains(q.strip(), autoescape=True))
-    current = {r.id: r for r in reports if r.id in ids}
+    selected_ids = set(ids)
+    current = {r.id: r for r in reports if r.id in selected_ids}
     order = {
         "newest": [Row.reported_date.desc()],
         "amount": [Row.total.desc(), Row.reported_date.desc()],
@@ -234,8 +240,10 @@ def lookup(
     groups = []
     if candidate or vendor or payer:
         # Account and vendor totals cover all matching rows, regardless of the page selected below.
+        years = [Report.year] if all_years else []
         for group in db.execute(
             select(
+                *years,
                 Report.payer,
                 Report.payer_name,
                 Row.candidate,
@@ -249,13 +257,21 @@ def lookup(
             .join_from(Row, Report, Report.id == Row.filing)
             .where(*scope)
             .group_by(
+                *years,
                 Report.payer,
                 Report.payer_name,
                 Row.candidate,
                 Row.candidate_name,
                 Row.vendor,
             )
-            .order_by(Report.payer_name, Row.candidate_name, Row.vendor)
+            .order_by(
+                *(col.desc() for col in years),
+                Report.payer_name,
+                Row.candidate_name,
+                Row.vendor,
+                Report.payer,
+                Row.candidate,
+            )
         ):
             groups.append(
                 {
@@ -282,6 +298,7 @@ def lookup(
         "state": status,
         "version": stamp,
         "year": year,
+        "all_years": all_years,
         "schedule": "B2B–CAN",
         "series": series,
         "rows": rows,

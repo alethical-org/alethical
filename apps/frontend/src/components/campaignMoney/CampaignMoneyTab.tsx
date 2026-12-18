@@ -52,7 +52,10 @@ import {
   staleHoldNote,
 } from '../../lib/committeeMoneyShared';
 import { centralDateLabel } from '../../lib/moneyLanding';
-import { useLegislatorOutsideSpending } from '../../hooks/useAppQueries';
+import {
+  useLegislatorCampaignMoney,
+  useLegislatorOutsideSpending,
+} from '../../hooks/useAppQueries';
 import { useCurrentClaimExpiry } from '../../hooks/useCurrentClaimExpiry';
 import { useResponsive } from '../../hooks/useResponsive';
 import {
@@ -62,6 +65,8 @@ import {
   MoneyInBlock,
   MoneyOutBlock,
 } from './MoneyCards';
+import { MoneyYearGroups } from './MoneyYearGroups';
+import type { CampaignMoneyYearFilter } from '../../lib/campaignMoneyYears';
 import { YearControl } from './YearControl';
 import {
   CommitteeMixHistory,
@@ -96,7 +101,8 @@ type Props = {
   onContributionDetailsChange?: (value: string | undefined) => void;
   legislatorName: string;
   year: CampaignMoneyYear;
-  onSelectYear: (year: CampaignMoneyYear) => void;
+  allYears?: boolean;
+  onSelectYear: (year: CampaignMoneyYearFilter) => void;
   money: LegislatorCampaignMoney | undefined;
   isLoading: boolean;
   isError: boolean;
@@ -111,7 +117,125 @@ type Props = {
   onOpenSource: (url: string) => void;
 };
 
-export function CampaignMoneyTab({
+type AnnualProps = Props & {
+  cardPreferences: (registration: string) => {
+    preferences: MoneyDetailsPreferences;
+    onPreferences: (value: MoneyDetailsPreferences) => void;
+  };
+};
+
+export function CampaignMoneyTab(props: Props) {
+  // Keep reader choices above the loading branch: changing years temporarily
+  // removes committee cards, but must not reset their chosen tab or sort.
+  const [preferences, setPreferences] = React.useState<Record<string, MoneyDetailsPreferences>>({});
+  const cardPreferences = (registration: string) => ({
+    preferences: preferences[registration] ?? DEFAULT_MONEY_DETAILS_PREFERENCES,
+    onPreferences: (value: MoneyDetailsPreferences) =>
+      setPreferences((previous) => ({ ...previous, [registration]: value })),
+  });
+
+  const {
+    allYears,
+    money,
+    isLoading,
+    legislatorId,
+    onSelectYear,
+    year,
+    moneyUpdatedAt,
+    refetchMoney,
+  } = props;
+  const { isMobile, isTablet } = useResponsive();
+  const committeesWithheld = useCurrentClaimExpiry({
+    servedAgeMs: money?.currentClaim.servedAgeMs,
+    dataUpdatedAt: money ? moneyUpdatedAt : undefined,
+    refetch: refetchMoney,
+  });
+  const annual = { ...props, cardPreferences };
+  const yearStates = useCampaignMoneyYearStates(legislatorId, campaignMoneyHistoryYears(), {
+    enabled: Boolean(money && !isLoading && !committeesWithheld && money.committees.length),
+  });
+  const namesOnlyYears = new Set(
+    (committeesWithheld ? [] : (yearStates.data ?? []))
+      .filter((record) => {
+        const states = Object.values(record.committees);
+        return (
+          states.length > 0 && states.every((state) => state.splitState === 'no_reported_total')
+        );
+      })
+      .map((record) => record.year),
+  );
+  if (
+    !committeesWithheld &&
+    money?.committees.length &&
+    money.committees.every((committee) => committee.split.state === 'no_reported_total')
+  )
+    namesOnlyYears.add(year);
+
+  return (
+    <View
+      style={[styles.wrap, { gap: isMobile ? 24 : isTablet ? 32 : 36 }]}
+      role="region"
+      aria-label="Campaign money"
+    >
+      {/* This tab is the one money surface showing dollar figures, and it is
+          still partially built (#1642, #1645, #1650, #1663). Boxed rather than
+          full-bleed: the tab opens inside a content column, below the profile
+          header and the tab row. */}
+
+      {/* No visible heading: the tab bar directly above carries the word "Campaign
+          money" and this is the selected tab, so a heading repeating it is 1 word
+          charged for twice. The region keeps the name on `styles.wrap` above, so a
+          screen reader still hears what it is. */}
+      {/* The year control is the tab's first row, left-aligned at the gutter rather
+          than sharing a line with a heading. It draws its own visible "Year" label. */}
+      <YearControl
+        year={allYears ? 'all' : year}
+        onSelect={onSelectYear}
+        namesOnlyYears={namesOnlyYears}
+        years={campaignMoneyHistoryYears()}
+      />
+
+      {allYears ? (
+        <MoneyYearGroups>
+          {(filingYear) =>
+            filingYear === year ? (
+              <AnnualMoney {...annual} committeesWithheld={committeesWithheld} />
+            ) : (
+              <LegislatorMoneyYear {...annual} year={filingYear} />
+            )
+          }
+        </MoneyYearGroups>
+      ) : (
+        <AnnualMoney {...annual} committeesWithheld={committeesWithheld} />
+      )}
+    </View>
+  );
+}
+
+function LegislatorMoneyYear(props: AnnualProps) {
+  const query = useLegislatorCampaignMoney(props.legislatorId, props.year);
+  const committeesWithheld = useCurrentClaimExpiry({
+    servedAgeMs: query.data?.currentClaim.servedAgeMs,
+    dataUpdatedAt: query.data ? query.dataUpdatedAt : undefined,
+    refetch: query.refetch,
+  });
+  return (
+    <AnnualMoney
+      {...props}
+      money={query.data}
+      hideHistory
+      isLoading={query.isLoading}
+      isError={query.isError}
+      committeesWithheld={committeesWithheld}
+      refetchMoney={query.refetch}
+    />
+  );
+}
+
+function AnnualMoney({
+  cardPreferences,
+  allYears,
+  hideHistory = false,
   contributionDetails,
   onContributionDetailsChange,
   legislatorName,
@@ -120,16 +244,13 @@ export function CampaignMoneyTab({
   money,
   isLoading,
   isError,
-  moneyUpdatedAt,
+  committeesWithheld,
   refetchMoney,
   legislatorId,
   onOpenSource,
-}: Props) {
+}: AnnualProps & { committeesWithheld: boolean; hideHistory?: boolean }) {
   const type = useCampaignMoneyTypography();
   const { isMobile, isTablet } = useResponsive();
-  // Keep reader choices above the loading branch: changing years temporarily
-  // removes committee cards, but must not reset their chosen tab or sort.
-  const [preferences, setPreferences] = React.useState<Record<string, MoneyDetailsPreferences>>({});
   const cardExpansion = (registration: string) => ({
     expandedRows: onContributionDetailsChange
       ? contributionDetailRows(contributionDetails, registration, year)
@@ -140,19 +261,6 @@ export function CampaignMoneyTab({
             withContributionDetailRows(contributionDetails, registration, year, rows),
           )
       : undefined,
-  });
-  const cardPreferences = (registration: string) => ({
-    preferences: preferences[registration] ?? DEFAULT_MONEY_DETAILS_PREFERENCES,
-    onPreferences: (value: MoneyDetailsPreferences) =>
-      setPreferences((previous) => ({ ...previous, [registration]: value })),
-  });
-  // These committees are on this person's page BECAUSE somebody confirmed they are
-  // theirs, and that decision can be taken back. Past the deadline the tab stops
-  // repeating it (`lib/currentClaimFreshness.ts`).
-  const committeesWithheld = useCurrentClaimExpiry({
-    servedAgeMs: money?.currentClaim.servedAgeMs,
-    dataUpdatedAt: money ? moneyUpdatedAt : undefined,
-    refetch: refetchMoney,
   });
   // A shared date is true only for every visible committee-year. Older responses
   // carry only a snapshot-wide date, which cannot date an individually retained row.
@@ -181,33 +289,13 @@ export function CampaignMoneyTab({
     refetch: outsideSpending.refetch,
   });
 
-  const yearStates = useCampaignMoneyYearStates(legislatorId, campaignMoneyHistoryYears(), {
-    enabled: Boolean(money && !isLoading && !committeesWithheld && money.committees.length),
-  });
-  const namesOnlyYears = new Set(
-    (committeesWithheld ? [] : (yearStates.data ?? []))
-      .filter((record) => {
-        const states = Object.values(record.committees);
-        return (
-          states.length > 0 && states.every((state) => state.splitState === 'no_reported_total')
-        );
-      })
-      .map((record) => record.year),
-  );
-  if (
-    !committeesWithheld &&
-    money?.committees.length &&
-    money.committees.every((committee) => committee.split.state === 'no_reported_total')
-  )
-    namesOnlyYears.add(year);
-
   // Everything about one committee stays together, in the order a reader meets it:
   // the card's figures and names list, then the same donor picture drawn across years,
   // then that committee's refunds (#2186). The mix chart used to draw at the foot of
   // the tab, which put a different subject from a different source between a reader and
   // the continuation of the picture they were just looking at.
   const mixHistoryFor = (committee: CampaignCommitteeMoney) =>
-    money && !isLoading && !committeesWithheld ? (
+    !allYears && money && !isLoading && !committeesWithheld ? (
       <CommitteeMixHistory
         registrationNumber={committee.registrationNumber}
         committeeName={committee.committeeName || committee.committeeNameAsReviewed}
@@ -226,29 +314,7 @@ export function CampaignMoneyTab({
   );
 
   return (
-    <View
-      style={[styles.wrap, { gap: isMobile ? 24 : isTablet ? 32 : 36 }]}
-      role="region"
-      aria-label="Campaign money"
-    >
-      {/* This tab is the one money surface showing dollar figures, and it is
-          still partially built (#1642, #1645, #1650, #1663). Boxed rather than
-          full-bleed: the tab opens inside a content column, below the profile
-          header and the tab row. */}
-
-      {/* No visible heading: the tab bar directly above carries the word "Campaign
-          money" and this is the selected tab, so a heading repeating it is 1 word
-          charged for twice. The region keeps the name on `styles.wrap` above, so a
-          screen reader still hears what it is. */}
-      {/* The year control is the tab's first row, left-aligned at the gutter rather
-          than sharing a line with a heading. It draws its own visible "Year" label. */}
-      <YearControl
-        year={year}
-        onSelect={onSelectYear}
-        namesOnlyYears={namesOnlyYears}
-        years={campaignMoneyHistoryYears()}
-      />
-
+    <View style={{ gap: isMobile ? 24 : isTablet ? 32 : 36 }}>
       {/* A failed recheck leaves the previous answer in place, so a fault is only a
           FAILURE CARD when there is nothing to show. Gated on `isError` alone, one
           failed recheck replaced a correct current page of figures with an apology,
@@ -285,6 +351,7 @@ export function CampaignMoneyTab({
             <CommitteeCard
               key={committee.registrationNumber}
               committee={committee}
+              hideHistory={hideHistory}
               showCopyDate={!sharedCopyDay}
               year={year}
               releaseId={money.releaseId}
@@ -294,7 +361,11 @@ export function CampaignMoneyTab({
               {...cardExpansion(committee.registrationNumber)}
             />
           ))}
-          <OutsideYearCommitteeCards committees={money.committeesOutsideThisYear} year={year} />
+          <OutsideYearCommitteeCards
+            hideHistory={hideHistory}
+            committees={money.committeesOutsideThisYear}
+            year={year}
+          />
         </>
       ) : committeesWithheld && (money.linkState === 'confirmed' || money.committees.length > 0) ? (
         // Ahead of every empty state below, because each of those asserts something
@@ -308,7 +379,11 @@ export function CampaignMoneyTab({
         <UnconfirmedPanel />
       ) : emptyStateFor(money.linkState, money.committees.length) === 'confirmed-elsewhere' ? (
         money.committeesOutsideThisYear.length ? (
-          <OutsideYearCommitteeCards committees={money.committeesOutsideThisYear} year={year} />
+          <OutsideYearCommitteeCards
+            hideHistory={hideHistory}
+            committees={money.committeesOutsideThisYear}
+            year={year}
+          />
         ) : (
           <View style={styles.card}>
             <Text accessibilityRole="header" aria-level={2} style={styles.h3}>
@@ -330,6 +405,7 @@ export function CampaignMoneyTab({
             <CommitteeCard
               key={committee.registrationNumber}
               committee={committee}
+              hideHistory={hideHistory}
               showCopyDate={!sharedCopyDay}
               year={year}
               releaseId={money.releaseId}
@@ -339,7 +415,11 @@ export function CampaignMoneyTab({
               {...cardExpansion(committee.registrationNumber)}
             />
           ))}
-          <OutsideYearCommitteeCards committees={money.committeesOutsideThisYear} year={year} />
+          <OutsideYearCommitteeCards
+            hideHistory={hideHistory}
+            committees={money.committeesOutsideThisYear}
+            year={year}
+          />
         </>
       )}
 
@@ -396,9 +476,11 @@ export function CampaignMoneyTab({
 
 /** A selected-year absence does not erase a confirmed committee's refund history. */
 function OutsideYearCommitteeCards({
+  hideHistory,
   committees,
   year,
 }: {
+  hideHistory: boolean;
   committees: LegislatorCampaignMoney['committeesOutsideThisYear'];
   year: CampaignMoneyYear;
 }) {
@@ -438,10 +520,12 @@ function OutsideYearCommitteeCards({
           />
         </View>
       </CampaignMoneyCardTheme>
-      <CommitteeRefundCard
-        refunds={committee.refunds}
-        registrationNumber={committee.registrationNumber}
-      />
+      {!hideHistory && (
+        <CommitteeRefundCard
+          refunds={committee.refunds}
+          registrationNumber={committee.registrationNumber}
+        />
+      )}
     </React.Fragment>
   ));
 }
@@ -514,6 +598,7 @@ function CommitteeRecordLink({
 }
 
 function CommitteeCard({
+  hideHistory,
   committee,
   showCopyDate,
   year,
@@ -528,6 +613,7 @@ function CommitteeCard({
   expandedRows?: readonly number[];
   onExpandedRowsChange?: (rows: number[]) => void;
   committee: CampaignCommitteeMoney;
+  hideHistory: boolean;
   showCopyDate: boolean;
   year: CampaignMoneyYear;
   releaseId?: string;
@@ -662,10 +748,12 @@ function CommitteeCard({
         onExpandedRowsChange={onExpandedRowsChange}
       />
       {mixHistory}
-      <CommitteeRefundCard
-        refunds={committee.refunds}
-        registrationNumber={committee.registrationNumber}
-      />
+      {!hideHistory && (
+        <CommitteeRefundCard
+          refunds={committee.refunds}
+          registrationNumber={committee.registrationNumber}
+        />
+      )}
     </CampaignMoneyCardTheme>
   );
 }

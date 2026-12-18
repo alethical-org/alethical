@@ -1064,7 +1064,7 @@ describe('Committee figures and labels', () => {
     expect(tabOfKind('Lobbyist')).toBe('lobbyists');
     expect(tabOfKind('Political Committee/Fund')).toBe('committees');
     expect(tabOfKind('Party Unit')).toBe('party');
-    expect(tabOfKind('Candidate Committee')).toBe('other');
+    expect(tabOfKind('Candidate Committee')).toBe('committees');
     expect(tabOfKind(null)).toBe('other');
   });
 
@@ -1917,4 +1917,120 @@ describe('committee officers for the chosen year', () => {
     expect(role('Chair')).toContain('Unavailable for this period');
     expect(role('Chair')).not.toContain('Avery Quill');
   });
+});
+
+describe('All years committee filters', () => {
+  it('keeps filing totals and named payments separate by year, clears old locators and returns to a year', async () => {
+    await render(
+      '/money/committees/90001?year=all&report=22&report_snapshot=old&release_id=old&record_number=1',
+      {
+        '/finance/committees/90001/report-figures?year=all': {
+          status: 200,
+          body: {
+            registration_number: '90001',
+            year: 'all',
+            state: 'reported',
+            years: [
+              { year: 2026, reports: [reportRow()] },
+              {
+                year: 2025,
+                reports: [
+                  reportRow({
+                    report_name: '2025 Annual report',
+                    cut_off_date: '2025-12-31',
+                    contributions: '524.25',
+                  }),
+                ],
+              },
+            ],
+          },
+        },
+        '/finance/committees/90001/payment-groups?direction=received&year=all&tab=individuals': {
+          status: 200,
+          body: {
+            registration_number: '90001',
+            year: 'all',
+            state: 'reported',
+            rows: [
+              { year: 2026, name: 'Pat Lee', key: 'pat', payment_count: 2, amount: '450' },
+              { year: 2025, name: 'Pat Lee', key: 'pat', payment_count: 1, amount: null },
+            ],
+            page: { has_more: false, offset: 0, limit: 20 },
+          },
+        },
+        ...loadedAnswers(),
+      },
+    );
+    expect(button('All years')?.getAttribute('aria-pressed')).toBe('true');
+    expect(text()).toContain('Contributions$524');
+    const payments = container.querySelectorAll<HTMLAnchorElement>('.cmt-history-payment');
+    expect(payments).toHaveLength(2);
+    expect(payments[0].textContent).toContain('$450');
+    expect(payments[1].textContent).toContain('Amount unavailable');
+    expect(payments[1].getAttribute('href')).toBe('/money/committees/90001?year=2025&name=Pat+Lee');
+    expect(container.querySelectorAll('.cmt-history-year')).toHaveLength(2);
+    expect(
+      vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/report-figures')),
+    ).toHaveLength(1);
+    await act(async () => button('2026')!.click());
+    expect(window.location.search).toBe('');
+    expect(button('2026')?.getAttribute('aria-pressed')).toBe('true');
+    expect(container.querySelectorAll('.cmt-history-year')).toHaveLength(0);
+  });
+
+  it('offers all years for the committee advertising tab and requests the unfiltered scope', async () => {
+    await render('/money/committees/90001?year=2025&tab=advertising', loadedAnswers());
+    const select = container.querySelector<HTMLSelectElement>('.acct-controls select')!;
+    expect(select.querySelector('option[value="all"]')?.textContent).toBe('All years');
+    await act(async () => {
+      select.value = 'all';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(window.location.search).toContain('year=all');
+    const urls = vi
+      .mocked(fetch)
+      .mock.calls.map(([url]) => String(url))
+      .filter((url) => url.includes('/media-buys/advertising?'));
+    expect(urls.some((url) => url.includes('all_years=true') && !url.includes('year=20'))).toBe(
+      true,
+    );
+  });
+});
+
+it('keeps a candidate committee payment visible when opening its filing year from All years', async () => {
+  await render('/money/committees/90001?year=all&tab=committees', {
+    '/finance/committees/90001/payment-groups?direction=received&year=all&tab=committees': {
+      status: 200,
+      body: {
+        registration_number: '90001',
+        year: 'all',
+        state: 'reported',
+        rows: [
+          {
+            year: 2026,
+            name: 'Other candidate committee',
+            amount: '234',
+            payment_count: 1,
+            key: 'committee',
+          },
+        ],
+        page: { has_more: false, limit: 20, offset: 0 },
+      },
+    },
+    ...loadedAnswers({
+      '/committees/90001/payments?direction=received': {
+        status: 200,
+        body: page('reported', [
+          received('Other candidate committee', 'Candidate Committee', '234', '2026-03-01', 234),
+        ]),
+      },
+    }),
+  });
+  await act(async () =>
+    container.querySelector<HTMLAnchorElement>('.cmt-history-payment')!.click(),
+  );
+  expect(window.location.search).toContain('year=2026');
+  expect(window.location.search).toContain('tab=committees');
+  expect(text()).toContain('Other candidate committee');
+  expect(text()).toContain('$234');
 });

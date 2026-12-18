@@ -7,6 +7,7 @@ import { Tabs } from '../../ui/controls';
 import { ScrollingTabs } from '../../ui/scrollingTabs';
 import { CommitteeAdvertising } from '../../investigation/Advertising';
 import { TABS, isTab } from './data';
+import { ReportHistory, yearReset } from './AllYears';
 import { Figures } from './Figures';
 import type { ReportFigures } from './types';
 import { citationAction, citationHref } from '../../sourceLinks';
@@ -61,10 +62,11 @@ function DocumentedProfile({ account }: { account: DocumentedAccount }) {
   });
   const years = [...new Set([...campaignMoneyHistoryYears(), account.year])].sort((a, b) => b - a);
   const year = years.includes(Number(address.year)) ? Number(address.year) : account.year;
+  const allYears = address.year === 'all';
   const advertising = address.tab === 'advertising';
   const tab = isTab(address.tab) ? address.tab : 'individuals';
   const figures = useRead<ReportFigures>(
-    advertising
+    advertising || allYears
       ? null
       : apiPath(['finance', 'committees', account.registration, 'report-figures'], { year }),
     { acceptData: (data) => data.state !== 'unavailable' },
@@ -112,7 +114,13 @@ function DocumentedProfile({ account }: { account: DocumentedAccount }) {
       <div className="acct-controls">
         <label>
           Year
-          <select value={year} onChange={(event) => set({ year: event.target.value, report: '' })}>
+          <select
+            value={allYears ? 'all' : year}
+            onChange={(event) =>
+              set({ ...yearReset, year: event.target.value }, { replace: false })
+            }
+          >
+            <option value="all">All years</option>
             {years.map((y) => (
               <option key={y}>{y}</option>
             ))}
@@ -120,27 +128,37 @@ function DocumentedProfile({ account }: { account: DocumentedAccount }) {
         </label>
       </div>
       {advertising ? (
-        <CommitteeAdvertising registration={account.registration} year={year} />
+        <CommitteeAdvertising
+          registration={account.registration}
+          year={allYears ? undefined : year}
+          allYears={allYears}
+        />
       ) : (
         <>
-          <CommitteeOfficers id={account.registration} year={year} />
+          <CommitteeOfficers id={account.registration} year={allYears ? 'all' : year} />
           <h2 className="f-section-title">Campaign finance</h2>
-          <Figures
-            read={figures}
-            year={year}
-            report={address.report}
-            onReport={(report) => set({ report })}
-          />
-          <div className="cmt-tab-row">
-            <ScrollingTabs
-              label="Contribution kinds and expenditures"
-              tabs={TABS}
-              value={tab}
-              scrollButtons
-              onChange={(value) => set({ tab: value }, { replace: false })}
-            />
-          </div>
-          <p className="cmt-none">None held for {year}</p>
+          {allYears ? (
+            <ReportHistory registration={account.registration} />
+          ) : (
+            <>
+              <Figures
+                read={figures}
+                year={year}
+                report={address.report}
+                onReport={(report) => set({ report })}
+              />
+              <div className="cmt-tab-row">
+                <ScrollingTabs
+                  label="Contribution kinds and expenditures"
+                  tabs={TABS}
+                  value={tab}
+                  scrollButtons
+                  onChange={(value) => set({ tab: value }, { replace: false })}
+                />
+              </div>
+              <p className="cmt-none">None held for {year}</p>
+            </>
+          )}
         </>
       )}
     </>

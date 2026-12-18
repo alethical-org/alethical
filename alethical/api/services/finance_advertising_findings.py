@@ -1,6 +1,6 @@
 """Snapshot the sources shown for an advertising expense, in-kind gift, or station buy."""
 
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import quote, urlencode
 
 from fastapi import HTTPException
@@ -18,7 +18,7 @@ class AdvertisingScope(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: Literal["advertising"]
     registration: str = Field(min_length=1, max_length=20, pattern=r"^[^\x00]+$")
-    year: int = Field(ge=1900, le=2200)
+    year: Annotated[int, Field(ge=1900, le=2200)] | Literal["all"]
     group: Literal["committee", "independent", "about", "gifts", "orders"]
 
 
@@ -154,7 +154,9 @@ def _expense(row, source, scope):
                     "amount": row["amount"],
                     "payment_date": row["date"],
                     "purpose_as_filed": row["purpose"],
-                    "scope_and_period": str(scope.year),
+                    "scope_and_period": str(row["year"])
+                    if row["year"]
+                    else "Filing year unavailable",
                     "match_basis": qualification,
                     "source": citation["source"],
                     "source_link": source["source_url"],
@@ -174,6 +176,8 @@ def resolve(db, scope, version, ids):
         raise HTTPException(422, "Choose findings from this advertising list") from exc
     wanted = set(ids) if ids is not None else None
     if spec.group in {"orders", "gifts"}:
+        if spec.year == "all":
+            raise HTTPException(422, "Choose a filing year for this document")
         result = documents_for(spec.registration, spec.year, spec.group)
         if version and version != result["source_version"]:
             raise HTTPException(
@@ -193,7 +197,8 @@ def resolve(db, scope, version, ids):
     page = finance_advertising.advertising(
         db,
         registration=spec.registration,
-        year=spec.year,
+        year=None if spec.year == "all" else spec.year,
+        all_years=spec.year == "all",
         direction=spec.group,
         offset=0,
         limit=MAX_SNAPSHOT_FINDINGS + 1,

@@ -314,10 +314,11 @@ def effective_catalogue(
     c = ApprovedCatalogue
     checks = (
         select(c)
-        .where(c.year == year)
-        .distinct(c.payer)
-        .order_by(c.payer, c.checked_at.desc(), c.batch_id.desc())
+        .distinct(c.payer, c.year)
+        .order_by(c.payer, c.year, c.checked_at.desc(), c.batch_id.desc())
     )
+    if year is not None:
+        checks = checks.where(c.year == year)
     if payer:
         checks = checks.where(c.payer == payer)
     if excluding_batch is not None:
@@ -344,13 +345,13 @@ def effective_catalogue(
         ).all()
     )
     newer = {
-        c.payer: c
+        (c.payer, c.year): c
         for c in current
         if not stamps.get(c.payer) or c.checked_at >= stamps[c.payer]
     }
     if selected_batches is not None:
-        selected_batches.update({key: row.batch_id for key, row in newer.items()})
-    return [e for e in base if e.payer not in newer] + [
+        selected_batches.update({row.payer: row.batch_id for row in newer.values()})
+    return [e for e in base if (e.payer, e.year) not in newer] + [
         Edition(
             c.payer,
             c.year,

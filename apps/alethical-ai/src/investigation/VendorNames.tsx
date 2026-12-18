@@ -321,7 +321,7 @@ export function VendorNames() {
                                   hrefFor(
                                     'committee',
                                     { id: p.registration },
-                                    { year: state.year || undefined },
+                                    { year: state.year || 'all' },
                                   ),
                                   pos,
                                 )}
