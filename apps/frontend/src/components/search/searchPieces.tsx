@@ -223,6 +223,7 @@ export function SearchHero({
   const { isMobile, width } = useResponsive();
   // The bill hint needs the space used by the decorative icon on small phones.
   const compact = width < 390;
+  const wrapHint = isWeb && isMobile;
   const showSearchIcon = variant !== 'bills' || width >= 360;
   const { focused, focusProps } = useFieldFocus();
 
@@ -250,22 +251,47 @@ export function SearchHero({
           ]}
         >
           {showSearchIcon && <Search size={22} color={t.colors.text.faint} strokeWidth={2} />}
-          <TextInput
-            // The descriptive placeholder is the field's accessible name.
-            value={query}
-            onChangeText={onQueryChange}
-            onFocus={focusProps.onFocus}
-            onBlur={focusProps.onBlur}
-            onSubmitEditing={onSubmit}
-            returnKeyType="search"
-            placeholder={placeholder}
-            accessibilityLabel={placeholder}
-            placeholderTextColor={t.colors.text.faint}
-            style={[styles.searchInput, isMobile && styles.searchInputMobile, fieldOutlineReset]}
-          />
-          {query.length > 0 ? (
-            <ClearFieldButton onPress={onClear ?? (() => onQueryChange(''))} />
-          ) : null}
+          <View style={styles.searchField}>
+            {/* A single-line input clips a long hint at larger text sizes.
+                Keep its full height while typing. The input supplies the accessible name. */}
+            {wrapHint && (
+              <Text
+                aria-hidden
+                selectable={false}
+                style={[
+                  styles.searchInput,
+                  styles.searchInputMobile,
+                  styles.searchHint,
+                  query.length > 0 && styles.hiddenHint,
+                ]}
+              >
+                {placeholder}
+              </Text>
+            )}
+            <TextInput
+              value={query}
+              onChangeText={onQueryChange}
+              onFocus={focusProps.onFocus}
+              onBlur={focusProps.onBlur}
+              onSubmitEditing={onSubmit}
+              returnKeyType="search"
+              placeholder={placeholder}
+              accessibilityLabel={placeholder}
+              placeholderTextColor={wrapHint ? 'transparent' : t.colors.text.faint}
+              style={[
+                styles.searchInput,
+                isMobile && styles.searchInputMobile,
+                wrapHint && StyleSheet.absoluteFillObject,
+                wrapHint && query.length > 0 && styles.inputWithClear,
+                fieldOutlineReset,
+              ]}
+            />
+            {query.length > 0 ? (
+              <View style={wrapHint && styles.mobileClear}>
+                <ClearFieldButton onPress={onClear ?? (() => onQueryChange(''))} />
+              </View>
+            ) : null}
+          </View>
         </View>
       </View>
 
@@ -1479,6 +1505,11 @@ const styles = StyleSheet.create({
   searchBarMobile: { paddingRight: 16 },
   searchBarCompact: { paddingLeft: 8, paddingRight: 8, gap: 8 },
   searchBarShadowWeb: { boxShadow: '0 12px 34px rgba(17,21,15,0.07)' },
+  searchField: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  searchHint: { pointerEvents: 'none', color: t.colors.text.faint },
+  hiddenHint: { opacity: 0 },
+  inputWithClear: { right: CLEAR_SEARCH_TARGET_SIZE + 8 },
+  mobileClear: { position: 'absolute', right: 0 },
   searchInput: {
     flex: 1,
     minWidth: 0,
@@ -1546,6 +1577,8 @@ const styles = StyleSheet.create({
 
   // chamber segmented
   segmented: {
+    maxWidth: '100%',
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,

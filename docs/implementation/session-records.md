@@ -20,7 +20,7 @@ For [changes between reads](https://github.com/alethical-org/alethical/issues/32
 
 ### Additional checks
 
-- At 320, 360, 375 and 390 pixels on the public site, read the entire search hint on Bills and all 3 legislator lists. Check the last digit of each chamber count and select Senate. A page can hide part of a control even when the page itself fits.
+- At 320, 360, 375 and 390 pixels on the public site, read the entire search hint on Bills and all 3 legislator lists. Check the last digit of each chamber count and select Senate. Enlarge the text and type, then clear. Hints and filters can wrap, and the field keeps its height. A page can hide part of a control even when the page itself fits.
 - Switch rosters while typing 26A. Check both sites keep the query, restart at page 1 and show only the selected roster. Disconnect during the switch. A missing response cannot confirm a handover or an empty roster. Before the PDF changes, compare the Library surname and seat with the member page.
 - Check a carried bill, a new bill and a special session reusing a number. The status and text addresses must point to the same file, year and sitting. After a confirmed removal, keep the original action for history and use the accepted XML for Recent activity. Older imports without that pointer keep their existing evidence.
 - A malformed Board row, conflicting registration or empty statewide register makes that list unreadable. Continue checking the other lists. Keep direct report checks running independently. A correctly shaped empty report list can be valid.
