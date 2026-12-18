@@ -512,6 +512,7 @@ export function SearchBillsScreen() {
   ];
   const sortControl = (
     <SortControl
+      fitViewport
       options={sortOptions}
       value={sortKey}
       onSelect={(key) => updateFilters({ sort: key })}
@@ -522,6 +523,7 @@ export function SearchBillsScreen() {
 
   return (
     <SearchPageShell
+      openSearchPanel={openFilter === 'sort' ? 'sort' : openFilter ? 'filters' : null}
       openMenu={openMenu}
       onOpenMenuChange={setOpenMenu}
       onNavigate={handleNavigate}

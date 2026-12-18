@@ -338,6 +338,7 @@ export function SearchLegislatorsScreen() {
 
   return (
     <SearchPageShell
+      openSearchPanel={openFilter ? 'filters' : null}
       openMenu={openMenu}
       onOpenMenuChange={setOpenMenu}
       onNavigate={handleNavigate}

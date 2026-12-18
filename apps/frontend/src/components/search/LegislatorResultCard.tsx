@@ -264,7 +264,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(45,212,126,0.55)',
     ...(t.shadows.lg as object),
   },
-  topRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
+  topRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 14 },
   avatar: {
     width: LEGISLATOR_PORTRAIT_WIDTH,
     height: LEGISLATOR_PORTRAIT_HEIGHT,
@@ -292,21 +292,31 @@ const styles = StyleSheet.create({
     fontWeight: t.fontWeights.heavy,
     color: t.colors.brand.deep,
   },
-  info: { flex: 1, minWidth: 0, gap: 4 },
+  info: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+    // When enlarged type leaves too little room for the title alongside the
+    // portrait, let the details use the whole next line.
+    ...(isWeb ? ({ minWidth: 'min(100%, 8.5em)' } as object) : null),
+  },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
   name: {
+    maxWidth: '100%',
     fontFamily: t.typography.title,
     fontSize: t.fontSizes.h4,
     fontWeight: t.fontWeights.heavy,
     color: t.colors.text.primary,
   },
   partyChip: {
+    maxWidth: '100%',
     backgroundColor: t.colors.surfaces.s400,
     borderRadius: t.radii.pill,
     paddingVertical: 3,
     paddingHorizontal: 9,
   },
   partyText: {
+    textAlign: 'center',
     fontFamily: t.typography.ui,
     fontSize: t.fontSizes.caption,
     fontWeight: t.fontWeights.bold,
@@ -321,6 +331,8 @@ const styles = StyleSheet.create({
   roleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 1 },
   roleDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: t.colors.brand.base },
   roleText: {
+    flexShrink: 1,
+    minWidth: 0,
     fontFamily: t.typography.ui,
     fontSize: t.fontSizes.meta,
     fontWeight: t.fontWeights.bold,
@@ -329,6 +341,7 @@ const styles = StyleSheet.create({
   divider: { height: 1, backgroundColor: t.colors.alpha.ink08 },
   committeeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   committeeChip: {
+    maxWidth: '100%',
     backgroundColor: t.colors.surfaces.s400,
     borderRadius: t.radii.sm,
     paddingVertical: 6,
