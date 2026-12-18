@@ -360,10 +360,51 @@ for (const width of [390, 820, 1280]) {
     await expect(page.getByText('Term ended June 14, 2025')).toBeVisible();
     // The optional person lookup returned the wrong shape. Never link by guess.
     await expect(page.getByRole('link', { name: /View person profile/ })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'View service record' })).toHaveAttribute(
-      'href',
-      'https://www.lrl.mn.gov/legdb/fulldetail?id=123',
-    );
+    const service = page.getByRole('link', { name: 'View service record' });
+    await expect(service).toHaveAttribute('href', 'https://www.lrl.mn.gov/legdb/fulldetail?id=123');
+    // The bright green button fill is unreadable as text on the profile background.
+    await expect(service).toHaveCSS('color', 'rgb(15, 122, 69)');
+    await expect(service).toHaveCSS('text-decoration-line', 'underline');
+    if (
+      width >= 768 &&
+      (await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches))
+    ) {
+      await service.hover();
+      await expect(service).toHaveCSS('color', 'rgb(17, 21, 15)');
+      await page.mouse.move(0, 0);
+      await expect(service).toHaveCSS('color', 'rgb(15, 122, 69)');
+    }
+    // Safari uses Option+Tab to include links in the keyboard order.
+    const tab = page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
+    for (let step = 0; step < 30; step++) {
+      await page.keyboard.press(tab);
+      if (await service.evaluate((link) => link === document.activeElement)) break;
+    }
+    await expect(service).toBeFocused();
+    await expect(service).toHaveCSS('outline-style', 'solid');
+    await expect(service).toHaveCSS('outline-width', '2px');
+    expect(
+      await service.evaluate((link) => {
+        const style = getComputedStyle(link);
+        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        const box = link.getBoundingClientRect();
+        for (let parent = link.parentElement; parent; parent = parent.parentElement) {
+          const bounds = parent.getBoundingClientRect();
+          const { overflowX, overflowY } = getComputedStyle(parent);
+          if (
+            overflowX !== 'visible' &&
+            (box.left - ring < bounds.left || box.right + ring > bounds.right)
+          )
+            return false;
+          if (
+            overflowY !== 'visible' &&
+            (box.top - ring < bounds.top || box.bottom + ring > bounds.bottom)
+          )
+            return false;
+        }
+        return link.matches(':focus-visible');
+      }),
+    ).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     );
