@@ -17,10 +17,14 @@ for (const outage of [
   'screen file',
   'already working',
 ] as const) {
-  test(`incoming roster recovery from a cached release failure (${outage})`, async ({ page }) => {
+  test(`incoming roster recovery from a cached release failure (${outage})`, async ({
+    page,
+    browserName,
+  }) => {
     expect(guard).toBeTruthy();
     let documents = 0;
     let files = 0;
+    let restored = false;
     const server = createServer((req, res) => {
       if (req.url === '/legislators?roster=incoming') {
         documents++;
@@ -35,7 +39,7 @@ for (const outage of [
             : '';
         res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' });
         res.end(
-          `<!doctype html><body>${guard}<script defer src="/_expo/static/js/web/${file}.js"></script><span>Document ${documents}</span>${working}</body>`,
+          `<!doctype html><body><div id="root"></div>${guard}<script defer src="/_expo/static/js/web/${file}.js"></script><span>Document ${documents}</span>${working}</body>`,
         );
       } else if (
         req.url === '/_expo/static/js/web/SearchLegislatorsScreen-test.js' ||
@@ -44,7 +48,8 @@ for (const outage of [
       ) {
         files++;
         if (files === 2 && outage === 'stalled retry') return;
-        const missing = files === 1 || (req.url.endsWith('index-test.js') && outage !== 'brief');
+        const missing =
+          !restored && (files === 1 || (req.url.endsWith('index-test.js') && outage !== 'brief'));
         res.writeHead(missing ? 404 : 200, {
           'Content-Type': missing ? 'text/plain' : 'application/javascript',
           'Cache-Control': 'public, max-age=31536000, immutable',
@@ -81,9 +86,53 @@ for (const outage of [
       expect(documents).toBe(2);
       expect(files).toBeGreaterThanOrEqual(2);
       expect(files).toBeLessThanOrEqual(3);
+      if (outage === 'persistent') {
+        const retry = page.getByRole('button', { name: 'Reload page' });
+        await expect(retry).toBeVisible({ timeout: 2000 });
+        await expect(page.getByRole('heading', { name: 'This page hit a problem' })).toBeVisible();
+        restored = true;
+        await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+        await expect(retry).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(page.getByText('Program started')).toBeVisible();
+        expect(documents).toBe(3);
+        expect(page.url()).toBe(url);
+      }
     } finally {
       server.close();
       server.closeAllConnections();
     }
   });
 }
+
+test('a missing entry keeps existing bill links and allows manual reload without session storage', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'sessionStorage', {
+      get() {
+        throw new Error('Storage blocked');
+      },
+    });
+  });
+  const url = 'https://www.example.test/bills';
+  let opens = 0;
+  await page.route(url, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body:
+        ++opens === 1
+          ? `<!doctype html><body><div id="root"><div class="page-snapshot"><main><a href="/bills/1">Bill record</a></main></div></div>${guard}<script defer src="/_expo/static/js/web/index-test.js"></script></body>`
+          : 'Back online',
+    }),
+  );
+  await page.route('**/index-test.js', (route) => route.abort());
+  await page.goto(url);
+  const link = page.getByRole('link', { name: 'Bill record' });
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('href', '/bills/1');
+  expect(opens).toBe(1);
+  await page.getByRole('button', { name: 'Reload page' }).click();
+  await expect(page.getByText('Back online')).toBeVisible();
+  expect(opens).toBe(2);
+});
