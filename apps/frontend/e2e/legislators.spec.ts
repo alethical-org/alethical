@@ -374,8 +374,37 @@ for (const width of [390, 820, 1280]) {
       await page.mouse.move(0, 0);
       await expect(service).toHaveCSS('color', 'rgb(15, 122, 69)');
     }
-    await service.focus();
+    // Safari uses Option+Tab to include links in the keyboard order.
+    const tab = page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
+    for (let step = 0; step < 30; step++) {
+      await page.keyboard.press(tab);
+      if (await service.evaluate((link) => link === document.activeElement)) break;
+    }
     await expect(service).toBeFocused();
+    await expect(service).toHaveCSS('outline-style', 'solid');
+    await expect(service).toHaveCSS('outline-width', '2px');
+    expect(
+      await service.evaluate((link) => {
+        const style = getComputedStyle(link);
+        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        const box = link.getBoundingClientRect();
+        for (let parent = link.parentElement; parent; parent = parent.parentElement) {
+          const bounds = parent.getBoundingClientRect();
+          const { overflowX, overflowY } = getComputedStyle(parent);
+          if (
+            overflowX !== 'visible' &&
+            (box.left - ring < bounds.left || box.right + ring > bounds.right)
+          )
+            return false;
+          if (
+            overflowY !== 'visible' &&
+            (box.top - ring < bounds.top || box.bottom + ring > bounds.bottom)
+          )
+            return false;
+        }
+        return link.matches(':focus-visible');
+      }),
+    ).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     );
