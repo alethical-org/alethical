@@ -124,7 +124,7 @@ export function LobbyingLobbyistScreen({ route, navigation }: RootScreenProps<'L
     description:
       lobbyist.state === 'not_registered_today'
         ? `See campaign contribution records matched to registration ${lobbyist.registration_number} and whether the copied lobbyist list includes it.`
-        : `See the organisations ${displayName} represented on the copy date and, separately, campaign contribution records matched to registration ${lobbyist.registration_number}.`,
+        : `See the organizations ${displayName} represented on the copy date and, separately, campaign contribution records matched to registration ${lobbyist.registration_number}.`,
     url: publicPageUrl(
       routePath.lobbyingLobbyist(finalSlug, selectedYear ? String(selectedYear) : undefined),
     ),
