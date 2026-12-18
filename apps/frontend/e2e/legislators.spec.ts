@@ -763,14 +763,16 @@ test('loading issue filters after opening bill sort keeps its choices in reach',
 }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   // Exercise a cold read even on servers that preload filter choices in the HTML.
-  await page.route('**/bills', async (route) => {
-    if (route.request().resourceType() !== 'document') return route.fallback();
-    const response = await route.fetch();
-    const body = (await response.text()).replace(
-      /<script[^>]+id="alethical-page-data"[^>]*>[\s\S]*?<\/script>/,
-      '',
-    );
-    await route.fulfill({ response, body });
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      const seed = document.getElementById('alethical-page-data');
+      if (seed) {
+        seed.remove();
+        observer.disconnect();
+      }
+    });
+    observer.observe(document, { childList: true, subtree: true });
+    document.addEventListener('DOMContentLoaded', () => observer.disconnect(), { once: true });
   });
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
