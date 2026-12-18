@@ -436,7 +436,7 @@ function SegmentButton({
 // Both search screens wrap the controls onto different lines as the width,
 // type size and selected label change. Anchor to the actual button, keeping
 // the open panel on the side with room and long lists scrollable.
-function useSearchMenu(open: boolean, close: () => void, align: 'left' | 'right') {
+function useSearchMenu(open: boolean, close: () => void, align: 'left' | 'right' | null) {
   const wrapRef = useRef<View>(null);
   const menuRef = useRef<View>(null);
   const closeRef = useRef(close);
@@ -454,6 +454,13 @@ function useSearchMenu(open: boolean, close: () => void, align: 'left' | 'right'
     const menu = menuRef.current as unknown as HTMLElement;
     const trigger = wrap?.querySelector<HTMLElement>('[aria-expanded]');
     if (!trigger || !menu) return;
+    const outside = (event: Event) => {
+      if (!wrap.contains(event.target as Node)) closeRef.current();
+    };
+    document.addEventListener('pointerdown', outside, true);
+    const removeOutside = () => document.removeEventListener('pointerdown', outside, true);
+    // Fixed-position sort controls only use the existing outside dismissal.
+    if (!align) return removeOutside;
     const viewport = window.visualViewport;
     let lastTop: number | undefined;
     const place = () => {
@@ -475,9 +482,6 @@ function useSearchMenu(open: boolean, close: () => void, align: 'left' | 'right'
       menu.style.maxHeight = Math.max(0, up ? above : below) + 'px';
       menu.style.top = up ? 'auto' : rect.height + gap + 'px';
       menu.style.bottom = up ? rect.height + gap + 'px' : 'auto';
-    };
-    const outside = (event: Event) => {
-      if (!wrap.contains(event.target as Node)) closeRef.current();
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
@@ -502,17 +506,16 @@ function useSearchMenu(open: boolean, close: () => void, align: 'left' | 'right'
     window.addEventListener('resize', place);
     viewport?.addEventListener('resize', place);
     viewport?.addEventListener('scroll', place);
-    document.addEventListener('pointerdown', outside, true);
     document.addEventListener('focusin', outside, true);
     document.addEventListener('keydown', escape);
     return () => {
+      removeOutside();
       reflow.current = null;
       observer.disconnect();
       window.removeEventListener('scroll', place, true);
       window.removeEventListener('resize', place);
       viewport?.removeEventListener('resize', place);
       viewport?.removeEventListener('scroll', place);
-      document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('focusin', outside, true);
       document.removeEventListener('keydown', escape);
     };
@@ -939,12 +942,14 @@ export type SortOption = {
 };
 
 export function SortControl({
+  fitViewport = false,
   options,
   value,
   onSelect,
   open,
   onOpenChange,
 }: {
+  fitViewport?: boolean;
   options: SortOption[];
   value: string;
   onSelect: (key: string) => void;
@@ -952,11 +957,15 @@ export function SortControl({
   onOpenChange: (open: boolean) => void;
 }) {
   const [hovered, hover] = useHover();
-  const { wrapRef, menuRef } = useSearchMenu(open, () => onOpenChange(false), 'right');
+  const { wrapRef, menuRef } = useSearchMenu(
+    open,
+    () => onOpenChange(false),
+    fitViewport ? 'right' : null,
+  );
   const current = options.find((option) => option.key === value) ?? options[0];
 
   return (
-    <View ref={wrapRef} style={styles.sortWrap}>
+    <View ref={wrapRef} style={[styles.sortWrap, fitViewport && styles.sortWithinRow]}>
       <Pressable
         accessibilityRole="button"
         // No accessibilityLabel on purpose. It would REPLACE the visible text, and
@@ -972,6 +981,7 @@ export function SortControl({
         {...hover}
         style={[
           styles.sortTrigger,
+          !fitViewport && styles.sortSingleLine,
           open && styles.sortTriggerOpen,
           (hovered || open) && styles.filterHover,
         ]}
@@ -980,6 +990,7 @@ export function SortControl({
         <Text
           style={[
             styles.sortText,
+            fitViewport && styles.sortCanShrink,
             { color: t.colors.text.primary },
             (hovered || open) && { color: t.colors.purple.base },
           ]}
@@ -998,10 +1009,16 @@ export function SortControl({
         />
       ) : null}
       {open ? (
-        <View ref={menuRef} role="group" accessibilityLabel="Sort results" style={styles.sortMenu}>
+        <View
+          ref={menuRef}
+          role="group"
+          accessibilityLabel="Sort results"
+          style={[styles.sortMenu, fitViewport && isWeb ? styles.sortScrollable : styles.sortFixed]}
+        >
           {options.map((option) => (
             <SortMenuItem
               key={option.key}
+              fitViewport={fitViewport}
               option={option}
               selected={!option.roadmap && option.key === value}
               onSelect={() => {
@@ -1018,10 +1035,12 @@ export function SortControl({
 }
 
 function SortMenuItem({
+  fitViewport,
   option,
   selected,
   onSelect,
 }: {
+  fitViewport: boolean;
   option: SortOption;
   selected: boolean;
   onSelect: () => void;
@@ -1040,9 +1059,11 @@ function SortMenuItem({
         ref={unavailableRef}
         accessibilityRole="button"
         accessibilityState={{ disabled: true }}
-        style={styles.sortItemRoadmap}
+        style={[styles.sortItemRoadmap, fitViewport && styles.sortWrapTag]}
       >
-        <Text style={styles.sortItemRoadmapText}>{option.label}</Text>
+        <Text style={[styles.sortItemRoadmapText, fitViewport && styles.sortCanShrink]}>
+          {option.label}
+        </Text>
         <View style={styles.roadmapTag}>
           <Text style={styles.roadmapTagText}>ON THE ROADMAP</Text>
         </View>
@@ -1060,7 +1081,13 @@ function SortMenuItem({
       {...hover}
       style={[styles.sortItem, highlighted && styles.sortItemHighlight]}
     >
-      <Text style={[styles.sortItemText, selected && styles.sortItemTextSelected]}>
+      <Text
+        style={[
+          styles.sortItemText,
+          fitViewport && styles.sortCanShrink,
+          selected && styles.sortItemTextSelected,
+        ]}
+      >
         {option.label}
       </Text>
       {/* Hidden for the same reason as DropdownItem's: the glyph reaches the
@@ -1920,7 +1947,6 @@ const styles = StyleSheet.create({
   resultsMetaRowMobile: { alignSelf: 'flex-start' },
   sortRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   sortText: {
-    flexShrink: 1,
     fontFamily: t.typography.ui,
     fontSize: t.fontSizes.small,
     fontWeight: t.fontWeights.semibold,
@@ -1928,7 +1954,13 @@ const styles = StyleSheet.create({
   },
 
   // sort control (trigger + menu)
-  sortWrap: { maxWidth: '100%', position: 'relative', zIndex: 40 },
+  sortWrap: { position: 'relative', zIndex: 40 },
+  sortWithinRow: { maxWidth: '100%' },
+  sortSingleLine: isWeb ? ({ whiteSpace: 'nowrap' } as object) : {},
+  sortCanShrink: { flexShrink: 1 },
+  sortWrapTag: { flexWrap: 'wrap' },
+  sortFixed: { top: 52, right: 0, minWidth: 250 },
+  sortScrollable: { overflowY: 'auto', overscrollBehavior: 'contain' } as object,
   sortTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1952,9 +1984,6 @@ const styles = StyleSheet.create({
   },
   sortMenu: {
     position: 'absolute',
-    ...(isWeb
-      ? ({ overflowY: 'auto', overscrollBehavior: 'contain' } as object)
-      : { top: 52, right: 0, minWidth: 250 }),
     backgroundColor: t.colors.surfaces.base,
     borderWidth: 1,
     borderColor: t.colors.alpha.ink12,
@@ -1975,7 +2004,6 @@ const styles = StyleSheet.create({
   },
   sortItemHighlight: { backgroundColor: '#f2f3f5' },
   sortItemText: {
-    flexShrink: 1,
     fontFamily: t.typography.ui,
     fontSize: t.fontSizes.small,
     fontWeight: t.fontWeights.medium,
@@ -1983,7 +2011,6 @@ const styles = StyleSheet.create({
   },
   sortItemTextSelected: { fontWeight: t.fontWeights.bold },
   sortItemRoadmap: {
-    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1994,7 +2021,6 @@ const styles = StyleSheet.create({
     minHeight: 42,
   },
   sortItemRoadmapText: {
-    flexShrink: 1,
     fontFamily: t.typography.ui,
     fontSize: t.fontSizes.small,
     fontWeight: t.fontWeights.medium,

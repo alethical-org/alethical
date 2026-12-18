@@ -57,8 +57,8 @@ describe('a loading page holds its space', () => {
     // 0.1479 on a legislator profile, against a passing mark of 0.1 (#1998). The
     // frame remembers the last band it was handed and holds that height.
     expect(shellFrame).toContain('const [lastHeroHeight, setLastHeroHeight] = useState(0);');
-    expect(shellFrame).toContain(
-      'style={hero == null && lastHeroHeight > 0 ? { height: lastHeroHeight } : null}',
+    expect(shellFrame).toMatch(
+      /style=\{\[\s*hero == null && lastHeroHeight > 0 \? \{ height: lastHeroHeight \} : null,/,
     );
     // Measured only while a band is actually there, so a page handed none can
     // never overwrite the height it is holding with zero.

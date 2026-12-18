@@ -512,6 +512,7 @@ export function SearchBillsScreen() {
   ];
   const sortControl = (
     <SortControl
+      fitViewport
       options={sortOptions}
       value={sortKey}
       onSelect={(key) => updateFilters({ sort: key })}
