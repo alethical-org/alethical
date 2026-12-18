@@ -6,6 +6,7 @@ from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import requests
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -3123,17 +3124,19 @@ def legislator_detail(
         parsed_id: UUID | None = UUID(legislator_id)
     except ValueError:
         parsed_id = None
-    resolved = (
-        db.execute(
-            legislator_profile_stmt(
-                legislator_id=parsed_id,
-                legislator_slug=None if parsed_id is not None else legislator_id,
-                session_slug=session,
-            )
-        )
-        .unique()
-        .first()
+    from alethical.api.routers.legislator_rosters import current_roster_pending
+    from alethical.api.services.finance_people import profile_term_end, read_time
+
+    statement = legislator_profile_stmt(
+        legislator_id=parsed_id,
+        legislator_slug=None if parsed_id is not None else legislator_id,
+        session_slug=session,
+        include_session_year=True,
     )
+    read_end = not session and "service_history" in include_set
+    if read_end:
+        statement = statement.add_columns(profile_term_end())
+    resolved = db.execute(statement).unique().first()
     if resolved is None:
         raise HTTPException(status_code=404, detail="session not found")
     row = resolved[0]
@@ -3146,6 +3149,25 @@ def legislator_detail(
         "full_name": row.full_name,
         "biography": row.biography,
     }
+    if not session:
+        today = read_time().astimezone(ZoneInfo("America/Chicago")).date()
+        pending = current_roster_pending(resolved[2])
+        transitioning = pending and current_service is not None
+        if current_service and (
+            pending
+            or (current_service.start_date and current_service.start_date > today)
+            or (current_service.end_date and current_service.end_date < today)
+        ):
+            current_service = None
+        if (
+            read_end
+            and not current_service
+            and not transitioning
+            and (end := resolved[3])
+        ):
+            if end["date"] and date.fromisoformat(end["date"]) < today:
+                payload["last_service_end"] = end["date"]
+                payload["last_service_source"] = end["source"]
     if "current_service" in include_set:
         payload["current_service"] = (
             current_service_payload(current_service).model_dump()

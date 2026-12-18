@@ -348,7 +348,12 @@ export function SearchLegislatorsScreen() {
           title={LEGISLATOR_DIRECTORY_HEADING}
           placeholder={LEGISLATOR_SEARCH_LABEL}
           query={queryInput}
-          onQueryChange={setQueryInput}
+          onQueryChange={(value) => {
+            setQueryInput(value);
+            // Incoming names link out to the Library. A reader can leave before
+            // the normal search delay and must return to the same results.
+            if (rosterMode === 'incoming') updateFilters({ q: value.trim() || undefined });
+          }}
           onClear={clearSearch}
           onSubmit={submitSearch}
           variant="legislators"

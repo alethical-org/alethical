@@ -11,7 +11,7 @@ page.
 
 ## Where they appear
 
-- **Legislator profile** (`/legislators/{name}`), Overview: after the official facts
+- **Current legislator profile** (`/legislators/{name}`), Overview: after the official facts
   (biography and committees) come **Positions** and **Video from {Title Name}**, then the
   office card (below), then the chief-authored bills, then **Policy ads**, then the
   roadmap cards. On a tablet or phone the office card follows the Contact section when the
@@ -21,7 +21,7 @@ page.
   claim area last (the claim button, the claims-closed message or the manage link, as
   before). Candidates have no own video.
 - Each section is left out when it has nothing to show, except **Request a paid ad** and
-  the legislator's office card, which always show.
+  the current legislator's office card, which always show.
 
 ## Positions
 
@@ -76,7 +76,7 @@ and every video on a profile pauses when the reader leaves or hides the page; se
 
 ## How a legislator adds their own words
 
-There is no legislator editor or upload. Every legislator profile has 1 light green card
+There is no legislator editor or upload. Each current legislator profile has 1 light green card
 headed "Are you {Name} or on the office staff?", using the name the profile's heading
 prints ("Rep. Patty Acomb"). It says: "Send positions or a video for this profile, or an
 update to what’s posted. Write from the office’s official legislative email address. We
@@ -97,7 +97,9 @@ legislative records."
 
 ## Request a paid ad
 
-On a legislator profile it sits inside the office card (above). On a candidate profile it
+Current legislators have this link inside the office card. Without current service,
+the same spot shows only the general ad request. The office invitation and planned
+claim features would imply someone still holds office, so both are omitted. On a candidate profile it
 is a tinted box after **Policy ads**, or in their place when none run, above the claim area:
 "For any sponsor, including this candidate’s campaign. Ads are reviewed and show who
 paid." Both show when no ads run and when candidate claims are closed. **Request a paid

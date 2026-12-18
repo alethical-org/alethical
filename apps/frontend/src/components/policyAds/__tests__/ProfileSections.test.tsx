@@ -186,6 +186,7 @@ describe('the legislator card and the paid ad requests', () => {
   it('the legislator card asks the office to claim or update, and offers a paid ad', async () => {
     await render(
       <LegislatorClaimCard
+        holdsSeat
         legislatorId="example-member-a"
         titleName="Representative Example Member A"
       />,

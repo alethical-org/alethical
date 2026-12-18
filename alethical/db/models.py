@@ -5355,10 +5355,12 @@ def legislator_profile_stmt(
     legislator_id: uuid.UUID | None = None,
     legislator_slug: str | None = None,
     session_slug: str | None = None,
+    include_session_year: bool = False,
 ):
     """Resolve one legislator profile, and the session it is asked about, together.
 
-    Every row this returns is ``(legislator, session_id)``. The session is the
+    The default row is ``(legislator, session_id)``. The caller may also request
+    the session start year. The session is the
     ``FROM``, so the two ways a profile can be missing stay apart and keep the
     order the route answered them in before they were folded together:
 
@@ -5380,7 +5382,7 @@ def legislator_profile_stmt(
     collection requires it.
     """
     session_row = (
-        select(LegislativeSession.id.label("session_id"))
+        select(LegislativeSession.id.label("session_id"), LegislativeSession.year_start)
         .where(
             LegislativeSession.slug == session_slug
             if session_slug
@@ -5389,9 +5391,11 @@ def legislator_profile_stmt(
         .limit(1)
         .subquery()
     )
+    statement = select(Legislator, session_row.c.session_id)
+    if include_session_year:
+        statement = statement.add_columns(session_row.c.year_start)
     return (
-        select(Legislator, session_row.c.session_id)
-        .execution_options(populate_existing=True)
+        statement.execution_options(populate_existing=True)
         .select_from(session_row)
         .outerjoin(
             Legislator,

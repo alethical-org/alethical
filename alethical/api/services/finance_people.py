@@ -44,6 +44,58 @@ def read_time() -> datetime:
     return datetime.now(UTC)
 
 
+def latest_service_periods():
+    """Rank each person's service the same way on the roster and the profile."""
+    period, session = m.LegislatorServicePeriod, m.LegislativeSession
+    # A previous term ending cannot establish that a later term also ended.
+    # Use the latest held personal period; missing dates remain unknown.
+    return (
+        select(
+            period.legislator_id,
+            period.end_date,
+            period.end_date_source_url,
+            session.year_start,
+            func.max(session.year_start)
+            .over(partition_by=period.legislator_id)
+            .label("latest_year"),
+            func.row_number()
+            .over(
+                partition_by=(period.legislator_id, period.session_id),
+                order_by=period.period_sequence.desc(),
+            )
+            .label("session_position"),
+        )
+        .join(session, session.id == period.session_id)
+        .subquery()
+    )
+
+
+def profile_term_end():
+    """One dated last term, never an older term or a guess between records."""
+    held = latest_service_periods().c
+    return (
+        select(
+            func.json_build_object(
+                "date",
+                held.end_date,
+                "source",
+                held.end_date_source_url,
+            )
+        )
+        .where(
+            held.legislator_id == m.Legislator.id,
+            held.year_start == held.latest_year,
+            held.session_position == 1,
+        )
+        # A special session can share the latest year. An undated last
+        # period blocks the claim. Otherwise use the last date and its own link.
+        .order_by(held.end_date.desc().nulls_first(), held.end_date_source_url.asc())
+        .limit(1)
+        .correlate(m.Legislator)
+        .scalar_subquery()
+    )
+
+
 def directory(
     db: Session,
     *,
@@ -93,26 +145,7 @@ def directory(
         )
         .exists()
     )
-    # A previous term ending cannot establish that a later term also ended.
-    # Use the latest held personal period; missing dates remain unknown.
-    held_periods = (
-        select(
-            period.legislator_id,
-            period.end_date,
-            session.year_start,
-            func.max(session.year_start)
-            .over(partition_by=period.legislator_id)
-            .label("latest_year"),
-            func.row_number()
-            .over(
-                partition_by=(period.legislator_id, period.session_id),
-                order_by=period.period_sequence.desc(),
-            )
-            .label("session_position"),
-        )
-        .join(session, session.id == period.session_id)
-        .subquery()
-    )
+    held_periods = latest_service_periods()
     ended = (
         select(func.bool_and(func.coalesce(held_periods.c.end_date < today, False)))
         .where(

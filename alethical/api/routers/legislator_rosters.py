@@ -32,9 +32,12 @@ def incoming_status() -> str:
 
 
 def verification_pending(session: LegislativeSession) -> bool:
+    return session.is_current and current_roster_pending(session.year_start)
+
+
+def current_roster_pending(year_start: int) -> bool:
     return (
-        session.is_current
-        and session.year_start < int(_incoming_snapshot()["term_start"][:4])
+        year_start < int(_incoming_snapshot()["term_start"][:4])
         and incoming_status() == "pending"
     )
 

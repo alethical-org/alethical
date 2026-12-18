@@ -588,6 +588,17 @@ describe('the legislator snapshot says only what the profile draws', () => {
    * Everything current is withheld. Everything past stays, because a service
    * history and an authored bill are records of what the person DID.
    */
+  it('reports only a valid past term end when current service is absent', () => {
+    const source = { full_name: 'Former Example', last_service_end: '2025-06-14' };
+    expect(legislatorPageSnapshot(source).subheading).toBe('Term ended June 14, 2025');
+    expect(legislatorPageSnapshot({ ...source, last_service_end: '2025-02-30' }).subheading).toBe(
+      '',
+    );
+    expect(
+      legislatorPageSnapshot({ ...source, current_service: { chamber: 'house' } }).subheading,
+    ).not.toContain('Term ended');
+  });
+
   it('claims no current office, party, committee or contact without a current service record', () => {
     const former = legislatorPageSnapshot(
       {

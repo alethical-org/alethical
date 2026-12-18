@@ -82,3 +82,20 @@ export function rosterDate(value: string): string {
 export function rosterSeat(chamber: 'house' | 'senate', district: string): string {
   return `${chamber === 'house' ? 'House' : 'Senate'} District ${district.replace(/^0/, '')}`;
 }
+
+export function pastTerm(record: {
+  last_service_end?: string | null;
+  last_service_source?: string | null;
+}) {
+  const date = record.last_service_end;
+  if (typeof date !== 'string' || !isISODate(date)) return undefined;
+  const source = record.last_service_source;
+  return {
+    label: 'Term ended ' + rosterDate(date),
+    url:
+      typeof source === 'string' &&
+      /^https:\/\/www\.lrl\.mn\.gov\/legdb\/fulldetail\?id=\d+$/.test(source)
+        ? source
+        : undefined,
+  };
+}

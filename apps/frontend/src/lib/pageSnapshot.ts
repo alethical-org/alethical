@@ -1,3 +1,4 @@
+import { pastTerm } from './legislatorRosterViews';
 import { eventIndexBySlug } from './eventsIndex';
 import {
   EVENTS_PATH,
@@ -820,6 +821,8 @@ export function billPageSnapshot(bill: BillSnapshotSource): PageSnapshot {
 // --- Legislator ---
 
 export interface LegislatorSnapshotSource {
+  last_service_end?: string | null;
+  last_service_source?: string | null;
   /** The committees a person has confirmed as this member's (`include=campaign_committees`). */
   campaign_committees?: Array<{
     registration_number?: string | null;
@@ -927,12 +930,13 @@ export function legislatorPageSnapshot(
 
   // A stored party code is named in full; a missing one says nothing, because
   // `partyFull`'s catch-all answer is a party name of its own.
+  const term = servesNow ? undefined : pastTerm(legislator);
   const party = servesNow && clean(service.party) ? partyFull(service.party ?? undefined) : '';
   return {
     heading: displayName,
     eyebrow: 'Legislator profile',
     profileLabel: true,
-    subheading: [districtLine, party].filter(Boolean).join(' · '),
+    subheading: term?.label ?? [districtLine, party].filter(Boolean).join(' · '),
     bodyHeading: 'Committees',
     body: committees.length
       ? committees
@@ -949,6 +953,7 @@ export function legislatorPageSnapshot(
         ]
       : [],
     links: [
+      ...(term?.url ? [{ label: 'View service record', href: term.url }] : []),
       ...(servesNow && service.profile_url
         ? [{ label: `Official ${chamber} profile`, href: service.profile_url }]
         : []),

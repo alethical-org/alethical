@@ -119,8 +119,16 @@ test('a district survives switching rosters, including a link opened before sear
   const past = page.getByRole('link', { name: 'Past Legislators' });
   await input.fill('1A');
   await expect(past).toHaveAttribute('href', /[?&]q=1A(&|$)/);
+  await page.route('https://www.lrl.mn.gov/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: 'Member record' }),
+  );
+  await input.fill('01A');
+  await page.getByRole('link', { name: 'Incoming Member' }).press('Enter');
+  await expect(page.getByText('Member record')).toBeVisible();
+  await page.goBack();
+  await expect(past).toHaveAttribute('href', /[?&]q=01A(&|$)/);
   await past.click();
-  await expect(input).toHaveValue('1A');
+  await expect(input).toHaveValue('01A');
   await expect(page.getByText('No legislators match your search')).toBeVisible();
   await input.fill('Member, Incoming ');
   await page.getByRole('link', { name: 'Incoming Legislators' }).click();
@@ -318,3 +326,42 @@ test('Past links preserve accented letters and combining marks while rejecting p
     await expect(profile).toHaveCount(0);
   }
 });
+
+for (const width of [390, 820, 1280]) {
+  test(`past profile keeps the recorded end and omits office-only actions at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.route('**/api/v1/**', async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      const data =
+        path === '/api/v1/legislators/former-example'
+          ? {
+              id: 'former-example',
+              slug: 'former-example',
+              full_name: 'Former Example',
+              current_service: null,
+              last_service_end: '2025-06-14',
+              last_service_source: 'https://www.lrl.mn.gov/legdb/fulldetail?id=123',
+            }
+          : [];
+      await route.fulfill({
+        json: { data, page: { total: 0, limit: 10, offset: 0, has_more: false } },
+      });
+    });
+    await page.goto('/legislators/former-example');
+    await expect(page.getByRole('heading', { name: 'Former Example', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Request a paid ad' })).toBeVisible();
+    await expect(
+      page.getByText(/office staff|claim or update|Claimed profiles|Once claimed/i),
+    ).toHaveCount(0);
+    await expect(page.getByText('Term ended June 14, 2025')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'View service record' })).toHaveAttribute(
+      'href',
+      'https://www.lrl.mn.gov/legdb/fulldetail?id=123',
+    );
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  });
+}

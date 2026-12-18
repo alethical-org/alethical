@@ -1,3 +1,4 @@
+import { PastTerm } from '../../components/legislator/PastTerm';
 import { isNotFoundError } from '../../data/api';
 import { useEntityReturnPageNames } from '../../hooks/useEntityReturnPageNames';
 import { useHistoryScrollRestoration } from '../../hooks/useHistoryScrollRestoration';
@@ -391,7 +392,7 @@ export function LegislatorProfileMobileScreen() {
     true,
   );
   const billsQuery = useLegislatorBills(legislatorId, { limit: 100, role: 'chief_author' });
-  const votesQuery = useLegislatorVotes(legislatorId, 1);
+  const votesQuery = useLegislatorVotes(servesNow(legQuery.data?.chamber) ? legislatorId : '', 1);
   const sessionsQuery = useSessions();
 
   // The money lives on its own address so it can carry its own freshness date and its
@@ -592,6 +593,8 @@ export function LegislatorProfileMobileScreen() {
                     </Text>
                   </View>
                   <LegislatorPersonLink slug={leg.slug ?? leg.id} />
+                  <PastTerm member={leg} style={styles.metaText} />
+
                   <View style={styles.metaRow}>
                     {/* A record with no current service period says nothing about
                         what this person does now, so neither does this row: no
@@ -772,6 +775,7 @@ export function LegislatorProfileMobileScreen() {
 
                   {/* Right after Positions and video, or after Contact when there are none. */}
                   <LegislatorClaimCard
+                    holdsSeat={servesNow(leg.chamber)}
                     legislatorId={legislatorId}
                     titleName={legislatorDisplayName(leg.name, leg.chamber)}
                     frame={sectionFrame}
@@ -915,68 +919,72 @@ export function LegislatorProfileMobileScreen() {
                   <ProfilePolicyAdsSection kind="legislator" id={leg.id} frame={sectionFrame} />
 
                   {/* ON THE ROADMAP */}
-                  <View style={styles.section}>
-                    <View style={styles.column}>
-                      <View style={styles.roadmapZone}>
-                        <Text
-                          accessibilityRole="header"
-                          aria-level={2}
-                          style={styles.roadmapEyebrow}
-                        >
-                          ON THE ROADMAP
-                        </Text>
-                        <Text style={styles.roadmapSub}>Features we plan to build</Text>
-
-                        <View style={styles.roadmapCard}>
+                  {servesNow(leg.chamber) ? (
+                    <View style={styles.section}>
+                      <View style={styles.column}>
+                        <View style={styles.roadmapZone}>
                           <Text
                             accessibilityRole="header"
-                            aria-level={3}
-                            style={styles.roadmapCardTitle}
+                            aria-level={2}
+                            style={styles.roadmapEyebrow}
                           >
-                            Why the votes?
+                            ON THE ROADMAP
                           </Text>
-                          <Text style={styles.roadmapCardBody}>
-                            Wonder why {leg.shortName} voted that way? Once claimed, a legislator
-                            will have the option to explain any vote they cast — right here, in
-                            their own words, alongside the record.
-                          </Text>
-                          {previewVote ? (
-                            <View style={styles.votePreview}>
-                              <View style={styles.votePreviewTopRow}>
-                                <View style={styles.votePreviewCheck}>
-                                  <Text style={styles.votePreviewCheckText}>✓</Text>
+                          <Text style={styles.roadmapSub}>Features we plan to build</Text>
+
+                          <View style={styles.roadmapCard}>
+                            <Text
+                              accessibilityRole="header"
+                              aria-level={3}
+                              style={styles.roadmapCardTitle}
+                            >
+                              Why the votes?
+                            </Text>
+                            <Text style={styles.roadmapCardBody}>
+                              Wonder why {leg.shortName} voted that way? Once claimed, a legislator
+                              will have the option to explain any vote they cast — right here, in
+                              their own words, alongside the record.
+                            </Text>
+                            {previewVote ? (
+                              <View style={styles.votePreview}>
+                                <View style={styles.votePreviewTopRow}>
+                                  <View style={styles.votePreviewCheck}>
+                                    <Text style={styles.votePreviewCheckText}>✓</Text>
+                                  </View>
+                                  <Text style={styles.votePreviewVoted}>
+                                    {legislatorVoteLabel(previewVote.vote)}
+                                  </Text>
+                                  <Text style={styles.votePreviewCode}>{previewVote.billCode}</Text>
+                                  <Text style={styles.votePreviewMeta}>
+                                    {formatMonoDate(previewVote.date)} ·{' '}
+                                    {previewVote.chamber.toUpperCase()}
+                                  </Text>
                                 </View>
-                                <Text style={styles.votePreviewVoted}>
-                                  {legislatorVoteLabel(previewVote.vote)}
-                                </Text>
-                                <Text style={styles.votePreviewCode}>{previewVote.billCode}</Text>
-                                <Text style={styles.votePreviewMeta}>
-                                  {formatMonoDate(previewVote.date)} ·{' '}
-                                  {previewVote.chamber.toUpperCase()}
+                                <View style={styles.votePreviewLines}>
+                                  <View style={[styles.votePreviewLine, { width: '100%' }]} />
+                                  <View style={[styles.votePreviewLine, { width: '72%' }]} />
+                                </View>
+                                <Text style={styles.votePreviewLabel}>
+                                  LEGISLATOR’S EXPLANATION
                                 </Text>
                               </View>
-                              <View style={styles.votePreviewLines}>
-                                <View style={[styles.votePreviewLine, { width: '100%' }]} />
-                                <View style={[styles.votePreviewLine, { width: '72%' }]} />
-                              </View>
-                              <Text style={styles.votePreviewLabel}>LEGISLATOR’S EXPLANATION</Text>
-                            </View>
-                          ) : null}
-                        </View>
+                            ) : null}
+                          </View>
 
-                        <View style={styles.roadmapCard}>
-                          <Text
-                            accessibilityRole="header"
-                            aria-level={3}
-                            style={styles.roadmapCardTitle}
-                          >
-                            {CLAIMED_PROFILES_TITLE}
-                          </Text>
-                          <Text style={styles.roadmapCardBody}>{CLAIMED_PROFILES_BODY}</Text>
+                          <View style={styles.roadmapCard}>
+                            <Text
+                              accessibilityRole="header"
+                              aria-level={3}
+                              style={styles.roadmapCardTitle}
+                            >
+                              {CLAIMED_PROFILES_TITLE}
+                            </Text>
+                            <Text style={styles.roadmapCardBody}>{CLAIMED_PROFILES_BODY}</Text>
+                          </View>
                         </View>
                       </View>
                     </View>
-                  </View>
+                  ) : null}
                 </>
               )}
             </>

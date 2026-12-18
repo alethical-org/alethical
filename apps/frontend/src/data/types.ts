@@ -353,6 +353,8 @@ export interface Legislator {
    *  every surface checks before printing one. Any missing value used to resolve
    *  to `Senate`, and the loaded profile printed it (#2061). */
   chamber?: Chamber;
+  last_service_end?: string | null;
+  last_service_source?: string | null;
   /** Current district code. Undefined when there is no current service, where
    *  it used to be the literal word `Unknown` and drew as a district name. */
   district?: string;
