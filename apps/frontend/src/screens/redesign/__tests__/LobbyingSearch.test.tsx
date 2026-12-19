@@ -176,8 +176,8 @@ describe('lobbying landing submits the name in place', () => {
     expect(navigate).not.toHaveBeenCalled();
     expect(input().value).toBe('A & B');
     expect(request.mock.calls.map(([path]) => path).sort()).toEqual([
-      '/lobbying/lobbyists?limit=5&offset=0&q=A+%26+B',
-      '/lobbying/principals?limit=5&offset=0&q=A+%26+B',
+      '/lobbying/lobbyists?limit=5&preview=true&q=A+%26+B',
+      '/lobbying/principals?limit=5&preview=true&q=A+%26+B',
     ]);
     expect(words()).toContain('Results for “A & B”');
   });
