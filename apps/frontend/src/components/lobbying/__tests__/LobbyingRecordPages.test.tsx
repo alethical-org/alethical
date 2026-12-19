@@ -185,6 +185,7 @@ describe('lobbying record lists', () => {
         total={1}
         rows={rows}
         copiedDate="Sep 13, 2026"
+        linkYear="2024"
         onOpenLobbyist={() => undefined}
       />,
     );
@@ -197,6 +198,7 @@ describe('lobbying record lists', () => {
       ),
     ).not.toBeNull();
     const row = page.querySelector('[role="listitem"] > a')!;
+    expect(row.getAttribute('href')).toContain('?year=2024');
     expect(row.textContent).toContain('Anderson, Chas');
     expect(row.querySelector('svg')).not.toBeNull();
   });
@@ -211,6 +213,7 @@ describe('lobbying record lists', () => {
         registrationNumber={live.long_list.registration_number}
         total={total}
         rows={rows}
+        linkYear="2024"
         latestYear={2025}
         onOpenPrincipal={() => undefined}
       />,
@@ -218,6 +221,9 @@ describe('lobbying record lists', () => {
     expect(
       [...page.querySelectorAll('h2, [role="heading"]')].map((node) => node.textContent),
     ).toContain('Organizations represented');
+    expect(page.querySelector('[role="listitem"] > a')?.getAttribute('href')).toContain(
+      '?year=2024',
+    );
     expect(page.textContent).toContain('86 clients · showing 5');
     const explanation = [...page.querySelectorAll<HTMLElement>('*')].find(
       (node) =>
