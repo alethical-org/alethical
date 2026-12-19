@@ -27,6 +27,7 @@ import type { PageSnapshot, SnapshotSection } from './pageSnapshot';
 import {
   LOBBYING_DEFAULT_DONATION_SORT,
   lobbyingCoverageNotice,
+  lobbyingRecordDonationYear,
   type LobbyingSummary,
   type LobbyingPrincipalsPage,
   type LobbyingLobbyistsPage,
@@ -379,7 +380,9 @@ export function lobbyingPrincipalSnapshot(
         ],
         items: rows.map((row) => ({
           label: row.name,
-          href: recordPath('lobbyists', row.name, row.registration_number),
+          href:
+            recordPath('lobbyists', row.name, row.registration_number) +
+            (lobbyingRecordDonationYear(selectedYear) ? '?year=' + selectedYear : ''),
         })),
       },
     ],
@@ -570,7 +573,11 @@ export function lobbyingLobbyistSnapshot(
         items: rows.map((row) => ({
           label: row.name,
           ...(row.linkable
-            ? { href: recordPath('principals', row.spending_name ?? row.name, row.entity_id) }
+            ? {
+                href:
+                  recordPath('principals', row.spending_name ?? row.name, row.entity_id) +
+                  (selectedYear ? '?year=' + selectedYear : ''),
+              }
             : { detail: LOBBYING_NO_SPENDING_PAGE }),
         })),
       },
