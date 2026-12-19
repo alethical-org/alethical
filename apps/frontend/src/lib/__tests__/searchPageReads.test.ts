@@ -127,10 +127,10 @@ describe('the count above a list of results', () => {
 
   it('keeps both search screens passing an unknown count rather than a zero', () => {
     expect(source('screens/redesign/SearchBillsScreen.tsx')).toContain(
-      'count={billsQuery.data ? resultCount : null}',
+      'count={currentResult ? resultCount : null}',
     );
     expect(source('screens/redesign/SearchLegislatorsScreen.tsx')).toContain(
-      'count={rosterQuery.isSuccess ? filtered.length : null}',
+      'count={hasRoster ? filtered.length : null}',
     );
     // The unit noun is what the header hides while the figure is unknown, so it
     // cannot print a bare "bills" with nothing in front of it.

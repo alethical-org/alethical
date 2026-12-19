@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 
+import { useQueryClient } from '@tanstack/react-query';
+
+import { currentWebHistoryEntry } from '../../navigation/webHistory';
 import { theme as t } from '../../theme/tokens';
 import { BillListFilters } from '../../data/api';
 import { titleCaseIssue } from '../../lib/issues';
@@ -19,6 +22,7 @@ import { useDebouncedSearchCommit } from '../../hooks/useDebouncedSearchCommit';
 import { useBillTracking } from '../../hooks/useBillTracking';
 import { usePaginatedListScroll } from '../../hooks/usePaginatedListScroll';
 import { BillResultCard } from '../../components/search/BillResultCard';
+import { useHover, useUnavailableControl } from '../../components/billDetail/interactions';
 import { TrackedListUnavailableNotice } from '../../components/billDetail/TrackedListUnavailableNotice';
 import { isHotIssueBill } from '../../lib/hotIssues';
 import {
@@ -164,7 +168,7 @@ export function SearchBillsScreen() {
   // Keep the search-box draft in sync when the URL query changes externally
   // (e.g. Back/Forward, a shared link, or Clear filters).
   useEffect(() => {
-    setQueryInput(query);
+    setQueryInput((draft) => (draft.trim() === query ? draft : query));
   }, [query]);
 
   // Merge a filter change into the URL. Any filter change resets to page 1
@@ -263,9 +267,54 @@ export function SearchBillsScreen() {
   const metaQuery = useMeta();
   const policyAreasQuery = usePolicyAreas(apiSession, legislatureScope ? 'legislature' : undefined);
 
-  const bills = billsQuery.data?.data ?? [];
-  const total = billsQuery.data?.page.total ?? null;
-  const hasMore = billsQuery.data?.page.hasMore ?? false;
+  const currentResult = billsQuery.isPlaceholderData ? undefined : billsQuery.data;
+  const client = useQueryClient();
+  type PreviousResult = {
+    result: NonNullable<typeof currentResult>;
+    query: string;
+    page: number;
+  };
+  // Back remounts this screen. Keep a fallback only when leaving via a
+  // previous result, under this history entry, never as the new query’s data.
+  const [previousResult, setPreviousResult] = useState(() => {
+    const entry = currentWebHistoryEntry();
+    return entry
+      ? client.getQueryData<PreviousResult>(['bill-search-return', entry.entryId])
+      : undefined;
+  });
+  useEffect(() => {
+    if (currentResult) setPreviousResult({ result: currentResult, query, page });
+  }, [currentResult, query, page]);
+
+  // React Query drops placeholder data when the new request fails. Hold the
+  // prior cards with their own query and page until a real replacement arrives.
+  const retained =
+    !currentResult && previousResult?.result.data.length ? previousResult : undefined;
+  function openResult(screen: string, target: Record<string, string>) {
+    if (retained) {
+      const entry = currentWebHistoryEntry();
+      if (entry) client.setQueryData(['bill-search-return', entry.entryId], retained);
+    }
+    navigation.navigate(screen, target);
+  }
+  const result = currentResult ?? retained?.result;
+  const bills = result?.data ?? [];
+  const total = result?.page.total ?? null;
+  const hasMore = result?.page.hasMore ?? false;
+  const shownPage = retained?.page ?? page;
+  const unavailable = billsQuery.isError || billsQuery.isPaused;
+  const [retrying, setRetrying] = useState(false);
+  const [retryHovered, retryHover] = useHover();
+  const retryRef = useUnavailableControl(retrying, { busy: true, blockFocus: false });
+  const retry = async () => {
+    if (retrying) return;
+    setRetrying(true);
+    try {
+      await billsQuery.refetch({ cancelRefetch: false });
+    } finally {
+      setRetrying(false);
+    }
+  };
   const totalPages =
     total != null ? Math.max(1, Math.ceil(total / BILL_DIRECTORY_PAGE_SIZE)) : undefined;
   const resultCount = total ?? bills.length;
@@ -293,16 +342,23 @@ export function SearchBillsScreen() {
   useEffect(() => {
     if (
       loadedDirectoryPageIsOutOfRange({
-        isSuccess: billsQuery.isSuccess,
+        isSuccess: billsQuery.isSuccess && !billsQuery.isPlaceholderData,
         isDefaultDirectory: defaultDirectory,
         page,
-        total,
+        total: currentResult?.page.total,
         pageSize: BILL_DIRECTORY_PAGE_SIZE,
       })
     ) {
       navigation.replace('NotFound', { path: directoryPagePath('/bills', page) });
     }
-  }, [billsQuery.isSuccess, defaultDirectory, navigation, page, total]);
+  }, [
+    billsQuery.isSuccess,
+    billsQuery.isPlaceholderData,
+    currentResult?.page.total,
+    defaultDirectory,
+    navigation,
+    page,
+  ]);
 
   useLayoutEffect(() => {
     if (!pendingAtPress || typeof window === 'undefined') return;
@@ -543,6 +599,7 @@ export function SearchBillsScreen() {
   const sortControl = (
     <SortControl
       fitViewport
+      showAppliedOrder={!retained}
       onTriggerPointerDown={() => {
         if (!policyAreasQuery.data || !sessionsQuery.data || !metaQuery.data) {
           setPendingAtPress({
@@ -591,26 +648,56 @@ export function SearchBillsScreen() {
           {...scrollAnchorProps}
           // Null until this read answers, so the line stays blank rather than
           // saying "0 bills" about a Legislature that has 10,491 of them (#1996).
-          count={billsQuery.data ? resultCount : null}
+          count={currentResult ? resultCount : null}
           // Singular; ResultsHeader pluralizes it, so one result reads "1 bill".
           noun="bill"
           dataAsOf={pendingAtPress?.date ? undefined : metaQuery.data?.dataAsOf}
           sortControl={bills.length > 0 ? sortControl : undefined}
         />
 
-        {billsQuery.isLoading ? (
+        {(unavailable || retrying || retained) && (
+          <View style={bills.length ? styles.resultNotice : styles.stateBox}>
+            <Text style={styles.stateText} accessibilityLiveRegion="polite">
+              {billsQuery.isPaused
+                ? 'You’re offline. Bills will load when you reconnect.'
+                : retrying || !unavailable
+                  ? 'Updating bills…'
+                  : bills.length
+                    ? 'Couldn’t update bills'
+                    : 'Couldn’t load bills'}
+            </Text>
+            {retained && (
+              <Text style={styles.stateText}>
+                {retained.query
+                  ? `Showing previous results for “${retained.query}”`
+                  : 'Showing previous results'}
+              </Text>
+            )}
+            {!billsQuery.isPaused && (unavailable || retrying) && (
+              <Pressable
+                ref={retryRef}
+                {...retryHover}
+                accessibilityRole="button"
+                accessibilityState={{ busy: retrying, disabled: retrying }}
+                onPress={() => void retry()}
+                style={[
+                  styles.retry,
+                  retryHovered && !retrying && styles.retryHover,
+                  retrying && { opacity: 0.5 },
+                ]}
+              >
+                <Text style={styles.retryText}>Try again</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+        {!result && !unavailable && !retrying ? (
           <View style={styles.list} accessible accessibilityLabel="Loading bills">
             {SKELETON_ROWS.map((i) => (
               <Skeleton key={i} width="100%" height={148} radius={t.radii.card} />
             ))}
           </View>
-        ) : billsQuery.isError ? (
-          <View style={styles.stateBox}>
-            <Text style={styles.stateText}>
-              Couldn’t load bills right now. Please try again in a moment.
-            </Text>
-          </View>
-        ) : bills.length === 0 ? (
+        ) : !result || (!bills.length && unavailable) ? null : bills.length === 0 ? (
           <NoResults
             variant="bills"
             // The chip row already counts the active filters, so the empty state's
@@ -620,7 +707,7 @@ export function SearchBillsScreen() {
             emptyLegislature={
               legislatureScope && currentSession && previousSession
                 ? {
-                    total: billsQuery.isPlaceholderData ? null : total,
+                    total,
                     years: formatLegislativeYearRange(
                       currentSession.yearStart,
                       currentSession.yearEnd,
@@ -661,29 +748,30 @@ export function SearchBillsScreen() {
                   // Bill detail now ships as the redesigned mobile screen, so the
                   // card routes there (and roll-calls deep-link to its Votes
                   // section).
-                  onPress={() => navigation.navigate('BillDetail', { billId: bill.id })}
+                  onPress={() => openResult('BillDetail', { billId: bill.id })}
                   onSponsorPress={(legislatorId) =>
-                    navigation.navigate('LegislatorProfile', { legislatorId })
+                    openResult('LegislatorProfile', { legislatorId })
                   }
-                  onRollCalls={() =>
-                    navigation.navigate('BillDetail', { billId: bill.id, tab: 'votes' })
-                  }
+                  onRollCalls={() => openResult('BillDetail', { billId: bill.id, tab: 'votes' })}
                 />
               ))}
             </View>
             <Pagination
-              page={page}
+              page={shownPage}
               totalPages={totalPages}
-              hasPrev={page > 1}
-              hasNext={totalPages != null ? page < totalPages : hasMore}
+              hasPrev={shownPage > 1}
+              hasNext={totalPages != null ? shownPage < totalPages : hasMore}
+              disabled={Boolean(retained)}
               onPrev={() => navigation.setParams({ page: page > 2 ? String(page - 1) : undefined })}
               onNext={() => navigation.setParams({ page: String(page + 1) })}
               onPageChange={onPageChange}
               prevHref={
-                defaultDirectory && page > 1 ? directoryPagePath('/bills', page - 1) : undefined
+                !retained && defaultDirectory && page > 1
+                  ? directoryPagePath('/bills', page - 1)
+                  : undefined
               }
               nextHref={
-                defaultDirectory && totalPages != null && page < totalPages
+                !retained && defaultDirectory && totalPages != null && page < totalPages
                   ? directoryPagePath('/bills', page + 1)
                   : undefined
               }
@@ -704,6 +792,7 @@ const styles = StyleSheet.create({
   issuesBlock: { gap: 10, zIndex: 1 },
   pillRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
   list: { marginTop: 22, gap: 18 },
+  resultNotice: { marginTop: 22, alignItems: 'center', gap: 8 },
   stateBox: {
     // The same 22px the list above it uses. React reuses one div for both
     // branches, so a state box with no top margin reads to the browser as that
@@ -720,4 +809,7 @@ const styles = StyleSheet.create({
     color: t.colors.text.muted,
     textAlign: 'center',
   },
+  retry: { paddingHorizontal: 12, minHeight: 44, justifyContent: 'center' },
+  retryHover: { backgroundColor: '#eceef1' },
+  retryText: { color: t.colors.text.greenOnLight, textDecorationLine: 'underline' },
 });

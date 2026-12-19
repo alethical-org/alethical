@@ -166,9 +166,8 @@ on its own and say plainly that they are not added
 **Money from a race for a different office never appears here.** A member may have run
 for Attorney General or Governor, and those committees are real public records, but
 putting that money under their legislative profile says something about their work in the
-Legislature that no filing supports. The page leaves those out and says so in a line
-carrying no figure, so a reader who knows about that campaign is told the money exists
-rather than concluding we missed it.
+Legislature that no filing supports. For each year covered by a confirmed committee for another
+office, the page explains the exclusion without showing the amount.
 
 The test is whether the committee is for a **legislative** office, not whether it matches
 the seat the member holds now. Liz Reyer sits in the House and has a live Senate

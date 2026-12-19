@@ -150,6 +150,19 @@ export function SearchLegislatorsScreen() {
   // The complete selected-session roster is read once. Name, chamber, party, and
   // paging choices then update from the saved roster without another request.
   const rosterQuery = useLegislators(undefined, apiSession, {}, { enabled: !rosterMode });
+  const hasRoster = rosterQuery.data !== undefined;
+  const rosterUnavailable = rosterQuery.isError || rosterQuery.isPaused;
+  const [retryingRoster, setRetryingRoster] = useState(false);
+  const retryRoster = async () => {
+    if (retryingRoster) return;
+    setRetryingRoster(true);
+    try {
+      await rosterQuery.refetch({ cancelRefetch: false });
+    } finally {
+      setRetryingRoster(false);
+    }
+  };
+  const showRosterNotice = rosterUnavailable || retryingRoster;
   const rosterPending =
     rosterQuery.error instanceof RosterPendingError ||
     ((!apiSession || apiSession === currentSession?.slug) && incoming.data?.status === 'pending');
@@ -179,7 +192,7 @@ export function SearchLegislatorsScreen() {
     queryInput,
     sessionSlug,
     currentSessionSlug: currentSession?.slug,
-    rosterLoaded: rosterQuery.isSuccess,
+    rosterLoaded: hasRoster,
   });
   const filtered = rosterHeader.displayedOfficeholders.slice().sort(compareLegislatorNames);
   useSearchMetric({
@@ -413,7 +426,7 @@ export function SearchLegislatorsScreen() {
             {...scrollAnchorProps}
             // Null until the roster answers, so the line stays blank rather than
             // saying "0 legislators" about a chamber that has 200 of them (#1996).
-            count={rosterQuery.isSuccess ? filtered.length : null}
+            count={hasRoster ? filtered.length : null}
             // Singular; ResultsHeader pluralizes it, so one result reads "1 legislator".
             noun="legislator"
             sortLabel="Sorted by name (A–Z)"
@@ -422,7 +435,15 @@ export function SearchLegislatorsScreen() {
             showRosterNote={rosterHeader.unnarrowed}
           />
 
-          {rosterQuery.isLoading ? (
+          {showRosterNotice && (
+            <RosterReadError
+              offline={rosterQuery.isPaused}
+              retry={() => void retryRoster()}
+              retained={hasRoster}
+              busy={retryingRoster || rosterQuery.isFetching}
+            />
+          )}
+          {rosterQuery.isLoading && !retryingRoster ? (
             <View style={styles.grid} accessible accessibilityLabel="Loading legislators">
               {SKELETON_CARDS.map((i) => (
                 <View key={i} style={isDesktop ? styles.gridItem : styles.gridItemMobile}>
@@ -430,9 +451,8 @@ export function SearchLegislatorsScreen() {
                 </View>
               ))}
             </View>
-          ) : rosterQuery.isError || (rosterQuery.isPaused && !rosterQuery.data) ? (
-            <RosterReadError offline={rosterQuery.isPaused} retry={rosterQuery.refetch} />
-          ) : filtered.length === 0 && !emptyState ? (
+          ) : showRosterNotice && filtered.length === 0 ? null : filtered.length === 0 &&
+            !emptyState ? (
             <View style={styles.stateBox} accessibilityLiveRegion="polite">
               <Text style={styles.stateText}>
                 No legislator data is available for this session.

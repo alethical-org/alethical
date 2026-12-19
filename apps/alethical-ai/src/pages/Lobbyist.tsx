@@ -871,7 +871,7 @@ export function Lobbyist({ match }: { match: RouteMatch }) {
                               hrefFor(
                                 'principal',
                                 { id: String(row.entity_id) },
-                                { year: ranked ? query.year : undefined },
+                                { year: ranked ? (query.year ?? 'all') : undefined },
                               ),
                               here,
                             )

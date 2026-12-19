@@ -276,7 +276,7 @@ def member(db) -> str:
         (SENATE, "Port, Lindsey Senate Committee", "Senate", None, None),
         (HOUSE, "Stephenson, Zachary House Committee", "House", "2025", "2026"),
         (UNHELD, "A committee the release does not hold", "House", None, None),
-        (GOVERNOR, "Port, Lindsey for Governor", "Gov", None, None),
+        (GOVERNOR, "Port, Lindsey for Governor", "Gov", "2025", "2025"),
     ):
         db.add(
             models.LegislatorCampaignCommittee(
@@ -292,6 +292,21 @@ def member(db) -> str:
         )
     db.commit()
     return slug
+
+
+def test_other_race_is_noted_only_in_the_year_it_covers(client, member):
+    for year, expected_count in ((2024, 0), (2025, 1), (2026, 0)):
+        response = client.get(
+            f"/api/v1/legislators/{member}/campaign-finance", params={"year": year}
+        )
+        assert response.status_code == 200, response.text
+        data = response.json()["data"]
+        assert data["other_office_committees"] == expected_count, year
+        assert SENATE in {entry["registration_number"] for entry in data["committees"]}
+        assert GOVERNOR not in {
+            entry["registration_number"]
+            for entry in data["committees"] + data["committees_outside_this_year"]
+        }
 
 
 def _year_states(payload: dict) -> tuple[str, dict[str, tuple[str, str | None]]]:

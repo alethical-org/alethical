@@ -116,6 +116,7 @@ export function LobbyingLobbyistScreen({ route, navigation }: RootScreenProps<'L
   const displayName =
     lobbyist.name ?? lobbyist.formatted_name ?? `Registration ${lobbyist.registration_number}`;
   const finalSlug = canonicalSlug ?? slug;
+  const linkYear = selectedYear?.toString();
   const shareContent: ShareContent = {
     subject: 'lobbyist',
     title: lobbyingPageMetadata(routePath.lobbyingLobbyist(finalSlug), displayName, {
@@ -170,8 +171,10 @@ export function LobbyingLobbyistScreen({ route, navigation }: RootScreenProps<'L
         total={lobbyist.principals.total}
         rows={lobbyist.principals.rows}
         latestYear={lobbyist.latest_reported_year}
+        linkYear={linkYear}
         onOpenPrincipal={(row: LobbyingAssociation) =>
           navigation.push('LobbyingPrincipal', {
+            ...(linkYear ? { year: linkYear } : {}),
             slug: lobbyingRecordSlug(row.spending_name ?? row.name, row.entity_id),
           })
         }

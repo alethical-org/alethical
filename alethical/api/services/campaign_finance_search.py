@@ -83,6 +83,7 @@ served state rather than an error: the page says "type at least 3 characters", n
 from __future__ import annotations
 
 from dataclasses import dataclass
+import logging
 from datetime import date, datetime
 from typing import Optional
 from uuid import UUID
@@ -138,9 +139,8 @@ MIN_QUERY_LENGTH = 3
 #: is slow when few names match, the gather is slow when many rows do. Across 14 strings
 #: on all 3 columns the gather is 36% cheaper in total and halves the worst case, and it
 #: is 8 times dearer on "mar" -- a fragment of many real names -- so it is not taken.
-#: The fix that is right in both directions is a per-release list of the distinct names
-#: with their counts, which nothing here builds yet: 131,510 names against the 1,002,326
-#: payment rows they are read from, so both shapes become cheap on it.
+#: Both sites now reuse the exact counts built with each payment file.
+#: The raw walk remains the fallback for files without a complete name list.
 COUNTED_UP_TO = 200
 #: Rows per group at most. Screen B draws 5 per group and links out for the rest.
 MAX_PER_GROUP = 50
@@ -401,24 +401,49 @@ SUMMARY_KINDS = {
 
 
 def summary_source_counts(db, release):
-    """Return held raw row counts only for payment files with a finished name summary."""
-    files = [
-        (kind, model, release.file_for(dataset).snapshot_id)
-        for kind, _, dataset, model, _ in _NAME_GROUPS
-    ]
-    built = name_summary.complete(
-        db, [(snapshot_id, SUMMARY_KINDS[kind]) for kind, _, snapshot_id in files]
-    )
-    counts = [
-        select(func.count())
-        .select_from(model)
-        .where(model.snapshot_id == snapshot_id)
-        .scalar_subquery()
-        .label(kind)
-        for kind, model, snapshot_id in files
-        if (snapshot_id, SUMMARY_KINDS[kind]) in built
-    ]
-    return dict(db.execute(select(*counts)).mappings().one()) if counts else {}
+    """Check the original file and its name list in the same pinned read.
+
+    Return the held count for usable lists and incomplete sources. Omit
+    fallback groups so both sites search their original rows instead.
+    """
+    checks = []
+    summary, build = name_summary.Summary, name_summary.Build
+    for kind, _, dataset, model, _ in _NAME_GROUPS:
+        file = release.file_for(dataset)
+        sid, key = file.snapshot_id, SUMMARY_KINDS[kind]
+        checks.append(
+            select(
+                literal(kind).label("kind"),
+                select(func.count())
+                .select_from(model)
+                .where(model.snapshot_id == sid)
+                .scalar_subquery()
+                .label("held"),
+                select(build.row_count)
+                .where(build.snapshot_id == sid, build.record_kind == key)
+                .scalar_subquery()
+                .label("expected"),
+                select(func.count())
+                .select_from(summary)
+                .where(summary.snapshot_id == sid, summary.record_kind == key)
+                .scalar_subquery()
+                .label("names"),
+            )
+        )
+    counts = {}
+    files = {kind: release.file_for(dataset) for kind, _, dataset, _, _ in _NAME_GROUPS}
+    for kind, held, expected, names in db.execute(union_all(*checks)):
+        file = files[kind]
+        if expected is None and file.checks is None:
+            # Legacy raw-only files predate the per-file manifest.
+            continue
+        if held != file.row_count or (expected is not None and expected == names):
+            counts[kind] = held
+        elif expected != names:
+            logging.getLogger(__name__).warning(
+                "Incomplete payment name list for %s, reading source rows", kind
+            )
+    return counts
 
 
 def direct_names_first(stmt, column, typed, name_match, limit):
@@ -450,11 +475,7 @@ def _all_groups(
         _people_group(db, typed, limit=limit, name_match=name_match),
         committee,
     ]
-    held = (
-        summary_source_counts(db, release)
-        if release is not None and name_match is not None
-        else {}
-    )
+    held = summary_source_counts(db, release) if release is not None else {}
     for kind, role, dataset, model, column in _NAME_GROUPS:
         groups.append(
             _name_group(
@@ -686,9 +707,9 @@ def _name_group(
         .limit(counted_up_to + 1)
         .cte("names")
     )
-    # Alethical.AI discovery evaluates typo eligibility once per exact source
-    # spelling, not once per payment carrying it. Complete summary counts are
-    # for this same immutable file; the public exact reader retains its path.
+    # All counts belong to this immutable file and exact printed spelling.
+    # Public search keeps literal containment and alphabetical order. Only
+    # Alethical.AI evaluates likely spellings and ranks direct matches first.
     if held is not None:
         if held != release.file_for(dataset).row_count:
             return _empty_group(kind, state=UNAVAILABLE, reason="incomplete_source")
@@ -697,7 +718,14 @@ def _name_group(
             summary.snapshot_id == snapshot_id,
             summary.record_kind == SUMMARY_KINDS[kind],
         )
-        if counted_up_to == limit:
+        if name_match is None:
+            names = (
+                stmt.where(name_contains(summary.name, typed))
+                .order_by(summary.name)
+                .limit(counted_up_to + 1)
+                .cte("names")
+            )
+        elif counted_up_to == limit:
             candidates = direct_names_first(
                 stmt, summary.name, typed, name_match, counted_up_to + 1
             )

@@ -166,7 +166,7 @@ LegislatorServicePeriod = schema.LegislatorServicePeriod
 RagSectionDocument = schema.RagSectionDocument
 Sponsorship = schema.Sponsorship
 SponsorshipRole = schema.SponsorshipRole
-bill_detail_stmt = schema.bill_detail_stmt
+bill_page_stmt = schema.bill_page_stmt
 bill_list_stmt = schema.bill_list_stmt
 find_my_legislator_stmt = schema.find_my_legislator_stmt
 legislator_directory_stmt = schema.legislator_directory_stmt
@@ -398,10 +398,16 @@ def paginated_scalars_with_total(db: Session, stmt, *, limit: int, offset: int):
     return rows, has_more, total
 
 
-def authored_bill_counts(db: Session, legislator_ids) -> dict[str, tuple[int, int]]:
+def authored_bill_counts(
+    db: Session,
+    legislator_ids,
+    *,
+    legislature: LegislativeSession | None = None,
+) -> dict[str, tuple[int, int]]:
     """Live authored-bill counts (total, chief) for the given rows, counted
     directly from Sponsorship in one grouped query -- no per-row N+1. Returns
-    {legislator_id: (total_bill_count, chief_bill_count)}.
+    {legislator_id: (total_bill_count, chief_bill_count)}. Counts span all held
+    sessions unless a card names a Legislature, which includes its special sessions.
 
     Since #302 merged the duplicate bill-author rows into their roster row, every
     member's sponsorships live on the single canonical row, so this counts
@@ -410,7 +416,7 @@ def authored_bill_counts(db: Session, legislator_ids) -> dict[str, tuple[int, in
     ids = list(legislator_ids)
     if not ids:
         return {}
-    rows = db.execute(
+    stmt = (
         select(
             Sponsorship.legislator_id,
             func.count(func.distinct(Sponsorship.bill_id)).label("total"),
@@ -432,7 +438,17 @@ def authored_bill_counts(db: Session, legislator_ids) -> dict[str, tuple[int, in
             ),
         )
         .group_by(Sponsorship.legislator_id)
-    ).all()
+    )
+    if legislature is not None:
+        stmt = (
+            stmt.join(Bill, Bill.id == Sponsorship.bill_id)
+            .join(Bill.session)
+            .where(
+                LegislativeSession.jurisdiction_id == legislature.jurisdiction_id,
+                LegislativeSession.session_number == legislature.session_number,
+            )
+        )
+    rows = db.execute(stmt).all()
     return {str(row.legislator_id): (row.total, row.chief) for row in rows}
 
 
@@ -795,7 +811,7 @@ def get_session_by_slug(db: Session, slug: str | None):
 _BILL_NUMBER = re.compile(r"(HF|SF) ?(\d{1,6})", re.IGNORECASE)
 
 
-def get_bill_by_key(db: Session, bill_key: str):
+def get_bill_by_key(db: Session, bill_key: str, *, stmt=None):
     """Find a bill by its stored key, or by its number in the current session.
 
     A shared or typed /bills/HF4138 link carries no year, and the 94th Legislature
@@ -805,7 +821,8 @@ def get_bill_by_key(db: Session, bill_key: str):
     the bill it named before: the one in the newest regular session that holds
     the number. Signed-in writes keep the exact key (me.py).
     """
-    bill = db.scalar(select(Bill).where(Bill.bill_key == bill_key))
+    stmt = select(Bill) if stmt is None else stmt
+    bill = db.scalar(stmt.where(Bill.bill_key == bill_key))
     number = _BILL_NUMBER.fullmatch(bill_key.strip()) if bill is None else None
     if number is not None:
         same_number = (
@@ -813,17 +830,16 @@ def get_bill_by_key(db: Session, bill_key: str):
             Bill.file_number == int(number.group(2)),
         )
         current = db.scalars(
-            select(LegislativeSession.id).where(LegislativeSession.is_current.is_(True))
+            select(LegislativeSession).where(LegislativeSession.is_current.is_(True))
         ).all()
         if len(current) == 1:
-            bill = db.scalar(
-                select(Bill).where(Bill.session_id == current[0], *same_number)
-            )
-            now = db.get(LegislativeSession, current[0])
+            now = current[0]
+            bill = db.scalar(stmt.where(Bill.session_id == now.id, *same_number))
             if bill is None:
                 bill = db.scalar(
-                    select(Bill)
-                    .join(LegislativeSession, LegislativeSession.id == Bill.session_id)
+                    stmt.join(
+                        LegislativeSession, LegislativeSession.id == Bill.session_id
+                    )
                     .where(
                         LegislativeSession.session_type == SessionType.regular,
                         # Never a future Legislature loaded ahead of its term.
@@ -2708,26 +2724,28 @@ def bill_detail(
     current_user=Depends(get_optional_current_user),
     response: Response = None,  # type: ignore[assignment]
 ):
-    bill_row = get_bill_by_key(db, bill_id)
     include_set = {item.strip() for item in include.split(",")} if include else set()
+    if "tracking" in include_set and current_user is None:
+        get_bill_by_key(db, bill_id)
+    include_all_sponsors = "all_sponsors" in include_set
+    include_summary = bool({"ai_summary", "ai_analysis"} & include_set)
     # Cacheable unless the response carries per-user tracking state (see /bills).
     response.headers["Cache-Control"] = (
         PUBLIC_CACHE_CONTROL
         if current_user is None and "tracking" not in include_set
         else PRIVATE_CACHE_CONTROL
     )
-    row = db.scalar(
-        bill_detail_stmt(
-            bill_row.id,
+    row = get_bill_by_key(
+        db,
+        bill_id,
+        stmt=bill_page_stmt(
+            include_all_sponsors=include_all_sponsors,
+            include_summary=include_summary,
             user_id=tracking_user_id(include_set, current_user),
-            # The detail payload never reads the roll-call tree (votes come from
-            # the separate /bills/{id}/votes endpoint), so skip eager-loading
-            # vote_events -> records -> legislator: three fewer round trips.
-            load_votes=False,
-        )
+        ),
     )
     ai_enrichment = None
-    if {"ai_summary", "ai_analysis"} & include_set:
+    if include_summary:
         ai_enrichment = current_bill_summary_enrichment(row.enrichments)
     # A bill with no enrichment yet still EXISTS, so it serves 200 with the
     # generated fields absent rather than 404. This used to raise (#44), which was
@@ -2757,6 +2775,18 @@ def bill_detail(
     # fall back to a same-Legislature session when the bill's own session has no
     # service period, which is every special-session bill (#1104).
     biennium_session_ids = same_legislature_session_ids(db, row.session_id)
+    chief_sponsorships = (
+        sorted(
+            (
+                item
+                for item in row.sponsorships
+                if item.role == SponsorshipRole.chief_author
+            ),
+            key=lambda item: item.source_order,
+        )
+        if include_all_sponsors
+        else row.chief_sponsorships
+    )
     payload = {
         "id": row.bill_key,
         "title": row.title,
@@ -2818,7 +2848,7 @@ def bill_detail(
         "chief_sponsors": [
             item.model_dump()
             for item in sponsor_payloads(
-                row.chief_sponsorships,
+                chief_sponsorships,
                 session_id=row.session_id,
                 biennium_session_ids=biennium_session_ids,
             )
@@ -2835,7 +2865,7 @@ def bill_detail(
         "ai_summary": ai_enrichment.content_json if ai_enrichment else None,
         "summary_source_version": summary_source_version(row, ai_enrichment),
     }
-    if "all_sponsors" in include_set:
+    if include_all_sponsors:
         payload["all_sponsors"] = [
             item.model_dump()
             for item in sponsor_payloads(
@@ -5915,19 +5945,12 @@ def representative_lookup(
             type_slug="representative-legislators-not-found",
         )
 
-    rep_counts = authored_bill_counts(
-        db,
-        [
-            period.legislator.id
-            for period in (house_period, senate_period)
-            if period is not None
-        ],
-    )
     legislator_ids = [
         period.legislator.id
         for period in (house_period, senate_period)
         if period is not None
     ]
+    rep_counts = authored_bill_counts(db, legislator_ids, legislature=current_session)
     committee_assignments = current_committee_assignments(db, legislator_ids)
     issue_areas = authored_issue_areas(db, legislator_ids)
     source_updated_at = representative_source_updated_at(db, legislator_ids)

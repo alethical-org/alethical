@@ -24,6 +24,22 @@ type Matches = {
   more: boolean;
 };
 
+function readableMatch(match: Match) {
+  return (
+    typeof match?.name === 'string' &&
+    typeof match.path === 'string' &&
+    typeof match.type === 'string' &&
+    (match.registration == null || typeof match.registration === 'string') &&
+    Array.isArray(match.roles) &&
+    match.roles.every(
+      (role) =>
+        typeof role?.role === 'string' &&
+        (role.detail === null || typeof role.detail === 'string') &&
+        (role.source === null || typeof role.source === 'string'),
+    )
+  );
+}
+
 export function RecordLookup({ dashboard = false }: { dashboard?: boolean }) {
   const location = useLocation();
   const position = location.pathname + location.search;
@@ -52,8 +68,16 @@ export function RecordLookup({ dashboard = false }: { dashboard?: boolean }) {
   const read = useRead<Matches>(path, {
     sharePending: true,
     keepPrevious: true,
+    acceptData: (data) =>
+      Array.isArray(data?.confirmed) &&
+      Array.isArray(data?.printed) &&
+      data.confirmed.every(readableMatch) &&
+      data.printed.every(readableMatch),
   });
   const data = path ? read.data : null;
+  const answeredQuery = new URLSearchParams(read.dataPath?.split('?')[1]).get('q');
+  const resultOrigin =
+    answeredQuery !== null && read.dataPath !== path ? address(answeredQuery) : position;
   const current = read.dataPath === path && draft.trim() === query;
   const choices = current && data ? [...data.confirmed, ...data.printed].slice(0, 8) : [];
   const show = open && choices.length > 0;
@@ -81,7 +105,11 @@ export function RecordLookup({ dashboard = false }: { dashboard?: boolean }) {
         {rows.map((r) => (
           <li key={r.path} className={printed ? undefined : 'sr-family'}>
             <div className="lookup-match-head">
-              <Link className="sr-name" data-return-key={r.path} to={withFrom(r.path, position)}>
+              <Link
+                className="sr-name"
+                data-return-key={r.path}
+                to={withFrom(r.path, resultOrigin)}
+              >
                 {r.name}
               </Link>
               {!printed && (
@@ -217,18 +245,14 @@ export function RecordLookup({ dashboard = false }: { dashboard?: boolean }) {
         </button>
       </form>
       {path && (read.loading || read.updating) && <p role="status">Searching…</p>}
-      {path && (read.failed || data?.partial) && (
+      {path && (read.failed || read.notFound || data?.partial) && (
         <p role="alert">
           Some records couldn’t load <button onClick={read.retry}>Try again</button>
         </p>
       )}
       {!dashboard && data && (
         <>
-          {!current && (
-            <p role="status">
-              Showing results for {new URLSearchParams(read.dataPath?.split('?')[1]).get('q')}
-            </p>
-          )}
+          {!current && <p role="status">Showing results for {answeredQuery}</p>}
           <div className="wk-search-count">
             {current && data.confirmed.length + data.printed.length > 0 && (
               <p role="status" className="lookup-status">

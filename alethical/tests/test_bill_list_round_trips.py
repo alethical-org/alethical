@@ -75,6 +75,40 @@ def test_a_page_of_result_cards_stays_within_its_round_trip_budget(
     ]
 
 
+def test_bill_page_reads_the_bill_and_its_authors_once(client):
+    executed, response = _statements_while(
+        lambda _db: client.get(
+            "/api/v1/bills/94-2025-SF1832",
+            params={
+                "include": "all_sponsors,actions,versions,topics,ai_analysis,progress"
+            },
+        )
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()["data"]
+    assert payload["chief_sponsors"]
+    assert payload["all_sponsors"]
+
+    normalized = [" ".join(statement.split()) for statement in executed]
+    bill_reads = [
+        statement
+        for statement in normalized
+        if "FROM bill " in statement
+        and ("WHERE bill.bill_key =" in statement or "WHERE bill.id =" in statement)
+    ]
+    author_reads = [
+        statement
+        for statement in normalized
+        if "FROM sponsorship " in statement or "JOIN sponsorship " in statement
+    ]
+    service_reads = [
+        statement
+        for statement in normalized
+        if "FROM legislator_service_period " in statement
+    ]
+    assert (len(bill_reads), len(author_reads), len(service_reads)) == (1, 1, 1)
+
+
 def test_asking_for_1_card_costs_the_same_trips_as_asking_for_10(
     seed_database: None,
 ) -> None:
@@ -242,6 +276,30 @@ def test_bill_votes_do_not_read_unrelated_bill_details(seed_database: None) -> N
     )
     assert result.page.limit == len(result.data)
     assert len(statements) <= 6, statements
+
+
+def test_full_record_query_still_loads_vote_records_for_validation(seed_database: None):
+    """The query-rubric scripts also read the roll calls that the page skips."""
+    with Session(get_engine()) as db:
+        bill_id = db.scalar(select(schema.Bill.id).limit(1))
+        member = db.scalar(select(schema.Legislator.id).limit(1))
+        vote = schema.VoteEvent(
+            bill_id=bill_id,
+            chamber_id=db.scalar(select(schema.Chamber.id).limit(1)),
+            records=[
+                schema.VoteRecord(legislator_id=member, vote_value=schema.VoteValue.yes)
+            ],
+        )
+        db.add(vote)
+        db.flush()
+        vote_id = vote.id
+        db.expunge_all()
+        bill = db.scalar(schema.bill_detail_stmt(bill_id))
+        assert bill is not None
+
+    assert bill.id == bill_id
+    loaded = next(event for event in bill.vote_events if event.id == vote_id)
+    assert loaded.records[0].legislator.id == member
 
 
 def test_empty_first_page_never_repeats_the_bill_search(seed_database: None) -> None:

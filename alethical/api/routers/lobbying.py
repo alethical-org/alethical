@@ -36,6 +36,21 @@ def sitemap(db: Session = Depends(get_db)):
     return DetailResponse(data=lobbying.sitemap_records(db, _pair(db)))
 
 
+def _preview(db, q, limit, offset, scope, year, *, people):
+    """A name preview has no financial period or ranking. Keep each group independent."""
+    if not q.strip() or offset or scope or year is not None:
+        raise HTTPException(422, "Use a name or number without paging or year filters.")
+    pair = _pair(db)
+    result = (
+        lobbying.lobbyist_search_page(db, pair, query=q, limit=limit)
+        if people
+        else lobbying.principal_search_page(
+            db, pair, query=q, limit=limit, name_match=None, registered=True
+        )
+    )
+    return DetailResponse(data={**lobbying._stamp(pair), **result})
+
+
 @router.get("/principals", response_model=DetailResponse)
 def principals(
     limit: int = Query(default=50, ge=1, le=lobbying.MAX_LIST_ROWS),
@@ -43,9 +58,14 @@ def principals(
     q: str = Query(default="", max_length=200, pattern=r"^[^\x00]*$"),
     year: int | None = Query(default=None, ge=2009, le=2100),
     scope: Literal["all"] | None = None,
+    preview: bool = False,
     sort: Literal["name", "spending_desc", "spending_asc"] = "name",
     db: Session = Depends(get_db),
 ):
+    if preview:
+        if sort != "name":
+            raise HTTPException(422, "Previews use name order.")
+        return _preview(db, q, limit, offset, scope, year, people=False)
     if scope == "all" and year is not None:
         raise HTTPException(status_code=422, detail="Choose one year or all years.")
     return DetailResponse(
@@ -58,6 +78,8 @@ def principals(
             year=year,
             sort=sort,
             all_years=scope == "all",
+            # Keep the original unscoped API's filed-name-only contract.
+            registered=scope == "all" or year is not None,
         )
     )
 
@@ -69,13 +91,18 @@ def lobbyists(
     q: str = Query(default="", max_length=200, pattern=r"^[^\x00]*$"),
     year: int | None = Query(default=None, ge=2015),
     scope: Literal["filing"] | None = None,
+    preview: bool = False,
     # Preserve verified ordering for existing API callers. The public directory
     # explicitly requests documented amounts with filing scope.
-    sort: Literal[
-        "name", "donations_desc", "donations_asc", "documented"
-    ] = "donations_desc",
+    sort: Literal["name", "donations_desc", "donations_asc", "documented"]
+    | None = None,
     db: Session = Depends(get_db),
 ):
+    if preview:
+        if sort not in (None, "name"):
+            raise HTTPException(422, "Previews use name order.")
+        return _preview(db, q, limit, offset, scope, year, people=True)
+    sort = sort or "donations_desc"
     if sort == "documented" and not scope:
         raise HTTPException(422, "Documented amounts require filing scope.")
     if scope and year is not None and year > last_completed_year() + 1:

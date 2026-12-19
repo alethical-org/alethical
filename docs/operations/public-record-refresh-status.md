@@ -679,9 +679,13 @@ dated preview. The scheduled roster job still controls the change of office.
 
 Contributions, general expenditures and independent expenditures each have
 their own file. A payment can be visible before it has been compared with a
-report. Each turn compares up to 20 committee-years within the same 120 seconds
-and 10 Board requests. Stored reports need no new Board request. A full check can take
-more than 2 days. A changed file, new totals or a change to how we read
+report. A due download gets the next free turn ahead of older comparisons.
+If the download has yet to start after 5 minutes, comparisons can resume
+while the download waits for a worker. Only 1 can write at a time.
+
+Each turn compares up to 60 committee-years within 120 seconds and 10 Board
+requests. Stored reports need no new Board request. Each result is saved
+before moving on. A full check can still take days. A changed file, new totals or a change to how we read
 reports can restart the affected checks. Only checks for the exact inputs
 count. Unchanged downloads do not restart them. After a replacement, start
 after the last committee and year checked, then wrap to the beginning.

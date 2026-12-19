@@ -43,12 +43,14 @@ export function PrincipalLobbyistsCard({
   total,
   rows,
   copiedDate,
+  linkYear,
   onOpenLobbyist,
 }: {
   state: 'reported' | 'not_reported' | 'unavailable';
   total: number | null;
   rows: readonly LobbyingPrincipalLobbyist[];
   copiedDate: string | null;
+  linkYear?: string;
   onOpenLobbyist: (row: LobbyingPrincipalLobbyist) => void;
 }) {
   const [shown, setShown] = useState(LOBBYING_RECORD_REVEAL_STEP);
@@ -75,6 +77,7 @@ export function PrincipalLobbyistsCard({
                   label={row.name}
                   path={routePath.lobbyingLobbyist(
                     `${slugName(row.name)}-${row.registration_number}`,
+                    linkYear,
                   )}
                   onPress={() => onOpenLobbyist(row)}
                 />
@@ -99,6 +102,7 @@ export function LobbyistPrincipalsCard({
   total,
   rows,
   latestYear,
+  linkYear,
   onOpenPrincipal,
 }: {
   state: 'reported' | 'not_registered_today' | 'unavailable';
@@ -106,6 +110,7 @@ export function LobbyistPrincipalsCard({
   total: number | null;
   rows: readonly LobbyingAssociation[];
   latestYear: number | null | undefined;
+  linkYear?: string;
   onOpenPrincipal: (row: LobbyingAssociation) => void;
 }) {
   const [shown, setShown] = useState(LOBBYING_RECORD_REVEAL_STEP);
@@ -148,6 +153,7 @@ export function LobbyistPrincipalsCard({
                     label={row.name}
                     path={routePath.lobbyingPrincipal(
                       `${slugName(row.spending_name ?? row.name)}-${row.entity_id}`,
+                      linkYear,
                     )}
                     onPress={() => onOpenPrincipal(row)}
                   />

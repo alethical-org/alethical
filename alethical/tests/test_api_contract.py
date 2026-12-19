@@ -2430,6 +2430,97 @@ def test_representative_lookup_reads_the_database_in_few_statements(client):
     assert len(statements) <= 9, statements
 
 
+def test_representative_lookup_counts_authorship_in_the_named_legislature(client):
+    schema = load_schema()
+    address = {"address_text": "75 Rev Dr Martin Luther King Jr Blvd, Saint Paul, MN"}
+    path = "/api/v1/representative-lookups"
+    baseline = client.post(path, json=address).json()["data"]["house_legislator"]
+    bill_key = "93-2023-HF9292"
+    prior_slug = "93-2023-test-regular"
+    added_sponsorships = []
+
+    try:
+        with Session(get_engine()) as db:
+            member = db.scalar(
+                select(schema.Legislator).where(
+                    schema.Legislator.slug == baseline["slug"]
+                )
+            )
+            special_bill = db.scalar(
+                select(schema.Bill).where(schema.Bill.bill_key == "94-2025s1-HF5")
+            )
+            prior = schema.LegislativeSession(
+                jurisdiction_id=member.jurisdiction_id,
+                slug=prior_slug,
+                session_number=93,
+                session_type=schema.SessionType.regular,
+                year_start=2023,
+                year_end=2024,
+                name="93rd Legislature",
+                is_current=False,
+            )
+            db.add(prior)
+            db.flush()
+            prior_bill = schema.Bill(
+                session_id=prior.id,
+                chamber_id=special_bill.chamber_id,
+                bill_key=bill_key,
+                file_type="HF",
+                file_number=9292,
+                title="Prior session bill",
+                official_url="https://example.test/93-2023-HF9292",
+                is_omnibus=False,
+            )
+            db.add(prior_bill)
+            db.flush()
+            for bill in (special_bill, prior_bill):
+                row = schema.Sponsorship(
+                    bill_id=bill.id,
+                    legislator_id=member.id,
+                    role=schema.SponsorshipRole.chief_author,
+                    source_order=1,
+                    source_chamber="house",
+                )
+                db.add(row)
+                db.flush()
+                added_sponsorships.append(row.id)
+            db.commit()
+
+        response = client.post(path, json=address)
+        assert response.status_code == 200, response.text
+        stats = response.json()["data"]["house_legislator"]["stats"]
+        assert stats["total_bill_count"] == baseline["stats"]["total_bill_count"] + 1
+        assert stats["chief_bill_count"] == baseline["stats"]["chief_bill_count"] + 1
+
+        directory_response = client.get(
+            "/api/v1/legislators", params={"q": baseline["full_name"]}
+        )
+        assert directory_response.status_code == 200, directory_response.text
+        member_row = next(
+            row
+            for row in directory_response.json()["data"]
+            if row["slug"] == baseline["slug"]
+        )
+        assert (
+            member_row["stats"]["total_bill_count"]
+            == baseline["stats"]["total_bill_count"] + 2
+        )
+    finally:
+        with Session(get_engine()) as db:
+            db.execute(
+                delete(schema.Sponsorship).where(
+                    schema.Sponsorship.id.in_(added_sponsorships)
+                )
+            )
+            db.execute(delete(schema.Bill).where(schema.Bill.bill_key == bill_key))
+            db.execute(
+                delete(schema.LegislativeSession).where(
+                    schema.LegislativeSession.slug == prior_slug
+                )
+            )
+            db.commit()
+
+
 def test_representative_lookup_matches_single_digit_district_codes(client):
     schema = load_schema()
     from alethical.api.routers.public import district_for_match

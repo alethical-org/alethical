@@ -12,9 +12,32 @@ The live query and reported production measurements are in
 The identity and source-generation requirements remain in
 [campaign-finance-system-design.md §4 and §5](../architecture/campaign-finance-system-design.md).
 
+## Public search decision
+
+On December 19, 2026, a separate read-only comparison used the existing
+per-file name list built during payment collection. No temporary tables or
+new indexes were needed. The 14 inputs included common fragments, rare names,
+no matches, case differences and literal punctuation. This is a new sample,
+not the original September set. Across 42 file searches, the raw query took
+12.17 seconds in total, counting only displayed names took 7.71 seconds and
+the existing name list took 2.69 seconds before source checks.
+
+A second comparison included source checks and all 7 groups. Every answer
+matched in full in the same database view. Median time fell from 1.24 to
+0.88 seconds and the slowest from 3.73 to 1.57 seconds. These are service
+measurements from one client, including database round trips. Some common
+fragments were slower. This does not measure page load time or visitor use.
+
+For each file, check the held payment count against the published copy
+and the name count against its build record. A missing or partial name
+list falls back to the file. A partial source is unavailable for that group.
+Legacy copies with neither a manifest nor a build retain the raw reader.
+Public search matches literal text in the exact printed spelling.
+Alethical.AI keeps its own spelling and ranking rules.
+
 ## What the experiment compares
 
-1. The current payment-name query, imported directly from the reader.
+1. The original payment-name query, still used when no verified name list exists.
 2. Find up to 201 distinct matching names, then count payment rows for the displayed
    names. The distinct-name count also tells us whether more results exist.
 3. Build a temporary exact-name/count list per source snapshot and dataset, then

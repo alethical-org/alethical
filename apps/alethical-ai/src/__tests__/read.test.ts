@@ -47,6 +47,32 @@ describe('apiGet', () => {
     expect(fetcher).toHaveBeenCalledTimes(10);
   });
 
+  it('keeps a read slot until a streamed response body finishes', async () => {
+    const bodies = Array.from({ length: MAX_CONCURRENT_READS + 1 }, () => {
+      let finish!: () => void;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          finish = () => {
+            controller.enqueue(new TextEncoder().encode('{"data":{"fine":true}}'));
+            controller.close();
+          };
+        },
+      });
+      return { body, finish };
+    });
+    let next = 0;
+    const fetcher = vi.fn(async () => new Response(bodies[next++].body));
+    const reads = bodies.map((_, index) =>
+      apiGet('https://api.test', `bills/${index}`, null, fetcher),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const begunBeforeBodiesFinish = fetcher.mock.calls.length;
+    for (const body of bodies) body.finish();
+    const results = await Promise.all(reads);
+    expect(begunBeforeBodiesFinish).toBe(MAX_CONCURRENT_READS);
+    expect(results.every((result) => result.state === 'ok')).toBe(true);
+  });
+
   it('removes an aborted queued read without waiting for or using a slot', async () => {
     const release: Array<() => void> = [];
     const fetcher = vi.fn(

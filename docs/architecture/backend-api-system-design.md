@@ -1160,7 +1160,8 @@ filed report was checked against our rows at all (`agrees` / `disagrees` / `not_
 coverage period.
 
 `committees[]` carries only committees for a **legislative** office; `other_office_committees`
-counts the rest so a page can say they exist without reporting a dollar of them.
+counts confirmed committees for other offices that cover the requested year. This lets the
+page acknowledge those campaigns without including their money in legislative totals.
 
 503 means we hold no usable release, which is a fact about us and never a figure about a named
 person.
