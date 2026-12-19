@@ -210,6 +210,7 @@ async function render(path: string, record: unknown) {
 it('keeps the expanded recipient on return and uses the pinned payment address', async () => {
   await render('/lobbying/lobbyists/123?year=all&from=%2Fresearch%2Flobbying', person);
   expect(requests).toContain('/api/v1/finance/research/lobbying/lobbyists/123');
+  expect(target.querySelector('a[href*="/principals/43?year=all"]')).not.toBeNull();
   expect([...target.querySelectorAll('h2')].slice(0, 3).map((h) => h.textContent)).toEqual([
     'Campaign contributions',
     'Organizations represented',

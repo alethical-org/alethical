@@ -80,7 +80,7 @@ describe('the registration context inside an open payment row', () => {
     expect(view.textContent).toContain('Registration 141');
     expect(view.textContent).toContain('See who Kozak, Andrew represents');
     expect(view.querySelector('a')?.getAttribute('href')).toBe(
-      '/money/lobbying/lobbyists/kozak-andrew-141',
+      '/money/lobbying/lobbyists/kozak-andrew-141?year=2025',
     );
     expect(getComputedStyle(view.querySelector('a')!).minHeight).toBe('44px');
     for (const day of ['Nov 26, 2025', 'Nov 8, 2025', 'Aug 21, 2025'])

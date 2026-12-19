@@ -316,7 +316,33 @@ def principal_name_match(column, query):
     return or_(match, and_(has_mn, name_words_contain(column, short)))
 
 
-def principal_search_page(db, pair, *, query, name_match, limit):
+def registered_principal_match(pair, names, query):
+    """Match one current spelling at a time, under its published entity ID."""
+    a = schema.LobbyistAssociation
+    aliases = select(cast(a.entity_id, String)).where(
+        a.snapshot_id == pair.lobbyist_snapshot_id,
+        principal_name_match(a.principal_name, query),
+    )
+    return or_(principal_name_match(names.name, query), names.entity_id.in_(aliases))
+
+
+def _registered_names(db, pair, rows):
+    registered_names: dict[int, set[str]] = {}
+    if rows:
+        association = schema.LobbyistAssociation
+        for entity_id, name in db.execute(
+            select(association.entity_id, association.principal_name)
+            .where(
+                association.snapshot_id == pair.lobbyist_snapshot_id,
+                association.entity_id.in_([int(row.entity_id) for row in rows]),
+            )
+            .distinct()
+        ):
+            registered_names.setdefault(entity_id, set()).add(name)
+    return registered_names
+
+
+def principal_search_page(db, pair, *, query, name_match, limit, registered=False):
     """Record lookup displays the latest year and source link, without yearly amounts."""
     if pair is None:
         return {
@@ -326,7 +352,11 @@ def principal_search_page(db, pair, *, query, name_match, limit):
             "has_more": False,
         }
     names = _principal_names(pair)
-    match = (name_match or principal_name_match)(names.c.name, query.strip())
+    match = (
+        registered_principal_match(pair, names.c, query.strip())
+        if registered
+        else (name_match or principal_name_match)(names.c.name, query.strip())
+    )
     rows = db.execute(
         select(
             names,
@@ -342,12 +372,22 @@ def principal_search_page(db, pair, *, query, name_match, limit):
         .limit(limit)
     ).all()
     total = rows[0].total if rows else 0
+    spellings = _registered_names(db, pair, rows) if registered else {}
     return {
         "state": REPORTED if rows else NOT_REPORTED,
         "principals": [
             {
                 "name": row.name,
                 "entity_id": int(row.entity_id),
+                **(
+                    {
+                        "registered_names": sorted(
+                            spellings.get(int(row.entity_id), set()) - {row.name}
+                        )
+                    }
+                    if registered
+                    else {}
+                ),
                 "linkable": row.source == "0",
                 "state": REPORTED if row.source == "0" else "no_spending_rows",
                 "latest_reported_year": row.latest_reported_year,
@@ -409,6 +449,7 @@ def principals_page(
     year: int | None = None,
     sort: str = "name",
     all_years: bool = False,
+    registered: bool = False,
     include_classifications: bool = False,
     client_type: str = "",
     industry: str = "",
@@ -456,7 +497,11 @@ def principals_page(
         else ()
     )
     where = (
-        ((name_match or principal_name_match)(names.c.name, query.strip()),)
+        (
+            registered_principal_match(pair, names.c, query.strip())
+            if registered
+            else (name_match or principal_name_match)(names.c.name, query.strip()),
+        )
         if query.strip()
         else ()
     )
@@ -496,18 +541,7 @@ def principals_page(
         total = db.execute(
             select(func.count()).select_from(names).where(*where)
         ).scalar_one()
-    registered_names: dict[int, set[str]] = {}
-    if rows:
-        association = schema.LobbyistAssociation
-        for entity_id, name in db.execute(
-            select(association.entity_id, association.principal_name)
-            .where(
-                association.snapshot_id == pair.lobbyist_snapshot_id,
-                association.entity_id.in_([int(row.entity_id) for row in rows]),
-            )
-            .distinct()
-        ):
-            registered_names.setdefault(entity_id, set()).add(name)
+    registered_names = _registered_names(db, pair, rows)
     return {
         **base,
         "state": REPORTED if total else NOT_REPORTED,
@@ -566,6 +600,10 @@ def _lobbyist_names(pair, query, name_match, prefer_direct, *, include_number=Fa
     where = [lobbyist.snapshot_id == pair.lobbyist_snapshot_id]
     if query.strip():
         match = (name_match or name_words_contain)(lobbyist.name, query.strip())
+        if include_number and name_match is None:
+            match = or_(
+                match, name_words_contain(lobbyist.formatted_name, query.strip())
+            )
         number = registration_query(query)
         if include_number and number:
             match = or_(match, func.ltrim(lobbyist.registration_number, "0") == number)
@@ -615,7 +653,7 @@ def lobbyist_search_page(db, pair, *, query, limit, name_match=None):
     total = rows[0]["total"] if rows else 0
     return {
         "state": REPORTED if rows else NOT_REPORTED,
-        "lobbyists": rows,
+        "lobbyists": [dict(row) for row in rows],
         "total": total,
         "has_more": len(rows) < total,
     }

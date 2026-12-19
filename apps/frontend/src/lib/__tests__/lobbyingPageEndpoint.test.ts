@@ -248,6 +248,7 @@ describe('every lobbying address works before the app loads', () => {
     expect(result.status).toBe(200);
     expect(snapshot(result.body)).toContain('$35,000');
     expect(snapshot(result.body)).not.toContain('$36,000');
+    expect(snapshot(result.body)).toMatch(/href="\/money\/lobbying\/lobbyists\/[^"]+\?year=2025"/);
     expect(seeds(result.body)[0].payload).toEqual({ data: live.principal });
   });
 
@@ -282,6 +283,7 @@ describe('every lobbying address works before the app loads', () => {
     });
     expect(result.status).toBe(200);
     expect(snapshot(result.body)).toContain('Filing year: 2024');
+    expect(snapshot(result.body)).toMatch(/href="\/money\/lobbying\/principals\/[^"]+\?year=2024"/);
     expect(snapshot(result.body)).toContain('25 contribution records · showing 5');
     expect(snapshot(result.body)).not.toContain('240 contribution records');
     expect(seeds(result.body)[0]).toEqual({

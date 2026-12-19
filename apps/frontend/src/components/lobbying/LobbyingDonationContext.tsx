@@ -4,6 +4,7 @@ import { useNavigation, type NavigationProp } from '@react-navigation/native';
 
 import { LinkArrowLabel, linkArrowRow } from '../LinkArrow';
 import { finePointerHovered } from '../campaignMoney/finePointerHover';
+import { lobbyingRecordDonationYear } from '../../lib/lobbyingTypes';
 import { useLobbyingLobbyist } from '../../hooks/useLobbying';
 import type { MoneyDetailsGroup } from '../../lib/campaignMoneyDetails';
 import { CAMPAIGN_MONEY_COLORS as c } from '../../lib/campaignMoneyColors';
@@ -34,7 +35,12 @@ export function LobbyingDonationContext({
     <View>
       {numbers.map((number) =>
         group.tab === 'lobbyists' && hasLobbyistLookupNumber(number) ? (
-          <LobbyistContext key={number} number={number} filedName={group.printedName} />
+          <LobbyistContext
+            year={lobbyingRecordDonationYear(year)?.toString()}
+            key={number}
+            number={number}
+            filedName={group.printedName}
+          />
         ) : (
           <CommitteeContext
             key={number}
@@ -49,7 +55,15 @@ export function LobbyingDonationContext({
   );
 }
 
-function LobbyistContext({ number, filedName }: { number: string; filedName: string | null }) {
+function LobbyistContext({
+  number,
+  filedName,
+  year,
+}: {
+  year?: string;
+  number: string;
+  filedName: string | null;
+}) {
   const s = useDetailsStyles();
   const navigation = useNavigation<NavigationProp<RootStackParamList>>();
   const read = useLobbyingLobbyist(number);
@@ -68,8 +82,8 @@ function LobbyistContext({ number, filedName }: { number: string; filedName: str
       <Text style={[s.small, styles.registration]}>{line}</Text>
       {registeredName && slug && !failed ? (
         <Pressable
-          {...linkProps(routePath.lobbyingLobbyist(slug), () =>
-            navigation.navigate('LobbyingLobbyist', { slug }),
+          {...linkProps(routePath.lobbyingLobbyist(slug, year), () =>
+            navigation.navigate('LobbyingLobbyist', { slug, year }),
           )}
           style={(state) => [styles.link, Boolean('focused' in state && state.focused) && s.focus]}
         >

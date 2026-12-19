@@ -63,7 +63,11 @@ Principal rows display their stated latest year when available. A principal foun
 in the lobbyist list remains unlinked and explains why there is no spending page.
 Distinct alternate registered spellings appear beneath the spending-file name, matched
 by official entity ID within the same pair of source files, never by similar names.
-The registered spellings do not broaden the directory’s existing filed-name filter.
+The landing search and the directory both match current registered spellings.
+All the words must appear in one spelling. A match shows the entity once, under
+the spending-file name when available. An exact lobbyist registration number also
+works in the landing search, including with a leading # or zeros. The previews
+use name order and skip contribution rankings and spending totals.
 
 The opening says “Find registered lobbyists, the organizations they represent, and what
 those organizations report spending on lobbying in Minnesota.” The field label says
@@ -88,8 +92,8 @@ Both directories show 50 rows per numbered page. Each one labels its field for t
 name it accepts. Principals says “Search by name” in the field and “Enter all or part of a
 name”; Lobbyists says “Name or registration number”. Enter name fragments in either order. An exact lobbyist registration number may include # or leading zeros. Minnesota and MN are interchangeable as words in organization names.
 The typed name and page number stay in
-the address as `q` and `page`, including Back and Forward. The name box filters the filed
-name; it does not offer a guessed spelling. Ordinary Previous and Next links work before
+the address as `q` and `page`, including Back and Forward. The name box searches the filed or
+registered name without guessing spellings. Ordinary Previous and Next links work before
 the app starts, and `/sitemap.xml` names every numbered page, so each one is reachable
 without walking there. A numbered page beyond the whole count keeps the HTTP 404 status for direct requests and
 offers a first-page link with the selected year and order. The response is not cached or indexed.
@@ -136,6 +140,12 @@ Choose All years to compare the sum of documented annual totals. The coverage co
 Search by name or registration number. The public directory opens on All years and Largest recorded. This compares documented amounts including clearly marked partial subtotals. Choose a filing year to limit the period. Most contributed and Least contributed order only verified totals. Name A–Z remains available. Missing amounts come last. The count covers all matches. Each registration counts distinct client IDs on the copied list. Repeated spellings for one ID count once. A partial subtotal shows what the available records establish. The current filing year can still be in progress.
 
 On a profile recipients appear in descending order of documented amount. Verified totals precede partial subtotals on ties. Unknown amounts come last. A payment outside its filing year or dated in the future remains visible with a note explaining its exclusion.
+
+Links between people and organizations carry the selected year or All years.
+A spending year before 2015 opens All years for personal giving because the
+contribution directory starts in 2015. A link from a committee payment carries
+its filing year. In Research, the association directory explains when no verified
+campaign totals are available and lists those associations by name.
 
 The selected period controls personal giving. The registration list has its own copy date. Search or period changes reset pagination. During an update the previous records keep their original labels and links. Retry a failed update in place. Back restores the search and place in the list.
 
