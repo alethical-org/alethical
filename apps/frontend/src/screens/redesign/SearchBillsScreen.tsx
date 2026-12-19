@@ -2,6 +2,9 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 
+import { useQueryClient } from '@tanstack/react-query';
+
+import { currentWebHistoryEntry } from '../../navigation/webHistory';
 import { theme as t } from '../../theme/tokens';
 import { BillListFilters } from '../../data/api';
 import { titleCaseIssue } from '../../lib/issues';
@@ -265,11 +268,20 @@ export function SearchBillsScreen() {
   const policyAreasQuery = usePolicyAreas(apiSession, legislatureScope ? 'legislature' : undefined);
 
   const currentResult = billsQuery.isPlaceholderData ? undefined : billsQuery.data;
-  const [previousResult, setPreviousResult] = useState<{
+  const client = useQueryClient();
+  type PreviousResult = {
     result: NonNullable<typeof currentResult>;
     query: string;
     page: number;
-  }>();
+  };
+  // Back remounts this screen. Keep a fallback only when leaving via a
+  // previous result, under this history entry, never as the new query’s data.
+  const [previousResult, setPreviousResult] = useState(() => {
+    const entry = currentWebHistoryEntry();
+    return entry
+      ? client.getQueryData<PreviousResult>(['bill-search-return', entry.entryId])
+      : undefined;
+  });
   useEffect(() => {
     if (currentResult) setPreviousResult({ result: currentResult, query, page });
   }, [currentResult, query, page]);
@@ -278,6 +290,13 @@ export function SearchBillsScreen() {
   // prior cards with their own query and page until a real replacement arrives.
   const retained =
     !currentResult && previousResult?.result.data.length ? previousResult : undefined;
+  function openResult(screen: string, target: Record<string, string>) {
+    if (retained) {
+      const entry = currentWebHistoryEntry();
+      if (entry) client.setQueryData(['bill-search-return', entry.entryId], retained);
+    }
+    navigation.navigate(screen, target);
+  }
   const result = currentResult ?? retained?.result;
   const bills = result?.data ?? [];
   const total = result?.page.total ?? null;
@@ -729,13 +748,11 @@ export function SearchBillsScreen() {
                   // Bill detail now ships as the redesigned mobile screen, so the
                   // card routes there (and roll-calls deep-link to its Votes
                   // section).
-                  onPress={() => navigation.navigate('BillDetail', { billId: bill.id })}
+                  onPress={() => openResult('BillDetail', { billId: bill.id })}
                   onSponsorPress={(legislatorId) =>
-                    navigation.navigate('LegislatorProfile', { legislatorId })
+                    openResult('LegislatorProfile', { legislatorId })
                   }
-                  onRollCalls={() =>
-                    navigation.navigate('BillDetail', { billId: bill.id, tab: 'votes' })
-                  }
+                  onRollCalls={() => openResult('BillDetail', { billId: bill.id, tab: 'votes' })}
                 />
               ))}
             </View>

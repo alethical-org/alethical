@@ -34,7 +34,11 @@ vi.mock('../../../components/billDetail/TrackedListUnavailableNotice', () => ({
   TrackedListUnavailableNotice: () => null,
 }));
 vi.mock('../../../components/search/BillResultCard', () => ({
-  BillResultCard: ({ bill }: { bill: { title: string } }) => <article>{bill.title}</article>,
+  BillResultCard: ({ bill, onPress }: { bill: { title: string }; onPress: () => void }) => (
+    <article>
+      <button onClick={onPress}>{bill.title}</button>
+    </article>
+  ),
 }));
 vi.mock('../../../components/search/LegislatorResultCard', () => ({
   LegislatorResultCard: ({ legislator }: { legislator: { name: string } }) => (
@@ -57,6 +61,7 @@ vi.mock('../../../components/search/searchPieces', async (importOriginal) => ({
   NoResults: () => <p>No matching bills</p>,
 }));
 
+import { initializeWebHistory, pushWebHistory } from '../../../navigation/webHistory';
 import { createAppQueryClient } from '../../../lib/appQueryClient';
 import { SearchBillsScreen } from '../SearchBillsScreen';
 import { SearchLegislatorsScreen } from '../SearchLegislatorsScreen';
@@ -281,4 +286,27 @@ it('keeps the first roster retry focused and unavailable until it completes', as
   expect(retry()).toBe(button);
   expect(document.activeElement).toBe(button);
   expect(button.getAttribute('aria-disabled')).toBeNull();
+});
+
+it('restores previous cards on Back only for the failed search that opened a bill', async () => {
+  initializeWebHistory();
+  billsRead
+    .mockResolvedValueOnce(billPage('Housing bill'))
+    .mockImplementation(async () => failedRead());
+  await render();
+  await see('Housing bill');
+  route.params = { q: 'education' };
+  pushWebHistory('/bills?q=education');
+  await render();
+  await see('Couldn’t update bills');
+  await act(async () => host.querySelector<HTMLButtonElement>('article button')!.click());
+  await act(async () => root.render(null));
+  await render();
+  await see('Showing previous results for “housing”');
+  expect(host.querySelector('article')?.textContent).toBe('Housing bill');
+  await act(async () => root.render(null));
+  pushWebHistory('/bills?q=education');
+  await render();
+  await see('Couldn’t load bills');
+  expect(host.querySelector('article')).toBeNull();
 });
