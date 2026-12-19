@@ -47,6 +47,7 @@ type Entry = ContributionSummary & {
 type Directory = {
   rows: Entry[];
   total: number;
+  rankable_count?: number;
   next_offset: number | null;
   year: number | null;
   source_years?: number[];
@@ -367,6 +368,15 @@ export function LobbyingDirectory() {
                   : 'No matches'}
                 {people && data.partial_year ? ' · ' + data.partial_year + ' partial' : ''}
               </p>
+              {associations &&
+                sort === 'contributions' &&
+                data.total > 0 &&
+                data.rankable_count === 0 && (
+                  <p role="status" className="lb-ranking-note">
+                    No verified campaign contribution totals for these associations in this period.
+                    Results are listed by name.
+                  </p>
+                )}
               {people && data.finance?.state === 'unavailable' && (
                 <p role="alert">Contribution records unavailable</p>
               )}
