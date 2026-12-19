@@ -1602,6 +1602,7 @@ it('requests all association years without a second overview request or dropping
         sources: {},
         source_years: [2025, 2024],
         year: all ? null : 2025,
+        rankable_count: 0,
         total: 1,
         rows: [
           {
@@ -1638,6 +1639,9 @@ it('requests all association years without a second overview request or dropping
   expect(host.textContent).toContain('$300');
   expect(host.textContent).toContain('Total lobbying spending');
   expect(host.querySelector('.lb-match-name')?.getAttribute('href')).toContain('?year=all');
+  expect(host.textContent).not.toContain('Results are listed by name');
+  await chooseLobbyingFilter(1, 'contributions');
+  expect(host.textContent).toContain('Results are listed by name');
 });
 
 it('keeps the same campaign tabs and opens a specific filed report with the search return link', async () => {
