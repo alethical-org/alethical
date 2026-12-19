@@ -124,7 +124,7 @@ def test_statement_pdfs_the_board_does_not_hold_ask_for_review(
         catalogues_read=1,
         listed=1,
         new=0,
-        pdfs_fetched=0,
+        pdfs_fetched=1,
         notice_amendments=0,
         failures=failures,
         not_served=not_served,
@@ -142,7 +142,13 @@ def test_statement_pdfs_the_board_does_not_hold_ask_for_review(
         return report
 
     monkeypatch.setattr(command.notices, "scan_catalogues_for_statements", scan)
-    monkeypatch.setattr(command, "clear_and_note", lambda *a, **k: (False, "cleared"))
+    cleared = []
+
+    def clear(*args, stored):
+        cleared.append(stored)
+        return False, "cleared"
+
+    monkeypatch.setattr(command, "clear_and_note", clear)
     monkeypatch.setattr(command, "record_stage", lambda *a, **k: None)
     monkeypatch.setattr(
         command, "create_engine", lambda *a, **k: SimpleNamespace(dispose=lambda: 0)
@@ -159,6 +165,7 @@ def test_statement_pdfs_the_board_does_not_hold_ask_for_review(
         ],
     )
     assert command.main() == expected
+    assert cleared == [True]
     summary = json.loads(capsys.readouterr().out)
     assert summary["status"] == status
     assert summary["pdfs_not_served"] == len(not_served)
@@ -310,3 +317,69 @@ def test_failed_ballot_keeps_previous_windows_and_clears_saved_notice_pages(
     assert steps == ["notices", "ballot", "clear"]
     assert record.call_args.kwargs["failed_checks"] == ["ballot files"]
     assert "private transport detail" not in str(record.call_args)
+
+
+@pytest.mark.parametrize(
+    "failure,partial,clear_error,expected",
+    [
+        ("busy", False, False, 76),
+        ("lost", False, False, 76),
+        ("moved", False, False, 76),
+        ("unavailable", False, False, 1),
+        ("busy", True, False, 1),
+        ("busy", False, True, 1),
+        (None, True, False, 1),
+        ("ballot-only", True, False, 1),
+        ("dry", False, False, 0),
+    ],
+)
+def test_saved_notice_clears_even_if_ballot_waits_or_a_pdf_failed(
+    monkeypatch, failure, partial, clear_error, expected
+):
+    from datetime import datetime, UTC
+    from unittest.mock import MagicMock
+    from scripts import collect_campaign_finance_notices as command
+
+    report = command.notices.NoticeRunReport(listed=2 if partial else 1, changed=1)
+    if failure == "ballot-only":
+        report.changed = 0
+    if partial:
+        report.fetch_failures.append("missing")
+    ref = MagicMock()
+    ref.still_current.return_value = failure != "moved"
+    load = MagicMock(return_value=ref)
+    if failure == "unavailable":
+        load.side_effect = ValueError("no published payment reference")
+    write = MagicMock(return_value=[])
+    if failure in ("busy", "lost"):
+        write.side_effect = (
+            command.NoticeWriterBusy if failure == "busy" else command.NoticeWriterLost
+        )
+    clear = MagicMock(return_value=(clear_error, "result"))
+    monkeypatch.setattr(
+        command,
+        "datetime",
+        SimpleNamespace(now=lambda tz: datetime(2026, 12, 16, tzinfo=UTC)),
+    )
+    monkeypatch.setattr(command, "Session", MagicMock())
+    monkeypatch.setattr(command, "DatabaseRequestLimiter", MagicMock())
+    monkeypatch.setattr(command, "RateLimitedSession", MagicMock())
+    monkeypatch.setattr(command, "raw_file_store_from_env", MagicMock())
+    monkeypatch.setattr(command.notices, "collect_notices", lambda *a, **k: report)
+    monkeypatch.setattr(command, "_ballot", lambda http: ([], [], []))
+    monkeypatch.setattr(command, "load_reference", load)
+    monkeypatch.setattr(command.notices, "record_window_exclusions", write)
+    monkeypatch.setattr(command, "clear_and_note", clear)
+    monkeypatch.setattr(command, "record_stage", MagicMock())
+    args = SimpleNamespace(
+        dry_run=failure == "dry",
+        pdf_cache=None,
+        refresh_existing=False,
+        skip_ballot=False,
+    )
+    assert command._collect(args, None) == expected
+    clear.assert_called_once_with(
+        command.when_notices_or_statements_are_stored(), stored=failure != "dry"
+    )
+    if failure in ("moved", "unavailable"):
+        write.assert_not_called()

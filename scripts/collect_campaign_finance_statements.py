@@ -177,7 +177,12 @@ def _collect(args, engine, summary: dict | None = None) -> int:
     clearing_failed, clearing_note = clear_and_note(
         when_notices_or_statements_are_stored(),
         stored=not args.dry_run
-        and (report.new > 0 or report.notice_amendments > 0 or not catalogue_failed),
+        and (
+            report.new > 0
+            or report.notice_amendments > 0
+            or report.pdfs_fetched > 0
+            or not catalogue_failed
+        ),
     )
     failed = catalogue_failed or clearing_failed
     # What this run did, for the failure review (#2350).

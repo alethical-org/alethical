@@ -343,3 +343,37 @@ def test_statement_completion_uses_the_actual_catalogue_requests(engine):
         assert not original.statement_catalogues_current(db)
         pointer.snapshot_id = None
         assert not original.statement_catalogues_current(db)
+
+
+def test_ballot_write_waits_for_statement_and_rechecks_before_saving(
+    engine, monkeypatch
+):
+    from alethical.pipeline import notice_collection_lock as lock
+
+    events = []
+    with Session(engine) as ballot, Session(engine) as other:
+        with hold_notice_writer(other):
+
+            def release(seconds):
+                assert not ballot.in_transaction()
+                events.append("wait")
+                other.execute(
+                    delete(schema.CampaignFinanceRefreshState).where(
+                        schema.CampaignFinanceRefreshState.key == KEY
+                    )
+                )
+                other.commit()
+
+            monkeypatch.setattr(lock, "sleep", release)
+            with pytest.raises(ValueError, match="published ballot references changed"):
+                notices.record_window_exclusions(
+                    ballot,
+                    election_year=2026,
+                    filers=[],
+                    sub_types={},
+                    primary=[],
+                    general=[],
+                    dry_run=False,
+                    completion_check=lambda: events.append("recheck") or False,
+                )
+            assert events == ["wait", "recheck"]
