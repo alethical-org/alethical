@@ -80,6 +80,10 @@ def test_directory_counts_distinct_clients_during_roster_read(roster, giving_sou
     # The fixture stubs release and proof lookup. The snapshot check and donor
     # sums must still run. A second trip for client counts is unnecessary.
     assert len(statements) == 3
+    # Joining the whole roster to raw gifts can scan unrelated donors in
+    # registration-number order. Join only after grouping lobbyist gifts.
+    totals = next(sql for sql in statements if "bool_and" in sql)
+    assert totals.index("GROUP BY") < totals.index("JOIN lobbyist_row")
 
 
 def test_association_directory_reads_coverage_and_representation_once(roster):

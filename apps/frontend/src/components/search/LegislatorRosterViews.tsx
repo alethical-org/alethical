@@ -14,6 +14,7 @@ import {
 import { isISODate } from '../../lib/shortPostCalculations';
 import { linkProps, routePath } from '../../navigation/links';
 import { theme as t } from '../../theme/tokens';
+import { useHover, useUnavailableControl } from '../billDetail/interactions';
 import { Pagination, ResultsHeader } from './searchPieces';
 
 const PAGE_SIZE = 20;
@@ -69,16 +70,41 @@ export function useIncomingLegislatorRoster() {
   });
 }
 
-export function RosterReadError({ offline, retry }: { offline: boolean; retry: () => void }) {
+export function RosterReadError({
+  offline,
+  retry,
+  retained = false,
+  busy = false,
+}: {
+  offline: boolean;
+  retry: () => void;
+  retained?: boolean;
+  busy?: boolean;
+}) {
+  const [hovered, hover] = useHover();
+  const retryRef = useUnavailableControl(busy, { busy: true, blockFocus: false });
   return (
     <View style={styles.list}>
       <Text accessibilityLiveRegion="polite">
         {offline
           ? 'You’re offline. Legislators will load when you reconnect.'
-          : 'Couldn’t load legislators'}
+          : busy
+            ? 'Updating legislators…'
+            : retained
+              ? 'Couldn’t update legislators'
+              : 'Couldn’t load legislators'}
       </Text>
       {!offline && (
-        <Pressable accessibilityRole="button" onPress={() => retry()} style={styles.item}>
+        <Pressable
+          ref={retryRef}
+          {...hover}
+          accessibilityRole="button"
+          accessibilityState={{ busy, disabled: busy }}
+          onPress={() => {
+            if (!busy) retry();
+          }}
+          style={[styles.item, hovered && !busy && styles.retryHover, busy && { opacity: 0.5 }]}
+        >
           <Text style={styles.link}>Try again</Text>
         </Pressable>
       )}
@@ -324,5 +350,6 @@ export function LegislatorRosterViews({
 const styles = StyleSheet.create({
   list: { gap: 8, marginTop: 16 },
   item: { minHeight: 44, justifyContent: 'center', gap: 4, paddingVertical: 6 },
+  retryHover: { backgroundColor: '#eceef1' },
   link: { color: t.colors.text.greenOnLight, textDecorationLine: 'underline' },
 });

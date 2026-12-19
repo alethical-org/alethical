@@ -307,7 +307,9 @@ def confirmed_committees(
     measurements and the 2 traps: never filter on the member's own chamber, and keep a
     committee whose office is blank.
     """
-    rows = _confirmed_links(db, legislator_id, year=year, links=links, filed=filed)
+    rows = confirmed_links_for_year(
+        db, legislator_id, year=year, links=links, filed=filed
+    )
     return [
         link for link in rows if is_for_a_legislative_office(link.office_as_reviewed)
     ]
@@ -432,7 +434,7 @@ def count_committees_for_another_race(db: Session, legislator_id: UUID) -> int:
     )
 
 
-def _confirmed_links(
+def confirmed_links_for_year(
     db: Session,
     legislator_id: UUID,
     *,

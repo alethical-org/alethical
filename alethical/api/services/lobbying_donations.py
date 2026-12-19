@@ -311,7 +311,9 @@ def annual_donations(
         False,
     )
     evidence = read_evidence(db, release.contributions)
-    rows = db.execute(
+    # Group the small lobbyist-only slice before joining the roster. Joining
+    # raw gifts first can scan unrelated contributors in registration order.
+    totals = (
         select(
             gifts.contrib_reg_num,
             gifts.year,
@@ -334,13 +336,6 @@ def annual_donations(
             .label("documented"),
             func.bool_and(supported).label("supported"),
         )
-        .join(
-            people,
-            and_(
-                people.snapshot_id == lobbyist_snapshot_id,
-                people.registration_number == gifts.contrib_reg_num,
-            ),
-        )
         .outerjoin(
             compared,
             and_(
@@ -361,6 +356,16 @@ def annual_donations(
             in_scope,
         )
         .group_by(gifts.contrib_reg_num, gifts.year, gifts.recipient_reg_num)
+        .subquery()
+    )
+    rows = db.execute(
+        select(totals).join(
+            people,
+            and_(
+                people.snapshot_id == lobbyist_snapshot_id,
+                people.registration_number == totals.c.contrib_reg_num,
+            ),
+        )
     )
     # Read each grouped row once. A directory can contain thousands of donor,
     # year and recipient tuples. Row counts are only needed for active proofs.

@@ -6,7 +6,7 @@ needs that a committee page does not.
 
 * **Which committees are this legislator's**, from the person-checked link table
   (``docs/architecture/campaign-finance-system-design.md`` §5, Identity). Read through
-  ``independent_spending.confirmed_committees`` rather than re-queried here, so the
+  ``independent_spending.confirmed_links_for_year`` rather than re-queried here, so the
   period rule that decides whether a link covers the year asked for exists once.
 * **The split between money that carries a donor's name and money that does not**,
   which is the one figure on the page that nothing upstream computes and that
@@ -132,6 +132,7 @@ from alethical.api.services.independent_spending import (
     REPORTED,
     committees_outside_the_year,
     confirmed_committees,
+    confirmed_links_for_year,
     every_link,
     filed_years,
 )
@@ -1098,7 +1099,7 @@ def legislator_finance(
     # Which years each confirmed committee filed in, read once for both halves of the
     # year test; the filing schedule below reads the same catalogue rows from memory.
     filed = filed_years(db, decisions, [year])
-    confirmed = confirmed_committees(
+    confirmed = confirmed_links_for_year(
         db, legislator_id, year=year, links=decisions, filed=filed
     )
     # §7's office boundary, applied here rather than trusted to the reviewer. A person
@@ -1264,7 +1265,6 @@ def legislator_year_states(
             for row in confirmed_committees(
                 db, legislator_id, year=year, links=decisions, filed=filed
             )
-            if is_for_a_legislative_office(row.office_as_reviewed)
         )
         for year in years
     }

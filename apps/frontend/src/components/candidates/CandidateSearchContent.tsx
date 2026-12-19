@@ -462,21 +462,23 @@ function CandidateSearchSession({
             {candidateDate(displayed.election.date)}
           </Text>
         ) : null}
-        <CandidateButton
-          label="Try again"
-          kind="outline"
-          busy={retryBusy}
-          onPress={() => {
-            if (electionLoad === 'error') setReload((value) => value + 1);
-            else {
-              endLocationAttempt();
-              setLocation({ kind: 'idle' });
-              setRetrying(true);
-              void flow.retry();
-            }
-          }}
-          style={{ marginTop: 12 }}
-        />
+        {(electionLoad === 'error' || retryBusy || Boolean(state.draftAddress.trim())) && (
+          <CandidateButton
+            label="Try again"
+            kind="outline"
+            busy={retryBusy}
+            onPress={() => {
+              if (electionLoad === 'error') setReload((value) => value + 1);
+              else {
+                endLocationAttempt();
+                setLocation({ kind: 'idle' });
+                setRetrying(true);
+                void flow.retry();
+              }
+            }}
+            style={{ marginTop: 12 }}
+          />
+        )}
       </CandidateNotice>
     ) : null;
   const noElectionNotice = noElection ? (

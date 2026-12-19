@@ -397,8 +397,10 @@ With no filters, a zero count means the new Legislature has taken office (the fi
 in January) before its first bill is filed, so there is nothing to clear: that state's pill
 reads **"See {2025–26} bills"** and switches the Session menu to the previous Legislature's
 regular session. It appears only when the previous Legislature's regular session is loaded;
-otherwise the multi-filter wording stands. A failed load keeps its own "Couldn’t load bills
-right now" line.
+otherwise the multi-filter wording stands. A failed first read shows “Couldn’t load bills” and **Try again**.
+A failed update keeps the existing cards with “Couldn’t update bills”. Mark earlier
+results as previous and keep paging unavailable until the new search succeeds. Only the
+requested directory page’s own response can establish that it is out of range.
 
 The button is the same **black pill labelled "Clear all"** as the chip row's, because it is the
 same action and both are on screen at once (shape and label conventions:

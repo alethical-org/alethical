@@ -226,7 +226,7 @@ representative. A card can include:
 - name, photo, office, district, party, and city of residence;
 - legislative service and current term;
 - up to 3 current committee assignments;
-- bills authored and bills led as chief author in the named Legislature;
+- bills authored and bills led as chief author in the named Legislature, including its special sessions;
 - issues found on bills the member authored;
 - phone, email, and office address;
 - a link to the member's official Minnesota Legislature profile; and
