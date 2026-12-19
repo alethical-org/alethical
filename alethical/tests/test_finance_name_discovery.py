@@ -860,3 +860,67 @@ def test_changed_source_keeps_other_chamber_results(finance_db, monkeypatch):
     answer = finance_record_lookup.lookup(finance_db, "Chamber", {"groups": [group]}, 8)
     assert answer["partial"]
     assert [r["role"] for r in answer["confirmed"][0]["roles"]] == ["Lobbying entity"]
+
+
+def test_public_lookup_matches_exact_payment_groups_with_partial_builds(
+    finance_api, finance_db, board
+):
+    from sqlalchemy import delete, event
+    from alethical.pipeline import campaign_finance_name_summary as summary
+    from alethical.tests.test_finance_similar_names import build_summaries, sync_counts
+
+    sid = board.contributions_snapshot_id
+    for idx in range(202):
+        finance_db.add(gift(sid, 100 + idx, contributor=f"Example {idx:03}"))
+    finance_db.add(gift(sid, 310, contributor=r"Example 100%_A\B"))
+    sync_counts(finance_db, board)
+    queries = ("Example", "eXamPle", "100%", "%_A", r"A\B", "exmaple")
+
+    def groups(q):
+        return get(finance_api, "campaign-finance/search", q=q, limit=5)["groups"]
+
+    expected = [groups(q) for q in queries]
+    build_summaries(finance_db, board)
+    statements = []
+    connection = finance_db.connection()
+
+    def capture(_conn, _cursor, statement, _parameters, _context, _many):
+        statements.append(statement)
+
+    event.listen(connection, "before_cursor_execute", capture)
+    try:
+        assert [groups(q) for q in queries] == expected
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+    lookups = [s for s in statements if "WITH names AS" in s]
+    assert len(lookups) == len(queries) * 3
+    assert all("FROM cf_identity_name_summary" in s for s in lookups)
+    finance_db.execute(
+        delete(summary.Summary).where(summary.Summary.snapshot_id == sid)
+    )
+    finance_db.commit()
+    assert groups("Example") == expected[0]
+    finance_db.execute(delete(summary.Build).where(summary.Build.snapshot_id == sid))
+    finance_db.commit()
+    assert groups("Example") == expected[0]
+
+
+def test_public_search_withholds_only_incomplete_file(finance_api, finance_db, board):
+    from sqlalchemy import delete
+    from alethical.tests.test_finance_similar_names import build_summaries, sync_counts
+
+    sync_counts(finance_db, board)
+    build_summaries(finance_db, board)
+    finance_db.execute(
+        delete(m.CampaignFinanceContributionRow).where(
+            m.CampaignFinanceContributionRow.row_number == 31
+        )
+    )
+    finance_db.commit()
+    data = get(finance_api, "campaign-finance/search", q="Example")
+    groups = {group["kind"]: group for group in data["groups"]}
+    assert groups["gave"]["state"] == "unavailable"
+    assert groups["gave"]["total"] is None
+    assert groups["gave"]["reason"] == "incomplete_source"
+    assert groups["got_paid"]["results"]
+    assert groups["got_paid_independent"]["results"]

@@ -750,6 +750,7 @@ against the file it comes from rather than against the screen.
 | Period stamp | totals route coverage end; filing calendar start (§9.6) | `cf_filing`, calendars | 2024 to 2026 | a served coverage end | assume 1 January, or print for a names-only year |
 | Filing-schedule sentence | report catalogue (§9.6) and the 2026 calendars | `cf_filing_report` | catalogue 2009 to 2026 | a next-report date where the Board serves one | guess a date |
 | Confirmation block | the person-checked committee link (§5.1) | `legislator_campaign_committee` | no year | a stored decision | render a proposal as a link |
+| `/money/search` payment names | [Exact names per payment file](../operations/name-search-offline-benchmark.md#public-search-decision) | `cf_identity_name_summary` with original rows as fallback | Each file’s coverage | Published file and name counts checked separately | Merge spellings or add payments across files |
 | `/money/payments` rows | the 3 bulk files, matched on the exact printed name | the 3 row tables | 2015 to 2026 | complete fetch, 250 per page | total across committees or merge spellings |
 | Refund program card | not loaded; the Board publishes yearly PDF summaries for 2015 and 2017 to 2025 ([#2147](https://github.com/alethical-org/alethical/issues/2147)) | none | none | | |
 
