@@ -622,8 +622,8 @@ old obligations remain owed. A malformed nonempty manifest is refused, not treat
 legacy data.
 
 The scheduler uses `refresh_campaign_finance.py --collect-only` to publish and clear
-pages without waiting behind hours of PDF checks. Separate `--recheck-limit 20
---recheck-seconds 120 --recheck-requests 10` turns finish at most 20 exact committee-years
+pages without waiting behind hours of PDF checks. Separate `--recheck-limit 60
+--recheck-seconds 120 --recheck-requests 10` turns finish at most 60 exact committee-years
 for 1 owed file, saving exact-input progress and releasing the same writer lease between
 turns. Source publication, whole-file comparison completion and saved-page recovery are
 separate steps. A new reader invalidates older reader proof, including while a rerun is
