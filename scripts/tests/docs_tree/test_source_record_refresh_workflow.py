@@ -54,7 +54,7 @@ def test_direct_dispatch_reuses_the_same_collector_and_keeps_reporting(jobs):
     assert "needs.plan.result == 'success'" in collect["if"]
     assert "format('[{0}]', toJSON(inputs.job))" in collect["strategy"]["matrix"]["job"]
     assert collect["concurrency"] == {
-        "group": "${{ matrix.job == 'fcc' && 'production-fcc-political-files' || format('source-record-{0}', matrix.job) }}",
+        "group": "${{ matrix.job == 'fcc' && 'production-fcc-political-files' || format('source-record-{0}-{1}', matrix.job, github.run_id) }}",
         "cancel-in-progress": False,
     }
     recheck = next(step for step in collect["steps"] if step.get("id") == "direct-due")
@@ -226,3 +226,16 @@ def test_worker_with_required_tools_needs_no_package_service(tmp_path, job, need
         assert run().returncode != 0
         (tmp_path / "tesseract").symlink_to("/usr/bin/true")
     assert run().returncode == 0
+
+
+def test_stalled_setup_is_bounded_before_the_collector_can_claim(jobs):
+    collect = jobs["collect"]
+    for step in collect["steps"]:
+        if "VERIFY_FLAG" in step.get("env", {}):
+            assert "timeout-minutes" not in step
+            break
+        assert step["timeout-minutes"] == 5
+        assert not step.get("continue-on-error")
+    else:
+        pytest.fail("missing collector")
+    assert collect["timeout-minutes"] >= 330

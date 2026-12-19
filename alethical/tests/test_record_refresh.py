@@ -628,7 +628,7 @@ def test_cached_committee_comparisons_do_not_expand_network_or_time_budget():
     args = job.arguments
     assert args[args.index("--recheck-requests") + 1] == "10"
     assert args[args.index("--recheck-seconds") + 1] == "120"
-    assert args[args.index("--recheck-limit") + 1] == "20"
+    assert args[args.index("--recheck-limit") + 1] == "60"
 
 
 def test_special_session_has_its_own_dated_search_through_follow_up():
@@ -761,3 +761,46 @@ def test_health_reads_completed_review_even_if_state_copy_is_absent(
         )
         report = runner.health(db, now=NOW + timedelta(seconds=2))[0]
         assert report["running"] and report["finding"] == evidence
+
+
+def test_late_rechecks_cannot_starve_payments_or_take_an_owned_lane(
+    sessions, monkeypatch
+):
+    money = "campaign-money"
+    checks = runner.CHECK_JOB
+    definitions = {n: runner.jobs(NOW)[n] for n in (money, checks, "notices")}
+    monkeypatch.setattr(runner, "jobs", lambda *a: definitions)
+    monkeypatch.setattr(runner, "_money_checks_owed", lambda db: True)
+    with sessions() as db:
+        payment = SourceRefreshState(name=money, next_due_at=NOW - timedelta(hours=22))
+        db.add_all(
+            [
+                payment,
+                SourceRefreshState(name=checks, next_due_at=NOW - timedelta(hours=36)),
+            ]
+        )
+        db.commit()
+        assert set(runner.due_names(db, now=NOW)) == {money, "notices"}
+        pending = SourceRefreshState(
+            name=f"dispatch:{money}",
+            last_status="dispatched",
+            last_dispatched_at=NOW,
+            next_due_at=NOW + timedelta(minutes=30),
+        )
+        db.add(pending)
+        db.commit()
+        assert money in runner.due_names(db, now=NOW)
+        later = NOW + timedelta(minutes=10)
+        assert checks in runner.due_names(db, now=later)
+        assert money in runner.due_names(db, now=later, requested=money)
+        assert money in runner.due_names(db, now=pending.next_due_at)
+        assert payment.failures == 0 and payment.last_started_at is None
+        payment.next_due_at = NOW + timedelta(hours=6)
+        payment.last_status = "failed"
+        payment.failures = 1
+        db.commit()
+        assert checks in runner.due_names(db, now=NOW)
+        assert runner.claim_job(db, definitions[checks], now=NOW)
+        payment.next_due_at = NOW
+        db.commit()
+        assert runner.due_names(db, now=NOW) == ["notices"]

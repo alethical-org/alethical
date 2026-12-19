@@ -103,8 +103,9 @@ jobs:
         job: >-
           ${{ fromJSON(needs.plan.result == 'skipped' && format('[{0}]', toJSON(inputs.job)) ||
               needs.plan.outputs.jobs || '[]') }}
+    # Independent setup can recover a stuck runner. SQL leases serialize writes.
     concurrency:
-      group: ${{ matrix.job == 'fcc' && 'production-fcc-political-files' || format('source-record-{0}', matrix.job) }}
+      group: ${{ matrix.job == 'fcc' && 'production-fcc-political-files' || format('source-record-{0}-{1}', matrix.job, github.run_id) }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     environment: production-keys
@@ -135,15 +136,20 @@ jobs:
       COLLECTION_RUN_SUMMARY: collection-run-summary.jsonl
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
       - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        timeout-minutes: 5
         with:
           version: 0.12.5
           enable-cache: true
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        timeout-minutes: 5
         with:
           python-version-file: .python-version
       - run: uv sync --frozen
+        timeout-minutes: 5
       - name: Check that the App's source job is still due
+        timeout-minutes: 5
         if: needs.plan.result == 'skipped'
         id: direct-due
         env:
@@ -162,6 +168,7 @@ jobs:
             echo 'The requested source job is no longer due.'
           fi
       - if: needs.plan.result != 'skipped' || steps.direct-due.outputs.due == 'true'
+        timeout-minutes: 5
         env:
           SOURCE_JOB: ${{ matrix.job }}
         run: bash scripts/install_source_document_tools.sh "$SOURCE_JOB"

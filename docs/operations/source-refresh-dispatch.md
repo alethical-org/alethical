@@ -21,6 +21,12 @@ the next free turn. This does not move the source deadline or take a busy lane.
 A missing or different run ID, a rerun, an active dispatch claim or a worker
 that never reports back leaves the original wait in place.
 
+**Campaign payments.** When both jobs are due, the download goes first.
+If its worker has yet to start after 5 minutes, comparisons can use the
+remaining dispatch wait. A late download worker can still claim a free
+lane. Active writers and retry deadlines stay protected. See
+[campaign payments](public-record-refresh-status.md#campaign-payments).
+
 **Notices and disclosure statements.** Each scan has its own writer.
 An empty statement catalogue still gets checked for notice amendments.
 The worker can wait up to 60 seconds for a shared write without repeating
@@ -30,7 +36,12 @@ the stored version again before saving. A conflicting change keeps the
 newer copy and leaves another check due. A missing PDF still prevents a
 full statement check from being recorded.
 
-**Worker setup.** Checks such as notices and campaign reports use the
+**Worker setup.** Each collection setup step has 5 minutes. A setup failure
+leaves the source due, so the next dispatch can try again after the usual wait.
+Separate runs can prepare in parallel. Only the worker that takes the source
+and shared lane locks can collect. FCC keeps its shared GitHub queue too.
+
+Checks such as notices and campaign reports use the
 project libraries directly. Bill, vote, roster and election results checks
 use Ubuntu’s PDF tools. FCC collection also uses text recognition. Both
 workflows use [the same installer](../../scripts/install_source_document_tools.sh)

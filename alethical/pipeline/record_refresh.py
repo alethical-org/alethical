@@ -244,14 +244,14 @@ def jobs(now: datetime | None = None) -> dict[str, RefreshJob]:
                 # Let retained reports use spare time without asking the
                 # Board for more documents per turn.
                 "--recheck-limit",
-                "20",
+                "60",
                 "--recheck-seconds",
                 "120",
                 "--recheck-requests",
                 "10",
             ),
             "https://cfb.mn.gov/",
-            "Finish at most 20 exact committee-year checks with saved progress",
+            "Finish at most 60 exact committee-year checks with saved progress",
             lane="campaign",
         )
     )
@@ -832,6 +832,25 @@ def due_names(
         and definitions[requested].lane == "legislative"
     ):
         return [requested] if requested in ready else []
+
+    # The comparisons depend on the downloaded payments. An older comparison
+    # that never gets a runner must not suppress the download indefinitely.
+    # If setup stalls, use the rest of its dispatch cooldown for comparisons.
+    # A late payment worker still competes for the same exclusive lane.
+    money = "campaign-money"
+    if money in ready and CHECK_JOB in ready:
+        dispatch = states.get(f"dispatch:{money}")
+        source = states[money]
+        sent = dispatch.last_dispatched_at if dispatch else None
+        waiting = (
+            dispatch is not None
+            and dispatch.last_status == "dispatched"
+            and sent is not None
+            and sent >= _next_due_at(source, definitions[money])
+            and (source.last_started_at is None or source.last_started_at < sent)
+            and sent + timedelta(minutes=5) <= now < dispatch.next_due_at
+        )
+        ready.remove(money if waiting and requested != money else CHECK_JOB)
 
     def urgency(name):
         job = definitions[name]
