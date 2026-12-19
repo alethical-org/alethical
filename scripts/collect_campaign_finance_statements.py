@@ -159,7 +159,7 @@ def _collect(args, engine, summary: dict | None = None) -> int:
             dry_run=args.dry_run,
             cache=notices.PdfCache(args.pdf_cache),
             refresh_existing=args.refresh_existing,
-            completion_check=lambda: reference.still_current(db),
+            completion_check=lambda: reference.statement_catalogues_current(db),
         )
     print(
         f"catalogues read: {report.catalogues_read} of {len(wanted)}; statements listed: "
