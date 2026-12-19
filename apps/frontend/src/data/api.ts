@@ -2078,6 +2078,7 @@ export async function listBillsFromApi(
   session?: string,
   filters: BillListFilters = {},
   pagination: ListPagination = {},
+  signal?: AbortSignal,
 ): Promise<PaginatedResult<Bill & { sponsorNames: string[] }>> {
   const limit = pagination.limit ?? 20;
   const offset = pagination.offset ?? 0;
@@ -2112,6 +2113,7 @@ export async function listBillsFromApi(
 
   const response = await publicApiRequest<PageResponse<ApiBillListItemPayload>>(
     `/bills?${params.toString()}`,
+    signal,
   );
 
   return {

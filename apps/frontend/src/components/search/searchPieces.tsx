@@ -955,6 +955,7 @@ export type SortOption = {
 export function SortControl({
   onTriggerPointerDown,
   fitViewport = false,
+  showAppliedOrder = true,
   options,
   value,
   onSelect,
@@ -963,6 +964,8 @@ export function SortControl({
 }: {
   onTriggerPointerDown?: () => void;
   fitViewport?: boolean;
+  /** The current selection has not sorted a list of retained results. */
+  showAppliedOrder?: boolean;
   options: SortOption[];
   value: string;
   onSelect: (key: string) => void;
@@ -1009,7 +1012,7 @@ export function SortControl({
             (hovered || open) && { color: t.colors.purple.base },
           ]}
         >
-          Sorted by {(current?.label ?? '').toLowerCase()}
+          {showAppliedOrder ? `Sorted by ${(current?.label ?? '').toLowerCase()}` : 'Sort'}
         </Text>
         <ChevronDown size={13} color="#6f756f" strokeWidth={2.2} />
       </Pressable>

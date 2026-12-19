@@ -212,7 +212,7 @@ export function useBills(
       pagination.limit ?? 20,
       pagination.offset ?? 0,
     ],
-    queryFn: () => listBillsFromApi(query, session, filters, pagination),
+    queryFn: ({ signal }) => listBillsFromApi(query, session, filters, pagination, signal),
     placeholderData: keepPreviousData,
     enabled: options.enabled ?? true,
     retry: false,
@@ -922,7 +922,7 @@ export function usePrefetchBills() {
         pagination.limit ?? 20,
         pagination.offset ?? 0,
       ],
-      queryFn: () => listBillsFromApi(query, session, filters, pagination),
+      queryFn: ({ signal }) => listBillsFromApi(query, session, filters, pagination, signal),
       retry: false,
     });
 }

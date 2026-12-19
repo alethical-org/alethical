@@ -113,15 +113,14 @@ export async function apiGet<T>(
 ): Promise<ReadAnswer<T>> {
   const route = path.replace(/^\/+/, '');
   for (let attempt = 0; ; attempt += 1) {
-    if (signal?.aborted) return { state: 'failed' };
-    const response = await slot(async () => {
+    const result = await slot<ReadAnswer<T> | { state: 'retry'; delay: number }>(async () => {
       const timeout =
         typeof AbortSignal.timeout === 'function'
           ? AbortSignal.timeout(requestTimeoutMs(route))
           : undefined;
       const signals = [signal, timeout].filter(Boolean) as AbortSignal[];
       try {
-        return await fetcher(`${apiBaseUrl}/api/v1/${route}`, {
+        const response = await fetcher(`${apiBaseUrl}/api/v1/${route}`, {
           // Only Alethical.AI's own routes and the Alethical admin routes need the
           // account; a public read carries no token, so it stays cacheable and never
           // depends on sign-in.
@@ -134,46 +133,42 @@ export async function apiGet<T>(
               ? AbortSignal.any(signals)
               : signals[0],
         });
+        const retryAfter = response.headers.get('Retry-After');
+        // The server holds its admission place while sending the body. Keep
+        // the client place until the body has been read or discarded too.
+        if (response.status === 409) {
+          const problem = await response.json();
+          return problem?.type === 'https://api.alethical.com/problems/records-changed'
+            ? { state: 'failed', changed: true }
+            : { state: 'failed' };
+        }
+        if (!response.ok) {
+          await response.body?.cancel().catch(() => {});
+          if (response.status === 503 && retryAfter !== null) {
+            if (attempt >= BUSY_RETRIES) return { state: 'failed', busy: true };
+            const seconds = Number(retryAfter);
+            return {
+              state: 'retry',
+              delay: (Number.isFinite(seconds) && seconds > 0 ? seconds : 1) * 1000,
+            };
+          }
+          if (response.status === 401 || response.status === 403)
+            return { state: 'failed', accessDenied: true };
+          return response.status === 404 ? { state: 'not-found' } : { state: 'failed' };
+        }
+        const body = (await response.json()) as { data?: T; page?: PageInfo | null };
+        if (body === null || typeof body !== 'object') return { state: 'failed' };
+        if (unwrapped) return { state: 'ok', data: body as T };
+        if (!('data' in body)) return { state: 'failed' };
+        return { state: 'ok', data: body.data as T, page: body.page ?? null };
       } catch {
-        return null;
+        return { state: 'failed' };
       }
     }, signal);
-    if (response === null) return { state: 'failed' };
-    // Only the server's own "busy" answer says when to come back; any other
-    // failure is shown at once with Try again.
-    const retryAfter = response.headers.get('Retry-After');
-    if (response.status === 503 && retryAfter !== null && attempt < BUSY_RETRIES) {
-      const seconds = Number(retryAfter);
-      await pause((Number.isFinite(seconds) && seconds > 0 ? seconds : 1) * 1000, signal);
-      continue;
-    }
-    if (response.status === 503 && retryAfter !== null) return { state: 'failed', busy: true };
-    if (response.status === 401 || response.status === 403)
-      return { state: 'failed', accessDenied: true };
-    if (response.status === 409) {
-      try {
-        const problem = await response.json();
-        if (problem?.type === 'https://api.alethical.com/problems/records-changed')
-          return { state: 'failed', changed: true };
-      } catch {
-        /* An unreadable conflict remains an ordinary failed read. */
-      }
-      return { state: 'failed' };
-    }
-    if (response.status === 404) return { state: 'not-found' };
-    if (!response.ok) return { state: 'failed' };
-    try {
-      const body = (await response.json()) as {
-        data?: T;
-        page?: PageInfo | null;
-      };
-      if (body === null || typeof body !== 'object') return { state: 'failed' };
-      if (unwrapped) return { state: 'ok', data: body as T };
-      if (!('data' in body)) return { state: 'failed' };
-      return { state: 'ok', data: body.data as T, page: body.page ?? null };
-    } catch {
-      return { state: 'failed' };
-    }
+    if (!result) return { state: 'failed' };
+    if (result.state !== 'retry') return result;
+    // Leave the slot available to other reads while the server asks us to wait.
+    await pause(result.delay, signal);
   }
 }
 

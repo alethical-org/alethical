@@ -4987,55 +4987,65 @@ def bill_detail_stmt(
     user_id: Optional[uuid.UUID] = None,
     load_votes: bool = True,
 ):
-    """Load one bill detail page without per-row lazy loads.
+    """Full record used by the query validation and sample-data scripts."""
+    stmt = (
+        bill_page_stmt(
+            include_all_sponsors=True, include_summary=False, user_id=user_id
+        )
+        .where(Bill.id == bill_id)
+        .options(selectinload(Bill.enrichments))
+    )
+    if load_votes:
+        stmt = stmt.options(
+            selectinload(Bill.vote_events)
+            .selectinload(VoteEvent.records)
+            .selectinload(VoteRecord.legislator)
+        )
+    return stmt
 
-    ``load_votes`` controls whether the roll-call tree
-    (``vote_events -> records -> legislator``) is eager-loaded. The default
-    includes it for callers requesting the full tree. The detail payload never reads
-    ``vote_events``, so it passes ``load_votes=False`` to drop three
-    cross-region round trips it doesn't need.
-    """
+
+def bill_page_stmt(
+    *,
+    include_all_sponsors: bool,
+    include_summary: bool,
+    user_id: Optional[uuid.UUID] = None,
+):
+    """Load the relationships the detail response draws, on the bill lookup itself."""
+    authors = Bill.sponsorships if include_all_sponsors else Bill.chief_sponsorships
     options = [
         selectinload(Bill.versions),
-        selectinload(Bill.sponsorships)
+        selectinload(authors)
         .joinedload(Sponsorship.legislator)
         .selectinload(Legislator.service_periods)
-        .joinedload(LegislatorServicePeriod.chamber),
-        selectinload(Bill.sponsorships)
-        .joinedload(Sponsorship.legislator)
-        .selectinload(Legislator.service_periods)
-        .joinedload(LegislatorServicePeriod.district),
-        selectinload(Bill.chief_sponsorships)
-        .joinedload(Sponsorship.legislator)
-        .selectinload(Legislator.service_periods)
-        .joinedload(LegislatorServicePeriod.chamber),
-        selectinload(Bill.chief_sponsorships)
-        .joinedload(Sponsorship.legislator)
-        .selectinload(Legislator.service_periods)
-        .joinedload(LegislatorServicePeriod.district),
+        .options(
+            joinedload(LegislatorServicePeriod.chamber),
+            joinedload(LegislatorServicePeriod.district),
+        ),
         selectinload(Bill.actions),
         # Companion bill (+ its actions) so the detail payload can serve the
         # companion's code/status without a lazy load; status_key derives from
         # the companion's actions (#293).
         selectinload(Bill.companion_bill).selectinload(Bill.actions),
-        selectinload(Bill.enrichments),
         # The bill's own session, so the page can name the session it belongs to
         # instead of assuming the current one — a special-session bill belongs to a
         # different session than the biennium (#746). A joined FK read, so no extra
         # round trip.
         joinedload(Bill.session),
     ]
-    if load_votes:
+    if include_summary:
         options.append(
-            selectinload(Bill.vote_events)
-            .selectinload(VoteEvent.records)
-            .selectinload(VoteRecord.legislator)
+            selectinload(
+                Bill.enrichments.and_(
+                    AIEnrichment.enrichment_type == EnrichmentType.bill_summary,
+                    AIEnrichment.is_current.is_(True),
+                )
+            )
         )
     if user_id is not None:
         options.append(
             selectinload(Bill.tracked_by.and_(TrackedBill.user_id == user_id))
         )
-    return select(Bill).where(Bill.id == bill_id).options(*options)
+    return select(Bill).options(*options)
 
 
 def current_bill_summary_enrichment_bill_ids():

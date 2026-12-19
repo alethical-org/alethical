@@ -2579,3 +2579,26 @@ Completed lookup service calls at or above 3 seconds log the elapsed millisecond
 for the grouped search, combining the matching records, and both steps together.
 The timer starts after access is granted and stops before response rendering.
 The log includes no search text or record or account identifiers.
+
+## Bill pages, lobbyist donations and vendor searches
+
+- A bill detail request loads the relationships it needs during the original lookup.
+  When all sponsors are requested, the chief authors come from that same list in filed
+  order. This saves 3 database trips for the bill, sponsors and service periods. The
+  summary read takes only the current bill summary. The validation scripts still read
+  full records with votes.
+- Group lobbyist contributions by registration, filing year and recipient before
+  matching the roster. On the December 18, 2026 copy the old plan discarded 67,993
+  unrelated rows. The new plan used the lobbyist index and touched 19,594 database
+  buffers instead of 64,291. In 6 paired read-only checks, all 1,701 entries, order,
+  amounts, coverage and metadata matched. The median service read went from 429 to
+  261 ms across those checks, including network time from the test machine. This
+  measures that sample, not the time to display a page. Keep snapshot completeness,
+  receipt dates, filing comparisons and donor proofs intact.
+- In Alethical.AI, Payments and Paying committees let the payment read choose the
+  latest filing year by default. Loading the list of available years must not start
+  a second payment read. Explicit year selections still go to the server. A result
+  for another year must never appear under the chosen year.
+- The limit of 4 simultaneous Alethical.AI reads covers the response body. A busy
+  server’s retry delay releases the spot. Failed or incomplete record searches keep
+  the last usable results labelled with their original query and offer a retry.

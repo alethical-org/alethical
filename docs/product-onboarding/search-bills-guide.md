@@ -161,12 +161,13 @@ exception and only responds to a normal click.
 
 ## When the list cannot be loaded
 
-If the bill list itself cannot be read, the page keeps its heading, its search box and all
-its filters, and one line replaces the results: "We couldn't load bills right now. Please
-try again in a moment." You can retype your search or reload from there, because nothing
-you were using is taken away.
+A failed first read shows **Couldn’t load bills** with **Try again**. Your search and
+filters stay in place. If bills are already on screen, **Couldn’t update bills** keeps
+them there. When those bills belong to an earlier search, the page labels them as
+previous results and pauses paging until the new results arrive. If you’re offline,
+the page waits for your connection and tries again when you reconnect.
 
-The message sits exactly where the first result card would have been, and the page keeps
+The first-load message sits exactly where the first result card would have been, and the page keeps
 the same height it had a moment earlier, so the footer does not jump up the screen
 ([#2011](https://github.com/alethical-org/alethical/issues/2011)).
 
@@ -195,7 +196,7 @@ the list has nothing to show. With no search or filter on, it says **"No 2027–
 yet"**, adds that new bills show here as soon as we collect them, and offers a **"See
 2025–26 bills"** button that switches the session to the 2025–26 regular session. The
 first 2027 bill we collect replaces the message. If the list cannot be read at all, the
-page says **"Couldn’t load bills right now"** instead, so a failed load never reads as
+page says **"Couldn’t load bills"** instead, so a failed load never reads as
 an empty Legislature.
 
 A bill address with no year, such as `/bills/SF2483`, opens that number in the current

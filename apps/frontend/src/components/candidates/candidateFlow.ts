@@ -182,7 +182,9 @@ export function createCandidateFlow(services: CandidateSearchServices) {
       }
     },
     retry: () =>
-      state.requested && lastElection ? search(state.requested, lastElection) : Promise.resolve(),
+      state.status === 'error' && state.draftAddress.trim() && state.requested && lastElection
+        ? search(state.requested, lastElection)
+        : Promise.resolve(),
     clear,
     dispose() {
       disposed = true;

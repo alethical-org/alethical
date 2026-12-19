@@ -489,6 +489,41 @@ it('selects the address once, keeps opening quiet, and clears without erasing re
   expect(host.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe(result().matchedAddress);
 });
 
+it('keeps a failed address notice after clearing without offering to retry a different address', async () => {
+  const lookup = vi
+    .fn<CandidateSearchServices['lookup']>()
+    .mockResolvedValueOnce(result())
+    .mockRejectedValueOnce(new Error('source unavailable'))
+    .mockResolvedValueOnce({ ...result(), matchedAddress: '300 Example Street' });
+  const service = services(lookup);
+  await act(async () =>
+    root.render(
+      <CandidateSearchContent
+        services={service}
+        initialAddress="100 Example Street"
+        onOpenProfile={() => {}}
+      />,
+    ),
+  );
+  await flush();
+  click(button('Change address'));
+  type('200 Example Street');
+  click(button('Find'));
+  await flush();
+  expect(host.textContent).toContain('Couldn’t update the results');
+  expect(button('Try again')).toBeTruthy();
+  click(host.querySelector<HTMLButtonElement>('button[aria-label="Clear address"]')!);
+  expect(host.textContent).toContain('Couldn’t update the results');
+  expect(button('Try again')).toBeUndefined();
+  expect(host.querySelector('a[href="/candidates/general-a"]')).toBeTruthy();
+  expect(lookup).toHaveBeenCalledTimes(2);
+  type('300 Example Street');
+  click(button('Find'));
+  await flush();
+  expect(lookup.mock.calls[2][0].address).toBe('300 Example Street');
+  expect(host.textContent).toContain('300 Example Street');
+});
+
 it.each(['Cancel', 'Escape', 'Escape on Cancel', 'Escape on Find'])(
   'cancels a pending edited address with %s and ignores its late response',
   async (action) => {

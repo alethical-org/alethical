@@ -51,6 +51,100 @@ const controls = {
     { key: 'printing', label: 'Printing' },
   ],
 };
+
+it.each([
+  ['payments', 'records'],
+  ['paying-committees', 'payers'],
+])('loads the latest %s only once while the filter options arrive', async (tab, group) => {
+  const urls = watch((url) =>
+    url.pathname.endsWith('/vendor-services')
+      ? controls
+      : { state: 'reported', year: 2026, rows: [], amount: '200', records: 2 },
+  );
+  await act(async () => {
+    navigate('/research/vendors?tab=' + tab);
+    root.render(<VendorJourney tab={tab} />);
+  });
+  await flush();
+
+  const paymentReads = urls
+    .filter((url) => url.startsWith('/api/v1/finance/investigations/vendor-payments?'))
+    .map((url) => new URL(url, location.href));
+  expect(paymentReads).toHaveLength(1);
+  expect(paymentReads[0].searchParams.get('group')).toBe(group);
+  expect(paymentReads[0].searchParams.has('year')).toBe(false);
+  expect(host.textContent).toContain('2 filed payments in 2026');
+});
+
+it('does not show a ranking for a different year under the selected year', async () => {
+  watch((url) =>
+    url.pathname.endsWith('/vendor-services')
+      ? controls
+      : {
+          state: 'reported',
+          year: 2026,
+          years: [2026, 2025],
+          scope_amount: '500',
+          rows: [{ name: 'Wrong year printer', amount: '500', records: 1, payers: 1 }],
+        },
+  );
+  await act(async () => {
+    navigate('/research/vendors?tab=who-received-the-money&rankYear=2025');
+    root.render(<VendorJourney tab="who-received-the-money" />);
+  });
+  await flush();
+
+  expect(host.textContent).not.toContain('Wrong year printer');
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Couldn’t load payees');
+});
+
+it('does not show vendor payments from a different year under the selected year', async () => {
+  watch((url) =>
+    url.pathname.endsWith('/vendor-services')
+      ? controls
+      : {
+          state: 'reported',
+          year: 2026,
+          records: 2,
+          amount: '500',
+          rows: [{ number: 4, year: 2026, payee: 'Wrong year printer', amount: '500' }],
+        },
+  );
+  await act(async () => {
+    navigate('/research/vendors?tab=payments&year=2025');
+    root.render(<VendorJourney tab="payments" />);
+  });
+  await flush();
+
+  expect(host.textContent).not.toContain('Wrong year printer');
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+    'Couldn’t load filed payments',
+  );
+});
+
+it.each([
+  ['missing route', 404, null],
+  ['missing rows', 200, { state: 'reported', year: 2025, amount: '100', records: 1 }],
+])('allows retry from the vendor payments list with a %s', async (_label, status, data) => {
+  const fetcher = vi.fn(async (input: string) => {
+    if (new URL(input).pathname.endsWith('/vendor-services'))
+      return Response.json({ data: controls });
+    return Response.json({ data }, { status });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  await act(async () => {
+    navigate('/research/vendors?tab=payments&year=2025');
+    root.render(<VendorJourney tab="payments" />);
+  });
+  await flush();
+
+  const alert = host.querySelector('[role="alert"]');
+  expect(alert).not.toBeNull();
+  expect(alert?.textContent).toContain('Couldn’t load filed payments');
+  await act(async () => alert!.querySelector('button')!.click());
+  expect(fetcher.mock.calls.filter(([url]) => url.includes('/vendor-payments?'))).toHaveLength(2);
+});
+
 it('shows the filing period, payments and sources behind each confirmed vendor total', async () => {
   const urls = watch((url) =>
     url.pathname.endsWith('/vendor-services')

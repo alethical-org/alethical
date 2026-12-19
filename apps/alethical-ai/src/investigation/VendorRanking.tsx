@@ -78,10 +78,15 @@ export function VendorRanking() {
       offset,
       version: state.rankVersion,
     }),
-    { sharePending: true },
+    {
+      sharePending: true,
+      acceptData: (data) =>
+        Array.isArray(data?.rows) &&
+        Array.isArray(data?.years) &&
+        (allYears ? data.year === null : !year || data.year === Number(year)),
+    },
   );
-  const wrongYear = Boolean(allYears && r.data && r.data.year !== null);
-  const d = wrongYear ? null : r.data;
+  const d = r.data;
   const resetFiling = { afil: '', apage: '', aversion: '', asort: '' };
   return (
     <section className="vj-ranking" aria-label="Vendor ranking">
@@ -204,7 +209,7 @@ export function VendorRanking() {
       </form>
       <DirectorySaveSearch title="Vendors" terms={state.rankQ} />
       {r.loading && <p role="status">Loading payees…</p>}
-      {(r.failed || wrongYear) && (
+      {(r.failed || r.notFound) && (
         <p role="alert">
           Couldn’t load payees{' '}
           <button onClick={() => (r.changed ? change({}) : r.retry())}>

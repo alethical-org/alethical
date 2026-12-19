@@ -124,10 +124,14 @@ function VendorRows({
       limit: 25,
       ...page,
     }),
-    { sharePending: true },
+    {
+      sharePending: true,
+      acceptData: (data) =>
+        Array.isArray(data?.rows) &&
+        (settings.all_years ? data.year === null : !settings.year || data.year === settings.year),
+    },
   );
-  const wrongYear = Boolean(settings.all_years && read.data && read.data.year !== null);
-  const d = wrongYear ? null : read.data;
+  const d = read.data;
   const key = JSON.stringify([group, settings, d?.research_version]);
   const picks = useReportPicks(key);
   const selected = picks.rows;
@@ -145,7 +149,7 @@ function VendorRows({
     <section className="inv-card vj-panel" aria-label={heading}>
       <h2>{heading}</h2>
       {read.loading && <p role="status">Loading filed payments…</p>}
-      {(read.failed || wrongYear) && (
+      {(read.failed || read.notFound) && (
         <p role="alert">
           Couldn’t load filed payments{' '}
           <button onClick={() => (read.changed ? go({ offset: 0, version: '' }) : read.retry())}>
@@ -262,9 +266,7 @@ function VendorRows({
                   <KeepFindings
                     onSaved={mode.onSaved}
                     context={{
-                      question: [heading, settings.vendor, settings.year]
-                        .filter(Boolean)
-                        .join(' · '),
+                      question: [heading, settings.vendor, d.year].filter(Boolean).join(' · '),
                       scope: {
                         kind: 'research',
                         topic: 'vendors',
@@ -654,7 +656,8 @@ export function VendorJourney({ tab }: { tab: string }) {
   );
   const exactRows = tab === 'payments' && s.view === 'rows' && Boolean(s.vendor);
   const allYears = s.all_years === 'true' && !s.year && !s.rankYear;
-  const year = allYears ? undefined : Number(s.rankYear || s.year) || controls.data?.years[0],
+  const chosenYear = Number(s.rankYear || s.year) || undefined;
+  const year = allYears ? undefined : (chosenYear ?? controls.data?.years[0]),
     settings = {
       year,
       category: s.category,
@@ -695,6 +698,9 @@ export function VendorJourney({ tab }: { tab: string }) {
     );
   const list =
     tab === 'payments' || tab === 'paying-committees' || tab === 'vendor-spending-by-committee';
+  // The payments API resolves its latest filing year itself. A filter-options
+  // response must never restart the same list with that year made explicit.
+  const paymentSettings = { ...settings, year: chosenYear, q: s.q, vendor: s.vendor || undefined };
   return (
     <div className={list ? 'vj' : 'vj vj-overview'}>
       <form
@@ -785,7 +791,7 @@ export function VendorJourney({ tab }: { tab: string }) {
       )}
       {list ? (
         <VendorRows
-          key={JSON.stringify([settings, s.q, s.vendor, tab])}
+          key={JSON.stringify([paymentSettings, tab])}
           group={tab === 'payments' ? 'records' : 'payers'}
           heading={
             tab === 'payments'
@@ -794,7 +800,7 @@ export function VendorJourney({ tab }: { tab: string }) {
                 : 'Payments'
               : 'Paying committees'
           }
-          settings={{ ...settings, q: s.q, vendor: s.vendor || undefined }}
+          settings={paymentSettings}
         />
       ) : (
         <>
