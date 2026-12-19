@@ -18,6 +18,20 @@ For [changes between reads](https://github.com/alethical-org/alethical/issues/32
 4. Replace a filed report without changing either the count or the dates. The next page must ask for a fresh list. Confirm the newly selected edition opens and the filters survive.
 5. Correct an activity entry after the first page. Try Next and Previous separately, then lose the connection during reload. Check that the old entries stay hidden until a fresh read succeeds.
 
+### Common searches and filing versions
+
+- Start Current Legislators with either roster response delayed. Let the new term take
+  effect between reads. Only confirmed rows may appear. Try again after a failed check.
+- Compare the full ordered bill IDs before and after ranking changes. Check exact words,
+  partial words, misspellings and phrases. A first page with no matches needs only
+  one search. A later empty page must still give the full count.
+- Compare the selected report, All years and account cards with a Board viewer total
+  from before an amendment. Keep the amount and its period without claiming that the
+  amendment is included. Try an old link after replacement of the report list.
+- In [Recent activity](https://alethical.ai/research/bills?tab=activity), filter February 24,
+  2025 by Jobs and Economic Development in the Senate. Check [SF 1832](https://www.revisor.mn.gov/bills/94/2025/0/SF/1832/)
+  appears once as introduced with the initial referral. Keep later actions separate.
+
 ### Additional checks
 
 - At 320, 360, 375 and 390 pixels on the public site, read the entire search hint on Bills and all 3 legislator lists. Check the last digit of each chamber count and select Senate. Enlarge the text and type, then clear. Hints and filters can wrap, and the field keeps its height. A page can hide part of a control even when the page itself fits.

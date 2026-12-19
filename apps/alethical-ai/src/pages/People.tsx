@@ -98,6 +98,7 @@ export interface PersonDirectoryRow {
 }
 export interface PeoplePage {
   version?: string;
+  roster_status?: 'scheduled' | 'pending' | 'promoted';
   state: string;
   rows: PersonDirectoryRow[];
   total: number;
@@ -265,12 +266,15 @@ export function People({
     directoryType === 'legislators' && location.searchParams.get('roster') === 'incoming';
   const isLegislatorDirectory = directoryType === 'legislators';
   const [rosterRefresh, setRosterRefresh] = useState(0);
+  function refreshRoster() {
+    setRosterRefresh((revision) => Math.max(revision + 1, Date.now()));
+  }
   useEffect(() => {
     if (!isLegislatorDirectory) return;
     let checkedAt = Date.now();
     const refresh = () => {
       checkedAt = Date.now();
-      setRosterRefresh((revision) => revision + 1);
+      refreshRoster();
     };
     const onReturn = () => {
       if (document.visibilityState === 'visible' && Date.now() - checkedAt >= 5 * 60_000) {
@@ -286,7 +290,7 @@ export function People({
   }, [isLegislatorDirectory]);
   const incoming = useRead<IncomingLegislatorRoster | null>(
     isLegislatorDirectory ? apiPath(['legislator-rosters', 'incoming']) : null,
-    { acceptData: readableIncomingRoster, revision: rosterRefresh },
+    { acceptData: readableIncomingRoster, revision: rosterRefresh, keepPrevious: true },
   );
   const type = directoryType || (TYPES.some((t) => t.value === state.type) ? state.type : 'all');
   const page = Math.max(1, Math.trunc(Number(state.page) || 1)),
@@ -311,11 +315,21 @@ export function People({
       : SERVICE.some((s) => s.value === state.service)
         ? state.service
         : '';
-  const rosterPending = incoming.data?.status === 'pending';
-  const rosterBlocked =
-    directoryType === 'legislators' &&
-    service === 'current' &&
-    (rosterPending || incoming.pending || incoming.loading || incoming.failed || incoming.notFound);
+  const currentRoster = isLegislatorDirectory && service === 'current' && !incomingSelected;
+  const rosterChecking = incoming.loading || incoming.pending || incoming.updating;
+  const rosterCheckFailed = incoming.failed || incoming.notFound;
+  const incomingPending = incoming.data?.status === 'pending';
+  const [lastCheckBlocked, setLastCheckBlocked] = useState(false);
+  const [orderedRead, setOrderedRead] = useState(false);
+  useEffect(() => {
+    if (isLegislatorDirectory && !rosterChecking) {
+      setLastCheckBlocked(rosterCheckFailed || incomingPending);
+    }
+  }, [isLegislatorDirectory, rosterChecking, rosterCheckFailed, incomingPending]);
+  const canReadCurrent =
+    !rosterCheckFailed &&
+    !incomingPending &&
+    !(rosterChecking && (lastCheckBlocked || orderedRead));
   const scope = state.scope === 'past' ? 'past' : 'all';
   const year =
     /^\d{4}$/.test(state.year) && Number(state.year) >= 1900 && Number(state.year) <= 2200
@@ -330,7 +344,7 @@ export function People({
   const chamber =
     type === 'legislators' && ['house', 'senate'].includes(state.chamber) ? state.chamber : '';
   const read = useVersionedRead<PeoplePage>(
-    incomingSelected || rosterBlocked
+    incomingSelected || (currentRoster && !canReadCurrent)
       ? null
       : apiPath(['finance', 'people'], {
           q: query,
@@ -348,16 +362,43 @@ export function People({
           sort,
           limit: PAGE_SIZE,
           offset: (page - 1) * PAGE_SIZE,
+          verify_roster: currentRoster || undefined,
         }),
-    { page, onRestart: () => setState({ page: '1' }), refresh: rosterRefresh },
+    {
+      page,
+      onRestart: () => setState({ page: '1' }),
+      refresh: 2 * rosterRefresh + Number(orderedRead),
+    },
   );
+  const confirmedPromotion = !rosterChecking && !rosterCheckFailed && incoming.data === null;
+  const phase = read.data?.roster_status;
+  const rosterPending =
+    incomingPending || (currentRoster && !confirmedPromotion && phase === 'pending');
+  const rosterBlocked = currentRoster && (rosterChecking || rosterCheckFailed || rosterPending);
+  const prePromotionRows =
+    currentRoster && confirmedPromotion && (phase === 'scheduled' || phase === 'pending');
+  const legacyRows = currentRoster && Boolean(read.data) && phase === undefined;
+  // A verified promotion can overtake a scheduled list read. Read in order
+  // after that, and when the older API supplies no phase to compare.
+  const needsOrderedRead =
+    !rosterBlocked &&
+    !orderedRead &&
+    !read.updating &&
+    !read.failed &&
+    (prePromotionRows || legacyRows);
+  useEffect(() => {
+    if (needsOrderedRead) setOrderedRead(true);
+  }, [needsOrderedRead]);
+  const waitingForCurrent =
+    needsOrderedRead || (read.updating && (prePromotionRows || (orderedRead && legacyRows)));
+  const outdatedRoster = prePromotionRows && !waitingForCurrent;
   // Keep previous matches for the same roster while a search updates, never
   // under another service heading (e.g. Serving rows under Past).
   const shownParams = new URLSearchParams(read.dataPath?.split('?')[1]);
   const sameRoster =
     directoryType !== 'legislators' ||
     (shownParams.get('type') === 'legislators' && (shownParams.get('service') ?? '') === service);
-  const data = sameRoster ? read.data : null,
+  const data = sameRoster && !waitingForCurrent && !outdatedRoster ? read.data : null,
     rows = data?.rows ?? [],
     pages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
   const shownPage = data ? Math.floor(data.offset / PAGE_SIZE) + 1 : page;
@@ -408,11 +449,8 @@ export function People({
       >
         Current Legislators
       </Link>
-      {(incoming.data ||
-        incomingSelected ||
-        incoming.loading ||
-        incoming.failed ||
-        incoming.notFound) && (
+      {(incomingSelected ||
+        (phase !== 'promoted' && (incoming.data || rosterChecking || rosterCheckFailed))) && (
         <Link
           to={hrefFor('legislators', {}, { roster: 'incoming', q: rosterQuery })}
           aria-current={incomingSelected ? 'page' : undefined}
@@ -441,10 +479,10 @@ export function People({
           <ResearchAreaHeader topic="bills" active="legislators" query={() => rosterQuery} />
           <h2 className="f-section-title">Legislators</h2>
           {rosterNav}
-          {incoming.loading || incoming.pending ? (
+          {rosterChecking ? (
             <LoadingRows />
           ) : incoming.failed || incoming.notFound ? (
-            <Refused onRetry={incoming.retry} retrying={incoming.pending}>
+            <Refused onRetry={refreshRoster} retrying={rosterChecking}>
               {incomingSelected
                 ? 'Couldn’t load incoming legislators'
                 : 'Couldn’t check the current roster'}
@@ -747,10 +785,10 @@ export function People({
           <button className="f-btn pp-submit">Search</button>
         </form>
         <section ref={list} tabIndex={-1} className="pp-results" aria-label="Results">
-          {(read.loading || (read.updating && !data)) && <LoadingRows />}
+          {(read.loading || waitingForCurrent || (read.updating && !data)) && <LoadingRows />}
           {read.updating && data && <Updating />}
-          {(read.failed || read.notFound) && (
-            <Refused onRetry={read.retry} retrying={read.pending}>
+          {(read.failed || read.notFound || outdatedRoster) && (
+            <Refused onRetry={outdatedRoster ? refreshRoster : read.retry} retrying={read.pending}>
               {read.changed
                 ? RECORDS_CHANGED
                 : `Couldn’t load results. This is a problem on our side.${data ? ' Previous results are shown.' : ''}`}

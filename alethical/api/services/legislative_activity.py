@@ -309,7 +309,26 @@ def _recorded_actions(start: date, end: date):
         action.like("%: %and re-referred to%"),
         and_(action.like("motion to %re-refer%"), action.like("%motion prevailed%")),
     )
-    return (
+    # The Senate can put an initial referral in the next source row. Only pair
+    # consecutive actions dated together in the originating chamber and same XML.
+    bare_introduction = and_(introduction, action == "introduction and first reading")
+    direct_referral = action == "referred to"
+    same_history_and_date = (
+        BillAction.bill_id,
+        BillAction.chamber_id,
+        BillAction.source_artifact_id,
+        recorded_date,
+    )
+    committee_id = cast(BillAction.committee_id, String)
+    committee_name = func.coalesce(BillAction.committee_name, Committee.name)
+    action_text = case(
+        (
+            and_(action.like("% to"), BillAction.committee_name.is_not(None)),
+            func.concat(BillAction.action_text, " ", BillAction.committee_name),
+        ),
+        else_=BillAction.action_text,
+    )
+    recorded = (
         select(
             cast(BillAction.id, String).label("id"),
             recorded_date.label("date"),
@@ -321,18 +340,28 @@ def _recorded_actions(start: date, end: date):
             Bill.bill_key,
             func.concat(Bill.file_type, " ", Bill.file_number).label("bill_number"),
             *_bill_labels(),
-            cast(BillAction.committee_id, String).label("committee_id"),
-            func.coalesce(BillAction.committee_name, Committee.name).label(
-                "committee_name"
-            ),
-            case(
-                (
-                    and_(action.like("% to"), BillAction.committee_name.is_not(None)),
-                    func.concat(BillAction.action_text, " ", BillAction.committee_name),
-                ),
-                else_=BillAction.action_text,
-            ).label("action_text"),
+            committee_id.label("committee_id"),
+            committee_name.label("committee_name"),
+            action_text.label("action_text"),
             SourceArtifact.source_url,
+            BillAction.action_number,
+            bare_introduction.label("bare_introduction"),
+            direct_referral.label("direct_referral"),
+            func.lag(case((bare_introduction, BillAction.action_number)))
+            .over(partition_by=same_history_and_date, order_by=BillAction.action_number)
+            .label("previous_introduction"),
+            func.lead(case((direct_referral, BillAction.action_number)))
+            .over(partition_by=same_history_and_date, order_by=BillAction.action_number)
+            .label("next_referral"),
+            func.lead(committee_id)
+            .over(partition_by=same_history_and_date, order_by=BillAction.action_number)
+            .label("next_committee_id"),
+            func.lead(committee_name)
+            .over(partition_by=same_history_and_date, order_by=BillAction.action_number)
+            .label("next_committee_name"),
+            func.lead(action_text)
+            .over(partition_by=same_history_and_date, order_by=BillAction.action_number)
+            .label("next_action_text"),
         )
         .select_from(BillAction)
         .join(Bill, BillAction.bill_id == Bill.id)
@@ -362,7 +391,37 @@ def _recorded_actions(start: date, end: date):
             ),
             SourceArtifact.source_url.like("https://%"),
         )
+        .subquery()
     )
+    row = recorded.c
+    has_referral = and_(
+        row.bare_introduction, row.next_referral == row.action_number + 1
+    )
+    joined_referral = and_(
+        row.direct_referral, row.previous_introduction == row.action_number - 1
+    )
+    return select(
+        row.id,
+        row.date,
+        row.kind,
+        row.chamber,
+        row.bill_id,
+        row.bill_key,
+        row.bill_number,
+        row.bill_title,
+        row.bill_label,
+        case((has_referral, row.next_committee_id), else_=row.committee_id).label(
+            "committee_id"
+        ),
+        case((has_referral, row.next_committee_name), else_=row.committee_name).label(
+            "committee_name"
+        ),
+        case(
+            (has_referral, func.concat(row.action_text, ". ", row.next_action_text)),
+            else_=row.action_text,
+        ).label("action_text"),
+        row.source_url,
+    ).where(joined_referral.is_not(True))
 
 
 def _published_hearings(records: list[dict]):

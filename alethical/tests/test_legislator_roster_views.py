@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime
 from sqlalchemy import select
 
 from alethical.api.routers import legislator_rosters
+from alethical.api.services import finance_people
 from alethical.api.services.finance_people import directory
 from alethical.db import models as m
 from alethical.pipeline.roster_lrl import SEATS
@@ -74,6 +75,67 @@ def test_preview_reports_pending_after_term_start_until_promotion(
     finance_db.flush()
     after = finance_api.get(f"{BASE}/incoming")
     assert after.json()["data"] is None
+
+
+def test_research_current_roster_reports_its_own_verified_phase(
+    finance_api, finance_db, monkeypatch
+):
+    member = service_member(finance_db, "outgoing-research-member")
+    old_period = member.service_periods[0]
+    old_period.is_current = True
+    old = finance_db.scalar(
+        select(m.LegislativeSession).where(m.LegislativeSession.is_current)
+    )
+    old_period.session = old
+    new = m.LegislativeSession(
+        jurisdiction_id=old.jurisdiction_id,
+        slug="95-2027-regular",
+        name="95th Legislature",
+        session_number=95,
+        session_type=m.SessionType.regular,
+        year_start=2027,
+        year_end=2028,
+        is_current=False,
+    )
+    finance_db.add(new)
+    finance_db.flush()
+    now = datetime(2027, 1, 4, 5, 59, tzinfo=UTC)
+    monkeypatch.setattr(finance_people, "read_time", lambda: now)
+    # A full roster can put this member beyond the first page.
+    params = {
+        "type": "legislators",
+        "service": "current",
+        "verify_roster": "true",
+        "q": member.full_name,
+    }
+    before = finance_api.get("/api/v1/finance/people", params=params).json()["data"]
+    assert before["roster_status"] == "scheduled"
+    assert str(member.id) in {row["id"] for row in before["rows"]}
+
+    now = datetime(2027, 1, 4, 6, tzinfo=UTC)
+    pending = finance_api.get("/api/v1/finance/people", params=params).json()["data"]
+    assert pending["roster_status"] == "pending"
+    assert pending["rows"] == []
+
+    old.is_current = False
+    new.is_current = True
+    member.service_periods.append(
+        m.LegislatorServicePeriod(
+            session_id=new.id,
+            chamber_id=old_period.chamber_id,
+            district_id=old_period.district_id,
+            is_current=True,
+        )
+    )
+    finance_db.flush()
+    after = finance_api.get("/api/v1/finance/people", params=params).json()["data"]
+    assert after["roster_status"] == "promoted"
+    assert str(member.id) in {row["id"] for row in after["rows"]}
+    assert len({before["version"], pending["version"], after["version"]}) == 3
+    former = finance_api.get(
+        "/api/v1/finance/people", params={**params, "service": "former"}
+    ).json()["data"]
+    assert "roster_status" not in former
 
 
 def test_past_roster_returns_only_public_fields_for_dated_departures(

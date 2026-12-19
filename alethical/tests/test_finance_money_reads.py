@@ -578,7 +578,7 @@ def test_report_figures_match_only_unique_filed_regular_report(
         "18135",
         report_type="D",
         report_name="Scheduled only",
-        cut_off=date(2026, 10, 19),
+        cut_off=date(2026, 7, 20),
         amendment_index=None,
     )
     _reported_figures(finance_db, snapshot, "18135")
@@ -667,6 +667,21 @@ def test_report_figures_match_only_unique_filed_regular_report(
         "ambiguous_cutoff",
         "cutoff_mismatch",
     }
+
+    # If the shared cutoff appears only in the schedule, it cannot pick an edition
+    # or lend its figures to an earlier report in the same year.
+    finance_db.execute(
+        delete(m.CampaignFinanceFilingReport).where(
+            m.CampaignFinanceFilingReport.snapshot_id == snapshot.id,
+            m.CampaignFinanceFilingReport.cut_off_date == date(2026, 7, 20),
+            m.CampaignFinanceFilingReport.effective_amendment_index.is_not(None),
+        )
+    )
+    finance_db.commit()
+    scheduled = get(finance_api, "/committees/18135/report-figures", year=2026)
+    assert [row["report_name"] for row in scheduled["reports"]] == ["Earlier report"]
+    assert scheduled["reports"][0]["figures_reason"] == "cutoff_mismatch"
+    assert scheduled["reports"][0]["total_receipts"] is None
 
 
 def test_candidacy_accounts_require_reviewed_identity_election_year_and_seat(

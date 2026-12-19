@@ -17,7 +17,7 @@ import { useAddressState } from '../ui/addressState';
 import { Chips, Refused } from '../ui/controls';
 import { BackLink, LoadingLine, SourcesAndUpdates, type SourceGroup } from '../ui/parts';
 import { useReportHistory } from './committee/AllYears';
-import { reportFigureLabel } from './committee/Figures';
+import { amendmentTotalsNote, BOARD_TOTALS_LABEL, reportFigureLabel } from './committee/Figures';
 import type { ReportFigures } from './committee/types';
 import './committeeMembers.css';
 
@@ -129,13 +129,19 @@ export interface Figure {
 }
 
 export type AccountFigures =
-  { state: 'none' } | { state: 'figures'; figures: Figure[]; report: string | null };
+  | { state: 'none' }
+  | {
+      state: 'figures';
+      figures: Figure[];
+      report: string | null;
+      amendmentNote?: string;
+    };
 
 /**
  * 1 account's figures for the year, read the way Committee reads them: the
  * report whose figures the server holds for the year (`figures_state:
  * 'reported'`), with its Total receipts, Total expenditures and Ending balance
- * as filed, and the report's name and period. A figure the report does not give
+ * with the report's name and period. A figure the report does not give
  * us reads "Report total unavailable", never $0 (grounded-answers rule 12); an
  * account with no such report has no report for the year.
  */
@@ -152,8 +158,10 @@ export function accountFigures(
   const last = formatDay(row.cut_off_date);
   const period = first && last ? `${first} to ${last}` : reportPeriodLine(row.cut_off_date, null);
   const report = [reportFigureLabel(row), period].filter(Boolean).join(' · ');
+  const amendmentNote = amendmentTotalsNote(row);
   return {
     state: 'figures',
+    ...(amendmentNote ? { amendmentNote } : {}),
     figures: [
       box('Total receipts', row.total_receipts),
       box('Total expenditures', row.total_expenditures),
@@ -466,6 +474,11 @@ function AccountFiguresView({ year, result }: { year: string; result: AccountFig
       {result.state === 'none' && <p className="cmm-line">No {year} report held</p>}
       {result.state === 'figures' && (
         <>
+          {result.amendmentNote && (
+            <p className="cmm-line">
+              {BOARD_TOTALS_LABEL}. {result.amendmentNote}
+            </p>
+          )}
           <dl className="cmm-figures">
             {result.figures.map((figure) => (
               <div key={figure.label} className="cmm-figure">

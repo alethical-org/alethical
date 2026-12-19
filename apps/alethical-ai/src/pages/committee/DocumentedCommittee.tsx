@@ -59,6 +59,7 @@ function DocumentedProfile({ account }: { account: DocumentedAccount }) {
     tab: 'individuals',
     year: String(account.year),
     report: '',
+    report_snapshot: '',
   });
   const years = [...new Set([...campaignMoneyHistoryYears(), account.year])].sort((a, b) => b - a);
   const year = years.includes(Number(address.year)) ? Number(address.year) : account.year;
@@ -145,7 +146,14 @@ function DocumentedProfile({ account }: { account: DocumentedAccount }) {
                 read={figures}
                 year={year}
                 report={address.report}
-                onReport={(report) => set({ report })}
+                snapshot={address.report_snapshot}
+                unavailableYear={!!address.report && Number(address.year) !== year}
+                onReport={(report) =>
+                  set({
+                    report,
+                    report_snapshot: report ? (figures.data?.snapshot_id ?? '') : '',
+                  })
+                }
               />
               <div className="cmt-tab-row">
                 <ScrollingTabs

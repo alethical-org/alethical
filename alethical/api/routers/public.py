@@ -384,10 +384,10 @@ def paginated_scalars_with_total(db: Session, stmt, *, limit: int, offset: int):
     windowed = stmt.add_columns(func.count().over()).offset(offset).limit(limit + 1)
     result = db.execute(windowed).all()
     if not result:
-        # An empty page (e.g. offset past the end, or a genuinely zero-result
-        # filter) carries no window row to read the count from, so fall back to
-        # a standalone COUNT for a correct total. Rare and cheap -- the common
-        # path (rows present) stays a single round trip.
+        # With a positive limit the first page already proves there are no
+        # matches. Only a later empty page can have rows before the offset.
+        if offset == 0:
+            return [], False, 0
         total = db.scalar(
             select(func.count()).select_from(stmt.order_by(None).subquery())
         )

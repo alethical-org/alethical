@@ -179,6 +179,12 @@ own voting-area label to match an explicit-chamber query; an unqualified label c
 borrow it from another record. Other text includes likely name spellings while voting-area
 matching stays literal. Candidate filters use the election
 year and date; legislative filters use current or former service evidence.
+Current Legislators requests `verify_roster=true` alongside the incoming roster.
+The signed-in list reads the term status and members together. A pending transition
+returns no current names. Hold the list until the roster check succeeds. If promotion
+overtakes a list request, read the list again after confirmation. Servers without
+a status still require the ordered check. Past and all-service searches stay independent.
+
 Exact `party` filters read the candidacy's party or a legislative period's party;
 `office` selects candidacies by their held office text, and `chamber` selects legislative
 records by `house` or `senate`. Neither filter borrows facts from another record kind.
@@ -253,7 +259,11 @@ held produce an unavailable state, never a zero. A requested release that change
 - `/committees/{number}/report-figures?year=Y` lists the held catalogue's filed report names
   and effective amendments. A catalogue entry without an amendment marker is not proof
   of filing. The latest held cumulative figures attach only to a unique regular report
-  whose period end matches; older or ambiguous reports keep null figures. Total receipts,
+  whose period end matches. Older or ambiguous reports keep null figures.
+  The Board viewer identifies a period, not an amendment. For amended reports, label
+  these as Board totals, give their copy date when known and explain that inclusion
+  of the amendment is unconfirmed. Keep the selected edition and the itemized year
+  distinct on committee profiles, account cards and All years. Total receipts,
   complete contribution lines and total expenditures require the official calendar's
   period start. Beginning and ending balance dates come from their own printed labels;
   an undated balance is withheld. Expenditures are never relabelled as all

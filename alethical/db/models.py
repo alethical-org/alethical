@@ -5199,6 +5199,24 @@ def _session_scope_clause(session_id: uuid.UUID | Sequence[uuid.UUID]):
     return Bill.session_id == session_id
 
 
+def _bill_similarity(query: str, *fields):
+    """An exact whole word already has the maximum pg_trgm word score.
+
+    Skip scoring long legal titles on that common path. Keep the original
+    calculation for partial words, typos, punctuation and phrases. Only ASCII
+    letters enter the fixed boundary pattern, never arbitrary search syntax.
+    """
+    scores = [func.word_similarity(query, field) for field in fields]
+    score = scores[0] if len(scores) == 1 else func.greatest(*scores)
+    if not (query.isascii() and query.isalpha() and len(query) <= 64):
+        return score
+    word = rf"\m{query}\M"
+    return case(
+        (or_(*(field.regexp_match(word, flags="i") for field in fields)), 1),
+        else_=score,
+    )
+
+
 def bill_list_stmt(
     session_id: uuid.UUID | Sequence[uuid.UUID],
     user_id: Optional[uuid.UUID] = None,
@@ -5301,11 +5319,10 @@ def bill_list_stmt(
         # bill's subject just as squarely as someone quoting its legal title, so
         # the closer of the two ranks the bill — GREATEST, not a second tie-break,
         # because either title matching is one signal, not two.
-        title_relevance = func.greatest(
-            func.word_similarity(text_query, Bill.title),
-            func.word_similarity(text_query, func.coalesce(Bill.short_title, "")),
+        title_relevance = _bill_similarity(
+            text_query, Bill.title, func.coalesce(Bill.short_title, "")
         )
-        description_relevance = func.word_similarity(
+        description_relevance = _bill_similarity(
             text_query, func.coalesce(Bill.description, "")
         )
         order_by = (title_relevance.desc(), description_relevance.desc(), *order_by)

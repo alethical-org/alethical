@@ -256,6 +256,8 @@ describe('Committee members’ campaign accounts', () => {
     const labels = [...ben.querySelectorAll('.cmm-figure dt')].map((item) => item.textContent);
     expect(labels).toEqual(['Total receipts', 'Total expenditures', 'Ending balance']);
     expect(ben.textContent).toContain('Total receipts$4,200');
+    expect(ben.textContent).toContain('Campaign Finance Board totals');
+    expect(ben.textContent).toContain('We can’t confirm they include Amendment 1.');
     expect(ben.textContent).toContain('Total expenditures$6,527');
     expect(ben.textContent).toContain('Ending balance$9,600');
     expect(ben.querySelector('.cmm-report')?.textContent).toBe(
@@ -402,7 +404,7 @@ describe('derived figures and labels', () => {
     });
   });
 
-  it('reads the 3 drawn figures as filed, never a missing one as $0', () => {
+  it('reads the 3 own-account totals and scopes them to the amendment evidence', () => {
     expect(
       accountFigures(
         reports('1', [reportRow({ total_expenditures: null, ending_cash_balance: '-150.0000' })]),
@@ -415,6 +417,8 @@ describe('derived figures and labels', () => {
         { label: 'Ending balance', value: '\u2212$150', missing: false },
       ],
       report: '2026 Pre-Primary Report · Amendment 1 · Jan 1, 2026 to Jul 20, 2026',
+      amendmentNote:
+        'The Board’s totals cover this period. We can’t confirm they include Amendment 1.',
     });
   });
 
@@ -463,6 +467,8 @@ it('opens all years per confirmed account without reading each member-year or ad
   const ben = card('Ben Davis');
   expect(ben.textContent).toContain('Total receipts$4,200');
   expect(ben.textContent).toContain('Total receipts$341');
+  expect(ben.textContent).toContain('Campaign Finance Board totals');
+  expect(ben.textContent).toContain('We can’t confirm they include Amendment 1.');
   expect(ben.textContent).not.toContain('$4,541');
   expect(ben.querySelector('.cmm-account a')?.getAttribute('href')).toContain('year=all');
 });

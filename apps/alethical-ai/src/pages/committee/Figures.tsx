@@ -1,3 +1,4 @@
+import { centralDateLabel } from '@alethical/shared/moneyLanding';
 import { EMPTY_YEAR_VALUE } from '@alethical/shared/committeeMoney';
 import {
   MONEY_OUT_OFFICIAL_MISSING,
@@ -28,6 +29,16 @@ export function reportFigureLabel(row: ReportFigureRow): string | null {
   return `${row.report_name} · ${index > 0 ? `Amendment ${index}` : 'as filed'}`;
 }
 
+export const BOARD_TOTALS_LABEL = 'Campaign Finance Board totals';
+
+/** The Board's period totals response does not identify an amendment. */
+export function amendmentTotalsNote(row: ReportFigureRow): string | null {
+  const amendment = row.effective_amendment_index;
+  return (amendment ?? 0) > 0
+    ? `The Board’s totals cover this period. We can’t confirm they include Amendment ${amendment}.`
+    : null;
+}
+
 /** The period a report's figures cover: the Board calendar's start where one is
  * printed, never an assumed 1 January. */
 function periodLine(end: string | null, start: string | null): string | null {
@@ -38,10 +49,9 @@ function periodLine(end: string | null, start: string | null): string | null {
 }
 
 /**
- * The 5 official figures of 1 report, as filed (Committee drawing; Round 37 names
- * "Total expenditures"). A figure the report does not give us reads "Report total
- * unavailable", never $0. A missing spending total is said in its own sentence and
- * a filed $0 carries the filing's own-zero note (grounded-answers rule 12).
+ * The 5 official figures for the matching report period (Committee drawing; Round 37
+ * names "Total expenditures"). A missing amount reads "Report total unavailable".
+ * An expenditure zero speaks only for the source that states it.
  */
 export function reportFigures(row: ReportFigureRow): { figures: Figure[]; notes: string[] } {
   const box = (label: string, amount: string | null, note: string | null = null): Figure => {
@@ -49,18 +59,15 @@ export function reportFigures(row: ReportFigureRow): { figures: Figure[]; notes:
     return { label, value: value ?? EMPTY_YEAR_VALUE, missing: value === null, note };
   };
   const spending = formatMoney(row.total_expenditures);
+  const zeroNote = amendmentTotalsNote(row)
+    ? 'The Board’s totals list $0 in expenditures for this period.'
+    : MONEY_OUT_ZERO_NOTE;
   const figures = [
     box('Beginning balance', row.beginning_cash_balance),
     box('Total receipts', row.total_receipts),
     box('Contributions', row.contributions),
     ...(spending
-      ? [
-          box(
-            'Total expenditures',
-            row.total_expenditures,
-            spending === '$0' ? MONEY_OUT_ZERO_NOTE : null,
-          ),
-        ]
+      ? [box('Total expenditures', row.total_expenditures, spending === '$0' ? zeroNote : null)]
       : []),
     box('Ending balance', row.ending_cash_balance),
   ];
@@ -89,11 +96,9 @@ export function unavailableFiguresReason(reason: string | null | undefined): str
 }
 
 /**
- * Official report figures (Committee drawing): the filer's own totals as filed in
- * the selected report, read from the report-figures route. The menu offers the
- * year's held report names; unmatched financial figures keep their reason. The
- * chosen report rides in the address as
- * `report` (Round 37).
+ * Official figures for the selected report's period, read from the Board totals route.
+ * The menu offers the year's held report names; unmatched figures keep their reason.
+ * The chosen report rides in the address as `report` (Round 37).
  */
 export function Figures({
   read,
@@ -149,11 +154,16 @@ export function Figures({
     null;
   const shown = chosen?.figures_state === 'reported' ? reportFigures(chosen) : null;
   const period = chosen ? periodLine(chosen.cut_off_date, chosen.period_start) : null;
+  const amendmentNote = shown && chosen ? amendmentTotalsNote(chosen) : null;
+  const totalsCopied = chosen?.figures_copied_at
+    ? `Totals copied ${centralDateLabel(chosen.figures_copied_at)}`
+    : null;
+  const totalsCoverage = [period, totalsCopied].filter(Boolean).join(' · ');
   return (
     <section aria-labelledby="cmt-official-h" className="f-card cmt-card cmt-official">
       <div className="cmt-official-head">
         <h3 id="cmt-official-h" className="cmt-mono-label">
-          Totals from the filing
+          {amendmentNote ? BOARD_TOTALS_LABEL : 'Totals from the filing'}
         </h3>
         {options.length === 1 && <span>{options[0].label}</span>}
         {chosen && options.length > 1 && (
@@ -181,6 +191,12 @@ export function Figures({
       )}
       {data && shown && (
         <>
+          {amendmentNote && (
+            <p className="cmt-note">
+              {totalsCoverage && `${totalsCoverage}. `}
+              {amendmentNote}
+            </p>
+          )}
           <dl className="cmt-figures">
             {shown.figures.map((figure) => (
               <div key={figure.label} className="cmt-figure-box">
@@ -197,10 +213,15 @@ export function Figures({
               {note}
             </p>
           ))}
-          <KindBreakdown block={byKind} cutOff={chosen?.cut_off_date ?? null} />
+          <KindBreakdown
+            block={byKind}
+            cutOff={chosen?.cut_off_date ?? null}
+            boardTotals={Boolean(amendmentNote)}
+          />
           <p className="cmt-note">
-            {period ? `${period}. ` : ''}Figures are as filed in the selected report. Itemized rows
-            below follow the year, not the report.
+            {!amendmentNote &&
+              `${period ? `${period}. ` : ''}Figures are as filed in the selected report. `}
+            Itemized rows below cover the filing year.
           </p>
         </>
       )}
