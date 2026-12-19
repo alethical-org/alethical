@@ -921,8 +921,8 @@ Any comparison or derived figure must identify its exact input versions and prov
 compatible reporting coverage. Otherwise it stays withheld. Pairing with totals,
 verification results, pending rechecks and saved-page clearing follow the relevant file,
 not the newest unrelated slot. Collection can finish with `--collect-only`, clearing
-published pages promptly and retaining each owed comparison. `--recheck-limit 20
---recheck-seconds 120 --recheck-requests 10` then checks at most 20 exact committee-years
+published pages promptly and retaining each owed comparison. `--recheck-limit 60
+--recheck-seconds 120 --recheck-requests 10` then checks at most 60 exact committee-years
 for 1 file per writer-lease turn, with request and elapsed-time caps. Paired files
 take turns, even after a failed population read or another publication. Only the
 turn order carries across changed inputs. Each file's durable cursor
