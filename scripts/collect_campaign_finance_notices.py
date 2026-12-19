@@ -181,11 +181,42 @@ def notice_finding(report, *, now_year: int, skip_ballot: bool, failed: bool) ->
     }
 
 
+def _save_ballot(db, reference, now, primary, general, *, dry_run):
+    if not reference.still_current(db, require_payments=True):
+        raise notices.BallotReferenceChanged(
+            "ballot reference changed; exclusions retained"
+        )
+    filers = reference.filers
+    sub_types = reference.sub_types
+    decided = notices.record_window_exclusions(
+        db,
+        election_year=now.year,
+        filers=filers,
+        sub_types=sub_types,
+        completion_check=lambda: reference.still_current(db, require_payments=True),
+        primary=primary,
+        general=general,
+        dry_run=dry_run,
+        now=now,
+    )
+    counts: dict[tuple[str, str], int] = {}
+    for _registration, window, reason in decided:
+        counts[(window, reason)] = counts.get((window, reason), 0) + 1
+    print(
+        f"notice windows ruled out for {len({r for r, _, _ in decided})} "
+        f"of {len(filers)} registered filers:"
+    )
+    for (window, reason), count in sorted(counts.items()):
+        print(f"  {window}: {reason}: {count}")
+
+
 def _collect(args, engine, *, json_output=None) -> int:
     now = datetime.now(UTC)
     http = RateLimitedSession(filings.http_session(), DatabaseRequestLimiter(engine))
     exit_code = 0
     ballot_failures: list[str] = []
+    ballot_issue = None
+    ballot_saved = False
     with Session(engine) as db:
         if not db.execute(
             text("SELECT to_regclass('cf_contribution_notice')")
@@ -234,43 +265,29 @@ def _collect(args, engine, *, json_output=None) -> int:
             else:
                 try:
                     reference = load_reference(engine, require_payments=True)
-                except ValueError as error:
-                    print(f"ballot reference unavailable: {error}", file=sys.stderr)
-                    return 1
-                if not reference.still_current(db, require_payments=True):
-                    print(
-                        "ballot reference changed; exclusions retained", file=sys.stderr
-                    )
-                    return 76
-                filers = reference.filers
-                sub_types = reference.sub_types
-                decided = notices.record_window_exclusions(
-                    db,
-                    election_year=now.year,
-                    filers=filers,
-                    sub_types=sub_types,
-                    completion_check=lambda: reference.still_current(
-                        db, require_payments=True
-                    ),
-                    primary=primary,
-                    general=general,
-                    dry_run=args.dry_run,
-                    now=now,
-                )
-                counts: dict[tuple[str, str], int] = {}
-                for _registration, window, reason in decided:
-                    counts[(window, reason)] = counts.get((window, reason), 0) + 1
-                print(
-                    f"notice windows ruled out for {len({r for r, _, _ in decided})} "
-                    f"of {len(filers)} registered filers:"
-                )
-                for (window, reason), count in sorted(counts.items()):
-                    print(f"  {window}: {reason}: {count}")
+                except ValueError:
+                    ballot_issue = "ballot reference unavailable"
+                    exit_code = 1
+                else:
+                    try:
+                        _save_ballot(
+                            db, reference, now, primary, general, dry_run=args.dry_run
+                        )
+                        ballot_saved = not args.dry_run
+                    except notices.BallotReferenceChanged:
+                        ballot_issue = "ballot reference changed"
+                        exit_code = exit_code or 76
+                    except (NoticeWriterBusy, NoticeWriterLost):
+                        ballot_issue = "ballot writer unavailable"
+                        exit_code = exit_code or 76
+    if ballot_issue:
+        print(f"{ballot_issue}; exclusions retained", file=sys.stderr)
     # A successful copy moves the copy date every card prints, so clear the saved
     # answers even when no notice is new (#1979).
     clearing_failed, clearing_note = clear_and_note(
         when_notices_or_statements_are_stored(),
-        stored=not args.dry_run and report.ok,
+        stored=not args.dry_run
+        and (report.ok or report.new > 0 or report.changed > 0 or ballot_saved),
     )
     if clearing_failed:
         exit_code = 1
@@ -290,6 +307,8 @@ def _collect(args, engine, *, json_output=None) -> int:
         )
         if problems
     ]
+    if ballot_issue:
+        checks.append(ballot_issue)
     checks += (
         ["notice windows need review"] if finding["missing_notice_window_years"] else []
     )
@@ -301,7 +320,9 @@ def _collect(args, engine, *, json_output=None) -> int:
     checks += ["notice fields need review"] if report.parse_failures else []
     if not args.dry_run and report.ok:
         finding["notices_held"] = report.new + report.already_held + report.changed
-    if checks and exit_code == 1:
+    if exit_code == 76:
+        finding["status"] = "deferred"
+    if checks and exit_code in (1, 76):
         # Only code-owned check names. Omit exception messages and source text.
         finding["stages"] = [{"stage": "notices", "failed_checks": checks}]
         finding["finding_key"] = hashlib.sha256(
@@ -309,7 +330,9 @@ def _collect(args, engine, *, json_output=None) -> int:
         ).hexdigest()
     record_stage(
         "notices",
-        "failed"
+        "skipped"
+        if exit_code == 76
+        else "failed"
         if exit_code
         else "dry_run"
         if args.dry_run

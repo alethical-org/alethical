@@ -29,7 +29,7 @@ class NoticeWriterLost(RuntimeError):
 
 
 @contextmanager
-def hold_notice_writer(db, *, dry_run=False, key=KEY):
+def hold_notice_writer(db, *, dry_run=False, key=KEY, wait_shared=False):
     owners = db.info.setdefault(INFO_KEY, {})
     if dry_run or key in owners:
         yield
@@ -37,10 +37,10 @@ def hold_notice_writer(db, *, dry_run=False, key=KEY):
     owner = str(uuid.uuid4())
     # A short notice write can coincide with a long catalogue scan. Retry
     # only the shared claim, never the collector or a partly applied mutation.
-    nested = key == KEY and (
-        "notice_collector" in owners or "statement_collector" in owners
+    wait = key == KEY and (
+        wait_shared or "notice_collector" in owners or "statement_collector" in owners
     )
-    deadline = monotonic() + SHARED_WAIT_SECONDS if nested else None
+    deadline = monotonic() + SHARED_WAIT_SECONDS if wait else None
     delay = 0.1
     while True:
         acquired = db.execute(
@@ -109,7 +109,13 @@ def synchronized_notice_writer(function):
             "scan_catalogues_for_statements": "statement_collector",
             "fetch_missing_statement_pdfs": "statement_collector",
         }.get(function.__name__, KEY)
-        with hold_notice_writer(db, dry_run=kwargs.get("dry_run", False), key=key):
+        # The ballot stage runs after the notice collector releases its claim.
+        with hold_notice_writer(
+            db,
+            dry_run=kwargs.get("dry_run", False),
+            key=key,
+            wait_shared=function.__name__ == "record_window_exclusions",
+        ):
             return function(db, *args, **kwargs)
 
     return synchronized

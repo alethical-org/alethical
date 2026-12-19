@@ -1232,6 +1232,10 @@ def record_notice_amendment(
 # --- Window exclusions from the ballot files -------------------------------------
 
 
+class BallotReferenceChanged(ValueError):
+    """The register or payment file changed before the ballot write."""
+
+
 @synchronized_notice_writer
 def record_window_exclusions(
     db: Session,
@@ -1309,7 +1313,9 @@ def record_window_exclusions(
             row.determined_at = now
     if completion_check is not None and not completion_check():
         db.rollback()
-        raise ValueError("published ballot references changed; exclusions retained")
+        raise BallotReferenceChanged(
+            "published ballot references changed; exclusions retained"
+        )
     notice_commit(db)
     return [(r, w, why) for r, w, why, _ in decided]
 

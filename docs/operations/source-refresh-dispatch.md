@@ -42,7 +42,10 @@ Names and totals can change without changing which catalogues we request.
 A different set or an incomplete register requires another pass. A missing
 Board PDF alone goes to review and the next weekly scan. It never advances
 the full-copy date. Ballot and notice checks still require their original
-register.
+register. The ballot step can also wait up to 60 seconds for a shared
+write. The worker clears saved pages for notices and PDFs already stored
+even if another file is missing or the ballot step needs another turn.
+That does not mark an incomplete check as complete.
 
 **Worker setup.** Each collection setup step has 5 minutes. A setup failure
 leaves the source due, so the next dispatch can try again after the usual wait.
