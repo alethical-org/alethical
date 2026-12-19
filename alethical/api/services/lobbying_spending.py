@@ -51,7 +51,7 @@ def summary(records, years, available, reported, total, filings):
     )
 
 
-def summaries(db, pair, available):
+def summaries(db, pair, available, entity_ids=None):
     """Group in SQL. Load individual filings only for the visible page."""
     from sqlalchemy import func, or_, select
     from alethical.api.services.lobbying import MONEY_COLUMNS
@@ -66,7 +66,10 @@ def summaries(db, pair, available):
             func.count().filter(amounts).label("reported"),
             func.sum(e.total_spent).label("total"),
         )
-        .where(e.snapshot_id == pair.expenditure_snapshot_id)
+        .where(
+            e.snapshot_id == pair.expenditure_snapshot_id,
+            e.entity_id.in_(entity_ids) if entity_ids is not None else True,
+        )
         .group_by(e.entity_id, e.report_year)
         .subquery()
     ).c

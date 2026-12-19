@@ -7,7 +7,7 @@ import re
 from urllib.parse import quote, urlencode
 
 from fastapi import HTTPException
-from sqlalchemy import String, case, cast, func, literal, or_, select
+from sqlalchemy import case, func, literal, or_, select
 
 from alethical.api.services import (
     committee_finance,
@@ -56,7 +56,7 @@ def _matches(q, *names):
 
 def overview_names(pair, q):
     """Shared by saved Research queries and the live directory. IDs are namespaced."""
-    p, a = m.LobbyistRow, m.LobbyistAssociation
+    p = m.LobbyistRow
     names = lobbying._principal_names(pair).c
     registration = lobbying.registration_query(q)
     person_match = or_(
@@ -78,10 +78,6 @@ def overview_names(pair, q):
         p.snapshot_id == pair.lobbyist_snapshot_id,
         person_match,
     )
-    aliases = select(cast(a.entity_id, String)).where(
-        a.snapshot_id == pair.lobbyist_snapshot_id,
-        lobbying.principal_name_match(a.principal_name, q),
-    )
     associations = select(
         literal("association-") + names.entity_id,
         names.name,
@@ -95,9 +91,8 @@ def overview_names(pair, q):
     ).where(
         names.entity_id.regexp_match("^[0-9]+$"),
         or_(
-            lobbying.principal_name_match(names.name, q),
+            lobbying.registered_principal_match(pair, names, q),
             names.entity_id.icontains(q, autoescape=True),
-            names.entity_id.in_(aliases),
         ),
     )
     return people.union_all(associations)
@@ -191,23 +186,22 @@ def _reports(db, pair, year, entity_ids=None):
 
 
 def _association_names(db, pair, q, represented):
-    """Only read distinct alternate spellings for a typed name."""
-    aliases = defaultdict(set)
-    if q:
-        a = m.LobbyistAssociation
-        for key, name in db.execute(
-            select(a.entity_id, a.principal_name)
-            .where(a.snapshot_id == pair.lobbyist_snapshot_id)
-            .distinct()
-        ):
-            aliases[str(key)].add(name)
     names = lobbying._principal_names(pair, include_representation=True).c
     query = select(names.entity_id, names.name, names.represented)
     if represented:
         query = query.where(names.represented)
-    for key, name, current in db.execute(query):
-        if key and key.isdigit() and _matches(q, name, key, *aliases.get(key, ())):
-            yield key, name, current
+    if q:
+        query = query.where(
+            or_(
+                lobbying.registered_principal_match(pair, names, q),
+                names.entity_id.icontains(q, autoescape=True),
+            )
+        )
+    return [
+        (key, name, current)
+        for key, name, current in db.execute(query)
+        if key and key.isdigit()
+    ]
 
 
 def directory(
@@ -352,17 +346,23 @@ def directory(
     if view == "associations":
         data["source_years"], latest, _ = lobbying.spending_coverage(db, pair)
         data["source_latest_year"] = latest
+        matches = _association_names(db, pair, q, represented)
+        # Restrict finance work to the full match set, never just one page.
+        ids = [key for key, _, _ in matches] if q or represented else None
         if combined:
             year = None
             available = len(data["source_years"])
-            summaries = lobbying_spending.summaries(db, pair, available)
+            summaries = (
+                lobbying_spending.summaries(db, pair, available, ids) if matches else {}
+            )
         else:
             year = year or latest
-            reports = _reports(db, pair, year)
+            reports = _reports(db, pair, year, ids) if matches else {}
         classes = lobbying.client_classifications()
         data["filters"] = lobbying.classification_options()
         amounts, data["finance"] = _account_amounts(db, year)
-        for key, name, listed in _association_names(db, pair, q, represented):
+        data["rankable_count"] = 0
+        for key, name, listed in matches:
             row = dict(
                 kind="association",
                 id=key,
@@ -390,6 +390,8 @@ def directory(
             )
             if reporting_status and reporting_status != row["reporting_status"]:
                 continue
+            if row["contributions"] is not None:
+                data["rankable_count"] += 1
             rows.append(row)
 
     def order(row):
