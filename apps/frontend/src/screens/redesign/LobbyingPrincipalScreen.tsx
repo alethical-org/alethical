@@ -31,6 +31,7 @@ import { publicPageUrl, type ShareContent } from '../../lib/share';
 import { LobbyingYearButtons } from '../../components/lobbying/LobbyingYearButtons';
 import {
   lobbyingFilterNotice,
+  lobbyingRecordDonationYear,
   lobbyingSpendingYear,
   type LobbyingPrincipalLobbyist,
 } from '../../lib/lobbyingTypes';
@@ -127,6 +128,7 @@ export function LobbyingPrincipalScreen({
   }
 
   const finalSlug = canonicalSlug ?? slug;
+  const linkYear = lobbyingRecordDonationYear(year)?.toString();
   const shareContent: ShareContent = {
     subject: 'principal',
     title: lobbyingPageMetadata(routePath.lobbyingPrincipal(finalSlug), principal.name, {
@@ -200,8 +202,10 @@ export function LobbyingPrincipalScreen({
         total={principal.lobbyists.total}
         rows={principal.lobbyists.rows}
         copiedDate={copiedDate}
+        linkYear={linkYear}
         onOpenLobbyist={(row: LobbyingPrincipalLobbyist) =>
           navigation.push('LobbyingLobbyist', {
+            ...(linkYear ? { year: linkYear } : {}),
             slug: lobbyingRecordSlug(row.name, row.registration_number),
           })
         }
