@@ -103,12 +103,22 @@ export async function getLobbyingLobbyists(
   return page;
 }
 
+type Preview<
+  T extends LobbyingSourceStamp & { state: string; total: number | null; has_more: boolean },
+> = Pick<T, keyof LobbyingSourceStamp | 'state' | 'total' | 'has_more'>;
+
 /** Five-row previews have distinct query keys from the 50-row directories. */
 export function getLobbyingSearchLobbyists(q: string, signal?: AbortSignal) {
-  const params = new URLSearchParams({ limit: String(LOBBYING_SEARCH_LIMIT), offset: '0', q });
-  return read<LobbyingLobbyistsPage>(`/lobbying/lobbyists?${params}`, signal);
+  const params = new URLSearchParams({ limit: String(LOBBYING_SEARCH_LIMIT), preview: 'true', q });
+  return read<Preview<LobbyingLobbyistsPage> & Pick<LobbyingLobbyistsPage, 'lobbyists'>>(
+    `/lobbying/lobbyists?${params}`,
+    signal,
+  );
 }
 export function getLobbyingSearchPrincipals(q: string, signal?: AbortSignal) {
-  const params = new URLSearchParams({ limit: String(LOBBYING_SEARCH_LIMIT), offset: '0', q });
-  return read<LobbyingPrincipalsPage>(`/lobbying/principals?${params}`, signal);
+  const params = new URLSearchParams({ limit: String(LOBBYING_SEARCH_LIMIT), preview: 'true', q });
+  return read<
+    Preview<LobbyingPrincipalsPage> &
+      Pick<LobbyingPrincipalsPage, 'principals' | 'latest_reported_year'>
+  >(`/lobbying/principals?${params}`, signal);
 }
