@@ -45,7 +45,12 @@ def test_money_and_distinct_collectors_can_start_but_same_collector_cannot(engin
                                 pass
 
 
-def test_statement_amendment_and_notice_mutation_share_one_short_lock(engine):
+def test_statement_amendment_and_notice_mutation_share_one_short_lock(
+    engine, monkeypatch
+):
+    monkeypatch.setattr(
+        "alethical.pipeline.notice_collection_lock.SHARED_WAIT_SECONDS", 0
+    )
     with Session(engine) as notice, Session(engine) as statement:
         with hold_notice_writer(notice, key="notice_collector"):
             with hold_notice_writer(statement, key="statement_collector"):
@@ -204,3 +209,68 @@ def test_reference_materializes_rows_before_pruning_and_rejects_changed_pointer(
         db.rollback()
         db.delete(snapshot)
         db.commit()
+
+
+def test_scan_waits_out_a_brief_notice_write_without_restarting(engine, monkeypatch):
+    from alethical.pipeline import notice_collection_lock as lock
+
+    pauses = []
+    with Session(engine) as statement, Session(engine) as other:
+        with hold_notice_writer(statement, key="statement_collector"):
+            with hold_notice_writer(other):
+
+                def release(seconds):
+                    assert not statement.in_transaction()
+                    pauses.append(seconds)
+                    other.execute(
+                        delete(schema.CampaignFinanceRefreshState).where(
+                            schema.CampaignFinanceRefreshState.key == KEY
+                        )
+                    )
+                    other.commit()
+
+                monkeypatch.setattr(lock, "sleep", release, raising=False)
+                with hold_notice_writer(statement):
+                    assert KEY in statement.info[lock.INFO_KEY]
+                assert len(pauses) == 1 and 0 < pauses[0] < 1
+
+
+def test_empty_catalogue_still_checks_amendments_without_a_statement_write(
+    engine, monkeypatch
+):
+    amendments = []
+    monkeypatch.setattr(
+        notices.filings,
+        "fetch_catalogue",
+        lambda *a: (SimpleNamespace(status_code=200, json=lambda: {}), [], []),
+    )
+    monkeypatch.setattr(notices, "parse_catalogue_statements", lambda *a: ([], []))
+    monkeypatch.setattr(
+        notices,
+        "record_catalogue_statements",
+        lambda *a: pytest.fail("unnecessary write lock"),
+    )
+    monkeypatch.setattr(
+        notices, "parse_catalogue_notice_amendments", lambda *a: {(2026, 42): 2}
+    )
+    monkeypatch.setattr(
+        notices,
+        "record_notice_amendment",
+        lambda *a, **kw: amendments.append(kw["board_notice_id"]),
+    )
+    monkeypatch.setattr(
+        notices, "fetch_missing_statement_pdfs", lambda *a, **k: (0, [], [])
+    )
+    with Session(engine) as db:
+        result = notices.scan_catalogues_for_statements(
+            db,
+            None,
+            None,
+            filers=[("kind", "123")],
+            segment="2025-26",
+            scope="all only 123",
+            dry_run=False,
+            spacing_seconds=0,
+        )
+        assert result.catalogues_read == 1
+        assert amendments == [42]

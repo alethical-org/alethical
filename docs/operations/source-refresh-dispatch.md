@@ -27,6 +27,15 @@ remaining dispatch wait. A late download worker can still claim a free
 lane. Active writers and retry deadlines stay protected. See
 [campaign payments](public-record-refresh-status.md#campaign-payments).
 
+**Notices and disclosure statements.** Each scan has its own writer.
+An empty statement catalogue still gets checked for notice amendments.
+The worker can wait up to 60 seconds for a shared write without repeating
+the scan. A longer conflict defers the turn. The main notice list and
+statement checks release the shared lock during PDF downloads and check
+the stored version again before saving. A conflicting change keeps the
+newer copy and leaves another check due. A missing PDF still prevents a
+full statement check from being recorded.
+
 **Worker setup.** Each collection setup step has 5 minutes. A setup failure
 leaves the source due, so the next dispatch can try again after the usual wait.
 Separate runs can prepare in parallel. Only the worker that takes the source
