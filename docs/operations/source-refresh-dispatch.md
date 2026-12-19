@@ -21,6 +21,15 @@ the next free turn. This does not move the source deadline or take a busy lane.
 A missing or different run ID, a rerun, an active dispatch claim or a worker
 that never reports back leaves the original wait in place.
 
+**Notices and disclosure statements.** Each scan has its own writer.
+An empty statement catalogue still gets checked for notice amendments.
+The worker can wait up to 60 seconds for a shared write without repeating
+the scan. A longer conflict defers the turn. The main notice list and
+statement checks release the shared lock during PDF downloads and check
+the stored version again before saving. A conflicting change keeps the
+newer copy and leaves another check due. A missing PDF still prevents a
+full statement check from being recorded.
+
 **Worker setup.** Checks such as notices and campaign reports use the
 project libraries directly. Bill, vote, roster and election results checks
 use Ubuntu’s PDF tools. FCC collection also uses text recognition. Both

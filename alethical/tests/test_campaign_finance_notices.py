@@ -1461,3 +1461,71 @@ def test_failed_new_notice_after_held_batch_retries_without_advancing_copy(
     )
     assert report.ok and report.new == 1 and report.already_held == 3
     assert service.latest_notice_copy(db) is not before
+
+
+def test_statement_pdf_download_leaves_shared_notice_writer_free(db, monkeypatch):
+    from alethical.pipeline.notice_collection_lock import KEY, INFO_KEY
+
+    _statement(db, 1, held=False)
+
+    def fetch(*args):
+        owners = db.info[INFO_KEY]
+        assert "statement_collector" in owners and KEY not in owners
+        return b"%PDF replacement", None
+
+    monkeypatch.setattr(notices, "fetch_pdf", fetch)
+    assert notices.fetch_missing_statement_pdfs(db, None, MemoryStore()) == (1, [], [])
+
+
+def test_slow_notice_download_cannot_replace_a_newer_amendment(db, monkeypatch):
+    from alethical.pipeline.notice_collection_lock import (
+        hold_notice_writer,
+        notice_commit,
+    )
+
+    _, store = _collect(db, monkeypatch, RESTORE_TEXTS)
+    model = models.CampaignFinanceContributionNotice
+
+    def fetch(*args):
+        with get_session_factory()() as newer, hold_notice_writer(newer):
+            for row in newer.scalars(select(model)):
+                row.document_hash = "a" * 64
+                row.amendment_index = (row.amendment_index or 0) + 1
+            notice_commit(newer)
+        return b"%PDF older", None
+
+    monkeypatch.setattr(notices, "fetch_pdf", fetch)
+    monkeypatch.setattr(notices, "pdf_text", lambda body: BOARD_LAYOUT)
+    report = notices.collect_notices(
+        db,
+        None,
+        store,
+        dry_run=False,
+        page_body=NOTICE_PAGE.encode(),
+        refresh_existing=True,
+    )
+    assert report.fetch_failures and not report.ok
+    db.expire_all()
+    assert set(db.scalars(select(model.document_hash))) == {"a" * 64}
+
+
+def test_late_statement_download_preserves_newer_copy(db, monkeypatch):
+    from alethical.pipeline.notice_collection_lock import (
+        hold_notice_writer,
+        notice_commit,
+    )
+
+    row = _statement(db, 1, held=False)
+
+    def fetch(*args):
+        with get_session_factory()() as newer, hold_notice_writer(newer):
+            saved = newer.get(models.CampaignFinanceDisclosureStatement, row.id)
+            saved.document_hash = "b" * 64
+            notice_commit(newer)
+        return b"%PDF older", None
+
+    monkeypatch.setattr(notices, "fetch_pdf", fetch)
+    fetched, failed, _ = notices.fetch_missing_statement_pdfs(db, None, MemoryStore())
+    assert not fetched and len(failed) == 1
+    db.refresh(row)
+    assert row.document_hash == "b" * 64

@@ -946,6 +946,14 @@ def _notice_key(row):
     )
 
 
+def _notice_version(row):
+    return (
+        (row.id, row.document_hash, row.amendment_index, row.updated_at)
+        if row
+        else None
+    )
+
+
 def _listed_rows(db, items):
     # Reselect under the shared writer, even if an older version is in the
     # session. The amendment collector may have committed between batches.
@@ -1045,24 +1053,36 @@ def collect_notices(
             ):
                 _mark_held(row, notice, report, now, dry_run)
                 continue
-            body, failure = fetch_pdf(
-                http,
-                notice.pdf_url,
-                PdfCache(None) if refresh_existing else cache,
-                f"notice-{notice.registration_number}-{notice.filing_year}-"
-                f"{notice.notice_period}-{int(notice.special_election)}-"
-                f"{notice.board_notice_id}.pdf",
-            )
-            if body is None:
-                report.fetch_failures.append(f"{notice.pdf_url}: {failure}")
+            previous = _notice_version(row)
+            held_hash = row.document_hash if row else None
+        # A Board retry can take minutes. Release the shared amendment lock
+        # for the network wait, then compare the version again before writing.
+        body, failure = fetch_pdf(
+            http,
+            notice.pdf_url,
+            PdfCache(None) if refresh_existing else cache,
+            f"notice-{notice.registration_number}-{notice.filing_year}-"
+            f"{notice.notice_period}-{int(notice.special_election)}-"
+            f"{notice.board_notice_id}.pdf",
+        )
+        if body is None:
+            report.fetch_failures.append(f"{notice.pdf_url}: {failure}")
+            continue
+        unchanged = held_hash == hashlib.sha256(body).hexdigest()
+        if not unchanged:
+            parsed = parse_notice_text(pdf_text(body))
+            if not dry_run:
+                kept = keep_pdf(store, NOTICE_OBJECT_PREFIX, body)
+        with hold_notice_writer(db, dry_run=dry_run):
+            row = _listed_rows(db, [notice]).one_or_none()
+            if _notice_version(row) != previous:
+                report.fetch_failures.append(
+                    f"{notice.pdf_url}: notice changed during download"
+                )
                 continue
-            if (
-                row is not None
-                and row.document_hash == hashlib.sha256(body).hexdigest()
-            ):
+            if unchanged:
                 _mark_held(row, notice, report, now, dry_run)
                 continue
-            parsed = parse_notice_text(pdf_text(body))
             if parsed.errors:
                 report.parse_failures.append(
                     f"{notice.pdf_url}: {'; '.join(parsed.errors)}"
@@ -1073,7 +1093,6 @@ def collect_notices(
                 report.changed += 1
             if dry_run:
                 continue
-            kept = keep_pdf(store, NOTICE_OBJECT_PREFIX, body)
             if row is None:
                 row = schema.CampaignFinanceContributionNotice(
                     registration_number=notice.registration_number,
@@ -1398,6 +1417,7 @@ def fetch_missing_statement_pdfs(
         query = query.where(model.document_hash.is_(None))
     rows = db.scalars(query).all()
     for row in rows:
+        previous = row.document_hash
         url = statement_pdf_url(
             row.filing_year,
             row.recipient_registration_number,
@@ -1422,15 +1442,23 @@ def fetch_missing_statement_pdfs(
                 f"{url}: {failure}"
             )
             continue
-        if row.document_hash == hashlib.sha256(body).hexdigest():
+        if previous == hashlib.sha256(body).hexdigest():
             continue
         kept = keep_pdf(store, STATEMENT_OBJECT_PREFIX, body)
-        row.document_hash = kept.document_hash
-        row.object_key = kept.object_key
-        row.compressed_hash = kept.compressed_hash
-        row.byte_size = kept.byte_size
-        row.fetched_at = now
-        notice_commit(db)
+        # Keep slow downloads outside the shared notice writer. Re-read the
+        # row under that lock before attaching the new content-addressed copy.
+        statement_id = row.id
+        with hold_notice_writer(db):
+            current = db.get(model, statement_id, populate_existing=True)
+            if current is None or current.document_hash != previous:
+                failures.append(f"{url}: statement changed during collection")
+                continue
+            current.document_hash = kept.document_hash
+            current.object_key = kept.object_key
+            current.compressed_hash = kept.compressed_hash
+            current.byte_size = kept.byte_size
+            current.fetched_at = now
+            notice_commit(db)
         fetched += 1
     return fetched, failures, not_served
 
@@ -1481,8 +1509,9 @@ def scan_catalogues_for_statements(
         report.failures.extend(statement_errors)
         report.listed += len(statements)
         if not dry_run:
-            _listed, new, _ = record_catalogue_statements(db, registration, payload)
-            report.new += new
+            if statements:
+                _listed, new, _ = record_catalogue_statements(db, registration, payload)
+                report.new += new
             for (year, board_id), index in parse_catalogue_notice_amendments(
                 payload, registration
             ).items():
