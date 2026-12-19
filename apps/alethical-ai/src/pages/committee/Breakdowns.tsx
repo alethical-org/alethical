@@ -56,7 +56,11 @@ export type KindView =
  * report of the year shows no numbers. A negative difference, or a figure we
  * cannot read, is never printed as a breakdown.
  */
-export function kindView(block: StatedByKind | undefined, cutOff: string | null): KindView {
+export function kindView(
+  block: StatedByKind | undefined,
+  cutOff: string | null,
+  totalLabel = 'Filed total',
+): KindView {
   if (!block || !cutOff || block.reported_through !== cutOff) return { state: 'unavailable' };
   if (block.state === 'sources_disagree') return { state: 'disagree' };
   if (block.state !== 'reported' || block.lines.length === 0) return { state: 'unavailable' };
@@ -89,15 +93,15 @@ export function kindView(block: StatedByKind | undefined, cutOff: string | null)
   return {
     state: 'reported',
     rows,
-    through: `Filed totals and itemized cash through ${day.replace(/ /g, ' ')}`,
+    through: `${totalLabel}s and itemized cash through ${day.replace(/ /g, ' ')}`,
   };
 }
 
-function KindValues({ row }: { row: KindRow }) {
+function KindValues({ row, totalLabel }: { row: KindRow; totalLabel: string }) {
   return (
     <>
       <span className="cmt-bk-value">
-        Filed total <strong>{row.filed}</strong>
+        {totalLabel} <strong>{row.filed}</strong>
       </span>
       <span className="cmt-bk-value">
         Itemized cash <strong>{row.itemized}</strong>
@@ -113,19 +117,23 @@ function KindValues({ row }: { row: KindRow }) {
 export function KindBreakdown({
   block,
   cutOff,
+  boardTotals,
 }: {
   block: StatedByKind | undefined;
   cutOff: string | null;
+  boardTotals: boolean;
 }) {
   const band = useBand();
   const [view, setView] = useView('typeView');
-  const shown = kindView(block, cutOff);
+  const title = boardTotals ? 'Contributions by type' : 'Contributions by type, as filed';
+  const totalLabel = boardTotals ? 'Board total' : 'Filed total';
+  const shown = kindView(block, cutOff, totalLabel);
   const max =
     shown.state === 'reported' ? Math.max(1, ...shown.rows.map((row) => row.filedAmount)) : 1;
   return (
     <div className="cmt-bk-kind">
       <div className="cmt-bk-head">
-        <h4 className="cmt-bk-kind-title">Contributions by type, as filed</h4>
+        <h4 className="cmt-bk-kind-title">{title}</h4>
         {shown.state === 'reported' && <ViewSwitch value={view} onChange={setView} />}
       </div>
       {shown.state === 'reported' && (
@@ -135,14 +143,14 @@ export function KindBreakdown({
               <div aria-hidden="true" className="cmt-bk-legend">
                 <span>
                   <span className="cmt-bk-swatch" />
-                  Filed total
+                  {totalLabel}
                 </span>
                 <span>
                   <span className="cmt-bk-tick" />
                   Itemized cash
                 </span>
               </div>
-              <ul aria-label="Contributions by type, as filed" className="f-bars cmt-bk-bars">
+              <ul aria-label={title} className="f-bars cmt-bk-bars">
                 {shown.rows.map((row) => (
                   <li key={row.key} className="f-bar-row">
                     <span className="f-bar-label cmt-bk-label">{row.label}</span>
@@ -158,7 +166,7 @@ export function KindBreakdown({
                       )}
                     </span>
                     <span className="f-bar-note cmt-bk-values">
-                      <KindValues row={row} />
+                      <KindValues row={row} totalLabel={totalLabel} />
                     </span>
                   </li>
                 ))}
@@ -171,7 +179,7 @@ export function KindBreakdown({
                 <div key={row.key}>
                   <dt>{row.label}</dt>
                   <dd className="cmt-bk-values">
-                    <KindValues row={row} />
+                    <KindValues row={row} totalLabel={totalLabel} />
                   </dd>
                 </div>
               ))}
@@ -182,7 +190,7 @@ export function KindBreakdown({
               <thead>
                 <tr>
                   <th scope="col">TYPE</th>
-                  <th scope="col">FILED TOTAL</th>
+                  <th scope="col">{totalLabel.toUpperCase()}</th>
                   <th scope="col">ITEMIZED CASH</th>
                   <th scope="col">DIFFERENCE</th>
                 </tr>
@@ -204,7 +212,9 @@ export function KindBreakdown({
       )}
       {shown.state === 'disagree' && <p className="cmt-none">The sources disagree</p>}
       {shown.state === 'unavailable' && (
-        <p className="cmt-none">A type breakdown isn’t available for this report</p>
+        <p className="cmt-none">
+          A type breakdown isn’t available for this {boardTotals ? 'period' : 'report'}
+        </p>
       )}
     </div>
   );

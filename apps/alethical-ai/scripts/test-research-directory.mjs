@@ -1300,7 +1300,10 @@ test('Filings opens the selected edition and restores the campaign search', asyn
                 effective_amendment_index: 1,
                 cut_off_date: '2025-12-31',
                 filed_date: '2026-01-20',
-                figures_state: 'unavailable',
+                period_start: '2025-01-01',
+                total_receipts: '0.00',
+                figures_copied_at: '2026-01-23T18:00:00Z',
+                figures_state: 'reported',
               },
             ],
           },
@@ -1339,7 +1342,19 @@ test('Filings opens the selected edition and restores the campaign search', asyn
       .getByText(/Year-end report/)
       .first()
       .waitFor();
-    assert.doesNotMatch(await figures.innerText(), /Earlier filing|list has changed/);
+    const viewed = await figures.innerText();
+    assert.match(viewed, /Campaign Finance Board totals/);
+    assert.match(viewed, /We can’t confirm they include Amendment 1/);
+    assert.match(viewed, /Total receipts\s+\$0/);
+    assert.match(viewed, /Totals copied Jan 23, 2026/);
+    assert.doesNotMatch(viewed, /Earlier filing|list has changed|as filed in the selected report/);
+    const card = await figures.evaluate((element) => ({
+      width: element.clientWidth,
+      scroll: element.scrollWidth,
+      right: element.getBoundingClientRect().right,
+      viewport: innerWidth,
+    }));
+    assert.ok(card.scroll <= card.width && card.right <= card.viewport, JSON.stringify(card));
     await page.goBack();
     await results.locator('a[href*="12345?"]').first().waitFor();
     await page.waitForFunction(() =>

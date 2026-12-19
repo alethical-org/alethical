@@ -21,6 +21,7 @@ import {
 import { clearYearPayments } from '../pages/committee/useYearPayments';
 import { unavailableFiguresReason } from '../pages/committee/Figures';
 import { kindView, stateRows } from '../pages/committee/Breakdowns';
+import { navigate } from '../router';
 import * as routes from '../routes';
 import type { MadePayment, ReceivedPayment } from '../pages/committee/types';
 
@@ -586,7 +587,9 @@ describe('Committee page', () => {
     expect(text()).toContain('Candidate committee');
     expect(text()).toContain('Registration number 90001');
     expect(container.querySelector('.cmt-reg-status')?.textContent).toBe('Registered Feb 3, 2025');
-    expect(container.querySelector('#cmt-official-h')?.textContent).toBe('Totals from the filing');
+    expect(container.querySelector('#cmt-official-h')?.textContent).toBe(
+      'Campaign Finance Board totals',
+    );
     expect(text()).toContain('2026 Pre-Primary Report · Amendment 1');
     expect(container.querySelector('.cmt-official button')).toBeNull();
     const figures = [...container.querySelectorAll('.cmt-figure-box dt')].map(
@@ -602,7 +605,7 @@ describe('Committee page', () => {
     expect(text()).toContain('Contributions$438,900');
     expect(text()).toContain('Total expenditures$171,268');
     expect(text()).toContain(
-      'Period Jan 1, 2026 to Jul 20, 2026. Figures are as filed in the selected report.',
+      'The Board’s totals cover this period. We can’t confirm they include Amendment 1.',
     );
     const tabs = [
       ...container.querySelectorAll(
@@ -1217,17 +1220,18 @@ function withBlocks(
 }
 
 describe('Committee page, breakdowns', () => {
-  it('prints contributions by type as filed for the report they match, as chart and table', async () => {
+  it('shows the Board’s contribution totals for an amended period in the chart and table', async () => {
     await render('/money/committees/90001', withBlocks({ stated_by_kind: BY_KIND }));
     const kind = container.querySelector('.cmt-bk-kind')!;
-    expect(kind.textContent).toContain('Contributions by type, as filed');
+    expect(kind.textContent).toContain('Contributions by type');
     expect(kind.textContent).toContain('A1 - Individuals');
-    expect(kind.textContent).toContain('Filed total $312,450');
+    expect(kind.textContent).toContain('Board total $312,450');
+    expect(kind.textContent).not.toContain('Filed total');
     expect(kind.textContent).toContain('Itemized cash $298,200');
     expect(kind.textContent).toContain('Difference $14,250');
     expect(kind.textContent).toContain('Difference $0');
     expect(kind.textContent).toContain(
-      'Filed totals and itemized cash through Jul\u00a020,\u00a02026',
+      'Board totals and itemized cash through Jul\u00a020,\u00a02026',
     );
     // The breakdown sits inside the report card, before its period line.
     expect(container.querySelector('.cmt-official .cmt-bk-kind')).not.toBeNull();
@@ -1237,7 +1241,7 @@ describe('Committee page, breakdowns', () => {
     await act(async () => table.click());
     expect(window.location.search).toContain('typeView=table');
     const heads = [...kind.querySelectorAll('thead th')].map((item) => item.textContent);
-    expect(heads).toEqual(['TYPE', 'FILED TOTAL', 'ITEMIZED CASH', 'DIFFERENCE']);
+    expect(heads).toEqual(['TYPE', 'BOARD TOTAL', 'ITEMIZED CASH', 'DIFFERENCE']);
     expect(kind.querySelector('tbody tr')?.textContent).toBe(
       'A1 - Individuals$312,450$298,200$14,250',
     );
@@ -1265,7 +1269,7 @@ describe('Committee page, breakdowns', () => {
       }),
     );
     expect(container.querySelector('.cmt-bk-kind')?.textContent).toContain(
-      'A type breakdown isn’t available for this report',
+      'A type breakdown isn’t available for this period',
     );
     expect(container.querySelector('.cmt-bk-kind')?.textContent).not.toContain('$312,450');
     expect(kindView({ ...BY_KIND, state: 'sources_disagree', lines: [] }, '2026-07-20')).toEqual({
@@ -1501,6 +1505,53 @@ describe('Contributions made and report availability', () => {
       'Retained registration copied Oct 27, 2026',
     );
   });
+  it('keeps the Board’s zero totals separate from the selected amendment', async () => {
+    await render(
+      '/money/committees/90001?year=2026&report=7&report_snapshot=held',
+      loadedAnswers({
+        '/finance/committees/90001/report-figures': {
+          status: 200,
+          body: {
+            ...reports([
+              reportRow({
+                filed_date: '2026-08-10',
+                total_receipts: '0.0000',
+                total_expenditures: '0.0000',
+                figures_copied_at: '2026-08-18T18:00:00Z',
+              }),
+            ]),
+            snapshot_id: 'held',
+          },
+        },
+      }),
+    );
+    const official = container.querySelector('.cmt-official')!;
+    expect(official.textContent).toContain('2026 Pre-Primary Report · Amendment 1');
+    expect(official.textContent).toContain('Campaign Finance Board totals');
+    expect(official.textContent).toContain('Total receipts$0');
+    expect(official.textContent).toContain('Totals copied Aug 18, 2026');
+    expect(official.textContent).toContain('The Board’s totals list $0 in expenditures');
+    expect(official.textContent).not.toContain('The committee’s own report states $0');
+    expect(official.textContent).toContain('We can’t confirm they include Amendment 1.');
+    expect(official.textContent).not.toContain('as filed in the selected report');
+  });
+
+  it('keeps the approved heading on the original filing', async () => {
+    await render(
+      '/money/committees/90001',
+      loadedAnswers({
+        '/finance/committees/90001/report-figures': {
+          status: 200,
+          body: reports([reportRow({ effective_amendment_index: 0 })]),
+        },
+      }),
+    );
+    const official = container.querySelector('.cmt-official')!;
+    expect(official.querySelector('h3')?.textContent).toBe('Totals from the filing');
+    expect(official.textContent).toContain('2026 Pre-Primary Report · as filed');
+    expect(official.textContent).not.toContain('We can’t confirm');
+  });
+
   it('never substitutes the default year for an unavailable linked filing', async () => {
     await render('/money/committees/90001?year=2014&report=7', answers());
     expect(text()).toContain('The linked filing year is unavailable');
@@ -1688,6 +1739,15 @@ it('opens the documented Rescue Minnesota account on exact Dashboard Enter witho
       },
     },
     '/committees/41301/finance': { status: 404 },
+    '/finance/committees/41301/report-figures': {
+      status: 200,
+      body: {
+        ...reports([reportRow({ report_name: '2022 Year-end report' })]),
+        registration_number: '41301',
+        year: 2022,
+        snapshot_id: 'current',
+      },
+    },
     '/finance/role-records': {
       status: 200,
       body: {
@@ -1750,6 +1810,12 @@ it('opens the documented Rescue Minnesota account on exact Dashboard Enter witho
   expect(container.querySelector('a[href^="/money/officers/' + id + '"]')).toBeTruthy();
   expect(container.querySelector('a[href="' + source + '"]')).toBeTruthy();
   expect(text()).not.toContain('$0');
+  await act(async () => navigate('/money/committees/41301?year=2022&report=7&report_snapshot=old'));
+  await vi.waitFor(() => expect(text()).toContain('The filing list has changed'));
+  expect(container.querySelector('.cmt-figures')).toBeNull();
+  await act(async () => button('Show current reports')!.click());
+  expect(window.location.search).not.toContain('report');
+  expect(container.querySelector('.cmt-figures')).not.toBeNull();
 });
 
 it('keeps the council and fund separate when following the dated signature in both directions', async () => {
@@ -1938,6 +2004,7 @@ describe('All years committee filters', () => {
                   reportRow({
                     report_name: '2025 Annual report',
                     cut_off_date: '2025-12-31',
+                    period_start: '2025-01-01',
                     contributions: '524.25',
                   }),
                 ],
@@ -1963,6 +2030,10 @@ describe('All years committee filters', () => {
     );
     expect(button('All years')?.getAttribute('aria-pressed')).toBe('true');
     expect(text()).toContain('Contributions$524');
+    const history = container.querySelector('.cmt-official')!;
+    expect(history.textContent).toContain('Yearly totals');
+    expect(history.textContent).toContain('2025 Annual report · Amendment 1');
+    expect(history.textContent).toContain('We can’t confirm they include Amendment 1.');
     const payments = container.querySelectorAll<HTMLAnchorElement>('.cmt-history-payment');
     expect(payments).toHaveLength(2);
     expect(payments[0].textContent).toContain('$450');

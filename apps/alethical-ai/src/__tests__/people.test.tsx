@@ -90,7 +90,7 @@ async function render(path: string, answer: (url: string) => Response | Promise<
   await settle();
 }
 
-const loaded = (url: string) => {
+function loaded(url: string, rosterStatus: 'scheduled' | 'pending' | 'promoted' = 'promoted') {
   const params = new URL(url).searchParams;
   const q = params.get('q') ?? '';
   const offset = Number(params.get('offset') ?? 0);
@@ -98,6 +98,7 @@ const loaded = (url: string) => {
   return json({
     state: 'reported',
     version: 'aaaaaaaaaaaaaaaa',
+    ...(params.has('verify_roster') ? { roster_status: rosterStatus } : {}),
     rows: filtered.slice(offset, offset + 10),
     total: filtered.length,
     counts: { person: 0, candidate: 0, legislator: filtered.length },
@@ -108,7 +109,7 @@ const loaded = (url: string) => {
     type: params.get('type'),
     q,
   });
-};
+}
 
 const text = () => container.textContent ?? '';
 const button = (label: string) =>
@@ -121,6 +122,77 @@ describe('People', () => {
     );
     expect(container.textContent).toContain('Service records');
     expect(requests.some((url) => url.includes('/landing/counts'))).toBe(false);
+  });
+
+  it.each(['check first', 'rows first'])(
+    'opens Current without waiting to start either request (%s)',
+    async (order) => {
+      let finishCheck!: (answer: Response) => void;
+      let finishRows!: (answer: Response) => void;
+      const check = new Promise<Response>((resolve) => {
+        finishCheck = resolve;
+      });
+      const rows = new Promise<Response>((resolve) => {
+        finishRows = resolve;
+      });
+      await render('/legislators', (url) =>
+        url.includes('/legislator-rosters/incoming') ? check : rows,
+      );
+      expect(requests).toHaveLength(2);
+      const rowResponse = loaded(requests.find((url) => url.includes('/finance/people'))!);
+      await act(async () => {
+        if (order === 'check first') finishCheck(json(null));
+        else finishRows(rowResponse);
+      });
+      expect(text()).not.toContain(ROWS[0].name);
+      await act(async () => {
+        if (order === 'check first') finishRows(rowResponse);
+        else finishCheck(json(null));
+      });
+      await settle();
+      expect(text()).toContain(ROWS[0].name);
+      expect(requests).toHaveLength(2);
+    },
+  );
+
+  it.each(['scheduled', 'pending'] as const)(
+    'rechecks a %s Current read once when the verified promotion arrived later',
+    async (phase) => {
+      let reads = 0;
+      let finishPromotion!: () => void;
+      const promotion = new Promise<void>((resolve) => {
+        finishPromotion = resolve;
+      });
+      await render('/legislators', async (url) => {
+        if (url.includes('/legislator-rosters/incoming')) return json(null);
+        if (++reads === 1) return loaded(url, phase);
+        await promotion;
+        const { data } = await loaded(url, 'promoted').json();
+        return json({ ...data, rows: [{ ...ROWS[0], name: 'Promoted Member' }], total: 1 });
+      });
+      expect(reads).toBe(2);
+      expect(text()).not.toContain(ROWS[0].name);
+      await act(async () => finishPromotion());
+      await settle();
+      expect(text()).toContain('Promoted Member');
+      expect(text()).not.toContain(ROWS[0].name);
+      expect(reads).toBe(2);
+    },
+  );
+
+  it('can still open Current while an older API returns rows without the roster phase', async () => {
+    let reads = 0;
+    await render('/legislators', async (url) => {
+      if (url.includes('/legislator-rosters/incoming')) return json(null);
+      const { data } = await loaded(url).json();
+      const { roster_status: _, ...legacy } = data;
+      return json(
+        ++reads === 1 ? { ...legacy, rows: [{ ...ROWS[0], name: 'Unverified Member' }] } : legacy,
+      );
+    });
+    expect(text()).toContain(ROWS[0].name);
+    expect(text()).not.toContain('Unverified Member');
+    expect(reads).toBe(2);
   });
 
   it('keeps future members out of Current and links their official records in Incoming', async () => {
@@ -143,7 +215,7 @@ describe('People', () => {
             source_url: 'https://www.lrl.mn.gov/legdb/',
             members: [member],
           })
-        : loaded(url),
+        : loaded(url, 'scheduled'),
     );
 
     expect(text()).not.toContain(member.name);
@@ -260,7 +332,8 @@ describe('People', () => {
       url.includes('/legislator-rosters/incoming') ? json({ members: [] }) : loaded(url),
     );
     expect(text()).toContain('Couldn’t check the current roster');
-    expect(requests.some((url) => url.includes('/finance/people'))).toBe(false);
+    expect(text()).not.toContain(ROWS[0].name);
+    expect(requests.filter((url) => url.includes('/finance/people'))).toHaveLength(1);
   });
 
   it('preserves a seat on a failed verification check, retry and promotion', async () => {
@@ -269,7 +342,8 @@ describe('People', () => {
       url.includes('/legislator-rosters/incoming') ? json(null, fail ? 503 : 200) : loaded(url),
     );
     expect(text()).toContain('Couldn’t check the current roster');
-    expect(requests.some((url) => url.includes('/finance/people'))).toBe(false);
+    expect(text()).not.toContain(ROWS[0].name);
+    expect(requests.filter((url) => url.includes('/finance/people'))).toHaveLength(1);
     expect(container.querySelector('a[href="/legislators?roster=incoming&q=26A"]')).toBeTruthy();
     fail = false;
     await act(async () => button('Try again').click());
@@ -295,7 +369,7 @@ describe('People', () => {
     );
     expect(text()).toContain(notice);
     expect(text()).not.toContain(ROWS[0].name);
-    expect(requests.some((url) => url.includes('/finance/people'))).toBe(false);
+    expect(requests.filter((url) => url.includes('/finance/people'))).toHaveLength(1);
     const incoming = container.querySelector<HTMLAnchorElement>(
       'a[href="/legislators?roster=incoming"]',
     )!;
@@ -310,9 +384,14 @@ describe('People', () => {
     let status: 'scheduled' | 'pending' | 'promoted' = 'scheduled';
     const clock = vi.spyOn(Date, 'now');
     const now = Date.now();
+    let finishCheck!: () => void;
+    const promotion = new Promise<void>((resolve) => {
+      finishCheck = resolve;
+    });
     try {
       await render('/legislators', async (url) => {
         if (url.includes('/legislator-rosters/incoming')) {
+          if (status === 'promoted') await promotion;
           return json(
             status === 'promoted'
               ? null
@@ -334,7 +413,7 @@ describe('People', () => {
                 },
           );
         }
-        const { data } = await loaded(url).json();
+        const { data } = await loaded(url, status).json();
         return json(
           status === 'promoted'
             ? {
@@ -359,8 +438,20 @@ describe('People', () => {
       expect(text()).not.toContain(ROWS[0].name);
 
       status = 'promoted';
+      const requestsBeforePromotion = requests.filter((url) =>
+        url.includes('/finance/people'),
+      ).length;
       await act(async () => window.dispatchEvent(new Event('online')));
       await settle();
+      expect(requests.filter((url) => url.includes('/finance/people'))).toHaveLength(
+        requestsBeforePromotion,
+      );
+      expect(text()).not.toContain(ROWS[0].name);
+      await act(async () => finishCheck());
+      await settle();
+      expect(requests.filter((url) => url.includes('/finance/people'))).toHaveLength(
+        requestsBeforePromotion + 1,
+      );
       expect(text()).toContain('Promoted Member');
       expect(text()).not.toContain(ROWS[0].name);
       expect(text()).not.toContain('Incoming Legislators');

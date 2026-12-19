@@ -242,3 +242,56 @@ def test_bill_votes_do_not_read_unrelated_bill_details(seed_database: None) -> N
     )
     assert result.page.limit == len(result.data)
     assert len(statements) <= 6, statements
+
+
+def test_empty_first_page_never_repeats_the_bill_search(seed_database: None) -> None:
+    from alethical.api.routers.public import paginated_scalars_with_total
+
+    stmt = select(schema.Bill).where(schema.Bill.file_number == -1)
+    executed, result = _statements_while(
+        lambda db: paginated_scalars_with_total(db, stmt, limit=10, offset=0)
+    )
+    assert result == ([], False, 0)
+    assert len(executed) == 1
+
+    # Empty later pages still need the true count. A zero limit asks only for it.
+    all_bills = select(schema.Bill)
+    _, count = _statements_while(
+        lambda db: paginated_scalars_with_total(db, all_bills, limit=0, offset=0)
+    )
+    assert count[2] > 0
+    _, beyond = _statements_while(
+        lambda db: paginated_scalars_with_total(
+            db, all_bills, limit=10, offset=count[2]
+        )
+    )
+    assert beyond == count
+
+
+def test_exact_bill_words_skip_fuzzy_ranking_without_changing_scores(
+    seed_database: None,
+) -> None:
+    from sqlalchemy import func, literal
+    from alethical.db.models import _bill_similarity
+
+    with Session(get_engine()) as db:
+        for query, field in (
+            ("health", "Public HEALTH program"),
+            ("school", "Preschool"),
+            ("tax", "Taxes on fuel"),
+            ("veterans", "Aid for veterans' families"),
+            ("public safety", "Public safety bill"),
+            ("hous.*", "Housing"),
+            ("a", "A"),
+            ("a" * 65, "A"),
+            ("SCHOOL", "School funding"),
+            ("health", ""),
+        ):
+            score = _bill_similarity(query, literal(field))
+            assert db.scalar(select(score)) == db.scalar(
+                select(func.word_similarity(query, field))
+            )
+            # Only simple words can be placed between fixed word boundaries.
+            assert ("CASE WHEN" in str(score)) == (
+                query.isascii() and query.isalpha() and len(query) <= 64
+            )

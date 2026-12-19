@@ -340,6 +340,137 @@ def test_signed_in_feed_pages_real_hearings_and_bill_actions(finance_api, financ
     assert client.get(endpoint, params={"period": "custom"}).status_code == 422
 
 
+def test_senate_introduction_keeps_its_initial_referral_when_filtered(
+    finance_api,  # noqa: F811
+    finance_db,  # noqa: F811
+):
+    db = finance_db
+    legislature = db.scalar(
+        select(m.LegislativeSession).where(
+            m.LegislativeSession.slug == "94-2025-regular"
+        )
+    )
+    senate = db.scalar(select(m.Chamber).where(m.Chamber.slug == "senate"))
+    house = db.scalar(select(m.Chamber).where(m.Chamber.slug == "house"))
+    bill = m.Bill(
+        session_id=legislature.id,
+        chamber_id=senate.id,
+        bill_key="test-sf-introduction",
+        file_type="SF",
+        file_number=91233,
+        title="Senate bill with a first reading and referral",
+    )
+    jobs = m.Committee(
+        session_id=legislature.id,
+        chamber_id=senate.id,
+        name="Jobs and Economic Development",
+        code="3127",
+    )
+    source, other_source = db.scalars(
+        select(m.SourceArtifact)
+        .where(m.SourceArtifact.source_url.like("https://%"))
+        .limit(2)
+    ).all()
+    source.source_url = "https://api.revisor.mn.gov/bills/v1/94/2025/0/SF/91233/"
+    db.add_all([bill, jobs])
+    db.flush()
+    # SF 1832's Revisor history has these first two adjacent Senate actions.
+    # A following referral to the same committee is still its own action.
+    first_day = datetime(2025, 2, 24, tzinfo=UTC)
+    later_day = datetime(2025, 4, 10, tzinfo=UTC)
+    actions = []
+    for number, at, text, committee, authority, chamber in [
+        (1, first_day, "Introduction and first reading", None, source, senate),
+        (2, first_day, "Referred to", jobs, source, senate),
+        (3, first_day, "Referred to", jobs, source, senate),
+        (4, later_day, "Introduction and first reading", None, source, senate),
+        (5, later_day, "Referred to", jobs, other_source, senate),
+        (2, first_day, "Senate file first reading, referred to", None, source, house),
+    ]:
+        action = m.BillAction(
+            bill_id=bill.id,
+            chamber_id=chamber.id,
+            committee_id=committee.id if committee else None,
+            committee_name=committee.name if committee else None,
+            source_artifact_id=authority.id,
+            action_number=number,
+            action_at=at,
+            action_text=text,
+        )
+        db.add(action)
+        actions.append(action)
+    db.flush()
+
+    def read(params):
+        response = finance_api.get(
+            "/api/v1/finance/research/legislative-activity", params=params
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["data"]
+
+    query = {
+        "period": "custom",
+        "start_date": "2025-02-24",
+        "end_date": "2025-04-10",
+    }
+    filtered = read({**query, "committee": str(jobs.id)})
+    assert [
+        (row["id"], row["kind"])
+        for row in filtered["events"]
+        if row["bill_key"] == bill.bill_key
+    ] == [
+        (str(actions[4].id), "committee_movement"),
+        *sorted(
+            [
+                (str(actions[0].id), "introduction"),
+                (str(actions[2].id), "committee_movement"),
+            ]
+        ),
+    ]
+    grouped = next(row for row in filtered["events"] if row["id"] == str(actions[0].id))
+    assert grouped["committee_name"] == jobs.name
+    assert grouped["action_text"] == (
+        "Introduction and first reading. Referred to Jobs and Economic Development"
+    )
+    assert (
+        grouped["source_url"] == "https://www.revisor.mn.gov/bills/94/2025/0/SF/91233/"
+    )
+
+    first_page_query = {**query, "committee": str(jobs.id), "limit": 1}
+    first_page = read(first_page_query)
+    next_page_query = {
+        **first_page_query,
+        "offset": 1,
+        "version": first_page["source_version"],
+    }
+    next_page = read(next_page_query)
+    assert first_page["has_more"] and next_page["has_more"]
+    assert next_page["events"] == filtered["events"][1:2]
+
+    actions[1].committee_name = "Jobs and Economic Development Committee"
+    db.flush()
+    assert (
+        finance_api.get(
+            "/api/v1/finance/research/legislative-activity", params=next_page_query
+        ).status_code
+        == 409
+    )
+
+    unfiltered = read({**query, "limit": 100})
+    bill_events = [
+        row for row in unfiltered["events"] if row["bill_key"] == bill.bill_key
+    ]
+    assert {row["id"] for row in bill_events} == {
+        str(actions[i].id) for i in (0, 2, 3, 4, 5)
+    }
+    assert (
+        next(row for row in bill_events if row["id"] == str(actions[3].id))[
+            "committee_id"
+        ]
+        is None
+    )
+
+
 def test_unverified_committee_fails_the_job(monkeypatch):
     from alethical.pipeline import legislative_hearing_archive as archive
 

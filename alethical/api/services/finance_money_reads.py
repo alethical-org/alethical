@@ -1104,7 +1104,10 @@ def committee_group_payments(
 
 
 def report_figures(db: Session, *, registration: str, year: int | Literal["all"]):
-    """Held report names and figures, never a latest total relabelled as an older report."""
+    """Held report editions and the Board viewer figures for their matching periods.
+
+    The viewer's coverage date cannot confirm that its amounts include an amendment.
+    """
     from alethical.pipeline import campaign_finance_filings as filings
 
     committee_finance.pin_to_one_view(db)
@@ -1141,6 +1144,7 @@ def report_figures(db: Session, *, registration: str, year: int | Literal["all"]
             report.snapshot_id == snapshot.id,
             report.registration_number == registration,
             in_scope(report.filing_year),
+            # A scheduled entry can share the viewer's cutoff without a filed report.
             report.effective_amendment_index.is_not(None),
         )
         .order_by(

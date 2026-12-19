@@ -288,6 +288,10 @@ dd[data-missing] {
   font-size: 20px;
   line-height: 1.1;
 }
+.cmt-figure-box .cmt-figure[data-missing] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .cmt-figure-note {
   font-size: 12px;
   line-height: 1.4;

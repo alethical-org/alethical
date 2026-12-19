@@ -7,7 +7,13 @@ import { LoadingLine } from '../../ui/parts';
 import { Link, useLocation } from '../../router';
 import { formatDay, formatMoney } from '../../ui/money';
 import { useLiveSearch } from '../../search/useLiveSearch';
-import { reportFigureLabel, reportFigures, unavailableFiguresReason } from './Figures';
+import {
+  amendmentTotalsNote,
+  BOARD_TOTALS_LABEL,
+  reportFigureLabel,
+  reportFigures,
+  unavailableFiguresReason,
+} from './Figures';
 import { ScrollingTabs } from './bits';
 import { SORTS, TABS, isSort, type TabKey } from './data';
 import type { ReportFigureRow } from './types';
@@ -80,52 +86,70 @@ export function ReportHistory({ registration }: { registration: string }) {
   if (!read.data) return <LoadingLine>Loading reports…</LoadingLine>;
   const { years, copied_at } = read.data;
   if (!years.length) return <p className="cmt-none">No official reports held for this committee</p>;
+  const byYear = years.map(({ year, reports }) => {
+    const figures = reports.find((row) => row.figures_state === 'reported');
+    return {
+      year,
+      row: figures ?? reports[0],
+      shown: figures ? reportFigures(figures) : null,
+      amendmentNote: figures ? amendmentTotalsNote(figures) : null,
+    };
+  });
   return (
     <section className="f-card cmt-card cmt-official">
-      <h3 className="cmt-mono-label">Totals from each year’s filing</h3>
-      {years.map(({ year, reports }) => {
-        const row = reports.find((r) => r.figures_state === 'reported') ?? reports[0];
-        const shown = row?.figures_state === 'reported' ? reportFigures(row) : null;
-        return (
-          <div className="cmt-history-year" key={year}>
-            <Link className="f-dest" to={yearlyHref(pathname, search, year)}>
-              {year} · {(row && reportFigureLabel(row)) || 'View reports'}
-            </Link>
-            {row?.cut_off_date && (
-              <span>
-                {' '}
-                · {row.period_start ? formatDay(row.period_start) + ' to ' : 'Through '}
-                {formatDay(row.cut_off_date)}
-              </span>
-            )}
-            {shown && row?.figures_copied_at && (
-              <span> · Figures copied {centralDateLabel(row.figures_copied_at)}</span>
-            )}
-            {shown ? (
-              <>
-                <dl className="cmt-figures">
-                  {shown.figures.map((figure) => (
-                    <div key={figure.label} className="cmt-figure-box">
-                      <dt>{figure.label}</dt>
-                      <dd className="cmt-figure" data-missing={figure.missing || undefined}>
-                        {figure.value}
-                      </dd>
-                      {figure.note && <dd className="cmt-figure-note">{figure.note}</dd>}
-                    </div>
-                  ))}
-                </dl>
-                {shown.notes.map((note) => (
-                  <p key={note} className="cmt-note">
-                    {note}
-                  </p>
+      <h3 className="cmt-mono-label">
+        {byYear.some(({ amendmentNote }) => amendmentNote)
+          ? 'Yearly totals'
+          : 'Totals from each year’s filing'}
+      </h3>
+      {byYear.map(({ year, row, shown, amendmentNote }) => (
+        <div className="cmt-history-year" key={year}>
+          <Link className="f-dest" to={yearlyHref(pathname, search, year)}>
+            {year} · {(row && reportFigureLabel(row)) || 'View reports'}
+          </Link>
+          {row?.cut_off_date && (
+            <span>
+              {' '}
+              · {row.period_start ? formatDay(row.period_start) + ' to ' : 'Through '}
+              {formatDay(row.cut_off_date)}
+            </span>
+          )}
+          {shown && !amendmentNote && row?.figures_copied_at && (
+            <span> · Figures copied {centralDateLabel(row.figures_copied_at)}</span>
+          )}
+          {amendmentNote && (
+            <p className="cmt-note">
+              {BOARD_TOTALS_LABEL}
+              {row?.figures_copied_at &&
+                ` · Totals copied ${centralDateLabel(row.figures_copied_at)}`}
+              {'. '}
+              {amendmentNote}
+            </p>
+          )}
+          {shown ? (
+            <>
+              <dl className="cmt-figures">
+                {shown.figures.map((figure) => (
+                  <div key={figure.label} className="cmt-figure-box">
+                    <dt>{figure.label}</dt>
+                    <dd className="cmt-figure" data-missing={figure.missing || undefined}>
+                      {figure.value}
+                    </dd>
+                    {figure.note && <dd className="cmt-figure-note">{figure.note}</dd>}
+                  </div>
                 ))}
-              </>
-            ) : (
-              <p>{unavailableFiguresReason(row?.figures_reason)}</p>
-            )}
-          </div>
-        );
-      })}
+              </dl>
+              {shown.notes.map((note) => (
+                <p key={note} className="cmt-note">
+                  {note}
+                </p>
+              ))}
+            </>
+          ) : (
+            <p>{unavailableFiguresReason(row?.figures_reason)}</p>
+          )}
+        </div>
+      ))}
       {copied_at && (
         <p className="cmt-note">
           Campaign Finance Board report list copied {centralDateLabel(copied_at)}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from functools import cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -27,8 +28,10 @@ def _incoming_snapshot() -> dict:
     return json.loads(_INCOMING.read_text(encoding="utf-8"))
 
 
-def incoming_status() -> str:
-    today = read_time().astimezone(ZoneInfo("America/Chicago")).date().isoformat()
+def incoming_status(now: datetime | None = None) -> str:
+    today = (
+        (now or read_time()).astimezone(ZoneInfo("America/Chicago")).date().isoformat()
+    )
     return "scheduled" if today < _incoming_snapshot()["term_start"] else "pending"
 
 
@@ -43,8 +46,7 @@ def current_roster_pending(year_start: int) -> bool:
     )
 
 
-@router.get("/incoming")
-def incoming_roster(response: Response, db: Session = Depends(get_db)) -> dict:
+def incoming_roster_status(db: Session, now: datetime) -> str:
     snapshot = _incoming_snapshot()
     # The roster may stay unchanged if the sources disagree on term day.
     # Hide the preview only after the real roster promotion has committed.
@@ -58,8 +60,15 @@ def incoming_roster(response: Response, db: Session = Depends(get_db)) -> dict:
             LegislativeSession.is_current.is_(True),
         )
     )
+    return "promoted" if promoted else incoming_status(now)
+
+
+@router.get("/incoming")
+def incoming_roster(response: Response, db: Session = Depends(get_db)) -> dict:
+    status = incoming_roster_status(db, read_time())
     response.headers["Cache-Control"] = "no-store"
-    return {"data": None if promoted else {**snapshot, "status": incoming_status()}}
+    data = None if status == "promoted" else {**_incoming_snapshot(), "status": status}
+    return {"data": data}
 
 
 @router.get("/past")
