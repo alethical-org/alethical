@@ -152,3 +152,99 @@ def test_search_routes_match_including_registration_lookup(roster, monkeypatch):
                 root, params={"q": query, "view": "registrations"}
             ).json()["data"]["rows"]
             assert {r["registration_number"] for r in rows} == {"5013"}
+
+
+def test_public_preview_uses_registration_not_contribution_rank(roster, monkeypatch):
+    db, pair = roster
+    app = FastAPI()
+    app.include_router(public.router)
+    app.dependency_overrides[public.get_db] = lambda: db
+    monkeypatch.setattr(public, "pin_to_one_view", lambda db: None)
+    monkeypatch.setattr(
+        lobbying, "annual_donations", lambda *a, **kw: pytest.fail("Read donations")
+    )
+    statements = []
+    event.listen(
+        db.connection(), "before_cursor_execute", lambda *a: statements.append(a[2])
+    )
+    with TestClient(app) as client:
+        path = "/lobbying/lobbyists"
+        params = {"q": "#001733", "limit": 5, "preview": "true"}
+        result = client.get(path, params=params).json()["data"]
+        assert len(statements) == 1
+        assert result["release_id"] == str(pair.id)
+        assert result["total"] == 1 and not result["has_more"]
+        assert result["lobbyists"][0]["registration_number"] == "1733"
+        assert result["lobbyists"][0]["principal_count"] == 0
+        assert "donations" not in result
+        for invalid in (
+            {"year": 2024},
+            {"q": " "},
+            {"offset": 5},
+            {"sort": "donations_desc"},
+            {"scope": "filing"},
+        ):
+            assert client.get(path, params=params | invalid).status_code == 422
+        monkeypatch.setattr(lobbying, "published_pair", lambda db: None)
+        failed = client.get(path, params=params).json()["data"]
+        assert failed["total"] is None and failed["state"] == "unavailable"
+
+
+def test_same_registered_name_in_both_previews_and_directories(roster, monkeypatch):
+    from uuid import uuid4
+
+    db, pair = roster
+    for i, (snapshot, name) in enumerate(
+        (
+            (pair.lobbyist_snapshot_id, "North Star Alliance"),
+            (pair.lobbyist_snapshot_id, "North Star Alliance"),
+            (uuid4(), "Old Alliance"),
+        ),
+        9,
+    ):
+        db.add(
+            m.LobbyistAssociation(
+                snapshot_id=snapshot,
+                registration_number="5013",
+                position=i,
+                entity_id=444,
+                principal_name=name,
+            )
+        )
+    db.flush()
+    app = FastAPI()
+    app.include_router(public.router)
+    app.dependency_overrides[public.get_db] = lambda: db
+    monkeypatch.setattr(public, "pin_to_one_view", lambda db: None)
+    with TestClient(app) as client:
+        for query, total in (
+            ("Alliance Star", 1),
+            ("Old Alliance", 0),
+            ("Alliance Chamber", 0),
+            ("Star%", 0),
+        ):
+            for opts in ({"preview": "true"}, {"scope": "all"}, {"year": 2024}):
+                result = client.get(
+                    "/lobbying/principals", params={"q": query, **opts}
+                ).json()["data"]
+                assert result["total"] == total
+                if total:
+                    (row,) = result["principals"]
+                    assert row["name"] == "Minnesota Chamber of Commerce"
+                    assert row["entity_id"] == 444
+                    assert row["registered_names"] == [
+                        "MN Chamber of Commerce",
+                        "North Star Alliance",
+                    ]
+            for view, year in (
+                ("overview", None),
+                ("associations", "all"),
+                ("associations", 2024),
+            ):
+                result = research.directory(db, view=view, q=query, year=year)
+                assert result["total"] == total
+                if view == "associations" and total:
+                    assert result["rankable_count"] == 0
+                    (row,) = result["rows"]
+                    assert row["id"] == "444" and len(row["filings"]) == 1
+                    assert float(row["spending"]) == 2970600
