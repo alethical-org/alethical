@@ -274,3 +274,72 @@ def test_empty_catalogue_still_checks_amendments_without_a_statement_write(
         )
         assert result.catalogues_read == 1
         assert amendments == [42]
+
+
+def test_statement_completion_uses_the_actual_catalogue_requests(engine):
+    from uuid import uuid4
+
+    from alethical.pipeline.campaign_notice_reference import (
+        NoticeFiler,
+        NoticeReference,
+    )
+
+    now = datetime.now(UTC)
+    kind = schema.CampaignFinanceFilerKind
+    original = NoticeReference(
+        uuid4(),
+        None,
+        (
+            NoticeFiler(kind.candidate_committee, "999991", "House", "1A", "Old"),
+            NoticeFiler(kind.party_unit, "999992", None, None, None, uuid4()),
+        ),
+        {},
+    )
+    with Session(engine) as db:
+        snapshot = schema.CampaignFinanceFilingSnapshot(
+            fetch_started_at=now,
+            fetch_completed_at=now,
+            status=schema.CampaignFinanceSnapshotStatus.loaded,
+            filer_count=2,
+        )
+        db.add(snapshot)
+        db.flush()
+        pointer = db.get(schema.CampaignFinanceFilingCurrentSnapshot, True)
+        if pointer is None:
+            pointer = schema.CampaignFinanceFilingCurrentSnapshot(id=True)
+            db.add(pointer)
+        pointer.snapshot_id = snapshot.id
+        party = schema.CampaignFinanceFiler(
+            snapshot_id=snapshot.id,
+            registration_number="999992",
+            name="Now listed",
+            kind=kind.party_unit,
+        )
+        candidate = schema.CampaignFinanceFiler(
+            snapshot_id=snapshot.id,
+            registration_number="999991",
+            name="New",
+            kind=kind.candidate_committee,
+        )
+        db.add_all([party, candidate])
+        db.flush()
+        # Name, order and retention changed, but these requests did not.
+        assert original.statement_catalogues_current(db)
+        assert not original.still_current(db)
+        assert not original.still_current(db, require_payments=True)
+        snapshot.filer_count = 3
+        assert not original.statement_catalogues_current(db)
+        snapshot.filer_count = 2
+        party.kind = kind.candidate_committee
+        assert not original.statement_catalogues_current(db)
+        party.kind = kind.party_unit
+        candidate.registration_number = "999993"
+        assert not original.statement_catalogues_current(db)
+        candidate.registration_number = "999991"
+        candidate.retained_from_snapshot_id = snapshot.id
+        snapshot.filer_count = 1
+        assert original.statement_catalogues_current(db)
+        db.delete(candidate)
+        assert not original.statement_catalogues_current(db)
+        pointer.snapshot_id = None
+        assert not original.statement_catalogues_current(db)

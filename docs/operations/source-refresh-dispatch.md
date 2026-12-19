@@ -36,6 +36,14 @@ the stored version again before saving. A conflicting change keeps the
 newer copy and leaves another check due. A missing PDF still prevents a
 full statement check from being recorded.
 
+If a new register arrives mid-scan, the statement worker checks the complete
+set of filer kinds and registration numbers under the publication lock.
+Names and totals can change without changing which catalogues we request.
+A different set or an incomplete register requires another pass. A missing
+Board PDF alone goes to review and the next weekly scan. It never advances
+the full-copy date. Ballot and notice checks still require their original
+register.
+
 **Worker setup.** Each collection setup step has 5 minutes. A setup failure
 leaves the source due, so the next dispatch can try again after the usual wait.
 Separate runs can prepare in parallel. Only the worker that takes the source

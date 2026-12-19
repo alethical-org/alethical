@@ -118,7 +118,7 @@ def test_statement_pdfs_the_board_does_not_hold_ask_for_review(
     kind = command.schema.CampaignFinanceFilerKind.political_committee_or_fund
     reference = SimpleNamespace(
         filers=[SimpleNamespace(kind=kind, registration_number="20003")],
-        still_current=lambda db: True,
+        statement_catalogues_current=lambda db: True,
     )
     report = SimpleNamespace(
         catalogues_read=1,
@@ -136,9 +136,12 @@ def test_statement_pdfs_the_board_does_not_hold_ask_for_review(
     monkeypatch.setattr(command, "DatabaseRequestLimiter", lambda engine: None)
     monkeypatch.setattr(command, "RateLimitedSession", lambda *a: None)
     monkeypatch.setattr(command.filings, "http_session", lambda: None)
-    monkeypatch.setattr(
-        command.notices, "scan_catalogues_for_statements", lambda *a, **k: report
-    )
+
+    def scan(*args, **kwargs):
+        assert kwargs["completion_check"]()
+        return report
+
+    monkeypatch.setattr(command.notices, "scan_catalogues_for_statements", scan)
     monkeypatch.setattr(command, "clear_and_note", lambda *a, **k: (False, "cleared"))
     monkeypatch.setattr(command, "record_stage", lambda *a, **k: None)
     monkeypatch.setattr(
