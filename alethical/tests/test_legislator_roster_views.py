@@ -83,7 +83,10 @@ def test_research_current_roster_reports_its_own_verified_phase(
     member = service_member(finance_db, "outgoing-research-member")
     old_period = member.service_periods[0]
     old_period.is_current = True
-    old = old_period.session
+    old = finance_db.scalar(
+        select(m.LegislativeSession).where(m.LegislativeSession.is_current)
+    )
+    old_period.session = old
     new = m.LegislativeSession(
         jurisdiction_id=old.jurisdiction_id,
         slug="95-2027-regular",
@@ -98,7 +101,13 @@ def test_research_current_roster_reports_its_own_verified_phase(
     finance_db.flush()
     now = datetime(2027, 1, 4, 5, 59, tzinfo=UTC)
     monkeypatch.setattr(finance_people, "read_time", lambda: now)
-    params = {"type": "legislators", "service": "current", "verify_roster": "true"}
+    # A full roster can put this member beyond the first page.
+    params = {
+        "type": "legislators",
+        "service": "current",
+        "verify_roster": "true",
+        "q": member.full_name,
+    }
     before = finance_api.get("/api/v1/finance/people", params=params).json()["data"]
     assert before["roster_status"] == "scheduled"
     assert str(member.id) in {row["id"] for row in before["rows"]}
