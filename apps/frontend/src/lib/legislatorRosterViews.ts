@@ -112,14 +112,7 @@ export function pastTerm(record: {
   };
 }
 
-export function rosterPhotoUrl(value: unknown): string | undefined {
-  return typeof value === 'string' &&
-    /^https:\/\/www\.(?:lrl\.mn\.gov\/legdb|leg\.mn\.gov\/archive\/legdb)\/MemberPhotos\/ls\d+\/thumbnails\/[^/?#\\]+\.jpe?g$/i.test(
-      value,
-    )
-    ? value
-    : undefined;
-}
+export { rosterPhotoUrl } from './legislatorContact';
 
 // A resignation before the term starts is not evidence of a current vacancy.
 export function incomingDeparture(roster: IncomingLegislatorRoster) {

@@ -12,3 +12,12 @@ export function senateProfileUrl(value?: string | null): string | undefined {
     ? `https://www.senate.mn/members/member_bio.html?leg_id=${match[1]}`
     : value.replace(/^http:/i, 'https:');
 }
+
+export function rosterPhotoUrl(value: unknown): string | undefined {
+  return typeof value === 'string' &&
+    /^https:\/\/www\.(?:lrl\.mn\.gov\/legdb|leg\.mn\.gov\/archive\/legdb)\/MemberPhotos\/ls\d+\/thumbnails\/[^/?#\\]+\.jpe?g$/i.test(
+      value,
+    )
+    ? value
+    : undefined;
+}

@@ -38,8 +38,7 @@ import {
 } from '../lib/moneyByRaceReads';
 import { citationsForRenderedText, renderedTextVersion, type SourceBlock } from '../lib/billText';
 import type { SiteMetricEventName } from '../lib/traffic';
-import { contactEmail, senateProfileUrl } from '../lib/legislatorContact';
-import { rosterPhotoUrl } from '../lib/legislatorRosterViews';
+import { contactEmail, rosterPhotoUrl, senateProfileUrl } from '../lib/legislatorContact';
 import { LEGISLATOR_ROSTER_LIMIT } from '../lib/directoryPagination';
 import { META_READ_PATH, policyAreasReadPath, SESSIONS_READ_PATH } from '../lib/searchPageReads';
 import { servedClaimAgeMs } from '../lib/currentClaimFreshness';
