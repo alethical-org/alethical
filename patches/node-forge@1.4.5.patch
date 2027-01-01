@@ -1,0 +1,2162 @@
+diff --git a/lib/rsa.js b/lib/rsa.js
+--- a/lib/rsa.js
++++ b/lib/rsa.js
+@@ -1235,8 +1235,13 @@
+-          // validate DigestInfo structure and element count
++          // validate DigestInfo structure and element counts (outer DigestInfo
++          // and nested DigestAlgorithm). asn1.validate ignores extra children,
++          // so length must be checked explicitly at each nesting level to
++          // prevent low-exponent PKCS#1 v1.5 signature forgery (CVE-2026-85393).
+           var capture = {};
+           var errors = [];
+           if(!asn1.validate(obj, digestInfoValidator, capture, errors) ||
+-            obj.value.length !== 2) {
++            obj.value.length !== 2 ||
++            obj.value[0].value.length !==
++              (('parameters' in capture) ? 2 : 1)) {
+             var error = new Error(
+               'ASN.1 object does not contain a valid RSASSA-PKCS1-v1_5 ' +
+               'DigestInfo value.');
+diff --git a/lib/asn1.js b/lib/asn1.js
+--- a/lib/asn1.js
++++ b/lib/asn1.js
+@@ -464,6 +464,7 @@ asn1.fromDer = function(bytes, options) {
+     bytes = forge.util.createBuffer(bytes);
+   }
+
++  var input = bytes.bytes();
+   var byteCount = bytes.length();
+   var value = _fromDer(bytes, bytes.length(), 0, options);
+   if(options.parseAllBytes && bytes.length() !== 0) {
+@@ -472,9 +473,24 @@ asn1.fromDer = function(bytes, options) {
+     error.remaining = bytes.length();
+     throw error;
+   }
++  // only check what was parsed
++  _checkBinaryString(input.slice(0, byteCount - bytes.length()));
+   return value;
+ };
+
++/**
++ * Throws an error if a string has a character that is not a byte. Hashes and
++ * binary output drop or misplace the high bits of such a character, so they
++ * would not match the string.
++ *
++ * @param str the string to check.
++ */
++function _checkBinaryString(str) {
++  if(/[\u0100-\uffff]/.test(str)) {
++    throw new Error('ASN.1 data contains a character above 0xFF.');
++  }
++}
++
+ /**
+  * Internal function to parse an asn1 object from a byte buffer in DER format.
+  *
+@@ -495,6 +511,9 @@ function _fromDer(bytes, remaining, depth, options) {
+   // temporary storage for consumption calculations
+   var start;
+
++  // where this object starts
++  var objectStart = bytes.read;
++
+   // minimum length for ASN.1 DER structure is 2
+   _checkBufferLength(bytes, remaining, 2);
+
+@@ -662,8 +681,23 @@ function _fromDer(bytes, remaining, depth, options) {
+     bitStringContents: bitStringContents
+   };
+
+-  // create and return asn1 object
+-  return asn1.create(tagClass, type, constructed, value, asn1Options);
++  // create asn1 object
++  var obj = asn1.create(tagClass, type, constructed, value, asn1Options);
++
++  // keep the received bytes of a SEQUENCE, since a signature covers them and
++  // toDer may encode the object in another way (not enumerable, so objects
++  // look and compare the same)
++  if(constructed && tagClass === asn1.Class.UNIVERSAL &&
++    type === asn1.Type.SEQUENCE) {
++    var objectEnd = bytes.read;
++    bytes.read = objectStart;
++    Object.defineProperty(obj, 'receivedBytes', {
++      value: bytes.bytes(objectEnd - objectStart)
++    });
++    bytes.read = objectEnd;
++  }
++
++  return obj;
+ }
+
+ /**
+@@ -717,6 +751,7 @@ asn1.toDer = function(obj) {
+         value.putInt16(obj.value.charCodeAt(i));
+       }
+     } else {
++      _checkBinaryString(obj.value);
+       // ensure integer is minimally-encoded
+       // TODO: should all leading bytes be stripped vs just one?
+       // .. ex '00 00 01' => '01'?
+@@ -887,6 +922,53 @@ asn1.derToOid = function(bytes) {
+   return oid;
+ };
+
++/**
++ * Checks that the fields of a time are in range, since Date accepts others and
++ * adjusts the date, for example to January of the next year for month 13.
++ *
++ * @param year the year.
++ * @param month the month (0 to 11).
++ * @param day the day (1 to 31).
++ * @param hours the hours (0 to 23).
++ * @param minutes the minutes (0 to 59).
++ * @param seconds the seconds (0 to 60, for leap seconds).
++ *
++ * @return true if all fields are in range, false if not or if one is NaN.
++ */
++function _isTimeInRange(year, month, day, hours, minutes, seconds) {
++  if(!(year >= 0 && month >= 0 && month <= 11 && day >= 1 &&
++    hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59 &&
++    seconds >= 0 && seconds <= 60)) {
++    return false;
++  }
++  // day 0 of the next month is the last day of the month
++  var last = new Date(0);
++  last.setUTCFullYear(year, month + 1, 0);
++  return day <= last.getUTCDate();
++}
++
++/**
++ * Gets the offset from GMT at the end of a time.
++ *
++ * @param str the offset, or a time that ends with it, as +hhmm (X.680) or
++ *          +hh'mm', or with '-'.
++ *
++ * @return the offset in milliseconds, NaN if it is out of range, or null if
++ *           there is none.
++ */
++function _getTimeOffset(str) {
++  var m = /([+-])(\d\d)'?(\d\d)'?$/.exec(str);
++  if(!m) {
++    return null;
++  }
++  var hours = parseInt(m[2], 10);
++  var minutes = parseInt(m[3], 10);
++  if(hours > 23 || minutes > 59) {
++    return NaN;
++  }
++  return (hours * 60 + minutes) * (m[1] === '+' ? 60000 : -60000);
++}
++
+ /**
+  * Converts a UTCTime value to a date.
+  *
+@@ -901,11 +983,13 @@ asn1.utcTimeToDate = function(utc) {
+   /* The following formats can be used:
+
+     YYMMDDhhmmZ
+-    YYMMDDhhmm+hh'mm'
+-    YYMMDDhhmm-hh'mm'
++    YYMMDDhhmm+hhmm
++    YYMMDDhhmm-hhmm
+     YYMMDDhhmmssZ
+-    YYMMDDhhmmss+hh'mm'
+-    YYMMDDhhmmss-hh'mm'
++    YYMMDDhhmmss+hhmm
++    YYMMDDhhmmss-hhmm
++
++    The offset can also be written as hh'mm'.
+
+     Where:
+
+@@ -917,8 +1001,7 @@ asn1.utcTimeToDate = function(utc) {
+     ss are the seconds (00 to 59)
+     Z indicates that local time is GMT, + indicates that local time is
+     later than GMT, and - indicates that local time is earlier than GMT
+-    hh' is the absolute value of the offset from GMT in hours
+-    mm' is the absolute value of the offset from GMT in minutes */
++    the offset is the difference from GMT in hours and minutes */
+   var date = new Date();
+
+   // if YY >= 50 use 19xx, if YY < 50 use 20xx
+@@ -944,6 +1027,10 @@ asn1.utcTimeToDate = function(utc) {
+     }
+   }
+
++  if(!_isTimeInRange(year, MM, DD, hh, mm, ss)) {
++    return new Date(NaN);
++  }
++
+   // update date
+   date.setUTCFullYear(year, MM, DD);
+   date.setUTCHours(hh, mm, ss, 0);
+@@ -952,20 +1039,9 @@ asn1.utcTimeToDate = function(utc) {
+     // get +/- after end of time
+     c = utc.charAt(end);
+     if(c === '+' || c === '-') {
+-      // get hours+minutes offset
+-      var hhoffset = parseInt(utc.substr(end + 1, 2), 10);
+-      var mmoffset = parseInt(utc.substr(end + 4, 2), 10);
+-
+-      // calculate offset in milliseconds
+-      var offset = hhoffset * 60 + mmoffset;
+-      offset *= 60000;
+-
+       // apply offset
+-      if(c === '+') {
+-        date.setTime(+date - offset);
+-      } else {
+-        date.setTime(+date + offset);
+-      }
++      var offset = _getTimeOffset(utc.substr(end));
++      date.setTime(offset === null ? NaN : +date - offset);
+     }
+   }
+
+@@ -986,10 +1062,12 @@ asn1.generalizedTimeToDate = function(gentime) {
+     YYYYMMDDHHMMSS.fff
+     YYYYMMDDHHMMSSZ
+     YYYYMMDDHHMMSS.fffZ
+-    YYYYMMDDHHMMSS+hh'mm'
+-    YYYYMMDDHHMMSS.fff+hh'mm'
+-    YYYYMMDDHHMMSS-hh'mm'
+-    YYYYMMDDHHMMSS.fff-hh'mm'
++    YYYYMMDDHHMMSS+hhmm
++    YYYYMMDDHHMMSS.fff+hhmm
++    YYYYMMDDHHMMSS-hhmm
++    YYYYMMDDHHMMSS.fff-hhmm
++
++    The offset can also be written as hh'mm'.
+
+     Where:
+
+@@ -1002,8 +1080,7 @@ asn1.generalizedTimeToDate = function(gentime) {
+     .fff is the second fraction, accurate to three decimal places
+     Z indicates that local time is GMT, + indicates that local time is
+     later than GMT, and - indicates that local time is earlier than GMT
+-    hh' is the absolute value of the offset from GMT in hours
+-    mm' is the absolute value of the offset from GMT in minutes */
++    the offset is the difference from GMT in hours and minutes */
+   var date = new Date();
+
+   var YYYY = parseInt(gentime.substr(0, 4), 10);
+@@ -1020,27 +1097,21 @@ asn1.generalizedTimeToDate = function(gentime) {
+     isUTC = true;
+   }
+
+-  var end = gentime.length - 5, c = gentime.charAt(end);
+-  if(c === '+' || c === '-') {
+-    // get hours+minutes offset
+-    var hhoffset = parseInt(gentime.substr(end + 1, 2), 10);
+-    var mmoffset = parseInt(gentime.substr(end + 4, 2), 10);
+-
+-    // calculate offset in milliseconds
+-    offset = hhoffset * 60 + mmoffset;
+-    offset *= 60000;
+-
+-    // apply offset
+-    if(c === '+') {
+-      offset *= -1;
+-    }
+-
++  var gmtOffset = _getTimeOffset(gentime);
++  if(gmtOffset !== null) {
++    offset = -gmtOffset;
+     isUTC = true;
+   }
+
++  if(!_isTimeInRange(YYYY, MM, DD, hh, mm, ss)) {
++    return new Date(NaN);
++  }
++
+   // check for second fraction
+   if(gentime.charAt(14) === '.') {
+-    fff = parseFloat(gentime.substr(14), 10) * 1000;
++    // digits only, since parseFloat also reads exponents
++    var fraction = /^\.\d+/.exec(gentime.substr(14));
++    fff = fraction ? parseFloat(fraction[0]) * 1000 : NaN;
+   }
+
+   if(isUTC) {
+diff --git a/lib/http.js b/lib/http.js
+--- a/lib/http.js
++++ b/lib/http.js
+@@ -34,6 +34,76 @@ var _hasOwn = function(obj, key) {
+   return Object.prototype.hasOwnProperty.call(obj, key);
+ };
+
++/**
++ * Normalizes a host name for comparisons: ASCII letters in lower case and
++ * without a trailing dot.
++ *
++ * @param name the host name.
++ *
++ * @return the normalized host name.
++ */
++var _normalizeHost = function(name) {
++  return name.replace(/[A-Z]/g, function(c) {
++    // toLowerCase would also map some non-ASCII characters to ASCII letters
++    return String.fromCharCode(c.charCodeAt(0) + 32);
++  }).replace(/\.$/, '');
++};
++
++/**
++ * Checks if a certificate was issued for the host of a URL.
++ *
++ * An IP address must be in the subjectAltName extension. Any other host is
++ * compared with the DNS names in that extension, or if there are none, with the
++ * subject's common name (RFC 6125 section 6.4.4). A DNS name may have a
++ * wildcard as its whole left-most label, which matches one label.
++ *
++ * @param cert the certificate.
++ * @param host the host name of the URL, from URL.hostname.
++ *
++ * @return true if the certificate is for the host, false if not.
++ */
++var _matchesHost = function(cert, host) {
++  // URL.hostname has brackets around IPv6 addresses, and normalizes any host
++  // that ends in a number to an IPv4 address
++  var isIp = /^\[.*\]$/.test(host) || /^\d+\.\d+\.\d+\.\d+$/.test(host);
++  var ip = isIp ? forge.util.bytesFromIP(host.replace(/^\[|\]$/g, '')) : null;
++  host = _normalizeHost(host);
++  var parent = host.indexOf('.') > 0 ? host.slice(host.indexOf('.')) : null;
++
++  var hasDnsName = false;
++  for(var i = 0; i < cert.extensions.length; ++i) {
++    // not the deprecated 2.5.29.7, which is also parsed as subjectAltName
++    if(cert.extensions[i].id !== '2.5.29.17') {
++      continue;
++    }
++    var altNames = cert.extensions[i].altNames || [];
++    for(var n = 0; n < altNames.length; ++n) {
++      var altName = altNames[n];
++      if(isIp) {
++        if(altName.type === 7 && ip !== null && altName.value === ip) {
++          return true;
++        }
++      } else if(altName.type === 2) {
++        hasDnsName = true;
++        var name = _normalizeHost(altName.value);
++        if(name === host ||
++          // '*.example.com' for 'www.example.com', but no '*.com'
++          (parent !== null && parent.indexOf('.', 1) !== -1 &&
++          name === '*' + parent)) {
++          return true;
++        }
++      }
++    }
++  }
++  if(isIp || hasDnsName) {
++    return false;
++  }
++
++  var cn = cert.subject.getField('CN');
++  return cn !== null && typeof cn.value === 'string' &&
++    _normalizeHost(cn.value) === host;
++};
++
+ /**
+  * Gets the local storage ID for the given client.
+  *
+@@ -497,24 +567,22 @@ http.createClient = function(options) {
+   _loadCookies(client);
+
+   /**
+-   * A default certificate verify function that checks a certificate common
+-   * name against the client's URL host.
++   * A default certificate verify function that checks that a certificate was
++   * issued for the client's URL host.
+    *
+    * @param c the TLS connection.
+    * @param verified true if cert is verified, otherwise alert number.
+    * @param depth the chain depth.
+    * @param certs the cert chain.
+    *
+-   * @return true if verified and the common name matches the host, error
++   * @return true if verified and the certificate matches the host, error
+    *         otherwise.
+    */
+   var _defaultCertificateVerify = function(c, verified, depth, certs) {
+     if(depth === 0 && verified === true) {
+-      // compare common name to url host
+-      var cn = certs[depth].subject.getField('CN');
+-      if(cn === null || client.url.hostname !== cn.value) {
++      if(!_matchesHost(certs[0], client.url.hostname)) {
+         verified = {
+-          message: 'Certificate common name does not match url host.'
++          message: 'Certificate name does not match url host.'
+         };
+       }
+     }
+diff --git a/lib/pem.js b/lib/pem.js
+--- a/lib/pem.js
++++ b/lib/pem.js
+@@ -253,7 +253,10 @@ function rtrim(str) {
+ /**
+  * Creates a scanner for the PEM messages in a string. It finds the same
+  * matches as this regular expression, except that only the shortest label
+- * followed by '-----' is tried (RFC 7468 labels can't contain '--'):
++ * followed by '-----' is tried (RFC 7468 labels can't contain '--') and
++ * that a message ends at its first matching END line (the headers group
++ * can't contain one). It throws if a BEGIN line follows another one with no
++ * END line between them, or if a message with an END line doesn't match:
+  *
+  * /\s*-----BEGIN ([A-Z0-9- ]+)-----\r?\n?([\x21-\x7e\s]+?(?:\r?\n\r?\n))?
+  *   ([:A-Za-z0-9+\/=\s]+?)-----END \1-----/g
+@@ -317,7 +320,7 @@ function _pemMessageScanner(str) {
+
+   // the headers group ends at a blank line inside the run of body chars
+   // before an END line; index END lines by label, with the first such
+-  // blank line
++  // blank line (or -1)
+   var ends = {};
+   for(var end = str.indexOf('-----END '); end !== -1;
+     end = str.indexOf('-----END ', end + 1)) {
+@@ -326,15 +329,16 @@ function _pemMessageScanner(str) {
+     while(start > 0 && rBody.test(str.charAt(start - 1))) {
+       --start;
+     }
+-    var blank = firstBlankLine(start, end);
+-    if(endLabel !== null && blank !== -1) {
++    if(endLabel !== null) {
+       var key = '$' + endLabel;
+-      (ends[key] = ends[key] || []).push({end: end, blank: blank});
++      (ends[key] = ends[key] || []).push(
++        {end: end, blank: firstBlankLine(start, end)});
+     }
+   }
+
+   var pos = 0;
+   var headerEnd = -1;
++  var lastEnd = str.lastIndexOf('-----END ');
+   return {
+     next: function() {
+       var begin;
+@@ -346,6 +350,16 @@ function _pemMessageScanner(str) {
+         }
+         var q = begin + 16 + label.length;
+
++        // a message can't contain another BEGIN line; other parsers read the
++        // first message, so don't skip an unclosed one
++        if((begin === 0 || str.charAt(begin - 1) === '\n') &&
++          begin < lastEnd) {
++          var nextBegin = str.indexOf('\n-----BEGIN ', q);
++          if(nextBegin !== -1 && nextBegin < str.indexOf('-----END ', q)) {
++            throw new Error('Invalid PEM formatted message.');
++          }
++        }
++
+         // the body is the run of body chars that ends at a matching END line
+         var bodyEnd = indexOfRegex(rNotBody, q);
+         var bodyEndOk = str.substr(bodyEnd, 9) === '-----END ' &&
+@@ -354,7 +368,8 @@ function _pemMessageScanner(str) {
+         if(q > headerEnd) {
+           headerEnd = indexOfRegex(rNotHeader, q);
+         }
+-        // first later matching END line with a blank line before it
++        // first matching END line after the body chars; a message ends
++        // at its first matching END line, so headers never span one
+         var later = null;
+         var list = ends['$' + label];
+         if(list) {
+@@ -389,7 +404,7 @@ function _pemMessageScanner(str) {
+           // body and the END line follow
+           var blank = bodyEndOk ? firstBlankLine(t + 1, bodyEnd) : -1;
+           var end = bodyEnd;
+-          if(blank === -1 && later) {
++          if(!bodyEndOk && later) {
+             blank = later.blank;
+             end = later.end;
+           }
+@@ -406,6 +421,13 @@ function _pemMessageScanner(str) {
+               undefined, str.substring(t, bodyEnd)];
+           }
+         }
++
++        // the message has an END line, but is malformed; other parsers may
++        // still read it, so don't skip it
++        if(list && list[list.length - 1].end > begin &&
++          (begin === 0 || str.charAt(begin - 1) === '\n')) {
++          throw new Error('Invalid PEM formatted message.');
++        }
+       }
+       return null;
+     }
+diff --git a/lib/pkcs12.js b/lib/pkcs12.js
+--- a/lib/pkcs12.js
++++ b/lib/pkcs12.js
+@@ -262,7 +262,7 @@ var certBagValidator = {
+     value: [{
+       name: 'CertBag.certValue[0]',
+       tagClass: asn1.Class.UNIVERSAL,
+-      type: asn1.Class.OCTETSTRING,
++      type: asn1.Type.OCTETSTRING,
+       constructed: false,
+       capture: 'cert'
+     }]
+@@ -431,6 +431,9 @@ p12.pkcs12FromAsn1 = function(obj, strict, password) {
+   }
+   data = _decodePkcs7Data(data);
+
++  // the iterations done for all parts of the file, to limit them
++  var total = {iterations: 0};
++
+   // check for MAC
+   if(capture.mac) {
+     var md = null;
+@@ -477,6 +480,7 @@ p12.pkcs12FromAsn1 = function(obj, strict, password) {
+       throw new Error('PKCS#12 MAC iteration count is greater than the ' +
+         'maximum of ' + pki.pbe.maxIterations + ' (pbe.maxIterations).');
+     }
++    total.iterations += macIterations;
+     var macKey = p12.generateKey(
+       password, macSalt, 3, macIterations, macKeyBytes, md);
+     var mac = forge.hmac.create();
+@@ -491,7 +495,7 @@ p12.pkcs12FromAsn1 = function(obj, strict, password) {
+     throw new Error('Invalid PKCS#12. macData field present but MAC was not validated.');
+   }
+
+-  _decodeAuthenticatedSafe(pfx, data.value, strict, password);
++  _decodeAuthenticatedSafe(pfx, data.value, strict, password, total);
+   return pfx;
+ };
+
+@@ -513,7 +517,13 @@ function _decodePkcs7Data(data) {
+   if(data.composed || data.constructed) {
+     var value = forge.util.createBuffer();
+     for(var i = 0; i < data.value.length; ++i) {
+-      value.putBytes(data.value[i].value);
++      // X.690 8.7.3.2: each chunk is itself an OCTET STRING
++      var chunk = data.value[i];
++      if(chunk.tagClass !== asn1.Class.UNIVERSAL ||
++        chunk.type !== asn1.Type.OCTETSTRING || chunk.constructed) {
++        throw new Error('PKCS#7 Data chunk is not an OCTET STRING.');
++      }
++      value.putBytes(chunk.value);
+     }
+     data.composed = data.constructed = false;
+     data.value = value.getBytes();
+@@ -530,8 +540,9 @@ function _decodePkcs7Data(data) {
+  * @param {String} authSafe BER-encoded AuthenticatedSafe.
+  * @param strict true to use strict DER decoding, false not to.
+  * @param {String} password Password to decrypt with (optional).
++ * @param total the iterations done for the file, see pbe.js.
+  */
+-function _decodeAuthenticatedSafe(pfx, authSafe, strict, password) {
++function _decodeAuthenticatedSafe(pfx, authSafe, strict, password, total) {
+   authSafe = asn1.fromDer(authSafe, strict);  /* actually it's BER encoded */
+
+   if(authSafe.tagClass !== asn1.Class.UNIVERSAL ||
+@@ -567,7 +578,7 @@ function _decodeAuthenticatedSafe(pfx, authSafe, strict, password) {
+       safeContents = _decodePkcs7Data(data).value;
+       break;
+     case pki.oids.encryptedData:
+-      safeContents = _decryptSafeContents(data, password);
++      safeContents = _decryptSafeContents(data, password, total);
+       obj.encrypted = true;
+       break;
+     default:
+@@ -576,7 +587,8 @@ function _decodeAuthenticatedSafe(pfx, authSafe, strict, password) {
+       throw error;
+     }
+
+-    obj.safeBags = _decodeSafeContents(safeContents, strict, password);
++    obj.safeBags = _decodeSafeContents(
++      safeContents, strict, password, total);
+     pfx.safeContents.push(obj);
+   }
+ }
+@@ -586,10 +598,11 @@ function _decodeAuthenticatedSafe(pfx, authSafe, strict, password) {
+  *
+  * @param data ASN.1 encoded EncryptedContentInfo object.
+  * @param password The user-provided password.
++ * @param total the iterations done for the file, see pbe.js.
+  *
+  * @return The decrypted SafeContents (ASN.1 object).
+  */
+-function _decryptSafeContents(data, password) {
++function _decryptSafeContents(data, password, total) {
+   var capture = {};
+   var errors = [];
+   if(!asn1.validate(
+@@ -609,7 +622,8 @@ function _decryptSafeContents(data, password) {
+
+   // get cipher
+   oid = asn1.derToOid(capture.encAlgorithm);
+-  var cipher = pki.pbe.getCipher(oid, capture.encParameter, password);
++  var cipher = pki.pbe.getCipher(
++    oid, capture.encParameter, password, total);
+
+   // get encrypted data
+   var encryptedContentAsn1 = _decodePkcs7Data(capture.encryptedContentAsn1);
+@@ -631,10 +645,11 @@ function _decryptSafeContents(data, password) {
+  * @param {String} safeContents BER-encoded safeContents.
+  * @param strict true to use strict DER decoding, false not to.
+  * @param {String} password Password to decrypt with (optional).
++ * @param total the iterations done for the file, see pbe.js.
+  *
+  * @return {Array} Array of Bag objects.
+  */
+-function _decodeSafeContents(safeContents, strict, password) {
++function _decodeSafeContents(safeContents, strict, password, total) {
+   // if strict and no safe contents, return empty safes
+   if(!strict && safeContents.length === 0) {
+     return [];
+@@ -677,7 +692,7 @@ function _decodeSafeContents(safeContents, strict, password) {
+         /* bagAsn1 has a EncryptedPrivateKeyInfo, which we need to decrypt.
+            Afterwards we can handle it like a keyBag,
+            which is a PrivateKeyInfo. */
+-        bagAsn1 = pki.decryptPrivateKeyInfo(bagAsn1, password);
++        bagAsn1 = pki.decryptPrivateKeyInfo(bagAsn1, password, total);
+         if(bagAsn1 === null) {
+           throw new Error(
+             'Unable to decrypt PKCS#8 ShroudedKeyBag, wrong password?');
+diff --git a/lib/tls.js b/lib/tls.js
+--- a/lib/tls.js
++++ b/lib/tls.js
+@@ -1067,19 +1067,32 @@ tls.handleClientHello = function(c, record, length) {
+   // get the session ID from the message
+   var sessionId = msg.session_id.bytes();
+
++  // the host names the client asks for (SNI), to compare with a session's
++  var serverName = JSON.stringify(
++    c.session.extensions.server_name.serverNameList);
++
+   // see if the given session ID is in the cache; an empty session ID asks
+   // for a new session (RFC 5246 7.4.1.2)
+   var session = null;
+-  if(c.sessionCache && sessionId.length > 0) {
+-    session = c.sessionCache.getSession(sessionId);
+-    if(session === null) {
+-      // session ID not found
++  if(sessionId.length > 0) {
++    session = c.sessionCache ? c.sessionCache.getSession(sessionId) : null;
++    if(!session) {
++      // session ID not found (returning it would mean that it is resumed)
++      session = null;
+       sessionId = '';
+     } else if(session.version.major !== msg.version.major ||
+       session.version.minor > msg.version.minor) {
+       // if session version is incompatible with client version, do not resume
+       session = null;
+       sessionId = '';
++    } else if(session.serverName !== serverName ||
++      (c.verifyClient === true && session.clientVerified !== true)) {
++      // the session was established for another host name (RFC 6066 3), or
++      // this server requires a client certificate, but the session was
++      // established without one; keep it for connections that can use it
++      c.sessionCache.setSession(sessionId, session);
++      session = null;
++      sessionId = '';
+     }
+   }
+
+@@ -1090,12 +1103,14 @@ tls.handleClientHello = function(c, record, length) {
+
+   // update session
+   c.session.id = sessionId;
++  c.session.serverName = serverName;
+   c.session.clientHelloVersion = msg.version;
+   c.session.sp = {};
+   if(session) {
+     // use version and security parameters from resumed session
+     c.version = c.session.version = session.version;
+     c.session.sp = session.sp;
++    c.session.clientVerified = session.clientVerified;
+   } else {
+     // use highest compatible minor version
+     var version;
+@@ -1667,6 +1682,10 @@ tls.handleServerHelloDone = function(c, record, length) {
+       type: tls.ContentType.handshake,
+       data: tls.createCertificate(c)
+     });
++    if(c.fail) {
++      // could not send the certificate, error already handled
++      return;
++    }
+     tls.queue(c, record);
+   }
+
+@@ -1697,7 +1716,12 @@ tls.handleServerHelloDone = function(c, record, length) {
+   c.expect = SER;
+
+   // create callback to handle client signature (for client-certs)
++  var session = c.session;
+   var callback = function(c, signature) {
++    if(c.fail || c.session !== session) {
++      // connection was closed before the signature was ready
++      return;
++    }
+     if(c.session.certificateRequest !== null &&
+       c.session.clientCertificate !== null) {
+       // create certificate verify message
+@@ -1902,6 +1926,11 @@ tls.handleFinished = function(c, record, length) {
+   // send records
+   tls.flush(c);
+
++  if(c.fail || !c.open) {
++    // closed while sending
++    return;
++  }
++
+   // now connected
+   c.isConnected = true;
+   c.connected(c);
+@@ -3691,13 +3720,18 @@ tls.createSessionCache = function(cache, capacity) {
+
+     // set a session in the cache
+     rval.setSession = function(sessionId, session) {
++      var key = forge.util.bytesToHex(sessionId);
++      // replace a session with the same ID; a connection that is closed by
++      // both sides sets its session twice
++      var index = rval.order.indexOf(key);
++      if(index !== -1) {
++        rval.order.splice(index, 1);
++      }
+       // remove session from cache if at capacity
+       if(rval.order.length === rval.capacity) {
+-        var key = rval.order.shift();
+-        delete rval.cache[key];
++        delete rval.cache[rval.order.shift()];
+       }
+       // add session to cache
+-      var key = forge.util.bytesToHex(sessionId);
+       rval.order.push(key);
+       rval.cache[key] = session;
+     };
+@@ -3774,25 +3808,32 @@ tls.createConnection = function(options) {
+       ex.origin = ex.origin ||
+         ((c.entity === tls.ConnectionEnd.client) ? 'client' : 'server');
+
+-      // send TLS alert
++      // queue TLS alert (nothing is queued once the fail flag is set)
+       if(ex.send) {
+         tls.queue(c, tls.createAlert(c, ex.alert));
+-        tls.flush(c);
+       }
+
+       // error is fatal by default
+       var fatal = (ex.fatal !== false);
+       if(fatal) {
+-        // set fail flag
++        // set fail flag before sending the alert; tlsDataReady may pass the
++        // peer's reply to c.process(), which must not continue
+         c.fail = true;
+       }
+
+-      // call error handler first
+-      options.error(c, ex);
++      try {
++        // send TLS alert
++        if(ex.send) {
++          tls.flush(c);
++        }
++      } finally {
++        // call error handler first
++        options.error(c, ex);
+
+-      if(fatal) {
+-        // fatal error, close connection, do not clear fail
+-        c.close(false);
++        if(fatal) {
++          // fatal error, close connection, do not clear fail
++          c.close(false);
++        }
+       }
+     },
+     deflate: options.deflate || null,
+@@ -3962,6 +4003,28 @@ tls.createConnection = function(options) {
+     return rval;
+   };
+
++  /**
++   * Takes the first session that was established with the virtualHost of this
++   * client from the session cache.
++   *
++   * @return the session or null if there is none.
++   */
++  var _findSession = function() {
++    // getSession() removes the first session and setSession() appends it
++    var count = Math.max(c.sessionCache.order.length || 0, 1);
++    for(var i = 0; i < count; ++i) {
++      var session = c.sessionCache.getSession();
++      if(!session) {
++        break;
++      }
++      if(session.virtualHost === c.virtualHost) {
++        return session;
++      }
++      c.sessionCache.setSession(session.id, session);
++    }
++    return null;
++  };
++
+   /**
+    * Performs a handshake using the TLS Handshake Protocol, as a client.
+    *
+@@ -4002,15 +4065,24 @@ tls.createConnection = function(options) {
+           session = c.sessionCache.getSession(sessionId);
+         }
+
++        // the server certificate is not verified for a resumed session, so
++        // only resume a session with the host it was established with
++        if(session && (session.virtualHost || null) !== c.virtualHost) {
++          c.sessionCache.setSession(sessionId, session);
++          session = null;
++        }
++
+         // matching session not found in cache, clear session ID
+-        if(session === null) {
++        if(!session) {
++          session = null;
+           sessionId = '';
+         }
+       }
+
+-      // no session given, grab a session from the cache, if available
+-      if(sessionId.length === 0 && c.sessionCache) {
+-        session = c.sessionCache.getSession();
++      // no session given, grab a session for the same host from the cache, if
++      // available; without a virtualHost, the host is not known
++      if(sessionId.length === 0 && c.sessionCache && c.virtualHost) {
++        session = _findSession();
+         if(session !== null) {
+           sessionId = session.id;
+         }
+@@ -4154,9 +4226,14 @@ tls.createConnection = function(options) {
+    *          be sent; to send utf-16/utf-8 string data, use the return value
+    *          of util.encodeUtf8(str).
+    *
+-   * @return true on success, false on failure.
++   * @return true on success, false on failure, such as when the first
++   *           handshake is not complete or the connection is closed.
+    */
+   c.prepare = function(data) {
++    if(!c.open || c.handshakes === 0) {
++      // there are no keys, so the data would not be encrypted
++      return false;
++    }
+     tls.queue(c, tls.createRecord(c, {
+       type: tls.ContentType.application_data,
+       data: forge.util.createBuffer(data)
+@@ -4205,11 +4282,21 @@ tls.createConnection = function(options) {
+     // (RFC 5246 7.4.1.2)
+     if(!c.fail && c.sessionCache && c.session &&
+       !c.handshaking && c.handshakes > 0) {
+-      // only need to preserve session ID, version, and security params
++      // a resumed session has no peer certificate
++      var clientVerified = c.session.resuming ?
++        c.session.clientVerified === true : !!c.peerCertificate;
++      if(c.entity !== tls.ConnectionEnd.server) {
++        clientVerified = false;
++      }
++      // only need to preserve session ID, version, security params, and what
++      // is checked before the session is resumed
+       var session = {
+         id: c.session.id,
+         version: c.session.version,
+-        sp: c.session.sp
++        sp: c.session.sp,
++        virtualHost: c.virtualHost,
++        serverName: c.session.serverName,
++        clientVerified: clientVerified
+       };
+       session.sp.keys = null;
+       c.sessionCache.setSession(session.id, session);
+@@ -4332,7 +4419,12 @@ forge.tls.createSessionCache = tls.createSessionCache;
+  *   server: true if the connection is server-side, false for client.
+  *   sessionId: a session ID to reuse, null for a new connection.
+  *   caStore: an array of certificates to trust.
+- *   sessionCache: a session cache to use.
++ *   sessionCache: a session cache to use. A client only resumes sessions that
++ *     were established with the same virtualHost. A server only resumes
++ *     sessions for the same host name (SNI) and, with verifyClient set to
++ *     true, sessions with a client certificate. The verify handler is not
++ *     called for a resumed session, so only share a cache between servers
++ *     that accept the same client certificates.
+  *   cipherSuites: an optional array of cipher suites to use,
+  *     see tls.CipherSuites.
+  *   connected: function(conn) called when the first handshake completes.
+diff --git a/lib/util.js b/lib/util.js
+--- a/lib/util.js
++++ b/lib/util.js
+@@ -1633,6 +1633,12 @@ util.decode64 = function(input) {
+     enc3 = _base64Idx[input.charCodeAt(i++) - 43];
+     enc4 = _base64Idx[input.charCodeAt(i++) - 43];
+
++    // '=' has index 64, and can only be the last one or two of 4 characters
++    if(enc1 === 64 || enc2 === 64 ||
++      (enc3 === 64 && enc4 !== 64 && enc4 !== undefined)) {
++      throw new Error('Invalid base64 data; misplaced "=".');
++    }
++
+     output += String.fromCharCode((enc1 << 2) | (enc2 >> 4));
+     if(enc3 !== 64) {
+       // decoded at least 2 bytes
+diff --git a/lib/x509.js b/lib/x509.js
+--- a/lib/x509.js
++++ b/lib/x509.js
+@@ -143,6 +143,21 @@ _shortNames['organizationalUnitName'] = 'OU';
+ _shortNames['E'] = oids['emailAddress'];
+ _shortNames['emailAddress'] = 'E';
+
++// OIDs of deprecated extensions that share a name with their replacement
++var _deprecatedExtensions = {
++  '2.5.29.1': true, // authorityKeyIdentifier
++  '2.5.29.3': true, // certificatePolicies
++  '2.5.29.7': true, // subjectAltName
++  '2.5.29.8': true, // issuerAltName
++  '2.5.29.10': true, // basicConstraints
++  '2.5.29.11': true, // nameConstraints
++  '2.5.29.12': true, // policyConstraints
++  '2.5.29.13': true, // basicConstraints
++  '2.5.29.25': true, // cRLDistributionPoints
++  '2.5.29.26': true, // issuingDistributionPoint
++  '2.5.29.34': true // policyConstraints
++};
++
+ // validator for an SubjectPublicKeyInfo structure
+ // Note: Currently only works with an RSA public key
+ var publicKeyValidator = forge.pki.rsa.publicKeyValidator;
+@@ -183,6 +198,7 @@ var x509CertificateValidator = {
+       tagClass: asn1.Class.UNIVERSAL,
+       type: asn1.Type.SEQUENCE,
+       constructed: true,
++      captureAsn1: 'certinfoSignatureAlgorithm',
+       value: [{
+         name: 'Certificate.TBSCertificate.signature.algorithm',
+         tagClass: asn1.Class.UNIVERSAL,
+@@ -334,7 +350,7 @@ var rsassaPssParameterValidator = {
+     value: [{
+       name: 'rsapss.hashAlgorithm.AlgorithmIdentifier',
+       tagClass: asn1.Class.UNIVERSAL,
+-      type: asn1.Class.SEQUENCE,
++      type: asn1.Type.SEQUENCE,
+       constructed: true,
+       optional: true,
+       value: [{
+@@ -354,7 +370,7 @@ var rsassaPssParameterValidator = {
+     value: [{
+       name: 'rsapss.maskGenAlgorithm.AlgorithmIdentifier',
+       tagClass: asn1.Class.UNIVERSAL,
+-      type: asn1.Class.SEQUENCE,
++      type: asn1.Type.SEQUENCE,
+       constructed: true,
+       optional: true,
+       value: [{
+@@ -386,7 +402,7 @@ var rsassaPssParameterValidator = {
+     value: [{
+       name: 'rsapss.saltLength.saltLength',
+       tagClass: asn1.Class.UNIVERSAL,
+-      type: asn1.Class.INTEGER,
++      type: asn1.Type.INTEGER,
+       constructed: false,
+       capture: 'saltLength'
+     }]
+@@ -398,7 +414,7 @@ var rsassaPssParameterValidator = {
+     value: [{
+       name: 'rsapss.trailer.trailer',
+       tagClass: asn1.Class.UNIVERSAL,
+-      type: asn1.Class.INTEGER,
++      type: asn1.Type.INTEGER,
+       constructed: false,
+       capture: 'trailer'
+     }]
+@@ -502,12 +518,17 @@ var certificationRequestValidator = {
+  */
+ pki.RDNAttributesAsArray = function(rdn, md) {
+   var rval = [];
++  // number of attributes in each RelativeDistinguishedName; not enumerable, so
++  // that the array otherwise stays the same for applications
++  var sizes = [];
++  Object.defineProperty(rval, '_rdnSizes', {value: sizes});
+
+   // each value in 'rdn' in is a SET of RelativeDistinguishedName
+   var set, attr, obj;
+   for(var si = 0; si < rdn.value.length; ++si) {
+     // get the RelativeDistinguishedName set
+     set = rdn.value[si];
++    sizes.push(set.value.length);
+
+     // each value in the SET is an AttributeTypeAndValue sequence
+     // containing first a type (an OID) and second a value (defined by
+@@ -683,7 +704,12 @@ var _readSignatureParameters = function(oid, obj, fillDefaults) {
+   }
+
+   if(capture.saltLength !== undefined) {
+-    params.saltLength = capture.saltLength.charCodeAt(0);
++    // saltLength is a DER INTEGER, which takes two content bytes for
++    // values from 128 to 255 and more for larger ones
++    params.saltLength = asn1.derToInteger(capture.saltLength);
++    if(params.saltLength < 0) {
++      throw new Error('Invalid RSASSA-PSS saltLength: ' + params.saltLength);
++    }
+   }
+
+   return params;
+@@ -722,6 +748,30 @@ var _createSignatureDigest = function(options) {
+   }
+ };
+
++/**
++ * Gets the bytes that a signature covers, for a TBSCertificate or a
++ * CertificationRequestInfo. These are the bytes the object was parsed from. If
++ * it was created or changed by an application, it is converted to DER.
++ *
++ * @param obj the ASN.1 object.
++ *
++ * @return the bytes as a binary-encoded string.
++ */
++var _getSignedBytes = function(obj) {
++  var der = asn1.toDer(obj).getBytes();
++  var received = obj.receivedBytes;
++  if(received === undefined || received === der) {
++    return der;
++  }
++  // the received bytes were not DER, or the object was changed since
++  var original = asn1.fromDer(received, {
++    strict: false,
++    decodeBitStrings: false,
++    maxDepth: Infinity
++  });
++  return asn1.toDer(original).getBytes() === der ? received : der;
++};
++
+ /**
+  * Verify signature on certificate or CSR.
+  *
+@@ -1015,6 +1065,9 @@ pki.createCertificate = function() {
+   cert.signature = null;
+   cert.siginfo = {};
+   cert.siginfo.algorithmOid = null;
++  // true if a parsed certificate has different signature algorithms in its
++  // signatureAlgorithm and signature fields; its signature is not valid
++  cert.siginfo.algorithmsDiffer = false;
+   cert.validity = {};
+   cert.validity.notBefore = new Date();
+   cert.validity.notAfter = new Date();
+@@ -1110,12 +1163,22 @@ pki.createCertificate = function() {
+
+     var rval = null;
+     var ext;
+-    for(var i = 0; rval === null && i < cert.extensions.length; ++i) {
++    for(var i = 0; i < cert.extensions.length; ++i) {
+       ext = cert.extensions[i];
+-      if(options.id && ext.id === options.id) {
+-        rval = ext;
+-      } else if(options.name && ext.name === options.name) {
+-        rval = ext;
++      if(options.id) {
++        // an extension with an unknown OID may have no name
++        if(ext.id === options.id &&
++          (!options.name || !ext.name || ext.name === options.name)) {
++          return ext;
++        }
++        continue;
++      }
++      if(options.name && ext.name === options.name) {
++        if(!(ext.id in _deprecatedExtensions)) {
++          return ext;
++        }
++        // only used if there is no current extension with this name
++        rval = rval || ext;
+       }
+     }
+     return rval;
+@@ -1138,6 +1201,7 @@ pki.createCertificate = function() {
+       throw error;
+     }
+     cert.signatureOid = cert.siginfo.algorithmOid = algorithmOid;
++    cert.siginfo.algorithmsDiffer = false;
+
+     // get TBSCertificate, convert to DER
+     cert.tbsCertificate = pki.getTBSCertificate(cert);
+@@ -1171,6 +1235,10 @@ pki.createCertificate = function() {
+       throw error;
+     }
+
++    if(child.siginfo && child.siginfo.algorithmsDiffer) {
++      return false;
++    }
++
+     var md = child.md;
+     if(md === null) {
+       // create digest for OID signature types
+@@ -1179,10 +1247,9 @@ pki.createCertificate = function() {
+         type: 'certificate'
+       });
+
+-      // produce DER formatted TBSCertificate and digest it
++      // digest the TBSCertificate, as it was received if it was parsed
+       var tbsCertificate = child.tbsCertificate || pki.getTBSCertificate(child);
+-      var bytes = asn1.toDer(tbsCertificate);
+-      md.update(bytes.getBytes());
++      md.update(_getSignedBytes(tbsCertificate));
+     }
+
+     if(md !== null) {
+@@ -1334,6 +1401,11 @@ pki.certificateFromAsn1 = function(obj, computeHash) {
+   cert.siginfo.algorithmOid = forge.asn1.derToOid(capture.certinfoSignatureOid);
+   cert.siginfo.parameters = _readSignatureParameters(cert.siginfo.algorithmOid,
+     capture.certinfoSignatureParams, false);
++  // RFC 5280 4.1.1.2: both fields must contain the same algorithm identifier;
++  // only the one in the TBSCertificate is signed
++  cert.siginfo.algorithmsDiffer =
++    _getSignedBytes(capture.certinfoSignatureAlgorithm) !==
++    _getSignedBytes(obj.value[1]);
+   cert.signature = capture.certSignature;
+
+   var validity = [];
+@@ -1372,9 +1444,8 @@ pki.certificateFromAsn1 = function(obj, computeHash) {
+       type: 'certificate'
+     });
+
+-    // produce DER formatted TBSCertificate and digest it
+-    var bytes = asn1.toDer(cert.tbsCertificate);
+-    cert.md.update(bytes.getBytes());
++    // digest the received TBSCertificate
++    cert.md.update(_getSignedBytes(cert.tbsCertificate));
+   }
+
+   // handle issuer, build issuer message digest
+@@ -1424,6 +1495,28 @@ pki.certificateFromAsn1 = function(obj, computeHash) {
+   return cert;
+ };
+
++/**
++ * Gets the flag bytes of a BIT STRING, with its unused bits set to 0. DER
++ * requires that they are 0.
++ *
++ * @param obj the ASN.1 BIT STRING.
++ *
++ * @return the bytes as a binary-encoded string.
++ */
++var _getBitStringFlags = function(obj) {
++  // the first byte is the number of unused bits in the last byte (0 to 7)
++  var bytes = (obj.tagClass === asn1.Class.UNIVERSAL &&
++    obj.type === asn1.Type.BITSTRING && typeof obj.value === 'string') ?
++    obj.value : '';
++  var unused = bytes.charCodeAt(0);
++  if(bytes.length < 2 || unused > 7) {
++    return '';
++  }
++  var end = bytes.length - 1;
++  return bytes.slice(1, end) +
++    String.fromCharCode(bytes.charCodeAt(end) & (0xFF << unused));
++};
++
+ /**
+  * Converts an ASN.1 extensions object (with extension sequences as its
+  * values) into an array of extension objects with types and values.
+@@ -1492,6 +1585,49 @@ pki.certificateExtensionsFromAsn1 = function(exts) {
+   return rval;
+ };
+
++/**
++ * Returns true if an ASN.1 object is a SEQUENCE or a primitive object with the
++ * given universal type. The type alone is only the tag number, which other
++ * classes use too.
++ *
++ * @param obj the ASN.1 object.
++ * @param type the ASN.1 type.
++ *
++ * @return true if the object has the type.
++ */
++function _isUniversal(obj, type) {
++  return obj.tagClass === asn1.Class.UNIVERSAL && obj.type === type &&
++    forge.util.isArray(obj.value) === (type === asn1.Type.SEQUENCE);
++}
++
++/**
++ * Reads the value of a basicConstraints extension (RFC 5280 4.2.1.9).
++ *
++ * @param obj the ASN.1 object.
++ *
++ * @return an object with cA and, if there is one, pathLenConstraint. A value
++ *           that is malformed is not one of a CA.
++ */
++function _readBasicConstraints(obj) {
++  var rval = {cA: false};
++  if(!_isUniversal(obj, asn1.Type.SEQUENCE)) {
++    return rval;
++  }
++  var values = obj.value.slice();
++  var cA = false;
++  if(values.length > 0 && _isUniversal(values[0], asn1.Type.BOOLEAN) &&
++    values[0].value.length === 1) {
++    // defaults to false
++    cA = (values.shift().value.charCodeAt(0) !== 0x00);
++  }
++  if(values.length > 0 && _isUniversal(values[0], asn1.Type.INTEGER) &&
++    values[0].value.length > 0) {
++    rval.pathLenConstraint = asn1.derToInteger(values.shift().value);
++  }
++  rval.cA = cA && values.length === 0;
++  return rval;
++}
++
+ /**
+  * Parses a single certificate extension from ASN.1.
+  *
+@@ -1507,29 +1643,27 @@ pki.certificateExtensionFromAsn1 = function(ext) {
+   var e = {};
+   e.id = asn1.derToOid(ext.value[0].value);
+   e.critical = false;
+-  if(ext.value[1].type === asn1.Type.BOOLEAN) {
+-    e.critical = (ext.value[1].value.charCodeAt(0) !== 0x00);
+-    e.value = ext.value[2].value;
+-  } else {
+-    e.value = ext.value[1].value;
++  var extnValue = ext.value[1];
++  if(_isUniversal(ext.value[1], asn1.Type.BOOLEAN)) {
++    // only FALSE is not critical, also if the value is not one byte
++    e.critical = (ext.value[1].value !== '\x00');
++    extnValue = ext.value[2];
+   }
++  if(!extnValue || extnValue.tagClass !== asn1.Class.UNIVERSAL ||
++    extnValue.type !== asn1.Type.OCTETSTRING || extnValue.constructed) {
++    throw new Error('Extension value is not an OCTET STRING.');
++  }
++  e.value = extnValue.value;
+   // if the oid is known, get its name
+   if(e.id in oids) {
+     e.name = oids[e.id];
+
+     // handle key usage
+     if(e.name === 'keyUsage') {
+-      // get value as BIT STRING
+-      var ev = asn1.fromDer(e.value);
+-      var b2 = 0x00;
+-      var b3 = 0x00;
+-      if(ev.value.length > 1) {
+-        // skip first byte, just indicates unused bits which
+-        // will be padded with 0s anyway
+-        // get bytes with flag bits
+-        b2 = ev.value.charCodeAt(1);
+-        b3 = ev.value.length > 2 ? ev.value.charCodeAt(2) : 0;
+-      }
++      // get flag bits from BIT STRING
++      var flags = _getBitStringFlags(asn1.fromDer(e.value));
++      var b2 = flags.charCodeAt(0) || 0x00;
++      var b3 = flags.charCodeAt(1) || 0x00;
+       // set flags
+       e.digitalSignature = (b2 & 0x80) === 0x80;
+       e.nonRepudiation = (b2 & 0x40) === 0x40;
+@@ -1542,29 +1676,19 @@ pki.certificateExtensionFromAsn1 = function(ext) {
+       e.decipherOnly = (b3 & 0x80) === 0x80;
+     } else if(e.name === 'basicConstraints') {
+       // handle basic constraints
+-      // get value as SEQUENCE
+-      var ev = asn1.fromDer(e.value);
+-      // get cA BOOLEAN flag (defaults to false)
+-      if(ev.value.length > 0 && ev.value[0].type === asn1.Type.BOOLEAN) {
+-        e.cA = (ev.value[0].value.charCodeAt(0) !== 0x00);
+-      } else {
+-        e.cA = false;
+-      }
+-      // get path length constraint
+-      var value = null;
+-      if(ev.value.length > 0 && ev.value[0].type === asn1.Type.INTEGER) {
+-        value = ev.value[0].value;
+-      } else if(ev.value.length > 1) {
+-        value = ev.value[1].value;
+-      }
+-      if(value !== null) {
+-        e.pathLenConstraint = asn1.derToInteger(value);
++      var bc = _readBasicConstraints(asn1.fromDer(e.value));
++      e.cA = bc.cA;
++      if('pathLenConstraint' in bc) {
++        e.pathLenConstraint = bc.pathLenConstraint;
+       }
+     } else if(e.name === 'extKeyUsage') {
+       // handle extKeyUsage
+       // value is a SEQUENCE of OIDs
+       var ev = asn1.fromDer(e.value);
+       for(var vi = 0; vi < ev.value.length; ++vi) {
++        if(!_isUniversal(ev.value[vi], asn1.Type.OID)) {
++          continue;
++        }
+         var oid = asn1.derToOid(ev.value[vi].value);
+         if(oid in oids) {
+           e[oids[oid]] = true;
+@@ -1574,15 +1698,9 @@ pki.certificateExtensionFromAsn1 = function(ext) {
+       }
+     } else if(e.name === 'nsCertType') {
+       // handle nsCertType
+-      // get value as BIT STRING
+-      var ev = asn1.fromDer(e.value);
+-      var b2 = 0x00;
+-      if(ev.value.length > 1) {
+-        // skip first byte, just indicates unused bits which
+-        // will be padded with 0s anyway
+-        // get bytes with flag bits
+-        b2 = ev.value.charCodeAt(1);
+-      }
++      // get flag bits from BIT STRING
++      var flags = _getBitStringFlags(asn1.fromDer(e.value));
++      var b2 = flags.charCodeAt(0) || 0x00;
+       // set flags
+       e.client = (b2 & 0x80) === 0x80;
+       e.server = (b2 & 0x40) === 0x40;
+@@ -1604,6 +1722,9 @@ pki.certificateExtensionFromAsn1 = function(ext) {
+       for(var n = 0; n < ev.value.length; ++n) {
+         // get GeneralName
+         gn = ev.value[n];
++        if(gn.tagClass !== asn1.Class.CONTEXT_SPECIFIC) {
++          continue;
++        }
+
+         var altName = {
+           type: gn.type,
+@@ -1797,9 +1918,8 @@ pki.certificationRequestFromAsn1 = function(obj, computeHash) {
+       type: 'certification request'
+     });
+
+-    // produce DER formatted CertificationRequestInfo and digest it
+-    var bytes = asn1.toDer(csr.certificationRequestInfo);
+-    csr.md.update(bytes.getBytes());
++    // digest the received CertificationRequestInfo
++    csr.md.update(_getSignedBytes(csr.certificationRequestInfo));
+   }
+
+   // handle subject, build subject message digest
+@@ -1940,11 +2060,11 @@ pki.createCertificationRequest = function() {
+         type: 'certification request'
+       });
+
+-      // produce DER formatted CertificationRequestInfo and digest it
++      // digest the CertificationRequestInfo, as it was received if it was
++      // parsed
+       var cri = csr.certificationRequestInfo ||
+         pki.getCertificationRequestInfo(csr);
+-      var bytes = asn1.toDer(cri);
+-      md.update(bytes.getBytes());
++      md.update(_getSignedBytes(cri));
+     }
+
+     if(md !== null) {
+@@ -1959,6 +2079,19 @@ pki.createCertificationRequest = function() {
+   return csr;
+ };
+
++/**
++ * Returns true if a name has a character above 0xFF. Only the low byte of such
++ * a character is written to DER, which can turn a name into another one, so
++ * the name must be encoded first.
++ *
++ * @param value the name.
++ *
++ * @return true if a character is above 0xFF, false if not.
++ */
++function _hasWideCharacter(value) {
++  return typeof value === 'string' && /[\u0100-\uffff]/.test(value);
++}
++
+ /**
+  * Converts an X.509 subject or issuer to an ASN.1 RDNSequence.
+  *
+@@ -1988,6 +2121,11 @@ function _dnToAsn1(obj) {
+       }
+       // FIXME: handle more encodings
+     }
++    // other types have one byte per character
++    if(valueTagClass !== asn1.Type.BMPSTRING && _hasWideCharacter(value)) {
++      valueTagClass = asn1.Type.UTF8;
++      value = forge.util.encodeUtf8(value);
++    }
+
+     // create a RelativeDistinguishedName set
+     // each value in the set is an AttributeTypeAndValue first
+@@ -2290,6 +2428,8 @@ function _fillMissingExtensionFields(e, options) {
+           // deprecated ... convert value to OID
+           value = asn1.oidToDer(value).getBytes();
+         }
++      } else if(_hasWideCharacter(value)) {
++        value = forge.util.encodeUtf8(value);
+       }
+       e.value.value.push(asn1.create(
+         asn1.Class.CONTEXT_SPECIFIC, altName.type, false,
+@@ -2372,6 +2512,8 @@ function _fillMissingExtensionFields(e, options) {
+           // deprecated ... convert value to OID
+           value = asn1.oidToDer(value).getBytes();
+         }
++      } else if(_hasWideCharacter(value)) {
++        value = forge.util.encodeUtf8(value);
+       }
+       fullNameGeneralNames.value.push(asn1.create(
+         asn1.Class.CONTEXT_SPECIFIC, altName.type, false,
+@@ -2972,11 +3114,37 @@ var _generalNameTypes = {
+   8: 'registeredID'
+ };
+
++// type of otherNames with an internationalized mail address (RFC 9598)
++var _smtpUtf8MailboxOid = '1.3.6.1.5.5.7.8.9';
++
+ // the most name and subtree comparisons done for one chain, which bounds the
+ // work an attacker's certificates can cause before the chain is known to be
+ // trusted (OpenSSL limits names * subtrees to 2^20 too, NAME_CHECK_MAX)
+ var _maxNameConstraintChecks = 1 << 20;
+
++// the most work done to verify signatures with keys from one chain, for the
++// same reason, in the units of _getVerifyWork(); enough for one check with the
++// largest key that is allowed, or for about 480 checks with a 2048-bit key and
++// the usual exponent 65537
++var _maxChainVerifyWork = Math.pow(2, 35);
++
++/**
++ * Estimates the work to verify a signature with an RSA public key, which grows
++ * with the square of the size of the modulus and the size of the exponent.
++ *
++ * @param key the public key.
++ *
++ * @return the work, at most _maxChainVerifyWork (larger keys are rejected when
++ *           they are used).
++ */
++function _getVerifyWork(key) {
++  if(!key || !key.n || !key.e) {
++    return 0;
++  }
++  var bits = key.n.bitLength();
++  return Math.min(bits * bits * key.e.bitLength(), _maxChainVerifyWork);
++}
++
+ /**
+  * Gets the name constraints from each id-ce-nameConstraints extension of a
+  * certificate, prepared for checking. The extension value is always parsed
+@@ -2985,8 +3153,9 @@ var _maxNameConstraintChecks = 1 << 20;
+  *
+  * @param cert the certificate.
+  *
+- * @return an array of objects with permitted and excluded subtrees or, if
+- *           the extension could not be parsed, invalid set to true.
++ * @return an array of objects with permitted and excluded subtrees and the
++ *           number of attributes in their directory names or, if the extension
++ *           could not be parsed, invalid set to true.
+  */
+ function _getNameConstraints(cert) {
+   var rval = [];
+@@ -3006,10 +3175,20 @@ function _getNameConstraints(cert) {
+       rval.push({invalid: true});
+       continue;
+     }
+-    rval.push({
++    var prepared = {
+       permitted: _prepareSubtrees(nc.permittedSubtrees),
+-      excluded: _prepareSubtrees(nc.excludedSubtrees)
+-    });
++      excluded: _prepareSubtrees(nc.excludedSubtrees),
++      // number of attributes in directoryName subtrees
++      attributes: 0
++    };
++    var all = prepared.permitted.concat(prepared.excluded);
++    for(var n = 0; n < all.length; ++n) {
++      var rdns = all[n].rdns || [];
++      for(var r = 0; r < rdns.length; ++r) {
++        prepared.attributes += rdns[r].size;
++      }
++    }
++    rval.push(prepared);
+   }
+   return rval;
+ }
+@@ -3037,12 +3216,15 @@ function _prepareSubtrees(subtrees) {
+           st.host = subtree.value.substr(at + 1).toLowerCase();
+           break;
+         case 2:
++          st.host = subtree.value.toLowerCase();
++          st.parent = _parentDomain(st.host);
++          break;
+         case 6:
+           st.host = subtree.value.toLowerCase();
+           break;
+         case 4:
+-          st.attributes = _canonicalAttributes(subtree.attributes);
+-          st.supported = (st.attributes !== null);
++          st.rdns = _canonicalRdns(subtree.attributes);
++          st.supported = (st.rdns !== null);
+           break;
+         case 7:
+           st.value = subtree.value;
+@@ -3137,33 +3319,91 @@ function _decodeAttributeValue(value, type) {
+  *
+  * @param attrs the attributes.
+  *
+- * @return an array of {type, value} or null if a value can't be decoded.
++ * @return an array with an object for each RelativeDistinguishedName, that has
++ *           an object with each attribute as a key as 'attributes' and the
++ *           number of these keys as 'size', or null if a value can't be
++ *           decoded or is not a string, or if an RDN has no attributes.
+  */
+-function _canonicalAttributes(attrs) {
++function _canonicalRdns(attrs) {
++  // attributes that were not parsed are written as one RDN each
++  var sizes = attrs._rdnSizes || [];
++  var total = 0;
++  var empty = false;
++  var i;
++  for(i = 0; i < sizes.length; ++i) {
++    total += sizes[i];
++    empty = empty || sizes[i] === 0;
++  }
++  if(total !== attrs.length) {
++    sizes = null;
++  } else if(empty) {
++    // RFC 5280 4.1.2.4: an RDN has at least one attribute
++    return null;
++  }
++
+   var rval = [];
+-  for(var i = 0; i < attrs.length; ++i) {
++  var rdn = null;
++  // number of attributes left in the current RDN
++  var left = 0;
++  for(i = 0; i < attrs.length; ++i) {
+     var value = attrs[i].value;
+-    if(typeof value === 'string') {
+-      value = _decodeAttributeValue(value, attrs[i].valueTagClass);
+-      if(value === null) {
+-        return null;
+-      }
+-      value = value.replace(/[ \t\n\v\f\r]+/g, ' ');
+-      if(value.charAt(0) === ' ') {
+-        value = value.substr(1);
+-      }
+-      if(value.charAt(value.length - 1) === ' ') {
+-        value = value.substr(0, value.length - 1);
+-      }
+-      value = value.replace(/[A-Z]+/g, function(s) {
+-        return s.toLowerCase();
+-      });
++    if(typeof value !== 'string') {
++      return null;
++    }
++    value = _decodeAttributeValue(value, attrs[i].valueTagClass);
++    if(value === null) {
++      return null;
++    }
++    value = value.replace(/[ \t\n\v\f\r]+/g, ' ');
++    if(value.charAt(0) === ' ') {
++      value = value.substr(1);
++    }
++    if(value.charAt(value.length - 1) === ' ') {
++      value = value.substr(0, value.length - 1);
++    }
++    value = value.replace(/[A-Z]+/g, function(s) {
++      return s.toLowerCase();
++    });
++    if(left === 0) {
++      left = sizes ? sizes[rval.length] : 1;
++      rdn = {attributes: {}, size: 0};
++      rval.push(rdn);
++    }
++    --left;
++    // unique, since there is no '=' in an OID
++    var key = attrs[i].type + '=' + value;
++    if(rdn.attributes[key] !== true) {
++      rdn.attributes[key] = true;
++      ++rdn.size;
+     }
+-    rval.push({type: attrs[i].type, value: value});
+   }
+   return rval;
+ }
+
++/**
++ * Returns true if a RelativeDistinguishedName matches one of a name constraint
++ * base. Both must have the same attributes, in any order (RFC 5280 7.1). For
++ * an excluded subtree, the name may have more attributes, which can only
++ * exclude more names.
++ *
++ * @param rdn the RDN of the name from _canonicalRdns.
++ * @param base the RDN of the base from _canonicalRdns.
++ * @param excluded true if the base is of an excluded subtree.
++ *
++ * @return true if the RDN matches.
++ */
++function _rdnMatches(rdn, base, excluded) {
++  if(!excluded && rdn.size !== base.size) {
++    return false;
++  }
++  for(var key in base.attributes) {
++    if(rdn.attributes[key] !== true) {
++      return false;
++    }
++  }
++  return true;
++}
++
+ /**
+  * Returns true if a commonName value looks like a host name: letters,
+  * digits, '_', and '-' and '.' only inside labels, with at least two
+@@ -3182,11 +3422,12 @@ function _isHostName(value) {
+     value = value.substr(0, value.length - 1);
+   }
+   var labels = false;
++  var dot = value.indexOf('.');
+   for(var i = 0; i < value.length; ++i) {
+     var c = value.charAt(i);
+     // '*' only in the left-most label (a wildcard, which host name matching
+     // may apply to a commonName)
+-    if(/[a-zA-Z0-9_]/.test(c) || (c === '*' && value.indexOf('.') > i)) {
++    if(/[a-zA-Z0-9_]/.test(c) || (c === '*' && i < dot)) {
+       continue;
+     }
+     if(i > 0 && i < value.length - 1) {
+@@ -3209,7 +3450,8 @@ function _isHostName(value) {
+  * Gets the names of a certificate's subject that name constraints apply to:
+  * the subject DN, any emailAddress attributes in the subject DN (as
+  * rfc822Name) and the subjectAltName entries, also those of the deprecated
+- * 2.5.29.7 extension. For an end-entity certificate without a dNSName in a
++ * 2.5.29.7 extension. A SmtpUTF8Mailbox otherName is included as an
++ * rfc822Name (RFC 9598 6). For an end-entity certificate without a dNSName in a
+  * 2.5.29.17 subjectAltName, commonName values that look like host names are
+  * included as dNSNames, as OpenSSL does, because applications may match a
+  * host name against them.
+@@ -3231,8 +3473,10 @@ function _getConstrainedNames(cert, leaf) {
+   // RFC 5280 4.2.1.10: rfc822Name constraints apply to emailAddress
+   // attributes in the subject DN
+   for(i = 0; i < attrs.length; ++i) {
+-    if(attrs[i].type === oids.emailAddress) {
+-      _addConstrainedName(rval, 1, attrs[i].value);
++    if(attrs[i].type === oids.emailAddress &&
++      typeof attrs[i].value === 'string') {
++      _addConstrainedName(rval, 1,
++        _decodeAttributeValue(attrs[i].value, attrs[i].valueTagClass));
+     }
+   }
+   var hasDnsName = false;
+@@ -3251,6 +3495,9 @@ function _getConstrainedNames(cert, leaf) {
+         hasDnsName = true;
+       }
+       switch(altName.type) {
++        case 0:
++          _addSmtpUtf8Mailbox(rval, value);
++          break;
+         case 4:
+           value = null;
+           if(forge.util.isArray(altName.value) &&
+@@ -3276,6 +3523,11 @@ function _getConstrainedNames(cert, leaf) {
+         continue;
+       }
+       var cn = _decodeAttributeValue(attrs[i].value, attrs[i].valueTagClass);
++      if(!_isHostName(cn)) {
++        // applications compare the value as it was parsed, also if it is not
++        // valid for its type, such as 'evil.com' in a UniversalString
++        cn = attrs[i].value;
++      }
+       if(_isHostName(cn)) {
+         _addConstrainedName(rval, 2, cn);
+       }
+@@ -3310,12 +3562,18 @@ function _addConstrainedName(names, type, value) {
+       ok = (typeof value === 'string');
+       if(ok) {
+         name.host = value.toLowerCase();
++        // set for a wildcard only, see _wildcardMatchesConstraint
++        var star = name.host.indexOf('*');
++        var dot = name.host.indexOf('.');
++        if(star !== -1 && (dot === -1 || star < dot)) {
++          name.wildcardParent = _parentDomain(name.host);
++        }
+       }
+       break;
+     case 4:
+       if(forge.util.isArray(value)) {
+-        name.attributes = _canonicalAttributes(value);
+-        ok = (name.attributes !== null);
++        name.rdns = _canonicalRdns(value);
++        ok = (name.rdns !== null);
+       }
+       break;
+     case 6:
+@@ -3355,6 +3613,45 @@ function _addConstrainedName(names, type, value) {
+   }
+ }
+
++/**
++ * Adds the mailbox of an otherName as an rfc822Name if it is a
++ * SmtpUTF8Mailbox (RFC 9598), or marks rfc822Names unsupported if the mailbox
++ * cannot be checked. Does nothing for other kinds of otherNames.
++ *
++ * @param names the result of _getConstrainedNames.
++ * @param value the value of the otherName, an array of ASN.1 objects.
++ */
++function _addSmtpUtf8Mailbox(names, value) {
++  var mailbox = null;
++  try {
++    if(asn1.derToOid(value[0].value) !== _smtpUtf8MailboxOid) {
++      return;
++    }
++  } catch(e) {
++    // not an otherName with a valid type
++    return;
++  }
++  // value is [0] EXPLICIT UTF8String
++  var wrapper = value[1];
++  if(value.length === 2 &&
++    wrapper.tagClass === asn1.Class.CONTEXT_SPECIFIC && wrapper.type === 0 &&
++    forge.util.isArray(wrapper.value) && wrapper.value.length === 1 &&
++    wrapper.value[0].tagClass === asn1.Class.UNIVERSAL &&
++    wrapper.value[0].type === asn1.Type.UTF8) {
++    try {
++      mailbox = forge.util.decodeUtf8(wrapper.value[0].value);
++    } catch(e) {
++      // invalid UTF-8, not supported
++    }
++  }
++  // the domain must be ASCII (A-labels), others can't be compared
++  if(mailbox !== null &&
++    /[^\x00-\x7f]/.test(mailbox.substr(mailbox.lastIndexOf('@') + 1))) {
++    mailbox = null;
++  }
++  _addConstrainedName(names, 1, mailbox);
++}
++
+ /**
+  * Removes the trailing '.' of a fully qualified host name ("example.com."),
+  * which host name matching ignores, so that names and name constraint bases
+@@ -3371,6 +3668,19 @@ function _trimHost(host) {
+   return host;
+ }
+
++/**
++ * Gets what follows the left-most label of a host name, with its leading '.'
++ * and without a trailing one, e.g. ".example.com" for "bank.example.com".
++ *
++ * @param host the host name.
++ *
++ * @return the parent domain, or '' if there is only one label.
++ */
++function _parentDomain(host) {
++  var dot = host.indexOf('.');
++  return (dot === -1) ? '' : _trimHost(host.substr(dot));
++}
++
+ /**
+  * Returns true if a host name can't be compared with name constraints even
+  * without a trailing '.': it is '.' or ends with '..'.
+@@ -3408,10 +3718,11 @@ function _hostMatchesConstraint(host, base) {
+  *
+  * @param name the name from _getConstrainedNames.
+  * @param subtree the subtree from _prepareSubtrees.
++ * @param [excluded] true if it is an excluded subtree.
+  *
+  * @return true if the name is within the subtree, false if not.
+  */
+-function _nameMatchesConstraint(name, subtree) {
++function _nameMatchesConstraint(name, subtree, excluded) {
+   var value = _trimHost(name.host);
+   var base = _trimHost(subtree.host);
+   var i;
+@@ -3438,15 +3749,14 @@ function _nameMatchesConstraint(name, subtree) {
+       // uniformResourceIdentifier: constraint applies to the host part
+       return value !== null && _hostMatchesConstraint(value, base);
+     case 4:
+-      // directoryName: base must be a prefix of the name
+-      var battrs = subtree.attributes;
+-      var attrs = name.attributes;
+-      if(battrs.length > attrs.length) {
++      // directoryName: the RDNs of the base must be a prefix of the name's
++      var brdns = subtree.rdns;
++      var rdns = name.rdns;
++      if(brdns.length > rdns.length) {
+         return false;
+       }
+-      for(i = 0; i < battrs.length; ++i) {
+-        if(battrs[i].type !== attrs[i].type ||
+-          battrs[i].value !== attrs[i].value) {
++      for(i = 0; i < brdns.length; ++i) {
++        if(!_rdnMatches(rdns[i], brdns[i], excluded)) {
+           return false;
+         }
+       }
+@@ -3473,35 +3783,24 @@ function _nameMatchesConstraint(name, subtree) {
+  * Returns true if a dNSName with a wildcard in its left-most label, such as
+  * "*.example.com" or "ba*.example.com", can match a name within an excluded
+  * subtree. Host name matching (RFC 6125 6.4.3) lets the left-most label
+- * match one label of a host name, so the wildcard is checked as the name
+- * made of the subtree base's first label and the wildcard's parent domain,
+- * e.g. "bank.example.com" for the base "bank.example.com". The rest of the
+- * wildcard label is ignored, which can only exclude more names. Wildcards
+- * whose parent domain is within the subtree already match it as written.
++ * match one label of a host name, so the wildcard can match the subtree's
++ * base if both have the same parent domain, e.g. "bank.example.com" for
++ * "*.example.com". The rest of the wildcard label is ignored, which can only
++ * exclude more names. Wildcards whose parent domain is within the subtree
++ * already match it as written.
++ *
++ * This runs for each pair of names and subtrees, so the parent domains are
++ * prepared once.
+  *
+  * @param name the name from _getConstrainedNames.
+  * @param subtree the excluded subtree from _prepareSubtrees.
+  *
+  * @return true if the wildcard can match a name within the subtree.
+  */
+ function _wildcardMatchesConstraint(name, subtree) {
+-  var host = name.host;
+-  if(name.type !== 2 || typeof host !== 'string') {
+-    return false;
+-  }
+-  var dot = host.indexOf('.');
+-  var label = (dot === -1) ? host : host.substr(0, dot);
+-  if(label.indexOf('*') === -1) {
+-    return false;
+-  }
+-  var base = subtree.host;
+-  var bdot = base.indexOf('.');
+-  var blabel = (bdot === -1) ? base : base.substr(0, bdot);
+-  if(blabel.length === 0) {
+-    return false;
+-  }
+-  return _nameMatchesConstraint(
+-    {type: 2, host: blabel + host.substr(label.length)}, subtree);
++  // a base that is empty or starts with '.' has no label to match
++  return name.wildcardParent !== undefined && subtree.host.length > 0 &&
++    subtree.host.charAt(0) !== '.' && name.wildcardParent === subtree.parent;
+ }
+
+ /**
+@@ -3553,7 +3852,11 @@ function _checkNameConstraints(cert, constraints, count, leaf, work) {
+
+   // host names that can't be compared even without a trailing '.' fail
+   // closed below, like other names that can't be checked
++  var directoryNames = 0;
+   for(k = 0; k < names.length; ++k) {
++    if(names[k].type === 4) {
++      ++directoryNames;
++    }
+     if(_isMalformedHost(names[k].host)) {
+       subject.unsupported[names[k].type] = true;
+     }
+@@ -3563,6 +3866,10 @@ function _checkNameConstraints(cert, constraints, count, leaf, work) {
+     nc = constraints[i];
+     work.checks += (names.length + 1) *
+       (nc.invalid ? 1 : nc.permitted.length + nc.excluded.length + 1);
++    if(!nc.invalid) {
++      // directory names are compared one attribute at a time
++      work.checks += directoryNames * nc.attributes;
++    }
+   }
+   if(work.checks > _maxNameConstraintChecks) {
+     return {
+@@ -3626,7 +3933,7 @@ function _checkNameConstraints(cert, constraints, count, leaf, work) {
+       for(n = 0; n < nc.excluded.length; ++n) {
+         subtree = nc.excluded[n];
+         if(subtree.type === name.type &&
+-          (_nameMatchesConstraint(name, subtree) ||
++          (_nameMatchesConstraint(name, subtree, true) ||
+           _wildcardMatchesConstraint(name, subtree))) {
+           return {
+             message: 'Certificate subject name is excluded by a name ' +
+@@ -3642,6 +3949,57 @@ function _checkNameConstraints(cert, constraints, count, leaf, work) {
+   return null;
+ }
+
++/**
++ * Returns true if a value is a Date without a valid time, which is the result
++ * of parsing a malformed UTCTime or GeneralizedTime.
++ *
++ * @param date the value to check.
++ *
++ * @return true if the value is an invalid date.
++ */
++function _isInvalidDate(date) {
++  return Object.prototype.toString.call(date) === '[object Date]' &&
++    isNaN(date.getTime());
++}
++
++/**
++ * Checks that a certificate from the CA store, which is not in the chain, may
++ * issue the last certificate in the chain. Missing extensions are accepted
++ * (RFC 5280 6.2 leaves the checks of a trust anchor to the implementation).
++ *
++ * @param issuer the certificate from the CA store.
++ * @param certs the certificate chain.
++ * @param depth the depth of the last certificate in the chain.
++ *
++ * @return null if the issuer is acceptable, an error if not.
++ */
++function _checkStoreIssuer(issuer, certs, depth) {
++  var message = null;
++  // by id, as deprecated OIDs are also named 'basicConstraints'
++  var bcExt = issuer.getExtension({id: '2.5.29.19'});
++  var keyUsageExt = issuer.getExtension({id: '2.5.29.15'});
++  if((bcExt !== null && !bcExt.cA) ||
++    (keyUsageExt !== null && !keyUsageExt.keyCertSign)) {
++    message = 'Certificate issuer in the CA store is not a CA.';
++  } else if(bcExt !== null && 'pathLenConstraint' in bcExt) {
++    // self-issued certificates don't count (RFC 5280 4.2.1.9)
++    var pathLen = 0;
++    for(var i = 1; i <= depth; ++i) {
++      if(!certs[i].isIssuer(certs[i])) {
++        ++pathLen;
++      }
++    }
++    if(pathLen > bcExt.pathLenConstraint) {
++      message =
++        'Certificate basicConstraints pathLenConstraint violated.';
++    }
++  }
++  return message === null ? null : {
++    message: message,
++    error: pki.certificateError.bad_certificate
++  };
++}
++
+ /**
+  * Verifies a certificate chain against the given Certificate Authority store
+  * with an optional custom verify callback.
+@@ -3770,7 +4128,8 @@ pki.verifyCertificateChain = function(caStore, chain, options) {
+     2. The certificate was signed by its parent (where the parent is either
+        the next in the chain or from the CA store). Allow processing to
+        continue to the next step if no parent is found but the certificate is
+-       in the CA store.
++       in the CA store. (A chain whose signatures need too much work to
++       verify, because of its length or key sizes, is rejected.)
+     3. TODO: The certificate has not been revoked.
+     4. The certificate issuer name matches the parent's subject name.
+     5. If the certificate is self-issued and not the final certificate
+@@ -3810,7 +4169,13 @@ pki.verifyCertificateChain = function(caStore, chain, options) {
+        chain (typically the end-entity one), isn't greater than the
+        pathLenConstraint. This constraint limits the number of intermediate
+        CAs that may appear below a CA before only end-entity certificates
+-       may be issued. */
++       may be issued.
++       (If the last certificate in the chain was issued by a certificate from
++       the CA store that is not in the chain, and is not in the CA store
++       itself, that issuer is rejected if its basicConstraints has no cA flag,
++       its keyUsage has no keyCertSign bit, or its pathLenConstraint is
++       exceeded. Its validity period is not checked, and it may lack both
++       extensions. An error is reported for the last certificate.) */
+
+   // if a verify callback is passed as the third parameter, package it within
+   // the options object. This is to support a legacy function signature that
+@@ -3877,17 +4242,26 @@ pki.verifyCertificateChain = function(caStore, chain, options) {
+
+   // verify each cert in the chain using its parent, where the parent
+   // is either the next in the chain or from the CA store
++  var verifyWork = 0;
+   var first = true;
+   var error = null;
+   var depth = 0;
+   do {
+     var cert = chain.shift();
+     var parent = null;
+     var selfSigned = false;
++    var issuerError = null;
+
+     if(validityCheckDate) {
+       // 1. check valid time
+-      if(validityCheckDate < cert.validity.notBefore ||
++      if(_isInvalidDate(cert.validity.notBefore) ||
++        _isInvalidDate(cert.validity.notAfter)) {
++        // comparisons with an invalid date are always false
++        error = {
++          message: 'Certificate has an invalid validity date.',
++          error: pki.certificateError.bad_certificate
++        };
++      } else if(validityCheckDate < cert.validity.notBefore ||
+          validityCheckDate > cert.validity.notAfter) {
+         error = {
+           message: 'Certificate is not valid yet or has expired.',
+@@ -3925,18 +4299,38 @@ pki.verifyCertificateChain = function(caStore, chain, options) {
+         // certificates from the store
+         var parents = forge.util.isArray(parent) ? parent.slice() : [parent];
+
++        // the sender of the chain chose this key, unless it is from the CA
++        // store
++        if(chain.length > 0 || selfSigned) {
++          verifyWork += _getVerifyWork(parent.publicKey);
++        }
++        if(verifyWork > _maxChainVerifyWork) {
++          parents = [];
++          error = {
++            message: 'Certificate chain signatures require too much work.',
++            error: pki.certificateError.unsupported_certificate
++          };
++        }
++
+         // try to verify with each possible parent (typically only one)
+         var verified = false;
+-        while(!verified && parents.length > 0) {
+-          parent = parents.shift();
++        while((!verified || issuerError) && parents.length > 0) {
++          var candidate = parents.shift();
+           try {
+-            verified = parent.verify(cert);
++            if(candidate.verify(cert)) {
++              verified = true;
++              parent = candidate;
++              // an issuer from the CA store is not checked as part of the
++              // chain below
++              issuerError = (chain.length === 0 && !selfSigned) ?
++                _checkStoreIssuer(candidate, certs, depth) : null;
++            }
+           } catch(ex) {
+             // failure to verify, don't care why, try next one
+           }
+         }
+
+-        if(!verified) {
++        if(error === null && !verified) {
+           error = {
+             message: 'Certificate signature is invalid.',
+             error: pki.certificateError.bad_certificate
+@@ -4070,6 +4464,12 @@ pki.verifyCertificateChain = function(caStore, chain, options) {
+       }
+     }
+
++    // report a problem with the issuer from the CA store, unless cert is
++    // trusted itself
++    if(error === null && issuerError && !caStore.hasCertificate(cert)) {
++      error = issuerError;
++    }
++
+     // call application callback
+     var vfd = (error === null) ? true : error.error;
+     var ret = options.verify ? options.verify(vfd, depth, certs) : vfd;
+diff --git a/lib/pbe.js b/lib/pbe.js
+--- a/lib/pbe.js
++++ b/lib/pbe.js
+@@ -47,23 +47,40 @@ var oids = pki.oids;
+  * encryption parameters (PBES2, PKCS#12 PBE) and PKCS#12 MACs. The count
+  * comes from the data being read, and key derivation runs synchronously,
+  * so an unbounded count lets a small file block for hours. Raise it to
+- * read data that uses more iterations. Counts chosen when encrypting are
+- * not limited.
++ * read data that uses more iterations. The counts of all encrypted parts of
++ * a PKCS#12 file may add up to at most 10 times this value. Counts chosen
++ * when encrypting are not limited.
+  */
+ pki.pbe.maxIterations = 1000000;
+
+ /**
+- * Throws if an iteration count read from encrypted data is above
++ * Reads an iteration count from encrypted data. Throws if it is above
+  * pbe.maxIterations.
+  *
+- * @param count the iteration count.
++ * @param bytes the value of the iteration count's INTEGER.
+  * @param name the name of the count for the error message.
++ * @param [total] an object with the number of iterations done for the same
++ *          file as 'iterations', to limit and update.
++ *
++ * @return the iteration count.
+  */
+-function _checkMaxIterations(count, name) {
++function _readIterations(bytes, name, total) {
++  // throws if larger than 32 bits
++  var count = asn1.derToInteger(bytes);
+   if(count > pki.pbe.maxIterations) {
+     throw new Error(name + ' iteration count is greater than the maximum ' +
+       'of ' + pki.pbe.maxIterations + ' (pbe.maxIterations).');
+   }
++  if(total) {
++    // a small file can have many encrypted parts
++    total.iterations += Math.max(count, 1);
++    if(total.iterations > 10 * pki.pbe.maxIterations) {
++      throw new Error('PKCS#12 iteration counts add up to more than the ' +
++        'maximum of ' + (10 * pki.pbe.maxIterations) +
++        ' (10 * pbe.maxIterations).');
++    }
++  }
++  return count;
+ }
+
+ // validator for an EncryptedPrivateKeyInfo structure
+@@ -375,10 +392,11 @@ pki.encryptPrivateKeyInfo = function(obj, password, options) {
+  *
+  * @param obj the ASN.1 EncryptedPrivateKeyInfo object.
+  * @param password the password to decrypt with.
++ * @param [total] for internal use, see _readIterations().
+  *
+  * @return the ASN.1 PrivateKeyInfo on success, null on failure.
+  */
+-pki.decryptPrivateKeyInfo = function(obj, password) {
++pki.decryptPrivateKeyInfo = function(obj, password, total) {
+   var rval = null;
+
+   // get PBE params
+@@ -393,7 +411,8 @@ pki.decryptPrivateKeyInfo = function(obj, password) {
+
+   // get cipher
+   var oid = asn1.derToOid(capture.encryptionOid);
+-  var cipher = pki.pbe.getCipher(oid, capture.encryptionParams, password);
++  var cipher = pki.pbe.getCipher(
++    oid, capture.encryptionParams, password, total);
+
+   // get encrypted data
+   var encrypted = forge.util.createBuffer(capture.encryptedData);
+@@ -778,17 +797,18 @@ pki.pbe.generatePkcs12Key = function(password, salt, id, iter, n, md) {
+  * @param oid the OID (in string notation).
+  * @param params the ASN.1 params object.
+  * @param password the password to decrypt with.
++ * @param [total] for internal use, see _readIterations().
+  *
+  * @return new cipher object instance.
+  */
+-pki.pbe.getCipher = function(oid, params, password) {
++pki.pbe.getCipher = function(oid, params, password, total) {
+   switch(oid) {
+   case pki.oids['pkcs5PBES2']:
+-    return pki.pbe.getCipherForPBES2(oid, params, password);
++    return pki.pbe.getCipherForPBES2(oid, params, password, total);
+
+   case pki.oids['pbeWithSHAAnd3-KeyTripleDES-CBC']:
+   case pki.oids['pbewithSHAAnd40BitRC2-CBC']:
+-    return pki.pbe.getCipherForPKCS12PBE(oid, params, password);
++    return pki.pbe.getCipherForPKCS12PBE(oid, params, password, total);
+
+   default:
+     var error = new Error('Cannot read encrypted PBE data block. Unsupported OID.');
+@@ -811,10 +831,11 @@ pki.pbe.getCipher = function(oid, params, password) {
+  * @param oid the PKCS#5 PBKDF2 OID (in string notation).
+  * @param params the ASN.1 PBES2-params object.
+  * @param password the password to decrypt with.
++ * @param [total] for internal use, see _readIterations().
+  *
+  * @return new cipher object instance.
+  */
+-pki.pbe.getCipherForPBES2 = function(oid, params, password) {
++pki.pbe.getCipherForPBES2 = function(oid, params, password, total) {
+   // get PBE params
+   var capture = {};
+   var errors = [];
+@@ -850,9 +871,10 @@ pki.pbe.getCipherForPBES2 = function(oid, params, password) {
+
+   // set PBE params
+   var salt = capture.kdfSalt;
+-  var count = forge.util.createBuffer(capture.kdfIterationCount);
+-  count = count.getInt(count.length() << 3);
+-  _checkMaxIterations(count, 'PBES2');
++  var count = _readIterations(capture.kdfIterationCount, 'PBES2', total);
++  if(count < 1) {
++    throw new Error('PBES2 iteration count must be >= 1.');
++  }
+   var dkLen;
+   var cipherFn;
+   switch(pki.oids[oid]) {
+@@ -899,10 +921,11 @@ pki.pbe.getCipherForPBES2 = function(oid, params, password) {
+  * @param oid The PKCS#12 PBE OID (in string notation).
+  * @param params The ASN.1 PKCS#12 PBE-params object.
+  * @param password The password to decrypt with.
++ * @param [total] For internal use, see _readIterations().
+  *
+  * @return the new cipher object instance.
+  */
+-pki.pbe.getCipherForPKCS12PBE = function(oid, params, password) {
++pki.pbe.getCipherForPKCS12PBE = function(oid, params, password, total) {
+   // get PBE params
+   var capture = {};
+   var errors = [];
+@@ -914,9 +937,7 @@ pki.pbe.getCipherForPKCS12PBE = function(oid, params, password) {
+   }
+
+   var salt = forge.util.createBuffer(capture.salt);
+-  var count = forge.util.createBuffer(capture.iterations);
+-  count = count.getInt(count.length() << 3);
+-  _checkMaxIterations(count, 'PKCS#12 PBE');
++  var count = _readIterations(capture.iterations, 'PKCS#12 PBE', total);
+
+   var dkLen, dIvLen, cipherFn;
+   switch(oid) {

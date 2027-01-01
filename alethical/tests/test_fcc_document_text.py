@@ -10,6 +10,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -406,6 +407,13 @@ def test_embedded_heading_guard_preserves_slash_names_and_bare_words(name):
     assert _values(_read(f"Advertiser: {name}")[1]) == {"advertiser": name}
 
 
+def _pdf_tools(*installed: str):
+    # pypdf detects its own binaries lazily and caches the result. Only the
+    # FCC reader should see the tools supplied for this test.
+    tools = SimpleNamespace(which=lambda name: name if name in installed else None)
+    return patch.object(reader, "shutil", tools)
+
+
 # Separate pytest cases keep JUnit's declared count equal to its testcase nodes.
 @pytest.mark.parametrize(
     "answer",
@@ -413,15 +421,17 @@ def test_embedded_heading_guard_preserves_slash_names_and_bare_words(name):
     ids=("empty", "failed"),
 )
 def test_native_text_survives_empty_or_failed_poppler(answer):
+    system_lookup = shutil.which
     body = _pdf("Invoice Number: 12345")
     with tempfile.TemporaryDirectory() as directory:
         source = Path(directory) / "source.pdf"
         source.write_bytes(body)
         with (
-            patch.object(reader.shutil, "which", return_value="pdftotext"),
+            _pdf_tools("pdftotext"),
             patch.object(reader, "_command", side_effect=[answer]),
             patch.object(reader, "_ocr_page") as ocr,
         ):
+            assert shutil.which is system_lookup
             result = reader._extract_pages(body, source)
     ocr.assert_not_called()
     assert result.pages[0].method == "pypdf"
@@ -435,7 +445,7 @@ class PdfReadingTests(unittest.TestCase):
             source = Path(directory) / "pb19.pdf"
             source.write_bytes(body)
             with (
-                patch.object(reader.shutil, "which", return_value="pdftotext"),
+                _pdf_tools("pdftotext"),
                 patch.object(
                     reader,
                     "_command",
@@ -579,7 +589,7 @@ class PdfReadingTests(unittest.TestCase):
             source = Path(directory) / "source.pdf"
             body = _pdf("Invoice Number: 123", "")
             source.write_bytes(body)
-            with patch.object(reader.shutil, "which", return_value=None):
+            with _pdf_tools():
                 result = reader._extract_pages(body, source)
         self.assertEqual(result.status, "partial")
         self.assertEqual(result.pages[1].status, "needs_ocr")
@@ -592,7 +602,7 @@ class PdfReadingTests(unittest.TestCase):
             body = _pdf("Invoice Number: 123", "")
             source.write_bytes(body)
             with (
-                patch.object(reader.shutil, "which", return_value=None),
+                _pdf_tools(),
                 patch.object(
                     reader, "_ocr_page", return_value=("Net Amount: $85.00", None)
                 ) as ocr,
@@ -612,7 +622,7 @@ class PdfReadingTests(unittest.TestCase):
             body = _pdf("")
             source.write_bytes(body)
             with (
-                patch.object(reader.shutil, "which", return_value=None),
+                _pdf_tools(),
                 patch.object(
                     reader, "_ocr_page", return_value=("", "local_ocr_no_text")
                 ),
@@ -627,7 +637,7 @@ class PdfReadingTests(unittest.TestCase):
             source = Path(directory) / "source.pdf"
             body = _pdf("Page 1", "Page 2")
             source.write_bytes(body)
-            with patch.object(reader.shutil, "which", return_value=None):
+            with _pdf_tools():
                 result = reader._extract_pages(body, source)
         self.assertEqual(result.status, "needs_ocr")
         self.assertTrue(all(page.status == "needs_ocr" for page in result.pages))

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const checkerPath = 'apps/frontend/scripts/check-node-forge-security.mjs';
-const patchPath = 'patches/node-forge@1.4.4.patch';
+const patchPath = 'patches/node-forge@1.4.5.patch';
 const forgeDirectory = dirname(require.resolve('node-forge/package.json'));
 const repairedCondition =
   "obj.value.length !== 2 ||\n            obj.value[0].value.length !==\n              (('parameters' in capture) ? 2 : 1)) {";
@@ -82,7 +82,7 @@ const rejectedFixtures = [
     'missing workspace patch binding',
     (directory) =>
       change(directory, 'pnpm-workspace.yaml', (text) =>
-        text.replace(/^  node-forge@1\.4\.4: patches\/node-forge@1\.4\.4\.patch\n/m, ''),
+        text.replace(/^  node-forge@1\.4\.5: patches\/node-forge@1\.4\.5\.patch\n/m, ''),
       ),
     /AssertionError/,
   ],
@@ -90,7 +90,7 @@ const rejectedFixtures = [
     'changed lock patch hash',
     (directory) =>
       change(directory, 'pnpm-lock.yaml', (text) =>
-        text.replace(/(  node-forge@1\.4\.4:\n    hash: )[a-f0-9]+/, `$1${'0'.repeat(64)}`),
+        text.replace(/(  node-forge@1\.4\.5:\n    hash: )[a-f0-9]+/, `$1${'0'.repeat(64)}`),
       ),
     /AssertionError/,
   ],

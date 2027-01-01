@@ -4,11 +4,16 @@ The original stays JPEG. This derivative has source-pixel coordinates, no densit
 conversion, rotation, scaling, colour profile conversion or source metadata.
 """
 
+from pathlib import Path
 import struct
 import sys
 import warnings
 
-from PIL import Image, ImageFile
+# The native reader runs this file in a fresh process, outside the package.
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import alethical  # noqa: E402,F401 - block ImageMath before Pillow loads
+from PIL import Image, ImageFile  # noqa: E402
 
 MAX_EDGE = 8192
 MAX_PIXELS = 16_000_000

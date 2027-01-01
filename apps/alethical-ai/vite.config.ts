@@ -65,5 +65,7 @@ export default defineConfig({
   server: { port: 5174, strictPort: true, proxy: qaProxy },
   preview: { port: 5174, strictPort: true },
   build: { outDir: 'dist', sourcemap: true },
-  test: { environment: 'jsdom' },
+  // Use the simulated browser's per-window storage. Node 22's experimental
+  // localStorage can shadow it and has no backing file in test workers.
+  test: { environment: 'jsdom', execArgv: ['--no-experimental-webstorage'] },
 });

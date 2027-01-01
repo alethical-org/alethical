@@ -1298,7 +1298,7 @@ def test_manual_totals_then_unchanged_payments_finish_owed_work_once(db):
     def recheck(db, **kwargs):
         checks.append(live.current)
         return RecheckReport(
-            years=(2022, 2023, 2024, 2025, 2026),
+            years=refresh.recheck_years(),
             outcomes=[
                 CheckOutcome(name="money in", verdicts=1),
                 CheckOutcome(name="money out", verdicts=1),

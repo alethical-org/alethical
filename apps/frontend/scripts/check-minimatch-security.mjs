@@ -9,31 +9,30 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-// minimatch 11.0.9 is the published fix for GHSA-g3hv-75wg-m249 (pattern
-// amplification) and GHSA-c859-jr93-m5j4 (escape() output that matches more
-// or less than its input). GHSA-3924-r96c-gp9w (a `__proto__` options key
-// poisons the shared matcher cache) is fixed in 11.0.10, which is younger than
-// the 7-day package gate, so patches/minimatch@11.0.9.patch carries the exact
-// code change from isaacs/minimatch 1c11986 into both compiled modules.
-const patchPath = 'patches/minimatch@11.0.9.patch';
-const patchHash = '6776d5ae0cb3c3aa8ed6b8aa5d17d64d4e183e3c3f76fc39a4c0fe595bcb3e37';
+// The published release includes the fixes for GHSA-g3hv-75wg-m249,
+// GHSA-c859-jr93-m5j4 and GHSA-3924-r96c-gp9w. Check the registry archive
+// binding and both the new minified defaults and the raw module entries.
+const expectedVersion = '11.0.26';
+const integrity =
+  'sha512-WI2868MTC3bkfoY/6xWsokxhcQe6vELiVHGqdC2u2d1trdIbSk3+fX9gVBkY84RXBP1zVntpcqySanCH9LzhJA==';
 const fileHashes = {
-  'dist/esm/index.js': '4b606f4166e36f8940d1beea1ec79ef5da27bb3b0cb16fa51578d6ab82c6c050',
-  'dist/commonjs/index.js': 'f15cd8a82f8c81dd9b746e2e9cae458fb1f9f943cef53fdebd2dc1eb0c43e91d',
+  'dist/esm/index.min.js': '9868f77e14a82861720e43d3aedb700756a683c6686a2ee3b098ee6c68dd0c8c',
+  'dist/commonjs/index.min.js': '372a56f3acd7f574d1db24610bc32c07990d90de8c37d74707b6b3a07bd06767',
+  'dist/esm/index.js': 'a34ce663f4f0a066795c00f32dcdc9de83f060e20d4e33be8c57b87c8a0a14e7',
+  'dist/commonjs/index.js': '48cc86c6b461a027dbb9e58b2f9d198dceca31c41d79a9e3ef31cc66496433e6',
 };
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-assert.equal(sha256(readFileSync(join(root, patchPath))), patchHash);
-assert.match(
+assert.doesNotMatch(
   readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8'),
-  /^  minimatch@11\.0\.9: patches\/minimatch@11\.0\.9\.patch$/m,
+  /^  ['"]?minimatch(?:@[^:]+)?['"]?: patches\//m,
+  'minimatch must use the unpatched published release',
 );
-assert.match(
-  readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8'),
-  new RegExp(
-    `^  minimatch@11\\.0\\.9:\\n    hash: ${patchHash}\\n    path: patches/minimatch@11\\.0\\.9\\.patch\\n`,
-    'm',
-  ),
+const lock = readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8');
+assert.doesNotMatch(lock, /^  minimatch@[^:]+:\n    hash: /m);
+assert.ok(
+  lock.includes(`\n  minimatch@${expectedVersion}:\n    resolution: {integrity: ${integrity}}\n`),
+  'The lockfile must bind the reviewed minimatch release',
 );
 
 // Resolve the minimatch package through the glob copy Expo's command-line tool
@@ -44,14 +43,16 @@ const globRequire = createRequire(expoRequire.resolve('glob/package.json'));
 const minimatchDirectory = dirname(globRequire.resolve('minimatch/package.json'));
 assert.equal(
   JSON.parse(readFileSync(join(minimatchDirectory, 'package.json'), 'utf8')).version,
-  '11.0.9',
+  expectedVersion,
 );
-assert.equal(globRequire.resolve('minimatch'), join(minimatchDirectory, 'dist/commonjs/index.js'));
+const format = process.features.require_module ? 'esm' : 'commonjs';
+const defaultEntry = join(minimatchDirectory, 'dist', format, 'index.min.js');
+assert.equal(globRequire.resolve('minimatch'), defaultEntry);
 const fingerprintRequire = createRequire(expoRequire.resolve('@expo/fingerprint/package.json'));
 assert.equal(
   fingerprintRequire.resolve('minimatch'),
-  join(minimatchDirectory, 'dist/commonjs/index.js'),
-  "Expo's fingerprint tool must load the same repaired copy",
+  defaultEntry,
+  "Expo's fingerprint tool must load the same published copy",
 );
 for (const [file, hash] of Object.entries(fileHashes)) {
   assert.equal(sha256(readFileSync(join(minimatchDirectory, file))), hash, file);
@@ -123,13 +124,11 @@ const probe = String.raw`
     fingerprint: ignore.map((m) => [m.pattern, m.negate, m.match('a/node_modules/b.js'), m.match('keep/x')]),
   }));
 `;
-for (const [label, entry] of [
-  ['commonjs', join(minimatchDirectory, 'dist/commonjs/index.js')],
-  ['esm', join(minimatchDirectory, 'dist/esm/index.js')],
-]) {
+for (const label of Object.keys(fileHashes)) {
+  const entry = join(minimatchDirectory, label);
   const result = spawnSync(
     process.execPath,
-    label === 'esm'
+    label.startsWith('dist/esm/')
       ? [
           '--input-type=module',
           '--eval',
@@ -181,7 +180,7 @@ for (const [label, entry] of [
 // both bundles in a bounded child process: unrepaired, 15 segments make
 // 32,768 patterns and take seconds; repaired, glob's 10,000 limit refuses it.
 const globDirectory = dirname(expoRequire.resolve('glob/package.json'));
-assert.equal(expoRequire.resolve('glob'), join(globDirectory, 'dist/commonjs/index.min.js'));
+assert.equal(expoRequire.resolve('glob'), join(globDirectory, 'dist', format, 'index.min.js'));
 const bundleProbe = String.raw`
   const attempt = (pattern, options) => {
     const start = performance.now();
@@ -241,5 +240,5 @@ for (const [label, entry] of [
 }
 
 console.log(
-  'minimatch 11.0.9 with GHSA-3924-r96c-gp9w repair: exact upstream cache-options backport verified; the shared cache resists a "__proto__" options key, escape() output matches only its literal input, hostile patterns stop at the limit in the package and in both glob bundles Expo loads, and ordinary matching still works',
+  `minimatch ${expectedVersion}: published fixes verified through the raw and minified modules. The shared cache resists a "__proto__" options key, escape() output matches only its literal input, hostile patterns stop at the limit in the package and in both glob bundles, and ordinary matching still works`,
 );
