@@ -115,7 +115,16 @@ describe('a loading page holds its space', () => {
     // failure box with no top margin reads to the browser as that div sliding
     // 22px up the page (#2011). The two numbers stay equal or it moves again.
     const source = readFileSync(join(root, 'src', 'screens', 'redesign', file), 'utf8');
-    const listMargin = source.match(/\n {2}(?:list|grid): \{[^}]*marginTop: (\d+)/)?.[1];
+    let listStyles = source;
+    if (file === 'SearchLegislatorsScreen.tsx') {
+      // Both the loading and populated lists use the same grid as the other rosters.
+      expect(source.match(/style=\{legislatorGrid\.grid\}/g)).toHaveLength(2);
+      listStyles = readFileSync(
+        join(root, 'src', 'components', 'search', 'LegislatorResultCard.tsx'),
+        'utf8',
+      );
+    }
+    const listMargin = listStyles.match(/\n {2}(?:list|grid): \{[^}]*marginTop: (\d+)/)?.[1];
     const stateMargin = source.match(/\n {2}stateBox: \{[\s\S]*?marginTop: (\d+)/)?.[1];
     expect(listMargin).toBeTruthy();
     expect(stateMargin).toBe(listMargin);
