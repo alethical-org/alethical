@@ -221,7 +221,8 @@ class PartyTurn:
 
 def refresh_party_approved(db, *, lease, now=None):
     now = now or datetime.now(ZoneInfo("America/Chicago"))
-    year = now.year
+    today = now.astimezone(ZoneInfo("America/Chicago")).date()
+    year = today.year
     result = PartyTurn()
     # Renew before entering a stage much shorter than the campaign lease. This
     # also prevents any progress writes by a collector that already lost it.
@@ -313,6 +314,7 @@ def refresh_party_approved(db, *, lease, now=None):
                         batch=batch,
                         limit=MAX_PDFS_PER_COHORT,
                         read_http=http,
+                        pending_after=today,
                         retries=retries,
                     )
                     pending = missing_periods(db, payer, filing_year)

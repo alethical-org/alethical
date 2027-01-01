@@ -1739,6 +1739,45 @@ STANDING_TEST_FIGURES: tuple[tuple[FilerKind, str, int, str, Decimal], ...] = (
 # --- Checking it before anything is published ---------------------------------
 
 
+def _comparable_missing_share(run: FilingsRun, baseline: Any) -> tuple[float, str]:
+    """Compare the same requested years when January adds a reporting year.
+
+    Keep the full check for a narrowed run, a gap or an incomplete baseline.
+    The per-kind ceiling, published pairs, filing count and money checks still
+    cover everything returned, including early figures in the added year.
+    """
+    previous = getattr(baseline, "years", None)
+    if (
+        not isinstance(previous, list)
+        or not previous
+        or not all(type(year) is int for year in previous)
+        or previous != sorted(set(previous))
+        or previous[-1] - previous[0] + 1 != len(previous)
+        or run.years != [*previous, previous[-1] + 1]
+        or not baseline.filer_count
+        or (baseline.filing_count or 0) + baseline.filer_years_without_figures
+        != baseline.filer_count * len(previous)
+    ):
+        return run.missing_figure_share, ""
+    expected = {(f.registration_number, y) for f in run.filers for y in previous}
+    reported = [
+        (f.registration_number, f.filing_year)
+        for f in run.filings
+        if f.filing_year in previous
+    ]
+    empty = [key for key in run.without_figures if key[1] in previous]
+    if (
+        not expected
+        or len(reported) + len(empty) != len(expected)
+        or set(reported).union(empty) != expected
+    ):
+        return run.missing_figure_share, ""
+    return len(empty) / len(expected), (
+        f" for {previous[0]} through {previous[-1]} "
+        f"({run.missing_figure_share:.2%} empty across all requested years)"
+    )
+
+
 def validate_filings(
     run: FilingsRun,
     baseline: Optional[Any],
@@ -1965,12 +2004,12 @@ def validate_filings(
     was = baseline.filer_years_without_figures
     if was is not None and (baseline.filing_count or 0) + was > 0:
         published_share = was / ((baseline.filing_count or 0) + was)
+        comparable_share, scope = _comparable_missing_share(run, baseline)
         add(
             "filer_years_without_figures_share_steady",
-            abs(run.missing_figure_share - published_share)
-            <= MISSING_FIGURE_SHARE_TOLERANCE,
-            f"{run.missing_figure_share:.2%} of filer-years came back empty against "
-            f"{published_share:.2%} published",
+            abs(comparable_share - published_share) <= MISSING_FIGURE_SHARE_TOLERANCE,
+            f"{comparable_share:.2%} of filer-years came back empty against "
+            f"{published_share:.2%} published{scope}",
             comparison=True,
         )
     if baseline_filer_years is not None:

@@ -661,3 +661,147 @@ def test_recheck_cannot_close_on_a_different_older_retained_revision(
     ((report, evidence),) = open_rechecks(finance_db)
     assert report.id == second and evidence["failure"]["digest"] == old.digest
     assert set(finance_db.scalars(select(ApprovedReport.id))) == {first, second}
+
+
+@pytest.mark.parametrize(
+    ("cutoff", "now", "expected_failure"),
+    [
+        ("2027-12-31", "2027-01-01T13:00:00+00:00", False),
+        ("2027-12-31", "2027-12-31T04:00:00+00:00", False),
+        ("2027-12-31", "2027-12-31T06:00:00+00:00", True),
+        (None, "2027-01-01T13:00:00+00:00", True),
+    ],
+)
+def test_january_unfiled_future_period_is_pending_without_a_download_failure(
+    finance_db, monkeypatch, cutoff, now, expected_failure
+):
+    from datetime import date
+
+    listed = CatalogueReport(
+        "20003",
+        2027,
+        "YE",
+        "Year-end",
+        date.fromisoformat(cutoff) if cutoff else None,
+        False,
+        None,
+        None,
+        None,
+    )
+    monkeypatch.setattr(
+        refresh, "eligible_cohorts", lambda *_: ({("20003", 2027)}, set())
+    )
+    monkeypatch.setattr(index, "fetch_catalogue", lambda *_: (None, [listed], []))
+    monkeypatch.setattr(
+        index, "fetch_document", lambda *a, **kw: pytest.fail("No edition to fetch")
+    )
+    result = refresh.refresh_party_approved(
+        finance_db, lease=LEASE, now=datetime.fromisoformat(now)
+    )
+    assert bool(result.failures) is expected_failure
+    assert result.missing and not result.published
+    assert refresh.missing_periods(finance_db, "20003", 2027) == ["YE"]
+
+
+def test_future_cutoff_never_hides_a_previously_posted_edition(finance_db, monkeypatch):
+    publish(finance_db, ORIGINAL, parse(), uuid4())
+    finance_db.commit()
+    listed = CatalogueReport(
+        ORIGINAL.payer,
+        ORIGINAL.year,
+        ORIGINAL.report_type,
+        "Pre-general",
+        ORIGINAL.cutoff,
+        False,
+        None,
+        None,
+        None,
+    )
+    monkeypatch.setattr(index, "fetch_catalogue", lambda *_: (None, [listed], []))
+    result = refresh.refresh_party_approved(
+        finance_db, lease=LEASE, now=datetime(2026, 1, 1, 12, tzinfo=UTC)
+    )
+    assert result.failures
+    assert result.missing
+
+
+def test_future_period_with_an_edition_is_downloaded_immediately(
+    finance_db, monkeypatch
+):
+    listed = CatalogueReport(
+        ORIGINAL.payer,
+        ORIGINAL.year,
+        ORIGINAL.report_type,
+        "Pre-general",
+        ORIGINAL.cutoff,
+        False,
+        0,
+        1,
+        None,
+        (0,),
+    )
+    monkeypatch.setattr(
+        refresh,
+        "eligible_cohorts",
+        lambda *_: ({(ORIGINAL.payer, ORIGINAL.year)}, set()),
+    )
+    monkeypatch.setattr(index, "fetch_catalogue", lambda *_: (None, [listed], []))
+    calls = []
+
+    def get_pdf(_http, **form):
+        calls.append(form["amendment_index"])
+        return SimpleNamespace(body=b"original"), index.DocumentOutcome.served, ""
+
+    monkeypatch.setattr(index, "fetch_document", get_pdf)
+    monkeypatch.setattr(index, "parse_pdf", lambda *a, **kw: parse())
+    result = refresh.refresh_party_approved(
+        finance_db, lease=LEASE, now=datetime(2026, 1, 1, 12, tzinfo=UTC)
+    )
+    assert len(calls) == 1
+    assert result.published == 1 and not result.failures
+
+
+def test_posted_edition_missing_after_failed_download_stays_flagged(
+    finance_db, monkeypatch
+):
+    from dataclasses import replace
+
+    listed = CatalogueReport(
+        ORIGINAL.payer,
+        ORIGINAL.year,
+        ORIGINAL.report_type,
+        "Pre-general",
+        ORIGINAL.cutoff,
+        False,
+        0,
+        1,
+        None,
+        (0,),
+    )
+    monkeypatch.setattr(
+        refresh,
+        "eligible_cohorts",
+        lambda *_: ({(ORIGINAL.payer, ORIGINAL.year)}, set()),
+    )
+    monkeypatch.setattr(index, "fetch_catalogue", lambda *_: (None, [listed], []))
+    monkeypatch.setattr(
+        index,
+        "fetch_document",
+        lambda *a, **kw: (None, index.DocumentOutcome.not_released, "Not released"),
+    )
+
+    def check():
+        return refresh.refresh_party_approved(
+            finance_db, lease=LEASE, now=datetime(2026, 1, 1, 12, tzinfo=UTC)
+        )
+
+    assert check().failures
+    listed = replace(
+        listed,
+        effective_amendment_index=None,
+        amendment_count=None,
+        amendment_indexes=(),
+    )
+    for _ in range(2):
+        turn = check()
+        assert turn.failures and not turn.published
