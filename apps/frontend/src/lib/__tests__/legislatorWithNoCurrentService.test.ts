@@ -217,3 +217,13 @@ describe('a sitting member keeps every one of those facts', () => {
     );
   });
 });
+
+it('keeps verified roster names for search without changing profile text', () => {
+  const person = mapLegislator({
+    ...FORMER,
+    search_names: ['Mike Howard'],
+    full_name: 'Michael Howard',
+  } as never);
+  expect(person.name).toBe('Michael Howard');
+  expect(person.search_names).toEqual(['Mike Howard']);
+});

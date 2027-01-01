@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
-from collections import defaultdict
 from datetime import datetime
 from functools import cache
 from pathlib import Path
@@ -14,14 +12,13 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from alethical.api.services import finance_versions
+from alethical.api.services import finance_versions, roster_names
 from alethical.api.services.finance_people import directory, read_time
 from alethical.db.models import (
     Chamber,
     District,
     Jurisdiction,
     LegislativeSession,
-    Legislator,
     LegislatorServicePeriod,
     SessionType,
 )
@@ -105,31 +102,6 @@ def unconfirmed_51a(db: Session) -> bool:
     )
 
 
-# Match only a held Minnesota service record, never a name, district or
-# bill-author placeholder. Keep the Library destination for ambiguous IDs.
-_OFFICIAL_PROFILE = re.compile(
-    r"https?://(?:www\.house\.mn\.gov/members/profile/|"
-    r"www\.house\.leg\.state\.mn\.us/members/members\.asp\?id=|"
-    r"www\.senate\.leg\.state\.mn\.us/members/member_bio\.php\?leg_id=|"
-    r"www\.lrl\.mn\.gov/legdb/fulldetail\?id=)(\d+)",
-    re.I,
-)
-
-
-def _profile_slugs(db: Session) -> dict[str, str]:
-    profiles = defaultdict(set)
-    for url, slug in db.execute(
-        select(LegislatorServicePeriod.profile_url, Legislator.slug)
-        .join(Legislator, Legislator.id == LegislatorServicePeriod.legislator_id)
-        .join(Jurisdiction, Jurisdiction.id == Legislator.jurisdiction_id)
-        .where(Jurisdiction.slug == "minnesota")
-        .distinct()
-    ):
-        if match := _OFFICIAL_PROFILE.fullmatch(url or ""):
-            profiles[match[1]].add(slug)
-    return {key: next(iter(rows)) for key, rows in profiles.items() if len(rows) == 1}
-
-
 @router.get("/incoming")
 def incoming_roster(response: Response, db: Session = Depends(get_db)) -> dict:
     status = incoming_roster_status(db, read_time())
@@ -137,11 +109,14 @@ def incoming_roster(response: Response, db: Session = Depends(get_db)) -> dict:
     if status == "promoted":
         return {"data": None}
     snapshot = _incoming_snapshot()
-    profiles = _profile_slugs(db)
-    members = [
-        {**row, "profile_slug": profiles.get(row["member_id"])}
-        for row in snapshot["members"]
-    ]
+    profiles = roster_names.official_profiles(db)
+    members = []
+    for row in snapshot["members"]:
+        profile = profiles.get(row["member_id"])
+        member = {**row, "profile_slug": profile.slug if profile else None}
+        if profile and profile.name != row["name"]:
+            member["search_names"] = [profile.name]
+        members.append(member)
     return {"data": {**snapshot, "members": members, "status": status}}
 
 

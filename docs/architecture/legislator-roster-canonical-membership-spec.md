@@ -142,7 +142,7 @@ scheduled term start. On January 1, 2027, the Library and the Members-elect PDF
 matched 133 House and 67 Senate members on the preview. Each has an official photo.
 The [House notice for 51A](https://www.house.mn.gov/members/Profile/News/15518/41772)
 announces a January 3 resignation and a special election. The election list still
-names Mike Howard. His Library entry has conflicting end dates. Only his election
+names Michael Howard. His Library entry has conflicting end dates. Only his election
 entry for House 51A in the 95th is held out. The other 200 seats must pass the
 usual checks. Neither a vacancy nor a successor is inferred. After the switch, both
 directories say when no member is confirmed for 51A until a seated member is on file.
@@ -153,6 +153,13 @@ members link to the Library until they have current profiles. Past members use t
 photo and party from the last dated service period. An unavailable image uses the
 same fallback as Current. Alethical.AI keeps its research layout. Both sites read
 the same dated preview without contacting the Library on a page visit.
+
+A member may use different names across terms. [Verified search names](../../alethical/api/data/legislator_search_names.json)
+pairs the 94th profile name with the 95th Library name or the House departure
+notice by public member ID. At each handover, compare every linked profile in
+both directions. Keep both names searchable after the preview closes only when
+the ID uniquely identifies the profile. An alternate name never changes a
+displayed name, district, service period or seat status.
 
 The existing roster refresh still verifies current membership before promoting
 the session. The alternate Incoming view closes only when the database marks

@@ -98,7 +98,7 @@ function searchName(value: string) {
   return value.normalize('NFD').replace(/\p{M}/gu, '').replace(/[’']/g, '').toLowerCase();
 }
 
-export function filterLegislatorsByName<T extends { name: string }>(
+export function filterLegislatorsByName<T extends { name: string; search_names?: unknown }>(
   legislators: readonly T[],
   query: string,
 ) {
@@ -110,8 +110,15 @@ export function filterLegislatorsByName<T extends { name: string }>(
   if (words.length === 0) return [];
 
   return legislators.filter((legislator) => {
-    const name = searchName(legislator.name);
-    return words.every((word) => name.includes(word));
+    const matches = (value: unknown) => {
+      if (typeof value !== 'string') return false;
+      const name = searchName(value);
+      return words.every((word) => name.includes(word));
+    };
+    return (
+      matches(legislator.name) ||
+      (Array.isArray(legislator.search_names) && legislator.search_names.some(matches))
+    );
   });
 }
 

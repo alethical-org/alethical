@@ -394,6 +394,7 @@ interface ApiLegislatorListItemPayload {
   id: string;
   slug: string;
   full_name: string;
+  search_names?: string[];
   last_service_end?: string | null;
   last_service_source?: string | null;
   last_service_photo_url?: string | null;
@@ -1434,6 +1435,7 @@ export function mapLegislator(
     id: payload.id,
     slug: payload.slug ?? undefined,
     name: displayName,
+    search_names: payload.search_names,
     last_service_end: servesNow ? undefined : payload.last_service_end,
     last_service_source: servesNow ? undefined : payload.last_service_source,
     shortName: shortName(displayName),
