@@ -101,7 +101,9 @@ def test_real_verification_wrapper_failure_is_a_release_blocker(
     monkeypatch.setattr(scanner.subprocess, "run", failed_child)
     problems = scanner.run_security_audits(ROOT)
     assert any("Pillow exception could not verify" in problem for problem in problems)
-    assert len(calls) == 1
+    assert len(calls) == 2
+    assert calls[1][0][:4] == [sys.executable, "-I", "-S", "-c"]
+    assert calls[1][1]["timeout"] == 10
     assert calls[0][0] == [sys.executable, "-m", "scripts.check_pillow_exception"]
     assert calls[0][1]["cwd"] == ROOT
     assert calls[0][1]["timeout"] == 1100

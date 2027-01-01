@@ -14,7 +14,7 @@ import tempfile
 import tomllib
 import urllib.parse
 import urllib.request
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import NamedTuple
 
@@ -52,10 +52,33 @@ ORJSON_ADVISORIES = {
 PICOMATCH_REPORT_SHA256 = (
     "dec51f05c31600aff4398f0618cf8a2d8801a240f3b90079bcd4c8518dfb0828"
 )
-# minimatch 11.0.10 (30 November 2026) is younger than the 7-day gate; a local
-# patch carries its exact fix commit into the published 11.0.9.
 MINIMATCH_ADVISORY = "GHSA-3924-r96c-gp9w"
-MINIMATCH_BUILD_PATH = "apps__frontend>expo>@expo/cli>glob>minimatch"
+# Issue 3285. Bind the full registry records, including each version, path and
+# publisher reference, to the installed source proof. An updated report blocks.
+FORGE_REVIEW_END = date(2027, 1, 3)
+FORGE_REPORTS = {
+    "GHSA-2c5r-wgj8-9fr5": "6e10f56671c41d439631059d2df1ab2d127df8710068297b1dd72d9b67e3fe81",
+    "GHSA-4f24-j528-49r3": "5d4ac4a5e193b12f79e1e92eae35e8090da52f59384776d327481b2799667ed2",
+    "GHSA-54mv-5qqw-jjmg": "d8355ea3a12bb60765333790c4c76328d63e8a345676db22b05fe460e671fefc",
+    "GHSA-6jp5-wpxx-g65c": "d17c1ff2d88e3094489b20cb45503f8504cf2fd770083a44470537a011944bc4",
+    "GHSA-7v6x-962f-pq9p": "3dd8bb8f19bb6fba057d95821248a15977e699e371a5dc5781aec4a43947ffeb",
+    "GHSA-8vcw-c7rf-mfwq": "76524f9ef2e3a385723df7933d876e15e2b31e138a280eddcad3562e08ea2604",
+    "GHSA-9qhm-wq3j-j774": "3789559fe290ec36a4207ff77961a80e94518d3ec6ded6ed4349b34b893972ec",
+    "GHSA-cr65-7wx4-q5vw": "7d8f1b860529111cb6e94c82667c53351008bbe3634d2d7cad3f678a2ff90da1",
+    "GHSA-gf9w-p28v-g2cc": "1eaebbf180d8629d097416699800fbd440a94b135a622e384c963e242d1a56eb",
+    "GHSA-j9p8-jr9h-jf4f": "b974728d384224c4a630ab95e2b1faba6a5ada6c48df12b0460603eb3d16073d",
+    "GHSA-q5xr-2c22-5qfr": "7ed907c93e60bd309beeae50e41df684492668758387fd6b5fabd432f970b296",
+    "GHSA-v27q-xm59-5w47": "9bcaf9dd88e944988e76b47579477872247cd3d7805c571869947c1cc8e720c0",
+    "GHSA-w9q8-q27m-pgqx": "dc35b787d1f26132cfee5dd013b162e8ce34215a8c0aeb0d5def9c780cdaa6fe",
+    "GHSA-wh4r-fjr5-fj52": "9af7a393457350b402d984607f8755226bae6e8cc6a18740a62086061bcc2a27",
+}
+IMAGEMATH_REPORT = "58467c2670fcc7e9f5401ebaa469999dca68d914ea861f7d1f3ae4a8b6f028fd"
+IMAGEMATH_GUARDS = {
+    "alethical/__init__.py": "799968e42d86d7648f04704a812d787b7e5352cc7457a7880b6e643ca40c01fa",
+    "alethical/pipeline/election_source_image_reader.py": "814218155cd3a8418a54b741c7ea6c408aa9d43f3d73a0e280e9c1c1f2dfaf24",
+    "scripts/national_fcc_collect.py": "1c523336abeb58e7e6ebe1fffa12354b98699079fda0cd039d01b306d6744745",
+    "scripts/national_fcc_objects.py": "a80ffe0b8d4655ecad2ae2d99358f6b43a8b0ae48f4ecc0b1a96ce6b21e30a45",
+}
 BRACES_ADVISORY = "GHSA-vfj7-8cjw-p6xm"
 BRACES_BUILD_PATH = (
     "apps__frontend>expo>@expo/cli>@expo/metro-file-map>micromatch>braces"
@@ -449,6 +472,12 @@ def find_local_problems(root: Path, *, today: date | None = None) -> list[str]:
     return problems
 
 
+def _report_digest(record: dict) -> str:
+    return hashlib.sha256(
+        json.dumps(record, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
 def javascript_audit_problems(
     payload: dict,
     *,
@@ -456,10 +485,10 @@ def javascript_audit_problems(
     braces_repaired: bool = False,
     deepmerge_repaired: bool = False,
     decode_uri_repaired: bool = False,
-    minimatch_repaired: bool = False,
+    forge_repaired: bool = False,
     picomatch_repaired: bool = False,
 ) -> list[str]:
-    today = today or date.today()
+    today = today or datetime.now(timezone.utc).date()
     if not isinstance(payload, dict) or "error" in payload:
         raise ValueError("JavaScript audit did not return a report")
     advisories = payload.get("advisories")
@@ -490,20 +519,21 @@ def javascript_audit_problems(
             and advisory.get("severity") == "high"
             and advisory.get("vulnerable_versions") == "<=4.0.7"
             and advisory.get("patched_versions") == "<0.0.0"
-            and hashlib.sha256(
-                json.dumps(advisory, sort_keys=True, separators=(",", ":")).encode()
-            ).hexdigest()
-            == PICOMATCH_REPORT_SHA256
+            and _report_digest(advisory) == PICOMATCH_REPORT_SHA256
         ):
             continue
         if (
-            minimatch_repaired
-            and advisory_id == MINIMATCH_ADVISORY
-            and advisory.get("module_name") == "minimatch"
-            and advisory.get("severity") == "low"
-            and advisory.get("vulnerable_versions") == ">=11.0.6 <=11.0.9"
-            and advisory.get("patched_versions") == ">=11.0.10"
-            and findings == [{"version": "11.0.9", "paths": [MINIMATCH_BUILD_PATH]}]
+            forge_repaired
+            and today <= FORGE_REVIEW_END
+            and advisory.get("module_name") == "node-forge"
+            and findings
+            == [
+                {
+                    "version": "1.4.5",
+                    "paths": ["apps__frontend>expo>@expo/cli>node-forge"],
+                }
+            ]
+            and _report_digest(advisory) == FORGE_REPORTS.get(advisory_id)
         ):
             continue
         if (
@@ -641,6 +671,7 @@ def python_audit_problems(
     payload: dict,
     *,
     pillow_exception_verified: bool = False,
+    imagemath_repaired: bool = False,
     orjson_exception_verified: bool = False,
 ) -> list[str]:
     if (
@@ -669,6 +700,16 @@ def python_audit_problems(
                 or not vulnerability["id"]
             ):
                 raise ValueError("Python audit returned an invalid advisory")
+            if (
+                imagemath_repaired
+                and dependency["name"].lower() == "pillow"
+                and dependency["version"] == "13.0.0"
+                and vulnerability["id"] == "CVE-2026-137940"
+                and vulnerability.get("aliases") == ["GHSA-rr9w-vmjp-9cg9"]
+                and vulnerability.get("fix_versions") == []
+                and _report_digest(vulnerability) == IMAGEMATH_REPORT
+            ):
+                continue
             if pillow_exception_verified and recorded_pillow_finding(
                 dependency, vulnerability
             ):
@@ -699,11 +740,12 @@ def security_audit_problems(
     *,
     expected_python: set[tuple[str, str]] | None = None,
     pillow_exception_verified: bool = False,
+    imagemath_repaired: bool = False,
     orjson_exception_verified: bool = False,
     braces_repaired: bool = False,
     deepmerge_repaired: bool = False,
     decode_uri_repaired: bool = False,
-    minimatch_repaired: bool = False,
+    forge_repaired: bool = False,
     picomatch_repaired: bool = False,
 ) -> list[str]:
     try:
@@ -712,6 +754,7 @@ def security_audit_problems(
             problems = python_audit_problems(
                 payload,
                 pillow_exception_verified=pillow_exception_verified,
+                imagemath_repaired=imagemath_repaired,
                 orjson_exception_verified=orjson_exception_verified,
             )
             has_findings = any(item["vulns"] for item in payload["dependencies"])
@@ -729,7 +772,7 @@ def security_audit_problems(
                 braces_repaired=braces_repaired,
                 deepmerge_repaired=deepmerge_repaired,
                 decode_uri_repaired=decode_uri_repaired,
-                minimatch_repaired=minimatch_repaired,
+                forge_repaired=forge_repaired,
                 picomatch_repaired=picomatch_repaired,
             )
             has_findings = bool(payload["advisories"])
@@ -884,6 +927,33 @@ def extra_security_inventory(
     return problems, packages, manual
 
 
+def verify_imagemath_repair(root: Path) -> bool:
+    """Bind the disabled operators to the reviewed startup paths and replay startup."""
+    try:
+        for name, digest in IMAGEMATH_GUARDS.items():
+            if hashlib.sha256((root / name).read_bytes()).hexdigest() != digest:
+                return False
+        # No site packages or ambient Python paths. Loading the package itself
+        # must make both operators unavailable, even before installing Pillow.
+        probe = """import sys
+sys.path.insert(0, sys.argv[1])
+import alethical
+for name in ("PIL.ImageMath", "PIL._imagingmath"):
+    if sys.modules.get(name, False) is not None:
+        sys.exit(1)
+"""
+        result = subprocess.run(
+            [sys.executable, "-I", "-S", "-c", probe, str(root.resolve())],
+            cwd=root,
+            capture_output=True,
+            timeout=10,
+            check=False,
+        )
+        return result.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def verify_pillow_exception(root: Path) -> bool:
     """The local hook and CI consume trusted evidence; neither gets production access."""
     try:
@@ -940,6 +1010,7 @@ def run_security_audits(root: Path) -> list[str]:
             problems.append(
                 "The recorded Pillow exception could not verify its source, upstream warning and current production conditions"
             )
+    imagemath_repaired = verify_imagemath_repair(root)
     orjson_exception_verified = verify_orjson_exception(root)
     if not orjson_exception_verified:
         print(
@@ -1028,6 +1099,7 @@ def run_security_audits(root: Path) -> list[str]:
                             "Python",
                             expected_python=set(batch),
                             pillow_exception_verified=pillow_exception_verified,
+                            imagemath_repaired=imagemath_repaired,
                             orjson_exception_verified=orjson_exception_verified,
                         )
                     )
@@ -1092,7 +1164,7 @@ def run_security_audits(root: Path) -> list[str]:
             braces_repaired=repaired[BRACES_ADVISORY],
             deepmerge_repaired=repaired[DEEPMERGE_ADVISORY],
             decode_uri_repaired=repaired[DECODE_URI_ADVISORY],
-            minimatch_repaired=repaired[MINIMATCH_ADVISORY],
+            forge_repaired=repaired[FORGE_ADVISORY],
             picomatch_repaired=repaired[PICOMATCH_ADVISORY],
         )
     )
@@ -1249,10 +1321,11 @@ def main() -> int:
         )
     if args.online or args.security_only:
         report += (
-            "\nNode-forge 1.4.4 uses the published fixes and retains the exact "
-            "GHSA-86w9-cpqp-85rv nested signature repair. Frozen installation, "
-            "patch and installed RSA/Ed25519/HTTP/TLS fingerprints, and behavior checks "
-            "through both Expo consumers are required. No Forge audit finding is suppressed.\n"
+            "\nNode-forge 1.4.5 retains 14 raw findings. Until January 3, 2027 "
+            "inclusive, only the exact reports can pass with all 8 upstream files, "
+            "the existing signature repair and the checks through both Expo consumers.\n"
+            "\nPillow 13.0.0 requires the exact unfixed ImageMath report, "
+            "verified startup code and both operators disabled in a fresh process.\n"
             "\nLocal security repair: braces 3.0.3 retains the raw "
             "GHSA-vfj7-8cjw-p6xm warning. It passes only after frozen installation, "
             "exact patch/lock/installed-code fingerprints, braces API checks in both "
@@ -1268,13 +1341,8 @@ def main() -> int:
             "exact upstream-backport patch/lock/installed-code fingerprints, bounded "
             "single-pass scan checks and valid/malformed React Navigation query-string "
             "checks. Any changed finding or failed repair check blocks release.\n"
-            "\nLocal security repair: minimatch 11.0.9 retains the raw "
-            "GHSA-3924-r96c-gp9w warning. It passes only after frozen installation, "
-            "exact upstream-backport patch/lock/installed-code fingerprints, "
-            "shared-cache poisoning checks, and escape, hostile-pattern and ordinary "
-            "matching checks through the minimatch package and both glob bundles "
-            "Expo's command-line tool loads. Any changed finding or failed repair "
-            "check blocks release.\n"
+            "\nExpo requires the published glob and minimatch repairs. All "
+            "registry findings for both packages block release.\n"
             "\nRecorded exception policy: only image-size 1.2.1 in Expo's Metro "
             "build tool may retain "
             + ", ".join(sorted(KNOWN_JAVASCRIPT_EXCEPTIONS))

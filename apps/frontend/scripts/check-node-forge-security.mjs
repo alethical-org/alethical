@@ -15,10 +15,10 @@ import {
 
 const require = createRequire(import.meta.url);
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const patchPath = 'patches/node-forge@1.4.4.patch';
-const patchHash = '26512bad9c4feee8ca12d77267a82e510fba4eb309c5ba1c4f99a8ae95863952';
-// The only local repair is the exact nested DigestAlgorithm check in rsa.js.
-const rsaHash = '89168f789303abd91bcf48c1e6e372194e730fd9e6c94c6e587464c7c9fd17f8';
+const patchPath = 'patches/node-forge@1.4.5.patch';
+const patchHash = 'd27b72ad1b3d7661864081954b21570da6561f3bf42057b9c3190cca9fe3915e';
+// The earlier local repair is the exact nested DigestAlgorithm check in rsa.js.
+const rsaHash = 'c3d78d42d5be9072144d4960068a86f6430a1ecc49cc94042df0c1138220f852';
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 // Accept only the exact saved patch, lock binding and installed code, never
@@ -27,12 +27,12 @@ const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 assert.equal(sha256(readFileSync(join(root, patchPath))), patchHash);
 assert.match(
   readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8'),
-  /^  node-forge@1\.4\.4: patches\/node-forge@1\.4\.4\.patch$/m,
+  /^  node-forge@1\.4\.5: patches\/node-forge@1\.4\.5\.patch$/m,
 );
 assert.match(
   readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8'),
   new RegExp(
-    `^  node-forge@1\\.4\\.4:\\n    hash: ${patchHash}\\n    path: ${patchPath.replaceAll('.', '\\.')}\\n`,
+    `^  node-forge@1\\.4\\.5:\\n    hash: ${patchHash}\\n    path: ${patchPath.replaceAll('.', '\\.')}\\n`,
     'm',
   ),
 );
@@ -71,25 +71,29 @@ const boundedProbe = String.raw`
 for (const consumer of ['@expo/cli', '@expo/code-signing-certificates']) {
   const consumerRequire = createRequire(require.resolve(`${consumer}/package.json`));
   const manifest = consumerRequire('node-forge/package.json');
-  assert.equal(manifest.version, '1.4.4');
+  assert.equal(manifest.version, '1.4.5');
   const forgeRequire = createRequire(consumerRequire.resolve('node-forge'));
   assert.equal(sha256(readFileSync(forgeRequire.resolve('./rsa'))), rsaHash, 'lib/rsa.js');
-  // Exact published security fixes, unchanged from the npm 1.4.3 to 1.4.4 tarballs.
+  // Exact published security fixes, unchanged across the published 1.4.x packages.
   assert.equal(
     sha256(readFileSync(forgeRequire.resolve('./ed25519'))),
     '1b2e4cf0cd4f89647f667dc2ab77912ea2e434e57f87cdd094420afbad5b0175',
     'lib/ed25519.js',
   );
-  assert.equal(
-    sha256(readFileSync(forgeRequire.resolve('./http'))),
-    '9d5ab17ac2735014373cb5dcec93a9ffc36f236843d4aff64969cff326de2b14',
-    'lib/http.js',
-  );
-  assert.equal(
-    sha256(readFileSync(forgeRequire.resolve('./tls'))),
-    '3250a1cc7d0017e7d3328d14c6f92945fcdc54480709c55ab418e64f90803e09',
-    'lib/tls.js',
-  );
+  // Exact upstream files from digitalbazaar/forge f20c9b0, including the
+  // dependency of the PKCS#12 repair. Check both actual consumer paths.
+  for (const [path, digest] of Object.entries({
+    'lib/asn1.js': 'e4d05a5e9c0b710e2e156f2c5d35a859079189787b796cefa9e47a779bdf988b',
+    'lib/http.js': '9c33c847ea816f310a1779ec7cc47f3899aef79350d1e2dcb88dafbb060bc58d',
+    'lib/pbe.js': 'bc1a19c0db715faec39ae5eaac2d388135a7d2d7dd429a9fd9e69b95f4ebb453',
+    'lib/pem.js': '9cbd542e2ca81ec9f716b71ac2a4b26df1a5a9cb19ea2d2b56a6da3230e4ce98',
+    'lib/pkcs12.js': 'b8de1fcb0e43235b897338581224e09876c4a012b53a448a0276a3c10ae89551',
+    'lib/tls.js': 'bfbb0de424b9e2e8ffb84a2b41519533a6010491111d96d0edf9587fb228ec2e',
+    'lib/util.js': 'b57e2b834a9a8888b1c91e98b1737e759c27b8dcd71f79a4bb325b1ffbce66d8',
+    'lib/x509.js': '310047a9662607a4e8fb31bb0dd7ef965d9bd20b1ed470ab70328db544649abb',
+  })) {
+    assert.equal(sha256(readFileSync(forgeRequire.resolve('./' + path.slice(4)))), digest, path);
+  }
   const forge = consumerRequire('node-forge');
   checkEd25519(forge);
   checkTlsWithoutSession(forge);
@@ -352,5 +356,5 @@ for (const consumer of ['@expo/cli', '@expo/code-signing-certificates']) {
 }
 
 console.log(
-  'node-forge 1.4.4 with GHSA-86w9-cpqp-85rv repair: exact installed repair, valid/malformed signatures, multi-prime key refusal, PKCS#12 forgery, PEM, modInverse, OID, GCM, CBC, CA-store, Ed25519, HTTP whitespace and TLS session/compression checks passed for both Expo consumers',
+  'node-forge 1.4.5 with GHSA-86w9-cpqp-85rv repair: exact installed repair, valid/malformed signatures, multi-prime key refusal, PKCS#12 forgery, PEM, modInverse, OID, GCM, CBC, CA-store, Ed25519, HTTP whitespace and TLS session/compression checks passed for both Expo consumers',
 );

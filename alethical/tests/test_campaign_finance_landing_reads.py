@@ -31,6 +31,7 @@ from datetime import UTC, date, datetime
 import pytest
 from sqlalchemy import select, text
 
+from alethical.api.services import campaign_finance_register
 from alethical.api.services.campaign_finance_register import (
     committees_worth_indexing,
     report_corrections,
@@ -842,7 +843,9 @@ def test_the_2025_year_end_start_is_the_one_the_calendar_prints(client, db) -> N
     assert row["period_start"] == YEAR_END_2025_START.isoformat()
 
 
-def test_a_report_whose_period_has_not_ended_is_not_a_recent_filing(client, db) -> None:
+def test_a_report_whose_period_has_not_ended_is_not_a_recent_filing(
+    client, db, monkeypatch
+) -> None:
     """Found on production the day this shipped, at the very top of the list.
 
     The 5 newest rows were 2026 year-end reports covering "1 Jan - 31 Dec 2026", read on
@@ -853,6 +856,9 @@ def test_a_report_whose_period_has_not_ended_is_not_a_recent_filing(client, db) 
     running 4 months into the future outranks every period that has actually ended -- so a
     list of the newest filings led with rows covering money nobody has raised yet.
     """
+    monkeypatch.setattr(
+        campaign_finance_register, "_utc_today", lambda: date(2026, 8, 19)
+    )
     snapshot = _filings_snapshot(db, report_count=2)
     _filer(db, snapshot, CANDIDATE)
     _report(
@@ -871,6 +877,15 @@ def test_a_report_whose_period_has_not_ended_is_not_a_recent_filing(client, db) 
         "2026 Pre-Primary Report"
     ]
     assert data["filings"][0]["period_end"] == PRE_PRIMARY_END.isoformat()
+
+    monkeypatch.setattr(
+        campaign_finance_register, "_utc_today", lambda: date(2027, 1, 1)
+    )
+    ended = client.get(FILINGS).json()["data"]
+    assert [row["report_name"] for row in ended["filings"]] == [
+        "2026 Year-End Report",
+        "2026 Pre-Primary Report",
+    ]
 
 
 def test_the_page_says_which_day_it_counted_ended_periods_through(client, db) -> None:
@@ -934,7 +949,9 @@ def test_paging_reports_more_without_counting_the_whole_catalogue(client, db) ->
     assert second["page"]["has_more"] is False
 
 
-def test_the_total_counts_exactly_the_set_the_rows_came_from(client, db) -> None:
+def test_the_total_counts_exactly_the_set_the_rows_came_from(
+    client, db, monkeypatch
+) -> None:
     """The count carries the feed's own exclusions, so it describes its own list (#1677).
 
     A report nobody filed and a report whose period has not ended are both outside the
@@ -945,6 +962,9 @@ def test_the_total_counts_exactly_the_set_the_rows_came_from(client, db) -> None
     ``newest_period.filing_count`` and is pinned below. This one counts every ended filed
     report we hold, across every period: 33,612 on production against that one's 1,203.
     """
+    monkeypatch.setattr(
+        campaign_finance_register, "_utc_today", lambda: date(2026, 8, 19)
+    )
     snapshot = _filings_snapshot(db, report_count=4)
     _filer(db, snapshot, CANDIDATE)
     _report(db, snapshot, CANDIDATE, report_name="Filed and ended")

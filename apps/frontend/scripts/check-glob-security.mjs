@@ -1,27 +1,49 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { Readable } from 'node:stream';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-// glob 14.0.6 is the published fix for GHSA-3g3m-2fjr-6pw4 (aborted walks keep
+// Check the published fixes for GHSA-3g3m-2fjr-6pw4 (aborted walks keep
 // reading), GHSA-qxr8-q827-836c (ignore patterns lack the braceExpandMax limit)
 // and GHSA-c6wh-w8c3-cv3g (braces in the root path drop absolute ignores).
-// Expo still asks for glob 13, so pnpm-workspace.yaml overrides it. These
-// checks exercise each fix and the calls Expo makes, through both minified
-// bundles, which are the package's main entries.
-const expectedVersion = '14.0.6';
+// Expo still asks for glob 13. Its first-match helper needs an iterator
+// because glob 15 removed the stream API.
+const expectedVersion = '15.0.14';
+const integrity =
+  'sha512-JkjkvDiWnQ5FkEJrS8ttopgKak3MZMshiBVQBEEiisSdiw1bcE8rGmAz/WkfLXNU9XljJwpWyqvZQIlyg5YTgw==';
+const workspace = readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8');
+const lock = readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8');
+const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+const expoPatch = 'patches/@expo__cli@57.0.13.patch';
+const patchHash = '70cab91415083510172aa723ebd63ae868f02b7c4d0f717bd62c60ab5b12fafc';
+assert.equal(sha256(join(root, expoPatch)), patchHash);
+assert.match(workspace, /^  "@expo\/cli@57\.0\.13": patches\/@expo__cli@57\.0\.13\.patch$/m);
+assert.ok(
+  lock.includes(`\n  '@expo/cli@57.0.13':\n    hash: ${patchHash}\n    path: ${expoPatch}\n`),
+  'The lockfile must bind the Expo CLI iterator patch',
+);
+const expoHelper = require.resolve('@expo/cli/build/src/utils/glob');
+assert.equal(
+  sha256(expoHelper),
+  'a0074cd902e359a867041fbd8a36a79cc08bcf0e594dc7d7393a28ff3426367e',
+);
 
 assert.doesNotMatch(
-  readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8'),
-  /^  glob@[^:]+: patches\//m,
+  workspace,
+  /^  ['"]?glob(?:@[^:]+)?['"]?: patches\//m,
   'glob is the published release, with no local patch',
+);
+assert.doesNotMatch(lock, /^  glob@[^:]+:\n    hash: /m);
+assert.ok(
+  lock.includes(`\n  glob@${expectedVersion}:\n    resolution: {integrity: ${integrity}}\n`),
+  'The lockfile must bind the reviewed glob release',
 );
 
 const expoRequire = createRequire(require.resolve('@expo/cli/package.json'));
@@ -30,10 +52,26 @@ assert.equal(
   JSON.parse(readFileSync(join(globDirectory, 'package.json'), 'utf8')).version,
   expectedVersion,
 );
-assert.equal(expoRequire.resolve('glob'), join(globDirectory, 'dist/commonjs/index.min.js'));
+// The package's module-sync export takes precedence on Node 22.
+const commonjs = join(globDirectory, 'dist/commonjs/index.min.js');
+const esm = join(globDirectory, 'dist/esm/index.min.js');
+const defaultEntry = process.features.require_module ? esm : commonjs;
+assert.equal(expoRequire.resolve('glob'), defaultEntry);
+for (const name of [
+  '@expo/config',
+  '@expo/config-plugins',
+  '@expo/fingerprint',
+  '@expo/metro-config',
+]) {
+  const consumer = createRequire(expoRequire.resolve(`${name}/package.json`));
+  assert.equal(consumer.resolve('glob'), defaultEntry, `${name} must use the same glob`);
+}
+assert.equal(sha256(commonjs), 'e6ae6e26c69db822f3f2cd49085e1c7024d9bd49a3026d0abcdc1df30adce75b');
+assert.equal(sha256(esm), '096922e271ca5b687721e53772721a2e309c08dafe9c1826171e4aafa2fd2d5b');
+const { anyMatchAsync, everyMatchAsync } = require(expoHelper);
 const bundles = [
-  ['commonjs', expoRequire('glob')],
-  ['esm', await import(pathToFileURL(join(globDirectory, 'dist/esm/index.min.js')).href)],
+  ['commonjs', require(commonjs)],
+  ['esm', await import(pathToFileURL(esm).href)],
 ];
 
 const directory = mkdtempSync(join(tmpdir(), 'alethical-glob-security-'));
@@ -61,7 +99,7 @@ try {
   const counted = (controller) => {
     const counter = { calls: 0 };
     const abortFirst = () => {
-      if (++counter.calls === 1) controller.abort(new Error('aborted by the check'));
+      if (++counter.calls === 1) controller?.abort(new Error('aborted by the check'));
     };
     const countedFs = {
       ...fs,
@@ -77,9 +115,29 @@ try {
     return { counter, countedFs };
   };
 
-  for (const [label, { glob, globSync, globStream, globStreamSync }] of bundles) {
+  // Exercise the installed CLI helper, including closing the iterator early.
+  assert.deepEqual((await everyMatchAsync('a/*/f', { cwd: tree })).sort(), ['a/a/f', 'a/b/f']);
+  assert.deepEqual(await anyMatchAsync('**/missing', { cwd: tree }), []);
+  const firstWalk = counted();
+  const matches = await anyMatchAsync('**/*', { cwd: tree, nodir: true, fs: firstWalk.countedFs });
+  assert.equal(matches.length, 1);
+  assert.match(matches[0], /(^|\/)f$/);
+  const reads = firstWalk.counter.calls;
+  assert.ok(reads > 0 && reads < 63, 'Expo must stop before reading all 63 directories');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(firstWalk.counter.calls, reads, 'Expo kept walking after the first match');
+  const controller = new AbortController();
+  const aborted = counted(controller);
+  await assert.rejects(
+    anyMatchAsync('**/*', { cwd: tree, fs: aborted.countedFs, signal: controller.signal }),
+    /aborted by the check/,
+  );
+  assert.equal(aborted.counter.calls, 1);
+
+  for (const [label, { glob, globSync, sync, globIterate, globIterateSync }] of bundles) {
     // Ordinary matching, in the forms Expo's tools use.
     assert.equal(globSync('**', { cwd: tree }).length, expected, label);
+    assert.deepEqual(sync('a/*/f', { cwd: tree }).sort(), ['a/a/f', 'a/b/f'], label);
     assert.deepEqual(globSync('a/*/f', { cwd: tree }).sort(), ['a/a/f', 'a/b/f'], label);
     assert.deepEqual(
       globSync('**/f', { cwd: tree, ignore: ['b/**', 'a/a/**'] }).sort(),
@@ -126,45 +184,30 @@ try {
 
     const syncController = new AbortController();
     const syncCount = counted(syncController);
-    await new Promise((resolve, reject) => {
-      const stream = globStreamSync('**', {
-        cwd: tree,
-        signal: syncController.signal,
-        fs: syncCount.countedFs,
-      });
-      stream.on('error', (error) => {
-        try {
-          assert.match(error.message, /aborted by the check/, label);
-          assert.equal(syncCount.counter.calls, 1, `${label}: sync stream kept reading`);
-          resolve();
-        } catch (failure) {
-          reject(failure);
-        }
-      });
-      stream.on('end', () => reject(new Error(`${label}: the aborted sync stream ended normally`)));
-      stream.resume();
+    const syncWalk = globIterateSync('**', {
+      cwd: tree,
+      signal: syncController.signal,
+      fs: syncCount.countedFs,
     });
+    assert.throws(() => Array.from(syncWalk), /aborted by the check/, label);
+    assert.equal(syncCount.counter.calls, 1, `${label}: sync walk kept reading`);
 
-    // Expo's anyMatchAsync: abort a stream after its first match, without an error.
-    const firstMatch = await new Promise((resolve, reject) => {
-      const controller = new AbortController();
-      globStream('**/f', { cwd: tree, signal: controller.signal })
-        .on('error', (error) => {
-          if (!controller.signal.aborted) reject(error);
-        })
-        .once('end', () => resolve(null))
-        .once('data', (file) => {
-          controller.abort();
-          resolve(file);
-        });
-    });
-    assert.match(firstMatch ?? '', /(^|\/)f$/, `${label}: the first match was not delivered`);
+    const cancel = new AbortController();
+    const walk = globIterate('**/f', { cwd: tree, signal: cancel.signal });
+    assert.match(
+      (await walk.next()).value,
+      /(^|\/)f$/,
+      `${label}: the first match was not delivered`,
+    );
+    cancel.abort();
+    await assert.rejects(walk.next(), { name: 'AbortError' }, label);
 
-    // A paused stream still delivers every match once it is read.
-    const stream = Readable.from(globStream('**', { cwd: tree }));
+    // Pause after starting the walk, then resume and receive each match once.
+    const paused = globIterate('**', { cwd: tree });
+    const found = [(await paused.next()).value];
     await new Promise((resolve) => setTimeout(resolve, 50));
-    const found = [];
-    for await (const path of stream) found.push(path);
+    for await (const path of paused) found.push(path);
+    assert.equal(found.length, expected, label);
     assert.equal(new Set(found).size, expected, label);
   }
 } finally {
@@ -189,8 +232,8 @@ const ignoreProbe = String.raw`
   console.log(JSON.stringify({ outcome, ms: Math.round(performance.now() - start) }));
 `;
 for (const [label, entry] of [
-  ['commonjs', join(globDirectory, 'dist/commonjs/index.min.js')],
-  ['esm', join(globDirectory, 'dist/esm/index.min.js')],
+  ['commonjs', commonjs],
+  ['esm', esm],
 ]) {
   const result = spawnSync(
     process.execPath,
@@ -225,5 +268,5 @@ for (const [label, entry] of [
 }
 
 console.log(
-  `glob ${expectedVersion}: published fixes for GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c and GHSA-c6wh-w8c3-cv3g verified through both glob bundles Expo loads; aborted walks stop reading, hostile ignore patterns stop at the limit, absolute ignores hold under braced paths, and ordinary matching still works`,
+  `glob ${expectedVersion}: published fixes for GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c and GHSA-c6wh-w8c3-cv3g verified through both bundles. Aborted walks stop reading, hostile ignore patterns stop at the limit, absolute ignores hold under braced paths, and Expo's first-match and all-match helpers work`,
 );

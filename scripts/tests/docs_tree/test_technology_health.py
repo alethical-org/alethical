@@ -1030,7 +1030,7 @@ def minimatch_advisory() -> dict:
         "findings": [
             {
                 "version": "11.0.9",
-                "paths": [check_technology_health.MINIMATCH_BUILD_PATH],
+                "paths": ["apps__frontend>expo>@expo/cli>glob>minimatch"],
             }
         ],
     }
@@ -1040,25 +1040,15 @@ def test_minimatch_repair_rejects_superseded_advisory_range() -> None:
     advisory = minimatch_advisory()
     advisory["vulnerable_versions"] = "<11.0.10"
     assert check_technology_health.javascript_audit_problems(
-        javascript_report({"mm": advisory}), minimatch_repaired=True
+        javascript_report({"mm": advisory})
     ) == ["GHSA-3924-r96c-gp9w (low)"]
 
 
-def test_minimatch_finding_requires_its_installed_repair() -> None:
+def test_minimatch_finding_blocks_release_even_on_patched_builds() -> None:
     report = javascript_report({"mm": minimatch_advisory()})
     assert check_technology_health.javascript_audit_problems(report) == [
         "GHSA-3924-r96c-gp9w (low)"
     ]
-    assert (
-        check_technology_health.javascript_audit_problems(
-            report, minimatch_repaired=True
-        )
-        == []
-    )
-    report["advisories"]["other"] = {"severity": "low"}
-    assert check_technology_health.javascript_audit_problems(
-        report, minimatch_repaired=True
-    ) == ["other (low)"]
 
 
 def test_retired_glob_and_minimatch_backports_classify_nothing() -> None:
@@ -1082,13 +1072,13 @@ def test_retired_glob_and_minimatch_backports_classify_nothing() -> None:
             "findings": [
                 {
                     "version": "10.2.5",
-                    "paths": [check_technology_health.MINIMATCH_BUILD_PATH],
+                    "paths": ["apps__frontend>expo>@expo/cli>glob>minimatch"],
                 }
             ],
         },
     }
     assert check_technology_health.javascript_audit_problems(
-        javascript_report(retired), minimatch_repaired=True
+        javascript_report(retired)
     ) == ["GHSA-3g3m-2fjr-6pw4 (moderate)", "GHSA-g3hv-75wg-m249 (moderate)"]
 
 
@@ -1113,7 +1103,6 @@ def test_minimatch_repair_cannot_accept_changed_findings(change: str) -> None:
         advisory["severity"] = "critical"
     assert check_technology_health.javascript_audit_problems(
         javascript_report({"mm": advisory}),
-        minimatch_repaired=True,
     )
 
 
@@ -1141,7 +1130,7 @@ def _audit_run(advisories: dict, failing_script: str | None):
 
 
 @pytest.mark.parametrize("repair_passes", [True, False])
-def test_minimatch_installed_check_decides_its_finding(
+def test_minimatch_installed_check_cannot_clear_any_finding(
     monkeypatch, repair_passes: bool
 ) -> None:
     advisory = minimatch_advisory()
@@ -1153,14 +1142,9 @@ def test_minimatch_installed_check_decides_its_finding(
     )
     problems = check_technology_health.run_security_audits(ROOT)
     finding = f"{advisory['github_advisory_id']} (low)"
-    if repair_passes:
-        assert not any(advisory["github_advisory_id"] in p for p in problems)
-    else:
-        assert finding in problems
-        assert (
-            f"The installed {advisory['github_advisory_id']} repair did not pass"
-            in problems
-        )
+    assert finding in problems
+    failure = f"The installed {advisory['github_advisory_id']} repair did not pass"
+    assert (failure in problems) is not repair_passes
 
 
 @pytest.mark.parametrize("check_passes", [True, False])
@@ -1341,3 +1325,74 @@ def test_current_repository_meets_the_orjson_exception_conditions() -> None:
     assert check_technology_health.verify_orjson_exception(
         ROOT, today=date(2026, 12, 11)
     )
+
+
+def test_forge_repair_is_limited_to_exact_report_and_review_window(monkeypatch):
+    check = check_technology_health
+    assert len(check.FORGE_REPORTS) == 14
+    finding = forge_advisory()
+    finding.update(
+        github_advisory_id=next(iter(check.FORGE_REPORTS)), patched_versions=">=1.5.0"
+    )
+    finding["findings"][0]["version"] = "1.4.5"
+    report = javascript_report({"one": finding})
+    day = date(2027, 1, 1)
+    scan = check.javascript_audit_problems
+    assert scan(report, today=day, forge_repaired=True)
+    digest = hashlib.sha256(
+        json.dumps(finding, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    monkeypatch.setitem(check.FORGE_REPORTS, finding["github_advisory_id"], digest)
+    assert scan(report, today=day)
+    assert not scan(report, today=day, forge_repaired=True)
+    assert scan(report, today=date(2027, 1, 4), forge_repaired=True)
+    finding["findings"][0]["paths"].append("unknown")
+    assert scan(report, today=day, forge_repaired=True)
+
+
+def test_imagemath_repair_requires_all_runtime_guards(tmp_path):
+    check = check_technology_health
+    assert check.verify_imagemath_repair(ROOT)
+    for filename in check.IMAGEMATH_GUARDS:
+        target = tmp_path / filename
+        target.parent.mkdir(exist_ok=True, parents=True)
+        target.write_bytes((ROOT / filename).read_bytes())
+    assert check.verify_imagemath_repair(tmp_path)
+    for filename in check.IMAGEMATH_GUARDS:
+        target = tmp_path / filename
+        target.write_text("pass")
+        assert not check.verify_imagemath_repair(tmp_path)
+        target.unlink()
+        assert not check.verify_imagemath_repair(tmp_path)
+        target.write_bytes((ROOT / filename).read_bytes())
+
+
+def test_imagemath_guard_only_covers_the_single_unfixed_advisory(monkeypatch):
+    check = check_technology_health
+    finding = {
+        "id": "CVE-2026-137940",
+        "aliases": ["GHSA-rr9w-vmjp-9cg9"],
+        "fix_versions": [],
+    }
+    dep = {"name": "pillow", "version": "13.0.0", "vulns": [finding]}
+    report = {"dependencies": [dep]}
+    scan = check.python_audit_problems
+    assert scan(report, pillow_exception_verified=True)
+    assert scan(report, imagemath_repaired=True)
+    digest = hashlib.sha256(
+        json.dumps(finding, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    monkeypatch.setattr(check, "IMAGEMATH_REPORT", digest)
+    assert scan(report)
+    assert not scan(report, imagemath_repaired=True)
+    dep["version"] = "13.0.1"
+    assert scan(report, imagemath_repaired=True)
+    dep["version"] = "13.0.0"
+    for key, value in [
+        ("aliases", ["another"]),
+        ("id", "other"),
+        ("fix_versions", ["13.0.1"]),
+        ("description", "changed"),
+    ]:
+        dep["vulns"] = [dict(finding, **{key: value})]
+        assert scan(report, imagemath_repaired=True)

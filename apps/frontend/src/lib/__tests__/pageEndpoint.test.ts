@@ -131,8 +131,16 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+
+// These responses contain actual 2026 periods. Keep their date independent
+// of the default-year cases, which exercise both sides of the year change.
+function useFixtureYear() {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 7, 12, 12));
+}
 
 async function serve(query: Record<string, string>) {
   const recorder = responseRecorder();
@@ -3121,9 +3129,10 @@ describe('the records a money page hands to the app', () => {
   });
 
   it('hands /money/races its contests, so the 778 rows are not downloaded twice', async () => {
+    const year = new Date().getFullYear();
     const races = {
       state: 'reported',
-      year: 2026,
+      year,
       ordered_by: 'office, district, name',
       contest_count: 1,
       committee_count: 1,
@@ -3150,7 +3159,7 @@ describe('the records a money page hands to the app', () => {
     const served = servedData(body);
 
     expect(served).toHaveLength(1);
-    expect(served[0].key).toEqual(['campaign-finance-races', 2026, 'all']);
+    expect(served[0].key).toEqual(['campaign-finance-races', year, 'all']);
     expect(served[0].payload).toEqual(races);
   });
 
@@ -3862,13 +3871,15 @@ describe('a committee address naming a year is answered in that year', () => {
     expect(body).not.toContain('$360');
   });
 
-  it('still serves the default year when the address names none', async () => {
-    const calls = stubFinance(BOTH_YEARS);
+  it.each([2026, 2027])('serves the current year %i when the address names none', async (year) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(year, 0, 1, 12));
+    const calls = stubFinance({ ...BOTH_YEARS, [year]: financeFor(year, OTHER_YEAR_FIGURES) });
 
     const { body } = await serve({ path: `/money/committees/${SLUG}` });
 
     expect(calls).toContain(
-      'https://api.alethical.com/api/v1/committees/41326/finance?year=2026&include_confirmation=false',
+      `https://api.alethical.com/api/v1/committees/41326/finance?year=${year}&include_confirmation=false`,
     );
     expect(body).toContain('$360');
   });
@@ -3963,6 +3974,7 @@ describe('a committee address naming a year is answered in that year', () => {
  * the money that came IN under a heading about the money that went out (#2038).
  */
 describe('a committee payments address naming a direction is answered in that direction', () => {
+  beforeEach(useFixtureYear);
   const SLUG = 'jane-fonda-climate-pac-41326';
   const PAYMENTS = 'https://api.alethical.com/api/v1/committees/41326/payments';
 
@@ -4770,6 +4782,7 @@ describe('a record reached under another spelling forwards to its own address', 
   });
 
   it('describes a candidate committee by the seat it registered for', async () => {
+    useFixtureYear();
     stubNetwork((url) => {
       if (url.includes('/confirmation'))
         return {

@@ -5,7 +5,7 @@ from __future__ import annotations
 import importlib
 import json
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -860,6 +860,7 @@ def test_admin_can_open_unapproved_current_and_older_source_without_approval(
     monkeypatch.setattr(review, "raw_file_store_from_env", lambda: store)
     approved(db, source)
     other_hash = fcc_archive.archive_body(db, store, pdf() + b"\n% new source")
+    next_download = original.last_downloaded_at + timedelta(days=1)
     other = m.FCCDocument(
         facility_id=original.facility_id,
         file_id=original.file_id,
@@ -869,9 +870,9 @@ def test_admin_can_open_unapproved_current_and_older_source_without_approval(
         folder_path=original.folder_path,
         name="New source",
         url=original.url,
-        first_seen_at=datetime(2027, 1, 1, tzinfo=timezone.utc),
-        last_seen_at=datetime(2027, 1, 1, tzinfo=timezone.utc),
-        last_downloaded_at=datetime(2027, 1, 1, tzinfo=timezone.utc),
+        first_seen_at=next_download,
+        last_seen_at=next_download,
+        last_downloaded_at=next_download,
     )
     db.add(other)
     db.flush()
@@ -1083,8 +1084,6 @@ def test_scoped_file_projection_keeps_related_other_station(db, source):
 def test_scoped_folder_reads_preserve_moved_files_and_older_approved_versions(
     db, source
 ):
-    from datetime import timedelta
-
     document, store = source
     approved(db, source)
     digest = fcc_archive.archive_body(

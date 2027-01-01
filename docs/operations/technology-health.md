@@ -1,4 +1,4 @@
-<!-- describes: .github/dependabot.yml .github/workflows/dependabot-accept.yml scripts/dependabot_docs_check.py scripts/check_workflow_tool_advisories.py .github/workflows/ci.yml .github/workflows/technology-health.yml .github/workflows/*deploy.yml Dockerfile.backend docker-compose.yml package.json apps/frontend/package.json pnpm-workspace.yaml pyproject.toml .python-version justfile scripts/check_technology_health.py apps/frontend/scripts/check-picomatch-security.mjs patches/picomatch@*.patch scripts/check_pillow_advisory.py apps/frontend/scripts/check-build-tool-security.mjs apps/frontend/scripts/check-node-forge-security.mjs apps/frontend/scripts/node-forge-advisory-probes.mjs apps/frontend/scripts/test-node-forge-security.mjs apps/frontend/scripts/check-braces-security.mjs apps/frontend/scripts/check-deepmerge-security.mjs apps/frontend/scripts/check-decode-uri-security.mjs apps/frontend/scripts/test-decode-uri-security.mjs apps/frontend/scripts/check-glob-security.mjs apps/frontend/scripts/check-css-what-security.mjs apps/frontend/scripts/check-minimatch-security.mjs apps/frontend/scripts/check-source-map-security.mjs apps/frontend/scripts/test-source-map-security.mjs apps/frontend/scripts/test-compression-security.mjs patches/metro@0.84.4.patch patches/node-forge@1.4.4.patch patches/braces@3.0.3.patch patches/deepmerge@4.3.1.patch patches/decode-uri-component@0.5.0.patch patches/minimatch@11.0.9.patch pnpm-lock.yaml uv.lock alethical/tests/test_multidict_security.py -->
+<!-- describes: .github/dependabot.yml .github/workflows/dependabot-accept.yml scripts/dependabot_docs_check.py scripts/check_workflow_tool_advisories.py .github/workflows/ci.yml .github/workflows/technology-health.yml .github/workflows/*deploy.yml Dockerfile.backend docker-compose.yml package.json apps/frontend/package.json pnpm-workspace.yaml pyproject.toml .python-version justfile scripts/check_technology_health.py apps/frontend/scripts/check-picomatch-security.mjs patches/picomatch@*.patch scripts/check_pillow_advisory.py apps/frontend/scripts/check-build-tool-security.mjs apps/frontend/scripts/check-node-forge-security.mjs apps/frontend/scripts/node-forge-advisory-probes.mjs apps/frontend/scripts/test-node-forge-security.mjs apps/frontend/scripts/check-braces-security.mjs apps/frontend/scripts/check-deepmerge-security.mjs apps/frontend/scripts/check-decode-uri-security.mjs apps/frontend/scripts/test-decode-uri-security.mjs apps/frontend/scripts/check-glob-security.mjs apps/frontend/scripts/check-css-what-security.mjs apps/frontend/scripts/check-minimatch-security.mjs apps/frontend/scripts/check-source-map-security.mjs apps/frontend/scripts/test-source-map-security.mjs apps/frontend/scripts/test-compression-security.mjs patches/metro@0.84.4.patch patches/node-forge@1.4.5.patch patches/braces@3.0.3.patch patches/deepmerge@4.3.1.patch patches/decode-uri-component@0.5.0.patch patches/@expo__cli@57.0.13.patch patches/domutils@4.1.2.patch alethical/__init__.py alethical/pipeline/election_source_image_reader.py alethical/tests/test_pillow_imagemath.py scripts/national_fcc_collect.py scripts/national_fcc_objects.py pnpm-lock.yaml uv.lock alethical/tests/test_multidict_security.py -->
 <!-- last-major-tool-review: 2026-08-15 -->
 
 # Keeping every tool supported and useful
@@ -284,33 +284,58 @@ alias for Pillow 13.0.0 with an explicitly empty fixed-version list can meet the
 exception, and only after all checks pass. The raw audit report remains visible.
 Other findings, new aliases and missing or changed fix data still block release.
 
-The website build tools use published node-forge 1.4.4 in both Expo consumers.
-The [npm registry](https://registry.npmjs.org/node-forge) records publication at
-2026-11-23 05:37:27 UTC, so the unchanged 7-day package gate admitted it on
-2026-11-30 05:37:27 UTC. The release refuses
-[multi-prime RSA private keys](https://github.com/advisories/GHSA-w73w-hhm4-q25p),
-which earlier releases read as two-prime keys whose signatures leak a factor of
-the modulus. It retains the 1.4.3 fixes for
-[small-order Ed25519 keys](https://github.com/digitalbazaar/forge/security/advisories/GHSA-6889-vf6x-f3g5),
-[HTTP whitespace parsing](https://github.com/digitalbazaar/forge/security/advisories/GHSA-6cv4-p8m7-4r25),
-[TLS messages without a session](https://github.com/digitalbazaar/forge/security/advisories/GHSA-j8rw-jp99-435v) and
-[unsupported TLS compression](https://github.com/digitalbazaar/forge/security/advisories/GHSA-w4xr-hqv8-ch44),
-and the published 1.4.1 and 1.4.2 security fixes.
+### Image processing and PDF reports
 
-Keep the single nested signature validation repair from
-[upstream pull request 1152](https://github.com/digitalbazaar/forge/pull/1152)
-at `ceba34402e329f0365134f23fe19898756527d65`. The frozen install and
-`check-node-forge-security.mjs` verify the patch binding and installed `rsa.js`
-fingerprint plus the published Ed25519, HTTP and TLS file fingerprints in both
-Expo consumers. The behavior checks exercise
-ordinary and malformed signatures, PKCS#12 MAC forgery, PEM, modular inverse,
-OID encoding, GCM, CBC, certificate stores, small-order Ed25519 keys, long HTTP
-header/cookie whitespace, local TLS handshakes and multi-prime key refusal. Focused tests reverse each
-new upstream guard and confirm its behavior check fails; the slow HTTP case
-runs in a child process with a timeout. No node-forge finding
-is removed from the registry audit. A failed installed repair or a new registry
-finding still blocks release. The remaining build-tool upgrades are tracked in
-[issue #2812](https://github.com/alethical-org/alethical/issues/2812).
+The separate [Pillow ImageMath advisory](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)
+has no fixed version as of January 1, 2027. Alethical does not need these
+operators. Application startup and the standalone election and TV file
+readers block both ImageMath modules. Startup fails if either was already
+loaded. We check all 4 startup file hashes, repeat startup in an isolated
+interpreter and test real imports and normal image work in the application.
+The scanner must still report the exact reviewed advisory for Pillow 13.0.0
+with no fix. A changed report, code change or announced fix blocks this path.
+This protection covers Alethical processes, not other programs using Pillow.
+Upgrade Pillow when a fix is available and retire this check after verification.
+
+The PDF readers use [pypdf 7.4.2](https://pypi.org/project/pypdf/7.4.2/).
+No PDF advisory is exempt. Check finance reports, notices, refunds,
+lobbying and TV files when updating it.
+
+### Website build tools
+
+Both Expo consumers use node-forge 1.4.5 with
+[the existing signature check](https://github.com/digitalbazaar/forge/pull/1152)
+and 8 exact files from [upstream 1.5.0](https://github.com/digitalbazaar/forge/tree/f20c9b0f486dc857368dd3becede8e08db05933a/lib).
+The 7 files changed by the advisory fixes depend on the matching iteration
+checks in `pbe.js`. No package metadata or installation scripts are copied.
+The frozen installation checks the patch, lock binding and installed files
+through both Expo consumers. Compatibility tests cover signing, parsing,
+HTTP and TLS. The raw scanner reports stay visible. Only the 14 exact
+records on the reviewed dependency path can pass with those checks.
+
+[Issue 3285](https://github.com/alethical-org/alethical/issues/3285) tracks
+replacement with the published package. Its 7-day waiting period ends
+January 3, 2027 at 18:29:26 UTC. The report allowance expires at 00:00 UTC on January 4.
+Upgrade the package, remove the matching backports and report hashes,
+retain any still-needed independent guard, then run the frozen security
+check, the Expo checks and both site builds.
+
+| Warning | Upstream fix |
+| --- | --- |
+| [GHSA-2c5r-wgj8-9fr5](https://github.com/advisories/GHSA-2c5r-wgj8-9fr5) | [b03ae9c3b](https://github.com/digitalbazaar/forge/commit/b03ae9c3bcfe58ed54e3f329a4c77354cbac2fdd) |
+| [GHSA-4f24-j528-49r3](https://github.com/advisories/GHSA-4f24-j528-49r3) | [77662cfdc](https://github.com/digitalbazaar/forge/commit/77662cfdcfb4ccace304d98ef80cfa17a5b0a7f9) |
+| [GHSA-54mv-5qqw-jjmg](https://github.com/advisories/GHSA-54mv-5qqw-jjmg) | [7eac9a33f](https://github.com/digitalbazaar/forge/commit/7eac9a33f64075c0f5699fea60a2c491f5a957cf) |
+| [GHSA-6jp5-wpxx-g65c](https://github.com/advisories/GHSA-6jp5-wpxx-g65c) | [d66f0bd16](https://github.com/digitalbazaar/forge/commit/d66f0bd1672925c50e6cd0dc33703873ac38fdf6), [ea1e1268d](https://github.com/digitalbazaar/forge/commit/ea1e1268d83f9c2430c884c499a45176f61eec1d) |
+| [GHSA-7v6x-962f-pq9p](https://github.com/advisories/GHSA-7v6x-962f-pq9p) | [3a36b724c](https://github.com/digitalbazaar/forge/commit/3a36b724ca264804f193902b782590cae1015fea) |
+| [GHSA-8vcw-c7rf-mfwq](https://github.com/advisories/GHSA-8vcw-c7rf-mfwq) | [c263fac3e](https://github.com/digitalbazaar/forge/commit/c263fac3ef9fe296bbc747ffa66b03f9bc606551) |
+| [GHSA-9qhm-wq3j-j774](https://github.com/advisories/GHSA-9qhm-wq3j-j774) | [9e6e46912](https://github.com/digitalbazaar/forge/commit/9e6e469120a3924fbc4ff7f20c8a4e04517b2503) |
+| [GHSA-cr65-7wx4-q5vw](https://github.com/advisories/GHSA-cr65-7wx4-q5vw) | [48a978095](https://github.com/digitalbazaar/forge/commit/48a978095498cb81666842d29f2eb0c76e9c96ea) |
+| [GHSA-gf9w-p28v-g2cc](https://github.com/advisories/GHSA-gf9w-p28v-g2cc) | [5ba9daec8](https://github.com/digitalbazaar/forge/commit/5ba9daec87479493334bc933c5fce3485894dae9) |
+| [GHSA-j9p8-jr9h-jf4f](https://github.com/advisories/GHSA-j9p8-jr9h-jf4f) | [61e138b61](https://github.com/digitalbazaar/forge/commit/61e138b617a81e04648686eb4984cff231974fe7) |
+| [GHSA-q5xr-2c22-5qfr](https://github.com/advisories/GHSA-q5xr-2c22-5qfr) | [8c712d9bb](https://github.com/digitalbazaar/forge/commit/8c712d9bbf23132e8c28d06ea82a811cfa557000) |
+| [GHSA-v27q-xm59-5w47](https://github.com/advisories/GHSA-v27q-xm59-5w47) | [77e180f15](https://github.com/digitalbazaar/forge/commit/77e180f156ae20a609717b98675bf3a17334effc) |
+| [GHSA-w9q8-q27m-pgqx](https://github.com/advisories/GHSA-w9q8-q27m-pgqx) | [38865b1f3](https://github.com/digitalbazaar/forge/commit/38865b1f3a09ecf4aa0af377e6b49a30da3fb658) |
+| [GHSA-wh4r-fjr5-fj52](https://github.com/advisories/GHSA-wh4r-fjr5-fj52) | [38865b1f3](https://github.com/digitalbazaar/forge/commit/38865b1f3a09ecf4aa0af377e6b49a30da3fb658) |
 
 The website's Expo file scanners use braces 3.0.3. Its
 [deep-pattern advisory](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm)
@@ -357,58 +382,19 @@ after these checks pass. Changed evidence, a new finding or failed installation
 blocks release. Replace this temporary backport with 0.5.1 once its package age
 and compatibility checks pass; never bypass the waiting period.
 
-Expo's command-line tool, app-config and fingerprint tools use glob 14.0.6 and
-minimatch 11.0.9, through 2 overrides in `pnpm-workspace.yaml`, because Expo
-still asks for glob 13 and minimatch 10. glob 14.0.6, published on 12 November
-2026, is the published fix for
-[aborted walks that keep reading](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4),
-[ignore patterns without the expansion limit](https://github.com/advisories/GHSA-qxr8-q827-836c)
-and [absolute ignores dropped under a braced root](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g).
-minimatch 11.0.9, published on 16 November 2026, is the published fix for
-[pattern amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249) and
-[escape() output that matches more or less than its input](https://github.com/advisories/GHSA-c859-jr93-m5j4).
-Expo calls only `glob`, `globSync`, `sync`, `globStream` and `Minimatch`
-objects' `match`, `negate` and `pattern`, which both majors keep.
-`check-glob-security.mjs` runs in the security check without any audit
-classification. Through both minified glob bundles, which are the package's
-main entries and what Expo loads, it requires an abort during the first
-directory read to reject with no further reads, a 15-segment `**/..` ignore
-pattern to stop at glob's 10,000-pattern limit within 3 seconds, an absolute
-ignore to hold under a root folder named with braces, and the ordinary,
-ignore-list, first-match-stream and paused-stream calls Expo makes to return
-the expected files.
+Expo uses glob 15.0.14 and minimatch 11.0.26. The published versions
+replace the previous minimatch patch. All warnings for either package block
+release. The checks verify archive integrity, installed modules, pattern
+matching, directory walks, ignored paths and cancellation. Expo CLI 57.0.13
+still expects a stream. Its patch switches the first-match helper to the
+supported iterator and closes the iterator on early return. Remove it when
+the CLI supports the current glob API.
 
-glob's minified bundles embed their own minimatch copy, whose `escape()`
-predates the 11.0.8 fix; glob 14.0.7 embeds the same copy. glob calls that
-`escape()` only on its own root path, with comments and negation turned off,
-and nothing in the website's dependencies calls glob's exported `escape()`. The
-registry audit reports packages, not bundled copies, so this copy produces no
-warning. Replace glob when a release embeds minimatch 11.0.8 or later.
-
-minimatch 11.0.10 fixes a
-[shared-cache poisoning advisory](https://github.com/advisories/GHSA-3924-r96c-gp9w):
-an own `__proto__` key in one caller's options became the prototype of the
-cached matcher's options, so later callers with no options got its settings.
-That release was published on 30 November 2026 at 19:39 UTC, and the unchanged
-7-day gate admits it from 7 December at 19:39 UTC. Until that upgrade,
-`patches/minimatch@11.0.9.patch` carries the exact code change from
-[upstream commit 1c11986](https://github.com/isaacs/minimatch/commit/1c1198638b1df8fa0d688b55380bbfbe59fee908)
-into both compiled modules: the cached options copy has no prototype, and a call
-with no options takes its cache key from an empty object. The changed lines match
-11.0.10 byte for byte. The glob bundles' embedded copy keys its cache by the
-options' JSON text and copies them with a spread, so it is outside this advisory.
-`check-minimatch-security.mjs` verifies the exact patch, lock binding and both
-installed module fingerprints, and that Expo's fingerprint tool loads the same
-copy. In bounded child processes, through both package modules, a
-`{"__proto__":{"nocase":true}}` call must leave later calls case-sensitive,
-`escape()` output must match only its literal input, including a leading `!` or
-`#` and an escaped backslash followed by a brace group, a 15-segment `**/..`
-pattern must stop at the limit, and ordinary patterns must still match. Through
-both glob bundles the same hostile pattern must stop at glob's limit. The raw
-audit warning stays visible; only the exact advisory, package, version, range
-and reported dependency path can be classified as repaired after these checks
-pass. Replace the backport with 11.0.10 once its package age and compatibility
-checks pass; never bypass the waiting period.
+The SVG selector library still imports `isTag` from domutils. The 4.1.2
+patch exports that same function from domhandler. Test the CommonJS and
+ES module paths after a frozen install. Remove it when css-select no longer
+needs the export. The other parsing updates use js-yaml 4.3.3, parse5 8.1.1,
+brace-expansion 5.1.6 and ua-parser-js 1.0.42 on the existing 1.x line.
 
 react-native-svg's CSS helper uses css-select 5.2.2, which asks for css-what 6.
 An override in `pnpm-workspace.yaml` installs css-what 8.1.0, the published fix for
@@ -425,8 +411,8 @@ nested selector to parse and print back unchanged, `a;b` to print as `a\;b`, and
 `a{}` to be rejected. Remove the override once react-native-svg asks for a fixed
 css-select.
 
-Expo's development server and React Native's development tools use ws 8.23.1
-and 7.5.14, the published fixes for
+Expo's development server and React Native's development tools use ws 8.23.4
+and 7.5.16, the published fixes for
 [unbounded automatic pong replies](https://github.com/advisories/GHSA-37g9-w4hg-h9qr).
 The website's minifier is terser 5.51.4, which no longer copies an input source
 map's `sourcesContent` into its output
@@ -437,12 +423,6 @@ published fix for 3 Windows command and argument injection advisories
 [GHSA-m6qr-m48x-3xhh](https://github.com/advisories/GHSA-m6qr-m48x-3xhh),
 [GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f)). Each
 release clears the 7-day waiting period, and none has an audit exception.
-
-The PDF reader uses pypdf 6.21.4, the published fix for 7 parser advisories
-(CVE-2026-119203 through CVE-2026-119209). Python packages have no release-age
-gate, so this is an ordinary lock upgrade; the campaign-finance report, notice,
-refund, lobbyist and broadcast-file readers that import it keep passing their
-tests. No audit exception exists for pypdf.
 
 The jsdom CSS parser and PostCSS use source-map-js 1.2.2, the published fix for
 its [section-offset advisory](https://github.com/advisories/GHSA-68fv-2mgg-jv7q).

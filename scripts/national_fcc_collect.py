@@ -40,6 +40,10 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import closing, contextmanager
 from pathlib import Path
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import alethical  # noqa: E402,F401 - block ImageMath before pypdf loads Pillow
+
 PREFIX = "fcc-national/v1"
 DOWNLOAD = "https://files.fcc.gov/download/{manager}.pdf"
 DETAIL = (
@@ -139,7 +143,6 @@ def inventory_uri(path: Path) -> str:
 
 class Store:
     def __init__(self):
-        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         from alethical.db.session import load_dotenv_if_present
         from alethical.pipeline.raw_file_store import mirror_file_store_from_env
 
