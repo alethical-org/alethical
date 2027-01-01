@@ -287,8 +287,7 @@ Other findings, new aliases and missing or changed fix data still block release.
 ### Image processing and PDF reports
 
 The separate [Pillow ImageMath advisory](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)
-has no fixed version as of January 1, 2027. Alethical does not need these
-operators. Application startup and the standalone election and TV file
+covers operators Alethical does not use. Application startup and the standalone election and TV file
 readers block both ImageMath modules. Startup fails if either was already
 loaded. We check all 4 startup file hashes, repeat startup in an isolated
 interpreter and test real imports and normal image work in the application.
