@@ -18,12 +18,13 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from requests import RequestException
-from sqlalchemy import create_engine, select
+from sqlalchemy import column, create_engine, func, select
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from alethical.api.services.finance_tracking_approved import rollback_batch  # noqa: E402
-from alethical.db.approved_spending import ApprovedReport  # noqa: E402
+from alethical.db.approved_spending import ApprovedCatalogue, ApprovedReport  # noqa: E402
 from alethical.db import models as m  # noqa: E402
 from alethical.db.session import database_url_for_target, NO_PREPARED_STATEMENTS  # noqa: E402
 from alethical.pipeline.campaign_finance_filings import (
@@ -66,6 +67,36 @@ def positive_summary_payers(db, year):
     if year is not None:
         query = query.where(f.filing_year == year)
     return set(db.scalars(query))
+
+
+def _previously_posted(db, edition, indexed):
+    """A failed PDF fetch must not erase the earlier Board listing."""
+    if any(
+        row.payer == edition.payer
+        and row.year == edition.year
+        and row.report_type == edition.report_type
+        and row.special == edition.special
+        and row.amendment is not None
+        for row in indexed
+    ):
+        return True
+    stored = select(ApprovedReport.id).where(
+        ApprovedReport.payer == edition.payer,
+        ApprovedReport.year == edition.year,
+        ApprovedReport.report_type == edition.report_type,
+        ApprovedReport.special == edition.special,
+    )
+    items = func.jsonb_array_elements(ApprovedCatalogue.editions).table_valued(
+        column("value", JSONB), joins_implicitly=True
+    )
+    listed = select(ApprovedCatalogue.batch_id).where(
+        ApprovedCatalogue.payer == edition.payer,
+        ApprovedCatalogue.year == edition.year,
+        items.c.value["period"].astext == edition.report_type,
+        items.c.value["special"].as_boolean() == edition.special,
+        items.c.value["amendment"].astext.is_not(None),
+    )
+    return db.scalar(select(stored.exists() | listed.exists()))
 
 
 def run(
@@ -209,17 +240,7 @@ def run(
                                 and e.cutoff is not None
                                 and e.cutoff.year == y
                                 and e.cutoff > pending_after
-                                and db.scalar(
-                                    select(ApprovedReport.id)
-                                    .where(
-                                        ApprovedReport.payer == payer,
-                                        ApprovedReport.year == y,
-                                        ApprovedReport.report_type == e.report_type,
-                                        ApprovedReport.special == e.special,
-                                    )
-                                    .limit(1)
-                                )
-                                is None
+                                and not _previously_posted(db, e, indexed)
                             ):
                                 continue
                             summary["unavailable"].append(

@@ -759,3 +759,49 @@ def test_future_period_with_an_edition_is_downloaded_immediately(
     )
     assert len(calls) == 1
     assert result.published == 1 and not result.failures
+
+
+def test_posted_edition_missing_after_failed_download_stays_flagged(
+    finance_db, monkeypatch
+):
+    from dataclasses import replace
+
+    listed = CatalogueReport(
+        ORIGINAL.payer,
+        ORIGINAL.year,
+        ORIGINAL.report_type,
+        "Pre-general",
+        ORIGINAL.cutoff,
+        False,
+        0,
+        1,
+        None,
+        (0,),
+    )
+    monkeypatch.setattr(
+        refresh,
+        "eligible_cohorts",
+        lambda *_: ({(ORIGINAL.payer, ORIGINAL.year)}, set()),
+    )
+    monkeypatch.setattr(index, "fetch_catalogue", lambda *_: (None, [listed], []))
+    monkeypatch.setattr(
+        index,
+        "fetch_document",
+        lambda *a, **kw: (None, index.DocumentOutcome.not_released, "Not released"),
+    )
+
+    def check():
+        return refresh.refresh_party_approved(
+            finance_db, lease=LEASE, now=datetime(2026, 1, 1, 12, tzinfo=UTC)
+        )
+
+    assert check().failures
+    listed = replace(
+        listed,
+        effective_amendment_index=None,
+        amendment_count=None,
+        amendment_indexes=(),
+    )
+    for _ in range(2):
+        turn = check()
+        assert turn.failures and not turn.published
