@@ -82,6 +82,7 @@ def run(
     recheck=False,
     retries=None,
     read_http=None,
+    pending_after=None,
 ):
     batch = batch or uuid4()
     q = catalogue(db, year=year)
@@ -200,6 +201,27 @@ def run(
                         if period and e.report_type != period:
                             continue
                         if e.amendment is None:
+                            # The automatic check keeps a future, unfiled period
+                            # in the catalogue and pending queue. An early filing
+                            # with a real edition still downloads immediately.
+                            if (
+                                pending_after is not None
+                                and e.cutoff is not None
+                                and e.cutoff.year == y
+                                and e.cutoff > pending_after
+                                and db.scalar(
+                                    select(ApprovedReport.id)
+                                    .where(
+                                        ApprovedReport.payer == payer,
+                                        ApprovedReport.year == y,
+                                        ApprovedReport.report_type == e.report_type,
+                                        ApprovedReport.special == e.special,
+                                    )
+                                    .limit(1)
+                                )
+                                is None
+                            ):
+                                continue
                             summary["unavailable"].append(
                                 f"{payer} {y} {e.report_type}: the Board lists no effective amendment"
                             )

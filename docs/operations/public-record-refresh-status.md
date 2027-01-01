@@ -723,6 +723,21 @@ the steps for rechecking earlier editions.
 
 ### Official campaign totals
 
+**When a new year starts**, the Board can list reports before anyone
+files them. A future party report with no edition stays pending. An
+early filing can be downloaded right away. A missing edition that was
+already on file still raises a warning.
+
+When January adds 1 year to a complete set, compare the share of missing
+figures over the same years on both sides. Still check totals, counts,
+each type of committee and every previously published year. A missing
+summary never turns into a zero.
+
+On [January 1, 2027](https://github.com/alethical-org/alethical/actions/runs/53125680010/job/164510691241)
+the Board returned no 2026 figures in the full collection. The proposed
+update lost figures for 1,247 previously published committee-years.
+The checks kept the December 23 totals. Payments updated separately.
+
 | | |
 | --- | --- |
 | What we hold | 5,667 filings with totals across 1,559 registration numbers for 2022–2026. The December 16 UTC download supplied 5,566 filings with 85,481 figures. Another 101 filings keep their original dates. The registration list includes filers with no figures |

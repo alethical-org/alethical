@@ -174,6 +174,7 @@ class FakeBoard:
     # Registrations to answer with no financial block at all, which is what a wrong
     # viewer and an unregistered filer both produce.
     empty_filers: set[str] = field(default_factory=set)
+    unavailable_years: set[int] = field(default_factory=set)
     directory_status: dict[FilerKind, int] = field(default_factory=dict)
     # Answer the directory with the JSON literal `false`, as omitting a parameter does.
     directory_returns_false: set[FilerKind] = field(default_factory=set)
@@ -259,6 +260,9 @@ class FakeBoard:
         )
         tables = []
         for year in segment:
+            if year in self.unavailable_years:
+                tables.append(f"<div>Data not available for {year}</div>")
+                continue
             amounts = dict(base)
             amounts.update(self.amount_overrides.get((registration, year), {}))
             if self.drop_label:
@@ -3102,3 +3106,101 @@ def test_interrupted_filing_batch_leaves_no_partial_publication(
     assert figures_of(db, retry.snapshot_id, "11880", 2025)[
         "individuals_contributions"
     ] == Decimal("13000.00")
+
+
+@pytest.mark.parametrize("missing_previous_year", [True, False])
+def test_january_expansion_distinguishes_empty_new_year_from_missing_totals(
+    db, board, store, missing_previous_year
+):
+    board.unavailable_years = {2027}
+    old = publish_first(db, board, store, years=[2024, 2025, 2026])
+    if missing_previous_year:
+        board.unavailable_years.add(2026)
+    result = run(db, board, store, years=[2024, 2025, 2026, 2027])
+    checks = checks_of(result)
+    share = checks["filer_years_without_figures_share_steady"]
+    assert result.missing_figure_share >= 0.25
+    assert share.blocks_publication is missing_previous_year, share.detail
+    if missing_previous_year:
+        assert checks["no_published_filer_year_lost_its_figures"].blocks_publication
+        assert checks["reported_contributions_within_band"].blocks_publication
+        assert result.blocked
+    else:
+        assert not result.blocked, result.summary()
+        assert result.reported_contributions_sum == old.reported_contributions_sum
+        assert {year for _, year in result.without_figures} == {2027}
+
+
+def test_rollover_uses_full_comparison_when_coverage_is_uncertain():
+    from types import SimpleNamespace
+
+    baseline = SimpleNamespace(
+        years=[2026], filer_count=1, filing_count=1, filer_years_without_figures=0
+    )
+    report = SimpleNamespace(registration_number="1", filing_year=2026)
+    sample = filings.FilingsRun(
+        years=[2026, 2027],
+        segments=[(2026, 2027)],
+        fetch_started_at=datetime(2027, 1, 1, tzinfo=UTC),
+        filers=[SimpleNamespace(registration_number="1")],
+        filings=[report],
+        without_figures=[("1", 2027)],
+    )
+    compare = filings._comparable_missing_share
+    assert compare(sample, baseline)[0] == 0
+    for years in (None, [], ["2026"], [2025], [2025, 2026, 2027]):
+        baseline.years = years
+        assert compare(sample, baseline) == (0.5, "")
+    baseline.years = [2026]
+    baseline.filing_count = 2
+    assert compare(sample, baseline) == (0.5, "")
+    baseline.filing_count = 1
+    sample.filers.append(SimpleNamespace(registration_number="2"))
+    assert compare(sample, baseline) == (0.5, "")
+    sample.without_figures.extend([("2", 2026), ("2", 2027)])
+    # A new registration with a genuine empty prior year remains in the share.
+    assert compare(sample, baseline)[0] == 0.5
+    sample.without_figures.append(("2", 2026))
+    assert compare(sample, baseline) == (sample.missing_figure_share, "")
+
+
+def test_january_fewer_than_five_percent_missing_still_blocks_a_lost_published_pair():
+    from types import SimpleNamespace
+
+    old = SimpleNamespace(
+        years=[2026],
+        filer_count=100,
+        filing_count=100,
+        filer_years_without_figures=0,
+        reported_contributions_sum=Decimal("0"),
+    )
+    kind = FilerKind.party_unit
+    sample = filings.FilingsRun(
+        years=[2026, 2027],
+        segments=[(2026, 2027)],
+        fetch_started_at=datetime(2027, 1, 1, 10, tzinfo=UTC),
+        filers=[
+            SimpleNamespace(
+                registration_number=str(i), kind=kind, termination_date=None
+            )
+            for i in range(100)
+        ],
+        filings=[
+            SimpleNamespace(
+                registration_number=str(i),
+                kind=kind,
+                filing_year=2026,
+                reported_contributions=Decimal("0"),
+            )
+            for i in range(1, 100)
+        ],
+        without_figures=[("0", 2026)] + [(str(i), 2027) for i in range(100)],
+    )
+    checked = {
+        item.name: item
+        for item in filings.validate_filings(
+            sample, old, {(str(i), 2026) for i in range(100)}, operator_approved=False
+        )
+    }
+    assert not checked["filer_years_without_figures_share_steady"].blocks_publication
+    assert checked["no_published_filer_year_lost_its_figures"].blocks_publication
