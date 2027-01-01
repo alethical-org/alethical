@@ -1,5 +1,5 @@
 annotated-types==0.8.0
-anthropic==1.11.0
+anthropic==2.25.0
 anyio==4.16.0
 ast-grep-py==0.51.3
 blast-radius @ git+https://github.com/useparadigm/blast-radius-cr.git@30beabe3397151546c4482912b76934d594b1f83
