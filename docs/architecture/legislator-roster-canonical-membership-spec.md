@@ -123,7 +123,12 @@ The 4 membership sources switch to a new legislature at different times. Observe
 | [House member list](https://www.house.mn.gov/members/list) and profiles | Profile link, email, photo, office, committees | Days after the term starts: the 2025 list changed between captures of 6 and 9 January 2025 (the term began 6 January) |
 | [Senate member list](https://www.mnsenate.gov/members?id=alphabetical) and [leg.mn.gov list](https://www.leg.mn.gov/leg/legislators) | Same detail for the Senate, and the combined list the roster refresh reads | Not observed closely enough to date; still the 94th on 15 December 2026 |
 
-So on the day members take office, only the library is certain to list them. The library is the membership source for that day; the roster PDF and the House and Senate pages supply profile detail as each one switches, and a field with no source yet is absent rather than guessed. The switch lands on the first roster run after midnight Minnesota time on the take-office day; that job is due every 4 hours.
+The roster job runs every 4 hours. The first successful check on or after the term starts
+in Minnesota can switch the legislature. It verifies the start date in each member’s
+Library record. A PDF marked Members-elect can confirm who won an election. It cannot
+establish current service alone or overwrite a roster already promoted. The manual
+importer rejects an election list or a PDF for a different term. The seated roster
+and chamber pages supply profile details when published.
 
 Human-reviewed campaign-account links and their reviewed office/year bounds are not copied, widened, or otherwise changed during rollover. New members still require their own campaign-link review. Missing member profile links block whole-list committee replacement, and unreadable biography responses preserve held biographies.
 
@@ -133,12 +138,21 @@ Profile refreshes accept nonempty official contact, party, address and photo cor
 
 Both legislator directories keep Current Legislators as the default. Incoming
 Legislators lists the 95th separately and identifies January 4, 2027 as the
-scheduled term start. The December 17, 2026 snapshot contains 134 House and 67
-Senate records. It was collected with `read_library_roster` for Revisor session
-`0952027`, which checked the full seat list and the term start in each member's
-own Legislative Reference Library record. A row links to that record by its
-official ID. The preview uses this dated copy and makes no calls to the Library
-during a page read.
+scheduled term start. On January 1, 2027, the Library and the Members-elect PDF
+matched 133 House and 67 Senate members on the preview. Each has an official photo.
+The [House notice for 51A](https://www.house.mn.gov/members/Profile/News/15518/41772)
+announces a January 3 resignation and a special election. The election list still
+names Mike Howard. His Library entry has conflicting end dates. Only his election
+entry for House 51A in the 95th is held out. The other 200 seats must pass the
+usual checks. Neither a vacancy nor a successor is inferred. After the switch, both
+directories say when no member is confirmed for 51A until a seated member is on file.
+
+Alethical.com uses the same photo cards for Current, Incoming and Past. A returning
+member with a unique official ID match links to the existing profile. Other incoming
+members link to the Library until they have current profiles. Past members use the
+photo and party from the last dated service period. An unavailable image uses the
+same fallback as Current. Alethical.AI keeps its research layout. Both sites read
+the same dated preview without contacting the Library on a page visit.
 
 The existing roster refresh still verifies current membership before promoting
 the session. The alternate Incoming view closes only when the database marks

@@ -12,7 +12,7 @@ import { useResponsive } from '../../hooks/useResponsive';
 import { usePaginatedListScroll } from '../../hooks/usePaginatedListScroll';
 import { useLegislators, useMeta, useSessions } from '../../hooks/useAppQueries';
 import { useDebouncedSearchCommit } from '../../hooks/useDebouncedSearchCommit';
-import { LegislatorResultCard } from '../../components/search/LegislatorResultCard';
+import { legislatorGrid, LegislatorResultCard } from '../../components/search/LegislatorResultCard';
 import {
   LegislatorRosterViews,
   RosterReadError,
@@ -43,6 +43,7 @@ import {
 } from '../../lib/legislatorSearch';
 import {
   deriveLegislatorRosterHeader,
+  rosterCountNote,
   type LegislatorPartyFilter,
 } from '../../lib/legislatorRosterHeader';
 import { Skeleton, useOneScreenTall } from '../../components/Skeleton';
@@ -432,7 +433,11 @@ export function SearchLegislatorsScreen() {
             sortLabel="Sorted by name (A–Z)"
             dataAsOf={metaQuery.data?.dataAsOf}
             uniformDetails
-            showRosterNote={rosterHeader.unnarrowed}
+            rosterNote={
+              rosterHeader.unnarrowed
+                ? rosterCountNote(currentSession?.sessionNumber, allLegislators)
+                : undefined
+            }
           />
 
           {showRosterNotice && (
@@ -444,9 +449,12 @@ export function SearchLegislatorsScreen() {
             />
           )}
           {rosterQuery.isLoading && !retryingRoster ? (
-            <View style={styles.grid} accessible accessibilityLabel="Loading legislators">
+            <View style={legislatorGrid.grid} accessible accessibilityLabel="Loading legislators">
               {SKELETON_CARDS.map((i) => (
-                <View key={i} style={isDesktop ? styles.gridItem : styles.gridItemMobile}>
+                <View
+                  key={i}
+                  style={isDesktop ? legislatorGrid.gridItem : legislatorGrid.gridItemMobile}
+                >
                   <Skeleton width="100%" height={132} radius={t.radii.card} />
                 </View>
               ))}
@@ -466,11 +474,11 @@ export function SearchLegislatorsScreen() {
             />
           ) : (
             <>
-              <View style={styles.grid}>
+              <View style={legislatorGrid.grid}>
                 {pagination.items.map((legislator, cardIndex) => (
                   <View
                     key={legislator.id}
-                    style={isDesktop ? styles.gridItem : styles.gridItemMobile}
+                    style={isDesktop ? legislatorGrid.gridItem : legislatorGrid.gridItemMobile}
                   >
                     <LegislatorResultCard
                       legislator={legislator}
@@ -539,9 +547,6 @@ const styles = StyleSheet.create({
     color: '#0f7a45',
   },
   addressLinkTextHover: { textDecorationLine: 'underline' },
-  grid: { marginTop: 22, flexDirection: 'row', flexWrap: 'wrap', gap: 18 },
-  gridItem: { flexBasis: '48%', flexGrow: 1, minWidth: 0 },
-  gridItemMobile: { flexBasis: '100%', width: '100%' },
   stateBox: {
     // The same 22px the list above it uses. React reuses one div for both
     // branches, so a state box with no top margin reads to the browser as that

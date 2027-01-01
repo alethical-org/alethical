@@ -1,5 +1,6 @@
 import {
   filterIncomingLegislators,
+  incomingDeparture,
   INCOMING_LEGISLATOR_SEARCH_LABEL,
   PENDING_ROSTER_MESSAGE,
   rosterDate,
@@ -16,6 +17,7 @@ export function IncomingLegislators({
   search: string;
   onSearch: (query: string) => void;
 }) {
+  const departure = incomingDeparture(roster);
   const members = filterIncomingLegislators(roster.members, search);
   return (
     <section aria-label="Incoming Legislators" className="pp-results">
@@ -29,6 +31,11 @@ export function IncomingLegislators({
         {' · Checked on '}
         {rosterDate(roster.checked_on)}
       </p>
+      {departure && (
+        <p>
+          <a href={departure.href}>{departure.text}</a>
+        </p>
+      )}
       <form
         className="pp-search"
         role="search"

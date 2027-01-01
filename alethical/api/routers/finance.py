@@ -418,13 +418,18 @@ def people(
     )
     roster_status = {}
     if verify_roster and type == "legislators" and service == "current":
-        from alethical.api.routers.legislator_rosters import incoming_roster_status
+        from alethical.api.routers.legislator_rosters import (
+            incoming_roster_status,
+            unconfirmed_51a,
+        )
 
         # The rows and verification read share the snapshot pinned by check().
         status = incoming_roster_status(db, now)
         if status == "pending":
             return {"data": {"version": token, "roster_status": status, "rows": []}}
         roster_status = {"roster_status": status}
+        if status == "promoted":
+            roster_status["unconfirmed_51a"] = unconfirmed_51a(db)
     return {
         "data": {
             "version": token,

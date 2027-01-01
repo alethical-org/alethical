@@ -589,15 +589,21 @@ def test_profile_shows_only_a_proven_last_service_end(client, db, crowded_member
         period.end_date = None if period is latest else date(2025, 2, 1)
     db.commit()
     assert "last_service_end" not in profile()
+    latest.photo_url = (
+        "https://www.lrl.mn.gov/legdb/MemberPhotos/ls94/thumbnails/29Anderson.jpg"
+    )
     latest.end_date = date(2025, 6, 14)
     latest.end_date_source_url = "https://www.lrl.mn.gov/legdb/fulldetail?id=123"
     db.commit()
     past = profile()
     assert past["last_service_end"] == "2025-06-14"
     assert past["last_service_source"] == latest.end_date_source_url
+    assert past["last_service_photo_url"] == latest.photo_url
+    assert past.get("current_service") is None
     latest.end_date = date(2099, 1, 1)
     db.commit()
     assert "last_service_end" not in profile()
+    assert "last_service_photo_url" not in profile()
 
 
 def test_unverified_transition_withholds_the_outgoing_office(

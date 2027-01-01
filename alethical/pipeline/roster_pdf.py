@@ -42,7 +42,9 @@ _GRID_HEADER = "Minnesota House and Senate Members"
 # ``(Party)`` marker; it excludes digits so it cannot swallow a room/phone
 # number or leap across the PDF's two-column gap into a later entry, and a
 # comma is required (every entry is "Last, First").
-_HOUSE_ENTRY = re.compile(r"(\d{1,2}[AB])\s+([^()\n\d]*?,[^()\n\d]*?)\s*\((DFL|R)\)")
+_HOUSE_ENTRY = re.compile(
+    r"(?<!\d)(\d{1,2}[AB])`?\s+([^()\n\d]*?,[^()\n\d]*?)\s*\((DFL|R)\)"
+)
 _SENATE_ENTRY = re.compile(
     r"(?<!\d)(\d{1,2})\s+([^()\n\d]*?,[^()\n\d]*?)\s*\((DFL|R)\)"
 )
@@ -161,6 +163,11 @@ def roster_biennium(text: str) -> tuple[int, int] | None:
         return None
     first, last = (int(part) for part in header.groups())
     return first, last
+
+
+def roster_is_election_list(text: str) -> bool:
+    """An election winner is not proof that someone has taken office."""
+    return bool(re.search(r"Members[\s–—-]+elect\b", text, re.IGNORECASE))
 
 
 def validate_roster_biennium(text: str, *, year_start: int, year_end: int) -> None:

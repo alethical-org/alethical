@@ -5,6 +5,8 @@ export {
   LEGISLATOR_SEARCH_LABEL as INCOMING_LEGISLATOR_SEARCH_LABEL,
 } from './legislatorSearch';
 
+export const UNCONFIRMED_51A = 'House District 51A has no confirmed member on file';
+
 export interface IncomingLegislator {
   member_id: string;
   chamber: 'house' | 'senate';
@@ -13,6 +15,8 @@ export interface IncomingLegislator {
   last_name: string;
   party: string | null;
   record_url: string;
+  photo_url?: string | null;
+  profile_slug?: string | null;
 }
 
 export interface IncomingLegislatorRoster {
@@ -22,6 +26,9 @@ export interface IncomingLegislatorRoster {
   checked_on: string;
   source_url: string;
   members: IncomingLegislator[];
+  departure?: Pick<IncomingLegislator, 'member_id' | 'name' | 'chamber' | 'district_code'> & {
+    effective_on: string;
+  };
 }
 
 // Only an explicit null means the new roster has been promoted. Never
@@ -50,6 +57,11 @@ export function readableIncomingRoster(roster: IncomingLegislatorRoster | null):
       member.record_url !== `https://www.lrl.mn.gov/legdb/fulldetail?id=${member.member_id}` ||
       typeof member.name !== 'string' ||
       !member.name.trim() ||
+      (member.profile_slug != null &&
+        (typeof member.profile_slug !== 'string' ||
+          !/^[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:-[\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*$/u.test(
+            member.profile_slug,
+          ))) ||
       (member.party != null && typeof member.party !== 'string') ||
       (member.chamber !== 'house' && member.chamber !== 'senate') ||
       typeof member.district_code !== 'string'
@@ -97,5 +109,32 @@ export function pastTerm(record: {
       /^https:\/\/www\.lrl\.mn\.gov\/legdb\/fulldetail\?id=\d+$/.test(source)
         ? source
         : undefined,
+  };
+}
+
+export function rosterPhotoUrl(value: unknown): string | undefined {
+  return typeof value === 'string' &&
+    /^https:\/\/www\.(?:lrl\.mn\.gov\/legdb|leg\.mn\.gov\/archive\/legdb)\/MemberPhotos\/ls\d+\/thumbnails\/[^/?#\\]+\.jpe?g$/i.test(
+      value,
+    )
+    ? value
+    : undefined;
+}
+
+// A resignation before the term starts is not evidence of a current vacancy.
+export function incomingDeparture(roster: IncomingLegislatorRoster) {
+  const row = roster.departure;
+  if (
+    !row ||
+    !/^\d+$/.test(row.member_id) ||
+    !isISODate(row.effective_on) ||
+    row.effective_on >= roster.term_start ||
+    !row.name ||
+    !/^[0-9]{1,2}[AB]?$/.test(row.district_code)
+  )
+    return null;
+  return {
+    href: `https://www.lrl.mn.gov/legdb/fulldetail?id=${row.member_id}`,
+    text: `${rosterSeat(row.chamber, row.district_code)} · ${row.name}’s resignation takes effect ${rosterDate(row.effective_on)}`,
   };
 }

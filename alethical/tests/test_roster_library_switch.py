@@ -483,6 +483,29 @@ def test_take_office_day_rehearsal(seed_database, monkeypatch):
         assert again["promoted_current_session"] is False
         assert again["roster"]["created"] == 0
 
+        # A stale election list must not undo a replacement in a promoted term.
+        with session_for(None) as db:
+            before_replay = _snapshot(db)
+        with monkeypatch.context() as patch:
+            replay_rows, replay_records = full_house(
+                keep={("house", "51A"): ("15518", "Howard", "Michael", "Mike Howard")}
+            )
+            serve(patch, replay_rows, replay_records)
+            patch.setattr(
+                roster_pdf,
+                "fetch_roster_pdf_text",
+                lambda **_: _pdf_text("2027-2028").rstrip() + "-elect",
+            )
+            patch.setattr(
+                roster_pdf, "parse_roster_pdf", lambda _: _pdf_members(replay_rows)
+            )
+            replay = legislative_refresh.refresh_roster(
+                object(), session_code="0952027", target="local", today=date(2027, 1, 5)
+            )
+            assert "seated roster" in replay["waiting"]
+        with session_for(None) as db:
+            assert _snapshot(db) == before_replay
+
         # Even if the new PDF arrives first, partial member pages from
         # a rolled-back attempt must not reach the library-backed stages.
         def not_ready(*args):
@@ -617,3 +640,77 @@ def test_before_pdf_a_different_surname_cannot_replace_the_listed_member(monkeyp
     serve(monkeypatch, rows, records)
     with pytest.raises(LibraryRosterError, match="different members"):
         read_library_roster(object(), NEW)
+
+
+def test_members_elect_pdf_cannot_install_unverified_officeholders(monkeypatch):
+    class Source:
+        def close(self):
+            pass
+
+    rows, records = full_house(
+        keep={("house", "51A"): ("15518", "Howard", "Michael", "Mike Howard")}
+    )
+    pdf = _pdf_members(rows)
+    pages = {
+        roster_lrl.LRL_SESSION_LIST_URL.format(number=95): listing(rows).replace(
+            "2027-Present   (District 51A)", "2023-Present  2026  (District 51A)"
+        ),
+        **{roster_lrl.LRL_RECORD_URL.format(leg_id=k): v for k, v in records.items()},
+    }
+    monkeypatch.setattr(roster_lrl, "fetch_text", lambda _s, url: pages[url])
+    monkeypatch.setattr(
+        legislative_refresh, "rate_limited_source_session", lambda *a, **k: Source()
+    )
+    monkeypatch.setattr(
+        roster_pdf,
+        "fetch_roster_pdf_text",
+        lambda **_: _pdf_text("2027-2028").rstrip() + "-elect",
+    )
+    monkeypatch.setattr(roster_pdf, "parse_roster_pdf", lambda _: pdf)
+    monkeypatch.setattr(
+        legislative_refresh,
+        "_save_member_page_roster",
+        lambda *args: pytest.fail("Not a seated roster"),
+    )
+    monkeypatch.setattr(legislative_refresh, "_owe_roster_clearing", lambda _e: None)
+    read = roster_lrl.read_library_roster
+
+    def verify(*args, **kwargs):
+        roster = read(*args, **kwargs)
+        assert roster.unlisted_seats == [("house", "51A")]
+        assert roster.counts() == {"house": 133, "senate": 67}
+        assert all(m.member_id != "15518" for m in roster.members)
+        raise LibraryRosterError("verified before write")
+
+    monkeypatch.setattr(roster_lrl, "read_library_roster", verify)
+    with pytest.raises(LibraryRosterError, match="verified before write"):
+        legislative_refresh.refresh_roster(
+            object(), session_code="0952027", target="local", today=date(2027, 1, 4)
+        )
+
+
+def test_election_crosscheck_keeps_all_other_guards(monkeypatch):
+    rows, records = full_house(
+        keep={("house", "51A"): ("15518", "Howard", "Michael", "Mike Howard")}
+    )
+    pdf = _pdf_members(rows)
+    serve(monkeypatch, rows, records)
+    assert len(read_library_roster(object(), NEW, pdf_members=pdf).members) == 201
+
+    def preview():
+        return read_library_roster(object(), NEW, pdf_members=pdf, members_elect=True)
+
+    assert preview().unlisted_seats == [("house", "51A")]
+    without = [r for r in rows if r[0] != "15518"]
+    serve(monkeypatch, without, records)
+    assert preview().unlisted_seats == [("house", "51A")]
+    serve(monkeypatch, without[1:], records)
+    with pytest.raises(LibraryRosterError, match="required seats"):
+        preview()
+    serve(monkeypatch, [*rows, next(r for r in rows if r[0] == "15518")], records)
+    with pytest.raises(LibraryRosterError, match="twice"):
+        preview()
+    other = [("99981", "New, Pat", "house", "51A"), *without]
+    serve(monkeypatch, other, {**records, "99981": record("Pat New", "house", "51A")})
+    with pytest.raises(LibraryRosterError):
+        preview()

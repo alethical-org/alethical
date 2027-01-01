@@ -226,6 +226,21 @@ afterEach(() => {
 
 describe('the loaded profile of a member with no current service period', () => {
   it.each(SCREENS)(
+    'shows the archive portrait without a current title on %s',
+    async (_name, Screen) => {
+      const photo = 'https://www.lrl.mn.gov/legdb/MemberPhotos/ls94/thumbnails/Member_Test.jpg';
+      serve({ ...FORMER, last_service_photo_url: photo });
+      const page = openProfile(Screen, FORMER.slug);
+      await settle();
+
+      expect(page.host.querySelector(`img[src="${photo}"]`)).toBeTruthy();
+      expect(page.words()).toContain('Joe Schomacker');
+      expect(page.words()).not.toContain('Rep. Joe Schomacker');
+      expect(page.words()).not.toContain('District');
+    },
+  );
+
+  it.each(SCREENS)(
     'says the stored name and none of the 3 facts the record does not hold on %s',
     async (_name, Screen) => {
       serve(FORMER);

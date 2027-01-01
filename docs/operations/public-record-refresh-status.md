@@ -548,11 +548,15 @@ All terms of office end on the first Monday in January, which in 2027 is January
 ([Minnesota Constitution article VII, section 7](https://www.revisor.mn.gov/constitution/#article_7)).
 The Legislative Reference Library records each new term as beginning that same day
 ([term "1/4/2027 to 12/31/2028"](https://www.lrl.mn.gov/legdb/fulldetail?id=15659)).
-Once the roster accounts for all 134 House and 67 Senate seats, the site
-switches to the 95th Legislature: legislator and roster pages, and bill lists.
+Every 4 hours a cloud job checks the official roster. On or after January 4 the
+first verified run moves both sites to the new legislature. On January 1 the
+incoming list had 200 matched members (133 House, 67 Senate) and 1 unresolved
+House seat. [Mike Howard announced his January 3 resignation and a special election for 51A](https://www.house.mn.gov/members/Profile/News/15518/41772).
+The election list alone cannot put him in office for the new term. His entry is
+held separately so it does not delay the other 200 profiles.
 Committee seats for the 95th load once the House and Senate member pages list its members;
 until then legislator pages read "No current committee assignments on record" and the
-committee list is empty. An incomplete roster keeps the 94th in place. Which source carries the
+committee list is empty. Any other unexplained gap keeps the switch pending. Which source carries the
 new members first, and the order the other roster sources switch in, are owned by
 [the roster spec's take-office date section](../architecture/legislator-roster-canonical-membership-spec.md#take-office-date-and-the-sources-that-carry-a-new-legislature).
 

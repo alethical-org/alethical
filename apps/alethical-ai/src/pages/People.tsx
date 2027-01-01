@@ -7,6 +7,7 @@ import { currentChamber, legislatorDistrictLine } from '@alethical/shared/legisl
 import { apiPath, useRead } from '../api/read';
 import {
   PENDING_ROSTER_MESSAGE,
+  UNCONFIRMED_51A,
   readableIncomingRoster,
   type IncomingLegislatorRoster,
 } from '@alethical/shared/legislatorRosterViews';
@@ -98,6 +99,7 @@ export interface PersonDirectoryRow {
 }
 export interface PeoplePage {
   version?: string;
+  unconfirmed_51a?: boolean;
   roster_status?: 'scheduled' | 'pending' | 'promoted';
   state: string;
   rows: PersonDirectoryRow[];
@@ -524,6 +526,9 @@ export function People({
               {directoryType === 'legislators' ? 'Legislators' : 'Candidates'}
             </h2>
             {directoryType === 'legislators' && rosterNav}
+            {currentRoster && data?.unconfirmed_51a && (
+              <p className="pp-status-as-of">{UNCONFIRMED_51A}</p>
+            )}
             {directoryType === 'legislators' && dayLabel(data?.status_as_of) && (
               <p className="pp-status-as-of">
                 Status as of {dayLabel(data?.status_as_of)}, from dated service records. An election

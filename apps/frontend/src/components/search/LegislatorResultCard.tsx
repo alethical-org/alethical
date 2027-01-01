@@ -1,5 +1,5 @@
 import { createElement, useEffect, useRef, useState } from 'react';
-import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Legislator } from '../../data/types';
 import { usePrefetchLegislator } from '../../hooks/useAppQueries';
@@ -22,18 +22,22 @@ const isWeb = Platform.OS === 'web';
 // (docs/architecture/frontend-screen-system-design.md §7). The whole card links to the profile. There
 // is NO follow/track action on this screen (follow-a-legislator is #151, v2).
 
+// Keep the same portrait and layout across rosters. Only the current directory
+// has evidence for committee membership and bill totals.
 type LegislatorCardData = Pick<
   Legislator,
-  | 'id'
-  | 'slug'
-  | 'name'
-  | 'chamber'
-  | 'district'
-  | 'party'
-  | 'committees'
-  | 'focusAreas'
-  | 'photoUrl'
-> & { authoredCount?: number };
+  'id' | 'slug' | 'name' | 'chamber' | 'district' | 'party' | 'photoUrl'
+> &
+  (
+    | (Pick<Legislator, 'committees' | 'focusAreas'> & { authoredCount?: number })
+    | { serviceLabel: string; recordUrl?: string }
+  );
+
+export const legislatorGrid = StyleSheet.create({
+  grid: { marginTop: 22, flexDirection: 'row', flexWrap: 'wrap', gap: 18 },
+  gridItem: { flexBasis: '48%', flexGrow: 1, minWidth: 0 },
+  gridItemMobile: { flexBasis: '100%', width: '100%' },
+});
 
 interface LegislatorResultCardProps {
   legislator: LegislatorCardData;
@@ -119,7 +123,7 @@ function chamberTitle(chamber: string): string {
 
 // Interim authored count: prefer an explicit prop; else parse the "N authored
 // bills" string the list API currently packs into focusAreas (see #291/#296).
-function authoredCount(data: LegislatorCardData): number {
+function authoredCount(data: Pick<Legislator, 'focusAreas'> & { authoredCount?: number }): number {
   if (typeof data.authoredCount === 'number') return data.authoredCount;
   for (const area of data.focusAreas ?? []) {
     const match = area.match(/(\d[\d,]*)\s*(?:bills?\s*authored|authored\s*bills?)/i);
@@ -144,8 +148,12 @@ export function LegislatorResultCard({
   // "Loading legislator…" spinner.
   // Warm with the slug so the cache key matches the profile screen's fetch (its
   // param comes from the slug URL), not the UUID.
-  const warm = () => prefetchLegislator(legislator.slug ?? legislator.id);
-  const committees = legislator.committees ?? [];
+  const otherRoster = 'serviceLabel' in legislator;
+  const recordUrl = otherRoster ? legislator.recordUrl : undefined;
+  const warm = () => {
+    if (!recordUrl) prefetchLegislator(legislator.slug ?? legislator.id);
+  };
+  const committees = otherRoster ? [] : (legislator.committees ?? []);
   const seatLine = [
     legislator.chamber,
     legislator.district ? `District ${legislator.district}` : null,
@@ -154,18 +162,22 @@ export function LegislatorResultCard({
     .join(' · ');
   const shown = committees.slice(0, 2);
   const extra = committees.length - shown.length;
-  const authored = authoredCount(legislator);
-  const authorshipLabel = billAuthorshipLabel(authored);
+  const authored = otherRoster ? null : authoredCount(legislator);
   const portraitUrl = legislator.photoUrl;
   const showingPortrait = shouldShowLegislatorPortrait(portraitUrl, photoFailed);
-  const profilePath = routePath.legislator(
-    legislator.slug ?? legislator.id,
-    profileTab ? { tab: profileTab } : undefined,
-  );
+  const profilePath =
+    recordUrl ??
+    routePath.legislator(
+      legislator.slug ?? legislator.id,
+      profileTab ? { tab: profileTab } : undefined,
+    );
 
   return (
     <Pressable
-      {...linkProps(profilePath, onPress)}
+      {...linkProps(
+        profilePath,
+        recordUrl && !isWeb ? () => void Linking.openURL(recordUrl) : onPress,
+      )}
       onPressIn={warm}
       onHoverIn={() => {
         setHovered(true);
@@ -205,10 +217,6 @@ export function LegislatorResultCard({
         <View style={styles.info}>
           <View style={styles.nameRow}>
             <Text style={styles.name}>{legislator.name}</Text>
-            {/* The roster this card is built from holds only sitting members, so
-                each has a party, a chamber and a district. Read rather than
-                assumed: a record naming none prints none instead of the word
-                `undefined` or a guessed party (#2061). */}
             {legislator.party ? (
               <View style={styles.partyChip}>
                 <Text style={styles.partyText}>{partyFull(legislator.party)}</Text>
@@ -216,7 +224,9 @@ export function LegislatorResultCard({
             ) : null}
           </View>
           {seatLine ? <Text style={styles.subMeta}>{seatLine}</Text> : null}
-          {legislator.chamber ? (
+          {otherRoster ? (
+            <Text style={styles.roleText}>{legislator.serviceLabel}</Text>
+          ) : legislator.chamber ? (
             <View style={styles.roleRow}>
               <View style={styles.roleDot} />
               <Text style={styles.roleText}>{chamberTitle(legislator.chamber)}</Text>
@@ -225,23 +235,27 @@ export function LegislatorResultCard({
         </View>
       </View>
 
-      <View style={styles.divider} />
+      {authored !== null && (
+        <>
+          <View style={styles.divider} />
 
-      {committees.length > 0 ? (
-        <View style={styles.committeeRow}>
-          {shown.map((committee) => (
-            <View key={committee} style={styles.committeeChip}>
-              <Text style={styles.committeeText}>{committee}</Text>
+          {committees.length > 0 ? (
+            <View style={styles.committeeRow}>
+              {shown.map((committee) => (
+                <View key={committee} style={styles.committeeChip}>
+                  <Text style={styles.committeeText}>{committee}</Text>
+                </View>
+              ))}
+              {extra > 0 ? <Text style={styles.moreText}>+{extra} more</Text> : null}
             </View>
-          ))}
-          {extra > 0 ? <Text style={styles.moreText}>+{extra} more</Text> : null}
-        </View>
-      ) : null}
+          ) : null}
 
-      <Text style={styles.activity}>
-        <Text style={styles.activityNum}>{authored}</Text>
-        {authorshipLabel.slice(String(authored).length)}
-      </Text>
+          <Text style={styles.activity}>
+            <Text style={styles.activityNum}>{authored}</Text>
+            {billAuthorshipLabel(authored).slice(String(authored).length)}
+          </Text>
+        </>
+      )}
     </Pressable>
   );
 }

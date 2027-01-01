@@ -1141,7 +1141,7 @@ test('Incoming and Past Legislators remain separate from Current at phone and de
   await installBrowserAccount(page, origin);
   let phase = 'scheduled';
   await page.route('**/api/v1/legislator-rosters/incoming', (route) =>
-    route.fulfill({ json: { data: { ...incoming, status: phase } } }),
+    route.fulfill({ json: { data: phase === 'promoted' ? null : { ...incoming, status: phase } } }),
   );
   await page.route('**/api/v1/finance/people?**', (route) => {
     const past = new URL(route.request().url()).searchParams.get('service') === 'former';
@@ -1150,6 +1150,8 @@ test('Incoming and Past Legislators remain separate from Current at phone and de
       json: {
         data: {
           version: 'aaaaaaaaaaaaaaaa',
+          roster_status: phase,
+          unconfirmed_51a: phase === 'promoted',
           rows,
           total: rows.length,
           limit: 10,
@@ -1180,7 +1182,13 @@ test('Incoming and Past Legislators remain separate from Current at phone and de
     await search.fill('House District 01A');
     assert.equal(await page.locator('.pp-roster-list li a').textContent(), seat.name);
     await search.fill('');
-    assert.equal(await page.locator('.pp-roster-list li').count(), 201);
+    assert.equal(await page.locator('.pp-roster-list li').count(), 200);
+    await page.getByText(/Checked on January 1, 2027/).waitFor();
+    const notice = page.getByRole('link', { name: /House District 51A .*Mike Howard/ });
+    assert.equal(
+      await notice.getAttribute('href'),
+      'https://www.lrl.mn.gov/legdb/fulldetail?id=15518',
+    );
     await page.getByRole('link', { name: 'Past Legislators' }).click();
     await page.getByRole('link', { name: /Past Member/ }).waitFor();
     assert.equal(await name.count(), 0);
@@ -1202,6 +1210,13 @@ test('Incoming and Past Legislators remain separate from Current at phone and de
     await page.getByText('Check Current Legislators for who is serving', { exact: false }).count(),
     0,
   );
+  phase = 'promoted';
+  await page.goto(origin + '/legislators');
+  await page.reload();
+  await page.getByText('House District 51A has no confirmed member on file').waitFor();
+  await page.getByRole('link', { name: 'Past Legislators' }).click();
+  await page.getByRole('link', { name: /Past Member/ }).waitFor();
+  assert.equal(await page.getByText(/no confirmed member on file/).count(), 0);
 });
 
 test('Filings opens the selected edition and restores the campaign search', async (t) => {

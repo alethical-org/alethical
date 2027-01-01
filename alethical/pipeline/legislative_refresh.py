@@ -236,6 +236,7 @@ def refresh_roster(
             fetch_roster_pdf_text,
             parse_roster_pdf,
             roster_biennium,
+            roster_is_election_list,
         )
 
         roster_text = fetch_roster_pdf_text(session=source)
@@ -253,9 +254,16 @@ def refresh_roster(
             if years == (definition.year_start, definition.year_end)
             else None
         )
+        election_list = pdf_members is not None and roster_is_election_list(roster_text)
         library = None
         if pdf_members is None:
             library = read_library_roster(source, definition)
+        elif election_list:
+            # Cross-check every election result, without treating an election
+            # list and the outgoing member pages as proof of current service.
+            library = read_library_roster(
+                source, definition, pdf_members=pdf_members, members_elect=True
+            )
         # The roster and its follow-on backfills commit separately. Owe clearing
         # before the first commit, so a crash midway still clears, and again after
         # the last, so a clear another job drains meanwhile cannot leave later
@@ -264,7 +272,7 @@ def refresh_roster(
         try:
             result: dict[str, Any] = {"session_slug": definition.slug}
             profile_pages: dict[str, str] = {}
-            if pdf_members is not None:
+            if pdf_members is not None and library is None:
                 try:
                     result.update(
                         _save_member_page_roster(
@@ -290,32 +298,42 @@ def refresh_roster(
                     previous, target_session = roster_session_transition(
                         db, definition, today=today
                     )
-                    stats = ingest_library_roster(pipeline, refs, library)
-                    report = pipeline.reconcile_current_members(
-                        definition.slug,
-                        roster_members=[m.roster_member() for m in library.members],
-                    )
-                    if report.missing:
-                        raise RuntimeError(
-                            "The library list does not cover every seat it names; retaining saved roster"
+                    # An election list can help with the initial handover only.
+                    # Check under the session lock so a concurrent promotion or
+                    # a later seated replacement cannot be undone by this run.
+                    replay = election_list and previous.id == target_session.id
+                    if not replay:
+                        stats = ingest_library_roster(pipeline, refs, library)
+                        report = pipeline.reconcile_current_members(
+                            definition.slug,
+                            roster_members=[m.roster_member() for m in library.members],
                         )
-                    promoted = promote_roster_session(db, previous, target_session)
-                    db.commit()
-                result.update(
-                    {
-                        "source": "library",
-                        "promoted_current_session": promoted,
-                        "roster": stats,
-                        "members": report.pdf_total,
-                        "members_by_chamber": library.counts(),
-                        "unlisted_seats": [
-                            f"{chamber} {seat}"
-                            for chamber, seat in library.unlisted_seats
-                        ],
-                        "deactivated": len(report.deactivated),
-                        "awaiting": "House and Senate member pages for this legislature",
-                    }
-                )
+                        if report.missing:
+                            raise RuntimeError(
+                                "The library list does not cover every seat it names; retaining saved roster"
+                            )
+                        promoted = promote_roster_session(db, previous, target_session)
+                        db.commit()
+                if replay:
+                    result["waiting"] = (
+                        "Keeping current members until the seated roster arrives"
+                    )
+                else:
+                    result.update(
+                        {
+                            "source": "library",
+                            "promoted_current_session": promoted,
+                            "roster": stats,
+                            "members": report.pdf_total,
+                            "members_by_chamber": library.counts(),
+                            "unlisted_seats": [
+                                f"{chamber} {seat}"
+                                for chamber, seat in library.unlisted_seats
+                            ],
+                            "deactivated": len(report.deactivated),
+                            "awaiting": "House and Senate member pages for this legislature",
+                        }
+                    )
             stages = ["bio", "service_end"]
             if library is None:
                 stages = ["committees", "service", *stages]

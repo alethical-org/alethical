@@ -17,7 +17,8 @@ neutral grey badge. Alethical does not use red, blue, or its green action color 
 suggest a view of a party.
 
 The portrait, office, phone, and official profile link come from the member's House or
-Senate record. Missing fields disappear instead of showing made-up examples.
+Senate record. A former legislator’s portrait comes from the last dated term
+on file when available. A missing photo never stands in the way of a profile.
 
 A member with no current service period is the case that tests all of that. Someone who
 has resigned, died or lost a seat has no record of a current chamber, district, party,
@@ -159,8 +160,11 @@ product records.
 ## Before a new term
 
 On both sites, **Incoming Legislators** shows the next roster separately from
-current service. Search by name or district and open a member’s Legislative
-Reference Library record. Switching rosters keeps the name or district you typed.
+current service. Search by name or district. On Alethical.com, Current, Incoming
+and Past use the same photo cards. Incoming cards open an existing profile when
+the state record identifies exactly 1 person. Otherwise they open the Legislative
+Reference Library record. Alethical.AI links incoming names to the Library.
+Switching rosters keeps the name or district you typed.
 Incoming search saves the address as you type so Back works even if you open the
 state record immediately. Returning to the tab or reconnecting rechecks the profile
 and roster after 5 minutes. A failed profile read withholds office details until a
@@ -168,5 +172,6 @@ successful read. There is no separate on-screen countdown. The verification hold
 also applies on direct profile visits during the change of Legislature.
 The list gives its source date. A scheduled start
 does not confirm someone took office. Once the new membership is verified,
-look under **Current Legislators**. **Past Legislators** keeps earlier profiles
+look under **Current Legislators** for the full profiles. A seat with no
+confirmed member on file does not establish a vacancy. **Past Legislators** keeps earlier profiles
 and service already on file. It does not cover all of Minnesota history.

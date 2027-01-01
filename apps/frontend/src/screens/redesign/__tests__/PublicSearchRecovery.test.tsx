@@ -40,11 +40,6 @@ vi.mock('../../../components/search/BillResultCard', () => ({
     </article>
   ),
 }));
-vi.mock('../../../components/search/LegislatorResultCard', () => ({
-  LegislatorResultCard: ({ legislator }: { legislator: { name: string } }) => (
-    <article>{legislator.name}</article>
-  ),
-}));
 vi.mock('../../../components/search/searchPieces', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../components/search/searchPieces')>()),
   SearchPageShell: ({ children }: React.PropsWithChildren) => <main>{children}</main>,
@@ -259,7 +254,10 @@ it('keeps the loaded roster usable when an update fails', async () => {
     await client.invalidateQueries({ queryKey: ['legislators'] });
   });
   await see('Couldn’t update legislators');
-  expect(host.querySelector('article')?.textContent).toBe('Jim Abeler');
+  const current = host.querySelector('a[href="/legislators/jim-abeler"]');
+  expect(current?.textContent).toContain('Jim Abeler');
+  expect(current?.textContent).toContain('State Senator');
+  expect(current?.textContent).toContain('0 bills authored');
   await act(async () => retry()!.click());
   await see('Pam Mykhra');
   expect(host.textContent).not.toContain('Couldn’t update legislators');
@@ -309,4 +307,94 @@ it('restores previous cards on Back only for the failed search that opened a bil
   await render();
   await see('Couldn’t load bills');
   expect(host.querySelector('article')).toBeNull();
+});
+
+const portrait =
+  'https://www.leg.mn.gov/archive/legdb/MemberPhotos/ls95/thumbnails/Member_Test.jpg';
+const source = 'https://www.lrl.mn.gov/legdb/';
+const record = source + 'fulldetail?id=12345';
+
+it('shows incoming seat and portrait without claiming current service or inventing counts', async () => {
+  route.params = { roster: 'incoming' };
+  const incoming = {
+    status: 'scheduled',
+    term_start: '2027-01-04',
+    checked_on: '2027-01-01',
+    source_url: source,
+    members: [
+      {
+        member_id: '12345',
+        name: 'Test Member',
+        party: 'DFL',
+        chamber: 'house',
+        district_code: '01A',
+        record_url: record,
+        photo_url: portrait,
+      },
+      {
+        member_id: '12346',
+        name: 'Returning Member',
+        chamber: 'senate',
+        district_code: '02',
+        record_url: source + 'fulldetail?id=12346',
+        profile_slug: 'returning-member',
+      },
+    ],
+  };
+  vi.stubGlobal('fetch', (url: string) =>
+    Promise.resolve(json({ data: url.endsWith('/incoming') ? incoming : [] })),
+  );
+  await render(SearchLegislatorsScreen);
+  await see('Test Member');
+  expect(host.querySelector('a[href="' + source + '"]')).toBeTruthy();
+  const card = host.querySelector('a[href="' + record + '"]');
+  expect(card?.textContent).toContain('House · District 1A');
+  expect(card?.textContent).toContain('Incoming');
+  expect(card?.textContent).toContain('Democratic-Farmer-Labor');
+  expect(card?.textContent).not.toContain('State Representative');
+  expect(card?.textContent).not.toContain('bills authored');
+  const photo = card?.querySelector('img');
+  expect(photo?.getAttribute('src')).toBe(portrait);
+  expect(photo?.getAttribute('alt')).toBe('');
+  act(() => {
+    photo!.dispatchEvent(new Event('error'));
+  });
+  expect(card?.textContent).toContain('TM');
+  expect(host.querySelector('a[href="/legislators/returning-member"]')?.textContent).toContain(
+    'Senate · District 2',
+  );
+});
+
+it('gives former members photo cards with the service end date and selected profile tab', async () => {
+  route.params = { roster: 'past', tab: 'money' };
+  const past = {
+    version: 'bbbbbbbbbbbbbbbb',
+    total: 1,
+    members: [
+      {
+        id: 'former',
+        slug: 'former-member',
+        name: 'Former Member',
+        chamber: 'senate',
+        district: '06',
+        end_date: '2025-07-21',
+        photo_url: portrait,
+        party: 'R',
+      },
+    ],
+  };
+  vi.stubGlobal('fetch', (url: string) =>
+    Promise.resolve(
+      json({ data: url.includes('/past?') ? past : url.endsWith('/incoming') ? null : [] }),
+    ),
+  );
+  await render(SearchLegislatorsScreen);
+  await see('Former Member');
+  const card = host.querySelector('a[href="/legislators/former-member?tab=money"]');
+  expect(card?.textContent).toContain('Senate · District 6');
+  expect(card?.textContent).toContain('Republican');
+  expect(card?.textContent).toContain('Term ended July 21, 2025');
+  expect(card?.textContent).not.toContain('State Senator');
+  expect(card?.textContent).not.toContain('bills authored');
+  expect(card?.querySelector('img')?.getAttribute('src')).toBe(portrait);
 });
