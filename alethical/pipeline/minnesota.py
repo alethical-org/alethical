@@ -26,6 +26,8 @@ from alethical.pipeline.roster_pdf import (
     fetch_roster_pdf_text,
     name_matches,
     parse_roster_pdf,
+    roster_is_election_list,
+    validate_roster_biennium,
 )
 from alethical.pipeline.bill_action_committees import (
     resolve as resolve_action_committee,
@@ -2994,14 +2996,22 @@ class MinnesotaIngestionPipeline:
         stays the HTML scrape's job and is surfaced here only as a ``missing``
         warning. Idempotent and safe to re-run.
         """
-        if roster_members is None:
-            roster_members = parse_roster_pdf(fetch_roster_pdf_text(session=self.http))
-
         session = self.db.scalar(
             select(LegislativeSession).where(LegislativeSession.slug == session_slug)
         )
         if session is None:
             raise ValueError(f"No legislative session found for slug {session_slug!r}")
+
+        if roster_members is None:
+            text = fetch_roster_pdf_text(session=self.http)
+            validate_roster_biennium(
+                text, year_start=session.year_start, year_end=session.year_end
+            )
+            if roster_is_election_list(text):
+                raise ValueError(
+                    "A members-elect list cannot establish current service"
+                )
+            roster_members = parse_roster_pdf(text)
 
         by_seat: dict[tuple[str, str], RosterMember] = {
             (m.chamber, m.district_code): m for m in roster_members

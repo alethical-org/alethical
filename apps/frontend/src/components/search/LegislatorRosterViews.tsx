@@ -2,19 +2,23 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { ApiError, publicApiRequest } from '../../data/api';
+import { ApiError, publicApiRequest, toParty } from '../../data/api';
+import { useResponsive } from '../../hooks/useResponsive';
+import { isLegislatorPortraitEager } from '../../lib/legislatorSearch';
 import {
   filterIncomingLegislators,
+  incomingDeparture,
   PENDING_ROSTER_MESSAGE,
   readableIncomingRoster,
   rosterDate,
-  rosterSeat,
+  rosterPhotoUrl,
   type IncomingLegislatorRoster,
 } from '../../lib/legislatorRosterViews';
 import { isISODate } from '../../lib/shortPostCalculations';
 import { linkProps, routePath } from '../../navigation/links';
 import { theme as t } from '../../theme/tokens';
 import { useHover, useUnavailableControl } from '../billDetail/interactions';
+import { legislatorGrid, LegislatorResultCard } from './LegislatorResultCard';
 import { Pagination, ResultsHeader } from './searchPieces';
 
 const PAGE_SIZE = 20;
@@ -25,6 +29,8 @@ interface PastLegislator {
   name: string;
   chamber: 'house' | 'senate';
   district: string;
+  photo_url?: string | null;
+  party?: string | null;
   start_date: string | null;
   end_date: string | null;
 }
@@ -43,6 +49,7 @@ function readablePastMember(member: PastLegislator) {
     (member.chamber === 'house' || member.chamber === 'senate') &&
     typeof member.district === 'string' &&
     member.district.trim() &&
+    (member.party == null || typeof member.party === 'string') &&
     (member.start_date == null ||
       (typeof member.start_date === 'string' && isISODate(member.start_date))) &&
     (member.end_date == null ||
@@ -137,6 +144,7 @@ export function LegislatorRosterViews({
   onCurrent: () => void;
   onProfile: (slug: string) => void;
 }) {
+  const { isDesktop } = useResponsive();
   const [pastPin, setPastPin] = useState<{ query: string; page: number; version: string }>();
   const [restart, setRestart] = useState<{ revision: number; query?: string }>({ revision: 0 });
   const restarting = mode === 'past' && restart.query === query;
@@ -247,6 +255,7 @@ export function LegislatorRosterViews({
   }
 
   const roster = incoming.data;
+  const departure = roster ? incomingDeparture(roster) : null;
   const matching =
     mode === 'incoming' ? filterIncomingLegislators(roster?.members ?? [], query) : [];
   const total = mode === 'incoming' ? matching.length : (shownPast?.total ?? 0);
@@ -281,6 +290,11 @@ export function LegislatorRosterViews({
             </Text>
             {` · Checked on ${rosterDate(roster.checked_on)}`}
           </Text>
+          {departure && (
+            <Text {...linkProps(departure.href)} style={styles.link}>
+              {departure.text}
+            </Text>
+          )}
         </>
       )}
       {unavailable && <RosterReadError offline={read.isPaused} retry={read.refetch} />}
@@ -306,31 +320,43 @@ export function LegislatorRosterViews({
           <Text accessibilityLiveRegion="polite">No legislators match your search</Text>
         )
       )}
-      {members.map((member) => {
-        const incomingMember = 'record_url' in member;
-        return (
-          <View key={incomingMember ? member.member_id : member.id} style={styles.item}>
-            <Text
-              {...(incomingMember
-                ? linkProps(member.record_url)
-                : linkProps(routePath.legislator(member.slug, { tab: profileTab }), () =>
-                    onProfile(member.slug),
-                  ))}
-              style={styles.link}
-            >
-              {member.name}
-            </Text>
-            <Text>
-              {rosterSeat(member.chamber, incomingMember ? member.district_code : member.district)}
-              {incomingMember
-                ? member.party && ` · ${member.party}`
-                : member.end_date
-                  ? ` · Term ended ${rosterDate(member.end_date)}`
-                  : ' · Term end date unavailable'}
-            </Text>
-          </View>
-        );
-      })}
+      {members.length > 0 && (
+        <View style={legislatorGrid.grid}>
+          {members.map((member, index) => {
+            const incomingMember = 'record_url' in member;
+            const id = incomingMember ? member.member_id : member.id;
+            const slug = incomingMember ? (member.profile_slug ?? undefined) : member.slug;
+            const district = incomingMember ? member.district_code : member.district;
+            return (
+              <View
+                key={id}
+                style={isDesktop ? legislatorGrid.gridItem : legislatorGrid.gridItemMobile}
+              >
+                <LegislatorResultCard
+                  legislator={{
+                    id,
+                    slug,
+                    name: member.name,
+                    chamber: member.chamber === 'house' ? 'House' : 'Senate',
+                    district: district.replace(/^0/, ''),
+                    party: toParty(member.party),
+                    photoUrl: rosterPhotoUrl(member.photo_url),
+                    serviceLabel: incomingMember
+                      ? 'Incoming'
+                      : member.end_date
+                        ? `Term ended ${rosterDate(member.end_date)}`
+                        : 'Term end date unavailable',
+                    recordUrl: incomingMember && !slug ? member.record_url : undefined,
+                  }}
+                  portraitEager={isLegislatorPortraitEager(index, isDesktop)}
+                  profileTab={profileTab}
+                  onPress={slug ? () => onProfile(slug) : undefined}
+                />
+              </View>
+            );
+          })}
+        </View>
+      )}
       {totalPages > 1 && (
         <Pagination
           page={shownPage}

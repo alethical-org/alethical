@@ -1,4 +1,5 @@
 import type { Legislator } from '../data/types';
+import { UNCONFIRMED_51A } from './legislatorRosterViews';
 
 export type LegislatorPartyFilter = 'All' | 'DFL' | 'R' | 'I';
 type LegislatorRosterChamber = 'All' | 'House' | 'Senate';
@@ -6,6 +7,16 @@ type LegislatorRosterChamber = 'All' | 'House' | 'Senate';
 export const LEGISLATOR_SEAT_SOURCE_URL = 'https://www.leg.mn.gov/leg/faq/faq?id=15';
 export const LEGISLATOR_SEAT_SOURCE_TEXT = 'Minnesota has 201 seats.';
 export const LEGISLATOR_ROSTER_NOTE_TEXT = 'Vacant seats aren’t listed.';
+
+export function rosterCountNote(
+  sessionNumber: number | undefined,
+  members: readonly Pick<Legislator, 'chamber' | 'district'>[],
+) {
+  if (sessionNumber === 95 && !members.some((m) => m.chamber === 'House' && m.district === '51A')) {
+    return UNCONFIRMED_51A + '.';
+  }
+  return LEGISLATOR_ROSTER_NOTE_TEXT;
+}
 
 type RosterOfficeholder = Pick<Legislator, 'chamber' | 'party'>;
 

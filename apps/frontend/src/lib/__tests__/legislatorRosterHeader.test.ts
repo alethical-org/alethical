@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   deriveLegislatorRosterHeader,
+  rosterCountNote,
   LEGISLATOR_ROSTER_NOTE_TEXT,
   LEGISLATOR_SEAT_SOURCE_TEXT,
   LEGISLATOR_SEAT_SOURCE_URL,
@@ -108,4 +109,12 @@ describe('deriveLegislatorRosterHeader', () => {
     expect(LEGISLATOR_ROSTER_NOTE_TEXT).toBe('Vacant seats aren’t listed.');
     expect(LEGISLATOR_SEAT_SOURCE_URL).toBe('https://www.leg.mn.gov/leg/faq/faq?id=15');
   });
+});
+
+it('avoids claiming a vacancy while the 95th has no confirmed member for 51A', () => {
+  expect(rosterCountNote(95, roster)).toBe('House District 51A has no confirmed member on file.');
+  expect(rosterCountNote(94, roster)).toBe(LEGISLATOR_ROSTER_NOTE_TEXT);
+  expect(rosterCountNote(95, [...roster, { chamber: 'House', district: '51A' }])).toBe(
+    LEGISLATOR_ROSTER_NOTE_TEXT,
+  );
 });

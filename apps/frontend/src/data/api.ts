@@ -38,7 +38,7 @@ import {
 } from '../lib/moneyByRaceReads';
 import { citationsForRenderedText, renderedTextVersion, type SourceBlock } from '../lib/billText';
 import type { SiteMetricEventName } from '../lib/traffic';
-import { contactEmail, senateProfileUrl } from '../lib/legislatorContact';
+import { contactEmail, rosterPhotoUrl, senateProfileUrl } from '../lib/legislatorContact';
 import { LEGISLATOR_ROSTER_LIMIT } from '../lib/directoryPagination';
 import { META_READ_PATH, policyAreasReadPath, SESSIONS_READ_PATH } from '../lib/searchPageReads';
 import { servedClaimAgeMs } from '../lib/currentClaimFreshness';
@@ -396,6 +396,7 @@ interface ApiLegislatorListItemPayload {
   full_name: string;
   last_service_end?: string | null;
   last_service_source?: string | null;
+  last_service_photo_url?: string | null;
   current_service?: ApiCurrentServicePayload | null;
   committees?: ApiCommitteePayload[] | null;
   stats?: ApiLegislatorStatsPayload | null;
@@ -1120,7 +1121,7 @@ function toOptionalChamber(chamber?: string | null): Bill['chamber'] | undefined
  * party used to come back as `DFL`, so a member whose record names no party was
  * drawn on the loaded profile as `Democratic-Farmer-Labor` (#2061).
  */
-function toParty(party?: string | null): Legislator['party'] | undefined {
+export function toParty(party?: string | null): Legislator['party'] | undefined {
   const normalized = party?.trim().toUpperCase();
   if (normalized === 'R' || normalized === 'REPUBLICAN') {
     return 'R';
@@ -1454,7 +1455,9 @@ export function mapLegislator(
     officeAddress: cleanOfficeAddress(service?.office_address),
     representedCity: service?.represented_city ?? undefined,
     profileUrl: senateProfileUrl(service?.profile_url ?? undefined),
-    photoUrl: service?.photo_url ?? undefined,
+    photoUrl: servesNow
+      ? (service?.photo_url ?? undefined)
+      : rosterPhotoUrl(payload.last_service_photo_url),
     committees,
     committeeAssignments,
     issueAreas: payload.issue_areas ?? undefined,

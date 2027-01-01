@@ -97,3 +97,8 @@ def test_name_matches_suffix_semantics() -> None:
     assert not name_matches("Lee", "Melissa Hortman")
     # A surname is not matched mid-name (must be a trailing run).
     assert not name_matches("Ann", "Ann M. Johnson Stewart")
+
+
+def test_house_seat_with_stray_backtick_still_matches_the_whole_roster():
+    text = FIXTURE.read_text()
+    assert parse_roster_pdf(text.replace("19A   Allen", "19A`   Allen")) == _members()

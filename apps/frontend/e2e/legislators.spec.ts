@@ -142,6 +142,103 @@ test('a district survives switching rosters, including a link opened before sear
   await expect(input).toHaveValue('Member, Incoming');
 });
 
+const oldPhoto = 'https://www.lrl.mn.gov/legdb/MemberPhotos/ls94/thumbnails/Member_Test.jpg';
+
+async function servePortraits(page: import('@playwright/test').Page) {
+  const image = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  await page.route('**/MemberPhotos/**', (route) =>
+    route.fulfill({ contentType: 'image/png', body: image }),
+  );
+}
+
+test('Incoming and Past use the current portrait grid with their own seat and service details', async ({
+  page,
+}) => {
+  const photo = 'https://www.leg.mn.gov/archive/legdb/MemberPhotos/ls95/thumbnails/Member_Test.jpg';
+  const library = 'https://www.lrl.mn.gov/legdb/';
+  const names = ['Test Member', 'Second Member'];
+  await servePortraits(page);
+  await page.route('**/api/v1/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const rows = names.map((name) => ({ name, chamber: 'house', party: 'DFL', photo_url: photo }));
+    if (path.endsWith('/incoming'))
+      return route.fulfill({
+        json: {
+          data: {
+            status: 'scheduled',
+            term_start: '2027-01-04',
+            checked_on: '2027-01-01',
+            source_url: library,
+            members: rows.map((row, i) => ({
+              ...row,
+              member_id: String(i + 1),
+              district_code: '0' + (i + 1) + 'A',
+              record_url: library + 'fulldetail?id=' + (i + 1),
+              profile_slug: i ? 'second-member' : null,
+            })),
+          },
+        },
+      });
+    if (path.endsWith('/past'))
+      return route.fulfill({
+        json: {
+          data: {
+            version: 'aaaaaaaaaaaaaaaa',
+            total: 2,
+            members: rows.map((row, i) => ({
+              ...row,
+              photo_url: oldPhoto,
+              id: String(i + 1),
+              slug: 'former-' + i,
+              district: '0' + (i + 1) + 'A',
+              end_date: '2025-06-14',
+            })),
+          },
+        },
+      });
+    return route.fulfill({ json: { data: [] } });
+  });
+  for (const mode of ['incoming', 'past']) {
+    await page.goto('/legislators?roster=' + mode);
+    const card = page.getByRole('link', { name: /^Test Member\b/ });
+    const second = page.getByRole('link', { name: /^Second Member\b/ });
+    const incoming = mode === 'incoming';
+    await expect(card).toHaveAttribute(
+      'href',
+      incoming ? library + 'fulldetail?id=1' : '/legislators/former-0',
+    );
+    await expect(second).toHaveAttribute(
+      'href',
+      incoming ? '/legislators/second-member' : '/legislators/former-1',
+    );
+    await expect(card).toContainText(incoming ? 'Incoming' : 'Term ended June 14, 2025');
+    await expect(card).toContainText('House · District 1A');
+    await expect(card).not.toContainText('State Representative');
+    await expect(card).not.toContainText('bills authored');
+    await expect(card.locator('img')).toHaveJSProperty('naturalWidth', 1);
+    for (const width of [390, 820, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect
+        .poll(async () => {
+          const a = await card.boundingBox(),
+            b = await second.boundingBox();
+          return a && b && (width >= 1100 ? a.y === b.y && b.x > a.x : a.x === b.x && b.y > a.y);
+        })
+        .toBe(true);
+      expect(
+        await card.evaluate(
+          (node) =>
+            node.scrollWidth <= node.clientWidth &&
+            node.getBoundingClientRect().right <= window.innerWidth,
+        ),
+      ).toBe(true);
+    }
+  }
+});
+
 test('Past paging restarts after a corrected service record changes the result list', async ({
   page,
 }) => {
@@ -195,7 +292,7 @@ test('Past paging restarts after a corrected service record changes the result l
     });
   });
   await page.goto('/legislators?roster=past&q=06');
-  const earlier = page.getByRole('link', { name: 'Former Member 00', exact: true });
+  const earlier = page.getByRole('link', { name: /^Former Member 00\b/ });
   await expect(earlier).toBeVisible();
   revised = true;
   const next = page.getByRole('button', { name: 'Next page' });
@@ -204,7 +301,7 @@ test('Past paging restarts after a corrected service record changes the result l
   await expect(page.getByText('These records changed. Reload the list.')).toBeVisible();
   expect(rejectedVersion).toBe('aaaaaaaaaaaaaaaa');
   await expect(earlier).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Former Member 20', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /^Former Member 20\b/ })).toHaveCount(0);
   const reload = page.getByRole('button', { name: 'Reload list' });
   await reload.focus();
   await reload.press('Enter');
@@ -216,12 +313,12 @@ test('Past paging restarts after a corrected service record changes the result l
   await expect(page.getByText('No legislators match your search')).toHaveCount(0);
   failRestart = false;
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByRole('link', { name: 'New Former Member', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^New Former Member\b/ })).toBeVisible();
   await expect(page).toHaveURL(/roster=past/);
   await expect(page).toHaveURL(/[?&]q=06(?:&|$)/);
   await expect(page).not.toHaveURL(/[?&]page=2/);
   await page.getByRole('button', { name: /Next page/ }).click();
-  await expect(page.getByRole('link', { name: 'Former Member 20', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Former Member 20\b/ })).toBeVisible();
 });
 
 test('a failed roster lookup offers retry and keeps earlier Past matches clearly labelled', async ({
@@ -420,6 +517,7 @@ for (const width of [390, 820, 1280]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
+    await servePortraits(page);
     await page.route('**/api/v1/**', async (route) => {
       const path = new URL(route.request().url()).pathname;
       const data =
@@ -430,6 +528,7 @@ for (const width of [390, 820, 1280]) {
               full_name: 'Former Example',
               current_service: null,
               last_service_end: '2025-06-14',
+              last_service_photo_url: oldPhoto,
               last_service_source: 'https://www.lrl.mn.gov/legdb/fulldetail?id=123',
             }
           : [];
@@ -438,6 +537,9 @@ for (const width of [390, 820, 1280]) {
       });
     });
     await page.goto('/legislators/former-example');
+    const portrait = page.getByTestId('profile-hero-row').locator('img');
+    await expect(portrait).toHaveAttribute('src', oldPhoto);
+    await expect(portrait).toHaveJSProperty('naturalWidth', 1);
     await expect(page.getByRole('heading', { name: 'Former Example', exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Request a paid ad' })).toBeVisible();
     await expect(

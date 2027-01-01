@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readableIncomingRoster } from '../legislatorRosterViews';
+import { readableIncomingRoster, rosterPhotoUrl } from '../legislatorRosterViews';
 
 import {
   CLEAR_SEARCH_TARGET_SIZE,
@@ -252,6 +252,7 @@ describe('roster response validation', () => {
     ).toBe(false);
     for (const patch of [
       { name: '   ' },
+      { profile_slug: '../other' },
       { district_code: '  ' },
       { district_code: '99Z' },
       { record_url: 'https://www.lrl.mn.gov/legdb/fulldetail?id=2' },
@@ -262,4 +263,17 @@ describe('roster response validation', () => {
       );
     }
   });
+});
+
+it('accepts only official roster portraits', () => {
+  for (const url of [
+    'https://www.lrl.mn.gov/legdb/MemberPhotos/ls94/thumbnails/29Anderson.jpg',
+    'https://www.leg.mn.gov/archive/legdb/MemberPhotos/ls95/thumbnails/Agbaje.JPG',
+  ]) {
+    expect(rosterPhotoUrl(url)).toBe(url);
+    expect(rosterPhotoUrl(url.replace('gov/', 'gov.example/'))).toBeUndefined();
+  }
+  for (const url of [null, {}, 'javascript:test', 'https://www.leg.mn.gov@bad.test/a.jpg']) {
+    expect(rosterPhotoUrl(url)).toBeUndefined();
+  }
 });

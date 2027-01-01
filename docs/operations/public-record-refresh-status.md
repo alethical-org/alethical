@@ -424,7 +424,7 @@ See [error monitoring](error-monitoring.md) and [the response steps](#who-respon
 | Record | What to check |
 | --- | --- |
 | Terms and roster | From January 4, 2027, verify all 201 seats before the 95th becomes current |
-| Bills | Confirm the early check sees both numbered lists. On January 12, verify the 5-minute action search, the full inventory and older bill links |
+| Bills | Confirm the early check sees both [House and Senate bill lists](#bills). On January 12, verify the 5-minute action search, the full inventory and older bill links |
 | Votes | Check the official House session key and Senate journal before accepting a new term’s votes |
 | Sessions | The new session code is reviewed |
 | Campaign payments and totals | The year list extends to 2027 on its own; confirm 2027 rows appear |
@@ -548,11 +548,15 @@ All terms of office end on the first Monday in January, which in 2027 is January
 ([Minnesota Constitution article VII, section 7](https://www.revisor.mn.gov/constitution/#article_7)).
 The Legislative Reference Library records each new term as beginning that same day
 ([term "1/4/2027 to 12/31/2028"](https://www.lrl.mn.gov/legdb/fulldetail?id=15659)).
-Once the roster accounts for all 134 House and 67 Senate seats, the site
-switches to the 95th Legislature: legislator and roster pages, and bill lists.
+Every 4 hours a cloud job checks the official roster. On or after January 4 the
+first verified run moves both sites to the new legislature. On January 1 the
+incoming list had 200 matched members (133 House, 67 Senate) and 1 unresolved
+House seat. [Mike Howard announced his January 3 resignation and a special election for 51A](https://www.house.mn.gov/members/Profile/News/15518/41772).
+The election list alone cannot put him in office for the new term. His entry is
+held separately so it does not delay the other 200 profiles.
 Committee seats for the 95th load once the House and Senate member pages list its members;
 until then legislator pages read "No current committee assignments on record" and the
-committee list is empty. An incomplete roster keeps the 94th in place. Which source carries the
+committee list is empty. Any other unexplained gap keeps the switch pending. Which source carries the
 new members first, and the order the other roster sources switch in, are owned by
 [the roster spec's take-office date section](../architecture/legislator-roster-canonical-membership-spec.md#take-office-date-and-the-sources-that-carry-a-new-legislature).
 
@@ -575,6 +579,11 @@ December 15, 2026 unless a row says otherwise.
 
 ### Bills
 
+We search the [Revisor’s bill records](https://www.revisor.mn.gov/bills/status_search.php)
+separately for **House Files (HF)** and **Senate Files (SF)** in each
+session. Each chamber numbers its own bills. The same proposal can have
+a different number in each chamber. HF 1 and SF 1 are separate records.
+
 Before accepting a first empty inventory, check known HF 1 and SF 1 entries
 through the same Revisor search. A missing or mismatched control fails the
 run. This checks for a shared outage. An error confined to the new session
@@ -585,8 +594,8 @@ compares high-numbered bills in each chamber with public search, the detail
 page and the official record. This sample complements full inventory checks.
 See the [session checks](../implementation/session-records.md) for both sites.
 
-**Before a new legislature opens**, we check both numbered lists every
-15 minutes for 30 days. A bill can appear before it has a dated action.
+**Before a new legislature opens**, we check both chambers’ full bill lists
+every 15 minutes for 30 days. A bill can appear before it has a dated action.
 The [first successful automatic 2027 check](https://github.com/alethical-org/alethical/actions/runs/49850912141)
 finished December 16, 2026 at 16:49 UTC. Both chambers returned 0 bills.
 An empty list is acceptable through opening day only when both searches

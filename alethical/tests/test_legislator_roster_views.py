@@ -15,15 +15,31 @@ from alethical.tests.test_finance_people import service_member
 BASE = "/api/v1/legislator-rosters"
 
 
-def test_incoming_snapshot_carries_one_official_record_for_every_seat():
+def test_incoming_snapshot_accounts_for_every_seat_before_term_start():
     snapshot = legislator_rosters._incoming_snapshot()
     rows = snapshot["members"]
     assert snapshot["term_start"] == "2027-01-04"
-    assert snapshot["checked_on"] < snapshot["term_start"]
-    assert Counter((row["chamber"], row["district_code"]) for row in rows) == {
-        (chamber, seat): 1 for chamber, seats in SEATS.items() for seat in seats
+    assert "2027-01-01" <= snapshot["checked_on"] < snapshot["term_start"]
+    assert snapshot["departure"] == {
+        "member_id": "15518",
+        "name": "Mike Howard",
+        "district_code": "51A",
+        "chamber": "house",
+        "effective_on": "2027-01-03",
     }
-    assert len({row["member_id"] for row in rows}) == 201
+    assert all(row["member_id"] != "15518" for row in rows)
+    assert len(rows) == 200
+    assert len({row["photo_url"] for row in rows}) == 200
+    assert all(
+        row["photo_url"].startswith(
+            "https://www.leg.mn.gov/archive/legdb/MemberPhotos/ls95/thumbnails/"
+        )
+        for row in rows
+    )
+    assert Counter(
+        (row["chamber"], row["district_code"]) for row in [*rows, snapshot["departure"]]
+    ) == {(chamber, seat): 1 for chamber, seats in SEATS.items() for seat in seats}
+    assert len({row["member_id"] for row in rows}) == 200
     for row in rows:
         assert row["record_url"] == (
             "https://www.lrl.mn.gov/legdb/fulldetail?id=" + row["member_id"]
@@ -55,7 +71,7 @@ def test_preview_reports_pending_after_term_start_until_promotion(
     before = finance_api.get(f"{BASE}/incoming")
     assert before.status_code == 200
     assert before.headers["cache-control"] == "no-store"
-    assert len(before.json()["data"]["members"]) == 201
+    assert len(before.json()["data"]["members"]) == 200
     assert before.json()["data"]["status"] == "scheduled"
     monkeypatch.setattr(
         legislator_rosters, "read_time", lambda: datetime(2027, 1, 4, 6, 0, tzinfo=UTC)
@@ -119,17 +135,44 @@ def test_research_current_roster_reports_its_own_verified_phase(
 
     old.is_current = False
     new.is_current = True
-    member.service_periods.append(
-        m.LegislatorServicePeriod(
-            session_id=new.id,
-            chamber_id=old_period.chamber_id,
-            district_id=old_period.district_id,
-            is_current=True,
+    house = finance_db.scalar(select(m.Chamber).where(m.Chamber.slug == "house"))
+
+    def district(code):
+        seat = finance_db.scalar(
+            select(m.District).where(
+                m.District.chamber_id == house.id, m.District.code == code
+            )
         )
+        if seat is None:
+            seat = m.District(
+                jurisdiction_id=old.jurisdiction_id,
+                chamber_id=house.id,
+                code=code,
+                label=code,
+            )
+            finance_db.add(seat)
+            finance_db.flush()
+        return seat
+
+    period = m.LegislatorServicePeriod(
+        session_id=new.id,
+        chamber_id=house.id,
+        district_id=district("51B").id,
+        is_current=True,
     )
+    member.service_periods.append(period)
     finance_db.flush()
     after = finance_api.get("/api/v1/finance/people", params=params).json()["data"]
     assert after["roster_status"] == "promoted"
+    # Never rely on the first seed district, which may itself be 51A.
+    assert after["unconfirmed_51a"] is True, old_period.district.code
+    # A member outside the filtered result must still clear the notice.
+    period.district_id = district("51A").id
+    finance_db.flush()
+    filled = finance_api.get(
+        "/api/v1/finance/people", params={**params, "q": "no match"}
+    ).json()["data"]
+    assert filled["unconfirmed_51a"] is False
     assert str(member.id) in {row["id"] for row in after["rows"]}
     assert len({before["version"], pending["version"], after["version"]}) == 3
     former = finance_api.get(
@@ -145,6 +188,10 @@ def test_past_roster_returns_only_public_fields_for_dated_departures(
     former = service_member(finance_db, "past-roster-ended")
     period = former.service_periods[0]
     period.end_date = date(2025, 6, 1)
+    period.party = "DFL"
+    period.photo_url = (
+        "https://www.lrl.mn.gov/legdb/MemberPhotos/ls94/thumbnails/past.jpg"
+    )
     service_member(finance_db, "past-roster-unconfirmed")
     finance_db.flush()
 
@@ -159,6 +206,8 @@ def test_past_roster_returns_only_public_fields_for_dated_departures(
         "name": former.full_name,
         "chamber": period.chamber.chamber_type.value,
         "district": period.district.code,
+        "photo_url": period.photo_url,
+        "party": "DFL",
         "start_date": None,
         "end_date": "2025-06-01",
     }
@@ -273,3 +322,19 @@ def test_94th_current_roster_spans_the_first_three_days_of_january(finance_db):
             now=datetime(2027, 1, 4, 6, 0, tzinfo=UTC),
         )
         assert result["total"] == 0
+
+
+def test_returning_profiles_require_unique_official_ids(finance_db):
+    returning = service_member(finance_db, "test-returning")
+    returning.service_periods[
+        0
+    ].profile_url = "https://www.house.mn.gov/members/profile/99998"
+    other = service_member(finance_db, "test-other")
+    other.service_periods[0].profile_url = "https://example.org/profile/99998"
+    finance_db.flush()
+    assert legislator_rosters._profile_slugs(finance_db)["99998"] == returning.slug
+    other.service_periods[
+        0
+    ].profile_url = "https://www.lrl.mn.gov/legdb/fulldetail?id=99998"
+    finance_db.flush()
+    assert "99998" not in legislator_rosters._profile_slugs(finance_db)

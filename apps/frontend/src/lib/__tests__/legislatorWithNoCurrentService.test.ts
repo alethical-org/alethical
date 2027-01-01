@@ -78,6 +78,24 @@ function sitting(chamber: 'house' | 'senate', party: 'DFL' | 'R', district: stri
 }
 
 describe('a legislator with no current service period', () => {
+  it('uses only official portrait links from the last service for former members', () => {
+    const photo = 'https://www.lrl.mn.gov/legdb/MemberPhotos/ls94/thumbnails/Member_Test.jpg';
+    const former = { ...FORMER, last_service_photo_url: photo };
+    expect(mapLegislator(former as never).photoUrl).toBe(photo);
+    expect(
+      mapLegislator({ ...FORMER, last_service_photo_url: 'https://other.test/photo.jpg' } as never)
+        .photoUrl,
+    ).toBeUndefined();
+
+    const current = { ...sitting('house', 'DFL', '45A'), last_service_photo_url: photo };
+    expect(mapLegislator(current as never).photoUrl).toBe(current.current_service.photo_url);
+    const noPhoto = {
+      ...current,
+      current_service: { ...current.current_service, photo_url: null },
+    };
+    expect(mapLegislator(noPhoto as never).photoUrl).toBeUndefined();
+  });
+
   it('reaches the mapped record with no chamber, district or party', () => {
     const mapped = mapLegislator(FORMER as never);
 

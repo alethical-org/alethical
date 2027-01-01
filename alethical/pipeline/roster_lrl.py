@@ -135,7 +135,9 @@ def _seat(chamber: str, raw: str) -> str:
     return code
 
 
-def parse_session_list(html_text: str, definition: SessionDef) -> list[_ListedMember]:
+def parse_session_list(
+    html_text: str, definition: SessionDef, *, pending_51a: bool = False
+) -> list[_ListedMember]:
     """Every member the Library lists for ``definition``'s legislature."""
     count = _COUNT_RE.search(html_text)
     if count is None:
@@ -148,7 +150,16 @@ def parse_session_list(html_text: str, definition: SessionDef) -> list[_ListedMe
     ):
         raise LibraryRosterError("The Library page is for a different legislature")
     listed: list[_ListedMember] = []
-    for member_id, list_name, middle, service in _ROW_RE.findall(html_text):
+    rows = _ROW_RE.findall(html_text)
+    for member_id, list_name, middle, service in rows:
+        if pending_51a and definition.session_number == 95 and member_id == "15518":
+            # The Library still counts the outgoing member and prints two
+            # conflicting end dates. Never infer a new term from that string.
+            if _text(list_name) != "Howard, Michael" or "(District 51A)" not in service:
+                raise LibraryRosterError("Unexpected identity for the 51A review")
+            if sum(row[0] == member_id for row in rows) != 1:
+                raise LibraryRosterError("The Library lists a member twice")
+            continue
         segments = [
             (chamber.lower(), int(first), last, district)
             for chamber, first, last, district in _SERVICE_RE.findall(_text(service))
@@ -176,9 +187,9 @@ def parse_session_list(html_text: str, definition: SessionDef) -> list[_ListedMe
                 photo_url=photo.group(1) if photo else None,
             )
         )
-    if len(listed) != stated:
+    if len(rows) != stated:
         raise LibraryRosterError(
-            f"The Library states {stated} records but {len(listed)} were read"
+            f"The Library states {stated} records but {len(rows)} were read"
         )
     return listed
 
@@ -249,7 +260,11 @@ def parse_member_record(
 
 
 def read_library_roster(
-    sess, definition: SessionDef, *, pdf_members: list[RosterMember] | None = None
+    sess,
+    definition: SessionDef,
+    *,
+    pdf_members: list[RosterMember] | None = None,
+    members_elect: bool = False,
 ) -> LibraryRoster:
     """Read and check the Library's whole member list for ``definition``.
 
@@ -257,9 +272,28 @@ def read_library_roster(
     Once the PDF is current, its occupied seats and their members must agree
     with the Library, and seats marked vacant must be absent from the list.
     """
+    # House 51A's winner announced a Jan 3 resignation and special election
+    # https://www.house.mn.gov/members/Profile/News/15518/41772
+    # The reviewed hold applies only to his election entry, never a seated
+    # roster, a replacement, another district, or another legislature.
+    election_51a = next(
+        (
+            m
+            for m in (pdf_members or [])
+            if (m.chamber, m.district_code) == ("house", "51A")
+        ),
+        None,
+    )
+    pending_51a = (
+        definition.session_number == 95
+        and members_elect
+        and election_51a is not None
+        and (election_51a.first_name, election_51a.last_name) == ("Michael", "Howard")
+    )
     listed = parse_session_list(
         fetch_text(sess, LRL_SESSION_LIST_URL.format(number=definition.session_number)),
         definition,
+        pending_51a=pending_51a,
     )
     seats = Counter((member.chamber, member.district_code) for member in listed)
     twice = sorted(seat for seat, held in seats.items() if held > 1)
@@ -278,6 +312,8 @@ def read_library_roster(
         if pdf_by_seat is None
         else set(pdf_by_seat)
     )
+    if pending_51a:
+        required.remove(("house", "51A"))
     missing = sorted(required - set(seats))
     if missing:
         raise LibraryRosterError(

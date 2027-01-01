@@ -223,10 +223,14 @@ export async function runReaderChecks(options) {
         await expect(
           page.getByRole('link', { name: 'Incoming Legislators', exact: true }),
         ).toHaveAttribute('aria-current', 'page');
-        await expect(page.getByRole('link', { name: 'Patty Acomb', exact: true })).toHaveAttribute(
+        const incoming = page.getByRole('link', { name: /^Patty Acomb\b/ });
+        await expect(incoming).toHaveAttribute(
           'href',
           'https://www.lrl.mn.gov/legdb/fulldetail?id=15513',
         );
+        await expect(incoming).toContainText('House · District 45B');
+        await expect(incoming).toContainText('Incoming');
+        await expect(incoming).not.toContainText('bills authored');
         await page.getByRole('link', { name: 'Past Legislators', exact: true }).click();
         await expect(
           page.getByRole('link', { name: 'Past Legislators', exact: true }),

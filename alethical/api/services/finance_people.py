@@ -54,6 +54,7 @@ def latest_service_periods():
             period.legislator_id,
             period.end_date,
             period.end_date_source_url,
+            period.photo_url,
             session.year_start,
             func.max(session.year_start)
             .over(partition_by=period.legislator_id)
@@ -80,6 +81,8 @@ def profile_term_end():
                 held.end_date,
                 "source",
                 held.end_date_source_url,
+                "photo_url",
+                held.photo_url,
             )
         )
         .where(
@@ -610,4 +613,5 @@ def _period(period) -> dict:
         "end_date": period.end_date,
         "session": period.session.slug,
         "source_url": period.profile_url,
+        "photo_url": period.photo_url,
     }

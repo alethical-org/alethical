@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import uuid
+from pathlib import Path
+
+import pytest
 
 from sqlalchemy.orm import Session
 
@@ -175,3 +178,21 @@ def test_reconcile_is_idempotent(seed_database: None) -> None:
         assert len(first.deactivated) == 2
         assert second.deactivated == []
         assert second.kept == 2
+
+
+@pytest.mark.parametrize("reason", ["biennium", "members-elect"])
+def test_manual_reconcile_refuses_unseated_pdf(seed_database, monkeypatch, reason):
+    from alethical.pipeline import minnesota
+
+    with Session(get_engine()) as db:
+        pipeline = MinnesotaIngestionPipeline(db)
+        session, _, periods = _setup_scenario(pipeline)
+        text = (Path(__file__).parent / "fixtures" / "roster-pdf-text.txt").read_text()
+        if reason == "members-elect":
+            text = text.replace("2025-2026", "2099-2100").replace(
+                "Representatives Members", "Representatives Members-elect"
+            )
+        monkeypatch.setattr(minnesota, "fetch_roster_pdf_text", lambda **kw: text)
+        with pytest.raises(ValueError, match=reason):
+            pipeline.reconcile_current_members(session.slug)
+        assert all(period.is_current for period in periods.values())

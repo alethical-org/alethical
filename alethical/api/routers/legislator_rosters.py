@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+from collections import defaultdict
 from datetime import datetime
 from functools import cache
 from pathlib import Path
@@ -14,7 +16,15 @@ from sqlalchemy.orm import Session
 
 from alethical.api.services import finance_versions
 from alethical.api.services.finance_people import directory, read_time
-from alethical.db.models import Jurisdiction, LegislativeSession, SessionType
+from alethical.db.models import (
+    Chamber,
+    District,
+    Jurisdiction,
+    LegislativeSession,
+    Legislator,
+    LegislatorServicePeriod,
+    SessionType,
+)
 from alethical.db.session import get_db
 
 router = APIRouter(prefix="/legislator-rosters")
@@ -63,12 +73,76 @@ def incoming_roster_status(db: Session, now: datetime) -> str:
     return "promoted" if promoted else incoming_status(now)
 
 
+def unconfirmed_51a(db: Session) -> bool:
+    """The 95th has no confirmed representative on file for House 51A.
+
+    Use all current periods, regardless of the reader's filters or page.
+    """
+    occupied = (
+        select(LegislatorServicePeriod.id)
+        .join(District, District.id == LegislatorServicePeriod.district_id)
+        .join(Chamber, Chamber.id == LegislatorServicePeriod.chamber_id)
+        .where(
+            LegislatorServicePeriod.session_id == LegislativeSession.id,
+            LegislatorServicePeriod.is_current.is_(True),
+            Chamber.slug == "house",
+            District.code == "51A",
+        )
+        .exists()
+    )
+    return bool(
+        db.scalar(
+            select(LegislativeSession.id)
+            .join(Jurisdiction, Jurisdiction.id == LegislativeSession.jurisdiction_id)
+            .where(
+                Jurisdiction.slug == "minnesota",
+                LegislativeSession.session_number == 95,
+                LegislativeSession.session_type == SessionType.regular,
+                LegislativeSession.is_current.is_(True),
+                ~occupied,
+            )
+        )
+    )
+
+
+# Match only a held Minnesota service record, never a name, district or
+# bill-author placeholder. Keep the Library destination for ambiguous IDs.
+_OFFICIAL_PROFILE = re.compile(
+    r"https?://(?:www\.house\.mn\.gov/members/profile/|"
+    r"www\.house\.leg\.state\.mn\.us/members/members\.asp\?id=|"
+    r"www\.senate\.leg\.state\.mn\.us/members/member_bio\.php\?leg_id=|"
+    r"www\.lrl\.mn\.gov/legdb/fulldetail\?id=)(\d+)",
+    re.I,
+)
+
+
+def _profile_slugs(db: Session) -> dict[str, str]:
+    profiles = defaultdict(set)
+    for url, slug in db.execute(
+        select(LegislatorServicePeriod.profile_url, Legislator.slug)
+        .join(Legislator, Legislator.id == LegislatorServicePeriod.legislator_id)
+        .join(Jurisdiction, Jurisdiction.id == Legislator.jurisdiction_id)
+        .where(Jurisdiction.slug == "minnesota")
+        .distinct()
+    ):
+        if match := _OFFICIAL_PROFILE.fullmatch(url or ""):
+            profiles[match[1]].add(slug)
+    return {key: next(iter(rows)) for key, rows in profiles.items() if len(rows) == 1}
+
+
 @router.get("/incoming")
 def incoming_roster(response: Response, db: Session = Depends(get_db)) -> dict:
     status = incoming_roster_status(db, read_time())
     response.headers["Cache-Control"] = "no-store"
-    data = None if status == "promoted" else {**_incoming_snapshot(), "status": status}
-    return {"data": data}
+    if status == "promoted":
+        return {"data": None}
+    snapshot = _incoming_snapshot()
+    profiles = _profile_slugs(db)
+    members = [
+        {**row, "profile_slug": profiles.get(row["member_id"])}
+        for row in snapshot["members"]
+    ]
+    return {"data": {**snapshot, "members": members, "status": status}}
 
 
 @router.get("/past")
@@ -108,6 +182,8 @@ def past_roster(
                     "name": row["name"],
                     "chamber": period["chamber"],
                     "district": period["district"],
+                    "party": period["party"],
+                    "photo_url": period["photo_url"],
                     "start_date": period["start_date"],
                     "end_date": period["end_date"],
                 }

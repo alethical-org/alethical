@@ -21,7 +21,6 @@ import { Container, Footer, PageBackground, TopNav } from '../../theme/primitive
 import { useResponsive } from '../../hooks/useResponsive';
 import { IaItem, MenuKey } from '../../navigation/ia';
 import {
-  LEGISLATOR_ROSTER_NOTE_TEXT,
   LEGISLATOR_SEAT_SOURCE_TEXT,
   LEGISLATOR_SEAT_SOURCE_URL,
 } from '../../lib/legislatorRosterHeader';
@@ -825,7 +824,7 @@ export function ResultsHeader({
   countTail,
   nativeID,
   uniformDetails = false,
-  showRosterNote = false,
+  rosterNote,
   showRule = true,
 }: {
   /**
@@ -853,8 +852,8 @@ export function ResultsHeader({
   nativeID?: string;
   /** Keep the noun and date in one 17px muted run, as used by Search Legislators. */
   uniformDetails?: boolean;
-  /** Show the static seat clarification beneath a complete current roster count. */
-  showRosterNote?: boolean;
+  /** Show the seat clarification beneath a complete current roster count. */
+  rosterNote?: string;
   /** Issue answers let the first card supply the next edge instead. */
   showRule?: boolean;
 }) {
@@ -897,7 +896,7 @@ export function ResultsHeader({
           )}
           {countTail}
         </View>
-        {showRosterNote ? <RosterCountNote /> : null}
+        {rosterNote ? <RosterCountNote note={rosterNote} /> : null}
       </View>
       {meta ? (
         <View style={[styles.resultsMetaRow, isMobile && styles.resultsMetaRowMobile]}>{meta}</View>
@@ -906,7 +905,7 @@ export function ResultsHeader({
   );
 }
 
-function RosterCountNote() {
+function RosterCountNote({ note }: { note: string }) {
   const [hovered, hover] = useHover();
   const sourceProps = isWeb
     ? {
@@ -928,7 +927,7 @@ function RosterCountNote() {
       >
         {LEGISLATOR_SEAT_SOURCE_TEXT}
       </Text>{' '}
-      {LEGISLATOR_ROSTER_NOTE_TEXT}
+      {note}
     </Text>
   );
 }

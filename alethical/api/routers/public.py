@@ -3198,6 +3198,7 @@ def legislator_detail(
             if end["date"] and date.fromisoformat(end["date"]) < today:
                 payload["last_service_end"] = end["date"]
                 payload["last_service_source"] = end["source"]
+                payload["last_service_photo_url"] = end["photo_url"]
     if "current_service" in include_set:
         payload["current_service"] = (
             current_service_payload(current_service).model_dump()
