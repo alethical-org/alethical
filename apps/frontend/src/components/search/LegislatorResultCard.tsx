@@ -13,6 +13,7 @@ import {
   legislatorPortraitImageProps,
   shouldShowLegislatorPortrait,
 } from '../../lib/legislatorSearch';
+import { rosterRole } from '../../lib/legislatorRosterViews';
 import { linkProps, routePath } from '../../navigation/links';
 import { prefersReducedMotion, theme as t } from '../../theme/tokens';
 
@@ -128,19 +129,6 @@ function initials(name: string): string {
 
 function chamberTitle(chamber: string): string {
   return chamber === 'Senate' ? 'State Senator' : 'State Representative';
-}
-
-/** What this person does, will do or did, in one line. */
-function rosterRole(
-  chamber: string,
-  standing: 'incoming' | 'past',
-  termEnd?: string,
-  laterService?: boolean,
-): string {
-  const title = chamberTitle(chamber);
-  if (standing === 'incoming') return `Incoming ${title}`;
-  if (!termEnd) return `Former ${title}`;
-  return laterService ? `${title}, term ended ${termEnd}` : `${title} until ${termEnd}`;
 }
 
 // Interim authored count: prefer an explicit prop; else parse the "N authored

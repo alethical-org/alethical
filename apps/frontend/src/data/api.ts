@@ -39,6 +39,7 @@ import {
 import { citationsForRenderedText, renderedTextVersion, type SourceBlock } from '../lib/billText';
 import type { SiteMetricEventName } from '../lib/traffic';
 import { contactEmail, rosterPhotoUrl, senateProfileUrl } from '../lib/legislatorContact';
+import type { SeatRecord } from '../lib/legislatorRosterViews';
 import { LEGISLATOR_ROSTER_LIMIT } from '../lib/directoryPagination';
 import { META_READ_PATH, policyAreasReadPath, SESSIONS_READ_PATH } from '../lib/searchPageReads';
 import { servedClaimAgeMs } from '../lib/currentClaimFreshness';
@@ -398,6 +399,8 @@ interface ApiLegislatorListItemPayload {
   last_service_end?: string | null;
   last_service_source?: string | null;
   last_service_photo_url?: string | null;
+  last_service?: SeatRecord['last_service'];
+  incoming_service?: SeatRecord['incoming_service'];
   current_service?: ApiCurrentServicePayload | null;
   committees?: ApiCommitteePayload[] | null;
   stats?: ApiLegislatorStatsPayload | null;
@@ -1443,6 +1446,8 @@ export function mapLegislator(
     search_names: payload.search_names,
     last_service_end: servesNow ? undefined : payload.last_service_end,
     last_service_source: servesNow ? undefined : payload.last_service_source,
+    last_service: servesNow ? undefined : payload.last_service,
+    incoming_service: servesNow ? undefined : payload.incoming_service,
     shortName: shortName(displayName),
     chamber,
     district,
@@ -1464,7 +1469,7 @@ export function mapLegislator(
     profileUrl: senateProfileUrl(service?.profile_url ?? undefined),
     photoUrl: servesNow
       ? (service?.photo_url ?? undefined)
-      : rosterPhotoUrl(payload.last_service_photo_url),
+      : rosterPhotoUrl(payload.incoming_service?.photo_url ?? payload.last_service_photo_url),
     committees,
     committeeAssignments,
     issueAreas: payload.issue_areas ?? undefined,

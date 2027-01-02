@@ -1,3 +1,4 @@
+import type { SeatRecord } from '../lib/legislatorRosterViews';
 import type {
   FilingSchedule,
   CommitteeMatchCheck,
@@ -356,6 +357,8 @@ export interface Legislator {
   chamber?: Chamber;
   last_service_end?: string | null;
   last_service_source?: string | null;
+  last_service?: SeatRecord['last_service'];
+  incoming_service?: SeatRecord['incoming_service'];
   /** Current district code. Undefined when there is no current service, where
    *  it used to be the literal word `Unknown` and drew as a district name. */
   district?: string;
