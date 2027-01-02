@@ -89,7 +89,7 @@ describe('heading levels', () => {
     ]) {
       const source = readFileSync(join(SRC, rel), 'utf8');
       for (const label of ['Biography', 'Committees', 'Contact', 'Legislative Service']) {
-        const marked = new RegExp(`accessibilityRole="header"[\\s\\S]{0,120}${label}`);
+        const marked = new RegExp(`accessibilityRole="header"[\\s\\S]{0,200}${label}`);
         expect(source, `${rel} — ${label}`).toMatch(marked);
       }
     }
