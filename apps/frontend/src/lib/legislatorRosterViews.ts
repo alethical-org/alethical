@@ -139,6 +139,7 @@ export function rosterRole(
 export interface SeatRecord {
   last_service_end?: string | null;
   last_service_source?: string | null;
+  last_service_photo_url?: string | null;
   last_service?: { chamber: string; district: string; party?: string | null } | null;
   incoming_service?: {
     chamber: string;

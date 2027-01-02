@@ -1,4 +1,11 @@
-import { PastTerm } from '../../components/legislator/PastTerm';
+import { StandingLine } from '../../components/legislator/StandingLine';
+import {
+  notHeldYetLine,
+  OFFICIAL_SERVICE_RECORD,
+  pastServiceLines,
+  seatStanding,
+  TAKING_OFFICE_HEADING,
+} from '../../lib/legislatorRosterViews';
 import { isNotFoundError } from '../../data/api';
 import { useEntityReturnPageNames } from '../../hooks/useEntityReturnPageNames';
 import { LegislatorPersonLink } from '../../components/candidates/LegislatorPersonLink';
@@ -163,6 +170,7 @@ export function LegislatorProfileWebScreen() {
           // honest served title instead of gaining `Minnesota Senate District
           // Unknown` (#2061). Built the same way as the served title.
           districtLine: currentDistrictLine(legislator),
+          incoming: Boolean(legislator.incoming_service),
         }).title
       : null,
   );
@@ -262,6 +270,8 @@ export function LegislatorProfileWebScreen() {
   const holdsSeat = servesNow(chamberWord);
   const displayName = legislatorDisplayName(legislator.name, chamberWord);
   const partyLabel = holdsSeat && legislator.party ? partyFull(legislator.party) : '';
+  // The last seat or the next one, each with its dates. Never a seat held now.
+  const seat = holdsSeat ? undefined : seatStanding(legislator);
   const districtLine = currentDistrictLine(legislator);
   // Share the readable slug URL (falls back to the UUID only for a row served
   // without a slug); the backend resolves either form.
@@ -269,6 +279,7 @@ export function LegislatorProfileWebScreen() {
   const shareContent = buildLegislatorShareContent({
     displayName,
     districtLine,
+    incoming: seat?.standing === 'incoming',
     moneyYear: activeTab === 'money' ? moneyYear : undefined,
     url: publicPageUrl(
       routePath.legislator(
@@ -288,21 +299,53 @@ export function LegislatorProfileWebScreen() {
     <Hero
       legislator={legislator}
       displayName={displayName}
-      districtLine={districtLine}
-      partyLabel={partyLabel}
+      districtLine={seat?.seat ?? districtLine}
+      partyLabel={seat?.party ?? partyLabel}
+      seat={seat}
       shareContent={shareContent}
       onAllLegislators={goToLegislatorList}
       isDesktop={isDesktop}
     />
   );
 
+  if (seat?.standing === 'incoming') {
+    return shell(
+      <View style={[styles.card, styles.takingOffice]}>
+        <Text accessibilityRole="header" aria-level={2} style={[styles.h2, styles.h3Spaced]}>
+          {TAKING_OFFICE_HEADING}
+        </Text>
+        <View style={styles.serviceStack}>
+          <Text style={[styles.serviceRow, styles.serviceLabel]}>{seat.starts}</Text>
+          <Text style={styles.serviceRow}>{notHeldYetLine(displayName)}</Text>
+          {seat.url ? (
+            <SourceLink
+              label="Official record"
+              href={seat.url}
+              onPress={() => openUrl(seat.url!)}
+            />
+          ) : null}
+        </View>
+      </View>,
+      hero,
+    );
+  }
+
   const bioText = legislator.bio ?? null;
+  const pastLines = pastServiceLines(seat, legislator.totalAuthoredBills);
   const committees = legislator.committeeAssignments ?? [];
   const service = legislator.legislativeService;
   const seeMoreUrl = chiefAuthorListUrl(legislator, memberBills.session);
   // The office blob can lead with a leadership title rather than an address line;
   // peel it off so it gets its own labeled row (never inlined into the address).
   const office = legislator.officeAddress ? splitOfficeAddress(legislator.officeAddress) : null;
+
+  const claimCard = (
+    <LegislatorClaimCard
+      holdsSeat={holdsSeat}
+      legislatorId={legislatorId}
+      titleName={displayName}
+    />
+  );
 
   const overview = (
     <View style={[styles.grid, isDesktop && styles.gridDesktop]}>
@@ -347,12 +390,9 @@ export function LegislatorProfileWebScreen() {
           onSettled={setOwnSettledFor}
         />
 
-        {/* Right after Positions and video, or after Committees when there are none. */}
-        <LegislatorClaimCard
-          holdsSeat={holdsSeat}
-          legislatorId={legislatorId}
-          titleName={displayName}
-        />
+        {/* Right after Positions and video, or after Committees when there are none.
+            Someone who has left is not greeted by an ad request: theirs comes last. */}
+        {holdsSeat ? claimCard : null}
 
         <View>
           <View style={styles.authoredHead}>
@@ -413,7 +453,7 @@ export function LegislatorProfileWebScreen() {
 
         <ProfilePolicyAdsSection kind="legislator" id={legislator.id} />
 
-        {holdsSeat ? <RoadmapZone legislatorName={displayName} vote={previewVote} /> : null}
+        {holdsSeat ? <RoadmapZone legislatorName={displayName} vote={previewVote} /> : claimCard}
       </View>
 
       {/* RIGHT COLUMN — contact / source of record */}
@@ -456,23 +496,35 @@ export function LegislatorProfileWebScreen() {
           </View>
         ) : null}
 
-        {service && service.lines.length > 0 ? (
+        {service?.lines.length || pastLines.length || seat?.url ? (
           <View style={styles.card}>
             <Text accessibilityRole="header" aria-level={2} style={[styles.h3, styles.h3Spaced]}>
               Legislative Service
             </Text>
             <View style={styles.serviceStack}>
-              {service.lines.map((line, index) => (
+              {service?.lines.map((line, index) => (
                 <Text key={`${line.label}-${index}`} style={styles.serviceRow}>
                   <Text style={styles.serviceLabel}>{line.label}: </Text>
                   {line.elected}
                 </Text>
               ))}
-              {service.term ? (
+              {service?.term ? (
                 <Text style={styles.serviceRow}>
                   <Text style={styles.serviceLabel}>Term: </Text>
                   {service.term}
                 </Text>
+              ) : null}
+              {pastLines.map((line, index) => (
+                <Text key={line} style={[styles.serviceRow, index === 0 && styles.serviceLabel]}>
+                  {line}
+                </Text>
+              ))}
+              {seat?.url ? (
+                <SourceLink
+                  label={OFFICIAL_SERVICE_RECORD}
+                  href={seat.url}
+                  onPress={() => openUrl(seat.url!)}
+                />
               ) : null}
             </View>
           </View>
@@ -549,6 +601,7 @@ function Hero({
   displayName,
   districtLine,
   partyLabel,
+  seat,
   shareContent,
   onAllLegislators,
   isDesktop,
@@ -557,6 +610,7 @@ function Hero({
   displayName: string;
   districtLine: string;
   partyLabel: string;
+  seat: ReturnType<typeof seatStanding>;
   shareContent: ReturnType<typeof buildLegislatorShareContent>;
   onAllLegislators: () => void;
   isDesktop: boolean;
@@ -581,7 +635,6 @@ function Hero({
             >
               {displayName}
             </Text>
-            <PastTerm member={legislator} style={styles.metaText} />
             {districtLine || partyLabel ? (
               <View style={styles.metaRow}>
                 {districtLine ? <Text style={styles.metaText}>{districtLine}</Text> : null}
@@ -595,6 +648,7 @@ function Hero({
                 ) : null}
               </View>
             ) : null}
+            {seat ? <StandingLine standing={seat.standing} role={seat.role} /> : null}
             <LegislatorPersonLink slug={legislator.slug ?? legislator.id} />
           </View>
         </View>
@@ -1470,6 +1524,7 @@ const styles = StyleSheet.create({
     fontWeight: t.fontWeights.bold,
     color: t.colors.brand.deep,
   },
+  takingOffice: { maxWidth: 760 },
   sessionPending: { height: 42 },
   sessionOption: { borderRadius: 10, paddingVertical: 12, paddingHorizontal: 14 },
   sessionOptionHover: { backgroundColor: t.colors.surfaces.s200 },

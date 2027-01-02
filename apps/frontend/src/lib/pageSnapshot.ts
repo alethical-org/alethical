@@ -874,6 +874,7 @@ export function legislatorPageSnapshot(
   legislator: LegislatorSnapshotSource,
   chiefAuthoredBills?: readonly BillDirectorySnapshotSource[] | null,
   confirmedCommittees: readonly ConfirmedCommitteeLink[] = [],
+  coAuthoredBills?: readonly BillDirectorySnapshotSource[] | null,
 ): PageSnapshot {
   const service = legislator.current_service ?? {};
   const chamber = currentChamber(service.chamber);
@@ -903,6 +904,7 @@ export function legislatorPageSnapshot(
     ...pastServiceLines(seat, legislator.stats?.total_bill_count),
   ];
   const chiefBillRecords = chiefAuthoredBills?.slice(0, 2).map(billDirectoryRecord) ?? [];
+  const coBillRecords = coAuthoredBills?.slice(0, 2).map(billDirectoryRecord) ?? [];
   // A confirmed committee is linked from the profile that names it, so the
   // committee's page is reachable from a page search engines already visit, and
   // a reader lands on the money without loading the tab first. Only a person's
@@ -930,7 +932,9 @@ export function legislatorPageSnapshot(
             items: chiefBillRecords,
           },
         ]
-      : []),
+      : coBillRecords.length > 0
+        ? [{ heading: 'Co-Authored Bills', items: coBillRecords }]
+        : []),
     ...committeeLinks,
     ...(biography ? [{ heading: 'Biography', body: [biography], bodyIsList: false }] : []),
     ...(serviceLines.length

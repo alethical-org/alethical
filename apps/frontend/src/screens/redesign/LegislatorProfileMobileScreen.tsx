@@ -1,4 +1,11 @@
-import { PastTerm } from '../../components/legislator/PastTerm';
+import { StandingLine } from '../../components/legislator/StandingLine';
+import {
+  notHeldYetLine,
+  OFFICIAL_SERVICE_RECORD,
+  pastServiceLines,
+  seatStanding,
+  TAKING_OFFICE_HEADING,
+} from '../../lib/legislatorRosterViews';
 import { isNotFoundError } from '../../data/api';
 import { useEntityReturnPageNames } from '../../hooks/useEntityReturnPageNames';
 import { useHistoryScrollRestoration } from '../../hooks/useHistoryScrollRestoration';
@@ -447,6 +454,7 @@ export function LegislatorProfileMobileScreen() {
           // honest served title instead of gaining `Minnesota Senate District
           // Unknown` (#2061). Built the same way as the served title.
           districtLine: currentDistrictLine(leg),
+          incoming: Boolean(leg.incoming_service),
         }).title
       : null,
   );
@@ -486,6 +494,7 @@ export function LegislatorProfileMobileScreen() {
     ? buildLegislatorShareContent({
         displayName: legislatorDisplayName(leg.name, leg.chamber),
         districtLine: currentDistrictLine(leg),
+        incoming: Boolean(leg.incoming_service),
         moneyYear: activeTab === 'money' ? moneyYear : undefined,
         url: publicPageUrl(
           routePath.legislator(
@@ -511,6 +520,20 @@ export function LegislatorProfileMobileScreen() {
   const allBills = memberBills.bills;
   const previewVote = votesQuery.data?.[0];
   const visibleBills = showAllBills ? allBills : allBills.slice(0, 2);
+  // The last seat or the next one, each with its dates. Never a seat held now.
+  const seat = leg && !servesNow(leg.chamber) ? seatStanding(leg) : undefined;
+  const pastLines = pastServiceLines(seat, leg?.totalAuthoredBills);
+  const districtLine = leg ? (seat?.seat ?? currentDistrictLine(leg)) : '';
+  const partyLabel =
+    seat?.party ?? (leg?.party && servesNow(leg.chamber) ? partyFull(leg.party) : '');
+  const claimCard = leg ? (
+    <LegislatorClaimCard
+      holdsSeat={servesNow(leg.chamber)}
+      legislatorId={legislatorId}
+      titleName={legislatorDisplayName(leg.name, leg.chamber)}
+      frame={sectionFrame}
+    />
+  ) : null;
   const hasRealBio = leg?.bio ?? null;
   const committees = leg?.committeeAssignments ?? [];
   const service = leg?.legislativeService;
@@ -593,7 +616,6 @@ export function LegislatorProfileMobileScreen() {
                     </Text>
                   </View>
                   <LegislatorPersonLink slug={leg.slug ?? leg.id} />
-                  <PastTerm member={leg} style={styles.metaText} />
 
                   <View style={styles.metaRow}>
                     {/* A record with no current service period says nothing about
@@ -601,13 +623,11 @@ export function LegislatorProfileMobileScreen() {
                         chamber, no district, no party. Same gate the first server
                         response uses (#2061). */}
                     <View style={styles.metaLeft}>
-                      {currentDistrictLine(leg) ? (
-                        <Text style={styles.metaText}>{currentDistrictLine(leg)}</Text>
-                      ) : null}
-                      {servesNow(leg.chamber) && leg.party ? (
+                      {districtLine ? <Text style={styles.metaText}>{districtLine}</Text> : null}
+                      {partyLabel ? (
                         <View style={styles.partyPill}>
                           <Text numberOfLines={1} style={styles.partyPillText}>
-                            {partyFull(leg.party)}
+                            {partyLabel}
                           </Text>
                         </View>
                       ) : null}
@@ -623,402 +643,476 @@ export function LegislatorProfileMobileScreen() {
                       <Text style={styles.shareBtnText}>Share</Text>
                     </Pressable>
                   </View>
+                  {seat ? <StandingLine standing={seat.standing} role={seat.role} phone /> : null}
                 </View>
               </View>
 
-              {/* TABS — Overview and Campaign money, each its own address (#1329) */}
-              <View style={styles.section}>
-                <View style={styles.column}>
-                  <LegislatorProfileTabs
-                    legislatorId={legislatorId}
-                    active={activeTab}
-                    year={String(moneyYear)}
-                    onSelect={selectTab}
-                  />
-                </View>
-              </View>
-
-              {activeTab === 'money' ? (
+              {seat?.standing === 'incoming' ? (
                 <View style={styles.section}>
-                  <View style={[styles.column, isTablet && styles.moneyTabletColumn]}>
-                    <CampaignMoneyTab
-                      legislatorName={legislatorDisplayName(leg.name, leg.chamber)}
-                      year={firstYear}
-                      allYears={moneyYear === 'all'}
-                      onSelectYear={selectMoneyYear}
-                      contributionDetails={route.params?.contributionDetails}
-                      onContributionDetailsChange={(value) =>
-                        navigation.setParams({ contributionDetails: value })
-                      }
-                      money={moneyQuery.data}
-                      isLoading={moneyQuery.isLoading}
-                      isError={moneyQuery.isError}
-                      moneyUpdatedAt={moneyQuery.dataUpdatedAt}
-                      refetchMoney={moneyQuery.refetch}
-                      isDesktop={false}
-                      legislatorId={legislatorId}
-                      onOpenSource={openExternal}
-                    />
+                  <View style={styles.column}>
+                    <View style={styles.card}>
+                      <Text accessibilityRole="header" aria-level={2} style={styles.cardTitle}>
+                        {TAKING_OFFICE_HEADING}
+                      </Text>
+                      <View style={styles.serviceList}>
+                        <Text style={[styles.serviceLine, styles.serviceLabel]}>{seat.starts}</Text>
+                        <Text style={styles.serviceLine}>{notHeldYetLine(leg.name)}</Text>
+                        {seat.url ? (
+                          <TextLink
+                            label="Official record"
+                            href={seat.url}
+                            onPress={() => openExternal(seat.url as string)}
+                            external
+                          />
+                        ) : null}
+                      </View>
+                    </View>
                   </View>
                 </View>
               ) : (
                 <>
-                  {/* BIOGRAPHY */}
-                  {hasRealBio ? (
-                    <View style={styles.section}>
-                      <View style={styles.column}>
-                        <View style={styles.card}>
-                          <Text accessibilityRole="header" aria-level={2} style={styles.cardTitle}>
-                            Biography
-                          </Text>
-                          <Text style={styles.bodyText}>{hasRealBio}</Text>
-                        </View>
-                      </View>
-                    </View>
-                  ) : null}
-
-                  {/* COMMITTEES */}
-                  {committees.length > 0 ? (
-                    <View style={styles.section}>
-                      <View style={styles.column}>
-                        <View style={styles.card}>
-                          <Text accessibilityRole="header" aria-level={2} style={styles.cardTitle}>
-                            Committees
-                          </Text>
-                          <View style={styles.committeeList}>
-                            {committees.map((c) => (
-                              <CommitteeRow key={c.name} name={c.name} role={c.role} />
-                            ))}
-                          </View>
-                        </View>
-                      </View>
-                    </View>
-                  ) : null}
-
-                  {/* LEGISLATIVE SERVICE (issue #486) — renders only with real data */}
-                  {service && service.lines.length > 0 ? (
-                    <View style={styles.section}>
-                      <View style={styles.column}>
-                        <View style={styles.card}>
-                          <Text accessibilityRole="header" aria-level={2} style={styles.cardTitle}>
-                            Legislative Service
-                          </Text>
-                          <View style={styles.serviceList}>
-                            {service.lines.map((line, index) => (
-                              <Text key={`${line.label}-${index}`} style={styles.serviceLine}>
-                                <Text style={styles.serviceLabel}>{line.label}: </Text>
-                                {line.elected}
-                              </Text>
-                            ))}
-                            {service.term ? (
-                              <Text style={styles.serviceLine}>
-                                <Text style={styles.serviceLabel}>Term: </Text>
-                                {service.term}
-                              </Text>
-                            ) : null}
-                          </View>
-                        </View>
-                      </View>
-                    </View>
-                  ) : null}
-
-                  {/* CONTACT */}
-                  {leg.officeAddress || leg.phone || leg.profileUrl ? (
-                    <View style={styles.section}>
-                      <View style={styles.column}>
-                        <View style={styles.card}>
-                          <Text accessibilityRole="header" aria-level={2} style={styles.cardTitle}>
-                            Contact
-                          </Text>
-                          <View style={styles.contactList}>
-                            {office?.leadership ? (
-                              <View>
-                                <Text style={styles.contactLabel}>LEADERSHIP</Text>
-                                <Text style={styles.contactValue}>{office.leadership}</Text>
-                              </View>
-                            ) : null}
-                            {office?.address ? (
-                              <View>
-                                <Text style={styles.contactLabel}>CAPITOL OFFICE</Text>
-                                <Text style={styles.contactValue}>{office.address}</Text>
-                              </View>
-                            ) : null}
-                            {leg.phone ? (
-                              <View>
-                                <Text style={styles.contactLabel}>PHONE</Text>
-                                <Text style={styles.contactValue}>{leg.phone}</Text>
-                              </View>
-                            ) : null}
-                            {leg.profileUrl ? (
-                              <TextLink
-                                label={`Official ${leg.chamber} profile`}
-                                href={leg.profileUrl}
-                                onPress={() => openExternal(leg.profileUrl as string)}
-                                external
-                              />
-                            ) : null}
-                          </View>
-                        </View>
-                      </View>
-                    </View>
-                  ) : null}
-
-                  <ProfileOwnSections
-                    frame={sectionFrame}
-                    profile={{
-                      kind: 'legislator',
-                      id: leg.id,
-                      titleName: legislatorTitleName(leg.name, leg.chamber),
-                      shortName: legislatorDisplayName(leg.name, leg.chamber),
-                    }}
-                    onSettled={setOwnSettledFor}
-                  />
-
-                  {/* Right after Positions and video, or after Contact when there are none. */}
-                  <LegislatorClaimCard
-                    holdsSeat={servesNow(leg.chamber)}
-                    legislatorId={legislatorId}
-                    titleName={legislatorDisplayName(leg.name, leg.chamber)}
-                    frame={sectionFrame}
-                  />
-
-                  {/* CHIEF-AUTHORED BILLS */}
+                  {/* TABS — Overview and Campaign money, each its own address (#1329) */}
                   <View style={styles.section}>
                     <View style={styles.column}>
-                      <Text accessibilityRole="header" aria-level={2} style={styles.sectionHeading}>
-                        {memberBills.coAuthored ? 'Co-Authored Bills' : 'Chief-Authored Bills'}
-                      </Text>
-                      {/* Which session answered is unknown until it does. */}
-                      {memberBills.isLoading ? (
-                        <View style={styles.sessionPending} />
-                      ) : !servesNow(leg.chamber) ? (
-                        <Text style={styles.sessionPlain}>{sessionLabel}</Text>
-                      ) : (
-                        <View style={styles.sessionFilterWrap}>
-                          <Pressable
-                            accessibilityRole="button"
-                            onPress={() => setSessionOpen((v) => !v)}
-                            {...sessionHover}
-                            style={[styles.sessionBtn, sessionHovered && styles.outlinedHover]}
-                          >
-                            <Text style={styles.sessionBtnText}>{sessionLabel}</Text>
-                            <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-                              <Path
-                                d="M6 9 L12 15 L18 9"
-                                stroke={t.colors.text.faint}
-                                strokeWidth={2.2}
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              />
-                            </Svg>
-                          </Pressable>
-                          {sessionOpen ? (
-                            <>
-                              <Pressable
-                                style={styles.popoverScrim}
-                                onPress={() => setSessionOpen(false)}
-                                accessibilityLabel="Close"
-                              />
-                              <View style={styles.popover} accessibilityRole="menu">
-                                {memberBills.sessions.map((session) => {
-                                  const selected = session.slug === memberBills.session?.slug;
-                                  return (
-                                    <Pressable
-                                      key={session.slug}
-                                      accessibilityRole="menuitem"
-                                      aria-current={selected ? 'true' : undefined}
-                                      onPress={() => {
-                                        setSessionOpen(false);
-                                        setShowAllBills(false);
-                                        memberBills.choose(session.slug);
-                                      }}
-                                      style={selected ? styles.popoverActive : styles.popoverPast}
-                                    >
-                                      <Text
-                                        style={
-                                          selected
-                                            ? styles.popoverActiveText
-                                            : styles.sessionBtnText
-                                        }
-                                      >
-                                        {formatLegislatureLabel(session)}
-                                      </Text>
-                                      {selected ? (
-                                        <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
-                                          <Path
-                                            d="M5 12.5 L10 17.5 L19 7"
-                                            stroke={t.colors.brand.graphics}
-                                            strokeWidth={2.4}
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                          />
-                                        </Svg>
-                                      ) : null}
-                                    </Pressable>
-                                  );
-                                })}
-                                {UNCOLLECTED_SESSIONS.map((s) => (
-                                  <View key={s.sessionNumber} style={styles.popoverPast}>
-                                    <Text style={styles.popoverPastText}>
-                                      {formatLegislatureLabel(s)}
-                                    </Text>
-                                    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-                                      <Path
-                                        d="M5 11 h14 v9 h-14 Z"
-                                        stroke={t.colors.text.faint}
-                                        strokeWidth={2}
-                                        strokeLinejoin="round"
-                                      />
-                                      <Path
-                                        d="M8 11 V8 a4 4 0 0 1 8 0 v3"
-                                        stroke={t.colors.text.faint}
-                                        strokeWidth={2}
-                                        strokeLinecap="round"
-                                      />
-                                    </Svg>
-                                  </View>
-                                ))}
-                                <Text style={styles.popoverNote}>
-                                  Past-session archives — including retired legislators — are on the
-                                  roadmap.
-                                </Text>
-                              </View>
-                            </>
-                          ) : null}
-                        </View>
-                      )}
-
-                      {memberBills.isLoading ? (
-                        <View style={styles.billsLoading}>
-                          <ActivityIndicator color={t.colors.brand.base} />
-                        </View>
-                      ) : memberBills.isError ? (
-                        <View style={styles.billsError}>
-                          <Text style={styles.emptyBills}>Couldn’t load bills</Text>
-                          <Pressable
-                            accessibilityRole="button"
-                            onPress={() => void memberBills.retry()}
-                            style={styles.sessionBtn}
-                          >
-                            <Text style={styles.sessionBtnText}>Try again</Text>
-                          </Pressable>
-                        </View>
-                      ) : allBills.length === 0 ? (
-                        <Text style={styles.emptyBills}>
-                          No chief-authored bills in the {sessionLabel} on record yet
-                        </Text>
-                      ) : (
-                        <View style={styles.billList}>
-                          {visibleBills.map((bill) => (
-                            <BillCardView
-                              key={bill.id}
-                              bill={bill}
-                              legislatorId={legislatorId}
-                              onOpen={() => navigation.navigate('BillDetail', { billId: bill.id })}
-                              onVotes={() =>
-                                navigation.navigate('BillDetail', { billId: bill.id, tab: 'votes' })
-                              }
-                              onOpenLegislator={(id) =>
-                                navigation.navigate('LegislatorProfile', { legislatorId: id })
-                              }
-                              tracked={isTracked(bill.id)}
-                              onToggleTrack={() => toggleTrack(bill.id, bill.identifier)}
-                            />
-                          ))}
-                          {allBills.length > 2 && !showAllBills ? (
-                            <Pressable
-                              accessibilityRole="button"
-                              onPress={() => setShowAllBills(true)}
-                              {...seeMoreHover}
-                              style={[styles.seeMore, seeMoreHovered && styles.outlinedHover]}
-                            >
-                              <Text style={styles.seeMoreText}>See more →</Text>
-                            </Pressable>
-                          ) : null}
-                        </View>
-                      )}
-                    </View>
-                  </View>
-
-                  {/* ASK ABOUT THIS LEGISLATOR */}
-                  <View style={styles.section}>
-                    <View style={styles.column}>
-                      <AskCard
-                        chips={buildAskChips(allBills)}
-                        onAsk={(q) => navigation.navigate('Ask', { q, legislatorId })}
+                      <LegislatorProfileTabs
+                        legislatorId={legislatorId}
+                        active={activeTab}
+                        year={String(moneyYear)}
+                        onSelect={selectTab}
                       />
                     </View>
                   </View>
 
-                  <ProfilePolicyAdsSection kind="legislator" id={leg.id} frame={sectionFrame} />
-
-                  {/* ON THE ROADMAP */}
-                  {servesNow(leg.chamber) ? (
+                  {activeTab === 'money' ? (
                     <View style={styles.section}>
-                      <View style={styles.column}>
-                        <View style={styles.roadmapZone}>
+                      <View style={[styles.column, isTablet && styles.moneyTabletColumn]}>
+                        <CampaignMoneyTab
+                          legislatorName={legislatorDisplayName(leg.name, leg.chamber)}
+                          year={firstYear}
+                          allYears={moneyYear === 'all'}
+                          onSelectYear={selectMoneyYear}
+                          contributionDetails={route.params?.contributionDetails}
+                          onContributionDetailsChange={(value) =>
+                            navigation.setParams({ contributionDetails: value })
+                          }
+                          money={moneyQuery.data}
+                          isLoading={moneyQuery.isLoading}
+                          isError={moneyQuery.isError}
+                          moneyUpdatedAt={moneyQuery.dataUpdatedAt}
+                          refetchMoney={moneyQuery.refetch}
+                          isDesktop={false}
+                          legislatorId={legislatorId}
+                          onOpenSource={openExternal}
+                        />
+                      </View>
+                    </View>
+                  ) : (
+                    <>
+                      {/* BIOGRAPHY */}
+                      {hasRealBio ? (
+                        <View style={styles.section}>
+                          <View style={styles.column}>
+                            <View style={styles.card}>
+                              <Text
+                                accessibilityRole="header"
+                                aria-level={2}
+                                style={styles.cardTitle}
+                              >
+                                Biography
+                              </Text>
+                              <Text style={styles.bodyText}>{hasRealBio}</Text>
+                            </View>
+                          </View>
+                        </View>
+                      ) : null}
+
+                      {/* COMMITTEES */}
+                      {committees.length > 0 ? (
+                        <View style={styles.section}>
+                          <View style={styles.column}>
+                            <View style={styles.card}>
+                              <Text
+                                accessibilityRole="header"
+                                aria-level={2}
+                                style={styles.cardTitle}
+                              >
+                                Committees
+                              </Text>
+                              <View style={styles.committeeList}>
+                                {committees.map((c) => (
+                                  <CommitteeRow key={c.name} name={c.name} role={c.role} />
+                                ))}
+                              </View>
+                            </View>
+                          </View>
+                        </View>
+                      ) : null}
+
+                      {/* LEGISLATIVE SERVICE (issue #486) — renders only with real data */}
+                      {service?.lines.length || pastLines.length || seat?.url ? (
+                        <View style={styles.section}>
+                          <View style={styles.column}>
+                            <View style={styles.card}>
+                              <Text
+                                accessibilityRole="header"
+                                aria-level={2}
+                                style={styles.cardTitle}
+                              >
+                                Legislative Service
+                              </Text>
+                              <View style={styles.serviceList}>
+                                {service?.lines.map((line, index) => (
+                                  <Text key={`${line.label}-${index}`} style={styles.serviceLine}>
+                                    <Text style={styles.serviceLabel}>{line.label}: </Text>
+                                    {line.elected}
+                                  </Text>
+                                ))}
+                                {service?.term ? (
+                                  <Text style={styles.serviceLine}>
+                                    <Text style={styles.serviceLabel}>Term: </Text>
+                                    {service.term}
+                                  </Text>
+                                ) : null}
+                                {pastLines.map((line, index) => (
+                                  <Text
+                                    key={line}
+                                    style={[styles.serviceLine, index === 0 && styles.serviceLabel]}
+                                  >
+                                    {line}
+                                  </Text>
+                                ))}
+                                {seat?.url ? (
+                                  <TextLink
+                                    label={OFFICIAL_SERVICE_RECORD}
+                                    href={seat.url}
+                                    onPress={() => openExternal(seat.url as string)}
+                                    external
+                                  />
+                                ) : null}
+                              </View>
+                            </View>
+                          </View>
+                        </View>
+                      ) : null}
+
+                      {/* CONTACT */}
+                      {leg.officeAddress || leg.phone || leg.profileUrl ? (
+                        <View style={styles.section}>
+                          <View style={styles.column}>
+                            <View style={styles.card}>
+                              <Text
+                                accessibilityRole="header"
+                                aria-level={2}
+                                style={styles.cardTitle}
+                              >
+                                Contact
+                              </Text>
+                              <View style={styles.contactList}>
+                                {office?.leadership ? (
+                                  <View>
+                                    <Text style={styles.contactLabel}>LEADERSHIP</Text>
+                                    <Text style={styles.contactValue}>{office.leadership}</Text>
+                                  </View>
+                                ) : null}
+                                {office?.address ? (
+                                  <View>
+                                    <Text style={styles.contactLabel}>CAPITOL OFFICE</Text>
+                                    <Text style={styles.contactValue}>{office.address}</Text>
+                                  </View>
+                                ) : null}
+                                {leg.phone ? (
+                                  <View>
+                                    <Text style={styles.contactLabel}>PHONE</Text>
+                                    <Text style={styles.contactValue}>{leg.phone}</Text>
+                                  </View>
+                                ) : null}
+                                {leg.profileUrl ? (
+                                  <TextLink
+                                    label={`Official ${leg.chamber} profile`}
+                                    href={leg.profileUrl}
+                                    onPress={() => openExternal(leg.profileUrl as string)}
+                                    external
+                                  />
+                                ) : null}
+                              </View>
+                            </View>
+                          </View>
+                        </View>
+                      ) : null}
+
+                      <ProfileOwnSections
+                        frame={sectionFrame}
+                        profile={{
+                          kind: 'legislator',
+                          id: leg.id,
+                          titleName: legislatorTitleName(leg.name, leg.chamber),
+                          shortName: legislatorDisplayName(leg.name, leg.chamber),
+                        }}
+                        onSettled={setOwnSettledFor}
+                      />
+
+                      {/* Right after Positions and video, or after Contact when there are none.
+                      Someone who has left is not greeted by an ad request: theirs comes last. */}
+                      {servesNow(leg.chamber) ? claimCard : null}
+
+                      {/* CHIEF-AUTHORED BILLS */}
+                      <View style={styles.section}>
+                        <View style={styles.column}>
                           <Text
                             accessibilityRole="header"
                             aria-level={2}
-                            style={styles.roadmapEyebrow}
+                            style={styles.sectionHeading}
                           >
-                            ON THE ROADMAP
+                            {memberBills.coAuthored ? 'Co-Authored Bills' : 'Chief-Authored Bills'}
                           </Text>
-                          <Text style={styles.roadmapSub}>Features we plan to build</Text>
-
-                          <View style={styles.roadmapCard}>
-                            <Text
-                              accessibilityRole="header"
-                              aria-level={3}
-                              style={styles.roadmapCardTitle}
-                            >
-                              Why the votes?
-                            </Text>
-                            <Text style={styles.roadmapCardBody}>
-                              Wonder why {leg.shortName} voted that way? Once claimed, a legislator
-                              will have the option to explain any vote they cast — right here, in
-                              their own words, alongside the record.
-                            </Text>
-                            {previewVote ? (
-                              <View style={styles.votePreview}>
-                                <View style={styles.votePreviewTopRow}>
-                                  <View style={styles.votePreviewCheck}>
-                                    <Text style={styles.votePreviewCheckText}>✓</Text>
+                          {/* Which session answered is unknown until it does. */}
+                          {memberBills.isLoading ? (
+                            <View style={styles.sessionPending} />
+                          ) : !servesNow(leg.chamber) ? (
+                            <Text style={styles.sessionPlain}>{sessionLabel}</Text>
+                          ) : (
+                            <View style={styles.sessionFilterWrap}>
+                              <Pressable
+                                accessibilityRole="button"
+                                onPress={() => setSessionOpen((v) => !v)}
+                                {...sessionHover}
+                                style={[styles.sessionBtn, sessionHovered && styles.outlinedHover]}
+                              >
+                                <Text style={styles.sessionBtnText}>{sessionLabel}</Text>
+                                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+                                  <Path
+                                    d="M6 9 L12 15 L18 9"
+                                    stroke={t.colors.text.faint}
+                                    strokeWidth={2.2}
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                  />
+                                </Svg>
+                              </Pressable>
+                              {sessionOpen ? (
+                                <>
+                                  <Pressable
+                                    style={styles.popoverScrim}
+                                    onPress={() => setSessionOpen(false)}
+                                    accessibilityLabel="Close"
+                                  />
+                                  <View style={styles.popover} accessibilityRole="menu">
+                                    {memberBills.sessions.map((session) => {
+                                      const selected = session.slug === memberBills.session?.slug;
+                                      return (
+                                        <Pressable
+                                          key={session.slug}
+                                          accessibilityRole="menuitem"
+                                          aria-current={selected ? 'true' : undefined}
+                                          onPress={() => {
+                                            setSessionOpen(false);
+                                            setShowAllBills(false);
+                                            memberBills.choose(session.slug);
+                                          }}
+                                          style={
+                                            selected ? styles.popoverActive : styles.popoverPast
+                                          }
+                                        >
+                                          <Text
+                                            style={
+                                              selected
+                                                ? styles.popoverActiveText
+                                                : styles.sessionBtnText
+                                            }
+                                          >
+                                            {formatLegislatureLabel(session)}
+                                          </Text>
+                                          {selected ? (
+                                            <Svg
+                                              width={16}
+                                              height={16}
+                                              viewBox="0 0 24 24"
+                                              fill="none"
+                                            >
+                                              <Path
+                                                d="M5 12.5 L10 17.5 L19 7"
+                                                stroke={t.colors.brand.graphics}
+                                                strokeWidth={2.4}
+                                                strokeLinecap="round"
+                                                strokeLinejoin="round"
+                                              />
+                                            </Svg>
+                                          ) : null}
+                                        </Pressable>
+                                      );
+                                    })}
+                                    {UNCOLLECTED_SESSIONS.map((s) => (
+                                      <View key={s.sessionNumber} style={styles.popoverPast}>
+                                        <Text style={styles.popoverPastText}>
+                                          {formatLegislatureLabel(s)}
+                                        </Text>
+                                        <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+                                          <Path
+                                            d="M5 11 h14 v9 h-14 Z"
+                                            stroke={t.colors.text.faint}
+                                            strokeWidth={2}
+                                            strokeLinejoin="round"
+                                          />
+                                          <Path
+                                            d="M8 11 V8 a4 4 0 0 1 8 0 v3"
+                                            stroke={t.colors.text.faint}
+                                            strokeWidth={2}
+                                            strokeLinecap="round"
+                                          />
+                                        </Svg>
+                                      </View>
+                                    ))}
+                                    <Text style={styles.popoverNote}>
+                                      Past-session archives — including retired legislators — are on
+                                      the roadmap.
+                                    </Text>
                                   </View>
-                                  <Text style={styles.votePreviewVoted}>
-                                    {legislatorVoteLabel(previewVote.vote)}
-                                  </Text>
-                                  <Text style={styles.votePreviewCode}>{previewVote.billCode}</Text>
-                                  <Text style={styles.votePreviewMeta}>
-                                    {formatMonoDate(previewVote.date)} ·{' '}
-                                    {previewVote.chamber.toUpperCase()}
-                                  </Text>
-                                </View>
-                                <View style={styles.votePreviewLines}>
-                                  <View style={[styles.votePreviewLine, { width: '100%' }]} />
-                                  <View style={[styles.votePreviewLine, { width: '72%' }]} />
-                                </View>
-                                <Text style={styles.votePreviewLabel}>
-                                  LEGISLATOR’S EXPLANATION
-                                </Text>
-                              </View>
-                            ) : null}
-                          </View>
+                                </>
+                              ) : null}
+                            </View>
+                          )}
 
-                          <View style={styles.roadmapCard}>
-                            <Text
-                              accessibilityRole="header"
-                              aria-level={3}
-                              style={styles.roadmapCardTitle}
-                            >
-                              {CLAIMED_PROFILES_TITLE}
+                          {memberBills.isLoading ? (
+                            <View style={styles.billsLoading}>
+                              <ActivityIndicator color={t.colors.brand.base} />
+                            </View>
+                          ) : memberBills.isError ? (
+                            <View style={styles.billsError}>
+                              <Text style={styles.emptyBills}>Couldn’t load bills</Text>
+                              <Pressable
+                                accessibilityRole="button"
+                                onPress={() => void memberBills.retry()}
+                                style={styles.sessionBtn}
+                              >
+                                <Text style={styles.sessionBtnText}>Try again</Text>
+                              </Pressable>
+                            </View>
+                          ) : allBills.length === 0 ? (
+                            <Text style={styles.emptyBills}>
+                              No chief-authored bills in the {sessionLabel} on record yet
                             </Text>
-                            <Text style={styles.roadmapCardBody}>{CLAIMED_PROFILES_BODY}</Text>
-                          </View>
+                          ) : (
+                            <View style={styles.billList}>
+                              {visibleBills.map((bill) => (
+                                <BillCardView
+                                  key={bill.id}
+                                  bill={bill}
+                                  legislatorId={legislatorId}
+                                  onOpen={() =>
+                                    navigation.navigate('BillDetail', { billId: bill.id })
+                                  }
+                                  onVotes={() =>
+                                    navigation.navigate('BillDetail', {
+                                      billId: bill.id,
+                                      tab: 'votes',
+                                    })
+                                  }
+                                  onOpenLegislator={(id) =>
+                                    navigation.navigate('LegislatorProfile', { legislatorId: id })
+                                  }
+                                  tracked={isTracked(bill.id)}
+                                  onToggleTrack={() => toggleTrack(bill.id, bill.identifier)}
+                                />
+                              ))}
+                              {allBills.length > 2 && !showAllBills ? (
+                                <Pressable
+                                  accessibilityRole="button"
+                                  onPress={() => setShowAllBills(true)}
+                                  {...seeMoreHover}
+                                  style={[styles.seeMore, seeMoreHovered && styles.outlinedHover]}
+                                >
+                                  <Text style={styles.seeMoreText}>See more →</Text>
+                                </Pressable>
+                              ) : null}
+                            </View>
+                          )}
                         </View>
                       </View>
-                    </View>
-                  ) : null}
+
+                      {/* ASK ABOUT THIS LEGISLATOR */}
+                      <View style={styles.section}>
+                        <View style={styles.column}>
+                          <AskCard
+                            chips={buildAskChips(allBills)}
+                            onAsk={(q) => navigation.navigate('Ask', { q, legislatorId })}
+                          />
+                        </View>
+                      </View>
+
+                      <ProfilePolicyAdsSection kind="legislator" id={leg.id} frame={sectionFrame} />
+                      {servesNow(leg.chamber) ? null : claimCard}
+
+                      {/* ON THE ROADMAP */}
+                      {servesNow(leg.chamber) ? (
+                        <View style={styles.section}>
+                          <View style={styles.column}>
+                            <View style={styles.roadmapZone}>
+                              <Text
+                                accessibilityRole="header"
+                                aria-level={2}
+                                style={styles.roadmapEyebrow}
+                              >
+                                ON THE ROADMAP
+                              </Text>
+                              <Text style={styles.roadmapSub}>Features we plan to build</Text>
+
+                              <View style={styles.roadmapCard}>
+                                <Text
+                                  accessibilityRole="header"
+                                  aria-level={3}
+                                  style={styles.roadmapCardTitle}
+                                >
+                                  Why the votes?
+                                </Text>
+                                <Text style={styles.roadmapCardBody}>
+                                  Wonder why {leg.shortName} voted that way? Once claimed, a
+                                  legislator will have the option to explain any vote they cast —
+                                  right here, in their own words, alongside the record.
+                                </Text>
+                                {previewVote ? (
+                                  <View style={styles.votePreview}>
+                                    <View style={styles.votePreviewTopRow}>
+                                      <View style={styles.votePreviewCheck}>
+                                        <Text style={styles.votePreviewCheckText}>✓</Text>
+                                      </View>
+                                      <Text style={styles.votePreviewVoted}>
+                                        {legislatorVoteLabel(previewVote.vote)}
+                                      </Text>
+                                      <Text style={styles.votePreviewCode}>
+                                        {previewVote.billCode}
+                                      </Text>
+                                      <Text style={styles.votePreviewMeta}>
+                                        {formatMonoDate(previewVote.date)} ·{' '}
+                                        {previewVote.chamber.toUpperCase()}
+                                      </Text>
+                                    </View>
+                                    <View style={styles.votePreviewLines}>
+                                      <View style={[styles.votePreviewLine, { width: '100%' }]} />
+                                      <View style={[styles.votePreviewLine, { width: '72%' }]} />
+                                    </View>
+                                    <Text style={styles.votePreviewLabel}>
+                                      LEGISLATOR’S EXPLANATION
+                                    </Text>
+                                  </View>
+                                ) : null}
+                              </View>
+
+                              <View style={styles.roadmapCard}>
+                                <Text
+                                  accessibilityRole="header"
+                                  aria-level={3}
+                                  style={styles.roadmapCardTitle}
+                                >
+                                  {CLAIMED_PROFILES_TITLE}
+                                </Text>
+                                <Text style={styles.roadmapCardBody}>{CLAIMED_PROFILES_BODY}</Text>
+                              </View>
+                            </View>
+                          </View>
+                        </View>
+                      ) : null}
+                    </>
+                  )}
                 </>
               )}
             </>

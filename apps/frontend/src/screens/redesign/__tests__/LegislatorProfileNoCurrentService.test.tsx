@@ -315,6 +315,70 @@ describe('the loaded profile of a member with no current service period', () => 
   });
 });
 
+describe('the page of a member who left, and of one not yet seated', () => {
+  const PAST = {
+    ...FORMER,
+    service_history: null,
+    committees: null,
+    last_service_end: '2026-06-21',
+    last_service_source: 'https://www.lrl.mn.gov/legdb/fulldetail?id=12266',
+    last_service: { chamber: 'house', district: '21A', party: 'R' },
+  };
+  const NEW = {
+    id: 'aaron-klemz',
+    slug: 'aaron-klemz',
+    full_name: 'Aaron Klemz',
+    incoming_service: {
+      chamber: 'house',
+      district: '39A',
+      party: 'DFL',
+      term_start: '2027-01-04',
+      record_url: 'https://www.lrl.mn.gov/legdb/fulldetail?id=15676',
+    },
+  };
+
+  it.each(SCREENS)('names the past seat and puts the ad request last on %s', async (_n, Screen) => {
+    serve(PAST);
+    const page = openProfile(Screen, PAST.slug);
+    await settle();
+    const words = page.words();
+    for (const text of [
+      'House District 21A',
+      'Republican',
+      'State Representative until June 21, 2026',
+      'State Representative, House District 21A',
+      'Until June 21, 2026',
+      '41 bills authored or co-authored across available sessions',
+      'Official service record',
+    ])
+      expect(words).toContain(text);
+    // "Contact" alone is also the page footer's own link, so the card's label is checked.
+    expect(words).not.toMatch(/Rep\. Joe|CAPITOL OFFICE|Committees|claim or update/);
+    expect(words.indexOf('Request a paid ad')).toBeGreaterThan(words.indexOf('Authored Bills'));
+    expect(document.title).toBe('Joe Schomacker | Alethical');
+  });
+
+  it.each(SCREENS)('gives a new member 1 card and no tabs on %s', async (_n, Screen) => {
+    serve(NEW);
+    const page = openProfile(Screen, NEW.slug);
+    await settle();
+    const words = page.words();
+    for (const text of [
+      'Aaron Klemz',
+      'House District 39A',
+      'Democratic-Farmer-Labor',
+      'Incoming State Representative',
+      'Scheduled to take office January 4, 2027',
+      'We don’t have bills, committees or office contact details for Aaron Klemz yet',
+      'Official record',
+    ])
+      expect(words).toContain(text);
+    expect(words).not.toMatch(
+      /Rep\. Aaron|Campaign money|Authored Bills|paid ad|Ask about|0 bills/,
+    );
+  });
+});
+
 describe('the loaded profile of a sitting member', () => {
   it.each(SCREENS)(
     'keeps Campaign money in the tab bar without repeating a Campaign money card on %s',
