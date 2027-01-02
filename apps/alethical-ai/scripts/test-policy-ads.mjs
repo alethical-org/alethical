@@ -349,6 +349,11 @@ test('A profile request never silently drops a bill with no citable sections', a
   await page.getByRole('radio', { name: /candidate or legislator profile/ }).check();
   await page.getByPlaceholder('Search by name').fill('Sam');
   await page.getByRole('button', { name: /Sam Example/ }).click();
+  // Choosing a profile moves focus to it on the next frame. Filling the bill
+  // field before then can send the text to the wrong box.
+  await expect(
+    page.getByRole('textbox', { name: 'Candidate or legislator profile', exact: true }),
+  ).toBeFocused();
   await page.getByPlaceholder('Search by bill number or title').fill('5162');
   await page.getByRole('button', { name: /HF 5162/ }).click();
   const retry = page.getByRole('button', { name: 'Try again' });
