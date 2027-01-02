@@ -398,6 +398,7 @@ export function LegislatorProfileMobileScreen() {
   // and video, above the bills list, are drawn; restoring first lands a returning
   // reader as far below their bill as those sections are tall. A first visit has no
   // saved position and never waits, and a reader who scrolls first keeps their place.
+  const [failedPhoto, setFailedPhoto] = useState<string>();
   const [ownSettledFor, setOwnSettledFor] = useState<string | null>(null);
   const overviewTab = params.tab !== 'money';
   const scrollRestoration = useHistoryScrollRestoration(
@@ -588,7 +589,7 @@ export function LegislatorProfileMobileScreen() {
                 onPress={goToLegislatorList}
                 mobile
               />
-              <PageContextLabel>Legislator profile</PageContextLabel>
+              <PageContextLabel style={styles.eyebrow}>Legislator profile</PageContextLabel>
               <ProfileLoadError onRetry={() => void legQuery.refetch()} />
             </View>
           ) : (
@@ -605,10 +606,11 @@ export function LegislatorProfileMobileScreen() {
                   <PageContextLabel style={styles.eyebrow}>Legislator profile</PageContextLabel>
                   <View testID="profile-hero-row" style={styles.heroIdentity}>
                     <View style={styles.portrait}>
-                      {leg.photoUrl ? (
+                      {leg.photoUrl && leg.photoUrl !== failedPhoto ? (
                         <Image
                           source={{ uri: leg.photoUrl }}
                           accessibilityLabel={leg.name}
+                          onError={() => setFailedPhoto(leg.photoUrl)}
                           style={styles.portraitImg}
                           // Fit-inside, never fill — see LEGISLATOR_PORTRAIT_HEIGHT
                           // in lib/legislatorSearch.ts for why (#1334).
@@ -625,10 +627,8 @@ export function LegislatorProfileMobileScreen() {
                   <LegislatorPersonLink slug={leg.slug ?? leg.id} />
 
                   <View style={styles.metaRow}>
-                    {/* A record with no current service period says nothing about
-                        what this person does now, so neither does this row: no
-                        chamber, no district, no party. Same gate the first server
-                        response uses (#2061). */}
+                    {/* The seat held now, the one being taken or the last one held; the line
+                        below says which. A record naming none shows none (#2061). */}
                     <View style={styles.metaLeft}>
                       {districtLine ? <Text style={styles.metaText}>{districtLine}</Text> : null}
                       {partyLabel ? (
@@ -1191,6 +1191,8 @@ const styles = StyleSheet.create({
   },
   heroName: {
     flex: 1,
+    // A surname longer than the line breaks instead of running off the phone.
+    minWidth: 0,
     fontFamily: t.typography.title,
     fontSize: 32,
     lineHeight: 34,

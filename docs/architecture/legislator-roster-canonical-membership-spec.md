@@ -148,8 +148,10 @@ usual checks. Neither a vacancy nor a successor is inferred. After the switch, b
 directories say when no member is confirmed for 51A until a seated member is on file.
 
 Alethical.com uses the same photo cards for Current, Incoming and Past. A returning
-member with a unique official ID match links to the existing profile. Other incoming
-members link to the Library until they have current profiles. Past members use the
+member with a unique official ID match links to the existing profile. A new member
+links to their own page at the address their current profile will use, built from the
+same dated preview. A member the records cannot match to exactly 1 person links to
+the Library. Past members use the
 photo and party from the last dated service period. An unavailable image uses the
 same fallback as Current. Both lists carry the same authored and co-authored bill
 count as Current, or none when no profile is held. The server filters Past by

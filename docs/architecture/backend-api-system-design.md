@@ -883,6 +883,11 @@ Optional includes:
 
 - `include=current_service,committees,stats`
 
+Someone who has left office carries `last_service` (chamber, district and party of their
+last dated term). An elected member with no legislator record yet answers at the same
+address from the dated roster preview, with `incoming_service` and no counts, until their
+own record exists.
+
 #### `GET /api/v1/legislators/{legislator_id}/bills`
 
 Purpose:
@@ -891,7 +896,8 @@ Purpose:
 
 Filters:
 
-- `session` — defaults to the current legislative session
+- `session` — defaults to the newest regular session in which this member has a bill for the
+  role asked, and `links.session` names the session returned
 - `role=chief_author|co_author|sponsor` — omit for all sponsorship roles
 - `limit`
 - `offset` — real, and undocumented here until the Aug 3 2026 audit.
