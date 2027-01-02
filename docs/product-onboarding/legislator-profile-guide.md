@@ -127,13 +127,23 @@ the **Request to claim or update** card, described in
 
 The **Legislators** row in the top bar opens the directory at `/legislators`: every member of
 the selected session, as cards, with a name or district search box and filters for chamber, party, and
-session. On Current, Incoming and Past, 1A and 01A match the same seat and exclude 11A.
+session. **Current**, **Incoming** and **Past** sit under the page title and choose which
+list the search, filters and count act on. All 3 lists use the same card, sort by the name
+as shown, and share the chamber and party filters, which carry over with the search text
+when a reader changes lists. The session filter and **Find your legislator by address**
+belong to Current only. On every list, 1A and 01A match the same seat and exclude 11A.
 Each card carries the member's name, a neutral party chip spelling the party out in
 full ("Democratic-Farmer-Labor", "Republican", "Independent"; never a partisan colour,
 `.claude/rules/grounded-answers.md` rule 3), the chamber and district ("Senate · District 12"),
 a title derived from the chamber alone ("State Senator" or "State Representative"), up to 2
 committee chips with a "+N" for the rest, and one activity line: "N bills authored or
 co-authored across available sessions". The whole card is the link to the profile.
+An Incoming card says "Incoming State Senator" beside a hollow ring, and a Past card says
+"State Senator until July 21, 2025" beside a gray dot, because green means serving now.
+When a district search matches an earlier term of someone who served again, the card says
+"State Representative, term ended June 1, 2025" instead.
+Neither shows committees: the next term's are not assigned yet, and none are held for past
+members. A new member with no profile here reads "No bills in our records yet", never 0.
 
 What a card deliberately does not carry: a **Follow** button, because following a legislator
 depends on notifications that are not built ([#151](https://github.com/alethical-org/alethical/issues/151),
@@ -144,8 +154,8 @@ it is not computed. Only what the record holds is drawn (`.claude/rules/grounded
 rule 2).
 
 If the member list itself cannot be read, the directory keeps its heading, its name or district search
-box and its filters, and one line replaces the cards: "We couldn't load legislators right
-now. Please try again in a moment." The message sits where the first card would have been
+box and its filters, and one line replaces the cards: "Couldn’t load legislators", with
+**Try again**. The message sits where the first card would have been
 and the page keeps the height it had a moment earlier, so nothing below it jumps up the
 screen ([#2011](https://github.com/alethical-org/alethical/issues/2011)).
 
@@ -164,14 +174,15 @@ current service. Search by name or district. On Alethical.com, Current, Incoming
 and Past use the same photo cards. Incoming cards open an existing profile when
 the state record identifies exactly 1 person. Otherwise they open the Legislative
 Reference Library record. Alethical.AI links incoming names to the Library.
-Switching rosters keeps the name or district you typed.
+Switching lists keeps the name or district you typed and, on Alethical.com, the chamber
+and party you chose.
 Incoming search saves the address as you type so Back works even if you open the
 state record immediately. Returning to the tab or reconnecting rechecks the profile
 and roster after 5 minutes. A failed profile read withholds office details until a
 successful read. There is no separate on-screen countdown. The verification hold
 also applies on direct profile visits during the change of Legislature.
-The list gives its source date. A scheduled start
+The list gives its source and the date it was checked. A scheduled start
 does not confirm someone took office. Once the new membership is verified,
-look under **Current Legislators** for the full profiles. A seat with no
+look under **Current** (**Current Legislators** on Alethical.AI) for the full profiles. A seat with no
 confirmed member on file does not establish a vacancy. **Past Legislators** keeps earlier profiles
 and service already on file. It does not cover all of Minnesota history.

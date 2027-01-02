@@ -211,7 +211,9 @@ export function SearchHero({
   onQueryChange,
   onClear,
   onSubmit,
+  maxLength,
   variant,
+  switcher,
   helper,
   filters,
 }: {
@@ -222,7 +224,11 @@ export function SearchHero({
   /** Optional immediate clear handler for a screen that owns URL search state. */
   onClear?: () => void;
   onSubmit: () => void;
+  maxLength?: number;
   variant: 'bills' | 'legislators';
+  /** Which list the search, filters and count below it act on. Sits above all of
+      them, so choosing another list never moves the choices themselves. */
+  switcher?: ReactNode;
   /** Optional helper line below the field (e.g. bills' "match every word" hint). */
   helper?: ReactNode;
   filters: ReactNode;
@@ -245,6 +251,8 @@ export function SearchHero({
           {title}
         </Text>
       </View>
+
+      {switcher}
 
       {/* SEARCH BAR — purple focus ring via fieldFocus. */}
       <View style={[styles.searchBarWrap, isMobile && styles.searchBarWrapMobile]}>
@@ -281,6 +289,7 @@ export function SearchHero({
               onFocus={focusProps.onFocus}
               onBlur={focusProps.onBlur}
               onSubmitEditing={onSubmit}
+              maxLength={maxLength}
               returnKeyType="search"
               placeholder={placeholder}
               accessibilityLabel={placeholder}
@@ -619,6 +628,10 @@ export function FilterDropdown({
               disabled={option.disabled}
               onSelect={() => {
                 setOpen(false);
+                // The chosen row leaves with the menu, so hand focus back to its button.
+                (wrapRef.current as unknown as HTMLElement | null)
+                  ?.querySelector?.<HTMLElement>('[aria-expanded]')
+                  ?.focus({ preventScroll: true });
                 onSelect(option.value);
               }}
             />
@@ -824,6 +837,7 @@ export function ResultsHeader({
   countTail,
   nativeID,
   uniformDetails = false,
+  detail,
   rosterNote,
   showRule = true,
 }: {
@@ -852,8 +866,10 @@ export function ResultsHeader({
   nativeID?: string;
   /** Keep the noun and date in one 17px muted run, as used by Search Legislators. */
   uniformDetails?: boolean;
-  /** Show the seat clarification beneath a complete current roster count. */
-  rosterNote?: string;
+  /** Plain words that finish the count line, where a list has no "as of" date. */
+  detail?: string;
+  /** Short lines beneath a roster count, each with its own source link. */
+  rosterNote?: RosterNoteLine[];
   /** Issue answers let the first card supply the next edge instead. */
   showRule?: boolean;
 }) {
@@ -873,14 +889,20 @@ export function ResultsHeader({
       ]}
     >
       <View style={[styles.resultsHeaderMain, isMobile && styles.resultsHeaderMainMobile]}>
-        <View style={[styles.resultsCountRow, isMobile && styles.resultsCountRowMobile]}>
+        <View
+          style={[
+            styles.resultsCountRow,
+            isMobile && styles.resultsCountRowMobile,
+            detail ? styles.resultsCountRowSentence : null,
+          ]}
+        >
           <Text style={[styles.resultsCount, isMobile && styles.resultsCountMobile]}>{figure}</Text>
           {/* The date is nested INSIDE the unit-noun span, one word space apart. A
               third flex child would inherit the row's gap and read as a double
               space; a middot or any other separator glyph is wrong here. */}
           {unit === null ? null : uniformDetails ? (
-            <Text style={styles.resultsNoun}>
-              {asOf ? `${unit} ${asOf}` : unit}
+            <Text style={[styles.resultsNoun, detail ? styles.resultsNounSentence : null]}>
+              {[unit, asOf, detail].filter(Boolean).join(' ')}
               {countSuffix ? <Text style={styles.resultsAsOf}>{` ${countSuffix}`}</Text> : null}
             </Text>
           ) : (
@@ -896,7 +918,9 @@ export function ResultsHeader({
           )}
           {countTail}
         </View>
-        {rosterNote ? <RosterCountNote note={rosterNote} /> : null}
+        {rosterNote?.map((line) => (
+          <RosterCountNote key={line.linkText ?? line.text} {...line} />
+        ))}
       </View>
       {meta ? (
         <View style={[styles.resultsMetaRow, isMobile && styles.resultsMetaRowMobile]}>{meta}</View>
@@ -905,29 +929,33 @@ export function ResultsHeader({
   );
 }
 
-function RosterCountNote({ note }: { note: string }) {
+export type RosterNoteLine = { text?: string; linkText?: string; href?: string };
+
+function RosterCountNote({ text, linkText, href }: RosterNoteLine) {
   const [hovered, hover] = useHover();
   const sourceProps = isWeb
     ? {
         accessibilityRole: 'link' as const,
-        href: LEGISLATOR_SEAT_SOURCE_URL,
+        href,
         hrefAttrs: { target: '_blank' as const, rel: 'noopener' },
       }
     : {
         accessibilityRole: 'link' as const,
-        onPress: () => void Linking.openURL(LEGISLATOR_SEAT_SOURCE_URL),
+        onPress: () => void (href && Linking.openURL(href)),
       };
 
   return (
     <Text style={styles.rosterCountNote}>
-      <Text
-        {...sourceProps}
-        {...hover}
-        style={[styles.rosterCountNoteLink, hovered && styles.rosterCountNoteLinkHover]}
-      >
-        {LEGISLATOR_SEAT_SOURCE_TEXT}
-      </Text>{' '}
-      {note}
+      {linkText && href ? (
+        <Text
+          {...sourceProps}
+          {...hover}
+          style={[styles.rosterCountNoteLink, hovered && styles.rosterCountNoteLinkHover]}
+        >
+          {linkText}
+        </Text>
+      ) : null}
+      {text}
     </Text>
   );
 }
@@ -1304,7 +1332,7 @@ export function NoResults({
     body = 'New bills show here as soon as we collect them';
   } else if (variant === 'legislators') {
     heading = legislatorState?.heading ?? 'No legislators match these filters';
-    body = legislatorState?.body ?? 'Remove a filter or clear them all.';
+    body = legislatorState?.body ?? 'Remove a filter or clear them all';
   } else if (onlyFilterIsQuery) {
     // Curly quotes, matching the keyword chip's own label.
     heading = `No bills match “${query}”`;
@@ -1724,7 +1752,8 @@ const styles = StyleSheet.create({
   },
   segmentTextActive: { color: t.colors.white, fontWeight: t.fontWeights.bold },
   segmentCount: {
-    fontFamily: t.typography.mono,
+    fontFamily: t.typography.body,
+    fontVariant: ['tabular-nums'],
     fontSize: 12,
     fontWeight: t.fontWeights.semibold,
     color: '#6f756f',
@@ -1916,6 +1945,9 @@ const styles = StyleSheet.create({
   // own line instead of truncating it.
   resultsCountRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' },
   resultsCountRowMobile: { gap: 8 },
+  // A longer line wraps beside its number instead of dropping below it.
+  resultsCountRowSentence: { flexWrap: 'nowrap' },
+  resultsNounSentence: { flexShrink: 1, lineHeight: 23 },
   resultsCount: {
     fontFamily: t.typography.title,
     fontSize: 26,

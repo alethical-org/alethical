@@ -18,6 +18,8 @@ export interface IncomingLegislator {
   photo_url?: string | null;
   profile_slug?: string | null;
   search_names?: string[];
+  /** `null` when no profile is held, which is not a count of zero. */
+  bill_count?: number | null;
 }
 
 export interface IncomingLegislatorRoster {
@@ -30,6 +32,11 @@ export interface IncomingLegislatorRoster {
   departure?: Pick<IncomingLegislator, 'member_id' | 'name' | 'chamber' | 'district_code'> & {
     effective_on: string;
   };
+}
+
+/** A whole count, or none: older servers omit it, and no profile sends null. */
+export function countOrAbsent(value: unknown) {
+  return value == null || (Number.isSafeInteger(value) && (value as number) >= 0);
 }
 
 // Only an explicit null means the new roster has been promoted. Never
@@ -64,6 +71,7 @@ export function readableIncomingRoster(roster: IncomingLegislatorRoster | null):
             member.profile_slug,
           ))) ||
       (member.party != null && typeof member.party !== 'string') ||
+      !countOrAbsent(member.bill_count) ||
       (member.chamber !== 'house' && member.chamber !== 'senate') ||
       typeof member.district_code !== 'string'
     )
@@ -129,6 +137,6 @@ export function incomingDeparture(roster: IncomingLegislatorRoster) {
     return null;
   return {
     href: `https://www.lrl.mn.gov/legdb/fulldetail?id=${row.member_id}`,
-    text: `${rosterSeat(row.chamber, row.district_code)} · ${row.name}’s resignation takes effect ${rosterDate(row.effective_on)}`,
+    text: `${rosterSeat(row.chamber, row.district_code)}: ${row.name}’s resignation takes effect ${rosterDate(row.effective_on)}`,
   };
 }

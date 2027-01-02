@@ -43,7 +43,7 @@ describe('Search Legislators presentation', () => {
       { query: '', chamber: 'House', party: 'All', hasSessionData: true } as const,
       {
         heading: 'No legislators match these filters',
-        body: 'Remove a filter or clear them all.',
+        body: 'Remove a filter or clear them all',
         action: 'Clear filters',
       },
     ],

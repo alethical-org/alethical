@@ -330,6 +330,7 @@ it('shows incoming seat and portrait without claiming current service or inventi
         district_code: '01A',
         record_url: record,
         photo_url: portrait,
+        bill_count: null,
       },
       {
         member_id: '12346',
@@ -338,6 +339,7 @@ it('shows incoming seat and portrait without claiming current service or inventi
         district_code: '02',
         record_url: source + 'fulldetail?id=12346',
         profile_slug: 'returning-member',
+        bill_count: 116,
       },
     ],
   };
@@ -349,10 +351,10 @@ it('shows incoming seat and portrait without claiming current service or inventi
   expect(host.querySelector('a[href="' + source + '"]')).toBeTruthy();
   const card = host.querySelector('a[href="' + record + '"]');
   expect(card?.textContent).toContain('House · District 1A');
-  expect(card?.textContent).toContain('Incoming');
+  expect(card?.textContent).toContain('Incoming State Representative');
   expect(card?.textContent).toContain('Democratic-Farmer-Labor');
-  expect(card?.textContent).not.toContain('State Representative');
-  expect(card?.textContent).not.toContain('bills authored');
+  // No profile is held, so the card says so instead of printing a zero.
+  expect(card?.textContent).toContain('No bills in our records yet');
   const photo = card?.querySelector('img');
   expect(photo?.getAttribute('src')).toBe(portrait);
   expect(photo?.getAttribute('alt')).toBe('');
@@ -361,8 +363,16 @@ it('shows incoming seat and portrait without claiming current service or inventi
   });
   expect(card?.textContent).toContain('TM');
   expect(host.querySelector('a[href="/legislators/returning-member"]')?.textContent).toContain(
-    'Senate · District 2',
+    'Senate · District 2Incoming State Senator116 bills authored or co-authored across available sessions',
   );
+  expect(host.textContent).toContain('2legislators scheduled to take office January 4, 2027');
+  route.params = { roster: 'incoming', chamber: 'Senate' };
+  await render(SearchLegislatorsScreen);
+  await see('1legislator scheduled');
+  expect(host.textContent).not.toContain('Test Member');
+  route.params = { roster: 'incoming', chamber: 'Senate', party: 'DFL' };
+  await render(SearchLegislatorsScreen);
+  await see('0legislators scheduled');
 });
 
 it('gives former members photo cards with the service end date and selected profile tab', async () => {
@@ -393,8 +403,9 @@ it('gives former members photo cards with the service end date and selected prof
   const card = host.querySelector('a[href="/legislators/former-member?tab=money"]');
   expect(card?.textContent).toContain('Senate · District 6');
   expect(card?.textContent).toContain('Republican');
-  expect(card?.textContent).toContain('Term ended July 21, 2025');
-  expect(card?.textContent).not.toContain('State Senator');
-  expect(card?.textContent).not.toContain('bills authored');
+  expect(card?.textContent).toContain('State Senator until July 21, 2025');
+  // This reply has no count. Saying nothing is honest; a zero would not be.
+  expect(card?.textContent).not.toMatch(/bills/);
+  expect(host.textContent).toContain('This list doesn’t cover all of Minnesota history');
   expect(card?.querySelector('img')?.getAttribute('src')).toBe(portrait);
 });

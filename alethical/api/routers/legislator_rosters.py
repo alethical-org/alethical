@@ -6,6 +6,8 @@ import json
 from datetime import datetime
 from functools import cache
 from pathlib import Path
+from typing import Literal
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -25,6 +27,8 @@ from alethical.db.models import (
 from alethical.db.session import get_db
 
 router = APIRouter(prefix="/legislator-rosters")
+# Far above the 201 seats that can turn over in one election.
+_ALL_FORMER = 5000
 _INCOMING = (
     Path(__file__).resolve().parents[1] / "data" / "incoming_legislature_95.json"
 )
@@ -102,6 +106,31 @@ def unconfirmed_51a(db: Session) -> bool:
     )
 
 
+# A few periods store a party's full name, 1 of them the name Minnesota
+# Republicans used from 1975 to 1995. It is the same party.
+_PARTY_CODES = {
+    "republican": "R",
+    "independent republican": "R",
+    "independent-republican": "R",
+    "democratic-farmer-labor": "DFL",
+    "independent": "I",
+}
+
+
+def _party_code(party: str | None) -> str | None:
+    return _PARTY_CODES.get(party.strip().casefold(), party) if party else party
+
+
+def _bill_counts(db: Session, legislator_ids) -> dict[str, int]:
+    """The same authored and co-authored count a Current card prints."""
+    from alethical.api.routers.public import authored_bill_counts
+
+    return {
+        id_: total
+        for id_, (total, _) in authored_bill_counts(db, legislator_ids).items()
+    }
+
+
 @router.get("/incoming")
 def incoming_roster(response: Response, db: Session = Depends(get_db)) -> dict:
     status = incoming_roster_status(db, read_time())
@@ -110,10 +139,23 @@ def incoming_roster(response: Response, db: Session = Depends(get_db)) -> dict:
         return {"data": None}
     snapshot = _incoming_snapshot()
     profiles = roster_names.official_profiles(db)
+    counts = _bill_counts(
+        db,
+        [
+            profiles[row["member_id"]].id
+            for row in snapshot["members"]
+            if row["member_id"] in profiles
+        ],
+    )
     members = []
     for row in snapshot["members"]:
         profile = profiles.get(row["member_id"])
-        member = {**row, "profile_slug": profile.slug if profile else None}
+        member = {
+            **row,
+            "profile_slug": profile.slug if profile else None,
+            # Without a held profile there is no count, which is not a zero.
+            "bill_count": counts.get(str(profile.id), 0) if profile else None,
+        }
         if profile and profile.name != row["name"]:
             member["search_names"] = [profile.name]
         members.append(member)
@@ -126,6 +168,8 @@ def past_roster(
     q: str = Query("", max_length=200, pattern=r"^[^\x00]*$"),
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    chamber: Literal["house", "senate"] | None = None,
+    party: Literal["DFL", "R", "I"] | None = None,
     version: str | None = Query(None, pattern=r"^[0-9a-f]{16}$"),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -136,16 +180,34 @@ def past_roster(
         "roster",
         on_date=now.astimezone(ZoneInfo("America/Chicago")).date(),
     )
-    members = directory(
+    # The list is every former member held, a few dozen people. Read it once so
+    # the chamber counts, the filters and the pages all describe the same rows.
+    found = directory(
         db,
         now=now,
         type="legislators",
         service="former",
         query=q,
-        limit=limit,
-        offset=offset,
+        limit=_ALL_FORMER,
         rows_only=True,
     )
+    rows = sorted(
+        (
+            (row, period)
+            for row in found["rows"]
+            # A district can match an earlier term. Keep its own seat and dates.
+            for period in (row["matching_periods"] or row["periods"])[:1]
+            if party is None or _party_code(period["party"]) == party
+        ),
+        key=lambda pair: (pair[0]["name"].casefold(), pair[0]["id"]),
+    )
+    chamber_counts = {
+        name: sum(period["chamber"] == name for _, period in rows)
+        for name in ("house", "senate")
+    }
+    rows = [pair for pair in rows if chamber is None or pair[1]["chamber"] == chamber]
+    shown = rows[offset : offset + limit]
+    counts = _bill_counts(db, [UUID(row["id"]) for row, _ in shown])
     response.headers["Cache-Control"] = "no-store"
     return {
         "data": {
@@ -157,15 +219,18 @@ def past_roster(
                     "name": row["name"],
                     "chamber": period["chamber"],
                     "district": period["district"],
-                    "party": period["party"],
+                    "party": _party_code(period["party"]),
                     "photo_url": period["photo_url"],
                     "start_date": period["start_date"],
                     "end_date": period["end_date"],
+                    # A district search can match an earlier term, whose end
+                    # is not this person's last day of service.
+                    "later_service": period != row["periods"][0],
+                    "bill_count": counts.get(row["id"], 0),
                 }
-                for row in members["rows"]
-                # A district can match an earlier term. Keep its own seat and dates.
-                for period in (row["matching_periods"] or row["periods"])[:1]
+                for row, period in shown
             ],
-            "total": members["total"],
+            "total": len(rows),
+            "chamber_counts": chamber_counts,
         }
     }

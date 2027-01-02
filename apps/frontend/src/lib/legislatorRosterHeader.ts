@@ -18,7 +18,7 @@ export function rosterCountNote(
   return LEGISLATOR_ROSTER_NOTE_TEXT;
 }
 
-type RosterOfficeholder = Pick<Legislator, 'chamber' | 'party'>;
+type RosterOfficeholder = { chamber?: string; party?: string };
 
 type LegislatorRosterHeaderFilters = {
   chamber: LegislatorRosterChamber;
