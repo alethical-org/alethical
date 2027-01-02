@@ -3,7 +3,8 @@ import type { View } from 'react-native';
 
 /**
  * Keyboard use of a small menu on the web: opening moves to the chosen row, the
- * arrow keys move between rows, Escape closes, and closing returns to the button.
+ * arrow keys move between rows, Enter or Space picks one, Escape or Tab closes, and
+ * closing returns to the button.
  */
 export function useMenuKeys(open: boolean, close: () => void) {
   const buttonRef = useRef<View>(null);
@@ -25,6 +26,14 @@ export function useMenuKeys(open: boolean, close: () => void) {
         closeRef.current();
         return;
       }
+      const row = rows().find((item) => item === document.activeElement);
+      if (event.key === ' ' && row) {
+        event.preventDefault();
+        row.click();
+        return;
+      }
+      // Tab moves on from the button, so the menu is never left open behind it.
+      if (event.key === 'Tab') closeRef.current();
       const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
       if (!step) return;
       event.preventDefault();

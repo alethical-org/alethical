@@ -941,9 +941,16 @@ for (const width of [390, 820, 1280]) {
     ).toBeVisible();
     await expect(ask).toHaveCount(0);
 
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Space');
+    await expect(menu).toHaveText(/94th Legislature/);
+    await expect(page.getByText('HF 1', { exact: true })).toBeVisible();
+    await menu.click();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('menu')).toHaveCount(0);
     await menu.click();
     await page.getByRole('menuitem', { name: /94th Legislature/ }).click();
-    await expect(page.getByText('HF 1', { exact: true })).toBeVisible();
     // The choice belongs to this member, never to the next one opened.
     await other.click();
     await expect(page.getByText('State Representative until June 14, 2025')).toBeVisible();
