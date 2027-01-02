@@ -720,17 +720,17 @@ for (const width of [390, 820, 1280]) {
     await expect(page.getByRole('link', { name: /View person profile/ })).toHaveCount(0);
     const service = page.getByRole('link', { name: 'Official service record' });
     await expect(service).toHaveAttribute('href', 'https://www.lrl.mn.gov/legdb/fulldetail?id=123');
-    // The bright green button fill is unreadable as text on the profile background.
-    await expect(service).toHaveCSS('color', 'rgb(15, 122, 69)');
-    await expect(service).toHaveCSS('text-decoration-line', 'underline');
+    // The bright green button fill is unreadable as text on a white card.
+    const label = service.getByText('Official service').first();
+    await expect(label).toHaveCSS('color', 'rgb(15, 122, 69)');
     if (
       width >= 768 &&
       (await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches))
     ) {
       await service.hover();
-      await expect(service).toHaveCSS('color', 'rgb(17, 21, 15)');
+      await expect(label).toHaveCSS('text-decoration-line', 'underline');
       await page.mouse.move(0, 0);
-      await expect(service).toHaveCSS('color', 'rgb(15, 122, 69)');
+      await expect(label).toHaveCSS('text-decoration-line', 'none');
     }
     // Safari uses Option+Tab to include links in the keyboard order.
     const tab = page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
@@ -845,13 +845,14 @@ for (const width of [390, 820, 1280]) {
     ];
     const bill = {
       id: 'mn-94-hf-1',
-      identifier: 'HF 1',
+      file_type: 'HF',
+      file_number: 1,
       title: 'An example bill',
-      status: 'Introduced',
+      current_status: 'Introduced',
+      session: sessions[1],
       chief_sponsors: [
         { legislator_id: 'seated-id', name: 'Seated Example', role: 'chief_author' },
       ],
-      co_sponsors: [],
     };
     await page.route('**/api/v1/**', async (route) => {
       const url = new URL(route.request().url());

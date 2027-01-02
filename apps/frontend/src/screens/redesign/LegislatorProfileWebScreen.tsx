@@ -781,10 +781,12 @@ function ChiefBillCard({
         <Text style={styles.billTitle}>{title}</Text>
         {summary ? <Text style={styles.billSummary}>{summary}</Text> : null}
         {!hasCurrentSummary(bill) ? (
-          <SummaryUnavailableLine
-            officialUrl={bill.officialLinks?.[0]?.url}
-            linkLayerStyle={styles.billCardControl}
-          />
+          <View style={styles.noSummary}>
+            <SummaryUnavailableLine
+              officialUrl={bill.officialLinks?.[0]?.url}
+              linkLayerStyle={styles.billCardControl}
+            />
+          </View>
         ) : null}
         {coChiefs.length > 0 || coAuthors > 0 ? (
           <Text style={styles.coauthorLine}>
@@ -1382,6 +1384,7 @@ const styles = StyleSheet.create({
     lineHeight: 31,
     color: t.colors.text.primary,
   },
+  noSummary: { marginTop: 12 },
   billSummary: {
     marginTop: 12,
     fontFamily: t.typography.body,
@@ -1550,7 +1553,7 @@ const styles = StyleSheet.create({
     fontWeight: t.fontWeights.bold,
     color: t.colors.brand.deep,
   },
-  sourceLinkHover: { color: t.colors.brand.forest },
+  sourceLinkHover: { color: t.colors.brand.forest, textDecorationLine: 'underline' },
   // --- Legislative Service ---
   serviceStack: { gap: 12 },
   serviceRow: { fontFamily: t.typography.body, fontSize: 17, color: '#1a201d' },

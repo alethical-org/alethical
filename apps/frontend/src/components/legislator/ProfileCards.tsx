@@ -10,7 +10,7 @@ export function TakingOfficeCard({ starts, children }: { starts: string; childre
   const { isMobile: isPhone } = useResponsive();
   return (
     <View style={[styles.card, isPhone ? styles.cardPhone : styles.columns]}>
-      <View style={!isPhone && styles.column}>
+      <View style={!isPhone && [styles.column, styles.dateColumn]}>
         <Text
           accessibilityRole="header"
           aria-level={2}
@@ -79,8 +79,10 @@ const styles = StyleSheet.create({
     ...(t.shadows.card as object),
   },
   cardPhone: { borderRadius: 18, paddingVertical: 22, paddingHorizontal: 22, gap: 14 },
-  columns: { flexDirection: 'row', gap: 40 },
+  columns: { flexDirection: 'row', gap: 32 },
   column: { flex: 1, minWidth: 0 },
+  // Holds the date on 1 line at every tablet width.
+  dateColumn: { minWidth: 270 },
   heading: {
     fontFamily: t.typography.title,
     fontSize: 30,

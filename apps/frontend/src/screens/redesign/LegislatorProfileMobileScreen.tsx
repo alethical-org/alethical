@@ -278,10 +278,12 @@ function BillCardView({
         <Text style={styles.billTitle}>{cardTitle}</Text>
         {summary ? <Text style={styles.billSummary}>{summary}</Text> : null}
         {!hasCurrentSummary(bill) ? (
-          <SummaryUnavailableLine
-            officialUrl={bill.officialLinks?.[0]?.url}
-            linkLayerStyle={styles.billCardControl}
-          />
+          <View style={styles.noSummary}>
+            <SummaryUnavailableLine
+              officialUrl={bill.officialLinks?.[0]?.url}
+              linkLayerStyle={styles.billCardControl}
+            />
+          </View>
         ) : null}
         {coChiefs.length > 0 || coAuthors > 0 ? (
           <Text style={styles.coAuthor}>
@@ -1500,6 +1502,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
     color: t.colors.text.primary,
   },
+  noSummary: { marginTop: 10 },
   billSummary: {
     marginTop: 10,
     fontFamily: t.typography.body,
