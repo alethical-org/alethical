@@ -387,7 +387,8 @@ export function LegislatorProfileWebScreen() {
             Someone who has left is not greeted by an ad request: theirs comes last. */}
         {holdsSeat ? claimCard : null}
 
-        <View>
+        {/* Above what follows: with few bills, the open session menu reaches over it. */}
+        <View style={styles.billsSection}>
           <View style={styles.authoredHead}>
             <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
               {memberBills.coAuthored ? 'Co-Authored Bills' : 'Chief-Authored Bills'}
@@ -1384,6 +1385,7 @@ const styles = StyleSheet.create({
     lineHeight: 31,
     color: t.colors.text.primary,
   },
+  billsSection: { zIndex: 2 },
   noSummary: { marginTop: 12 },
   billSummary: {
     marginTop: 12,

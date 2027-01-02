@@ -851,7 +851,7 @@ export function LegislatorProfileMobileScreen() {
                       {servesNow(leg.chamber) ? claimCard : null}
 
                       {/* CHIEF-AUTHORED BILLS */}
-                      <View style={styles.section}>
+                      <View style={[styles.section, styles.billsSection]}>
                         <View style={styles.column}>
                           <Text
                             accessibilityRole="header"
@@ -1236,6 +1236,8 @@ const styles = StyleSheet.create({
 
   // sections + cards
   section: { paddingTop: 16 },
+  // Above the sections after it: with few bills, the open session menu reaches over them.
+  billsSection: { zIndex: 2 },
   card: {
     backgroundColor: t.colors.surfaces.base,
     borderWidth: 1,
