@@ -14,7 +14,7 @@ import {
   shouldShowLegislatorPortrait,
 } from '../../lib/legislatorSearch';
 import { linkProps, routePath } from '../../navigation/links';
-import { theme as t } from '../../theme/tokens';
+import { prefersReducedMotion, theme as t } from '../../theme/tokens';
 
 const isWeb = Platform.OS === 'web';
 
@@ -22,15 +22,22 @@ const isWeb = Platform.OS === 'web';
 // (docs/architecture/frontend-screen-system-design.md §7). The whole card links to the profile. There
 // is NO follow/track action on this screen (follow-a-legislator is #151, v2).
 
-// Keep the same portrait and layout across rosters. Only the current directory
-// has evidence for committee membership and bill totals.
+// Every roster uses the same card. Incoming and Past cards carry no committees:
+// the next term's are not assigned yet, and none are held for members who left.
 type LegislatorCardData = Pick<
   Legislator,
   'id' | 'slug' | 'name' | 'chamber' | 'district' | 'party' | 'photoUrl'
 > &
   (
     | (Pick<Legislator, 'committees' | 'focusAreas'> & { authoredCount?: number })
-    | { serviceLabel: string; recordUrl?: string }
+    | {
+        standing: 'incoming' | 'past';
+        /** The last day of a past term, already written out for a reader. */
+        termEnd?: string;
+        /** `null`: no bills on file. Absent: the server did not say. */
+        billCount?: number | null;
+        recordUrl?: string;
+      }
   );
 
 export const legislatorGrid = StyleSheet.create({
@@ -121,6 +128,13 @@ function chamberTitle(chamber: string): string {
   return chamber === 'Senate' ? 'State Senator' : 'State Representative';
 }
 
+/** What this person does, will do or did, in one line. */
+function rosterRole(chamber: string, standing: 'incoming' | 'past', termEnd?: string): string {
+  const title = chamberTitle(chamber);
+  if (standing === 'incoming') return `Incoming ${title}`;
+  return termEnd ? `${title} until ${termEnd}` : `Former ${title}`;
+}
+
 // Interim authored count: prefer an explicit prop; else parse the "N authored
 // bills" string the list API currently packs into focusAreas (see #291/#296).
 function authoredCount(data: Pick<Legislator, 'focusAreas'> & { authoredCount?: number }): number {
@@ -148,7 +162,8 @@ export function LegislatorResultCard({
   // "Loading legislator…" spinner.
   // Warm with the slug so the cache key matches the profile screen's fetch (its
   // param comes from the slug URL), not the UUID.
-  const otherRoster = 'serviceLabel' in legislator;
+  const otherRoster = 'standing' in legislator;
+  const standing = otherRoster ? legislator.standing : undefined;
   const recordUrl = otherRoster ? legislator.recordUrl : undefined;
   const warm = () => {
     if (!recordUrl) prefetchLegislator(legislator.slug ?? legislator.id);
@@ -162,7 +177,7 @@ export function LegislatorResultCard({
     .join(' · ');
   const shown = committees.slice(0, 2);
   const extra = committees.length - shown.length;
-  const authored = otherRoster ? null : authoredCount(legislator);
+  const authored = otherRoster ? legislator.billCount : authoredCount(legislator);
   const portraitUrl = legislator.photoUrl;
   const showingPortrait = shouldShowLegislatorPortrait(portraitUrl, photoFailed);
   const profilePath =
@@ -184,10 +199,20 @@ export function LegislatorResultCard({
         warm();
       }}
       onHoverOut={() => setHovered(false)}
-      style={[styles.card, hovered && styles.cardHover]}
+      style={[
+        styles.card,
+        hovered && styles.cardHover,
+        hovered && !prefersReducedMotion() && styles.cardLift,
+      ]}
     >
       <View style={styles.topRow}>
-        <View style={[styles.avatar, showingPortrait && styles.avatarPhotoFrame]}>
+        <View
+          style={[
+            styles.avatar,
+            standing && styles.avatarNotServing,
+            showingPortrait && styles.avatarPhotoFrame,
+          ]}
+        >
           {showingPortrait ? (
             // Decorative: the name is already text beside it, so labelling the
             // portrait would make a screen reader read the name twice inside
@@ -209,7 +234,10 @@ export function LegislatorResultCard({
               />
             )
           ) : (
-            <Text {...legislatorPortraitFallbackProps()} style={styles.avatarText}>
+            <Text
+              {...legislatorPortraitFallbackProps()}
+              style={[styles.avatarText, standing && styles.avatarTextNotServing]}
+            >
               {initials(legislator.name)}
             </Text>
           )}
@@ -224,18 +252,32 @@ export function LegislatorResultCard({
             ) : null}
           </View>
           {seatLine ? <Text style={styles.subMeta}>{seatLine}</Text> : null}
-          {otherRoster ? (
-            <Text style={styles.roleText}>{legislator.serviceLabel}</Text>
-          ) : legislator.chamber ? (
+          {legislator.chamber ? (
             <View style={styles.roleRow}>
-              <View style={styles.roleDot} />
-              <Text style={styles.roleText}>{chamberTitle(legislator.chamber)}</Text>
+              <View
+                style={[
+                  styles.roleDot,
+                  standing === 'incoming' && styles.roleDotIncoming,
+                  standing === 'past' && styles.roleDotPast,
+                ]}
+              />
+              <Text
+                style={[
+                  styles.roleText,
+                  standing === 'incoming' && styles.roleTextIncoming,
+                  standing === 'past' && styles.roleTextPast,
+                ]}
+              >
+                {otherRoster
+                  ? rosterRole(legislator.chamber, legislator.standing, legislator.termEnd)
+                  : chamberTitle(legislator.chamber)}
+              </Text>
             </View>
           ) : null}
         </View>
       </View>
 
-      {authored !== null && (
+      {authored !== undefined && (
         <>
           <View style={styles.divider} />
 
@@ -250,10 +292,14 @@ export function LegislatorResultCard({
             </View>
           ) : null}
 
-          <Text style={styles.activity}>
-            <Text style={styles.activityNum}>{authored}</Text>
-            {billAuthorshipLabel(authored).slice(String(authored).length)}
-          </Text>
+          {authored === null ? (
+            <Text style={styles.activity}>No bills in our records yet</Text>
+          ) : (
+            <Text style={styles.activity}>
+              <Text style={styles.activityNum}>{authored}</Text>
+              {billAuthorshipLabel(authored).slice(String(authored).length)}
+            </Text>
+          )}
         </>
       )}
     </Pressable>
@@ -262,6 +308,8 @@ export function LegislatorResultCard({
 
 const styles = StyleSheet.create({
   card: {
+    // Cards in one row share a height, whatever each one holds.
+    flexGrow: 1,
     backgroundColor: t.colors.surfaces.base,
     borderWidth: 1,
     borderColor: t.colors.alpha.ink08,
@@ -271,13 +319,17 @@ const styles = StyleSheet.create({
     gap: 16,
     ...(t.shadows.card as object),
     ...(isWeb
-      ? ({ transitionProperty: 'border-color, box-shadow', transitionDuration: '0.15s' } as object)
+      ? ({
+          transitionProperty: 'border-color, box-shadow, transform',
+          transitionDuration: '0.15s',
+        } as object)
       : null),
   },
   cardHover: {
     borderColor: 'rgba(45,212,126,0.55)',
     ...(t.shadows.lg as object),
   },
+  cardLift: { transform: [{ translateY: -3 }] },
   topRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 14 },
   avatar: {
     width: LEGISLATOR_PORTRAIT_WIDTH,
@@ -292,6 +344,11 @@ const styles = StyleSheet.create({
     // Clips the portrait and initials fallback to the same rounded rectangle.
     overflow: 'hidden',
   },
+  avatarNotServing: {
+    backgroundColor: t.colors.alpha.ink06,
+    borderColor: t.colors.alpha.ink10,
+  },
+  avatarTextNotServing: { color: t.colors.text.secondary },
   // Applied only when a real photo is showing. The fixed height above exists to
   // give the initials fallback a box; a photo sets its own height, and the tint
   // behind it would only ever be visible as a sliver where the two disagree.
@@ -342,13 +399,31 @@ const styles = StyleSheet.create({
     fontSize: t.fontSizes.small,
     color: t.colors.text.muted,
   },
-  roleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 1 },
-  roleDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: t.colors.brand.base },
+  // The dot sits on the first line, so a line that wraps does not float it between 2.
+  roleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 1 },
+  roleDot: {
+    width: 6,
+    height: 6,
+    marginTop: 5,
+    borderRadius: 3,
+    backgroundColor: t.colors.brand.base,
+  },
+  // Green means serving now, and only that. A ring is not yet, a gray dot no longer;
+  // the words beside each one carry the meaning on their own.
+  roleDotIncoming: {
+    backgroundColor: 'transparent',
+    borderWidth: 1.5,
+    borderColor: t.colors.text.primary,
+  },
+  roleDotPast: { backgroundColor: t.colors.text.faint },
+  roleTextIncoming: { color: t.colors.text.primary },
+  roleTextPast: { color: t.colors.text.secondary },
   roleText: {
     flexShrink: 1,
     minWidth: 0,
     fontFamily: t.typography.ui,
     fontSize: t.fontSizes.meta,
+    lineHeight: 16,
     fontWeight: t.fontWeights.bold,
     color: t.colors.brand.deep,
   },

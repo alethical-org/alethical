@@ -59,7 +59,7 @@ export function deriveLegislatorEmptyState({
   if (hasFilters) {
     return {
       heading: 'No legislators match these filters',
-      body: 'Remove a filter or clear them all.',
+      body: 'Remove a filter or clear them all',
       action: 'Clear filters',
     };
   }

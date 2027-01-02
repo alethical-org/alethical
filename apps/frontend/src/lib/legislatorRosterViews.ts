@@ -18,6 +18,8 @@ export interface IncomingLegislator {
   photo_url?: string | null;
   profile_slug?: string | null;
   search_names?: string[];
+  /** `null` when no profile is held, which is not a count of zero. */
+  bill_count?: number | null;
 }
 
 export interface IncomingLegislatorRoster {
@@ -129,6 +131,6 @@ export function incomingDeparture(roster: IncomingLegislatorRoster) {
     return null;
   return {
     href: `https://www.lrl.mn.gov/legdb/fulldetail?id=${row.member_id}`,
-    text: `${rosterSeat(row.chamber, row.district_code)} · ${row.name}’s resignation takes effect ${rosterDate(row.effective_on)}`,
+    text: `${rosterSeat(row.chamber, row.district_code)}: ${row.name}’s resignation takes effect ${rosterDate(row.effective_on)}`,
   };
 }

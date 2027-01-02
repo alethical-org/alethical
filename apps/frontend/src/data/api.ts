@@ -1124,7 +1124,12 @@ function toOptionalChamber(chamber?: string | null): Bill['chamber'] | undefined
  */
 export function toParty(party?: string | null): Legislator['party'] | undefined {
   const normalized = party?.trim().toUpperCase();
-  if (normalized === 'R' || normalized === 'REPUBLICAN') {
+  // "Independent Republican" is the name Minnesota Republicans used until 1995.
+  if (
+    normalized === 'R' ||
+    normalized === 'REPUBLICAN' ||
+    normalized === 'INDEPENDENT REPUBLICAN'
+  ) {
     return 'R';
   }
   if (normalized === 'I' || normalized === 'INDEPENDENT') {

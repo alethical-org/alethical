@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 
@@ -16,6 +16,7 @@ import { legislatorGrid, LegislatorResultCard } from '../../components/search/Le
 import {
   LegislatorRosterViews,
   RosterReadError,
+  type RosterChamberCounts,
   useIncomingLegislatorRoster,
 } from '../../components/search/LegislatorRosterViews';
 import {
@@ -43,12 +44,16 @@ import {
 } from '../../lib/legislatorSearch';
 import {
   deriveLegislatorRosterHeader,
+  LEGISLATOR_SEAT_SOURCE_TEXT,
+  LEGISLATOR_SEAT_SOURCE_URL,
   rosterCountNote,
   type LegislatorPartyFilter,
 } from '../../lib/legislatorRosterHeader';
 import { Skeleton, useOneScreenTall } from '../../components/Skeleton';
 import { PENDING_ROSTER_MESSAGE } from '../../lib/legislatorRosterViews';
 import { linkProps, routePath } from '../../navigation/links';
+import { useFinePointerHover } from '../../components/campaignMoney/finePointerHover';
+import { contentTabStyle } from '../../theme/contentTabs';
 import { markNextWebHistoryChangeAsReplace } from '../../navigation/webHistory';
 import {
   compareLegislatorNames,
@@ -75,6 +80,45 @@ function FindMyLegislatorLink({ mobile, onPress }: { mobile?: boolean; onPress: 
         label="Find your legislator by address"
         style={[styles.addressLinkText, hovered && styles.addressLinkTextHover]}
       />
+    </Pressable>
+  );
+}
+
+function RosterTab({
+  label,
+  selected,
+  href,
+  onPress,
+  mobile,
+}: {
+  label: string;
+  selected: boolean;
+  href: string;
+  onPress: () => void;
+  mobile: boolean;
+}) {
+  const hover = useFinePointerHover();
+  return (
+    <Pressable
+      {...linkProps(href, onPress)}
+      // The heading above already says "legislators". A link read on its own,
+      // outside the page, still needs the whole name.
+      accessibilityLabel={`${label} Legislators`}
+      aria-current={selected ? 'page' : undefined}
+      onHoverIn={hover.onHoverIn}
+      onHoverOut={hover.onHoverOut}
+      style={contentTabStyle(styles.rosterLink, selected, undefined, hover.hovered)}
+    >
+      <Text
+        style={[
+          styles.rosterLinkText,
+          mobile && styles.rosterLinkTextMobile,
+          hover.hovered && styles.rosterLinkHover,
+          selected && styles.rosterLinkSelected,
+        ]}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -261,12 +305,31 @@ export function SearchLegislatorsScreen() {
     party,
     hasSessionData: (rosterQuery.data?.length ?? 0) > 0,
   });
-  const clearEmptyState =
-    emptyState?.action === 'Clear search'
-      ? clearSearch
-      : emptyState?.action === 'Clear all'
-        ? clearAll
-        : clearFilters;
+  const clearFor = (action?: 'Clear search' | 'Clear filters' | 'Clear all') =>
+    action === 'Clear search'
+      ? clearSearch()
+      : action === 'Clear all'
+        ? clearAll()
+        : clearFilters();
+
+  // Incoming and Past work out their own counts. Show them only for the list
+  // they came from, so switching never prints another list's numbers.
+  const [otherCounts, setOtherCounts] = useState<{
+    mode: 'past' | 'incoming';
+    counts: RosterChamberCounts | null;
+  }>();
+  const onCounts = useCallback(
+    (mode: 'past' | 'incoming', counts: RosterChamberCounts | null) =>
+      setOtherCounts({ mode, counts }),
+    [],
+  );
+  const chamberCounts = rosterMode
+    ? otherCounts?.mode === rosterMode
+      ? otherCounts.counts
+      : null
+    : rosterQuery.isSuccess
+      ? rosterHeader.chamberCounts
+      : null;
 
   const handleNavigate = (item: IaItem) => {
     switch (item.id) {
@@ -291,7 +354,7 @@ export function SearchLegislatorsScreen() {
     <>
       {showCurrentRoster && (
         <FindMyLegislatorLink
-          mobile={isMobile}
+          mobile={!isDesktop}
           onPress={() => navigation.navigate('FindMyLegislator')}
         />
       )}
@@ -302,27 +365,26 @@ export function SearchLegislatorsScreen() {
     ({
       roster,
       q: draft || undefined,
+      chamber: chamber === 'All' ? undefined : chamber,
+      party: party === 'All' ? undefined : party,
       tab: profileTab,
     }) as const;
   const showRoster = (mode?: 'incoming' | 'past') =>
-    updateFilters({
-      ...rosterParams(mode),
-      chamber: undefined,
-      party: undefined,
-      session: undefined,
-    });
+    // Every list has the same chamber and party choices, so they carry over.
+    // Only Current covers more than one session.
+    updateFilters({ ...rosterParams(mode), session: undefined });
   const rosterLinks = [
-    { mode: undefined, label: 'Current Legislators' },
+    { mode: undefined, label: 'Current' },
     ...(incoming.data || incoming.isPending || incoming.isError || rosterMode === 'incoming'
-      ? [{ mode: 'incoming' as const, label: 'Incoming Legislators' }]
+      ? [{ mode: 'incoming' as const, label: 'Incoming' }]
       : []),
-    { mode: 'past' as const, label: 'Past Legislators' },
+    { mode: 'past' as const, label: 'Past' },
   ];
   const filterRow = (
     <View style={styles.filterRow}>
       <ChamberSegmented
         value={chamber}
-        counts={rosterQuery.isSuccess ? rosterHeader.chamberCounts : null}
+        counts={chamberCounts}
         onChange={(value) => updateFilters({ chamber: value === 'All' ? undefined : value })}
       />
       <FilterDropdown
@@ -334,19 +396,36 @@ export function SearchLegislatorsScreen() {
         onOpenChange={(next) => setOpenFilter(next ? 'party' : null)}
         onSelect={(value) => updateFilters({ party: value === 'All' ? undefined : value })}
       />
-      <FilterDropdown
-        label={sessionLabel}
-        accessibilityLabel="Filter by session"
-        options={(sessionsQuery.data ?? []).map((item) => ({
-          label: formatSessionLabel(item),
-          value: item.slug,
-        }))}
-        selectedValue={sessionSlug}
-        open={openFilter === 'session'}
-        onOpenChange={(next) => setOpenFilter(next ? 'session' : null)}
-        onSelect={(value) => updateFilters({ session: value || undefined })}
-      />
-      {!isMobile ? addressLink : null}
+      {!rosterMode && (
+        <FilterDropdown
+          label={sessionLabel}
+          accessibilityLabel="Filter by session"
+          options={(sessionsQuery.data ?? []).map((item) => ({
+            label: formatSessionLabel(item),
+            value: item.slug,
+          }))}
+          selectedValue={sessionSlug}
+          open={openFilter === 'session'}
+          onOpenChange={(next) => setOpenFilter(next ? 'session' : null)}
+          onSelect={(value) => updateFilters({ session: value || undefined })}
+        />
+      )}
+      {addressLink}
+    </View>
+  );
+
+  const switcher = (
+    <View style={styles.rosterLinks} role="group" aria-label="Legislator rosters">
+      {rosterLinks.map(({ mode, label }) => (
+        <RosterTab
+          key={label}
+          label={label}
+          selected={rosterMode === mode}
+          href={routePath.legislators(rosterParams(mode))}
+          onPress={() => showRoster(mode)}
+          mobile={isMobile}
+        />
+      ))}
     </View>
   );
 
@@ -376,31 +455,21 @@ export function SearchLegislatorsScreen() {
           onClear={clearSearch}
           onSubmit={submitSearch}
           variant="legislators"
-          helper={isMobile ? addressLink : undefined}
-          filters={showCurrentRoster ? filterRow : undefined}
+          switcher={switcher}
+          filters={rosterPending && !rosterMode ? undefined : filterRow}
         />
       }
     >
-      <View style={styles.rosterLinks} accessibilityLabel="Legislator rosters">
-        {rosterLinks.map(({ mode, label }) => (
-          <Pressable
-            key={label}
-            {...linkProps(routePath.legislators(rosterParams(mode)), () => showRoster(mode))}
-            aria-current={rosterMode === mode ? 'page' : undefined}
-            style={styles.rosterLink}
-          >
-            <Text style={[styles.rosterLinkText, rosterMode === mode && styles.rosterLinkSelected]}>
-              {label}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
       {rosterMode ? (
         <View style={oneScreenTall}>
           <LegislatorRosterViews
             mode={rosterMode}
             incoming={incoming}
             query={rosterMode === 'incoming' ? draft : query}
+            chamber={chamber}
+            party={party}
+            onCounts={onCounts}
+            onClear={clearFor}
             page={rosterMode === 'incoming' ? localPage : page}
             currentHref={routePath.legislators(rosterParams())}
             onPage={(next) => navigation.setParams({ page: next > 1 ? String(next) : undefined })}
@@ -435,7 +504,13 @@ export function SearchLegislatorsScreen() {
             uniformDetails
             rosterNote={
               rosterHeader.unnarrowed
-                ? rosterCountNote(currentSession?.sessionNumber, allLegislators)
+                ? [
+                    {
+                      linkText: LEGISLATOR_SEAT_SOURCE_TEXT,
+                      href: LEGISLATOR_SEAT_SOURCE_URL,
+                      text: ` ${rosterCountNote(currentSession?.sessionNumber, allLegislators)}`,
+                    },
+                  ]
                 : undefined
             }
           />
@@ -470,7 +545,7 @@ export function SearchLegislatorsScreen() {
             <NoResults
               variant="legislators"
               legislatorState={emptyState ?? undefined}
-              onClear={clearEmptyState}
+              onClear={() => clearFor(emptyState?.action)}
             />
           ) : (
             <>
@@ -526,10 +601,26 @@ export function SearchLegislatorsScreen() {
 }
 
 const styles = StyleSheet.create({
-  rosterLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
-  rosterLink: { minHeight: 44, justifyContent: 'center' },
-  rosterLinkText: { color: t.colors.text.greenOnLight, textDecorationLine: 'underline' },
-  rosterLinkSelected: { fontWeight: t.fontWeights.bold },
+  rosterLinks: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: 28,
+    rowGap: 4,
+    marginTop: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: t.colors.alpha.ink10,
+  },
+  rosterLink: { minHeight: 44, justifyContent: 'center', paddingBottom: 6, marginBottom: -1 },
+  rosterLinkText: {
+    fontFamily: t.typography.body,
+    fontSize: 17,
+    fontWeight: t.fontWeights.semibold,
+    color: t.colors.text.secondary,
+  },
+  rosterLinkTextMobile: { fontSize: 16 },
+  rosterLinkHover: { color: t.colors.text.primary },
+  // Same weight as the others: a bolder label is wider and nudges its neighbours.
+  rosterLinkSelected: { color: t.colors.text.greenOnLight },
   filterRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12 },
   addressLink: {
     minHeight: 44,
@@ -539,7 +630,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 4,
   },
-  addressLinkMobile: { marginLeft: 0, alignSelf: 'flex-start' },
+  // Its own row below the menus, so the chamber and party choices stay in the
+  // same place on every list.
+  addressLinkMobile: { marginLeft: 0, width: '100%', justifyContent: 'flex-start' },
   addressLinkText: {
     fontFamily: t.typography.body,
     fontSize: 14,

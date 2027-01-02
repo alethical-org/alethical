@@ -151,7 +151,11 @@ Alethical.com uses the same photo cards for Current, Incoming and Past. A return
 member with a unique official ID match links to the existing profile. Other incoming
 members link to the Library until they have current profiles. Past members use the
 photo and party from the last dated service period. An unavailable image uses the
-same fallback as Current. Alethical.AI keeps its research layout. Both sites read
+same fallback as Current. Both lists carry the same authored and co-authored bill
+count as Current, or none when no profile is held. The server filters Past by
+chamber and party before paging and returns the count for each chamber with the
+same rows. It reads a stored "Independent Republican", the name Minnesota
+Republicans used until 1995, as Republican. Alethical.AI keeps its research layout. Both sites read
 the same dated preview without contacting the Library on a page visit.
 
 A member may use different names across terms. [Verified search names](../../alethical/api/data/legislator_search_names.json)

@@ -210,7 +210,84 @@ def test_past_roster_returns_only_public_fields_for_dated_departures(
         "party": "DFL",
         "start_date": None,
         "end_date": "2025-06-01",
+        "bill_count": 0,
     }
+
+
+def test_past_filters_share_one_set_of_counts_and_order(finance_api, finance_db):
+    finance_api.headers.pop("Authorization")
+    chambers = {
+        row.chamber_type.value: row for row in finance_db.scalars(select(m.Chamber))
+    }
+    for name, chamber, party in (
+        ("Zed Filterpast", "senate", "Independent Republican"),
+        ("Amy Filterpast", "house", "DFL"),
+        ("Bo Filterpast", "house", "R"),
+    ):
+        member = service_member(finance_db, name.lower().replace(" ", "-"))
+        member.full_name = name
+        period = member.service_periods[0]
+        period.chamber = chambers[chamber]
+        period.party = party
+        period.end_date = date(2025, 6, 1)
+    finance_db.flush()
+
+    def read(**params):
+        response = finance_api.get(f"{BASE}/past", params={"q": "filterpast", **params})
+        assert response.status_code == 200, response.text
+        data = response.json()["data"]
+        return (
+            [row["name"] for row in data["members"]],
+            data["total"],
+            data["chamber_counts"],
+        )
+
+    assert read() == (
+        ["Amy Filterpast", "Bo Filterpast", "Zed Filterpast"],
+        3,
+        {"house": 2, "senate": 1},
+    )
+    # Choosing a chamber narrows the cards, never the counts beside the choices.
+    assert read(chamber="house", limit=1) == (
+        ["Amy Filterpast"],
+        2,
+        {"house": 2, "senate": 1},
+    )
+    assert read(chamber="house", limit=1, offset=1)[0] == ["Bo Filterpast"]
+    assert read(party="R") == (
+        ["Bo Filterpast", "Zed Filterpast"],
+        2,
+        {"house": 1, "senate": 1},
+    )
+    assert read(party="R", chamber="house")[0] == ["Bo Filterpast"]
+    assert finance_api.get(f"{BASE}/past", params={"party": "Green"}).status_code == 422
+
+
+def test_rosters_count_held_bills_and_keep_a_missing_profile_unknown(
+    finance_api, finance_db, monkeypatch
+):
+    finance_api.headers.pop("Authorization")
+    known = service_member(finance_db, "incoming-with-bills")
+    period = known.service_periods[0]
+    period.profile_url = "https://www.house.mn.gov/members/profile/15513"
+    finance_db.flush()
+    monkeypatch.setattr(
+        legislator_rosters,
+        "_bill_counts",
+        lambda _db, ids: {str(id_): 116 for id_ in ids},
+    )
+    rows = {
+        row["member_id"]: row
+        for row in finance_api.get(f"{BASE}/incoming").json()["data"]["members"]
+    }
+    assert rows["15513"]["bill_count"] == 116
+    # Natalie Barnes has no profile on file, so a zero would be an invented fact.
+    assert rows["15684"]["profile_slug"] is None
+    assert rows["15684"]["bill_count"] is None
+    period.end_date = date(2025, 6, 1)
+    finance_db.flush()
+    past = finance_api.get(f"{BASE}/past", params={"q": "incoming-with-bills"})
+    assert [row["bill_count"] for row in past.json()["data"]["members"]] == [116]
 
 
 def test_past_pages_refuse_a_version_from_before_a_departure(finance_api, finance_db):
