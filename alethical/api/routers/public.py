@@ -3285,6 +3285,24 @@ def legislator_bills(
             raise HTTPException(
                 status_code=422, detail=f"Unknown role: {role}"
             ) from exc
+    if session is None:
+        # A new Legislature starts with no bills. Until this person has one in it,
+        # show the newest regular session where they do, never an empty page.
+        session_row = (
+            db.scalar(
+                select(LegislativeSession)
+                .join(Bill, Bill.session_id == LegislativeSession.id)
+                .join(Sponsorship, Sponsorship.bill_id == Bill.id)
+                .where(
+                    Sponsorship.legislator_id == legislator.id,
+                    LegislativeSession.session_type == SessionType.regular,
+                    *([Sponsorship.role == role_filter] if role_filter else []),
+                )
+                .order_by(LegislativeSession.year_start.desc())
+                .limit(1)
+            )
+            or session_row
+        )
     rows, has_more, total = paginated_scalars_with_total(
         db,
         legislator_sponsored_bills_stmt(
@@ -3311,6 +3329,8 @@ def legislator_bills(
             "has_more": has_more,
             "total": total,
         },
+        # Which session these bills are from, as the reader never named one.
+        links={"session": session_row.slug},
     )
 
 
