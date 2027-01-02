@@ -144,7 +144,7 @@ describe('a loading page holds its space', () => {
 
   it.each([
     ['bill, desktop', 'BillDetailWebScreen.tsx', /billQuery\.isLoading && !bill/],
-    ['legislator, desktop', 'LegislatorProfileWebScreen.tsx', /\w+\.isLoading/],
+    ['legislator, desktop', 'LegislatorProfileWebScreen.tsx', /\w+\.isLoading \|\| \([^{]*\)/],
   ])('hands the frame a placeholder band while the %s page loads', (_name, file, condition) => {
     // The held height above is only ever right because a band was handed over
     // first. A loading state that stopped doing that would leave nothing to hold.

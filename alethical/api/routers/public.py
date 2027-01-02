@@ -3161,7 +3161,11 @@ def legislator_detail(
         parsed_id: UUID | None = UUID(legislator_id)
     except ValueError:
         parsed_id = None
-    from alethical.api.routers.legislator_rosters import current_roster_pending
+    from alethical.api.routers.legislator_rosters import (
+        current_roster_pending,
+        incoming_profile,
+        party_code,
+    )
     from alethical.api.services.finance_people import profile_term_end, read_time
 
     statement = legislator_profile_stmt(
@@ -3177,6 +3181,13 @@ def legislator_detail(
     if resolved is None:
         raise HTTPException(status_code=404, detail="session not found")
     row = resolved[0]
+    if row is None and parsed_id is None and not session:
+        incoming = incoming_profile(db, legislator_id)
+        if isinstance(incoming, str):
+            # Seated since the address was shared, under a different name.
+            return legislator_detail(incoming, session, include, db)
+        if incoming:
+            return DetailResponse(data=incoming)
     if row is None:
         raise HTTPException(status_code=404, detail="legislator not found")
     current_service = next(iter(row.service_periods), None)
@@ -3190,9 +3201,15 @@ def legislator_detail(
         today = read_time().astimezone(ZoneInfo("America/Chicago")).date()
         pending = current_roster_pending(resolved[2])
         transitioning = pending and current_service is not None
+        # A term on file that has not begun is neither held now nor over.
+        upcoming = bool(
+            current_service
+            and current_service.start_date
+            and current_service.start_date > today
+        )
         if current_service and (
             pending
-            or (current_service.start_date and current_service.start_date > today)
+            or upcoming
             or (current_service.end_date and current_service.end_date < today)
         ):
             current_service = None
@@ -3200,12 +3217,20 @@ def legislator_detail(
             read_end
             and not current_service
             and not transitioning
+            and not upcoming
             and (end := resolved[3])
         ):
             if end["date"] and date.fromisoformat(end["date"]) < today:
                 payload["last_service_end"] = end["date"]
                 payload["last_service_source"] = end["source"]
                 payload["last_service_photo_url"] = end["photo_url"]
+            # An undated last term still names its seat; the page gives no end date.
+            if not end["date"] or date.fromisoformat(end["date"]) < today:
+                payload["last_service"] = {
+                    "chamber": end["chamber"],
+                    "district": end["district"],
+                    "party": party_code(end["party"]),
+                }
     if "current_service" in include_set:
         payload["current_service"] = (
             current_service_payload(current_service).model_dump()
@@ -3267,6 +3292,24 @@ def legislator_bills(
             raise HTTPException(
                 status_code=422, detail=f"Unknown role: {role}"
             ) from exc
+    if session is None:
+        # A new Legislature starts with no bills. Until this person has one in it,
+        # show the newest regular session where they do, never an empty page.
+        session_row = (
+            db.scalar(
+                select(LegislativeSession)
+                .join(Bill, Bill.session_id == LegislativeSession.id)
+                .join(Sponsorship, Sponsorship.bill_id == Bill.id)
+                .where(
+                    Sponsorship.legislator_id == legislator.id,
+                    LegislativeSession.session_type == SessionType.regular,
+                    *([Sponsorship.role == role_filter] if role_filter else []),
+                )
+                .order_by(LegislativeSession.year_start.desc())
+                .limit(1)
+            )
+            or session_row
+        )
     rows, has_more, total = paginated_scalars_with_total(
         db,
         legislator_sponsored_bills_stmt(
@@ -3293,6 +3336,8 @@ def legislator_bills(
             "has_more": has_more,
             "total": total,
         },
+        # Which session these bills are from, as the reader never named one.
+        links={"session": session_row.slug},
     )
 
 

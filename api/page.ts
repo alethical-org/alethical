@@ -67,6 +67,7 @@ import {
   legislatorDisplayName,
   legislatorRecordQueryKey,
 } from "../apps/frontend/src/lib/legislatorProfile";
+import { rosterPhotoUrl } from "../apps/frontend/src/lib/legislatorContact";
 import {
   billDirectoryPageSnapshot,
   billPageSnapshot,
@@ -883,10 +884,20 @@ async function legislatorContent(
   const person = await getApiResponse<unknown>(
     `/people/for-legislator/${encodeURIComponent(slug)}`,
   ).catch(() => null);
+  const incoming = Boolean(legislator.incoming_service);
+  // Someone who left having chief-authored nothing shows what they co-authored,
+  // as the loaded profile does.
+  const coBills =
+    !chamber && !incoming && Array.isArray(chiefBills) && !chiefBills.length
+      ? await getApiData<BillDirectorySnapshotSource[]>(
+          `/legislators/${encodedId}/bills?limit=2&offset=0&role=co_author`,
+        ).catch(() => null)
+      : null;
   const snapshot = legislatorPageSnapshot(
     legislator,
     Array.isArray(chiefBills) ? chiefBills : null,
     confirmedCommitteeLinks(legislator),
+    Array.isArray(coBills) ? coBills : null,
   );
   if (validPublicPersonLink(person)) {
     snapshot.sections = [
@@ -942,10 +953,16 @@ async function legislatorContent(
           chamber,
           district: legislator.current_service?.district?.code,
         }),
+        incoming,
       ),
-      // The same gate the profile uses for the portrait: only a sitting member's
-      // record carries a current photo worth asking for.
-      photoUrl: chamber ? legislator.current_service?.photo_url : null,
+      incoming,
+      // The portrait the profile draws: a sitting member's own, else the archive's.
+      photoUrl: chamber
+        ? legislator.current_service?.photo_url
+        : rosterPhotoUrl(
+            legislator.incoming_service?.photo_url ??
+              legislator.last_service_photo_url,
+          ),
     }),
     snapshot: renderPageSnapshot(snapshot),
   };

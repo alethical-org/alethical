@@ -42,12 +42,18 @@ import {
  * `share.ts` it cost every reader 83 bytes of their first download
  * (`apps/frontend/scripts/check-first-load-budget.mjs`).
  */
-export function legislatorSearchDescription(displayName: string, districtLine: string): string {
+export function legislatorSearchDescription(
+  displayName: string,
+  districtLine: string,
+  incoming = false,
+): string {
   const name = (displayName ?? '').replace(/\s+/g, ' ').trim();
   if (!name) return '';
   return (districtLine ?? '').trim()
     ? `See ${name}’s committee assignments, chief-authored bills, and contact information in the Minnesota Legislature.`
-    : `See ${name}’s record of service in the Minnesota Legislature.`;
+    : incoming
+      ? `See when ${name} is scheduled to take office in the Minnesota Legislature.`
+      : `See ${name}’s record of service in the Minnesota Legislature.`;
 }
 
 /**

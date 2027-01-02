@@ -20,16 +20,26 @@ The portrait, office, phone, and official profile link come from the member's Ho
 Senate record. A former legislator’s portrait comes from the last dated term
 on file when available. A missing photo never stands in the way of a profile.
 
-A member with no current service period is the case that tests all of that. Someone who
-has resigned, died or lost a seat has no record of a current chamber, district, party,
-committee, office or phone, so the page states none of them: the heading is the stored
-name with no **Sen.** or **Rep.** in front of it, and the party badge, committee section, contact section,
-office claim invitation and planned claim features are absent. When the latest service
-periods have all ended, the profile shows **Term ended** with the last recorded date
-and **View service record** when the Library link is available. An earlier end date
-cannot stand in for a missing later one. The browser
-tab title and the share text carry the bare name for the same reason. What the person
-DID still shows, because a service history and an authored bill are records of the past
+Someone who has left office keeps the same page. Under the name are the seat they held,
+their party and a gray dot with **State Representative until June 14, 2025**, or
+**Former State Senator** when no last day is on file. Their name carries no **Sen.** or
+**Rep.**, and the page shows no committees, contact details, office claim invitation or
+planned features, because those describe a person who serves now. **Legislative Service**
+gives the number of bills on file and **Official service record**, which opens the
+Legislative Reference Library. An earlier end date cannot stand in for a missing later
+one. The paid ad request is the last box on the page, in gray.
+
+Someone elected who has not taken office has a page too. It shows their photo, name, next
+seat and party, a hollow ring with **Incoming State Representative**, and 1 card,
+**Taking office**, with the scheduled date, what Alethical does not hold yet and the
+**Official record**. There are no tabs, and a missing count is never shown as 0. A
+returning member keeps their current profile. Once the new roster is accepted, the same
+address shows the full current profile.
+
+A profile that cannot be loaded says **Couldn’t load this legislator** with **Try again**.
+
+The browser tab title and the share text for a past or new member carry the bare name.
+What a past member did still shows, because a service history and an authored bill are records of the past
 rather than claims about the present. The first server response and the loaded page read
 this from the same 2 shared functions (`currentChamber` and `servesNow` in
 `apps/frontend/src/lib/legislatorProfile.ts`), so they cannot disagree — they did, and
@@ -50,11 +60,11 @@ The first response and all supported layout bands use the same confirmed connect
 
 A profile's search-result line names the member: "See Rep. Aaron Repinski's committee
 assignments, chief-authored bills, and contact information in the Minnesota Legislature."
-A member with no current seat gets a shorter sentence naming their record of service,
-because their page shows neither a committee list nor contact details. The preview shown
+A former member gets a shorter sentence naming their record of service, because their
+page shows neither a committee list nor contact details. A new member's says when they
+are scheduled to take office. The preview shown
 when the link is pasted keeps the shorter general line, since the member's name sits
 directly above it.
-
 
 Current committee assignments show the committee name. A verified leadership role, such
 as Chair, Vice Chair, Co-Chair, or Ranking Minority Member, gets a separate leadership
@@ -62,14 +72,24 @@ badge. A normal assignment gets no empty badge. A sitting member with no assignm
 record says so; a member with no current service period shows no committee section at
 all, because "no current assignments" is itself a claim that the person holds a seat.
 
-The bill section shows up to 2 current-session bills for which the member is a chief
-author. **See more** opens that member's official chief-author list on the Minnesota
-Revisor website. Past-session archives remain a planned feature and are shown only as
-such.
+The bill section shows up to 2 bills for which the member is a chief author, from the
+newest regular session in which they have one. A new Legislature starts with no bills, so
+a member's last bills stay listed until they author a new one. The session menu names the
+session shown and opens any other session Alethical has collected; older ones are marked
+as planned. On a computer, **See more** opens that member's official chief-author list
+for the same session on the Minnesota Revisor website, in the chamber where they wrote
+those bills. On phones and tablets it shows more on the page.
 
-The first response also carries up to 2 chief-authored bill links from that same
-current-session list. An unavailable or empty list omits this extra section
-without claiming that the legislator authored no bills or hiding the profile.
+For someone who has left, the session is plain text and **See more** always shows the
+rest on the page. If they chief-authored none, the section becomes **Co-Authored Bills**, and each
+bill names its chief author.
+
+**Ask about these issues** suggests questions about this session, so it appears only
+while bills are listed and they come from the current session.
+
+The first response also carries up to 2 of the same bill links. An unavailable or empty
+list omits this extra section without claiming that the legislator authored no bills or
+hiding the profile.
 
 When a person has confirmed which campaign committee is this member's, the first
 response also carries a **Campaign money** section linking that committee's own page
@@ -143,7 +163,7 @@ An Incoming card says "Incoming State Senator" beside a hollow ring, and a Past 
 When a district search matches an earlier term of someone who served again, the card says
 "State Representative, term ended June 1, 2025" instead.
 Neither shows committees: the next term's are not assigned yet, and none are held for past
-members. A new member with no profile here reads "No bills in our records yet", never 0.
+members. A new member with no legislative record here reads "No bills in our records yet", never 0.
 
 What a card deliberately does not carry: a **Follow** button, because following a legislator
 depends on notifications that are not built ([#151](https://github.com/alethical-org/alethical/issues/151),
@@ -171,9 +191,10 @@ product records.
 
 On both sites, **Incoming Legislators** shows the next roster separately from
 current service. Search by name or district. On Alethical.com, Current, Incoming
-and Past use the same photo cards. Incoming cards open an existing profile when
-the state record identifies exactly 1 person. Otherwise they open the Legislative
-Reference Library record. Alethical.AI links incoming names to the Library.
+and Past use the same photo cards. Every Incoming card opens a page on Alethical: the
+current profile of a returning member, or a new member's own page. When the state record
+cannot be matched to exactly 1 person, the card opens the Legislative Reference Library
+record instead. Alethical.AI links incoming names to the Library.
 Switching lists keeps the name or district you typed and, on Alethical.com, the chamber
 and party you chose.
 Incoming search saves the address as you type so Back works even if you open the

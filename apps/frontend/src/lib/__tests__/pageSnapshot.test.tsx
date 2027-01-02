@@ -599,6 +599,32 @@ describe('the legislator snapshot says only what the profile draws', () => {
     ).not.toContain('Term ended');
   });
 
+  it('names the official link the way the loaded page does', () => {
+    const url = 'https://www.lrl.mn.gov/legdb/fulldetail?id=1';
+    const labels = (source: object) =>
+      legislatorPageSnapshot({ full_name: 'Example', ...source } as never).links.map(
+        (link) => link.label,
+      );
+    const incoming = labels({
+      incoming_service: {
+        chamber: 'house',
+        district: '5A',
+        party: 'R',
+        term_start: '2027-01-04',
+        record_url: url,
+      },
+    });
+    expect(incoming).toContain('Official record');
+    expect(incoming).not.toContain('Official service record');
+    expect(
+      labels({
+        last_service: { chamber: 'house', district: '5A', party: 'R' },
+        last_service_end: '2025-06-14',
+        last_service_source: url,
+      }),
+    ).toContain('Official service record');
+  });
+
   it('claims no current office, party, committee or contact without a current service record', () => {
     const former = legislatorPageSnapshot(
       {

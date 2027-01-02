@@ -1873,8 +1873,10 @@ existing exclusion. The bare `/money/outside-spending` address is included in
 the pages sitemap; its filtered addresses are not.
 
 A legislator response includes up to 2 chief-authored bills under the existing
-**Chief-Authored Bills** heading. It reads the same current-session list as the
-loaded profile, in parallel with the member's identity and contact details.
+**Chief-Authored Bills** heading. It reads the same list as the loaded profile,
+from the newest regular session in which the member has one, in parallel with the
+member's identity and contact details. A former member with none gets the bills they
+co-authored, under **Co-Authored Bills**.
 Bill links use their stored plain-language title and existing directory
 formatting, never the statutory title. An unavailable or empty bill list omits
 this extra section. It does not claim that the member authored no bills, and
@@ -2060,7 +2062,8 @@ information", which is the state Google reads as pages repeating each other. The
 now §3's table sentence, naming the member; the share card keeps the generic line, because its
 own title sits directly above it and §26 keeps a record's name out of the line under it. A member
 with no current seat gets a shorter sentence: their page draws no committee list and no contact
-block, so it promises neither. Party stays out of both lines, for §3's reason.
+block, so it promises neither. An elected member who has not taken office gets a line saying when
+they are scheduled to. Party stays out of both lines, for §3's reason.
 
 The sentence lives in `apps/frontend/src/lib/pageHead.ts`, and §28's own size rule is why: both
 other homes for it, `share.ts` and `legislatorProfile.ts`, load with every page in the browser,

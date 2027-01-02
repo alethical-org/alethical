@@ -160,3 +160,30 @@ def test_legislator_bills_total_survives_paging(
     ).json()["data"]["stats"]
     assert stats["chief_bill_count"] == 4
     assert stats["total_bill_count"] == 5
+
+
+def test_bills_stay_listed_when_a_new_legislature_starts_empty(
+    client, authored_bill_fixture, monkeypatch
+):
+    """On the first day of a term the current session holds nobody's bills."""
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from alethical.api.routers import public
+
+    member_id, bills = authored_bill_fixture
+    real = public.get_session_by_slug
+    empty = SimpleNamespace(id=uuid4(), slug="95-2027-regular")
+    monkeypatch.setattr(
+        public,
+        "get_session_by_slug",
+        lambda db, slug: real(db, slug) if slug else empty,
+    )
+    path = f"/api/v1/legislators/{member_id}/bills"
+    shown = client.get(path, params={"role": "chief_author"}).json()
+    assert [row["id"] for row in shown["data"]] == bills[:3]
+    assert shown["links"]["session"] == "94-2025-regular"
+    # Nobody's bills anywhere: the current session, honestly empty.
+    none = client.get(path, params={"role": "sponsor"}).json()
+    assert none["data"] == []
+    assert none["links"]["session"] == "95-2027-regular"

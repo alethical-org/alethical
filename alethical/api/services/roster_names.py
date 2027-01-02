@@ -42,6 +42,11 @@ _OFFICIAL_PROFILE = re.compile(
 
 
 def official_profiles(db: Session) -> dict[str, Profile]:
+    return profiles_and_numbers(db)[0]
+
+
+def profiles_and_numbers(db: Session) -> tuple[dict[str, Profile], set[str]]:
+    """Each settled profile, and every state number on file including unsettled ones."""
     profiles: dict[str, set[Profile]] = defaultdict(set)
     ids: dict[UUID, set[str]] = defaultdict(set)
     for url, id_, slug, name in db.execute(
@@ -60,13 +65,14 @@ def official_profiles(db: Session) -> dict[str, Profile]:
             profiles[match[1]].add(Profile(id_, slug, name))
             ids[id_].add(match[1])
     # Neither a shared state ID nor conflicting IDs on a profile can lend a name.
-    return {
+    settled = {
         key: p
         for key, rows in profiles.items()
         if len(rows) == 1
         for p in rows
         if len(ids[p.id]) == 1
     }
+    return settled, set(profiles)
 
 
 def search_names(db: Session) -> dict[UUID, list[str]]:

@@ -1,4 +1,15 @@
-import { PastTerm } from '../../components/legislator/PastTerm';
+import {
+  BillsLoadError,
+  ProfileLoadError,
+  TakingOfficeCard,
+} from '../../components/legislator/ProfileCards';
+import { StandingLine } from '../../components/legislator/StandingLine';
+import {
+  OFFICIAL_RECORD,
+  OFFICIAL_SERVICE_RECORD,
+  pastBillCountLine,
+  seatStanding,
+} from '../../lib/legislatorRosterViews';
 import { isNotFoundError } from '../../data/api';
 import { useEntityReturnPageNames } from '../../hooks/useEntityReturnPageNames';
 import { LegislatorPersonLink } from '../../components/candidates/LegislatorPersonLink';
@@ -23,15 +34,13 @@ import { PageContextLabel } from '../../components/PageContextLabel';
 import { profilePartyBadgeAppearance } from '../../theme/legislatorBadgeAppearance';
 import { IaItem, MenuKey } from '../../navigation/ia';
 import { externalLinkProps, linkProps, pressInsideLink, routePath } from '../../navigation/links';
-import { Bill, Legislator, LegislatorVote } from '../../data/types';
+import { Bill, LegislativeSession, Legislator, LegislatorVote } from '../../data/types';
 import { useAuth } from '../../providers/AuthProvider';
 import { useResponsive } from '../../hooks/useResponsive';
 import {
   useLegislator,
-  useLegislatorBills,
   useLegislatorCampaignMoney,
   useLegislatorVotes,
-  useSessions,
 } from '../../hooks/useAppQueries';
 import {
   CampaignMoneyTab,
@@ -56,6 +65,7 @@ import {
 } from '../../lib/billDetail';
 import {
   buildAskChips,
+  otherChiefAuthorsLabel,
   currentDistrictLine,
   legislatorDisplayName,
   legislatorVoteLabel,
@@ -77,11 +87,13 @@ import { buildLegislatorShareContent, legislatorPageMetadata } from '../../lib/s
 import { useDocumentTitle } from '../../navigation/documentTitle';
 import { Skeleton, useOneScreenTall } from '../../components/Skeleton';
 import { VoteCountLinkChip } from '../../components/VoteCountLinkChip';
-import { formatLegislatureLabel, type SessionDisplaySource } from '../../lib/sessionLabel';
+import { formatLegislatureLabel } from '../../lib/sessionLabel';
 import { BillTrackButton } from '../../components/billDetail/BillTrackButton';
 import { SummaryUnavailableLine } from '../../components/SummaryUnavailableLine';
 import { billHeadline, hasCurrentSummary } from '../../lib/billHeadline';
 import { useBillTracking } from '../../hooks/useBillTracking';
+import { UNCOLLECTED_SESSIONS, useMemberBills } from '../../hooks/useMemberBills';
+import { useMenuKeys } from '../../hooks/useMenuKeys';
 import {
   CARD_CONTENT_LAYER,
   CARD_CONTROL_LAYER,
@@ -103,14 +115,6 @@ import {
 // forbids chips that lead to a refusal. The roadmap zone stays non-interactive
 // and clearly not-live; its vote specimen uses real record facts so it never
 // redacts information the public record already holds.
-
-const PAST_SESSIONS: SessionDisplaySource[] = [
-  { sessionNumber: 93, yearStart: 2023, yearEnd: 2024 },
-  { sessionNumber: 92, yearStart: 2021, yearEnd: 2022 },
-];
-// The current biennium's Revisor session code (094 + 2025). Only this session is
-// ingested; past-session chief-author lists are on the roadmap.
-const REVISOR_SESSION_CODE = '0942025';
 
 export function LegislatorProfileWebScreen() {
   const navigation = useNavigation<any>();
@@ -172,20 +176,18 @@ export function LegislatorProfileWebScreen() {
           // honest served title instead of gaining `Minnesota Senate District
           // Unknown` (#2061). Built the same way as the served title.
           districtLine: currentDistrictLine(legislator),
+          incoming: Boolean(legislator.incoming_service),
         }).title
       : null,
   );
   // Show the first two chief-authored bills; "See more" hands off to the member's
   // full chief-author list on the Revisor (the official source).
-  const billsQuery = useLegislatorBills(legislatorId, { role: 'chief_author', limit: 2 });
+  const memberBills = useMemberBills(legislatorId, legislator, 2);
   const votesQuery = useLegislatorVotes(servesNow(legislator?.chamber) ? legislatorId : '', 1);
-  const sessionsQuery = useSessions();
-  const currentSession =
-    sessionsQuery.data?.find((session) => session.isCurrent) ?? sessionsQuery.data?.[0];
-  const currentSessionLabel = currentSession
-    ? formatLegislatureLabel(currentSession)
+  const sessionLabel = memberBills.session
+    ? formatLegislatureLabel(memberBills.session)
     : 'Current Legislature';
-  const chiefBills = billsQuery.data?.data ?? [];
+  const chiefBills = memberBills.showsAll ? memberBills.bills : memberBills.bills.slice(0, 2);
   const previewVote = votesQuery.data?.[0];
 
   const openUrl = (url: string) => {
@@ -244,23 +246,23 @@ export function LegislatorProfileWebScreen() {
     </SearchPageShell>
   );
 
-  if (legislatorQuery.isLoading) {
+  // A retry after a failure draws the loading shape again, so the press is seen to work.
+  if (legislatorQuery.isLoading || (legislatorQuery.isError && legislatorQuery.isFetching)) {
     return shell(<LegislatorBodySkeleton isDesktop={isDesktop} />, <LegislatorHeroSkeleton />);
   }
 
   if (legislatorQuery.isError || !legislator) {
     return shell(
-      <View style={styles.stateBox}>
+      <ProfileLoadError onRetry={() => void legislatorQuery.refetch()} />,
+      <View>
         <GoBackLink
           destinationName="Search legislators"
           href={routePath.legislators()}
           onPress={goToLegislatorList}
+          style={styles.backLink}
         />
-        <Text style={styles.stateText}>
-          Couldn’t load this legislator right now. Please try again in a moment.
-        </Text>
+        <PageContextLabel style={styles.eyebrow}>Legislator profile</PageContextLabel>
       </View>,
-      null,
     );
   }
 
@@ -273,18 +275,23 @@ export function LegislatorProfileWebScreen() {
   const holdsSeat = servesNow(chamberWord);
   const displayName = legislatorDisplayName(legislator.name, chamberWord);
   const partyLabel = holdsSeat && legislator.party ? partyFull(legislator.party) : '';
+  // The last seat or the next one, each with its dates. Never a seat held now.
+  const seat = holdsSeat ? undefined : seatStanding(legislator);
   const districtLine = currentDistrictLine(legislator);
   // Share the readable slug URL (falls back to the UUID only for a row served
   // without a slug); the backend resolves either form.
   const shareSlug = legislator.slug ?? legislator.id;
+  // A new member has no money tab to share.
+  const sharesMoney = activeTab === 'money' && seat?.standing !== 'incoming';
   const shareContent = buildLegislatorShareContent({
     displayName,
     districtLine,
-    moneyYear: activeTab === 'money' ? moneyYear : undefined,
+    incoming: seat?.standing === 'incoming',
+    moneyYear: sharesMoney ? moneyYear : undefined,
     url: publicPageUrl(
       routePath.legislator(
         shareSlug,
-        activeTab === 'money'
+        sharesMoney
           ? {
               tab: 'money',
               year: String(moneyYear),
@@ -299,21 +306,42 @@ export function LegislatorProfileWebScreen() {
     <Hero
       legislator={legislator}
       displayName={displayName}
-      districtLine={districtLine}
-      partyLabel={partyLabel}
+      districtLine={seat?.seat ?? districtLine}
+      partyLabel={seat?.party ?? partyLabel}
+      seat={seat}
       shareContent={shareContent}
       onAllLegislators={goToLegislatorList}
       isDesktop={isDesktop}
     />
   );
 
+  if (seat?.standing === 'incoming') {
+    return shell(
+      <TakingOfficeCard starts={seat.starts}>
+        {seat.url ? (
+          <SourceLink label={OFFICIAL_RECORD} href={seat.url} onPress={() => openUrl(seat.url!)} />
+        ) : null}
+      </TakingOfficeCard>,
+      hero,
+    );
+  }
+
   const bioText = legislator.bio ?? null;
+  const billCountLine = pastBillCountLine(seat, legislator.totalAuthoredBills);
   const committees = legislator.committeeAssignments ?? [];
   const service = legislator.legislativeService;
-  const seeMoreUrl = chiefAuthorListUrl(legislator);
+  const seeMoreUrl = chiefAuthorListUrl(legislator, memberBills.session, memberBills.bills[0]);
   // The office blob can lead with a leadership title rather than an address line;
   // peel it off so it gets its own labeled row (never inlined into the address).
   const office = legislator.officeAddress ? splitOfficeAddress(legislator.officeAddress) : null;
+
+  const claimCard = (
+    <LegislatorClaimCard
+      holdsSeat={holdsSeat}
+      legislatorId={legislatorId}
+      titleName={displayName}
+    />
+  );
 
   const overview = (
     <View style={[styles.grid, isDesktop && styles.gridDesktop]}>
@@ -358,22 +386,32 @@ export function LegislatorProfileWebScreen() {
           onSettled={setOwnSettledFor}
         />
 
-        {/* Right after Positions and video, or after Committees when there are none. */}
-        <LegislatorClaimCard
-          holdsSeat={holdsSeat}
-          legislatorId={legislatorId}
-          titleName={displayName}
-        />
+        {/* Right after Positions and video, or after Committees when there are none.
+            Someone who has left is not greeted by an ad request: theirs comes last. */}
+        {holdsSeat ? claimCard : null}
 
-        <View>
+        {/* Above what follows: with few bills, the open session menu reaches over it. */}
+        <View style={styles.billsSection}>
           <View style={styles.authoredHead}>
             <Text accessibilityRole="header" aria-level={2} style={styles.h2}>
-              Chief-Authored Bills
+              {memberBills.coAuthored ? 'Co-Authored Bills' : 'Chief-Authored Bills'}
             </Text>
-            <SessionFilter currentSessionLabel={currentSessionLabel} />
+            {/* Which session answered is unknown until it does, so its place is held. */}
+            {memberBills.sessionPending ? (
+              <View style={styles.sessionPending} />
+            ) : holdsSeat ? (
+              <SessionFilter
+                label={sessionLabel}
+                sessions={memberBills.sessions}
+                selected={memberBills.session?.slug}
+                onSelect={memberBills.choose}
+              />
+            ) : (
+              <Text style={styles.sessionPastText}>{sessionLabel}</Text>
+            )}
           </View>
           <View style={styles.billStack}>
-            {billsQuery.isLoading ? (
+            {memberBills.isLoading ? (
               <View style={styles.stateBoxSmall}>
                 <ActivityIndicator color={t.colors.brand.base} />
               </View>
@@ -392,12 +430,20 @@ export function LegislatorProfileWebScreen() {
                     onToggleTrack={() => toggleTrack(bill.id, bill.identifier)}
                   />
                 ))}
-                <SeeMoreButton href={seeMoreUrl} onPress={() => openUrl(seeMoreUrl)} />
+                {holdsSeat ? (
+                  <SeeMoreButton href={seeMoreUrl} onPress={() => openUrl(seeMoreUrl)} />
+                ) : memberBills.bills.length > 2 && !memberBills.showsAll ? (
+                  <SeeMoreButton onPress={memberBills.showAll} />
+                ) : null}
               </>
+            ) : memberBills.isError ? (
+              <View style={styles.card}>
+                <BillsLoadError onRetry={() => void memberBills.retry()} />
+              </View>
             ) : (
               <View style={styles.card}>
                 <Text style={styles.emptyNote}>
-                  No chief-authored bills in the {currentSessionLabel} on record yet.
+                  No chief-authored bills in the {sessionLabel} on record yet
                 </Text>
               </View>
             )}
@@ -406,7 +452,7 @@ export function LegislatorProfileWebScreen() {
 
         <ProfilePolicyAdsSection kind="legislator" id={legislator.id} />
 
-        {holdsSeat ? <RoadmapZone legislatorName={displayName} vote={previewVote} /> : null}
+        {holdsSeat ? <RoadmapZone legislatorName={displayName} vote={previewVote} /> : claimCard}
       </View>
 
       {/* RIGHT COLUMN — contact / source of record */}
@@ -449,29 +495,37 @@ export function LegislatorProfileWebScreen() {
           </View>
         ) : null}
 
-        {service && service.lines.length > 0 ? (
+        {service?.lines.length || billCountLine || seat?.url ? (
           <View style={styles.card}>
             <Text accessibilityRole="header" aria-level={2} style={[styles.h3, styles.h3Spaced]}>
               Legislative Service
             </Text>
             <View style={styles.serviceStack}>
-              {service.lines.map((line, index) => (
+              {service?.lines.map((line, index) => (
                 <Text key={`${line.label}-${index}`} style={styles.serviceRow}>
                   <Text style={styles.serviceLabel}>{line.label}: </Text>
                   {line.elected}
                 </Text>
               ))}
-              {service.term ? (
+              {service?.term ? (
                 <Text style={styles.serviceRow}>
                   <Text style={styles.serviceLabel}>Term: </Text>
                   {service.term}
                 </Text>
               ) : null}
+              {billCountLine ? <Text style={styles.serviceRow}>{billCountLine}</Text> : null}
+              {seat?.url ? (
+                <SourceLink
+                  label={OFFICIAL_SERVICE_RECORD}
+                  href={seat.url}
+                  onPress={() => openUrl(seat.url!)}
+                />
+              ) : null}
             </View>
           </View>
         ) : null}
 
-        <AskCard chips={askChips} onAsk={openAsk} />
+        {memberBills.asksAboutNow ? <AskCard chips={askChips} onAsk={openAsk} /> : null}
       </View>
     </View>
   );
@@ -518,17 +572,27 @@ export function LegislatorProfileWebScreen() {
 // Senate: senate.leg.state.mn.us/members/member_bio.php?leg_id={id}. Both confirmed
 // to resolve to the member's real chief-author list. Falls back to the official
 // profile page when the id can't be parsed, so the link always resolves.
-function chiefAuthorListUrl(legislator: Legislator): string {
+function chiefAuthorListUrl(
+  legislator: Legislator,
+  session?: LegislativeSession,
+  listed?: Bill,
+): string {
   const url = legislator.profileUrl ?? '';
-  const body = legislator.chamber === 'Senate' ? 'Senate' : 'House';
+  const seat = legislator.chamber === 'Senate' ? 'Senate' : 'House';
+  // Someone who changed chambers wrote their earlier bills in the other one.
+  const body = listed ? (/^SF/i.test(listed.identifier) ? 'Senate' : 'House') : seat;
   const legid =
-    body === 'House'
+    seat === 'House'
       ? url.match(/\/profile\/(\d+)/)?.[1]
       : url.match(/(?:leg_id|mem_id)=(\d+)/)?.[1];
-  if (!legid) return legislator.profileUrl ?? 'https://www.revisor.mn.gov/bills/';
+  // The Revisor's code for a regular session: its number, then its first year.
+  const code = session
+    ? `${String(session.sessionNumber).padStart(3, '0')}${session.yearStart}`
+    : '';
+  if (!legid || !code) return legislator.profileUrl ?? 'https://www.revisor.mn.gov/bills/';
   return (
     'https://www.revisor.mn.gov/revisor/pages/search_status/status_result.php' +
-    `?body=${body}&session=${REVISOR_SESSION_CODE}&legid1=${legid}`
+    `?body=${body}&session=${code}&legid1=${legid}`
   );
 }
 
@@ -538,6 +602,7 @@ function Hero({
   displayName,
   districtLine,
   partyLabel,
+  seat,
   shareContent,
   onAllLegislators,
   isDesktop,
@@ -546,6 +611,7 @@ function Hero({
   displayName: string;
   districtLine: string;
   partyLabel: string;
+  seat: ReturnType<typeof seatStanding>;
   shareContent: ReturnType<typeof buildLegislatorShareContent>;
   onAllLegislators: () => void;
   isDesktop: boolean;
@@ -570,7 +636,6 @@ function Hero({
             >
               {displayName}
             </Text>
-            <PastTerm member={legislator} style={styles.metaText} />
             {districtLine || partyLabel ? (
               <View style={styles.metaRow}>
                 {districtLine ? <Text style={styles.metaText}>{districtLine}</Text> : null}
@@ -584,6 +649,7 @@ function Hero({
                 ) : null}
               </View>
             ) : null}
+            {seat ? <StandingLine standing={seat.standing} role={seat.role} /> : null}
             <LegislatorPersonLink slug={legislator.slug ?? legislator.id} />
           </View>
         </View>
@@ -725,16 +791,18 @@ function ChiefBillCard({
         <Text style={styles.billTitle}>{title}</Text>
         {summary ? <Text style={styles.billSummary}>{summary}</Text> : null}
         {!hasCurrentSummary(bill) ? (
-          <SummaryUnavailableLine
-            officialUrl={bill.officialLinks?.[0]?.url}
-            linkLayerStyle={styles.billCardControl}
-          />
+          <View style={styles.noSummary}>
+            <SummaryUnavailableLine
+              officialUrl={bill.officialLinks?.[0]?.url}
+              linkLayerStyle={styles.billCardControl}
+            />
+          </View>
         ) : null}
         {coChiefs.length > 0 || coAuthors > 0 ? (
           <Text style={styles.coauthorLine}>
             {coChiefs.length > 0 ? (
               <>
-                {coChiefs.length === 1 ? 'Co-chief author: ' : 'Co-chief authors: '}
+                {otherChiefAuthorsLabel(bill, legislatorId)}
                 {coChiefs.map((sponsor, index) => (
                   <Text key={sponsor.legislatorId ?? sponsor.name}>
                     {index > 0 ? ', ' : ''}
@@ -853,36 +921,91 @@ function AskChip({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-function SeeMoreButton({ href, onPress }: { href: string; onPress: () => void }) {
+function SessionOption({
+  label,
+  selected,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
   const [hovered, hover] = useHover();
   return (
     <Pressable
-      {...externalLinkProps(href, onPress)}
-      accessibilityLabel="See more chief-authored bills on the Revisor"
+      accessibilityRole="menuitem"
+      aria-current={selected ? 'true' : undefined}
+      onPress={onPress}
       {...hover}
-      style={[styles.seeMore, hovered && styles.seeMoreHover]}
+      style={[
+        selected ? styles.sessionActive : styles.sessionOption,
+        hovered && !selected && styles.sessionOptionHover,
+      ]}
     >
-      <Text style={styles.seeMoreText}>See more</Text>
-      <Svg width={22} height={16} viewBox="0 0 33 24" fill="none" style={styles.seeMoreArrow}>
-        <Path
-          d="M3 12 H28 M20 5 L28 12 L20 19"
-          stroke={t.colors.text.primary}
-          strokeWidth={2.4}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
+      <Text style={selected ? styles.sessionActiveText : styles.sessionBtnText}>{label}</Text>
+      {selected ? (
+        <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+          <Path
+            d="M5 12.5 L10 17.5 L19 7"
+            stroke={t.colors.brand.graphics}
+            strokeWidth={2.4}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      ) : null}
     </Pressable>
   );
 }
 
-// --- Session filter (current session live; past sessions are roadmap) ---
-function SessionFilter({ currentSessionLabel }: { currentSessionLabel: string }) {
+/** Opens the Revisor's list, or without an address shows the rest in place. */
+function SeeMoreButton({ href, onPress }: { href?: string; onPress: () => void }) {
+  const [hovered, hover] = useHover();
+  return (
+    <Pressable
+      {...(href
+        ? externalLinkProps(href, onPress)
+        : ({ accessibilityRole: 'button', onPress } as const))}
+      accessibilityLabel={href ? 'See more chief-authored bills on the Revisor' : 'See more bills'}
+      {...hover}
+      style={[styles.seeMore, hovered && styles.seeMoreHover]}
+    >
+      <Text style={styles.seeMoreText}>See more</Text>
+      {href ? (
+        <Svg width={22} height={16} viewBox="0 0 33 24" fill="none" style={styles.seeMoreArrow}>
+          <Path
+            d="M3 12 H28 M20 5 L28 12 L20 19"
+            stroke={t.colors.text.primary}
+            strokeWidth={2.4}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      ) : null}
+    </Pressable>
+  );
+}
+
+// --- Session filter (collected sessions open; older ones are roadmap) ---
+function SessionFilter({
+  label: currentSessionLabel,
+  sessions,
+  selected,
+  onSelect,
+}: {
+  label: string;
+  sessions: LegislativeSession[];
+  selected?: string;
+  onSelect: (slug: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [hovered, hover] = useHover();
+  const { buttonRef, menuRef } = useMenuKeys(open, () => setOpen(false));
   return (
     <View style={styles.sessionWrap}>
       <Pressable
+        ref={buttonRef}
+        aria-haspopup="menu"
         accessibilityRole="button"
         aria-expanded={open}
         onPress={() => setOpen((v) => !v)}
@@ -907,24 +1030,23 @@ function SessionFilter({ currentSessionLabel }: { currentSessionLabel: string })
             style={styles.sessionBackdrop}
             onPress={() => setOpen(false)}
           />
-          <View style={[styles.sessionMenu, isWeb ? (styles.sessionMenuWeb as object) : null]}>
-            <Pressable
-              accessibilityRole="menuitem"
-              onPress={() => setOpen(false)}
-              style={styles.sessionActive}
-            >
-              <Text style={styles.sessionActiveText}>{currentSessionLabel}</Text>
-              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
-                <Path
-                  d="M5 12.5 L10 17.5 L19 7"
-                  stroke={t.colors.brand.graphics}
-                  strokeWidth={2.4}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </Svg>
-            </Pressable>
-            {PAST_SESSIONS.map((session) => {
+          <View
+            ref={menuRef}
+            accessibilityRole="menu"
+            style={[styles.sessionMenu, isWeb ? (styles.sessionMenuWeb as object) : null]}
+          >
+            {sessions.map((session) => (
+              <SessionOption
+                key={session.slug}
+                label={formatLegislatureLabel(session)}
+                selected={session.slug === selected}
+                onPress={() => {
+                  setOpen(false);
+                  onSelect(session.slug);
+                }}
+              />
+            ))}
+            {UNCOLLECTED_SESSIONS.map((session) => {
               const label = formatLegislatureLabel(session);
               return (
                 <View key={label} style={styles.sessionPast}>
@@ -1076,14 +1198,7 @@ const styles = StyleSheet.create({
   skGap14: { marginTop: 14 },
   skIdentityRow: { marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: 20 },
   skIdentityText: { gap: 4, minWidth: 0, flexShrink: 1 },
-  stateBox: { paddingVertical: 64, alignItems: 'center', justifyContent: 'center', gap: 12 },
   stateBoxSmall: { paddingVertical: 28, alignItems: 'center' },
-  stateText: {
-    fontFamily: t.typography.body,
-    fontSize: t.fontSizes.lg,
-    color: t.colors.text.muted,
-    textAlign: 'center',
-  },
   // --- Hero ---
   backLink: { marginTop: 8 },
   eyebrow: {
@@ -1286,6 +1401,8 @@ const styles = StyleSheet.create({
     lineHeight: 31,
     color: t.colors.text.primary,
   },
+  billsSection: { zIndex: 2 },
+  noSummary: { marginTop: 12 },
   billSummary: {
     marginTop: 12,
     fontFamily: t.typography.body,
@@ -1403,6 +1520,9 @@ const styles = StyleSheet.create({
     fontWeight: t.fontWeights.bold,
     color: t.colors.brand.deep,
   },
+  sessionPending: { height: 42 },
+  sessionOption: { borderRadius: 10, paddingVertical: 12, paddingHorizontal: 14 },
+  sessionOptionHover: { backgroundColor: t.colors.surfaces.s200 },
   sessionPast: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1451,7 +1571,7 @@ const styles = StyleSheet.create({
     fontWeight: t.fontWeights.bold,
     color: t.colors.brand.deep,
   },
-  sourceLinkHover: { color: t.colors.brand.forest },
+  sourceLinkHover: { color: t.colors.brand.forest, textDecorationLine: 'underline' },
   // --- Legislative Service ---
   serviceStack: { gap: 12 },
   serviceRow: { fontFamily: t.typography.body, fontSize: 17, color: '#1a201d' },

@@ -32,6 +32,7 @@ export function buildLegislatorShareContent({
   displayName,
   districtLine,
   moneyYear,
+  incoming,
   url,
 }: {
   displayName: string;
@@ -39,6 +40,8 @@ export function buildLegislatorShareContent({
   districtLine: string;
   /** Selected filing year when the shared link opens Campaign money. */
   moneyYear?: number | 'all';
+  /** Elected and not yet seated. */
+  incoming?: boolean;
   url: string;
 }): ShareContent {
   const name = clean(displayName);
@@ -57,7 +60,11 @@ export function buildLegislatorShareContent({
     // removed from the profile, this sentence changes with it.
     description:
       moneyYear === undefined
-        ? 'Committee assignments, chief-authored bills, and contact information'
+        ? place
+          ? 'Committee assignments, chief-authored bills, and contact information'
+          : incoming
+            ? 'Incoming member of the Minnesota Legislature'
+            : 'Record of service in the Minnesota Legislature'
         : moneyYear === 'all'
           ? 'Campaign money for all filing years, from Minnesota’s official filings'
           : `Campaign money for filing year ${moneyYear}, from Minnesota’s official filings`,
@@ -71,6 +78,7 @@ export function legislatorPageMetadata(input: {
   districtLine: string;
   /** The portrait the profile draws in its first frame, so the head can ask for it early. */
   photoUrl?: string | null;
+  incoming?: boolean;
   /** This member's own search-result sentence, from `legislatorSearchDescription`. */
   searchDescription?: string;
 }): PageMetadata {
@@ -78,6 +86,7 @@ export function legislatorPageMetadata(input: {
   const content = buildLegislatorShareContent({
     displayName: input.displayName,
     districtLine: input.districtLine,
+    incoming: input.incoming,
     url: publicPageUrl(canonicalPath),
   });
   return pageMetadata({

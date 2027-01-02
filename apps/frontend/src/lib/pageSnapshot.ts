@@ -1,4 +1,12 @@
-import { pastTerm } from './legislatorRosterViews';
+import {
+  NOT_HELD_YET,
+  OFFICIAL_RECORD,
+  OFFICIAL_SERVICE_RECORD,
+  pastBillCountLine,
+  seatStanding,
+  TAKING_OFFICE_HEADING,
+  type SeatRecord,
+} from './legislatorRosterViews';
 import { eventIndexBySlug } from './eventsIndex';
 import {
   EVENTS_PATH,
@@ -820,9 +828,7 @@ export function billPageSnapshot(bill: BillSnapshotSource): PageSnapshot {
 
 // --- Legislator ---
 
-export interface LegislatorSnapshotSource {
-  last_service_end?: string | null;
-  last_service_source?: string | null;
+export interface LegislatorSnapshotSource extends SeatRecord {
   /** The committees a person has confirmed as this member's (`include=campaign_committees`). */
   campaign_committees?: Array<{
     registration_number?: string | null;
@@ -848,6 +854,7 @@ export interface LegislatorSnapshotSource {
       reelection_years: number[];
     }>;
   } | null;
+  stats?: { total_bill_count?: number | null } | null;
 }
 
 /** The committees a person has confirmed as this member's, from the money read. */
@@ -868,6 +875,7 @@ export function legislatorPageSnapshot(
   legislator: LegislatorSnapshotSource,
   chiefAuthoredBills?: readonly BillDirectorySnapshotSource[] | null,
   confirmedCommittees: readonly ConfirmedCommitteeLink[] = [],
+  coAuthoredBills?: readonly BillDirectorySnapshotSource[] | null,
 ): PageSnapshot {
   const service = legislator.current_service ?? {};
   const chamber = currentChamber(service.chamber);
@@ -886,13 +894,19 @@ export function legislatorPageSnapshot(
   const office = splitOfficeAddress(service.office_address ?? '');
   const biography = clean(legislator.biography);
   const serviceHistory = legislativeServiceFromHistory(legislator.service_history);
-  const serviceLines = serviceHistory
-    ? [
-        ...serviceHistory.lines.map((line) => `${line.label}: ${line.elected}`),
-        ...(serviceHistory.term ? [`Term: ${serviceHistory.term}`] : []),
-      ]
-    : [];
+  const seat = servesNow ? undefined : seatStanding(legislator);
+  const billCountLine = pastBillCountLine(seat, legislator.stats?.total_bill_count);
+  const serviceLines = [
+    ...(serviceHistory
+      ? [
+          ...serviceHistory.lines.map((line) => `${line.label}: ${line.elected}`),
+          ...(serviceHistory.term ? [`Term: ${serviceHistory.term}`] : []),
+        ]
+      : []),
+    ...(billCountLine ? [billCountLine] : []),
+  ];
   const chiefBillRecords = chiefAuthoredBills?.slice(0, 2).map(billDirectoryRecord) ?? [];
+  const coBillRecords = coAuthoredBills?.slice(0, 2).map(billDirectoryRecord) ?? [];
   // A confirmed committee is linked from the profile that names it, so the
   // committee's page is reachable from a page search engines already visit, and
   // a reader lands on the money without loading the tab first. Only a person's
@@ -920,23 +934,34 @@ export function legislatorPageSnapshot(
             items: chiefBillRecords,
           },
         ]
-      : []),
+      : coBillRecords.length > 0
+        ? [{ heading: 'Co-Authored Bills', items: coBillRecords }]
+        : []),
     ...committeeLinks,
     ...(biography ? [{ heading: 'Biography', body: [biography], bodyIsList: false }] : []),
     ...(serviceLines.length
       ? [{ heading: 'Legislative Service', body: serviceLines, bodyIsList: false }]
       : []),
+    ...(seat?.standing === 'incoming'
+      ? [
+          {
+            heading: TAKING_OFFICE_HEADING,
+            body: [seat.starts, NOT_HELD_YET],
+          },
+        ]
+      : []),
   ];
 
   // A stored party code is named in full; a missing one says nothing, because
   // `partyFull`'s catch-all answer is a party name of its own.
-  const term = servesNow ? undefined : pastTerm(legislator);
   const party = servesNow && clean(service.party) ? partyFull(service.party ?? undefined) : '';
   return {
     heading: displayName,
     eyebrow: 'Legislator profile',
     profileLabel: true,
-    subheading: term?.label ?? [districtLine, party].filter(Boolean).join(' · '),
+    subheading: seat
+      ? [seat.seat, seat.party, seat.role].filter(Boolean).join(' · ')
+      : [districtLine, party].filter(Boolean).join(' · '),
     bodyHeading: 'Committees',
     body: committees.length
       ? committees
@@ -953,7 +978,14 @@ export function legislatorPageSnapshot(
         ]
       : [],
     links: [
-      ...(term?.url ? [{ label: 'View service record', href: term.url }] : []),
+      ...(seat?.url
+        ? [
+            {
+              label: seat.standing === 'incoming' ? OFFICIAL_RECORD : OFFICIAL_SERVICE_RECORD,
+              href: seat.url,
+            },
+          ]
+        : []),
       ...(servesNow && service.profile_url
         ? [{ label: `Official ${chamber} profile`, href: service.profile_url }]
         : []),
