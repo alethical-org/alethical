@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 from sqlalchemy import select
 
 from alethical.api.routers import legislator_rosters
-from alethical.api.services import finance_people
+from alethical.api.services import finance_people, roster_names
 from alethical.api.services.finance_people import directory
 from alethical.db import models as m
 from alethical.pipeline.roster_lrl import SEATS
@@ -332,9 +332,112 @@ def test_returning_profiles_require_unique_official_ids(finance_db):
     other = service_member(finance_db, "test-other")
     other.service_periods[0].profile_url = "https://example.org/profile/99998"
     finance_db.flush()
-    assert legislator_rosters._profile_slugs(finance_db)["99998"] == returning.slug
+    assert roster_names.official_profiles(finance_db)["99998"].slug == returning.slug
     other.service_periods[
         0
     ].profile_url = "https://www.lrl.mn.gov/legdb/fulldetail?id=99998"
     finance_db.flush()
-    assert "99998" not in legislator_rosters._profile_slugs(finance_db)
+    assert "99998" not in roster_names.official_profiles(finance_db)
+
+
+def test_search_names_match_the_public_preview_or_departure():
+    snapshot = legislator_rosters._incoming_snapshot()
+    public_names = {
+        row["member_id"]: row["name"]
+        for row in [*snapshot["members"], snapshot["departure"]]
+    }
+    assert len(roster_names._NAMES) == 19
+    for number, (held, incoming) in roster_names._NAMES.items():
+        assert held and held != incoming
+        assert incoming == public_names[number]
+
+
+def test_conflicting_state_ids_cannot_lend_a_search_name(finance_db):
+    member = service_member(finance_db, "conflicting-profile")
+    period = member.service_periods[0]
+    period.profile_url = "https://www.senate.mn/members/member_bio.html?leg_id=10142"
+    member.full_name = "D. Scott Dibble"
+    finance_db.flush()
+    assert roster_names.search_names(finance_db)[member.id] == ["Scott Dibble"]
+    assert not roster_names.matching_ids(" , - ", roster_names.search_names(finance_db))
+    member.service_periods.append(
+        m.LegislatorServicePeriod(
+            session_id=period.session_id,
+            chamber_id=period.chamber_id,
+            district_id=period.district_id,
+            period_sequence=2,
+            is_current=False,
+            profile_url="https://www.lrl.mn.gov/legdb/fulldetail?id=10403",
+        )
+    )
+    finance_db.flush()
+    assert member.id not in roster_names.search_names(finance_db)
+
+
+def test_both_verified_names_find_one_profile_even_when_the_preview_is_gone(
+    finance_api, finance_db, monkeypatch
+):
+    monkeypatch.setattr(
+        legislator_rosters, "read_time", lambda: datetime(2027, 1, 1, 18, tzinfo=UTC)
+    )
+    monkeypatch.setattr(finance_people, "read_time", legislator_rosters.read_time)
+    current = finance_db.scalar(
+        select(m.LegislativeSession).where(m.LegislativeSession.is_current)
+    )
+    member = service_member(finance_db, "held-finke")
+    member.full_name = "Leigh Finke"
+    period = member.service_periods[0]
+    period.session = current
+    period.is_current = True
+    period.profile_url = "https://www.house.mn.gov/members/profile/15575"
+    other = service_member(finance_db, "different-finke")
+    other.full_name = member.full_name
+    other.service_periods[0].profile_url = "https://example.org/members/profile/15575"
+    finance_db.flush()
+
+    def preview():
+        members = finance_api.get(f"{BASE}/incoming").json()["data"]["members"]
+        return next(m for m in members if m["member_id"] == "15575")
+
+    assert preview()["profile_slug"] == member.slug
+    assert preview()["name"] == "Leigh Dawn Finke"
+    assert preview()["search_names"] == ["Leigh Finke"]
+    params = {"q": "Leigh Dawn Finke", "type": "legislators", "service": "current"}
+    public = finance_api.get("/api/v1/legislators", params={"q": params["q"]}).json()[
+        "data"
+    ]
+    assert [
+        (r["slug"], r["full_name"], r["search_names"])
+        for r in public
+        if r["slug"] == member.slug
+    ] == [(member.slug, "Leigh Finke", ["Leigh Dawn Finke"])]
+    rows = finance_api.get("/api/v1/finance/people", params=params).json()["data"][
+        "rows"
+    ]
+    assert member.slug in {r["slug"] for r in rows}
+    assert other.slug not in {r["slug"] for r in rows}
+    other.service_periods[
+        0
+    ].profile_url = "https://www.lrl.mn.gov/legdb/fulldetail?id=15575"
+    finance_db.flush()
+    assert not preview().get("search_names")
+    assert preview()["profile_slug"] is None
+    other.service_periods[0].profile_url = None
+    monkeypatch.setattr(
+        legislator_rosters, "incoming_roster_status", lambda *_: "promoted"
+    )
+    member.full_name = "Leigh Dawn Finke"
+    finance_db.flush()
+    assert finance_api.get(f"{BASE}/incoming").json()["data"] is None
+    after = finance_api.get("/api/v1/legislators", params={"q": "Leigh Finke"}).json()[
+        "data"
+    ]
+    assert next(r for r in after if r["slug"] == member.slug)["search_names"] == [
+        "Leigh Finke"
+    ]
+    period.is_current = False
+    period.end_date = date(2026, 12, 31)
+    member.full_name = "Leigh Finke"
+    finance_db.flush()
+    past = finance_api.get(f"{BASE}/past", params={"q": params["q"]}).json()["data"]
+    assert member.slug in {r["slug"] for r in past["members"]}

@@ -28,6 +28,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Session, selectinload
 
+from alethical.api.services import roster_names
 from alethical.api.services.campaign_finance_search import name_contains
 from alethical.api.services.finance_name_matching import discovery_match
 from alethical.db import models as m
@@ -367,9 +368,14 @@ def directory(
                 m.Chamber.chamber_type == m.ChamberType(district_chamber)
             )
     elif typed:
+        name_match = discovery_match(member.full_name, typed)
+        if type == "legislators":
+            ids = roster_names.matching_ids(typed, roster_names.search_names(db))
+            if ids:
+                name_match = or_(name_match, member.id.in_(ids))
         period_filters.append(
             or_(
-                discovery_match(member.full_name, typed),
+                name_match,
                 name_contains(m.District.code, typed),
             )
         )
@@ -388,9 +394,7 @@ def directory(
         members = members.where(matching_period)
     elif typed:
         members = members.where(
-            matching_period
-            if district_query
-            else or_(discovery_match(member.full_name, typed), matching_period)
+            matching_period if district_query else or_(name_match, matching_period)
         )
     rows = union_all(candidates, people, members).subquery()
     where = []

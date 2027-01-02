@@ -342,6 +342,7 @@ export interface CommitteeAssignment {
 }
 
 export interface Legislator {
+  search_names?: string[];
   id: string;
   /** Readable profile-URL segment ("melissa-hortman"), unique per jurisdiction.
    *  Profile links and share URLs use it in place of the UUID. */

@@ -277,3 +277,21 @@ it('accepts only official roster portraits', () => {
     expect(rosterPhotoUrl(url)).toBeUndefined();
   }
 });
+
+it('matches either whole source name, never a guessed nickname or a mixed identity', () => {
+  const returning = { name: 'Jess Hanson', search_names: ['Jessica Hanson'], district_code: '01A' };
+  const sameName = { name: 'Jess Hanson', district_code: '02A' };
+  const rows = [returning, sameName];
+  expect(filterLegislatorRoster(rows, 'Hanson, Jessica')).toEqual([returning]);
+  expect(filterLegislatorRoster(rows, '1A')).toEqual([returning]);
+  expect(filterLegislatorRoster(rows, '2A')).toEqual([sameName]);
+  expect(
+    filterLegislatorRoster([{ name: 'Mike One', search_names: ['Michael Two'] }], 'Mike Two'),
+  ).toEqual([]);
+  expect(
+    filterLegislatorRoster([{ name: 'Mike One', search_names: [null, 44] }], 'Michael One'),
+  ).toEqual([]);
+  expect(
+    filterLegislatorRoster([{ name: 'Mike One', search_names: 'Michael One' }], 'Michael One'),
+  ).toEqual([]);
+});

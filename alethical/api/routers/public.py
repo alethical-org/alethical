@@ -3090,6 +3090,7 @@ def legislators(
     response: Response = None,  # type: ignore[assignment]
 ):
     from alethical.api.routers.legislator_rosters import verification_pending
+    from alethical.api.services import roster_names
 
     response.headers["Cache-Control"] = PUBLIC_CACHE_CONTROL
     session_row = get_session_by_slug(db, session)
@@ -3100,11 +3101,14 @@ def legislators(
             data=[],
             page={"limit": limit, "offset": offset, "total": None},
         )
+    names = roster_names.search_names(db)
     stmt = legislator_directory_stmt(session_row.id)
     if q:
         name_clause = keyword_search_clause([Legislator.full_name], q)
         if name_clause is not None:
-            stmt = stmt.where(name_clause)
+            stmt = stmt.where(
+                or_(name_clause, Legislator.id.in_(roster_names.matching_ids(q, names)))
+            )
     if chamber:
         stmt = stmt.where(
             LegislatorServicePeriod.chamber.has(Chamber.slug == chamber.strip().lower())
@@ -3123,6 +3127,9 @@ def legislators(
         ).model_dump(exclude_none=True)
         for row in rows
     ]
+    for row, item in zip(rows, data, strict=True):
+        if row.id in names:
+            item["search_names"] = names[row.id]
     return LegislatorDirectoryResponse(
         data=data,
         page={

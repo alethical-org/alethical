@@ -17,6 +17,7 @@ export interface IncomingLegislator {
   record_url: string;
   photo_url?: string | null;
   profile_slug?: string | null;
+  search_names?: string[];
 }
 
 export interface IncomingLegislatorRoster {
