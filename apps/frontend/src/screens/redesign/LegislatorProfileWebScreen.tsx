@@ -310,7 +310,7 @@ export function LegislatorProfileWebScreen() {
 
   if (seat?.standing === 'incoming') {
     return shell(
-      <View style={[styles.card, styles.takingOffice]}>
+      <View style={styles.card}>
         <Text accessibilityRole="header" aria-level={2} style={[styles.h2, styles.h3Spaced]}>
           {TAKING_OFFICE_HEADING}
         </Text>
@@ -400,7 +400,7 @@ export function LegislatorProfileWebScreen() {
               {memberBills.coAuthored ? 'Co-Authored Bills' : 'Chief-Authored Bills'}
             </Text>
             {/* Which session answered is unknown until it does, so its place is held. */}
-            {memberBills.isLoading ? (
+            {memberBills.sessionPending ? (
               <View style={styles.sessionPending} />
             ) : holdsSeat ? (
               <SessionFilter
@@ -530,7 +530,7 @@ export function LegislatorProfileWebScreen() {
           </View>
         ) : null}
 
-        <AskCard chips={askChips} onAsk={openAsk} />
+        {memberBills.asksAboutNow ? <AskCard chips={askChips} onAsk={openAsk} /> : null}
       </View>
     </View>
   );
@@ -1524,7 +1524,6 @@ const styles = StyleSheet.create({
     fontWeight: t.fontWeights.bold,
     color: t.colors.brand.deep,
   },
-  takingOffice: { maxWidth: 760 },
   sessionPending: { height: 42 },
   sessionOption: { borderRadius: 10, paddingVertical: 12, paddingHorizontal: 14 },
   sessionOptionHover: { backgroundColor: t.colors.surfaces.s200 },

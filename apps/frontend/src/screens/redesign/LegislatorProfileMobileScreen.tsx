@@ -866,7 +866,7 @@ export function LegislatorProfileMobileScreen() {
                             {memberBills.coAuthored ? 'Co-Authored Bills' : 'Chief-Authored Bills'}
                           </Text>
                           {/* Which session answered is unknown until it does. */}
-                          {memberBills.isLoading ? (
+                          {memberBills.sessionPending ? (
                             <View style={styles.sessionPending} />
                           ) : !servesNow(leg.chamber) ? (
                             <Text style={styles.sessionPlain}>{sessionLabel}</Text>
@@ -1030,14 +1030,16 @@ export function LegislatorProfileMobileScreen() {
                       </View>
 
                       {/* ASK ABOUT THIS LEGISLATOR */}
-                      <View style={styles.section}>
-                        <View style={styles.column}>
-                          <AskCard
-                            chips={buildAskChips(allBills)}
-                            onAsk={(q) => navigation.navigate('Ask', { q, legislatorId })}
-                          />
+                      {memberBills.asksAboutNow ? (
+                        <View style={styles.section}>
+                          <View style={styles.column}>
+                            <AskCard
+                              chips={buildAskChips(allBills)}
+                              onAsk={(q) => navigation.navigate('Ask', { q, legislatorId })}
+                            />
+                          </View>
                         </View>
-                      </View>
+                      ) : null}
 
                       <ProfilePolicyAdsSection kind="legislator" id={leg.id} frame={sectionFrame} />
                       {servesNow(leg.chamber) ? null : claimCard}

@@ -43,14 +43,20 @@ export function useMemberBills(
   const sessions = useSessions().data ?? [];
   const regular = sessions.filter(isRegular);
   const current = sessions.find((session) => session.isCurrent) ?? sessions[0];
+  const session =
+    sessions.find((session) => session.slug === (chosen ?? shown.data?.sessionSlug)) ?? current;
   return {
     bills: shown.data?.data ?? [],
     coAuthored: wantsCo && Boolean(co.data?.data.length),
     isLoading: shown.isLoading,
     isError: shown.isError && !shown.data,
     retry: shown.refetch,
-    session:
-      sessions.find((session) => session.slug === (chosen ?? shown.data?.sessionSlug)) ?? current,
+    session,
+    // A chosen session is known at once, so its menu stays in place while bills load.
+    sessionPending: shown.isLoading && !chosen,
+    // The suggested questions ask about "this session", so they go once the bills
+    // listed come from an older one: a new session may hold no answer yet.
+    asksAboutNow: session?.isCurrent !== false,
     sessions: regular.length ? regular : current ? [current] : [],
     choose,
   };
