@@ -927,7 +927,11 @@ export function usePrefetchBills() {
     });
 }
 
-export function useLegislatorBills(legislatorId: string, pagination: ListPagination = {}) {
+export function useLegislatorBills(
+  legislatorId: string,
+  pagination: ListPagination = {},
+  { enabled = true }: { enabled?: boolean } = {},
+) {
   return useQuery({
     queryKey: [
       'legislator-bills',
@@ -938,6 +942,7 @@ export function useLegislatorBills(legislatorId: string, pagination: ListPaginat
       pagination.session ?? 'current',
     ],
     queryFn: () => getLegislatorBillsFromApi(legislatorId, pagination),
+    enabled,
     retry: false,
     placeholderData: keepPreviousData,
   });

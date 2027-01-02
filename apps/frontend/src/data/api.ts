@@ -116,6 +116,7 @@ interface CollectionResponse<T> {
 }
 
 interface PageResponse<T> extends CollectionResponse<T> {
+  links?: Record<string, string | null> | null;
   page?: {
     limit: number;
     offset?: number | null;
@@ -2399,7 +2400,7 @@ export async function getLegislatorFromApi(legislatorId: string): Promise<Legisl
 export async function getLegislatorBillsFromApi(
   legislatorId: string,
   pagination: ListPagination = {},
-): Promise<PaginatedResult<Bill & { sponsorNames: string[] }>> {
+): Promise<PaginatedResult<Bill & { sponsorNames: string[] }> & { sessionSlug?: string }> {
   const limit = pagination.limit ?? 20;
   const offset = pagination.offset ?? 0;
   const params = new URLSearchParams();
@@ -2414,6 +2415,8 @@ export async function getLegislatorBillsFromApi(
 
   return {
     data: response.data.map(mapBillSummary),
+    // Which session answered, as the newest one may hold none of this person's bills.
+    sessionSlug: response.links?.session ?? undefined,
     page: {
       limit: response.page?.limit ?? limit,
       offset: response.page?.offset ?? offset,

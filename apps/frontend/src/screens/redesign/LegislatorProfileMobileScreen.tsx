@@ -3,7 +3,7 @@ import { isNotFoundError } from '../../data/api';
 import { useEntityReturnPageNames } from '../../hooks/useEntityReturnPageNames';
 import { useHistoryScrollRestoration } from '../../hooks/useHistoryScrollRestoration';
 import { LegislatorPersonLink } from '../../components/candidates/LegislatorPersonLink';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -40,10 +40,8 @@ import { IaItem, MenuKey } from '../../navigation/ia';
 import { externalLinkProps, linkProps, pressInsideLink, routePath } from '../../navigation/links';
 import {
   useLegislator,
-  useLegislatorBills,
   useLegislatorCampaignMoney,
   useLegislatorVotes,
-  useSessions,
 } from '../../hooks/useAppQueries';
 import {
   CampaignMoneyTab,
@@ -65,6 +63,7 @@ import { SummaryUnavailableLine } from '../../components/SummaryUnavailableLine'
 import { billHeadline, hasCurrentSummary } from '../../lib/billHeadline';
 import { MobileShareSheet } from '../../components/share/MobileShareSheet';
 import { useBillTracking } from '../../hooks/useBillTracking';
+import { UNCOLLECTED_SESSIONS, useMemberBills } from '../../hooks/useMemberBills';
 import {
   CARD_CONTENT_LAYER,
   CARD_CONTROL_LAYER,
@@ -395,9 +394,8 @@ export function LegislatorProfileMobileScreen() {
     undefined,
     true,
   );
-  const billsQuery = useLegislatorBills(legislatorId, { limit: 100, role: 'chief_author' });
+  const memberBills = useMemberBills(legislatorId, legQuery.data, 100);
   const votesQuery = useLegislatorVotes(servesNow(legQuery.data?.chamber) ? legislatorId : '', 1);
-  const sessionsQuery = useSessions();
 
   // The money lives on its own address so it can carry its own freshness date and its
   // own year, neither of which the rest of the profile shares (#1329).
@@ -452,14 +450,9 @@ export function LegislatorProfileMobileScreen() {
         }).title
       : null,
   );
-  const currentSession = useMemo(
-    () => sessionsQuery.data?.find((s) => s.isCurrent) ?? sessionsQuery.data?.[0],
-    [sessionsQuery.data],
-  );
-  const pastSessions = useMemo(
-    () => (sessionsQuery.data ?? []).filter((s) => !s.isCurrent),
-    [sessionsQuery.data],
-  );
+  const sessionLabel = memberBills.session
+    ? formatLegislatureLabel(memberBills.session)
+    : 'Current session';
 
   const handleNavigate = (item: IaItem) => {
     switch (item.id) {
@@ -515,7 +508,7 @@ export function LegislatorProfileMobileScreen() {
       };
   const openExternal = (url: string) => void Linking.openURL(url);
 
-  const allBills = billsQuery.data?.data ?? [];
+  const allBills = memberBills.bills;
   const previewVote = votesQuery.data?.[0];
   const visibleBills = showAllBills ? allBills : allBills.slice(0, 2);
   const hasRealBio = leg?.bio ?? null;
@@ -793,93 +786,126 @@ export function LegislatorProfileMobileScreen() {
                   <View style={styles.section}>
                     <View style={styles.column}>
                       <Text accessibilityRole="header" aria-level={2} style={styles.sectionHeading}>
-                        Chief-Authored Bills
+                        {memberBills.coAuthored ? 'Co-Authored Bills' : 'Chief-Authored Bills'}
                       </Text>
-                      <View style={styles.sessionFilterWrap}>
-                        <Pressable
-                          accessibilityRole="button"
-                          onPress={() => setSessionOpen((v) => !v)}
-                          {...sessionHover}
-                          style={[styles.sessionBtn, sessionHovered && styles.outlinedHover]}
-                        >
-                          <Text style={styles.sessionBtnText}>
-                            {currentSession
-                              ? formatLegislatureLabel(currentSession)
-                              : 'Current session'}
-                          </Text>
-                          <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-                            <Path
-                              d="M6 9 L12 15 L18 9"
-                              stroke={t.colors.text.faint}
-                              strokeWidth={2.2}
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          </Svg>
-                        </Pressable>
-                        {sessionOpen ? (
-                          <>
-                            <Pressable
-                              style={styles.popoverScrim}
-                              onPress={() => setSessionOpen(false)}
-                              accessibilityLabel="Close"
-                            />
-                            <View style={styles.popover} accessibilityRole="menu">
-                              <View style={styles.popoverActive}>
-                                <Text style={styles.popoverActiveText}>
-                                  {currentSession
-                                    ? formatLegislatureLabel(currentSession)
-                                    : 'Current session'}
+                      {/* Which session answered is unknown until it does. */}
+                      {memberBills.isLoading ? (
+                        <View style={styles.sessionPending} />
+                      ) : !servesNow(leg.chamber) ? (
+                        <Text style={styles.sessionPlain}>{sessionLabel}</Text>
+                      ) : (
+                        <View style={styles.sessionFilterWrap}>
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={() => setSessionOpen((v) => !v)}
+                            {...sessionHover}
+                            style={[styles.sessionBtn, sessionHovered && styles.outlinedHover]}
+                          >
+                            <Text style={styles.sessionBtnText}>{sessionLabel}</Text>
+                            <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+                              <Path
+                                d="M6 9 L12 15 L18 9"
+                                stroke={t.colors.text.faint}
+                                strokeWidth={2.2}
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            </Svg>
+                          </Pressable>
+                          {sessionOpen ? (
+                            <>
+                              <Pressable
+                                style={styles.popoverScrim}
+                                onPress={() => setSessionOpen(false)}
+                                accessibilityLabel="Close"
+                              />
+                              <View style={styles.popover} accessibilityRole="menu">
+                                {memberBills.sessions.map((session) => {
+                                  const selected = session.slug === memberBills.session?.slug;
+                                  return (
+                                    <Pressable
+                                      key={session.slug}
+                                      accessibilityRole="menuitem"
+                                      aria-current={selected ? 'true' : undefined}
+                                      onPress={() => {
+                                        setSessionOpen(false);
+                                        setShowAllBills(false);
+                                        memberBills.choose(session.slug);
+                                      }}
+                                      style={selected ? styles.popoverActive : styles.popoverPast}
+                                    >
+                                      <Text
+                                        style={
+                                          selected
+                                            ? styles.popoverActiveText
+                                            : styles.sessionBtnText
+                                        }
+                                      >
+                                        {formatLegislatureLabel(session)}
+                                      </Text>
+                                      {selected ? (
+                                        <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+                                          <Path
+                                            d="M5 12.5 L10 17.5 L19 7"
+                                            stroke={t.colors.brand.graphics}
+                                            strokeWidth={2.4}
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                          />
+                                        </Svg>
+                                      ) : null}
+                                    </Pressable>
+                                  );
+                                })}
+                                {UNCOLLECTED_SESSIONS.map((s) => (
+                                  <View key={s.sessionNumber} style={styles.popoverPast}>
+                                    <Text style={styles.popoverPastText}>
+                                      {formatLegislatureLabel(s)}
+                                    </Text>
+                                    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+                                      <Path
+                                        d="M5 11 h14 v9 h-14 Z"
+                                        stroke={t.colors.text.faint}
+                                        strokeWidth={2}
+                                        strokeLinejoin="round"
+                                      />
+                                      <Path
+                                        d="M8 11 V8 a4 4 0 0 1 8 0 v3"
+                                        stroke={t.colors.text.faint}
+                                        strokeWidth={2}
+                                        strokeLinecap="round"
+                                      />
+                                    </Svg>
+                                  </View>
+                                ))}
+                                <Text style={styles.popoverNote}>
+                                  Past-session archives — including retired legislators — are on the
+                                  roadmap.
                                 </Text>
-                                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
-                                  <Path
-                                    d="M5 12.5 L10 17.5 L19 7"
-                                    stroke={t.colors.brand.graphics}
-                                    strokeWidth={2.4}
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                  />
-                                </Svg>
                               </View>
-                              {pastSessions.map((s) => (
-                                <View key={s.slug} style={styles.popoverPast}>
-                                  <Text style={styles.popoverPastText}>
-                                    {formatLegislatureLabel(s)}
-                                  </Text>
-                                  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-                                    <Path
-                                      d="M5 11 h14 v9 h-14 Z"
-                                      stroke={t.colors.text.faint}
-                                      strokeWidth={2}
-                                      strokeLinejoin="round"
-                                    />
-                                    <Path
-                                      d="M8 11 V8 a4 4 0 0 1 8 0 v3"
-                                      stroke={t.colors.text.faint}
-                                      strokeWidth={2}
-                                      strokeLinecap="round"
-                                    />
-                                  </Svg>
-                                </View>
-                              ))}
-                              <Text style={styles.popoverNote}>
-                                Past-session archives — including retired legislators — are on the
-                                roadmap.
-                              </Text>
-                            </View>
-                          </>
-                        ) : null}
-                      </View>
+                            </>
+                          ) : null}
+                        </View>
+                      )}
 
-                      {billsQuery.isLoading ? (
+                      {memberBills.isLoading ? (
                         <View style={styles.billsLoading}>
                           <ActivityIndicator color={t.colors.brand.base} />
                         </View>
+                      ) : memberBills.isError ? (
+                        <View style={styles.billsError}>
+                          <Text style={styles.emptyBills}>Couldn’t load bills</Text>
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={() => void memberBills.retry()}
+                            style={styles.sessionBtn}
+                          >
+                            <Text style={styles.sessionBtnText}>Try again</Text>
+                          </Pressable>
+                        </View>
                       ) : allBills.length === 0 ? (
                         <Text style={styles.emptyBills}>
-                          No chief-authored bills in{' '}
-                          {currentSession ? formatLegislatureLabel(currentSession) : 'this session'}
-                          .
+                          No chief-authored bills in the {sessionLabel} on record yet
                         </Text>
                       ) : (
                         <View style={styles.billList}>
@@ -1223,6 +1249,16 @@ const styles = StyleSheet.create({
   },
 
   // session filter
+  // As tall as the session button, so its arrival moves nothing below it.
+  sessionPending: { height: 42, marginBottom: 16 },
+  sessionPlain: {
+    fontFamily: t.typography.ui,
+    fontSize: t.fontSizes.body,
+    fontWeight: t.fontWeights.medium,
+    color: t.colors.text.muted,
+    marginBottom: 16,
+  },
+  billsError: { alignItems: 'flex-start', gap: 14 },
   sessionFilterWrap: { position: 'relative', zIndex: 40, marginBottom: 16 },
   sessionBtn: {
     alignSelf: 'flex-start',
