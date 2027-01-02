@@ -584,11 +584,19 @@ def test_profile_shows_only_a_proven_last_service_end(client, db, crowded_member
         return response.json()["data"]
 
     assert "last_service_end" not in profile()
+    assert "last_service" not in profile()
     for period in periods:
         period.is_current = False
         period.end_date = None if period is latest else date(2025, 2, 1)
+    latest.party = "Independent Republican"
     db.commit()
-    assert "last_service_end" not in profile()
+    undated = profile()
+    assert "last_service_end" not in undated
+    assert undated["last_service"] == {
+        "chamber": latest.chamber.slug,
+        "district": latest.district.code,
+        "party": "R",
+    }
     latest.photo_url = (
         "https://www.lrl.mn.gov/legdb/MemberPhotos/ls94/thumbnails/29Anderson.jpg"
     )
@@ -599,11 +607,13 @@ def test_profile_shows_only_a_proven_last_service_end(client, db, crowded_member
     assert past["last_service_end"] == "2025-06-14"
     assert past["last_service_source"] == latest.end_date_source_url
     assert past["last_service_photo_url"] == latest.photo_url
+    assert past["last_service"] == undated["last_service"]
     assert past.get("current_service") is None
     latest.end_date = date(2099, 1, 1)
     db.commit()
     assert "last_service_end" not in profile()
     assert "last_service_photo_url" not in profile()
+    assert "last_service" not in profile()
 
 
 def test_unverified_transition_withholds_the_outgoing_office(

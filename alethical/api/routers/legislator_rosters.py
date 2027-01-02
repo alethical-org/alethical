@@ -25,6 +25,7 @@ from alethical.db.models import (
     SessionType,
 )
 from alethical.db.session import get_db
+from alethical.pipeline.minnesota import slugify
 
 router = APIRouter(prefix="/legislator-rosters")
 # Far above the 201 seats that can turn over in one election.
@@ -117,7 +118,7 @@ _PARTY_CODES = {
 }
 
 
-def _party_code(party: str | None) -> str | None:
+def party_code(party: str | None) -> str | None:
     return _PARTY_CODES.get(party.strip().casefold(), party) if party else party
 
 
@@ -131,6 +132,38 @@ def _bill_counts(db: Session, legislator_ids) -> dict[str, int]:
     }
 
 
+def incoming_profile(db: Session, slug: str) -> dict | str | None:
+    """A new member's page before they are seated, at their later address.
+
+    Once the real roster is promoted this answers with the slug of the profile
+    that carries the same state member number, or nothing.
+    """
+    row = next(
+        (r for r in _incoming_snapshot()["members"] if slugify(r["name"]) == slug), None
+    )
+    if row is None:
+        return None
+    profiles, numbers = roster_names.profiles_and_numbers(db)
+    if row["member_id"] in numbers:
+        profile = profiles.get(row["member_id"])
+        return profile.slug if profile and profile.slug != slug else None
+    if incoming_roster_status(db, read_time()) == "promoted":
+        return None
+    return {
+        "id": slug,
+        "slug": slug,
+        "full_name": row["name"],
+        "incoming_service": {
+            "chamber": row["chamber"],
+            "district": row["district_code"],
+            "party": row["party"],
+            "photo_url": row["photo_url"],
+            "term_start": _incoming_snapshot()["term_start"],
+            "record_url": row["record_url"],
+        },
+    }
+
+
 @router.get("/incoming")
 def incoming_roster(response: Response, db: Session = Depends(get_db)) -> dict:
     status = incoming_roster_status(db, read_time())
@@ -138,7 +171,7 @@ def incoming_roster(response: Response, db: Session = Depends(get_db)) -> dict:
     if status == "promoted":
         return {"data": None}
     snapshot = _incoming_snapshot()
-    profiles = roster_names.official_profiles(db)
+    profiles, numbers = roster_names.profiles_and_numbers(db)
     counts = _bill_counts(
         db,
         [
@@ -152,7 +185,12 @@ def incoming_roster(response: Response, db: Session = Depends(get_db)) -> dict:
         profile = profiles.get(row["member_id"])
         member = {
             **row,
-            "profile_slug": profile.slug if profile else None,
+            # A number on file that no single profile settles names no page.
+            "profile_slug": profile.slug
+            if profile
+            else None
+            if row["member_id"] in numbers
+            else slugify(row["name"]),
             # Without a held profile there is no count, which is not a zero.
             "bill_count": counts.get(str(profile.id), 0) if profile else None,
         }
@@ -197,7 +235,7 @@ def past_roster(
             for row in found["rows"]
             # A district can match an earlier term. Keep its own seat and dates.
             for period in (row["matching_periods"] or row["periods"])[:1]
-            if party is None or _party_code(period["party"]) == party
+            if party is None or party_code(period["party"]) == party
         ),
         key=lambda pair: (pair[0]["name"].casefold(), pair[0]["id"]),
     )
@@ -219,7 +257,7 @@ def past_roster(
                     "name": row["name"],
                     "chamber": period["chamber"],
                     "district": period["district"],
-                    "party": _party_code(period["party"]),
+                    "party": party_code(period["party"]),
                     "photo_url": period["photo_url"],
                     "start_date": period["start_date"],
                     "end_date": period["end_date"],

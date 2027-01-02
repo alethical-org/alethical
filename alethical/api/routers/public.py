@@ -3161,7 +3161,11 @@ def legislator_detail(
         parsed_id: UUID | None = UUID(legislator_id)
     except ValueError:
         parsed_id = None
-    from alethical.api.routers.legislator_rosters import current_roster_pending
+    from alethical.api.routers.legislator_rosters import (
+        current_roster_pending,
+        incoming_profile,
+        party_code,
+    )
     from alethical.api.services.finance_people import profile_term_end, read_time
 
     statement = legislator_profile_stmt(
@@ -3177,6 +3181,13 @@ def legislator_detail(
     if resolved is None:
         raise HTTPException(status_code=404, detail="session not found")
     row = resolved[0]
+    if row is None and parsed_id is None and not session:
+        incoming = incoming_profile(db, legislator_id)
+        if isinstance(incoming, str):
+            # Seated since the address was shared, under a different name.
+            return legislator_detail(incoming, session, include, db)
+        if incoming:
+            return DetailResponse(data=incoming)
     if row is None:
         raise HTTPException(status_code=404, detail="legislator not found")
     current_service = next(iter(row.service_periods), None)
@@ -3206,6 +3217,13 @@ def legislator_detail(
                 payload["last_service_end"] = end["date"]
                 payload["last_service_source"] = end["source"]
                 payload["last_service_photo_url"] = end["photo_url"]
+            # An undated last term still names its seat, as the Past list does.
+            if not end["date"] or date.fromisoformat(end["date"]) < today:
+                payload["last_service"] = {
+                    "chamber": end["chamber"],
+                    "district": end["district"],
+                    "party": party_code(end["party"]),
+                }
     if "current_service" in include_set:
         payload["current_service"] = (
             current_service_payload(current_service).model_dump()

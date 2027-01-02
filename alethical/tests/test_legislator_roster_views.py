@@ -282,8 +282,8 @@ def test_rosters_count_held_bills_and_keep_a_missing_profile_unknown(
         for row in finance_api.get(f"{BASE}/incoming").json()["data"]["members"]
     }
     assert rows["15513"]["bill_count"] == 116
-    # Natalie Barnes has no profile on file, so a zero would be an invented fact.
-    assert rows["15684"]["profile_slug"] is None
+    # Natalie Barnes is new: her own page, and no count, as a zero would be invented.
+    assert rows["15684"]["profile_slug"] == "natalie-barnes"
     assert rows["15684"]["bill_count"] is None
     period.end_date = date(2025, 6, 1)
     finance_db.flush()
@@ -523,3 +523,43 @@ def test_both_verified_names_find_one_profile_even_when_the_preview_is_gone(
     finance_db.flush()
     past = finance_api.get(f"{BASE}/past", params={"q": params["q"]}).json()["data"]
     assert member.slug in {r["slug"] for r in past["members"]}
+
+
+def test_a_new_member_has_a_page_before_taking_office_and_keeps_its_address(
+    finance_api, finance_db, monkeypatch
+):
+    finance_api.headers.pop("Authorization")
+    monkeypatch.setattr(
+        legislator_rosters, "read_time", lambda: datetime(2027, 1, 1, 18, tzinfo=UTC)
+    )
+    address = "/api/v1/legislators/natalie-barnes"
+    page = finance_api.get(address)
+    assert page.status_code == 200
+    data = page.json()["data"]
+    assert data["full_name"] == "Natalie Barnes"
+    assert data["incoming_service"]["term_start"] == "2027-01-04"
+    assert data["incoming_service"]["record_url"].endswith("fulldetail?id=15684")
+    # Nothing here may read as a seat held now or as a count.
+    assert not {"current_service", "last_service", "stats", "committees"} & set(data)
+    # Accents stay in the address, as they will once the profile is created.
+    assert (
+        finance_api.get("/api/v1/legislators/amáda-márquez-simula").status_code == 200
+    )
+    assert finance_api.get("/api/v1/legislators/nobody-here").status_code == 404
+
+    # The seated roster may spell the name differently. The old address still opens.
+    seated = service_member(finance_db, "nat-barnes")
+    period = seated.service_periods[0]
+    period.profile_url = "https://www.house.mn.gov/members/profile/15684"
+    finance_db.flush()
+    after = finance_api.get(address).json()["data"]
+    assert after["slug"] == "nat-barnes"
+    assert "incoming_service" not in after
+
+    # Seated, yet no profile carries the number: no page is honest.
+    period.profile_url = None
+    finance_db.flush()
+    monkeypatch.setattr(
+        legislator_rosters, "incoming_roster_status", lambda *_: "promoted"
+    )
+    assert finance_api.get(address).status_code == 404

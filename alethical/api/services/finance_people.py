@@ -56,6 +56,9 @@ def latest_service_periods():
             period.end_date,
             period.end_date_source_url,
             period.photo_url,
+            period.chamber_id,
+            period.district_id,
+            period.party,
             session.year_start,
             func.max(session.year_start)
             .over(partition_by=period.legislator_id)
@@ -73,8 +76,9 @@ def latest_service_periods():
 
 
 def profile_term_end():
-    """One dated last term, never an older term or a guess between records."""
-    held = latest_service_periods().c
+    """One last term, never an older term or a guess between records."""
+    periods = latest_service_periods()
+    held = periods.c
     return (
         select(
             func.json_build_object(
@@ -84,8 +88,17 @@ def profile_term_end():
                 held.end_date_source_url,
                 "photo_url",
                 held.photo_url,
+                "chamber",
+                m.Chamber.slug,
+                "district",
+                m.District.code,
+                "party",
+                held.party,
             )
         )
+        .select_from(periods)
+        .join(m.Chamber, m.Chamber.id == held.chamber_id)
+        .join(m.District, m.District.id == held.district_id)
         .where(
             held.legislator_id == m.Legislator.id,
             held.year_start == held.latest_year,
