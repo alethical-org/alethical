@@ -209,6 +209,7 @@ export function incomingDeparture(roster: IncomingLegislatorRoster) {
 }
 
 export const OFFICIAL_SERVICE_RECORD = 'Official service record';
+export const OFFICIAL_RECORD = 'Official record';
 export const TAKING_OFFICE_HEADING = 'Taking office';
 
 /** What we do not hold for a new member, so an empty page is never a zero. */

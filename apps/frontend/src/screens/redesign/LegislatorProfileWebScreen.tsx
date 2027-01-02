@@ -5,6 +5,7 @@ import {
 } from '../../components/legislator/ProfileCards';
 import { StandingLine } from '../../components/legislator/StandingLine';
 import {
+  OFFICIAL_RECORD,
   OFFICIAL_SERVICE_RECORD,
   pastBillCountLine,
   seatStanding,
@@ -92,6 +93,7 @@ import { SummaryUnavailableLine } from '../../components/SummaryUnavailableLine'
 import { billHeadline, hasCurrentSummary } from '../../lib/billHeadline';
 import { useBillTracking } from '../../hooks/useBillTracking';
 import { UNCOLLECTED_SESSIONS, useMemberBills } from '../../hooks/useMemberBills';
+import { useMenuKeys } from '../../hooks/useMenuKeys';
 import {
   CARD_CONTENT_LAYER,
   CARD_CONTROL_LAYER,
@@ -181,12 +183,11 @@ export function LegislatorProfileWebScreen() {
   // Show the first two chief-authored bills; "See more" hands off to the member's
   // full chief-author list on the Revisor (the official source).
   const memberBills = useMemberBills(legislatorId, legislator, 2);
-  const [showAllBills, setShowAllBills] = useState(false);
   const votesQuery = useLegislatorVotes(servesNow(legislator?.chamber) ? legislatorId : '', 1);
   const sessionLabel = memberBills.session
     ? formatLegislatureLabel(memberBills.session)
     : 'Current Legislature';
-  const chiefBills = showAllBills ? memberBills.bills : memberBills.bills.slice(0, 2);
+  const chiefBills = memberBills.showsAll ? memberBills.bills : memberBills.bills.slice(0, 2);
   const previewVote = votesQuery.data?.[0];
 
   const openUrl = (url: string) => {
@@ -280,15 +281,17 @@ export function LegislatorProfileWebScreen() {
   // Share the readable slug URL (falls back to the UUID only for a row served
   // without a slug); the backend resolves either form.
   const shareSlug = legislator.slug ?? legislator.id;
+  // A new member has no money tab to share.
+  const sharesMoney = activeTab === 'money' && seat?.standing !== 'incoming';
   const shareContent = buildLegislatorShareContent({
     displayName,
     districtLine,
     incoming: seat?.standing === 'incoming',
-    moneyYear: activeTab === 'money' ? moneyYear : undefined,
+    moneyYear: sharesMoney ? moneyYear : undefined,
     url: publicPageUrl(
       routePath.legislator(
         shareSlug,
-        activeTab === 'money'
+        sharesMoney
           ? {
               tab: 'money',
               year: String(moneyYear),
@@ -316,7 +319,7 @@ export function LegislatorProfileWebScreen() {
     return shell(
       <TakingOfficeCard starts={seat.starts}>
         {seat.url ? (
-          <SourceLink label="Official record" href={seat.url} onPress={() => openUrl(seat.url!)} />
+          <SourceLink label={OFFICIAL_RECORD} href={seat.url} onPress={() => openUrl(seat.url!)} />
         ) : null}
       </TakingOfficeCard>,
       hero,
@@ -327,7 +330,7 @@ export function LegislatorProfileWebScreen() {
   const billCountLine = pastBillCountLine(seat, legislator.totalAuthoredBills);
   const committees = legislator.committeeAssignments ?? [];
   const service = legislator.legislativeService;
-  const seeMoreUrl = chiefAuthorListUrl(legislator, memberBills.session);
+  const seeMoreUrl = chiefAuthorListUrl(legislator, memberBills.session, memberBills.bills[0]);
   // The office blob can lead with a leadership title rather than an address line;
   // peel it off so it gets its own labeled row (never inlined into the address).
   const office = legislator.officeAddress ? splitOfficeAddress(legislator.officeAddress) : null;
@@ -429,8 +432,8 @@ export function LegislatorProfileWebScreen() {
                 ))}
                 {holdsSeat ? (
                   <SeeMoreButton href={seeMoreUrl} onPress={() => openUrl(seeMoreUrl)} />
-                ) : memberBills.bills.length > 2 && !showAllBills ? (
-                  <SeeMoreButton onPress={() => setShowAllBills(true)} />
+                ) : memberBills.bills.length > 2 && !memberBills.showsAll ? (
+                  <SeeMoreButton onPress={memberBills.showAll} />
                 ) : null}
               </>
             ) : memberBills.isError ? (
@@ -569,11 +572,17 @@ export function LegislatorProfileWebScreen() {
 // Senate: senate.leg.state.mn.us/members/member_bio.php?leg_id={id}. Both confirmed
 // to resolve to the member's real chief-author list. Falls back to the official
 // profile page when the id can't be parsed, so the link always resolves.
-function chiefAuthorListUrl(legislator: Legislator, session?: LegislativeSession): string {
+function chiefAuthorListUrl(
+  legislator: Legislator,
+  session?: LegislativeSession,
+  listed?: Bill,
+): string {
   const url = legislator.profileUrl ?? '';
-  const body = legislator.chamber === 'Senate' ? 'Senate' : 'House';
+  const seat = legislator.chamber === 'Senate' ? 'Senate' : 'House';
+  // Someone who changed chambers wrote their earlier bills in the other one.
+  const body = listed ? (/^SF/i.test(listed.identifier) ? 'Senate' : 'House') : seat;
   const legid =
-    body === 'House'
+    seat === 'House'
       ? url.match(/\/profile\/(\d+)/)?.[1]
       : url.match(/(?:leg_id|mem_id)=(\d+)/)?.[1];
   // The Revisor's code for a regular session: its number, then its first year.
@@ -991,9 +1000,12 @@ function SessionFilter({
 }) {
   const [open, setOpen] = useState(false);
   const [hovered, hover] = useHover();
+  const { buttonRef, menuRef } = useMenuKeys(open, () => setOpen(false));
   return (
     <View style={styles.sessionWrap}>
       <Pressable
+        ref={buttonRef}
+        aria-haspopup="menu"
         accessibilityRole="button"
         aria-expanded={open}
         onPress={() => setOpen((v) => !v)}
@@ -1018,7 +1030,11 @@ function SessionFilter({
             style={styles.sessionBackdrop}
             onPress={() => setOpen(false)}
           />
-          <View style={[styles.sessionMenu, isWeb ? (styles.sessionMenuWeb as object) : null]}>
+          <View
+            ref={menuRef}
+            accessibilityRole="menu"
+            style={[styles.sessionMenu, isWeb ? (styles.sessionMenuWeb as object) : null]}
+          >
             {sessions.map((session) => (
               <SessionOption
                 key={session.slug}

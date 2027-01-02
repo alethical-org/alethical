@@ -852,8 +852,10 @@ for (const width of [390, 820, 1280]) {
       session: sessions[1],
       chief_sponsors: [
         { legislator_id: 'seated-id', name: 'Seated Example', role: 'chief_author' },
+        { legislator_id: 'gone-id', name: 'Gone Example', role: 'chief_author' },
       ],
     };
+    const goneAsked: (string | null)[] = [];
     await page.route('**/api/v1/**', async (route) => {
       const url = new URL(route.request().url());
       const envelope = { total: 0, limit: 10, offset: 0, has_more: false };
@@ -866,12 +868,33 @@ for (const width of [390, 820, 1280]) {
               id: 'seated-id',
               slug: 'seated-example',
               full_name: 'Seated Example',
-              current_service: { chamber: 'house', district: { code: '26A' }, party: 'DFL' },
+              // Moved to the Senate after writing House bills.
+              current_service: {
+                chamber: 'senate',
+                district: { code: '26' },
+                party: 'DFL',
+                profile_url: 'https://www.senate.mn/members/member_bio.php?leg_id=123',
+              },
             },
           },
         });
-      if (url.pathname === '/api/v1/legislators/seated-example/bills') {
+      if (url.pathname === '/api/v1/legislators/gone-id')
+        return route.fulfill({
+          json: {
+            data: {
+              id: 'gone-id',
+              slug: 'gone-example',
+              full_name: 'Gone Example',
+              last_service: { chamber: 'house', district: '34B', party: 'DFL' },
+              last_service_end: '2025-06-14',
+            },
+          },
+        });
+      if (/gone-(id|example)\/bills$/.test(url.pathname))
+        goneAsked.push(url.searchParams.get('session'));
+      if (/(seated-example|gone-id|gone-example)\/bills$/.test(url.pathname)) {
         const asked = url.searchParams.get('session');
+        if (asked === '95-2027-regular') await new Promise((done) => setTimeout(done, 700));
         return route.fulfill({
           json: {
             data: asked === '95-2027-regular' ? [] : [bill],
@@ -885,18 +908,51 @@ for (const width of [390, 820, 1280]) {
     await page.goto('/legislators/seated-example');
     await expect(page.getByText('HF 1', { exact: true })).toBeVisible();
     // Their own name is never listed as another chief author.
-    await expect(page.getByText(/chief author: /i)).toHaveCount(0);
+    const other = page.getByText('Gone Example', { exact: true });
+    await expect(other).toBeVisible();
+    await expect(page.getByText('Seated Example', { exact: true })).toHaveCount(0);
+    if (width >= 1100)
+      await expect(
+        page.getByRole('link', { name: 'See more chief-authored bills on the Revisor' }),
+      ).toHaveAttribute('href', /body=House&session=0942025&legid1=123$/);
     // "This session" would search a session that holds nothing yet.
-    await expect(page.getByText('Ask about these issues')).toHaveCount(0);
-    const menu = page.getByRole('button', { name: /94th Legislature \(2025–26\)/ });
-    await menu.click();
-    await page.getByRole('menuitem', { name: /95th Legislature/ }).click();
+    const ask = page.getByText('Ask about these issues');
+    await expect(ask).toHaveCount(0);
+
+    // The whole menu works from the keyboard, and focus never falls off it.
+    const menu = page.getByRole('button', { name: /Legislature \(20/ });
+    await menu.focus();
+    await page.keyboard.press('Enter');
+    await expect(menu).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('menuitem', { name: /94th Legislature/ })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(menu).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowUp');
+    await expect(page.getByRole('menuitem', { name: /95th Legislature/ })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeFocused();
+    await expect(menu).toHaveText(/95th Legislature/);
+    // The last session's bills never sit under the new one's name.
+    await expect(page.getByText('HF 1', { exact: true })).toHaveCount(0, { timeout: 300 });
     await expect(
       page.getByText('No chief-authored bills in the 95th Legislature (2027–28) on record yet'),
     ).toBeVisible();
-    await page.getByRole('button', { name: /95th Legislature \(2027–28\)/ }).click();
+    await expect(ask).toHaveCount(0);
+
+    await menu.click();
     await page.getByRole('menuitem', { name: /94th Legislature/ }).click();
     await expect(page.getByText('HF 1', { exact: true })).toBeVisible();
+    // The choice belongs to this member, never to the next one opened.
+    await other.click();
+    await expect(page.getByText('State Representative until June 14, 2025')).toBeVisible();
+    await expect(
+      page.getByText('94th Legislature (2025–26)', { exact: true }).last(),
+    ).toBeVisible();
+    await expect(page.getByText('HF 1', { exact: true }).last()).toBeVisible();
+    expect(goneAsked.length).toBeGreaterThan(0);
+    expect(goneAsked.every((session) => session === null)).toBe(true);
   });
 }
 

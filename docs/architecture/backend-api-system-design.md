@@ -884,7 +884,7 @@ Optional includes:
 - `include=current_service,committees,stats`
 
 Someone who has left office carries `last_service` (chamber, district and party of their
-last dated term). An elected member with no legislator record yet answers at the same
+last term), and `last_service_end` only when that term has an end date. An elected member with no legislator record yet answers at the same
 address from the dated roster preview, with `incoming_service` and no counts, until their
 own record exists.
 

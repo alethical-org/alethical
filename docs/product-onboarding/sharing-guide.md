@@ -173,12 +173,13 @@ in the other chamber when the Legislature links the pair, and to the bill list. 
 committee assignments, stored biography and legislative service when present, capitol office and
 phone, and links to their official chamber profile and to the member list. A **former member** —
 someone who resigned, died or lost their seat, and whose record therefore holds no current service —
-arrives with their stored name and their past record only: their election history and their authored
-bills, when we hold them. Not one current fact is filled in for them, not even a `Sen.` or `Rep.`
-before the name, because nothing in the record says which chamber they sat in, which party they
-belonged to, or which committees they sat on
-([`.claude/rules/grounded-answers.md` rule 12](../../.claude/rules/grounded-answers.md) — a value we
-do not hold is reported as missing, never replaced by a plausible one). Home, Find My Legislator,
+arrives with their stored name and their past record only: the seat and party they last held, when
+they left if a date is on file, their election history and their bills, when we hold them. Nothing
+current is filled in for them, not even a `Sen.` or `Rep.` before the name
+([`.claude/rules/grounded-answers.md` rule 12](../../.claude/rules/grounded-answers.md): a value we
+do not hold is reported as missing, never replaced by a plausible one). An **elected member who has
+not taken office** arrives with their name, next seat and party, the scheduled date and the official
+record. Home, Find My Legislator,
 and the plain Bills and Legislators directories arrive with their own readable text and links. The `/privacy` and `/terms` pages arrive with their full existing legal text.
 The `/candidates` page arrives with public lookup instructions; a real
 `/candidates/<id>` address arrives with its held source-supported record,

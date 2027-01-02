@@ -3201,9 +3201,15 @@ def legislator_detail(
         today = read_time().astimezone(ZoneInfo("America/Chicago")).date()
         pending = current_roster_pending(resolved[2])
         transitioning = pending and current_service is not None
+        # A term on file that has not begun is neither held now nor over.
+        upcoming = bool(
+            current_service
+            and current_service.start_date
+            and current_service.start_date > today
+        )
         if current_service and (
             pending
-            or (current_service.start_date and current_service.start_date > today)
+            or upcoming
             or (current_service.end_date and current_service.end_date < today)
         ):
             current_service = None
@@ -3211,13 +3217,14 @@ def legislator_detail(
             read_end
             and not current_service
             and not transitioning
+            and not upcoming
             and (end := resolved[3])
         ):
             if end["date"] and date.fromisoformat(end["date"]) < today:
                 payload["last_service_end"] = end["date"]
                 payload["last_service_source"] = end["source"]
                 payload["last_service_photo_url"] = end["photo_url"]
-            # An undated last term still names its seat, as the Past list does.
+            # An undated last term still names its seat; the page gives no end date.
             if not end["date"] or date.fromisoformat(end["date"]) < today:
                 payload["last_service"] = {
                     "chamber": end["chamber"],

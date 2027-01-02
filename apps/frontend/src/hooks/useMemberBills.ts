@@ -25,7 +25,9 @@ export function useMemberBills(
   legislator: Legislator | null | undefined,
   limit: number,
 ) {
-  const [chosen, choose] = useState<string>();
+  // Kept with the person it was made for: the phone screen is reused for the next one.
+  const [view, setView] = useState<{ member: string; session?: string; all?: boolean }>();
+  const { session: chosen, all = false } = view?.member === legislatorId ? view : {};
   const left = Boolean(legislator) && !servesNow(legislator?.chamber);
   const enabled = !legislator?.incoming_service;
   const chief = useLegislatorBills(
@@ -54,10 +56,12 @@ export function useMemberBills(
     session,
     // A chosen session is known at once, so its menu stays in place while bills load.
     sessionPending: shown.isLoading && !chosen,
-    // The suggested questions ask about "this session", so they go once the bills
-    // listed come from an older one: a new session may hold no answer yet.
-    asksAboutNow: session?.isCurrent !== false,
+    // The suggested questions ask about "this session", so they need listed bills
+    // that come from it: a new session may hold no answer yet.
+    asksAboutNow: Boolean(shown.data?.data.length) && session?.isCurrent === true,
     sessions: regular.length ? regular : current ? [current] : [],
-    choose,
+    choose: (slug: string) => setView({ member: legislatorId, session: slug }),
+    showsAll: all,
+    showAll: () => setView({ member: legislatorId, session: chosen, all: true }),
   };
 }

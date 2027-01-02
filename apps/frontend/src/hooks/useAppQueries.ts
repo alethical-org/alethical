@@ -944,7 +944,7 @@ export function useLegislatorBills(
     queryFn: () => getLegislatorBillsFromApi(legislatorId, pagination),
     enabled,
     retry: false,
-    placeholderData: keepPreviousData,
+    // No earlier rows while loading: they belong to another session or person.
   });
 }
 

@@ -5,6 +5,7 @@ import {
 } from '../../components/legislator/ProfileCards';
 import { StandingLine } from '../../components/legislator/StandingLine';
 import {
+  OFFICIAL_RECORD,
   OFFICIAL_SERVICE_RECORD,
   pastBillCountLine,
   seatStanding,
@@ -75,6 +76,7 @@ import { billHeadline, hasCurrentSummary } from '../../lib/billHeadline';
 import { MobileShareSheet } from '../../components/share/MobileShareSheet';
 import { useBillTracking } from '../../hooks/useBillTracking';
 import { UNCOLLECTED_SESSIONS, useMemberBills } from '../../hooks/useMemberBills';
+import { useMenuKeys } from '../../hooks/useMenuKeys';
 import {
   CARD_CONTENT_LAYER,
   CARD_CONTROL_LAYER,
@@ -438,7 +440,7 @@ export function LegislatorProfileMobileScreen() {
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [sessionOpen, setSessionOpen] = useState(false);
-  const [showAllBills, setShowAllBills] = useState(false);
+  const sessionMenu = useMenuKeys(sessionOpen, () => setSessionOpen(false));
   const [shareHovered, shareHover] = useFineHover();
   const [sessionHovered, sessionHover] = useFineHover();
   const [seeMoreHovered, seeMoreHover] = useFineHover();
@@ -497,16 +499,18 @@ export function LegislatorProfileMobileScreen() {
     onHome: () => navigation.navigate('Tabs', { screen: 'Home' }),
   };
 
+  // A new member has no money tab to share.
+  const sharesMoney = activeTab === 'money' && !leg?.incoming_service;
   const shareContent = leg
     ? buildLegislatorShareContent({
         displayName: legislatorDisplayName(leg.name, leg.chamber),
         districtLine: currentDistrictLine(leg),
         incoming: Boolean(leg.incoming_service),
-        moneyYear: activeTab === 'money' ? moneyYear : undefined,
+        moneyYear: sharesMoney ? moneyYear : undefined,
         url: publicPageUrl(
           routePath.legislator(
             leg.slug ?? leg.id,
-            activeTab === 'money'
+            sharesMoney
               ? {
                   tab: 'money',
                   year: String(moneyYear),
@@ -526,7 +530,7 @@ export function LegislatorProfileMobileScreen() {
 
   const allBills = memberBills.bills;
   const previewVote = votesQuery.data?.[0];
-  const visibleBills = showAllBills ? allBills : allBills.slice(0, 2);
+  const visibleBills = memberBills.showsAll ? allBills : allBills.slice(0, 2);
   // The last seat or the next one, each with its dates. Never a seat held now.
   const seat = leg && !servesNow(leg.chamber) ? seatStanding(leg) : undefined;
   const billCountLine = pastBillCountLine(seat, leg?.totalAuthoredBills);
@@ -660,7 +664,7 @@ export function LegislatorProfileMobileScreen() {
                     <TakingOfficeCard starts={seat.starts}>
                       {seat.url ? (
                         <TextLink
-                          label="Official record"
+                          label={OFFICIAL_RECORD}
                           href={seat.url}
                           onPress={() => openExternal(seat.url as string)}
                           external
@@ -868,7 +872,10 @@ export function LegislatorProfileMobileScreen() {
                           ) : (
                             <View style={styles.sessionFilterWrap}>
                               <Pressable
+                                ref={sessionMenu.buttonRef}
                                 accessibilityRole="button"
+                                aria-expanded={sessionOpen}
+                                aria-haspopup="menu"
                                 onPress={() => setSessionOpen((v) => !v)}
                                 {...sessionHover}
                                 style={[styles.sessionBtn, sessionHovered && styles.outlinedHover]}
@@ -891,7 +898,11 @@ export function LegislatorProfileMobileScreen() {
                                     onPress={() => setSessionOpen(false)}
                                     accessibilityLabel="Close"
                                   />
-                                  <View style={styles.popover} accessibilityRole="menu">
+                                  <View
+                                    ref={sessionMenu.menuRef}
+                                    style={styles.popover}
+                                    accessibilityRole="menu"
+                                  >
                                     {memberBills.sessions.map((session) => {
                                       const selected = session.slug === memberBills.session?.slug;
                                       return (
@@ -901,7 +912,7 @@ export function LegislatorProfileMobileScreen() {
                                           aria-current={selected ? 'true' : undefined}
                                           onPress={() => {
                                             setSessionOpen(false);
-                                            setShowAllBills(false);
+
                                             memberBills.choose(session.slug);
                                           }}
                                           style={
@@ -1001,10 +1012,10 @@ export function LegislatorProfileMobileScreen() {
                                   onToggleTrack={() => toggleTrack(bill.id, bill.identifier)}
                                 />
                               ))}
-                              {allBills.length > 2 && !showAllBills ? (
+                              {allBills.length > 2 && !memberBills.showsAll ? (
                                 <Pressable
                                   accessibilityRole="button"
-                                  onPress={() => setShowAllBills(true)}
+                                  onPress={memberBills.showAll}
                                   {...seeMoreHover}
                                   style={[styles.seeMore, seeMoreHovered && styles.outlinedHover]}
                                 >

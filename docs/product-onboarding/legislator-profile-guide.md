@@ -38,9 +38,8 @@ address shows the full current profile.
 
 A profile that cannot be loaded says **Couldn’t load this legislator** with **Try again**.
 
-The browser
-tab title and the share text for either one carry the bare name. What the person
-DID still shows, because a service history and an authored bill are records of the past
+The browser tab title and the share text for a past or new member carry the bare name.
+What a past member did still shows, because a service history and an authored bill are records of the past
 rather than claims about the present. The first server response and the loaded page read
 this from the same 2 shared functions (`currentChamber` and `servesNow` in
 `apps/frontend/src/lib/legislatorProfile.ts`), so they cannot disagree — they did, and
@@ -61,11 +60,11 @@ The first response and all supported layout bands use the same confirmed connect
 
 A profile's search-result line names the member: "See Rep. Aaron Repinski's committee
 assignments, chief-authored bills, and contact information in the Minnesota Legislature."
-A member with no current seat gets a shorter sentence naming their record of service,
-because their page shows neither a committee list nor contact details. The preview shown
+A former member gets a shorter sentence naming their record of service, because their
+page shows neither a committee list nor contact details. A new member's says when they
+are scheduled to take office. The preview shown
 when the link is pasted keeps the shorter general line, since the member's name sits
 directly above it.
-
 
 Current committee assignments show the committee name. A verified leadership role, such
 as Chair, Vice Chair, Co-Chair, or Ranking Minority Member, gets a separate leadership
@@ -77,15 +76,16 @@ The bill section shows up to 2 bills for which the member is a chief author, fro
 newest regular session in which they have one. A new Legislature starts with no bills, so
 a member's last bills stay listed until they author a new one. The session menu names the
 session shown and opens any other session Alethical has collected; older ones are marked
-as planned. **See more** opens that member's official chief-author list for the same
-session on the Minnesota Revisor website.
+as planned. On a computer, **See more** opens that member's official chief-author list
+for the same session on the Minnesota Revisor website, in the chamber where they wrote
+those bills. On phones and tablets it shows more on the page.
 
-For someone who has left, the session is plain text and **See more** shows the rest on
-the page. If they chief-authored none, the section becomes **Co-Authored Bills**, and each
+For someone who has left, the session is plain text and **See more** always shows the
+rest on the page. If they chief-authored none, the section becomes **Co-Authored Bills**, and each
 bill names its chief author.
 
 **Ask about these issues** suggests questions about this session, so it appears only
-while the bills listed come from the current session.
+while bills are listed and they come from the current session.
 
 The first response also carries up to 2 of the same bill links. An unavailable or empty
 list omits this extra section without claiming that the legislator authored no bills or
@@ -163,7 +163,7 @@ An Incoming card says "Incoming State Senator" beside a hollow ring, and a Past 
 When a district search matches an earlier term of someone who served again, the card says
 "State Representative, term ended June 1, 2025" instead.
 Neither shows committees: the next term's are not assigned yet, and none are held for past
-members. A new member with no profile here reads "No bills in our records yet", never 0.
+members. A new member with no legislative record here reads "No bills in our records yet", never 0.
 
 What a card deliberately does not carry: a **Follow** button, because following a legislator
 depends on notifications that are not built ([#151](https://github.com/alethical-org/alethical/issues/151),

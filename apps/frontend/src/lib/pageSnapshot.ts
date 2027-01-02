@@ -1,5 +1,6 @@
 import {
   NOT_HELD_YET,
+  OFFICIAL_RECORD,
   OFFICIAL_SERVICE_RECORD,
   pastBillCountLine,
   seatStanding,
@@ -977,7 +978,14 @@ export function legislatorPageSnapshot(
         ]
       : [],
     links: [
-      ...(seat?.url ? [{ label: OFFICIAL_SERVICE_RECORD, href: seat.url }] : []),
+      ...(seat?.url
+        ? [
+            {
+              label: seat.standing === 'incoming' ? OFFICIAL_RECORD : OFFICIAL_SERVICE_RECORD,
+              href: seat.url,
+            },
+          ]
+        : []),
       ...(servesNow && service.profile_url
         ? [{ label: `Official ${chamber} profile`, href: service.profile_url }]
         : []),

@@ -614,6 +614,14 @@ def test_profile_shows_only_a_proven_last_service_end(client, db, crowded_member
     assert "last_service_end" not in profile()
     assert "last_service_photo_url" not in profile()
     assert "last_service" not in profile()
+    # A term on file that has not begun is never called a former one.
+    latest.is_current = True
+    latest.start_date = date(2099, 1, 1)
+    latest.end_date = None
+    db.commit()
+    upcoming = profile()
+    assert upcoming.get("current_service") is None
+    assert "last_service" not in upcoming
 
 
 def test_unverified_transition_withholds_the_outgoing_office(
