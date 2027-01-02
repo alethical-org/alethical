@@ -174,7 +174,7 @@ export function seatStanding(record: SeatRecord) {
       seat,
       party,
       role: rosterRole(chamber, 'incoming'),
-      starts: `Scheduled to take office ${rosterDate(next.term_start)}`,
+      starts: `Scheduled for ${rosterDate(next.term_start)}`,
       url: LIBRARY_RECORD.test(next.record_url) ? next.record_url : undefined,
     };
   }
@@ -186,8 +186,6 @@ export function seatStanding(record: SeatRecord) {
     seat,
     party,
     role: chamber ? rosterRole(chamber, 'past', ended) : (term?.label ?? ''),
-    title: chamber ? rosterRole(chamber, 'past').replace('Former ', '') : '',
-    until: ended ? `Until ${ended}` : '',
     url: term?.url,
   };
 }
@@ -214,19 +212,17 @@ export const OFFICIAL_SERVICE_RECORD = 'Official service record';
 export const TAKING_OFFICE_HEADING = 'Taking office';
 
 /** What we do not hold for a new member, so an empty page is never a zero. */
-export function notHeldYetLine(name: string): string {
-  return `We don’t have bills, committees or office contact details for ${name} yet`;
-}
+export const NOT_HELD_YET = 'We don’t have bills, committees or office contact details yet';
 
-/** The Legislative Service card's lines for someone who has left. */
-export function pastServiceLines(
+/**
+ * The bill count for someone who has left. Their seat and its end date are in the
+ * page's header, so the Legislative Service card does not repeat them.
+ */
+export function pastBillCountLine(
   seat: ReturnType<typeof seatStanding>,
   billCount: number | null | undefined,
-): string[] {
-  if (seat?.standing !== 'past' || !seat.title) return [];
-  return [
-    [seat.title, seat.seat].filter(Boolean).join(', '),
-    seat.until,
-    typeof billCount === 'number' ? billAuthorshipLabel(billCount) : '',
-  ].filter(Boolean);
+): string {
+  return seat?.standing === 'past' && typeof billCount === 'number'
+    ? billAuthorshipLabel(billCount)
+    : '';
 }

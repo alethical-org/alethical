@@ -170,6 +170,17 @@ export function buildAskChips(bills: Bill[]): string[] {
   return chips.slice(0, 3);
 }
 
+/**
+ * Names a bill's other chief authors on one member's page. They share the lead only
+ * when this member is a chief author too; on a co-authored bill they alone lead it.
+ */
+export function otherChiefAuthorsLabel(bill: Bill, legislatorId: string): string {
+  const chiefs = (bill.sponsors ?? []).filter((sponsor) => sponsor.role === 'chief_author');
+  const others = chiefs.filter((sponsor) => sponsor.legislatorId !== legislatorId);
+  const label = others.length < chiefs.length ? 'Co-chief author' : 'Chief author';
+  return `${label}${others.length === 1 ? '' : 's'}: `;
+}
+
 export function legislatorVoteLabel(value: LegislatorVote['vote']): string {
   switch (value) {
     case 'yes':

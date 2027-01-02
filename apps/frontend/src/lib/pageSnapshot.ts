@@ -1,7 +1,7 @@
 import {
-  notHeldYetLine,
+  NOT_HELD_YET,
   OFFICIAL_SERVICE_RECORD,
-  pastServiceLines,
+  pastBillCountLine,
   seatStanding,
   TAKING_OFFICE_HEADING,
   type SeatRecord,
@@ -894,6 +894,7 @@ export function legislatorPageSnapshot(
   const biography = clean(legislator.biography);
   const serviceHistory = legislativeServiceFromHistory(legislator.service_history);
   const seat = servesNow ? undefined : seatStanding(legislator);
+  const billCountLine = pastBillCountLine(seat, legislator.stats?.total_bill_count);
   const serviceLines = [
     ...(serviceHistory
       ? [
@@ -901,7 +902,7 @@ export function legislatorPageSnapshot(
           ...(serviceHistory.term ? [`Term: ${serviceHistory.term}`] : []),
         ]
       : []),
-    ...pastServiceLines(seat, legislator.stats?.total_bill_count),
+    ...(billCountLine ? [billCountLine] : []),
   ];
   const chiefBillRecords = chiefAuthoredBills?.slice(0, 2).map(billDirectoryRecord) ?? [];
   const coBillRecords = coAuthoredBills?.slice(0, 2).map(billDirectoryRecord) ?? [];
@@ -944,7 +945,7 @@ export function legislatorPageSnapshot(
       ? [
           {
             heading: TAKING_OFFICE_HEADING,
-            body: [seat.starts, notHeldYetLine(displayName)],
+            body: [seat.starts, NOT_HELD_YET],
           },
         ]
       : []),

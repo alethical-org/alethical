@@ -1,10 +1,13 @@
+import {
+  BillsLoadError,
+  ProfileLoadError,
+  TakingOfficeCard,
+} from '../../components/legislator/ProfileCards';
 import { StandingLine } from '../../components/legislator/StandingLine';
 import {
-  notHeldYetLine,
   OFFICIAL_SERVICE_RECORD,
-  pastServiceLines,
+  pastBillCountLine,
   seatStanding,
-  TAKING_OFFICE_HEADING,
 } from '../../lib/legislatorRosterViews';
 import { isNotFoundError } from '../../data/api';
 import { useEntityReturnPageNames } from '../../hooks/useEntityReturnPageNames';
@@ -61,6 +64,7 @@ import {
 } from '../../lib/billDetail';
 import {
   buildAskChips,
+  otherChiefAuthorsLabel,
   currentDistrictLine,
   legislatorDisplayName,
   legislatorVoteLabel,
@@ -241,23 +245,23 @@ export function LegislatorProfileWebScreen() {
     </SearchPageShell>
   );
 
-  if (legislatorQuery.isLoading) {
+  // A retry after a failure draws the loading shape again, so the press is seen to work.
+  if (legislatorQuery.isLoading || (legislatorQuery.isError && legislatorQuery.isFetching)) {
     return shell(<LegislatorBodySkeleton isDesktop={isDesktop} />, <LegislatorHeroSkeleton />);
   }
 
   if (legislatorQuery.isError || !legislator) {
     return shell(
-      <View style={styles.stateBox}>
+      <ProfileLoadError onRetry={() => void legislatorQuery.refetch()} />,
+      <View>
         <GoBackLink
           destinationName="Search legislators"
           href={routePath.legislators()}
           onPress={goToLegislatorList}
+          style={styles.backLink}
         />
-        <Text style={styles.stateText}>
-          Couldn’t load this legislator right now. Please try again in a moment.
-        </Text>
+        <PageContextLabel style={styles.eyebrow}>Legislator profile</PageContextLabel>
       </View>,
-      null,
     );
   }
 
@@ -310,28 +314,17 @@ export function LegislatorProfileWebScreen() {
 
   if (seat?.standing === 'incoming') {
     return shell(
-      <View style={styles.card}>
-        <Text accessibilityRole="header" aria-level={2} style={[styles.h2, styles.h3Spaced]}>
-          {TAKING_OFFICE_HEADING}
-        </Text>
-        <View style={styles.serviceStack}>
-          <Text style={[styles.serviceRow, styles.serviceLabel]}>{seat.starts}</Text>
-          <Text style={styles.serviceRow}>{notHeldYetLine(displayName)}</Text>
-          {seat.url ? (
-            <SourceLink
-              label="Official record"
-              href={seat.url}
-              onPress={() => openUrl(seat.url!)}
-            />
-          ) : null}
-        </View>
-      </View>,
+      <TakingOfficeCard starts={seat.starts}>
+        {seat.url ? (
+          <SourceLink label="Official record" href={seat.url} onPress={() => openUrl(seat.url!)} />
+        ) : null}
+      </TakingOfficeCard>,
       hero,
     );
   }
 
   const bioText = legislator.bio ?? null;
-  const pastLines = pastServiceLines(seat, legislator.totalAuthoredBills);
+  const billCountLine = pastBillCountLine(seat, legislator.totalAuthoredBills);
   const committees = legislator.committeeAssignments ?? [];
   const service = legislator.legislativeService;
   const seeMoreUrl = chiefAuthorListUrl(legislator, memberBills.session);
@@ -440,7 +433,9 @@ export function LegislatorProfileWebScreen() {
                 ) : null}
               </>
             ) : memberBills.isError ? (
-              <BillsLoadError onRetry={memberBills.retry} />
+              <View style={styles.card}>
+                <BillsLoadError onRetry={() => void memberBills.retry()} />
+              </View>
             ) : (
               <View style={styles.card}>
                 <Text style={styles.emptyNote}>
@@ -496,7 +491,7 @@ export function LegislatorProfileWebScreen() {
           </View>
         ) : null}
 
-        {service?.lines.length || pastLines.length || seat?.url ? (
+        {service?.lines.length || billCountLine || seat?.url ? (
           <View style={styles.card}>
             <Text accessibilityRole="header" aria-level={2} style={[styles.h3, styles.h3Spaced]}>
               Legislative Service
@@ -514,11 +509,7 @@ export function LegislatorProfileWebScreen() {
                   {service.term}
                 </Text>
               ) : null}
-              {pastLines.map((line, index) => (
-                <Text key={line} style={[styles.serviceRow, index === 0 && styles.serviceLabel]}>
-                  {line}
-                </Text>
-              ))}
+              {billCountLine ? <Text style={styles.serviceRow}>{billCountLine}</Text> : null}
               {seat?.url ? (
                 <SourceLink
                   label={OFFICIAL_SERVICE_RECORD}
@@ -799,7 +790,7 @@ function ChiefBillCard({
           <Text style={styles.coauthorLine}>
             {coChiefs.length > 0 ? (
               <>
-                {coChiefs.length === 1 ? 'Co-chief author: ' : 'Co-chief authors: '}
+                {otherChiefAuthorsLabel(bill, legislatorId)}
                 {coChiefs.map((sponsor, index) => (
                   <Text key={sponsor.legislatorId ?? sponsor.name}>
                     {index > 0 ? ', ' : ''}
@@ -918,17 +909,6 @@ function AskChip({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-function BillsLoadError({ onRetry }: { onRetry: () => void }) {
-  return (
-    <View style={[styles.card, styles.billsError]}>
-      <Text style={styles.emptyNote}>Couldn’t load bills</Text>
-      <Pressable accessibilityRole="button" onPress={onRetry} style={styles.sessionBtn}>
-        <Text style={styles.sessionBtnText}>Try again</Text>
-      </Pressable>
-    </View>
-  );
-}
-
 function SessionOption({
   label,
   selected,
@@ -979,15 +959,17 @@ function SeeMoreButton({ href, onPress }: { href?: string; onPress: () => void }
       style={[styles.seeMore, hovered && styles.seeMoreHover]}
     >
       <Text style={styles.seeMoreText}>See more</Text>
-      <Svg width={22} height={16} viewBox="0 0 33 24" fill="none" style={styles.seeMoreArrow}>
-        <Path
-          d="M3 12 H28 M20 5 L28 12 L20 19"
-          stroke={t.colors.text.primary}
-          strokeWidth={2.4}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
+      {href ? (
+        <Svg width={22} height={16} viewBox="0 0 33 24" fill="none" style={styles.seeMoreArrow}>
+          <Path
+            d="M3 12 H28 M20 5 L28 12 L20 19"
+            stroke={t.colors.text.primary}
+            strokeWidth={2.4}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      ) : null}
     </Pressable>
   );
 }
@@ -1197,14 +1179,7 @@ const styles = StyleSheet.create({
   skGap14: { marginTop: 14 },
   skIdentityRow: { marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: 20 },
   skIdentityText: { gap: 4, minWidth: 0, flexShrink: 1 },
-  stateBox: { paddingVertical: 64, alignItems: 'center', justifyContent: 'center', gap: 12 },
   stateBoxSmall: { paddingVertical: 28, alignItems: 'center' },
-  stateText: {
-    fontFamily: t.typography.body,
-    fontSize: t.fontSizes.lg,
-    color: t.colors.text.muted,
-    textAlign: 'center',
-  },
   // --- Hero ---
   backLink: { marginTop: 8 },
   eyebrow: {
@@ -1527,7 +1502,6 @@ const styles = StyleSheet.create({
   sessionPending: { height: 42 },
   sessionOption: { borderRadius: 10, paddingVertical: 12, paddingHorizontal: 14 },
   sessionOptionHover: { backgroundColor: t.colors.surfaces.s200 },
-  billsError: { alignItems: 'flex-start', gap: 14 },
   sessionPast: {
     flexDirection: 'row',
     alignItems: 'center',

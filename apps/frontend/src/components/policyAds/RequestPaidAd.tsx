@@ -58,17 +58,20 @@ export function AdRequestBox({
   params,
   returnName,
   layout,
+  plain = false,
 }: {
   line: string;
   params: ContactParams;
   /** The page's own name, as the form's Back link prints it ("HF 5162", "Naomi Brekke"). */
   returnName: string;
   layout: 'bill' | 'profile';
+  /** Gray, not green: the page of someone who has left carries no tint of office. */
+  plain?: boolean;
 }) {
   return (
     <aside
       aria-label={REQUEST_PAID_AD_LABEL}
-      className={`pa-root rq-box ${layout === 'bill' ? 'rq-bill' : 'rq-profile'}`}
+      className={`pa-root rq-box ${layout === 'bill' ? 'rq-bill' : 'rq-profile'}${plain ? ' rq-plain' : ''}`}
       data-paid-ad-request="1"
     >
       <style>{POLICY_AD_CSS + REQUEST_CSS}</style>
@@ -105,6 +108,7 @@ export function LegislatorClaimCard({
         params={profileAdContactParams('legislator', legislatorId)}
         returnName={titleName}
         layout="profile"
+        plain
       />,
     );
   }
@@ -135,6 +139,7 @@ export function LegislatorClaimCard({
 // Legislator profile, Proposal 02).
 const REQUEST_CSS = `
 .rq-box{box-sizing:border-box;background:#eef6f1;border:1px solid #d5e9dc;border-radius:16px;padding:18px 22px 8px}
+.rq-plain{background:#f7f8fa;border-color:rgba(17,21,15,0.1)}
 .rq-line{margin:0;font-size:16px;line-height:1.55;color:#4f5651;text-wrap:pretty}
 .rq-link-row{margin-top:4px}
 .rq-link{font-size:16px;border-radius:3px}

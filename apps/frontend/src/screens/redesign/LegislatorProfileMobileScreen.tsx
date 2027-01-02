@@ -1,10 +1,13 @@
+import {
+  BillsLoadError,
+  ProfileLoadError,
+  TakingOfficeCard,
+} from '../../components/legislator/ProfileCards';
 import { StandingLine } from '../../components/legislator/StandingLine';
 import {
-  notHeldYetLine,
   OFFICIAL_SERVICE_RECORD,
-  pastServiceLines,
+  pastBillCountLine,
   seatStanding,
-  TAKING_OFFICE_HEADING,
 } from '../../lib/legislatorRosterViews';
 import { isNotFoundError } from '../../data/api';
 import { useEntityReturnPageNames } from '../../hooks/useEntityReturnPageNames';
@@ -37,6 +40,7 @@ import { useFineHover } from '../../components/billDetail/interactions';
 import { coAuthorCount, formatMonoDate, partyFull, plainBillSummary } from '../../lib/billDetail';
 import {
   buildAskChips,
+  otherChiefAuthorsLabel,
   currentDistrictLine,
   legislatorDisplayName,
   legislatorVoteLabel,
@@ -283,7 +287,7 @@ function BillCardView({
           <Text style={styles.coAuthor}>
             {coChiefs.length > 0 ? (
               <>
-                {coChiefs.length === 1 ? 'Co-chief author: ' : 'Co-chief authors: '}
+                {otherChiefAuthorsLabel(bill, legislatorId)}
                 {coChiefs.map((s, i) => (
                   <Text key={s.legislatorId ?? s.name}>
                     {i > 0 ? ', ' : ''}
@@ -522,7 +526,7 @@ export function LegislatorProfileMobileScreen() {
   const visibleBills = showAllBills ? allBills : allBills.slice(0, 2);
   // The last seat or the next one, each with its dates. Never a seat held now.
   const seat = leg && !servesNow(leg.chamber) ? seatStanding(leg) : undefined;
-  const pastLines = pastServiceLines(seat, leg?.totalAuthoredBills);
+  const billCountLine = pastBillCountLine(seat, leg?.totalAuthoredBills);
   const districtLine = leg ? (seat?.seat ?? currentDistrictLine(leg)) : '';
   const partyLabel =
     seat?.party ?? (leg?.party && servesNow(leg.chamber) ? partyFull(leg.party) : '');
@@ -555,7 +559,7 @@ export function LegislatorProfileMobileScreen() {
             record lands or the load fails (useOneScreenTall in
             components/Skeleton.tsx). */}
         <View style={oneScreenTall}>
-          {legQuery.isLoading ? (
+          {legQuery.isLoading || (legQuery.isError && legQuery.isFetching) ? (
             <View accessible accessibilityLabel="Loading legislator">
               {/* hero skeleton (breadcrumb · eyebrow · portrait + name · meta) */}
               <View style={styles.heroOuter}>
@@ -575,14 +579,15 @@ export function LegislatorProfileMobileScreen() {
               </View>
             </View>
           ) : legQuery.isError || !leg ? (
-            <View style={styles.stateBox}>
-              <Text style={styles.stateText}>Couldn’t load this legislator.</Text>
+            <View style={[styles.column, styles.loadError]}>
               <GoBackLink
                 destinationName="Search legislators"
                 href={routePath.legislators()}
                 onPress={goToLegislatorList}
                 mobile
               />
+              <PageContextLabel>Legislator profile</PageContextLabel>
+              <ProfileLoadError onRetry={() => void legQuery.refetch()} />
             </View>
           ) : (
             <>
@@ -650,23 +655,16 @@ export function LegislatorProfileMobileScreen() {
               {seat?.standing === 'incoming' ? (
                 <View style={styles.section}>
                   <View style={styles.column}>
-                    <View style={styles.card}>
-                      <Text accessibilityRole="header" aria-level={2} style={styles.cardTitle}>
-                        {TAKING_OFFICE_HEADING}
-                      </Text>
-                      <View style={styles.serviceList}>
-                        <Text style={[styles.serviceLine, styles.serviceLabel]}>{seat.starts}</Text>
-                        <Text style={styles.serviceLine}>{notHeldYetLine(leg.name)}</Text>
-                        {seat.url ? (
-                          <TextLink
-                            label="Official record"
-                            href={seat.url}
-                            onPress={() => openExternal(seat.url as string)}
-                            external
-                          />
-                        ) : null}
-                      </View>
-                    </View>
+                    <TakingOfficeCard starts={seat.starts}>
+                      {seat.url ? (
+                        <TextLink
+                          label="Official record"
+                          href={seat.url}
+                          onPress={() => openExternal(seat.url as string)}
+                          external
+                        />
+                      ) : null}
+                    </TakingOfficeCard>
                   </View>
                 </View>
               ) : (
@@ -749,7 +747,7 @@ export function LegislatorProfileMobileScreen() {
                       ) : null}
 
                       {/* LEGISLATIVE SERVICE (issue #486) — renders only with real data */}
-                      {service?.lines.length || pastLines.length || seat?.url ? (
+                      {service?.lines.length || billCountLine || seat?.url ? (
                         <View style={styles.section}>
                           <View style={styles.column}>
                             <View style={styles.card}>
@@ -773,14 +771,9 @@ export function LegislatorProfileMobileScreen() {
                                     {service.term}
                                   </Text>
                                 ) : null}
-                                {pastLines.map((line, index) => (
-                                  <Text
-                                    key={line}
-                                    style={[styles.serviceLine, index === 0 && styles.serviceLabel]}
-                                  >
-                                    {line}
-                                  </Text>
-                                ))}
+                                {billCountLine ? (
+                                  <Text style={styles.serviceLine}>{billCountLine}</Text>
+                                ) : null}
                                 {seat?.url ? (
                                   <TextLink
                                     label={OFFICIAL_SERVICE_RECORD}
@@ -977,16 +970,7 @@ export function LegislatorProfileMobileScreen() {
                               <ActivityIndicator color={t.colors.brand.base} />
                             </View>
                           ) : memberBills.isError ? (
-                            <View style={styles.billsError}>
-                              <Text style={styles.emptyBills}>Couldn’t load bills</Text>
-                              <Pressable
-                                accessibilityRole="button"
-                                onPress={() => void memberBills.retry()}
-                                style={styles.sessionBtn}
-                              >
-                                <Text style={styles.sessionBtnText}>Try again</Text>
-                              </Pressable>
-                            </View>
+                            <BillsLoadError onRetry={() => void memberBills.retry()} />
                           ) : allBills.length === 0 ? (
                             <Text style={styles.emptyBills}>
                               No chief-authored bills in the {sessionLabel} on record yet
@@ -997,7 +981,8 @@ export function LegislatorProfileMobileScreen() {
                                 <BillCardView
                                   key={bill.id}
                                   bill={bill}
-                                  legislatorId={legislatorId}
+                                  // Authors carry record ids, never the address's slug.
+                                  legislatorId={leg.id}
                                   onOpen={() =>
                                     navigation.navigate('BillDetail', { billId: bill.id })
                                   }
@@ -1021,7 +1006,7 @@ export function LegislatorProfileMobileScreen() {
                                   {...seeMoreHover}
                                   style={[styles.seeMore, seeMoreHovered && styles.outlinedHover]}
                                 >
-                                  <Text style={styles.seeMoreText}>See more →</Text>
+                                  <Text style={styles.seeMoreText}>See more</Text>
                                 </Pressable>
                               ) : null}
                             </View>
@@ -1166,12 +1151,7 @@ const styles = StyleSheet.create({
   skGap20: { marginBottom: 20 },
   skHeroIdentity: { marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 16 },
 
-  stateBox: { paddingVertical: 60, alignItems: 'center', gap: 12 },
-  stateText: {
-    fontFamily: t.typography.body,
-    fontSize: t.fontSizes.lg,
-    color: t.colors.text.muted,
-  },
+  loadError: { paddingTop: 8, gap: 16 },
 
   textLink: {
     fontFamily: t.typography.ui,
@@ -1354,7 +1334,6 @@ const styles = StyleSheet.create({
     color: t.colors.text.muted,
     marginBottom: 16,
   },
-  billsError: { alignItems: 'flex-start', gap: 14 },
   sessionFilterWrap: { position: 'relative', zIndex: 40, marginBottom: 16 },
   sessionBtn: {
     alignSelf: 'flex-start',

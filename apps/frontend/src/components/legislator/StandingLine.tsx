@@ -21,7 +21,11 @@ export function StandingLine({
           standing === 'incoming' ? styles.ring : styles.ended,
         ]}
       />
-      <Text style={[styles.text, phone && styles.textPhone]}>{role}</Text>
+      <Text
+        style={[styles.text, phone && styles.textPhone, standing === 'past' && styles.textPast]}
+      >
+        {role}
+      </Text>
     </View>
   );
 }
@@ -42,5 +46,6 @@ const styles = StyleSheet.create({
     fontWeight: t.fontWeights.semibold,
     color: t.colors.text.primary,
   },
+  textPast: { color: t.colors.text.secondary },
   textPhone: { fontSize: 16, lineHeight: 24 },
 });

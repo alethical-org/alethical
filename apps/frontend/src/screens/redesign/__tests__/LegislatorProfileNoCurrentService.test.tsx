@@ -346,8 +346,6 @@ describe('the page of a member who left, and of one not yet seated', () => {
       'House District 21A',
       'Republican',
       'State Representative until June 21, 2026',
-      'State Representative, House District 21A',
-      'Until June 21, 2026',
       '41 bills authored or co-authored across available sessions',
       'Official service record',
     ])
@@ -368,8 +366,8 @@ describe('the page of a member who left, and of one not yet seated', () => {
       'House District 39A',
       'Democratic-Farmer-Labor',
       'Incoming State Representative',
-      'Scheduled to take office January 4, 2027',
-      'We don’t have bills, committees or office contact details for Aaron Klemz yet',
+      'Scheduled for January 4, 2027',
+      'We don’t have bills, committees or office contact details yet',
       'Official record',
     ])
       expect(words).toContain(text);

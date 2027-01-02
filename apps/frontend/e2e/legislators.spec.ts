@@ -692,6 +692,8 @@ for (const width of [390, 820, 1280]) {
               last_service_end: '2025-06-14',
               last_service_photo_url: oldPhoto,
               last_service_source: 'https://www.lrl.mn.gov/legdb/fulldetail?id=123',
+              last_service: { chamber: 'house', district: '34B', party: 'DFL' },
+              stats: { total_bill_count: 8 },
             }
           : [];
       await route.fulfill({
@@ -707,10 +709,16 @@ for (const width of [390, 820, 1280]) {
     await expect(
       page.getByText(/office staff|claim or update|Claimed profiles|Once claimed/i),
     ).toHaveCount(0);
-    await expect(page.getByText('Term ended June 14, 2025')).toBeVisible();
+    await expect(page.getByText('House District 34B', { exact: true })).toBeVisible();
+    await expect(page.getByText('State Representative until June 14, 2025')).toBeVisible();
+    await expect(page.getByText(/^8 bills authored or co-authored/)).toBeVisible();
+    // The ad request never greets a reader of someone who has left: it comes last.
+    const bills = await page.getByRole('heading', { name: 'Chief-Authored Bills' }).boundingBox();
+    const ad = await page.getByRole('link', { name: 'Request a paid ad' }).boundingBox();
+    expect(ad!.y).toBeGreaterThan(bills!.y);
     // The optional person lookup returned the wrong shape. Never link by guess.
     await expect(page.getByRole('link', { name: /View person profile/ })).toHaveCount(0);
-    const service = page.getByRole('link', { name: 'View service record' });
+    const service = page.getByRole('link', { name: 'Official service record' });
     await expect(service).toHaveAttribute('href', 'https://www.lrl.mn.gov/legdb/fulldetail?id=123');
     // The bright green button fill is unreadable as text on the profile background.
     await expect(service).toHaveCSS('color', 'rgb(15, 122, 69)');
@@ -758,6 +766,136 @@ for (const width of [390, 820, 1280]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     );
+  });
+}
+
+for (const width of [390, 820, 1280]) {
+  test(`a new member has 1 card and the full header at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await servePortraits(page);
+    await page.route('**/api/v1/**', async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path !== '/api/v1/legislators/new-example')
+        return route.fulfill(
+          path.startsWith('/api/v1/legislators/')
+            ? { status: 404, json: {} }
+            : { json: { data: [], page: { total: 0, limit: 10, offset: 0, has_more: false } } },
+        );
+      await route.fulfill({
+        json: {
+          data: {
+            id: 'new-example',
+            slug: 'new-example',
+            full_name: 'New Example',
+            incoming_service: {
+              chamber: 'senate',
+              district: '7',
+              party: 'R',
+              photo_url: oldPhoto,
+              term_start: '2027-01-04',
+              record_url: 'https://www.lrl.mn.gov/legdb/fulldetail?id=456',
+            },
+          },
+        },
+      });
+    });
+    await page.goto('/legislators/new-example');
+    await expect(page.getByRole('heading', { name: 'New Example', exact: true })).toBeVisible();
+    await expect(page.getByTestId('profile-hero-row').locator('img')).toHaveAttribute(
+      'src',
+      oldPhoto,
+    );
+    for (const text of ['Senate District 7', 'Republican', 'Incoming State Senator'])
+      await expect(page.getByText(text, { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Taking office' })).toBeVisible();
+    await expect(page.getByText('Scheduled for January 4, 2027')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Official record' })).toHaveAttribute(
+      'href',
+      'https://www.lrl.mn.gov/legdb/fulldetail?id=456',
+    );
+    for (const text of ['Campaign money', 'Request a paid ad', 'Ask about these issues'])
+      await expect(page.getByText(text, { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/Couldn’t load|Authored Bills|Sen\. New/)).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  });
+
+  test(`a new Legislature with no bills keeps a member's last bills at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const sessions = [
+      {
+        slug: '95-2027-regular',
+        name: '95th Legislature (2027 - 2028) Regular Session',
+        is_current: true,
+        session_number: 95,
+        year_start: 2027,
+        year_end: 2028,
+      },
+      {
+        slug: '94-2025-regular',
+        name: '94th Legislature (2025 - 2026) Regular Session',
+        is_current: false,
+        session_number: 94,
+        year_start: 2025,
+        year_end: 2026,
+      },
+    ];
+    const bill = {
+      id: 'mn-94-hf-1',
+      identifier: 'HF 1',
+      title: 'An example bill',
+      status: 'Introduced',
+      chief_sponsors: [
+        { legislator_id: 'seated-id', name: 'Seated Example', role: 'chief_author' },
+      ],
+      co_sponsors: [],
+    };
+    await page.route('**/api/v1/**', async (route) => {
+      const url = new URL(route.request().url());
+      const envelope = { total: 0, limit: 10, offset: 0, has_more: false };
+      if (url.pathname === '/api/v1/sessions')
+        return route.fulfill({ json: { data: sessions, page: envelope } });
+      if (url.pathname === '/api/v1/legislators/seated-example')
+        return route.fulfill({
+          json: {
+            data: {
+              id: 'seated-id',
+              slug: 'seated-example',
+              full_name: 'Seated Example',
+              current_service: { chamber: 'house', district: { code: '26A' }, party: 'DFL' },
+            },
+          },
+        });
+      if (url.pathname === '/api/v1/legislators/seated-example/bills') {
+        const asked = url.searchParams.get('session');
+        return route.fulfill({
+          json: {
+            data: asked === '95-2027-regular' ? [] : [bill],
+            page: envelope,
+            links: { session: asked ?? '94-2025-regular' },
+          },
+        });
+      }
+      await route.fulfill({ json: { data: [], page: envelope } });
+    });
+    await page.goto('/legislators/seated-example');
+    await expect(page.getByText('HF 1', { exact: true })).toBeVisible();
+    // Their own name is never listed as another chief author.
+    await expect(page.getByText(/chief author: /i)).toHaveCount(0);
+    // "This session" would search a session that holds nothing yet.
+    await expect(page.getByText('Ask about these issues')).toHaveCount(0);
+    const menu = page.getByRole('button', { name: /94th Legislature \(2025–26\)/ });
+    await menu.click();
+    await page.getByRole('menuitem', { name: /95th Legislature/ }).click();
+    await expect(
+      page.getByText('No chief-authored bills in the 95th Legislature (2027–28) on record yet'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: /95th Legislature \(2027–28\)/ }).click();
+    await page.getByRole('menuitem', { name: /94th Legislature/ }).click();
+    await expect(page.getByText('HF 1', { exact: true })).toBeVisible();
   });
 }
 
@@ -815,12 +953,12 @@ for (const width of [390, 1280]) {
     await page.evaluate(() =>
       document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
     );
-    await expect(page.getByText(/Couldn’t load this legislator/)).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Couldn’t load this legislator' }),
+    ).toBeVisible();
     await expect(seat).toHaveCount(0);
     await expect(claim).toHaveCount(0);
-    await page.evaluate(() =>
-      document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
-    );
+    await page.getByRole('button', { name: 'Try again' }).click();
     await expect(page.getByText('Term ended December 15, 2026')).toBeVisible();
     await expect(ad).toBeVisible();
     await expect(claim).toHaveCount(0);

@@ -55,7 +55,7 @@ describe('a member who holds no seat today', () => {
       standing: 'incoming',
       seat: 'House District 39A',
       role: 'Incoming State Representative',
-      starts: 'Scheduled to take office January 4, 2027',
+      starts: 'Scheduled for January 4, 2027',
     });
   });
 
@@ -83,14 +83,12 @@ describe('a member who holds no seat today', () => {
   it('serves the same facts in the first response', () => {
     const past = renderPageSnapshot(legislatorPageSnapshot(PAST));
     expect(past).toContain('State Representative until June 14, 2025');
-    expect(past).toContain('State Representative, House District 34B');
+    expect(past).toContain('House District 34B');
     expect(past).toContain('8 bills authored or co-authored across available sessions');
     expect(past).not.toContain('Rep. Melissa');
     const next = renderPageSnapshot(legislatorPageSnapshot(NEW));
-    expect(next).toContain('Scheduled to take office January 4, 2027');
-    expect(next).toContain(
-      'We don’t have bills, committees or office contact details for Aaron Klemz yet',
-    );
+    expect(next).toContain('Scheduled for January 4, 2027');
+    expect(next).toContain('We don’t have bills, committees or office contact details yet');
     expect(next).not.toMatch(/Rep\. Aaron|No current committee|0 bills/);
   });
 });
