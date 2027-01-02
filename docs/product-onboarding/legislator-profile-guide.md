@@ -140,6 +140,8 @@ committee chips with a "+N" for the rest, and one activity line: "N bills author
 co-authored across available sessions". The whole card is the link to the profile.
 An Incoming card says "Incoming State Senator" beside a hollow ring, and a Past card says
 "State Senator until July 21, 2025" beside a gray dot, because green means serving now.
+When a district search matches an earlier term of someone who served again, the card says
+"State Representative, term ended June 1, 2025" instead.
 Neither shows committees: the next term's are not assigned yet, and none are held for past
 members. A new member with no profile here reads "No bills in our records yet", never 0.
 

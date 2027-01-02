@@ -211,6 +211,7 @@ def test_past_roster_returns_only_public_fields_for_dated_departures(
         "start_date": None,
         "end_date": "2025-06-01",
         "bill_count": 0,
+        "later_service": False,
     }
 
 
@@ -366,6 +367,10 @@ def test_past_search_matches_exact_seat_before_paging(finance_api, finance_db):
         assert data["total"] == 1
         assert data["members"][0]["district"] == "01A"
         assert data["members"][0]["end_date"] == "2025-06-01"
+        assert data["members"][0]["later_service"] is True
+    latest = finance_api.get(f"{BASE}/past", params={"q": first.full_name})
+    assert latest.json()["data"]["members"][0]["end_date"] == "2025-07-01"
+    assert latest.json()["data"]["members"][0]["later_service"] is False
 
 
 def test_94th_current_roster_spans_the_first_three_days_of_january(finance_db):

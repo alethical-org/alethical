@@ -211,6 +211,7 @@ export function SearchHero({
   onQueryChange,
   onClear,
   onSubmit,
+  maxLength,
   variant,
   switcher,
   helper,
@@ -223,6 +224,7 @@ export function SearchHero({
   /** Optional immediate clear handler for a screen that owns URL search state. */
   onClear?: () => void;
   onSubmit: () => void;
+  maxLength?: number;
   variant: 'bills' | 'legislators';
   /** Which list the search, filters and count below it act on. Sits above all of
       them, so choosing another list never moves the choices themselves. */
@@ -287,6 +289,7 @@ export function SearchHero({
               onFocus={focusProps.onFocus}
               onBlur={focusProps.onBlur}
               onSubmitEditing={onSubmit}
+              maxLength={maxLength}
               returnKeyType="search"
               placeholder={placeholder}
               accessibilityLabel={placeholder}
@@ -625,6 +628,10 @@ export function FilterDropdown({
               disabled={option.disabled}
               onSelect={() => {
                 setOpen(false);
+                // The chosen row leaves with the menu, so hand focus back to its button.
+                (wrapRef.current as unknown as HTMLElement | null)
+                  ?.querySelector?.<HTMLElement>('[aria-expanded]')
+                  ?.focus({ preventScroll: true });
                 onSelect(option.value);
               }}
             />

@@ -343,7 +343,8 @@ for (const width of [390, 820, 1280]) {
     const start = await places();
     await page.getByRole('button', { name: 'House 2' }).click();
     await page.getByLabel('Filter by party').first().click();
-    await page.getByRole('button', { name: 'Republican', exact: true }).click();
+    await page.getByRole('button', { name: 'Republican', exact: true }).press('Enter');
+    await expect(page.getByRole('button', { name: /^Filter by party/ })).toBeFocused();
     await expect(page.getByRole('link', { name: /^Ben House/ })).toBeVisible();
     await expect(page.getByRole('link', { name: /^Ada House/ })).toHaveCount(0);
     for (const list of ['Incoming', 'Past']) {
@@ -371,6 +372,34 @@ for (const width of [390, 820, 1280]) {
     await expect(page).toHaveURL(/party=R/);
   });
 }
+
+test('after the term begins, a slow incoming lookup never draws a tab that then disappears', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime('2027-01-09T18:00:00Z');
+  let release = () => {};
+  const answered = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/v1/**', async (route) => {
+    if (route.request().url().includes('/legislator-rosters/incoming')) {
+      await answered;
+      return route.fulfill({ json: { data: null } });
+    }
+    return route.fulfill({
+      json: { data: [], page: { limit: 250, offset: 0, total: 0, has_more: false } },
+    });
+  });
+  await page.goto('/legislators');
+  const past = page.getByRole('link', { name: 'Past Legislators' });
+  const incoming = page.getByRole('link', { name: 'Incoming Legislators' });
+  await expect(past).toBeVisible();
+  await expect(incoming).toHaveCount(0);
+  const before = await past.boundingBox();
+  const reply = page.waitForResponse('**/legislator-rosters/incoming');
+  release();
+  await reply;
+  await expect(incoming).toHaveCount(0);
+  expect(await past.boundingBox()).toEqual(before);
+});
 
 test('Past paging restarts after a corrected service record changes the result list', async ({
   page,

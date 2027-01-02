@@ -223,6 +223,9 @@ def past_roster(
                     "photo_url": period["photo_url"],
                     "start_date": period["start_date"],
                     "end_date": period["end_date"],
+                    # A district search can match an earlier term, whose end
+                    # is not this person's last day of service.
+                    "later_service": period != row["periods"][0],
                     "bill_count": counts.get(row["id"], 0),
                 }
                 for row, period in shown

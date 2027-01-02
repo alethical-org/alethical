@@ -11,6 +11,7 @@ import {
 } from '../../lib/legislatorRosterHeader';
 import { deriveLegislatorEmptyState, isLegislatorPortraitEager } from '../../lib/legislatorSearch';
 import {
+  countOrAbsent,
   filterIncomingLegislators,
   incomingDeparture,
   PENDING_ROSTER_MESSAGE,
@@ -38,10 +39,6 @@ const SKELETON_CARDS = [0, 1, 2, 3, 4, 5];
 
 export type RosterChamberCounts = Record<ChamberFilter, number>;
 
-function countOrAbsent(value: unknown) {
-  return value == null || (Number.isSafeInteger(value) && (value as number) >= 0);
-}
-
 interface PastLegislator {
   id: string;
   slug: string;
@@ -52,6 +49,7 @@ interface PastLegislator {
   party?: string | null;
   start_date: string | null;
   end_date: string | null;
+  later_service?: boolean;
   bill_count?: number | null;
 }
 
@@ -442,6 +440,7 @@ export function LegislatorRosterViews({
                     party: toParty(member.party),
                     photoUrl: rosterPhotoUrl(member.photo_url),
                     standing: incomingMember ? 'incoming' : 'past',
+                    laterService: !incomingMember && member.later_service === true,
                     termEnd:
                       !incomingMember && member.end_date ? rosterDate(member.end_date) : undefined,
                     billCount: member.bill_count,

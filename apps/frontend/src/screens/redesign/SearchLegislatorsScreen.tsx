@@ -84,6 +84,9 @@ function FindMyLegislatorLink({ mobile, onPress }: { mobile?: boolean; onPress: 
   );
 }
 
+// The day the incoming members' term begins, in Minnesota.
+const TERM_START = Date.parse('2027-01-04T06:00:00Z');
+
 function RosterTab({
   label,
   selected,
@@ -375,7 +378,12 @@ export function SearchLegislatorsScreen() {
     updateFilters({ ...rosterParams(mode), session: undefined });
   const rosterLinks = [
     { mode: undefined, label: 'Current' },
-    ...(incoming.data || incoming.isPending || incoming.isError || rosterMode === 'incoming'
+    ...(incoming.data ||
+    // Once the term has begun the list closes on its own, so wait for the answer
+    // instead of drawing a tab that then disappears and moves the next one.
+    (incoming.isPending && Date.now() < TERM_START) ||
+    incoming.isError ||
+    rosterMode === 'incoming'
       ? [{ mode: 'incoming' as const, label: 'Incoming' }]
       : []),
     { mode: 'past' as const, label: 'Past' },
@@ -443,6 +451,8 @@ export function SearchLegislatorsScreen() {
           title={LEGISLATOR_DIRECTORY_HEADING}
           placeholder={LEGISLATOR_SEARCH_LABEL}
           query={queryInput}
+          // The server refuses a longer name or district.
+          maxLength={200}
           onQueryChange={(value) => {
             setQueryInput(value);
             // Incoming names link out to the Library. A reader can leave before

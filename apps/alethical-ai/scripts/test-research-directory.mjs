@@ -1184,7 +1184,7 @@ test('Incoming and Past Legislators remain separate from Current at phone and de
     await search.fill('');
     assert.equal(await page.locator('.pp-roster-list li').count(), 200);
     await page.getByText(/Checked on January 1, 2027/).waitFor();
-    const notice = page.getByRole('link', { name: /House District 51A .*Mike Howard/ });
+    const notice = page.getByRole('link', { name: /House District 51A: Mike Howard/ });
     assert.equal(
       await notice.getAttribute('href'),
       'https://www.lrl.mn.gov/legdb/fulldetail?id=15518',

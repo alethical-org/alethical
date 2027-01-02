@@ -34,6 +34,8 @@ type LegislatorCardData = Pick<
         standing: 'incoming' | 'past';
         /** The last day of a past term, already written out for a reader. */
         termEnd?: string;
+        /** This person served again after the term shown. */
+        laterService?: boolean;
         /** `null`: no bills on file. Absent: the server did not say. */
         billCount?: number | null;
         recordUrl?: string;
@@ -129,10 +131,16 @@ function chamberTitle(chamber: string): string {
 }
 
 /** What this person does, will do or did, in one line. */
-function rosterRole(chamber: string, standing: 'incoming' | 'past', termEnd?: string): string {
+function rosterRole(
+  chamber: string,
+  standing: 'incoming' | 'past',
+  termEnd?: string,
+  laterService?: boolean,
+): string {
   const title = chamberTitle(chamber);
   if (standing === 'incoming') return `Incoming ${title}`;
-  return termEnd ? `${title} until ${termEnd}` : `Former ${title}`;
+  if (!termEnd) return `Former ${title}`;
+  return laterService ? `${title}, term ended ${termEnd}` : `${title} until ${termEnd}`;
 }
 
 // Interim authored count: prefer an explicit prop; else parse the "N authored
@@ -269,7 +277,12 @@ export function LegislatorResultCard({
                 ]}
               >
                 {otherRoster
-                  ? rosterRole(legislator.chamber, legislator.standing, legislator.termEnd)
+                  ? rosterRole(
+                      legislator.chamber,
+                      legislator.standing,
+                      legislator.termEnd,
+                      legislator.laterService,
+                    )
                   : chamberTitle(legislator.chamber)}
               </Text>
             </View>
